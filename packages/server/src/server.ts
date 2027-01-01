@@ -3,9 +3,11 @@
 // and fan-out of per-seat views.
 import http from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
-import { isPlayerId, LIMITS, PLAYMAT_LIMITS, ROOM_GONE, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
+import { isPlayerId, LIMITS, PLAYMAT_LIMITS, ROOM_GONE, RULES_LIMITS, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
 import { BlackjackHall, type BlackjackSocket } from './blackjack.js';
 import { DuelHall, type DuelSocket } from './duels.js';
+import { FloorHall, type FloorSocket } from './floor.js';
+import { TableHall, type TableSocket } from './tables.js';
 import { MarbleHall, type MarbleSocket } from './marbles.js';
 import { NoughtsHall, type NoughtsSocket } from './noughts.js';
 import { PoolHall, type PoolSocket } from './pool.js';
@@ -117,8 +119,10 @@ const HARD_LIMIT_FACTOR = 16;
 /** A client that lets this much pile up unread is dropped instead of buffered forever. */
 const MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
 const MAX_SEAT_KEY_LENGTH = 100;
-/** How JSON.stringify starts a playmat message; only such a frame may exceed maxMessageBytes. */
-const PLAYMAT_PREFIX = Buffer.from('{"t":"playmat",');
+/** The messages that may exceed maxMessageBytes, each up to a limit of its own: one carries a picture, one the data of several cards. */
+const LARGE = ([['playmat', PLAYMAT_LIMITS.maxMessageBytes], ['rulesOutside', RULES_LIMITS.maxOutsideBytes]] as const satisfies readonly (readonly [AnyClientMsg['t'], number])[])
+  // How JSON.stringify starts such a message: it is recognised before anything is parsed.
+  .map(([type, max]) => ({ type, max, prefix: Buffer.from(`{"t":"${type}",`) }));
 
 /** Every client message type; the Record type makes the compiler flag one that is added but missing here. */
 const CLIENT_TYPES: Record<AnyClientMsg['t'], true> = {
@@ -164,6 +168,7 @@ const CLIENT_TYPES: Record<AnyClientMsg['t'], true> = {
   rulesCards: true,
   rulesOverrides: true,
   rules: true,
+  rulesOutside: true,
   rulesActFor: true,
   bot: true,
   rulesWhy: true,
@@ -277,7 +282,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       ? createAssetHandler(opts.staticAssets)
       : notFound;
   const httpServer = http.createServer(webClient);
-  const wss = new WebSocketServer({ server: httpServer, maxPayload: Math.max(maxMessageBytes * HARD_LIMIT_FACTOR, PLAYMAT_LIMITS.maxMessageBytes) });
+  const wss = new WebSocketServer({ server: httpServer, maxPayload: Math.max(maxMessageBytes * HARD_LIMIT_FACTOR, ...LARGE.map((l) => l.max)) });
   wss.on('error', () => {}); // listen failures reach the caller through httpServer below
   const conns = new Set<Conn>();
   const pool = new PoolHall<TimerId>(timers);
@@ -286,6 +291,22 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   const poolSocket = (conn: Conn): PoolSocket => {
     let socket = poolSockets.get(conn);
     if (!socket) poolSockets.set(conn, (socket = { send: (msg) => conn.send(msg as unknown as AnyServerMsg) }));
+    return socket;
+  };
+
+  const floor = new FloorHall(timers, Math.random, now);
+  const floorSockets = new WeakMap<Conn, FloorSocket>();
+  const floorSocket = (conn: Conn): FloorSocket => {
+    let socket = floorSockets.get(conn);
+    if (!socket) floorSockets.set(conn, (socket = { send: (msg) => conn.send(msg as unknown as AnyServerMsg) }));
+    return socket;
+  };
+
+  const tables = new TableHall(timers, Math.random, now);
+  const tableSockets = new WeakMap<Conn, TableSocket>();
+  const tableSocket = (conn: Conn): TableSocket => {
+    let socket = tableSockets.get(conn);
+    if (!socket) tableSockets.set(conn, (socket = { send: (msg) => conn.send(msg as unknown as AnyServerMsg) }));
     return socket;
   };
 
@@ -338,12 +359,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     if (!conn.bucket.take()) return abuse(conn, 'Too many messages; slow down.');
     if (isBinary) return abuse(conn, 'Messages must be JSON text.');
     const bytes = Buffer.isBuffer(data) ? data : Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data);
-    // Only `playmat`, which carries a picture, may be larger; it is recognised before anything is parsed.
     const oversize = bytes.length > maxMessageBytes;
     const tooLarge = `Message too large (limit ${maxMessageBytes} bytes).`;
-    if (oversize && (bytes.length > PLAYMAT_LIMITS.maxMessageBytes || !bytes.subarray(0, PLAYMAT_PREFIX.length).equals(PLAYMAT_PREFIX))) {
-      return abuse(conn, tooLarge);
-    }
+    const large = oversize ? LARGE.find((l) => bytes.length <= l.max && bytes.subarray(0, l.prefix.length).equals(l.prefix)) : undefined;
+    if (oversize && !large) return abuse(conn, tooLarge);
 
     let msg: unknown;
     try {
@@ -389,8 +408,22 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       if (!duels.handle(duelSocket(conn), msg)) abuse(conn, 'Malformed message.');
       return;
     }
+    if (type === 'table' && !oversize && !conn.room && !conn.listening) {
+      leaveHalls(conn, 'table');
+      timers.clearTimeout(conn.joinTimer);
+      conn.joinTimer = undefined;
+      if (!tables.handle(tableSocket(conn), msg)) abuse(conn, 'Malformed message.');
+      return;
+    }
+    if (type === 'floor' && !oversize && !conn.room && !conn.listening) {
+      leaveHalls(conn, 'floor');
+      timers.clearTimeout(conn.joinTimer);
+      conn.joinTimer = undefined;
+      if (!floor.handle(floorSocket(conn), msg)) abuse(conn, 'Malformed message.');
+      return;
+    }
     if (typeof type !== 'string' || !Object.hasOwn(CLIENT_TYPES, type)) return abuse(conn, 'Unknown message type.');
-    if (oversize && type !== 'playmat') return abuse(conn, tooLarge); // a second `t` key later in the text
+    if (oversize && type !== large?.type) return abuse(conn, tooLarge); // a second `t` key later in the text
 
     const room = conn.room;
     if (!room) {
@@ -588,7 +621,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
 
   /** Gets a connection up from every game hall's table but `keep`'s, as a lost line would: the seat waits. */
   function leaveHalls(conn: Conn, keep?: string): void {
-    const halls = [['pool', pool, poolSockets], ['ttt', noughts, noughtsSockets], ['marbles', marbles, marbleSockets], ['blackjack', blackjack, blackjackSockets], ['duel', duels, duelSockets]] as const;
+    const halls = [['pool', pool, poolSockets], ['ttt', noughts, noughtsSockets], ['marbles', marbles, marbleSockets], ['blackjack', blackjack, blackjackSockets], ['duel', duels, duelSockets], ['floor', floor, floorSockets], ['table', tables, tableSockets]] as const;
     for (const [type, hall, sockets] of halls) {
       const socket = sockets.get(conn);
       // Each hall knows its own sockets only.

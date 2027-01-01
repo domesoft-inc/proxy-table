@@ -123,8 +123,10 @@ describe('damage to "that creature\'s controller" (CR 608.2c)', () => {
     for (const when of ['Whenever a creature becomes tapped, ', 'Whenever a creature dies, ', 'Whenever Test Card blocks a creature, ']) expect(conf('Creature \u{2014} Soldier', when + last), when).toStrictEqual(['understood']);
     for (const when of ['Whenever a land enters, ', 'At the beginning of your upkeep, ']) expect(conf('Creature \u{2014} Soldier', when + last), when).toStrictEqual(['none']);
   });
-  it('is left to the players when the last thing named is no creature', () => {
-    expect(conf('Sorcery', "Destroy target creature. Destroy target artifact. Test Card deals 2 damage to that creature's controller.")).toStrictEqual(['none']);
+  it('is the creature named before, when the last thing named is no creature', () => {
+    const t = playTable({ life: [40, 40], hands: [[written('Test Bolt', 'Sorcery', '{1}', "Destroy target creature. Destroy target artifact. Test Bolt deals 2 damage to that creature's controller.")], []], battlefield: [[written('Mine', 'Artifact', '{1}', '')], [man('Theirs')]] });
+    t.cast(0, 'Test Bolt', aimAt(['Theirs'], ['Mine']));
+    expect([t.life(0), t.life(1)]).toStrictEqual([40, 38]);
   });
 });
 
@@ -201,9 +203,9 @@ describe('"create a Food token or a Treasure token"', () => {
     const fair = written('Test Fair', 'Sorcery', '{1}', 'Create a Food token or a Treasure token.');
     expect(explainAbility(fair.extra[0]!)).toBe('Create a Food token or a Treasure token.');
     const t = playTable({ hands: [[fair], []] });
-    t.cast(0, 'Test Fair', say(false));
-    const asked = t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
-    expect(asked).toStrictEqual(['You may: create a Food token. If you do not: create a Treasure token.']);
+    t.cast(0, 'Test Fair');
+    const asked = t.asked.flatMap((p) => (p.body.k === 'modes' ? p.body.texts : []));
+    expect(asked).toStrictEqual(['Create a Food token.', 'Create a Treasure token.']);
     expect(t.sc.state.zones.battlefield.map((id) => nameOf(t, id))).toContain('Treasure');
   });
   it('a "you may" says what it offers: how much, to whom, and the card by its name', () => {

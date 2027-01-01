@@ -56,6 +56,8 @@ export function dropExtraPhases(state: GameState): ExtraPhase[] {
   const waiting = state.turn.extraPhases ?? [];
   delete state.turn.extraPhases;
   delete state.turn.extraPhase;
+  delete state.turn.extraEnds;
+  delete state.turn.extraUpkeeps;
   return waiting;
 }
 
@@ -70,8 +72,9 @@ export function addSkip(state: GameState, skip: SkipEffect): void {
 export function takeSkip(state: GameState, seat: Seat, what: SkipWhat): string | null {
   const t = state.turn;
   const list = t.skips ?? [];
-  const i = list.findIndex((s) => s.seat === seat && s.what === what && (s.turn === undefined || s.turn === t.number));
+  const i = list.findIndex((s) => s.seat === seat && s.what === what && (s.all ? s.turn === t.number : s.turn === undefined || s.turn === t.number));
   if (i < 0) return null;
+  if (list[i]?.all) return list[i].by;
   const [used] = list.splice(i, 1);
   if (list.length === 0) delete t.skips;
   return used?.by ?? '';
@@ -90,5 +93,5 @@ export const SKIP_WORDS: Readonly<Record<SkipWhat, string>> = { turn: 'turn', un
 
 /** "an extra combat phase and an extra main phase", for the log. */
 export function phaseWords(phases: readonly ExtraPhase[]): string {
-  return phases.map((p) => (p.phase === 'combat' ? 'an extra combat phase' : 'an extra main phase')).join(' and ');
+  return phases.map((p) => (p.phase === 'upkeep' ? 'an extra upkeep step' : 'an extra ' + p.phase + ' phase')).join(' and ');
 }

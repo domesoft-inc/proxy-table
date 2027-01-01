@@ -1,24 +1,27 @@
 // Creating tokens (CR 111, 707.2).
+import { byGiver } from '../statics.js';
 import { chooseAttacked } from './attackWhat.js';
 import { PREDEFINED_TOKENS } from '../builtin.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
-import type { Quantity, Ref, StepIR, TokenSpec } from '../ir.js';
+import type { AbilityIR, Quantity, Ref, StepIR, TokenSpec } from '../ir.js';
 import type { CardDef } from '../library.js';
-import { defByName, faceValues, findDef, printedValues } from '../library.js';
+import { defByName, faceOf, faceValues, findDef, hasBack, printedValues } from '../library.js';
 import { statedToken, tokenBaseName } from '../tokenDefs.js';
 import { withExceptions } from '../copies.js';
-import { copiableValuesOf } from '../copyValues.js';
+import { copiableValuesOf, otherFace } from '../copyValues.js';
 import type { CopiableValues, Derived, GameObject, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
 import { findObject, objectsIn, opponentsOf, readTurnLog, turnLog } from '../state.js';
 import { makePrompt } from '../agenda.js';
 import { seatWord } from '../turnOrder.js';
 import * as zones from '../zones.js';
 import { tokenHasHost } from './aside.js';
-import { attach } from './permanents.js';
+import { emit } from '../events.js';
+import { EXILED_HERE, attach } from './permanents.js';
+import { noteLinks } from '../linked.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { announcedTargets, MANUAL, askFor, derivedOf, objectsOf, players, quantity, whole } from './context.js';
-import type { Answer } from '../prompts.js';
+import { SACRIFICED, announcedTargets, movedTo, MANUAL, askFor, derivedOf, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
+import type { Answer, Prompt } from '../prompts.js';
 import { markUsed, orderPrompt, tokenPlan } from '../replace.js';
 
 /** The most tokens one instruction makes, and the most permanents the engine will fill a battlefield to (docs section 7). */
@@ -36,7 +39,11 @@ function statOf(run: Run, q: Quantity | undefined): StatValue | null {
 }
 
 /** "Except it has no mana cost" (CR 707.9b, 702.129a). */
-const costless = (spec: TokenSpec, v: CopiableValues): CopiableValues => (spec.except?.noManaCost ? { ...v, manaCost: [] } : v);
+const costless = (spec: TokenSpec, v: CopiableValues): CopiableValues => {
+  if (!spec.except?.noManaCost) return v;
+  const { zeroCost: _z, ...rest } = v;
+  return { ...rest, manaCost: [] };
+};
 
 /**
  * The id "it" had on the battlefield, when it is what has left there since this spell or ability was made
@@ -54,18 +61,14 @@ function asItLeft(run: Run, ref: Ref): ObjId | null | undefined {
 }
 
 /** What a token is (CR 111.4, 111.10, 707.2), or null when the engine cannot tell. */
-/** The card an object became when it changed zones, if it is still there. */
-export function movedTo(run: Run, old: ObjId): GameObject | undefined {
-  for (let i = run.state.events.length - 1; i >= 0; i--) {
-    const e = run.state.events[i]?.e;
-    if (e && e.k === 'zone' && e.old === old) return e.new === null ? undefined : findObject(run.state, e.new);
-  }
-  return undefined;
-}
-
 function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   const { state, lib } = run;
   if (spec.copyOf) {
+    // The exceptions are about each face (CR 707.8a, 707.9).
+    const sides = ({ back, up }: Pick<TokenDef, 'back' | 'up'>): Pick<TokenDef, 'back' | 'up'> => {
+      const made = back && (spec.except ? withExceptions(back, spec.except.mods) : (clone(back) as CopiableValues));
+      return made ? { back: costless(spec, made), ...(up ? { up } : {}) } : {};
+    };
     // "~" whose permanent is gone is still the object the ability came from (run.self is then null).
     // A target that left is still the object chosen, as it last was (CR 608.2h).
     const chosen = spec.copyOf.t === 'target' ? announcedTargets(run, spec.copyOf.i)[0] : undefined;
@@ -74,7 +77,10 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     // "Exile target permanent. ... a token that's a copy of it": as it last was there, be it a token that is no more or a card that was a copy of something.
     const left = of === undefined && spec.copyOf.t === 'it' ? asItLeft(run, spec.copyOf) : undefined;
     if (left === null) return null;
-    const id = of ?? left ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
+    // "The sacrificed creature": what the cost took, as it last was (CR 608.2h).
+    const gave = spec.copyOf.t === 'bound' && spec.copyOf.name === SACRIFICED ? run.st.paid.sacrificed[0] : undefined;
+    if (spec.copyOf.t === 'bound' && spec.copyOf.name === SACRIFICED && gave === undefined) return null;
+    const id = of ?? gave ?? left ?? objectsOf(run, spec.copyOf)[0] ?? gone ?? (spec.copyOf.t === 'self' && run.st.kind !== 'spell' ? run.st.source ?? undefined : undefined);
     // "Exile this card from your graveyard: create a token that's a copy of it": it is the card in exile now.
     const o = id === undefined ? undefined : findObject(state, id) ?? (run.st.paid.exiled.includes(id) ? movedTo(run, id) : undefined);
     // CR 707.3: what it copies is the object's copiable values, a copy effect on it included.
@@ -89,16 +95,16 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
         const face = printed?.faces[0];
         if (!printed || !face) return null;
         const copy = spec.except ? withExceptions(faceValues(face), spec.except.mods) : (clone(faceValues(face)) as CopiableValues);
-        return copy === null ? null : { values: costless(spec, copy), def: printed.key };
+        return copy === null ? null : { values: costless(spec, copy), def: printed.key, ...(hasBack(printed) ? sides({ back: faceValues(faceOf(printed, 'back')) as CopiableValues }) : {}) };
       }
       const made = spec.except ? withExceptions(was.values, spec.except.mods) : (clone(was.values) as CopiableValues);
-      return made === null ? null : { values: costless(spec, spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made), def: was.def };
+      return made === null ? null : { values: costless(spec, spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made), def: was.def, ...sides(was) };
     }
     if (!values) return null;
     // "except it isn't legendary", "except it's a 1/1" (CR 707.9): part of what the token is (copies.ts).
     const made = spec.except ? withExceptions(values, spec.except.mods) : (clone(values) as CopiableValues);
     if (made === null) return null;
-    return { values: costless(spec, spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made), def: o.tokenDef ? o.tokenDef.def : o.card !== null ? state.cards[o.card]?.def ?? null : null, ...(o.tokenDef?.back && !o.copyOf ? { back: clone(o.tokenDef.back) as CopiableValues } : {}) };   // CR 707.8a: both faces are copied
+    return { values: costless(spec, spec.except?.halve ? halved(made, sizeAsItLeft(run, id as ObjId)) : made), def: o.tokenDef ? o.tokenDef.def : o.card !== null ? state.cards[o.card]?.def ?? null : null, ...sides(otherFace(state, lib, o)) };   // CR 707.8a: both faces are copied
   }
   const given = spec.def !== undefined ? findDef(lib, spec.def) : undefined;
   // The card-database entries the creating card is linked to come first, then its owner's and its controller's.
@@ -118,7 +124,12 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     const named = linked ?? [run.obj.owner, run.you].flatMap((seat) => [defByName(lib, seat, spec.name as string), defByName(lib, seat, spec.name + ' Token')]).find((d) => d !== undefined);
     return named && named.faces[0] ? { values: clone(faceValues(named.faces[0])) as CopiableValues, def: named.key } : null;
   }
-  return statedToken(lib, spec, how, (q) => statOf(run, q));
+  const made = statedToken(lib, spec, how, (q) => statOf(run, q));
+  if (made === null || run.self === null) return made;
+  const by = run.self;
+  // (What an Equipment token gives by an ability of its own has the token for its giver, not what made it.)
+  const gives = (ir: AbilityIR): boolean => ir.kind === 'static' && ir.mods.some((m) => 'modify' in m && m.modify.k === 'addAbilities');
+  return { ...made, values: { ...made.values, abilities: made.values.abilities.map((ir) => (gives(ir) ? ir : byGiver(ir, by))) } };
 }
 
 /** The card definition of the spell, or of the source of the ability, that is resolving; undefined when it has none. */
@@ -178,30 +189,61 @@ export function tokenAt(run: Run, step: StepOf<'_tokenAt'>, answers: Answer[] | 
   return out;
 }
 
-interface Crown { seat: Seat; equipment: ObjId; host: ObjId }
+/** An offer to have other tokens than those an effect would create: copies of host, or of one of hosts, or one of these kinds. */
+interface Crown { seat: Seat; equipment: ObjId; host?: ObjId; hosts?: ObjId[]; tokens?: TokenSpec[] }
+/** What was said to an offer: no; the object to copy; which of the kinds. */
+type CrownSaid = false | ObjId | number;
 
-/** Every Equipment on a creature that offers its controller copies in place of their first tokens this turn. */
+/** Every permanent that offers its controller other tokens in place of their first ones this turn, or of any (CR 614.1a). */
 function crownsFor(run: Run, seats: readonly Seat[]): Crown[] {
   const { state, lib } = run;
   const out: Crown[] = [];
   for (const id of state.zones.battlefield) {
-    const on = findObject(state, id)?.attachedTo;
-    if (!on || !('obj' in on) || readTurnLog(state)?.counts?.['crown:' + id]) continue;
     const d = chars(state, lib, id);
-    if (!seats.includes(d.controller) || !d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'copyEquippedTokens'))) continue;
-    if (chars(state, lib, on.obj).types.includes('creature')) out.push({ seat: d.controller, equipment: id, host: on.obj });
+    if (!seats.includes(d.controller)) continue;
+    const rule = d.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods : [])).flatMap((m) => ('rule' in m && m.rule.k === 'copyEquippedTokens' ? [m.rule] : []))[0];
+    if (!rule || (rule.yourTurn && state.turn.active !== d.controller)) continue;
+    if (rule.tokens) { out.push({ seat: d.controller, equipment: id, tokens: rule.tokens }); continue; }
+    if (readTurnLog(state)?.counts?.['crown:' + id]) continue;
+    if (rule.of === 'chosen') {
+      const hosts = state.zones.battlefield.filter((x) => x !== id && chars(state, lib, x).types.includes('creature'));
+      if (hosts.length > 0) out.push({ seat: d.controller, equipment: id, hosts });
+      continue;
+    }
+    const on = findObject(state, id)?.attachedTo;
+    if (!on || !('obj' in on)) continue;
+    if (rule.of === 'enchanted' || chars(state, lib, on.obj).types.includes('creature')) out.push({ seat: d.controller, equipment: id, host: on.obj });
   }
   return out;
+}
+function crownPrompt(run: Run, crown: Crown): Prompt {
+  const { state, lib } = run;
+  const by = ' (' + chars(state, lib, crown.equipment).name + ')';
+  return makePrompt(state, { seat: crown.seat, for: crown.equipment, title: 'deciding which tokens to create',
+    ...(crown.tokens ? { body: { k: 'modes' as const, min: 1, max: 1, texts: ['Create the tokens as they are.', ...crown.tokens.map((t) => 'Create that many ' + tokenWords(t) + ' instead.' + by)] }, default: { k: 'modes' as const, modes: [0] } }
+      : crown.hosts ? { body: { k: 'chooseObjects' as const, from: crown.hosts, min: 0, max: 1, text: 'Create copies of a creature instead? Choose it, or none to create the tokens as they are.' + by }, default: { k: 'chooseObjects' as const, objs: [] } }
+        : { body: { k: 'yesNo' as const, text: 'Create copies of ' + chars(state, lib, crown.host as ObjId).name + ' instead?' }, default: { k: 'yesNo' as const, yes: false } }) });
+}
+const tokenWords = (t: TokenSpec): string => (t.power === undefined ? '' : String(t.power) + '/' + String(t.toughness) + ' ') + (t.name ?? t.subtypes.join(' ')) + ' tokens';
+function crownAnswer(crown: Crown, a: Answer): CrownSaid {
+  if (crown.tokens) { const k = a.k === 'modes' ? a.modes[0] ?? 0 : 0; return k > 0 && crown.tokens[k - 1] ? k - 1 : false; }
+  if (crown.hosts) { const x = a.k === 'chooseObjects' ? a.objs[0] : undefined; return x !== undefined && crown.hosts.includes(x) ? x : false; }
+  return a.k === 'yesNo' && a.yes && crown.host !== undefined ? crown.host : false;
 }
 
 export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, answers: Answer[] | null = null, attacks: Target | null = null, before: readonly ObjId[] = []): Out {
   const { state, lib, memo } = run;
+  // "Exile target creature. Create a token with "When this token dies, return the exiled card ..."": what this effect exiled, linked to the token (CR 607.2a).
+  const exiledHere = JSON.stringify(step.spec.abilities).includes(EXILED_HERE) ? objectsOf(run, { t: 'result', of: 'exiled' }) : [];
+  if (exiledHere.length > 0) step = { ...step, spec: { ...step.spec, abilities: JSON.parse(JSON.stringify(step.spec.abilities).replaceAll(EXILED_HERE, '{"t":"linked","key":"exiled"}')) as TokenSpec['abilities'] } };
   if (step.eachOpponent && !attacks) return tokensPerOpponent(run, step, answers);
   const n = whole(quantity(run, step.n));
   // Copies of several: one lot for each object that matches as the instruction runs.
   const each = step.spec.copyOf && (step.spec.copyOf.t === 'each' || step.every) ? objectsOf(run, step.spec.copyOf) : null;
   const defs = each ? each.map((id) => tokenDefOf(run, step.spec, id)) : [tokenDefOf(run, step.spec)];
   if (each && each.length === 0) { memo.them = []; return 'next'; }
+  // "A copy of the exiled card" with no card exiled, or none there any more: no token (CR 609.3, 607.2a).
+  if (step.spec.copyOf?.t === 'linked' && objectsOf(run, step.spec.copyOf).length === 0) { memo.them = []; return 'next'; }
   // Nothing was chosen as that target, or it was gone or illegal before this began: no token of it (CR 608.2b).
   const copied = step.spec.copyOf;
   if (copied?.t === 'target' && !defs[0] && !run.blind && announcedTargets(run, copied.i).every((x) => 'obj' in x && (findObject(state, x.obj) !== undefined || run.st.lostTargets?.includes(x.obj)))) { memo.them = []; return 'next'; }
@@ -210,48 +252,47 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // "A copy of a token you control" with none to choose: no token either (CR 609.3).
   if (copied?.t === 'it' && !defs[0] && !run.blind && memo.none === true && memo.them.length === 0) return 'next';
   const withN = step.enters ? whole(quantity(run, step.enters.n)) : 0;
-  if (n === null || withN === null || defs.some((d) => !d) || run.blind) return MANUAL('Create the token' + (step.spec.name ? ' (' + step.spec.name + ')' : '') + ': the engine could not work out what it is or how many.');
+  // "Create a Clue token and a Food token": all in one event, so one effect that adds or swaps tokens sees them together (CR 614.1a).
+  const besides = (step.also ?? []).map((a) => ({ def: tokenDefOf(run, a.spec), n: whole(quantity(run, a.n)) }));
+  if (n === null || withN === null || defs.some((d) => !d) || besides.some((b) => !b.def || b.n === null) || run.blind) return MANUAL('Create the token' + (step.spec.name ? ' (' + step.spec.name + ')' : '') + ': the engine could not work out what it is or how many.');
   // "If one or more tokens would be created under your control, twice that many ..." (CR 614.1a):
   // what each player really creates, in the order that player chose when two or more effects apply
   // (CR 616.1; the picks so far are in memo.scr). Nothing is created before every order is known.
-  const kept = Array.isArray(memo.scr) ? { picks: memo.scr as number[] } : (memo.scr as { picks?: number[]; crowns?: Crown[]; said?: boolean[] } | null) ?? {};
+  const kept = Array.isArray(memo.scr) ? { picks: memo.scr as number[] } : (memo.scr as { picks?: number[]; crowns?: Crown[]; said?: CrownSaid[] } | null) ?? {};
   const picks = [...(kept.picks ?? [])];
   if (answers && answers[0]?.k === 'replacement') picks.push(answers[0].choice);
   const picker = { picks, used: 0 };
   const seats = players(run, step.under ?? 'you', step.underRef);
   // "The first time you would create one or more tokens each turn, you may instead ..." (CR 614.1a):
   // the first time passes whether or not it is taken up.
-  // Each such Equipment is offered in turn until one is taken up; the others have had their first time as well.
-  const crowns = kept.crowns ?? (n > 0 ? crownsFor(run, seats) : []);
+  // Each such effect is offered in turn, whether or not one before it was taken up; all have had their first time.
+  const crowns = kept.crowns ?? (n > 0 || besides.some((b) => (b.n ?? 0) > 0) ? crownsFor(run, seats) : []);
   const said = [...(kept.said ?? [])];
-  if (answers?.[0]?.k === 'yesNo') said.push(answers[0].yes);
-  const taken = (seat: Seat): Crown | undefined => crowns.find((c, i) => c.seat === seat && said[i] === true);
+  const open = crowns[said.length];
+  if (open && answers?.[0] && answers[0].k !== 'replacement') said.push(crownAnswer(open, answers[0]));
   while (said.length < crowns.length) {
     const crown = crowns[said.length] as Crown;
-    if (taken(crown.seat)) { said.push(false); continue; }
     memo.scr = { picks, crowns, said } as never;
-    return askFor(run, makePrompt(state, {
-      seat: crown.seat, for: crown.equipment, title: 'deciding whether to copy the equipped creature',
-      body: { k: 'yesNo', text: 'Create copies of ' + chars(state, lib, crown.host).name + ' instead?' }, default: { k: 'yesNo', yes: false },
-    }));
+    return askFor(run, crownPrompt(run, crown));
   }
-  const swapOf = (seat: Seat): Parameters<typeof tokenPlan>[6] => {
-    const crown = taken(seat);
-    const def = crown && tokenDefOf(run, { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' } }, crown.host);
-    if (!crown || !def) return null;
+  // One after another where several are taken up: each still applies to what the others made of the tokens (CR 616.1f).
+  const swapsOf = (seat: Seat): NonNullable<Parameters<typeof tokenPlan>[6]> => crowns.flatMap((crown, at) => {
+    const what = said[at];
+    const def = crown.seat !== seat ? null : (typeof what === 'number' ? tokenDefOf(run, crown.tokens?.[what] as TokenSpec) : typeof what === 'string' ? tokenDefOf(run, { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' } }, what) : null);
+    if (!def) return [];
     const src = chars(state, lib, crown.equipment);
     const as: TokenSpec = { name: def.values.name, colors: [], supertypes: [], types: [], subtypes: [], abilities: [] };
-    return { def, as: { key: 'crown:' + crown.equipment, source: crown.equipment, src, controller: seat, name: src.name, self: false, rep: { event: 'token', match: { player: 'you' }, apply: { k: 'otherTokens', tokens: [as] } } } };
-  };
+    return [{ def, as: { key: 'crown:' + crown.equipment, source: crown.equipment, src, controller: seat, name: src.name, self: false, rep: { event: 'token', match: { player: 'you' }, apply: { k: 'otherTokens', tokens: [as] } } } }];
+  });
   const plans: ReturnType<typeof tokenPlan>[] = [];
   for (const seat of seats) {
-    const plan = tokenPlan(state, lib, seat, (defs as TokenDef[]).map((def) => ({ def, n })), picker, (spec, q) => {
+    const plan = tokenPlan(state, lib, seat, [...(defs as TokenDef[]).map((def) => ({ def, n })), ...(besides as { def: TokenDef; n: number }[])], picker, (spec, q) => {
       const d = tokenDefOf(run, spec);
       const k = whole(quantity(run, q));
       const blind = run.blind;
       run.blind = null;
       return d && k !== null && !blind ? { def: d, n: k } : null;
-    }, swapOf(seat));
+    }, swapsOf(seat));
     if (plan.ask) {
       memo.scr = { picks, crowns, said } as never;
       return askFor(run, orderPrompt(state, { seat, options: plan.ask.map((o) => o + ' (tokens you would create)') }));
@@ -259,7 +300,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
     plans.push(plan);
   }
   for (const plan of plans) for (const c of plan.applied) markUsed(state, c);
-  for (const c of crowns) (turnLog(state).counts ??= {})['crown:' + c.equipment] = 1;
+  for (const c of crowns) if (!c.tokens) (turnLog(state).counts ??= {})['crown:' + c.equipment] = 1;
   // CR 303.4: a Role with no creature it can enchant is not created at all.
   if (step.spec.subtypes.includes('Role') && step.attachTo) {
     const to = objectsOf(run, step.attachTo)[0];
@@ -269,6 +310,8 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // An Aura among them that is told what it goes on, by this or by the next instruction, is not asked about.
   const told = step.attachTo !== undefined || memo.q[1]?.op === 'attach';
   const made: ObjId[] = [];
+  // With those a loop made before them (CR 608.2f).
+  const others = [...before, ...(step.withLast ? memo.them : []), ...(memo.madeHere ?? [])];
   const byHand: string[] = plans.flatMap((p) => p.byHand);
   for (const [k, seat] of seats.entries()) {
     const room = Math.max(0, MAX_BATTLEFIELD - state.zones.battlefield.length);
@@ -290,17 +333,37 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
       // CR 303.4g: a token that is an Aura with nothing to enchant isn't created.
       if (!told && !tokenHasHost(run, g.def, seat)) continue;
       const left = Math.max(0, MAX_BATTLEFIELD - state.zones.battlefield.length);
-      made.push(...zones.createToken(state, lib, g.def, seat, { n: Math.min(g.n, MAX_TOKENS, room, left), tapped: !g.added && step.tapped === true, attacking: g.added ? null : attacking, beside: [...before, ...made], ...(step.enters && !g.added && withN > 0 ? { counters: { kind: step.enters.kind, n: withN } } : {}) }));
+      made.push(...zones.createToken(state, lib, g.def, seat, { n: Math.min(g.n, MAX_TOKENS, room, left), tapped: !g.added && step.tapped === true, attacking: g.added ? null : attacking, beside: [...others, ...made], ...(step.enters && !g.added && withN > 0 ? { counters: { kind: step.enters.kind, n: withN } } : {}) }));
     }
   }
+  for (const id of exiledHere.length > 0 ? made : []) noteLinks(state, id, 'exiled', exiledHere);
+  memo.madeHere?.push(...made);
+  // CR 701.16a, 603.2c: each time is one, whatever was created for it.
+  if (step.investigate) for (const seat of seats) for (let i = 0; i < Math.min(n, MAX_TOKENS); i++) emit(state, 'public', { k: 'did', act: 'investigates', seat });
+  // "All tokens created with ~": noted only where the one that makes them asks.
+  const maker = made.length > 0 ? sourceDerived(run) : null;
+  if (maker && JSON.stringify(maker.abilities).includes('"madeBySource":true')) for (const id of made) { const o = findObject(state, id); if (o) o.madeBy = maker.id; }
   if (step.attachTo) {
     // "a token attached to target creature" (CR 303.4f, 301.5): attached as it is made, where the rules allow.
     const to = objectsOf(run, step.attachTo)[0];
     if (to !== undefined) for (const id of made) attach(state, lib, id, to);
   }
+  if (step.blocking) {
+    // CR 509.4: only a creature attacking its controller (or what they protect) is blocked by it; no creature "blocks" by entering so, but one that was unblocked becomes blocked (CR 509.3c).
+    const combat = state.turn.combat;
+    const met = objectsOf(run, step.blocking).map((id) => combat?.attackers.find((a) => a.id === id)).find((a) => a !== undefined);
+    for (const id of made) {
+      if (!combat || !met || findObject(state, id)?.controller !== met.defender || !chars(state, lib, id).types.includes('creature')) continue;
+      combat.blockers.push({ id, blocking: [met.id] });
+      met.blockedBy.push(id);
+      if (!met.blocked) { met.blocked = true; emit(state, 'public', { k: 'becameBlocked', obj: met.id }); }
+    }
+  }
   // CR 508.4: what each attacks is its controller's choice, unless the instruction says it.
   if (step.attacking && !step.attackingPlayer && !step.attackingWho && !attacks) chooseAttacked(run, made);
-  memo.them = made;
+  // "Create a … Role token attached to target creature. When you do, that creature fights …": the creature, which the Role is not (CR 608.2c).
+  const host = step.attachTo && made.length > 0 && step.spec.subtypes.includes('Role') ? objectsOf(run, step.attachTo)[0] : undefined;
+  memo.them = host !== undefined ? [host] : made;
   const loose = told ? [] : made.filter((id) => chars(state, lib, id).subtypes.includes('Aura'));
   const after: QStep[] = [...(loose.length > 0 ? [{ op: '_auraTokens' as const, ids: loose, beside: [...before, ...made] }] : []), ...byHand.map((text) => ({ op: 'manual' as const, text }))];
   return after.length > 0 ? after : 'next';

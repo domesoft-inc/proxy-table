@@ -22,7 +22,7 @@ describe('effect clauses (CR 701)', () => {
     ['~ deals 2 damage to each opponent', [{ op: 'damage', n: 2, to: { t: 'player', p: 'eachOpponent' } }]],
     ['it deals damage equal to its power to target creature', [{ op: 'damage', n: { stat: 'power', of: { t: 'it' } }, to: T1, from: { t: 'it' } }]],
     ['create a Treasure token', [{ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Treasure'], abilities: [], predefined: 'Treasure' }, n: 1 }]],
-    ['investigate', [{ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, n: 1 }]],
+    ['investigate', [{ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Clue'], abilities: [], predefined: 'Clue' }, investigate: true, n: 1 }]],
     ['put a +1/+1 counter on target creature', [{ op: 'counters', kind: '+1/+1', n: 1, on: T1 }]],
     ['put two +1/+1 counters on ~', [{ op: 'counters', kind: '+1/+1', n: 2, on: { t: 'self' } }]],
     ['put a +1/+1 counter on each creature you control', [{ op: 'counters', kind: '+1/+1', n: 1, on: { t: 'each', filter: { types: ['creature'], controller: 'you' } } }]],

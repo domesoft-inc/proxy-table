@@ -20,8 +20,8 @@ export interface BlackjackPlayer {
 }
 
 export type BlackjackClientMsg =
-  | { t: 'blackjack'; a: 'list' }
-  | { t: 'blackjack'; a: 'open'; name: string; playerId: string; key?: string }
+  /** Sits down at the table in that place on the casino floor, whoever is there; with no place, at a new one. */
+  | { t: 'blackjack'; a: 'open'; station?: number; name: string; playerId: string; key?: string }
   | { t: 'blackjack'; a: 'sit'; table: string; name: string; playerId: string; key?: string }
   /** Deals this player into the next hand. */
   | { t: 'blackjack'; a: 'bet'; amount: number }
@@ -29,7 +29,6 @@ export type BlackjackClientMsg =
   | { t: 'blackjack'; a: 'leave' };
 
 export type BlackjackServerMsg =
-  | { t: 'blackjackTables'; tables: { id: string; names: string[] }[] }
   | {
     t: 'blackjackTable';
     id: string;

@@ -9,27 +9,28 @@
 // put on the stack. Only once it is answered zones.ts applies everything about how it enters, to
 // what the permanent has become. A permanent a fix places is not asked.
 import { ask, makePrompt, takeAnswers } from './agenda.js';
-import { allChars, chars } from './characteristics.js';
+import { allChars, chars, controllerOf } from './characteristics.js';
+import { dataSpan } from './ir.js';
 import { clone } from './clone.js';
 import { withExceptions } from './copies.js';
 import { copiableValuesOf } from './copyValues.js';
 import { emit } from './events.js';
 import type { ReplacementIR, ReplacementOutcome } from './ir.js';
-import { matchesObjectFilter } from './layers.js';
+import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { printedName } from './library.js';
-import { enteredTogether } from './replace.js';
-import type { Derived, GameObject, GameState, ObjId, StackData, Task } from './state.js';
+import { enteredTogether, entryExcused, without } from './replace.js';
+import type { CopiableValues, Derived, GameObject, GameState, ObjId, StackData, Task } from './state.js';
 import { newId } from './rng.js';
 import { findObject, stamp } from './state.js';
 
 type AsCopy = Extract<ReplacementOutcome, { k: 'entersAsCopy' }>;
 
 /** The first ability by which it enters as a copy; null for none. */
-function copyAbility(d: Pick<Derived, 'abilities'>): AsCopy | null {
+function copyAbility(d: Pick<Derived, 'abilities'>, applies: (rep: ReplacementIR) => boolean = () => true): AsCopy | null {
   for (const a of d.abilities) {
     const ir = a.ir;
-    if (ir.kind === 'replacement' && ir.conf === 'understood' && ir.rep.event === 'enter' && ir.rep.apply.k === 'entersAsCopy') return ir.rep.apply;
+    if (ir.kind === 'replacement' && ir.conf === 'understood' && ir.rep.event === 'enter' && ir.rep.apply.k === 'entersAsCopy' && ir.rep.apply.fixed === undefined && applies(ir.rep)) return ir.rep.apply;
   }
   return null;
 }
@@ -40,9 +41,41 @@ function models(state: GameState, lib: CardLibrary, c: AsCopy, seat: number, sel
     && matchesObjectFilter(state, c.of, d, seat, self, { lib }));
 }
 
+/** "Creatures you control enter as a copy of ~" on another permanent (CR 614.12): what it says of this one, which enters under seat's control, and what it is a copy of. */
+function imposed(state: GameState, lib: CardLibrary, obj: GameObject, seat: number, from: GameObject | null, beside: readonly ObjId[] = []): { c: AsCopy; model: ObjId } | null {
+  const before = without(state, [obj.id, ...beside]);
+  const d = { ...chars(state, lib, obj.id), controller: seat, zone: 'battlefield' as const };
+  // (Of the battlefield as it was before they came: an entrant that takes abilities away has not done so yet.)
+  for (const src of allChars(before, lib, 'battlefield')) {
+    for (const { ir } of src.abilities) {
+      if (ir.kind !== 'replacement' || ir.conf !== 'understood' || ir.rep.apply.k !== 'entersAsCopy' || ir.rep.apply.fixed === undefined || typeof ir.rep.match.what !== 'object') continue;
+      if (!matchBody(state, ir.rep.match.what, d, src.controller, src.id)) continue;
+      // "If you control an Island, creatures you control enter as a copy of ~" (CR 614.1c, 611.3a).
+      if (entryExcused(before, lib, ir.rep, from, src.controller, src.id)) continue;
+      const on = findObject(state, src.id)?.attachedTo;
+      const model = ir.rep.apply.fixed === 'self' ? src.id : on && 'obj' in on ? on.obj : undefined;
+      if (model !== undefined && model !== obj.id && findObject(state, model)?.zone === 'battlefield') return { c: ir.rep.apply, model };
+    }
+  }
+  return null;
+}
+
+/** What an effect says of the next ones to enter this turn: the first such effect that is still waiting, or was met by what enters with this one. */
+function mirrored(state: GameState, lib: CardLibrary, obj: GameObject, seat: number): NonNullable<GameState['mirrors']>[number] | null {
+  const list = (state.mirrors ?? []).filter((m) => m.turn === state.turn.number && (m.taken === undefined || m.taken.includes(obj.id)));
+  if (list.length === 0) return null;
+  const d = { ...chars(state, lib, obj.id), controller: seat, zone: 'battlefield' as const };
+  return list.find((m) => matchBody(state, m.entering, d, m.controller, null)) ?? null;
+}
+
+/** "If you attacked this turn, you may have ~ enter as a copy ...", "... if you cast it from your hand": judged without what is entering (CR 614.12), of the spell it is or was, null for none. */
+const applies = (state: GameState, lib: CardLibrary, seat: number, from: GameObject | null) => (rep: ReplacementIR): boolean => !entryExcused(state, lib, rep, from, seat, null);
+
 /** Whether a permanent about to enter has a copy to choose: with nothing there to copy it enters as itself. */
 export function entersAsCopy(state: GameState, lib: CardLibrary, obj: GameObject, seat: number): boolean {
-  const c = copyAbility(chars(state, lib, obj.id));
+  const from = obj.zone === 'stack' ? obj : null;
+  if (imposed(state, lib, obj, seat, from) !== null || mirrored(state, lib, obj, seat) !== null) return true;
+  const c = copyAbility(chars(state, lib, obj.id), applies(state, lib, seat, from));
   return c !== null && models(state, lib, c, seat, obj.id).length > 0;
 }
 
@@ -68,12 +101,19 @@ function suggest(from: readonly Derived[], seat: number, c: AsCopy): Derived | u
 }
 
 /** Makes the permanent the copy, and returns the counters the exceptions add. */
-function become(state: GameState, lib: CardLibrary, obj: GameObject, model: ObjId, c: AsCopy): ReplacementIR[] {
+function become(state: GameState, lib: CardLibrary, obj: GameObject, model: ObjId, c: AsCopy, was: CopiableValues | null = null): ReplacementIR[] {
   const of = findObject(state, model);
-  const seen = of ? copiableValuesOf(state, lib, of) : null;
+  const seen = of ? copiableValuesOf(state, lib, of) : state.leftValues?.[model]?.values ?? was;
   const own = printedName(state, lib, obj);
-  let values = seen === null ? null : withExceptions(seen, c.except ?? []);
+  // (Its own card's, not what other effects give it just now: they apply to the copy again, CR 707.2.)
+  const mine = c.keepAbilities || c.keepSize ? copiableValuesOf(state, lib, obj) : null;
+  // The token embalm made is its own card without a mana cost (CR 702.128a): that is how it is known.
+  const embalmed = c.embalmed !== undefined && obj.kind === 'token' && copiableValuesOf(state, lib, obj)?.manaCost.length === 0;
+  let values = seen === null ? null : withExceptions(seen, [...(c.except ?? []), ...(embalmed ? c.embalmed ?? [] : [])]);
   if (values !== null && c.keepName && own !== null) values = { ...values, name: own, ...(values.room === undefined ? {} : { ownName: own }) };   // CR 707.9b
+  // "It has ~'s other abilities", "its power and toughness are equal to ~'s": part of what it copies as (CR 707.9b).
+  if (values !== null && c.keepAbilities && mine) values = { ...values, abilities: [...values.abilities, ...mine.abilities.flatMap((ir) => (ir.kind === 'replacement' && ir.rep.apply.k === 'entersAsCopy' ? [] : [clone(ir)]))] };
+  if (values !== null && c.keepSize && mine && mine.power && mine.toughness) values = withExceptions(values, [{ k: 'setPT', power: mine.power.n, toughness: mine.toughness.n }]);
   if (values === null || !seen) {
     emit(state, 'public', { k: 'note', text: (own ?? 'It') + ' enters as a copy, but the engine cannot tell of what: set what it is by hand.' });
     return [];
@@ -85,8 +125,17 @@ function become(state: GameState, lib: CardLibrary, obj: GameObject, model: ObjI
     });
   } else obj.copyOf = clone(values);
   emit(state, 'public', { k: 'choice', seat: obj.controller, text: (own ?? 'the permanent') + ' as a copy of ' + seen.name });
-  const more = (c.counters ?? []).filter((x) => x.ifType === undefined || values.types.includes(x.ifType))
+  const more = (c.counters ?? []).filter((x) => (x.ifType === undefined || values.types.includes(x.ifType)) && (!x.ifYours || (of !== undefined && controllerOf(state, lib, of) === obj.controller)))
     .map((x): ReplacementIR => ({ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind: x.kind, n: x.n } }));
+  if (c.thenExile) {
+    // CR 603.12: an ability of its own, which speaks of the card that was copied.
+    const text = 'When you do, exile that card.';
+    state.pendingTriggers.push({
+      id: newId(state, 't', (id) => state.pendingTriggers.some((x) => x.id === id)), controller: obj.controller, source: obj.id, sourceLki: null, abilityIndex: null, delayed: null, builtin: null, event: state.eventSeq,
+      bindings: { it: { obj: model } }, confidence: 'understood', text,
+      ability: { kind: 'triggered', conf: 'understood', span: dataSpan(text), when: { ev: 'step' }, optional: false, effect: { steps: [{ op: 'move', what: { t: 'it' }, to: 'exile' }] } },
+    });
+  }
   return c.tapped ? [...more, { event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' } }] : more;
 }
 
@@ -97,20 +146,31 @@ export function runEnterCopy(state: GameState, lib: CardLibrary, t: Task, enter:
   const answer = (t as Task & { stage: number }).stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
   if (!obj || obj.zone !== 'battlefield') return;
   const d = chars(state, lib, obj.id);
-  const c = copyAbility(d);
   // What enters at the same time is not there yet for it to copy (CR 614.12a).
   const beside = memo.batch === null ? memo.beside ?? [] : enteredTogether(state, memo.batch);
-  const from = c === null ? [] : models(state, lib, c, d.controller, obj.id).filter((x) => !beside.includes(x.id));
-  if (answer === undefined && c !== null && from.length > 0) {
-    const first = suggest(from, d.controller, c);
+  const from = memo.stack === null ? null : { ...obj, stack: memo.stack as StackData };
+  const c = copyAbility(d, applies(without(state, [obj.id, ...beside]), lib, d.controller, from));
+  // What such a permanent says comes last, whatever it could have chosen: as a copy it is one of those too.
+  const forced = answer === undefined ? imposed(state, lib, obj, obj.controller, from, beside) : null;
+  if (forced) { enter(obj, memo.stack as StackData | null, become(state, lib, obj, forced.model, forced.c), beside); return; }
+  // What a spell said of the next ones to enter (CR 616.1): everything that enters with this one is meant as well, and nothing later.
+  const mirror = answer === undefined ? mirrored(state, lib, obj, obj.controller) : null;
+  if (mirror) {
+    mirror.taken ??= [...new Set([obj.id, ...beside])];
+    enter(obj, memo.stack as StackData | null, become(state, lib, obj, mirror.model, { k: 'entersAsCopy', of: {} }, mirror.values), beside);
+    return;
+  }
+  const offered = c === null ? [] : models(state, lib, c, d.controller, obj.id).filter((x) => !beside.includes(x.id));
+  if (answer === undefined && c !== null && offered.length > 0) {
+    const first = suggest(offered, d.controller, c);
     ask(state, makePrompt(state, {
       seat: d.controller, for: obj.id, title: 'choosing what ' + d.name + ' enters as a copy of',
-      body: { k: 'chooseObjects', from: from.map((x) => x.id), min: c.may ? 0 : 1, max: 1, text: 'As ' + d.name + ' enters: choose what it is a copy of' + (c.may ? ', or nothing.' : '.') },
+      body: { k: 'chooseObjects', from: offered.map((x) => x.id), min: c.may ? 0 : 1, max: 1, text: 'As ' + d.name + ' enters: choose what it is a copy of' + (c.may ? ', or nothing.' : '.') },
       default: { k: 'chooseObjects', objs: first ? [first.id] : [] },
     }), { ...t, stage: 1 } as Task);
     return;
   }
   const chosen = answer?.k === 'chooseObjects' ? answer.objs[0] : undefined;
-  const more = c !== null && chosen !== undefined && from.some((x) => x.id === chosen) ? become(state, lib, obj, chosen, c) : [];
+  const more = c !== null && chosen !== undefined && offered.some((x) => x.id === chosen) ? become(state, lib, obj, chosen, c) : [];
   enter(obj, memo.stack as StackData | null, more, beside);
 }

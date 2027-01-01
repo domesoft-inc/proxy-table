@@ -56,8 +56,8 @@ export { eventsFor } from './view.js';
  * one working-out of the board. answer must not change the state. rules.ts.
  */
 export { withOneBoard } from './rules.js';
-/** isAutomatic(ability): whether the engine carries out the whole ability with nothing left to resolve by hand. effects.ts. */
-export { isAutomatic } from './effects.js';
+/** isAutomatic(ability): whether the engine carries out the whole ability with nothing left to resolve by hand. cardIsAutomatic(def): the same of the whole card, which must be one that can be played. effects.ts. */
+export { cardIsAutomatic, isAutomatic } from './effects.js';
 
 /**
  * castDuringResolution(state, lib, seat, card, { free, via }, resume, declined): casts a card while a
@@ -80,11 +80,15 @@ export { copyProblem, copySpellOnStack } from './copies.js';
  * (CR 114). monarch.ts, blessing.ts, emblems.ts.
  */
 export { monarchOf } from './monarch.js';
+export type { DungeonName } from './dungeons.js';
 export { hasBlessing } from './blessing.js';
 export { emblemsOf, emblemText } from './emblems.js';
 
 /** checkDeck(lib, deck): the deck-building warnings of a Commander deck (CR 903.5, 702.124). commander.ts. */
 export { checkDeck } from './commander.js';
+
+/** outsideFits(filter, def): whether a card from outside the game is what the 'outside' question asks for; a client looks through its card files with it. outside.ts. */
+export { outsideFits } from './outside.js';
 
 /** describeEvent(state, lib, event, names): a public log line. Implemented in log.ts by Stage 1 item A. */
 export { describe as describeEvent } from './log.js';

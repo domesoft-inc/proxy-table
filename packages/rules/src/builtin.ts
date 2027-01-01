@@ -1,6 +1,7 @@
 // What the rules themselves define: the predefined tokens (CR 111.10) and the abilities that
 // keywords stand for (CR 702). Both are written as ability IR, so the same executor, trigger
-// matcher and activation code that run a card's own text run these.import { SIEGE_DEFEAT } from './battles.js';
+// matcher and activation code that run a card's own text run these.
+import { SIEGE_DEFEAT } from './battles.js';
 import type { AbilityIR, AbilityOf, CostIR, KeywordId, ObjectFilter, TargetReq } from './ir.js';
 import { dataSpan, keywordAbility } from './ir.js';
 import type { CopiableValues, Derived, DerivedAbility } from './state.js';
@@ -109,6 +110,17 @@ export const PREDEFINED_TOKENS: Readonly<Record<string, CopiableValues>> = deepF
     kind: 'activated', cost: { tap: true, parts: [] }, mana: true, timing: 'instant',
     effect: { steps: [{ op: 'addMana', choices: [['C']], n: 1, restriction: { k: 'spellsOrAbilities', filter: { types: ['artifact'] }, anyAbility: true, anyCost: true } }] },
   })]),
+  // CR 111.10w.
+  Vibranium: artifactToken('Vibranium', [keywordAbility('indestructible'), understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{T}: Add {C}. This mana can\'t be spent to cast a nonartifact spell.', {
+    kind: 'activated', cost: { tap: true, parts: [] }, mana: true, timing: 'instant',
+    effect: { steps: [{ op: 'addMana', choices: [['C']], n: 1, restriction: { k: 'spellsOrAbilities', filter: { types: ['artifact'] }, anyAbility: true, anyCost: true } }] },
+  })]),
+  // CR 111.10x.
+  Heartwood: { ...artifactToken('Heartwood', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{T}: Add {R} or {G}.', {
+    kind: 'activated', cost: { tap: true, parts: [] }, effect: { steps: [{ op: 'addMana', choices: [['R'], ['G']], n: 1 }] }, mana: true, timing: 'instant',
+  })]), colors: ['R', 'G'] },
+  // CR 111.10d: a creature.
+  Walker: { ...artifactToken('Walker', []), colors: ['B'], types: ['creature'], subtypes: ['Zombie'], power: { n: 2, star: false }, toughness: { n: 2, star: false } },
   // CR 111.10t.
   Junk: artifactToken('Junk', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{T}, Sacrifice this token: Exile the top card of your library. You may play that card this turn. Activate only as a sorcery.', {
     kind: 'activated', cost: { tap: true, parts: [SAC_SELF] }, effect: { steps: [{ op: 'impulse', who: 'you', n: 1, dur: 'untilEOT' }] }, mana: false, timing: 'sorcery',
@@ -174,14 +186,14 @@ function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
       if (!a.cost) return null;
       return understood<Triggered>(a.span.text, {
         kind: 'triggered', when: { ev: 'becomesTarget', filter: SELF, whose: 'opponent' }, optional: false,
-        effect: { steps: [{ op: 'counter', what: { t: 'bound', name: 'targeter' }, unless: a.cost }] },
+        effect: { steps: [{ op: 'counter', what: { t: 'bound', name: 'targeter' }, unless: a.cost, ...(a.x !== undefined ? { x: a.x } : {}) }] },
       });
     case 'equip':
       // CR 702.6a: attach to target creature you control, as a sorcery.
       if (!a.cost) return null;
       return understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>(a.span.text, {
-        kind: 'activated', cost: a.cost, mana: false, timing: 'sorcery',
-        effect: { steps: [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: a.filter ? { ...EQUIP_TARGET, filter: { ...a.filter, types: ['creature'], controller: 'you' }, text: 'target ' + filterText({ ...a.filter, types: ['creature'], controller: 'you' }) } : EQUIP_TARGET } }] },
+        kind: 'activated', cost: a.cost, mana: false, timing: 'sorcery', ...(a.less ? { less: a.less } : {}), ...(a.limit ? { limit: a.limit } : {}),
+        effect: { steps: [{ op: 'attach', what: { t: 'self' }, ...(a.filter?.types?.join() === 'planeswalker' ? { asCreature: true as const } : {}), to: { t: 'target', i: 0, req: a.filter?.types?.join() === 'planeswalker' ? { ...EQUIP_TARGET, filter: { types: ['planeswalker'], controller: 'you' }, text: 'target planeswalker you control' } : a.filter ? { ...EQUIP_TARGET, filter: { ...a.filter, types: ['creature'], controller: 'you' }, text: 'target ' + filterText({ ...a.filter, types: ['creature'], controller: 'you' }) } : EQUIP_TARGET } }] },
       });
     case 'partnerWith':
       // CR 702.124j: as it enters, a target player may search for the named card.
@@ -205,6 +217,12 @@ function keywordAbilityOf(a: AbilityOf<'keyword'>): AbilityIR | null {
 /** Keywords whose ability keywordAbilityOf makes. */
 export const ABILITY_KEYWORDS: readonly KeywordId[] = ['prowess', 'exalted', 'undying', 'persist', 'ward', 'equip', 'cycling', 'partnerWith', ...MORE_ABILITY_KEYWORDS];
 
+/** The abilities one instance of a keyword stands for; none for a keyword that works some other way. Vanishing stands for two. */
+export function abilitiesOfKeyword(a: AbilityOf<'keyword'>): AbilityIR[] {
+  const made = keywordAbilityOf(a);
+  return [...(made ? [made] : []), ...moreKeywordAbilities(a)];
+}
+
 /**
  * Adds, after the abilities an object has, the ability each of its keywords stands for (origin
  * 'rule'). Called once the layers have run, so a granted keyword counts; the added abilities
@@ -217,10 +235,7 @@ export function expandKeywords(d: Derived): void {
   const extra: DerivedAbility[] = [];
   for (const entry of d.abilities) {
     if (entry.ir.kind !== 'keyword') continue;
-    const made = keywordAbilityOf(entry.ir);
-    if (made) extra.push({ ir: made, origin: { k: 'rule', rule: entry.ir.kw } });
-    // Melee, rampage, renown, vanishing (keywordAbilities.ts): vanishing stands for two abilities.
-    for (const more of moreKeywordAbilities(entry.ir)) extra.push({ ir: more, origin: { k: 'rule', rule: entry.ir.kw } });
+    for (const made of abilitiesOfKeyword(entry.ir)) extra.push({ ir: made, origin: { k: 'rule', rule: entry.ir.kw } });
   }
   if (extra.length > 0) d.abilities = [...d.abilities, ...extra];
 }

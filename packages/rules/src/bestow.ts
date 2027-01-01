@@ -52,7 +52,7 @@ export function asBestowed(d: Derived): Derived {
 export function bestowWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, abilities: readonly AbilityIR[], aura: Derived): WayOption[] {
   const costs = abilities.flatMap((a) => (a.kind === 'keyword' && a.kw === 'bestow' && a.cost ? [a.cost] : []));
   if (costs.length === 0) return [];
-  return castWays(state, lib, seat, obj, aura, abilities, [], false).flatMap((o) => (o.way !== null && o.way.cost !== 'normal' ? [] : costs.map((cost) => bestowWay(o.way, cost))));
+  return castWays(state, lib, seat, obj, aura, abilities, [], false, true).flatMap((o) => (o.way !== null && o.way.cost !== 'normal' ? [] : costs.map((cost) => bestowWay(o.way, cost))));
 }
 
 /** Cast bestowed for this cost, in place of a way that pays the mana cost; what else belongs to that way stays. */
