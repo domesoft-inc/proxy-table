@@ -43,8 +43,8 @@ export function tappedFor(state: GameState, lib: CardLibrary, d: Derived, made: 
   }));
 }
 
-/** The types of mana d could produce when tapped, once those effects have changed them (CR 106.7). */
-export function typesTapped(state: GameState, lib: CardLibrary, d: Derived, types: readonly ManaType[], field?: readonly Derived[]): ManaType[] {
-  if (!libraryFacts(lib).tapMade) return [...types];
-  return [...new Set(types.flatMap((t) => tappedFor(state, lib, d, [t], [], field).flatMap((w) => w.made)))];
+/** The types of mana d could produce when tapped, once those effects have changed each of its outputs, whole (CR 106.7). */
+export function typesTapped(state: GameState, lib: CardLibrary, d: Derived, outputs: readonly (readonly ManaType[])[], field?: readonly Derived[]): ManaType[] {
+  if (!libraryFacts(lib).tapMade) return [...new Set(outputs.flat())];
+  return [...new Set(outputs.flatMap((o) => tappedFor(state, lib, d, o, [], field).flatMap((w) => w.made)))];
 }

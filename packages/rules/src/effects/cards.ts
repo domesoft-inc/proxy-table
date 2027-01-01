@@ -38,7 +38,9 @@ import { holdsSecret } from '../hidden.js';
 /** Each discards their whole hand, then draws as many as that was, less so many (CR 101.4: all discard before any draws). */
 export function wheel(run: Run, step: StepOf<'wheel'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
-  let held = players(run, step.who, step.whoRef).map((seat) => [seat, [...zoneList(state, 'hand', seat)]] as const);
+  // "... can't cause you to discard cards": such a player discards none, so draws none for them; cards put into a library are not discarded (CR 101.2, 701.9a).
+  const kept = (seat: Seat): boolean => step.away === undefined && keepsTheirHand(state, lib, seat, run.you);
+  let held = players(run, step.who, step.whoRef).map((seat) => [seat, kept(seat) ? [] : [...zoneList(state, 'hand', seat)]] as const);
   if (step.any) {
     // CR 101.4a: each chooses in secret, all at once; nobody sees how many another discards first.
     const asked = held.filter(([, ids]) => ids.length > 0);

@@ -301,6 +301,8 @@ describe('an emblem with an ability to activate', () => {
     const t = open(view(true));
     const tag = () => t.root.find('the emblem tag', (el) => el.className.includes('r-desig'));
     expect(tag().className).toContain('r-usable');
+    // A button, so that the keyboard reaches it.
+    expect(tag().tagName).toBe('button');
     tag().click();
     expect(JSON.stringify(t.sent)).toContain('"activate","obj":"e1"');
     expect(open(view(false)).root.find('the emblem tag', (el) => el.className.includes('r-desig')).className).not.toContain('r-usable');

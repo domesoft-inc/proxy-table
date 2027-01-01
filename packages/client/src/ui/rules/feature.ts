@@ -379,16 +379,18 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
       if (words.length > 0) bits.push(h('span.r-pstat', { class: rp && rp.status !== 'playing' ? 'out' : '' }, words.join(' · ')));
       // The monarch, the city's blessing and emblems (public), each with its words on hover.
       for (const tag of designationTags(rp)) {
-        const el = h('span.r-pstat.r-desig', { title: tag.title, dataset: { kind: tag.kind } }, tag.text);
-        // An emblem with an ability to activate is no card on the table: its tag is what is clicked (CR 114.4).
+        // An emblem with an ability to activate is no card on the table: its tag is the button for it (CR 114.4).
         const uses = tag.kind === 'emblem' ? emblemUses(rules, rp) : [];
+        const el = uses.length > 0
+          ? h('button.r-pstat.r-desig.r-usable', { type: 'button', title: tag.title + '\nClick to activate.', dataset: { kind: tag.kind } }, tag.text)
+          : h('span.r-pstat.r-desig', { title: tag.title, dataset: { kind: tag.kind } }, tag.text);
         if (uses.length > 0) {
-          el.classList.add('r-usable');
-          el.title = tag.title + '\nClick to activate.';
           el.addEventListener('click', (e: MouseEvent) => {
             e.stopPropagation();
-            if (uses.length === 1) void rules.act(uses[0]!.action);
-            else openMenu(e.clientX, e.clientY, [{ header: 'Emblems' }, ...uses.map((u) => ({ label: u.label, action: () => void rules.act(u.action) }))]);
+            if (uses.length === 1) return void rules.act(uses[0]!.action);
+            // Pressed with a key there is no pointer: the menu opens under the tag.
+            const box = e.detail === 0 ? el.getBoundingClientRect() : null;
+            openMenu(box?.left ?? e.clientX, box?.bottom ?? e.clientY, [{ header: 'Emblems' }, ...uses.map((u) => ({ label: u.label, action: () => void rules.act(u.action) }))]);
           });
         }
         bits.push(el);

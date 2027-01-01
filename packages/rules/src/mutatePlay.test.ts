@@ -264,6 +264,8 @@ describe('a merged permanent face down (CR 731.2e-g)', () => {
     expect(whole(t, id)).toStrictEqual(['Test Boar', 1, 1, 'vigilance']);
     const under = (seat: Seat) => viewFor(t.sc.state, t.sc.lib, seat).battlefield.find((o) => o.id === id)?.under?.map((u) => u?.name ?? null);
     expect([under(0), under(1)]).toStrictEqual([['Test Morph'], [null]]);
+    // Its controller is told that it is face down: it gives the permanent nothing.
+    expect(viewFor(t.sc.state, t.sc.lib, 0).battlefield.find((o) => o.id === id)?.under?.[0]).toMatchObject({ faceDown: true });
     expect(JSON.stringify(viewFor(t.sc.state, t.sc.lib, 1))).not.toContain('Test Morph');
     sound(t);
   });

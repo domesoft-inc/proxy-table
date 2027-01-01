@@ -5,7 +5,7 @@
 //
 // Card text stays in memory here for the room's lifetime: it is never written anywhere or logged.
 import type { CardRef, RulesCard, RulesCardReport, RulesSeatSummary, RulesServerMsg, Look, Print } from '@proxytable/shared';
-import { LIMITS, RULES_LIMITS, RULES_PROTOCOL_VERSION, profileOf, undoLine, type DeckProfile, type Mvp } from '@proxytable/shared';
+import { LIMITS, RULES_LIMITS, RULES_PROTOCOL_VERSION, profileOf, tokenNames, undoLine, type DeckProfile, type Mvp } from '@proxytable/shared';
 import {
   apply,
   defaultAnswer,
@@ -316,11 +316,15 @@ export class RulesRoom implements RulesHost {
       if (!card) return void this.refuse(seat, 'The data of that card is malformed.');
       sent.set(nameKey(card.name), card);
     }
-    // Only the cards picked, their other faces and tokens: nothing else gets into the game's library.
+    // Only the cards picked, their other faces and tokens, and a card whose name is all they say of a token
+    // they create (CR 111.11): nothing else gets into the game's library.
     const chosen = picks.map((r) => sent.get(nameKey(r.name)));
     const backs = new Set(chosen.flatMap((c) => (c?.transform === undefined ? [] : [nameKey(c.transform)])));
     if (chosen.some((c) => c === undefined || c.isToken || c.side === 'back')) return void this.refuse(seat, 'The data of the card you chose is missing.');
-    for (const [key, card] of sent) if (!chosen.includes(card) && !card.isToken && !(backs.has(key) && card.side === 'back')) return void this.refuse(seat, 'Card data of a card you did not choose: ' + card.name + '.');
+    const makers = [...chosen, ...[...backs].map((key) => sent.get(key)).filter((c) => c?.side === 'back')];
+    const made = new Set(makers.flatMap((c) => tokenNames(c?.text ?? '')).map(nameKey));
+    const known = (key: string, card: RulesCard): boolean => chosen.includes(card) || card.isToken || (card.side === 'back' ? backs.has(key) : made.has(key));
+    for (const [key, card] of sent) if (!known(key, card)) return void this.refuse(seat, 'Card data of a card you did not choose: ' + card.name + '.');
 
     const s = this.seat(seat);
     // What the seat's cards say already stays as it is: the game is played with it.
@@ -335,8 +339,8 @@ export class RulesRoom implements RulesHost {
       s.cards = next;
       s.read = read;
       // The new cards were made in the order they were picked.
-      const made = Object.keys(after.cards).filter((key) => !Object.hasOwn(game.state.cards, key));
-      picks.forEach(({ set, num }, i) => { if (made[i]) game.brought.set(made[i], { set, num }); });
+      const fresh = Object.keys(after.cards).filter((key) => !Object.hasOwn(game.state.cards, key));
+      picks.forEach(({ set, num }, i) => { if (fresh[i]) game.brought.set(fresh[i], { set, num }); });
       this.printed = null;
     });
   }
@@ -381,6 +385,7 @@ export class RulesRoom implements RulesHost {
     game.undo = null;
     // A card brought in and taken back: its key goes to the next card made.
     for (const key of game.brought.keys()) if (!Object.hasOwn(game.state.cards, key)) game.brought.delete(key);
+    this.printed = null;
     log(this.g, undoLine(name(this.g, seat)));
     const msg: RulesServerMsg = { t: 'rulesUndone', seat, v: game.state.v };
     this.g.seats.forEach((_, i) => send(this.g, i, msg));
@@ -562,7 +567,13 @@ export class RulesRoom implements RulesHost {
       }
     });
     const byDef = new Map([...lines].map(([key, prints]) => [key, prints[0]!]));
-    const only = new Map([...lines].filter(([, prints]) => prints.every((p) => p.set === prints[0]!.set && p.num === prints[0]!.num)).map(([key, prints]) => [key, prints[0]!]));
+    // A card brought in from outside the game may be another printing of one the deck holds.
+    const all = new Map(lines);
+    for (const [card, print] of this.game?.brought ?? []) {
+      const def = state.cards[card]?.def;
+      if (def !== undefined && (print.set || print.num)) all.set(def, [...(all.get(def) ?? []), print]);
+    }
+    const only = new Map([...all].filter(([, prints]) => prints.every((p) => p.set === prints[0]!.set && p.num === prints[0]!.num)).map(([key, prints]) => [key, prints[0]!]));
     const byCard = new Map<string, Print>();
     for (const card of Object.values(state.cards)) {
       const brought = this.game?.brought.get(card.key);

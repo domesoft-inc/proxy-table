@@ -361,6 +361,12 @@ export function quantitiesAsEntering(state: GameState, lib: CardLibrary): (q: Qu
   return (q, you, self) => quantityPrinted(state, q, everyone(), you, self, undefined, lib);
 }
 
+/** Whether the "as long as" conditions of one moment hold, judged as abilityEffects judges them (CR 611.3a): one that cannot be told does not. */
+export function conditionsNow(state: GameState, lib: CardLibrary): (c: ConditionIR, you: Seat, self: ObjId) => boolean {
+  const everyone = everyoneOf(state, lib);
+  return (c, you, self) => conditionPrinted(state, c, everyone(), you, self, undefined, undefined, lib) === true;
+}
+
 /** An "as long as" condition (CR 611.3a) from copiable values; null when it cannot be told. */
 function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printed[], you: Seat, source: ObjId, that?: Seat, self?: Printed, lib?: CardLibrary): boolean | null {
   if (c.c === 'somePlayerHand') return state.players.some((p, s) => p.status === 'playing' && (state.zones.hand[s]?.length ?? 0) <= c.atMost);

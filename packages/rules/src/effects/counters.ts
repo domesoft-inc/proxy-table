@@ -327,7 +327,8 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
   if (step.remove) began(run, 'countersRemoved');
   if (step.remove) { for (const id of ids) if (!counterStays(state, run.lib, id, step.kind)) resultLog(run).countersRemoved += Math.min(all, countersOn(getObject(state, id), step.kind)); }
   else began(run, 'countersPut', 'gotCounter');
-  const on = (id: ObjId): number => getObject(state, id).counters[step.kind] ?? 0;
+  const on = (id: ObjId): number => findObject(state, id)?.counters[step.kind] ?? 0;
+  const had: { id: ObjId; n: number }[] = [];
   // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.
   const force = step.remove ? [] : rulesInForce(state, run.lib);
   const may = (on: Target): boolean => step.remove === true || !countersForbidden(state, run.lib, on, step.kind, force);
@@ -339,11 +340,8 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
     if (!may({ obj: id })) continue;
     if (step.remove) { if (!counterStays(state, run.lib, id, step.kind)) changeCounters(state, { obj: id }, step.kind, -n, run.you); }
     else {
-      const had = on(id);
+      had.push({ id, n: on(id) });
       putCounters(state, run.lib, id, step.kind, n, run.you);
-      if (n > 0) noteHere(run, 'gotCounter', id);
-      // Only +1/+1 counters are ever asked after ("if you put two or more +1/+1 counters on creatures this way").
-      if (step.kind === '+1/+1' && chars(state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + Math.max(0, on(id) - had);
     }
   }
   for (const seat of playersMeant(run, step.on)) {
@@ -354,6 +352,23 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
     else putPlayerCounters(state, run.lib, seat, step.kind, all, run.you);
   }
   speakOf(run, step.on, ids);
+  if (had.length === 0) return 'next';
+  const then = { op: '_gotCounters' as const, kind: step.kind, had };
+  // Somebody is asked first in which order two effects change their number (CR 616.1): what came of it is noted after that.
+  if (!state.pending) return gotCounters(run, then);
+  run.memo.q.splice(1, 0, then);
+  return 'next';
+}
+
+/** Notes the permanents that really got counters: none where there was no more room, or another effect put none (CR 608.2c, 609.3). */
+export function gotCounters(run: Run, step: StepOf<'_gotCounters'>): Out {
+  for (const { id, n } of step.had) {
+    const more = (findObject(run.state, id)?.counters[step.kind] ?? 0) - n;
+    if (more <= 0) continue;
+    noteHere(run, 'gotCounter', id);
+    // Only +1/+1 counters are ever asked after ("if you put two or more +1/+1 counters on creatures this way").
+    if (step.kind === '+1/+1' && chars(run.state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + more;
+  }
   return 'next';
 }
 

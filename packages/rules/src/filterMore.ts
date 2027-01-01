@@ -157,6 +157,9 @@ export function inCombatWith(state: GameState, a: ObjId, b: ObjId): boolean {
     || combat.attackers.some((x) => (x.id === a && x.blockedBy.includes(b)) || (x.id === b && x.blockedBy.includes(a)));
 }
 
+/** An object a filter compares with: as it is so far while the layers are being worked out, where asking for its final values would begin them again (layers.ts asksOthers sees to it that every permanent is there). */
+const onBoard = (state: GameState, lib: CardLibrary, id: ObjId, env: FilterEnv | undefined): Derived => env?.board?.find((x) => x.id === id) ?? chars(state, lib, id);
+
 /**
  * Whether d passes the fields of f this file knows. source is what "~" is for the filter; again
  * judges another whole filter, of the same object or of another, with the caller's own matcher (anyOf, targets).
@@ -209,11 +212,11 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const attacker = (state.turn.combat?.attackers ?? []).find((a) => a.id === d.id);
     const target = attacker?.target;
     const attacked = target && 'player' in target ? target.player : d.leftAttacked;
-    if (f.attackingYou === 'orWalker' && target && 'obj' in target && attacker?.defender === you && state.objects[target.obj]?.controller === you) return true;
-    if (attacked === undefined) return false;
-    if (f.attackingFoe && (you === undefined || attacked === you)) return false;
-    if (f.attackingYou && attacked !== you) return false;
-    if (f.attackingThat && attacked !== env?.that?.()) return false;
+    const walker = target && 'obj' in target ? state.objects[target.obj] : undefined;
+    const atWalker = f.attackingYou === 'orWalker' && walker !== undefined && attacker?.defender === you && (walker.heldBy ?? walker.controller) === you;
+    if (f.attackingYou && !atWalker && (attacked === undefined || attacked !== you)) return false;
+    if (f.attackingFoe && (attacked === undefined || you === undefined || attacked === you)) return false;
+    if (f.attackingThat && (attacked === undefined || attacked !== env?.that?.())) return false;
   }
   if (f.attackedThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.attacked.includes(d.id) ?? false))) return false;
   // "with mana value X": only where X is known (an effect that resolves).
@@ -243,7 +246,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.unpaired && partnerOf(state, d.id) !== null) return false;
   if (f.loneName) {
     const { lib } = env ?? {};
-    if (!lib || (d.name !== '' && state.zones.battlefield.some((id) => id !== d.id && ((o) => o.controller === d.controller && o.name === d.name)(chars(state, lib, id))))) return false;
+    if (!lib || (d.name !== '' && state.zones.battlefield.some((id) => id !== d.id && ((o) => o.controller === d.controller && o.name === d.name)(onBoard(state, lib, id, env))))) return false;
   }
   if (f.pairedWithSource) {
     const mate = source === null ? null : partnerOf(state, source);
@@ -270,7 +273,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const lib = env?.lib;
     if (!lib || you === undefined) return false;
     const name = d.name.toLowerCase();
-    if (state.zones.battlefield.some((id) => { const c = chars(state, lib, id); return c.controller === you && c.subtypes.includes('Aura') && c.name.toLowerCase() === name; })) return false;
+    if (state.zones.battlefield.some((id) => { const c = onBoard(state, lib, id, env); return c.controller === you && c.subtypes.includes('Aura') && c.name.toLowerCase() === name; })) return false;
   }
   if (f.mvWithinSourcePower) {
     const power = env?.look?.({ t: 'self' })?.power ?? env?.all?.find((x) => x.id === source)?.power ?? (env?.lib && source ? chars(state, env.lib, source).power : null);
@@ -349,7 +352,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (!lib || you === undefined) return false;
     const kin = f.kinOf.some((g) => (g.zone === 'graveyard' ? state.zones.graveyard.flat() : state.zones.battlefield).some((id) => {
       if (id === d.id) return false;
-      const other = chars(state, lib, id);
+      const other = onBoard(state, lib, id, env);
       return again(g, other) && shareCreatureType(d, other);
     }));
     if (!kin) return false;

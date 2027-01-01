@@ -18,6 +18,7 @@ import { CIPHER_TITLE, ENLIST_TITLE, FRIEND_TITLE, NO_TARGET_NOTE, PICK_TITLE, P
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
+import { seatWord } from '../turnOrder.js';
 import { PRICE_TITLE } from '../enterInstead.js';
 import { aimOf, askedOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
 
@@ -657,6 +658,13 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       return { k: 'chooseNumber', n: /pay|lose|life|damage to you/.test(s) ? b.min : b.max > b.min + 20 ? b.min : b.max };
     }
     case 'chooseType': {
+      // One more vote for a player, or none (effects/vote.ts): as he would choose a player.
+      const seats = b.options.flatMap((x) => { const n = /^Seat (\d+)$/.exec(x)?.[1]; return n === undefined ? [] : [Number(n) - 1]; });
+      if (seats.length > 0 && b.options.length === seats.length + 1) {
+        const foe = threat(t);
+        const to = aimOf(b.text + ' ' + subject(t, p), 'player') === 'help' && seats.includes(t.me) ? t.me : foe !== null && seats.includes(foe) ? foe : seats.find((s) => s !== t.me);
+        return { k: 'chooseType', type: to === undefined ? b.options[b.options.length - 1] as string : seatWord(to) };
+      }
       const seen = new Map<string, number>();
       for (const c of [...v.hand, ...boardOf(t, t.me), ...v.command.filter((x) => x.owner === t.me)]) for (const s of is(c, 'creature') ? c.rules?.subtypes ?? [] : []) seen.set(s.toLowerCase(), (seen.get(s.toLowerCase()) ?? 0) + 1);
       const best = top(b.options, 1, (x) => seen.get(x.toLowerCase()) ?? 0)[0];

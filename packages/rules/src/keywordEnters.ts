@@ -103,7 +103,7 @@ export function runReadAhead(state: GameState, lib: CardLibrary, t: Task): void 
     // CR 702.155b, 715.2b: the counters below the chosen chapter are simply there, so that skipped
     // chapters do not trigger; the last one is put, so that the chosen chapter does.
     if (n > 1) obj.counters.lore = n - 1;
-    putCounters(state, lib, obj.id, 'lore', 1, d.controller);
+    putCounters(state, lib, obj.id, 'lore', 1, d.controller, 0, undefined, false, true);
     return;
   }
   ask(state, makePrompt(state, {
@@ -153,7 +153,7 @@ export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
     moveObjects(state, lib, eaten.map((x) => makeMoveRequest(x, 'graveyard', 'sacrifice', { asEnters: id })));
     const now = state.zones.battlefield;
     state.zones.battlefield = [...order.filter((x) => x === id || now.includes(x)), ...now.filter((x) => !order.includes(x))];
-    putCounters(state, lib, id, '+1/+1', (n ?? eaten.length) * eaten.length, d.controller);
+    putCounters(state, lib, id, '+1/+1', (n ?? eaten.length) * eaten.length, d.controller, 0, undefined, false, true);
   }
   if (left.length > 1) queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: left.slice(1) as unknown as Json, ...(t.memo.beside === undefined ? {} : { beside: t.memo.beside }) } });
 }
@@ -176,7 +176,7 @@ export function runRiot(state: GameState, lib: CardLibrary, t: Task): void {
     const d = chars(state, lib, id);
     if (answer.yes) {
       // CR 122.6: a counter it enters with is a counter put on it.
-      putCounters(state, lib, obj.id, '+1/+1', 1, d.controller);
+      putCounters(state, lib, obj.id, '+1/+1', 1, d.controller, 0, undefined, false, true);
     } else {
       // "It gains haste": for as long as it stays on the battlefield (the effect names this object only, CR 400.7).
       state.effects.push({

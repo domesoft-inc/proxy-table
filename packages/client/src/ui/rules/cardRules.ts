@@ -81,8 +81,11 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
   if (obj?.zone === 'phased' && zone === 'battlefield') out.push({ cls: 'r-phased', title: 'Phased out: it is treated as though it does not exist until it phases in', text: 'phased out' });
   // CR 702.140e: what lies under it gives it abilities that the card on top does not show; the enlarged card has them in full.
   if (obj?.under) {
-    const names = obj.under.map((u) => u?.name ?? 'a face-down card').join(', ');
-    out.push({ cls: 'r-merged', title: 'Merged: under it lies ' + names + '. It has the abilities of all of them.', text: '+ ' + names });
+    const under = rules.under(obj.id);
+    const names = under.map((u) => u.name ?? 'a face-down card').join(', ');
+    const giving = under.filter((u) => u.gives).map((u) => u.name);
+    const has = giving.length === under.length ? 'It has the abilities of all of them.' : giving.length > 0 ? 'It has the abilities of ' + giving.join(' and ') + ' too.' : 'What is face down gives it no abilities.';
+    out.push({ cls: 'r-merged', title: 'Merged: under it lies ' + names + '. ' + has, text: '+ ' + names });
   }
   if (!obj || !r) return out;
   if (zone === 'battlefield') {
@@ -115,8 +118,15 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
     }
     if (r.partial) out.push({ cls: 'r-check', title: 'Two effects may depend on each other: check this card', text: 'check' });
   }
-  else if (zone === 'exile') for (const m of r.marks ?? []) out.push({ cls: 'r-mark', title: 'This card is ' + m + ': it triggers when that creature dies.', text: m });
+  else if (zone === 'exile') for (const m of r.marks ?? []) out.push({ cls: 'r-mark', title: 'This card is ' + m + exiledMark(m), text: m });
   return out;
+}
+
+/** What a mark on a card in exile means for the game (view.ts): haunting a creature (CR 702.55) or encoded on one (CR 702.99). */
+function exiledMark(mark: string): string {
+  if (mark.startsWith('haunting ')) return ': it triggers when that creature dies.';
+  if (mark.startsWith('encoded on ')) return ': when that creature deals combat damage to a player, a copy of this card may be cast.';
+  return '.';
 }
 
 /** The classes a card gets in a rules game. */

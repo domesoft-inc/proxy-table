@@ -25,6 +25,8 @@ export interface AtOnce {
   without?: readonly string[];
   /** The X of the spell that the permanent was, for what it does as it enters (CR 107.3m). */
   x?: number;
+  /** The source is still entering as this is done, and sees nothing of it (CR 603.6d, 614.12; enterDeed.ts). */
+  entering?: true;
   text: string;
 }
 
@@ -44,6 +46,7 @@ export function runAtOnce(state: GameState, lib: CardLibrary, a: AtOnce): void {
   if (!st) return;
   st.atOnce = 'part';
   if (a.x !== undefined) st.x = a.x;
+  if (a.entering && a.source !== null) st.asEnters = a.source;
   if (a.without) st.without = [...a.without];
   const depth = state.agenda.length;
   effectsRunner(state, lib, { k: 'resolveTop', phase: 'effects', step: 0, stage: 0, memo: { obj: id } } as TaskOf<'resolveTop'>);

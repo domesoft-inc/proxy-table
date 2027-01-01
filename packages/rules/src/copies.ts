@@ -101,13 +101,15 @@ export function newTargetsOffer(state: GameState, lib: CardLibrary, copy: GameOb
   const either = legal.map((list, i) => [...list, ...(now[i] as Target[]).filter((t) => !list.some((l) => same(l, t)))]);
   const some = legal.some((list, i) => list.some((t) => !(now[i] as Target[]).some((n) => same(n, t))
     && firstTargets(reqs, either.map((all, j) => (j === i ? [t, ...((reqs[j] as TargetReq).min > 1 ? all.filter((x) => !same(x, t)) : [])] : all))) !== null));
-  if (!some) return null;
+  // Two targets of a divided amount may also change places, each getting the other's share (CR 601.2d, 707.10c).
+  const shares = (i: number): number[] => { const before = now.slice(0, i).reduce((n, list) => n + list.length, 0); return (now[i] as Target[]).flatMap((t, k) => ((legal[i] as Target[]).some((l) => same(l, t)) ? [st.division[before + k] ?? 0] : [])); };
+  if (!some && !now.some((_list, i) => new Set(shares(i)).size > 1)) return null;
   return { reqs, legal, now };
 }
 
 /**
  * The targets of a copy that is to target this and nothing else (CR 707.10d-e): the same for each target the spell has.
- * null when it could not be the target of one of them, or a single "target" of the spell has several: then no such
+ * null when it could not be the target of one of them, or of all of them together ("another target", CR 115.3), or a single "target" of the spell has several: then no such
  * copy is made. The spell is looked at as the one who will control the copy would have it.
  */
 export function targetsAt(state: GameState, lib: CardLibrary, spell: GameObject, controller: Seat, at: Target): Target[][] | null {
@@ -115,8 +117,9 @@ export function targetsAt(state: GameState, lib: CardLibrary, spell: GameObject,
   if (!st || st.targets.every((list) => list.length === 0)) return null;
   const theirs = { ...spell, controller };
   const reqs = announcedReqs(state, lib, theirs);
-  return st.targets.every((list, i) => list.length === 0 || (list.length === 1 && reqs[i] !== undefined && isLegalTarget(state, lib, theirs, reqs[i] as TargetReq, at)))
-    ? st.targets.map((list) => list.map(() => ({ ...at }))) : null;
+  if (!st.targets.every((list, i) => list.length === 0 || (list.length === 1 && reqs[i] !== undefined && isLegalTarget(state, lib, theirs, reqs[i] as TargetReq, at)))) return null;
+  const all = st.targets.map((list) => list.map(() => ({ ...at })));
+  return apartProblem(reqs, all) === null ? all : null;
 }
 
 /** The question "which targets does the copy have?" for its controller; the default keeps every one as it is. */
