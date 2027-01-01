@@ -24,8 +24,9 @@ describe('read, and near misses left by hand', () => {
     ['When this creature dies, distribute X +1/+1 counters among any number of target creatures you control, where X is the number of +1/+1 counters on this creature.', 'When ~ dies, distribute X +1/+1 counters among any number of target creatures you control, where X is the number of +1/+1 counters on ~.'],
     ['Whenever this creature deals combat damage to a player, distribute that many +1/+1 counters among any number of other target creatures you control.', 'Whenever ~ deals combat damage to a player, distribute that many +1/+1 counters among any number of other target creatures you control.'],
     ['Whenever this creature deals combat damage to a player, distribute up to that many +1/+1 counters among any number of target creatures.', 'Whenever ~ deals combat damage to a player, distribute up to that many +1/+1 counters among any number of target creatures.'],
-    // A number that may still change before the ability resolves, one nothing gave, and a number of the player's choosing.
-    ['When this creature dies, distribute X +1/+1 counters among any number of target creatures you control, where X is the number of creatures you control.', 'by hand'],
+    // A number counted as the ability goes on the stack, which is when it is divided (CR 601.2d, 603.3d).
+    ['When this creature dies, distribute X +1/+1 counters among any number of target creatures you control, where X is the number of creatures you control.', 'When ~ dies, distribute X +1/+1 counters among any number of target creatures you control, where X is the number of creatures you control.'],
+    // A number nothing gave.
     ['When this creature enters, distribute that many +1/+1 counters among any number of creatures you control.', 'by hand'],
   ])('%s', (text, says) => expect(words(text)).toStrictEqual([says]));
 });
