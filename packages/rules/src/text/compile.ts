@@ -605,7 +605,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
     const w = body.when;
     if ([w, ...(w.or ?? [])].every((e) => NAMES_A_PLAYER.includes(e.ev) || (e.ev === 'dealsDamage' && !e.victim && e.whose !== undefined && e.whose !== 'your')
       // "... becomes the target of a spell or ability an opponent controls, ... that player ...": who controls what targets it (CR 115.1).
-      || (e.ev === 'becomesTarget' && e.whose !== undefined) || namesPlayer(e))) return body;
+      || e.ev === 'becomesTarget' || namesPlayer(e))) return body;
     // "if that player controls more creatures than you" of an event that is about no player: nobody is meant.
     if (asksThem && body.ifCond && !theirs) return { ...body, ifCond: { c: 'manual', text: conditionText(body.ifCond) } };
   }

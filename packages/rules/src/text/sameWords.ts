@@ -102,6 +102,10 @@ const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  // Whoever controls the spell spoken of (CR 109.5): of what an event was about, "that player"; of a target, "its controller".
+  [/^(When(?:ever)? [^,\n]* becomes the target of a spell(?: or ability)?, [^.\n]*?)\bthat spell(?: or ability)?'s controller\b/gm, '$1that player'],
+  [/(?<=^(?:Counter|Change the target of) target (?:[a-z]+ )*spell\b[^\n]*?)\b([Tt])hat spell's controller\b/gm, (_all: string, t: string) => (t === 'T' ? 'Its' : 'its') + ' controller'],
+  [/(?<=^Counter target (?:[a-z]+ )*spell\. [^\n]*?)\bthe spell's mana value\b/gm, 'its mana value'],
   // The one player who has more than each other player is the one with the most.
   [/(\bif a player (?:has|controls) more ([\w -]+?) than each other player, )the player ((?:with|who has|who controls) the most) \2 (?=gains control of )/g, '$1choose the one player $3 $2. That player '],
   [/(\bif that player controls more ([\w -]+?) than each other player, )the player (?=creates )/g, '$1that player '],
