@@ -13,7 +13,7 @@ import { clone } from '../clone.js';
 import { defenderFor } from '../combat.js';
 import { emit } from '../events.js';
 import { nextInt } from '../rng.js';
-import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
+import type { GameObject, MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeMadeToSacrifice } from '../playerRules.js';
 import { grantCast } from '../castWays.js';
 import { apnapOrder, findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
@@ -281,15 +281,11 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
       if (that === undefined) return MANUAL('Put it onto the battlefield under the control of the player the card speaks of.');
       over.controller = that;
     }
-    if (step.faceDown) {
-      // Nothing of the card itself counts as it enters, so an Aura needs nothing to enchant (CR 708.3).
-      memo.them = moveNoted(run, 'entered', ids, 'battlefield', 'effect', { ...over, faceDown: true, ...(step.faceDown === true ? {} : { downAs: step.faceDown }) });
-      return 'next';
-    }
     const only = step.countersIf;
     const first = ids[0];
     // What it will be there, with what the battlefield makes of it (CR 614.12), and not what it is in the graveyard.
-    const will = first !== undefined && only !== undefined ? asEntering(state, run.lib, getObject(state, first), over.controller ?? getObject(state, first).owner) : null;
+    const entrant = (id: ObjId): GameObject => { const o = getObject(state, id); return !step.faceDown ? o : { ...o, status: { ...o.status, faceDown: true }, ...(step.faceDown === true ? {} : { downAs: step.faceDown }) }; };
+    const will = first !== undefined && only !== undefined ? asEntering(state, run.lib, entrant(first), over.controller ?? getObject(state, first).owner) : null;
     const fits = only === undefined || (will !== null && matchBody(state, { ...only, controller: 'any' }, will, run.you, run.self, filterEnv(run)));
     if (step.counters && fits) over.counters = { [step.counters.kind]: step.counters.n };
     for (const x of step.entersWith ?? []) {
@@ -297,8 +293,13 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
       if (n === null) return MANUAL('Put it onto the battlefield (the engine could not work out with how many counters).');
       if (n <= 0) continue;
       const fit = x.if;
-      const ones = fit === undefined ? ids : ids.filter((id) => matchBody(state, { ...fit, controller: 'any' }, asEntering(state, run.lib, getObject(state, id), over.controller ?? getObject(state, id).owner), run.you, run.self, filterEnv(run)));
+      const ones = fit === undefined ? ids : ids.filter((id) => matchBody(state, { ...fit, controller: 'any' }, asEntering(state, run.lib, entrant(id), over.controller ?? getObject(state, id).owner), run.you, run.self, filterEnv(run)));
       for (const id of ones) extra[id] = { ...(extra[id] ?? over.counters), [x.kind]: (extra[id] ?? over.counters)?.[x.kind] === undefined ? n : ((extra[id] ?? over.counters)?.[x.kind] as number) + n };
+    }
+    if (step.faceDown) {
+      // Nothing of the card itself counts as it enters, so an Aura needs nothing to enchant (CR 708.3); the counters it is to enter with it has.
+      memo.them = moveNoted(run, 'entered', ids, 'battlefield', 'effect', { ...over, faceDown: true, ...(step.faceDown === true ? {} : { downAs: step.faceDown }) }, (id) => (extra[id] ? { counters: extra[id] } : {}));
+      return 'next';
     }
   }
   // CR 712.14a: a card without another face to enter with stays where it is.
@@ -311,7 +312,11 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     const host = objectsOf(run, step.attachTo).find((id) => getObject(state, id).zone === 'battlefield');
     // "... attached to target opponent" (CR 303.4, 702.5d).
     const player = host === undefined ? playersOfRef(run, step.attachTo)[0] : undefined;
-    const as = (id: ObjId): Run => (step.transformed ? asTurned(run, id, over.controller ?? getObject(state, id).owner) : run);
+    // Judged as what it will be there: with its other face up, or what this instruction makes of it.
+    const as = (id: ObjId): Run => {
+      const seat = over.controller ?? getObject(state, id).owner;
+      return step.transformed ? asTurned(run, id, seat) : step.asAura ? asMade(run, id, seat, [over.effect, ...(over.alsoEffects ?? [])]) : run;
+    };
     const goesOn = (id: ObjId): Target | null => {
       const seat = over.controller ?? getObject(state, id).owner;
       if (host !== undefined) return auraMayGoOn(as(id), id, seat, host) ? { obj: host } : null;
