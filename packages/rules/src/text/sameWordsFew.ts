@@ -6,6 +6,7 @@ const HOST = '(creature|permanent|land|artifact|enchantment)';
 const re = (s: string, flags = 'gm'): RegExp => new RegExp(s.replace(/HOST/g, HOST).replace(/SELF/g, '(?:~|[Tt]his Aura)'), flags);
 
 export const SAME_FEW: readonly Pair[] = [
+  [/\bput a number of \+1\/\+1 counters on (it|that creature|target creature) equal to the number of colors it is\b/g, 'put a +1/+1 counter on $1 for each of its colors'],
   // What was prevented or replaced is one number, whoever it is said of (CR 615.5, 614.6).
   [/^(If a source would deal damage to ~, prevent that damage)\. The source's controller draws cards equal to the damage prevented this way\.$/gm, "$1 and that source's controller draws that many cards."],
   [/^(If ~ would deal combat damage to a player, instead )put that many (\+1\/\+1) counters on ~ and that player mills that many cards\.$/gm, '$1that player mills that many cards. Put that many $2 counters on ~.'],

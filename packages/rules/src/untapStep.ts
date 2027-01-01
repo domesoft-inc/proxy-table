@@ -50,7 +50,7 @@ export function runUntap(state: GameState, lib: CardLibrary, t: Task): void {
 /** "Players can't untap more than one land during their untap steps" (CR 502.3): one limit after the other, each asked only where more would untap. */
 function withinLimits(state: GameState, lib: CardLibrary, seat: Seat, kept: readonly ObjId[], from: number): void {
   const rb = ruleBoard(state, lib);
-  const limits = rb.mods.flatMap((m) => (m.rule.k === 'untapLimit' && (m.rule.who === undefined || m.src.controller === seat) ? [{ rule: m.rule, src: m.src }] : [])).sort((a, b) => a.rule.n - b.rule.n);
+  const limits = rb.mods.flatMap((m) => (m.rule.k === 'untapLimit' && (m.rule.who === undefined || (m.rule.who === 'you') === (m.src.controller === seat)) ? [{ rule: m.rule, src: m.src }] : [])).sort((a, b) => a.rule.n - b.rule.n);
   for (let i = from; i < limits.length; i++) {
     const { rule, src } = limits[i] as (typeof limits)[number];
     const pool = controlledBy(state, lib, seat).flatMap((o) => {

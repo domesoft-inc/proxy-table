@@ -207,6 +207,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
         /** "... for each color of the creature it targets", "where X is the power of the creature it targets"; any other word is a kind of counter on it. */
         of?: 'power' | 'colors' | { counter: string } };
       timing: 'instant' | 'sorcery'; limit?: 'oncePerTurn'; zone?: ZoneName;
+      /** "Activate only if ~ is on the battlefield or in your graveyard" (CR 113.6b): from the graveyard too, where its owner may. */
+      yardToo?: true;
       /** "X can't be 0". */
       xMin?: number;
       /** "Exhaust — ...": activated only once for as long as it is that object (CR 702.177a). */
@@ -2990,7 +2992,7 @@ export type RuleModIR =
   /** "No more than one creature can attack each combat", "... can block each combat" (CR 508.1c, 509.1b): whomever they attack, whoever's they are. */
   | { k: 'combatLimit'; of: 'attack' | 'block'; n: number }
   /** "Players can't untap more than one land during their untap steps" (CR 502.3): the player whose step it is chooses (untapStep.ts). */
-  | { k: 'untapLimit'; filter: ObjectFilter; n: number; /** "You can't untap more than one land during your untap step": the controller of the source alone. */ who?: 'you' }
+  | { k: 'untapLimit'; filter: ObjectFilter; n: number; /** "You can't untap more than one land during your untap step": the controller of the source alone; "your opponents can't ... during their untap steps": everybody against that player. */ who?: 'you' | 'opponents' }
   /** "You may activate abilities of creatures you control as though those creatures had haste" (CR 302.6). */
   | { k: 'activatesHasty'; affected: { filter: ObjectFilter } }
   | { k: 'maxHandSize'; who: PlayerRef; n: Quantity | null; /** "Is reduced by seven": so many more or fewer, and n says nothing. */ by?: number }                              // CR 402.2; null is no maximum

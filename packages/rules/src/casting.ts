@@ -491,7 +491,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   const hidden = ability?.kind === 'activated' && ability.special?.k === 'turnUp' && controllerOf(state, lib, obj) !== seat;
   if (!ability || ability.kind !== 'activated' || hidden) return 'That is not an ability you can activate.';
   if (ability.mana && !slowMana(state, lib, d, index)) return 'A mana ability does not use the stack: activate it as a mana ability.';
-  if (obj.zone !== (ability.zone ?? 'battlefield')) return 'That ability cannot be activated from there.';
+  if (obj.zone !== (ability.zone ?? 'battlefield') && !(ability.yardToo && obj.zone === 'graveyard')) return 'That ability cannot be activated from there.';
   // CR 602.2: the controller of the source, or its owner where it has no controller.
   // Or whoever the ability says may activate it ("any player may activate this ability").
   const who = mayActivate(ability, seat, obj.zone === 'battlefield' ? controllerOf(state, lib, obj) : obj.owner);
@@ -2026,7 +2026,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
     // Also of cards in the seat's graveyard that work from there (CR 113.6), and of other players'
     // permanents that say any player, or any opponent, may activate them (CR 602.2): activateProblem tells.
     const others = objectsIn(state, 'battlefield').filter((o) => controllerOf(state, lib, o) !== seat);
-    for (const perm of [...controlledBy(state, lib, seat), ...objectsIn(state, 'hand', seat), ...objectsIn(state, 'graveyard', seat), ...objectsIn(state, 'command', seat), ...others]) {
+    for (const perm of [...controlledBy(state, lib, seat), ...objectsIn(state, 'hand', seat), ...objectsIn(state, 'graveyard', seat), ...objectsIn(state, 'exile', seat), ...objectsIn(state, 'command', seat), ...others]) {
       const d = chars(state, lib, perm.id);
       d.abilities.forEach((a, i) => {
         if (a.ir.kind !== 'activated' || (a.ir.mana && !slowMana(state, lib, d, i))) return;

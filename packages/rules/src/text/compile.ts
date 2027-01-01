@@ -1395,6 +1395,15 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     if (body.zone !== undefined && body.zone !== 'graveyard') return null;
     body.zone = 'graveyard';
   }
+  if (eff.yardToo) {
+    if (body.zone !== undefined || mana) return null;
+    body.yardToo = true;
+  }
+  if (eff.suspended) {
+    if (body.zone !== undefined || mana || body.cond !== undefined || eff.cond !== undefined) return null;
+    body.zone = 'exile';
+    body.cond = { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'time' }, cmp: '>=', b: 1 };
+  }
   const limited: AbilityBody = eff.oncePerTurn ? { ...body, limit: 'oncePerTurn' } : body;
   // Of any other ability the words would change nothing, so nobody writes them there.
   if (eff.asInstant && !mana) return null;

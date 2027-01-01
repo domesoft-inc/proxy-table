@@ -42,9 +42,9 @@ const yourUntapLimit: P<StaticRead> = map(seq(lit("you can't untap more than"), 
 const neverAimed: P<StaticRead> = map(seq(lit("you can't choose"), word('a', 'an'), filterPhrase, lit('as'), alt(lit('~'), lit('this spell')), lit("'s target as you cast it")), ([, , { f, plural }]) =>
   (plural || f.controller !== undefined || (f.zone ?? 'battlefield') !== 'battlefield' ? null : { mods: [rule({ k: 'neverAimed', filter: f })], zone: 'stack' as const }));
 /** "Players can't untap more than one land during their untap steps" (CR 502.3). */
-const untapLimit: P<StaticRead> = map(seq(opt(whileFirst), lit("players can't untap more than"), number, filterPhrase, lit('during their untap (step|steps)')), ([cond, , n, f]) => {
+const untapLimit: P<StaticRead> = map(seq(opt(whileFirst), alt(map(lit("players can't untap more than"), () => undefined), map(lit("your opponents can't untap more than"), () => 'opponents' as const)), number, filterPhrase, lit('during their untap (step|steps)')), ([cond, who, n, f]) => {
   const filter = anybodys(f.f);
-  return filter === null ? null : { mods: [rule({ k: 'untapLimit', filter, n })], ...(cond ? { cond } : {}) };
+  return filter === null ? null : { mods: [rule({ k: 'untapLimit', filter, n, ...(who ? { who } : {}) })], ...(cond ? { cond } : {}) };
 });
 
 /** "You may activate abilities of creatures you control as though those creatures had haste" (CR 302.6, 602.5a). */
