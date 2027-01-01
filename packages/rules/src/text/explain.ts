@@ -275,7 +275,7 @@ function resultNoun(of: string, f: ObjectFilter | undefined, many: boolean, card
 /** A result that is an amount, in words; null for one that counts objects. */
 function resultAmountText(of: string): string | null {
   return of === 'lifeGained' ? 'the life gained this way' : of === 'lifeLost' ? 'the life lost this way' : of === 'countersRemoved' ? 'the number of counters removed this way'
-    : of === 'damage' ? 'the damage dealt this way' : of === 'excess' ? 'the excess damage dealt this way' : of === 'countersPut' ? 'the number of +1/+1 counters put on creatures this way' : of === 'drew' ? 'the number of players who drew a card this way' : null;
+    : of === 'damage' ? 'the damage dealt this way' : of === 'excess' ? 'the excess damage dealt this way' : of === 'countersPut' ? 'the number of +1/+1 counters put on creatures this way' : of === 'drew' ? 'the number of players who drew a card this way' : of === 'drawn' ? 'the number of cards drawn this way' : null;
 }
 
 /** A quantity that an instruction writes as X and defines afterwards (", where X is ..."); set by amountText and ptText. */
@@ -489,6 +489,7 @@ function amountTail(q: Quantity): string {
 /** " for each creature sacrificed this way", " for each counter removed this way"; null for an amount that is not counted one by one. */
 function forEachResult(q: Extract<Quantity, { result: unknown }>): string | null {
   if (q.by !== undefined || q.types || q.mostOfOne) return null;
+  if (q.result === 'drawn') return ' for each card drawn this way';
   if (q.result === 'countersRemoved') return ' for each counter removed this way';
   if (resultAmountText(q.result) !== null) return null;
   return ' for each ' + resultNoun(q.result, q.filter, false) + ' this way';
@@ -570,8 +571,12 @@ export function countText(q: Quantity): string {
 /** The number said before "for each ...": 2 of "two cards for each ...", else 1. */
 const eachTimes = (q: Quantity): number => (!isNum(q) && 'times' in q && q.times > 1 ? q.times : 1);
 
+/** "twice X", "three times X"; null for any other amount. */
+const timesX = (q: Quantity): string | null => (!isNum(q) && 'times' in q && q.times > 1 && !isNum(q.of) && 'x' in q.of ? (q.times === 2 ? 'twice' : countText(q.times) + ' times') + ' X' : null);
 function cardsText(q: Quantity): string {
   if (q === 1) return 'a card';
+  const times = timesX(q);
+  if (times !== null) return times + ' cards';
   const tail = amountTail(q);
   if (tail !== '') return (eachTimes(q) === 1 ? 'a card' : countText(eachTimes(q)) + ' cards') + tail;
   return countText(q) + ' cards';
@@ -1436,7 +1441,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return one("look at the top card of your library. If it's " + (/ of the chosen /.test(what) ? what.replace(' of the chosen ', ' card of the chosen ') : what + ' card') + ', you may reveal it and put it into your hand');
       }
       // An amount is named afterwards or, when it is the event's own, first.
-      const counted = typeof s.n === 'object' && !('x' in s.n);
+      const counted = typeof s.n === 'object' && !('x' in s.n) && timesX(s.n) === null;
       const top = (s.reveal ? 'reveal ' : 'look at ') + (counted ? (countText(s.n) === 'that many' ? 'that many cards from the top of your library' : 'the top X cards of your library, where X is ' + quantityText(s.n)) : 'the top ' + cardsText(s.n) + ' of your library');
       if (s.to === 'exile') return one(top + '. You may exile ' + article(cardWords(s.filter ?? {}, false)) + ' from among them. Put the rest ' + (s.rest === 'bottom' ? 'on the bottom of your library' + (s.random ? ' in a random order' : s.order ? ' in any order' : '') : s.rest === 'graveyard' ? 'into your graveyard' : s.rest === 'hand' ? 'into your hand' : 'on top of your library' + (s.order ? ' in any order' : '')));
       const where = s.to === 'hand' ? ' into your hand' : s.to === 'library' ? ' on top of your library' : s.to === 'graveyard' ? ' into your graveyard' : ' onto the battlefield' + (s.tapped ? ' tapped' : '');
@@ -1509,7 +1514,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'digTheirs': {
       const it = s.take === 1 ? 'one of them' : s.take === 'any' ? 'any number of them' : timesText(s.take) + ' of them';
       const own = s.who === 'thatPlayer' ? "that player's" : PLAYER_WORDS[s.who] + "'s";
-      return one('look at the top ' + (isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of ' + own + ' library, ' + (s.to === 'exile' ? 'exile ' + it + (s.faceDown ? ' face down' : '') : 'put ' + it + (s.to === 'graveyard' ? " into that player's graveyard" : ' on the bottom of that library in any order'))
+      return one('look at the top ' + (isNum(s.n) || 'x' in s.n || timesX(s.n) !== null ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of ' + own + ' library, ' + (s.to === 'exile' ? 'exile ' + it + (s.faceDown ? ' face down' : '') : 'put ' + it + (s.to === 'graveyard' ? " into that player's graveyard" : ' on the bottom of that library in any order'))
         + (s.rest === 'stay' ? '' : ', then put the rest ' + (s.rest === 'graveyard' ? "into that player's graveyard" : s.rest === 'top' ? 'back on top of that library in any order' : 'on the bottom of that library in ' + (s.rest === 'bottom' ? 'any' : 'a random') + ' order')));
     }
     case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');

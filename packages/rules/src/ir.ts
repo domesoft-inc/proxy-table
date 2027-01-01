@@ -1478,7 +1478,9 @@ export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 
 /** Amounts an instruction of the resolving effect really caused (CR 119, 120.10, 122). */
 export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'damage' | 'excess' | 'damaged'
   /** Counters put on creatures (CR 122.6); the players who drew a card (CR 121.1). */
-  | 'countersPut' | 'drew';
+  | 'countersPut' | 'drew'
+  /** How many cards were drawn (CR 121.1), by whoever drew. */
+  | 'drawn';
 
 /** Where a pile goes, or what is done with the permanents in it ('stays': nothing). */
 export type PileFate = 'hand' | 'graveyard' | 'library' | 'exile' | 'battlefield' | 'sacrifice' | 'destroy' | 'destroyForGood' | 'stays';
