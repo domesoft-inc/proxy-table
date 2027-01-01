@@ -353,7 +353,9 @@ export interface GameObject {
   /** With shownFor: the seats that knew the card before it was shown, and go on knowing it. */
   shownBefore?: Seat[];
   /** Turned face down by an effect that says what else it is then ("it's a 2/2 Cyberman artifact creature", CR 708.2a). */
-  downAs?: { types: CardType[]; subtypes: string[] };
+  downAs?: { types: CardType[]; subtypes: string[]; /** It is this and nothing more ("It's a Forest land"): no creature, no power and toughness. */ only?: true };
+  /** The turn in which it adapts once as though it had no +1/+1 counters on it. */
+  adaptsFresh?: number;
   /** In exile face down: only these players may look at it, whoever owns it (CR 406.3). Absent: its owner. */
   onlyFor?: Seat[];
   /** Present exactly while the object is on the stack. */
@@ -1257,7 +1259,7 @@ export type Modification =
    * effects gave them (layers.ts reads them last in layer 6, as it depends on all of those, CR 613.8a); 'topCard': of
    * the top card of its controller's library (statics.ts). except: "except mana abilities".
    */
-  | { k: 'addActivatedOf'; of: ObjectFilter | 'topCard'; except?: 'mana' | 'loyalty' }
+  | { k: 'addActivatedOf'; of: ObjectFilter | 'topCard'; except?: 'mana' | 'loyalty'; /** "All loyalty abilities of all other planeswalkers". */ only?: 'loyalty' }
   /**
    * "As long as a card exiled with ~ has protection, ~ has protection": every keyword ability of that kind the named
    * cards have, each with its own quality (CR 702.14a, 702.16a); cards off the battlefield only. statics.ts turns it
@@ -1604,6 +1606,8 @@ export interface MoveRequest {
   controller: Seat | null;
   tapped: boolean;
   faceDown: boolean;
+  /** With faceDown, to the battlefield: what it is there (GameObject.downAs). */
+  downAs?: NonNullable<GameObject['downAs']>;
   /** With faceDown, to exile: who may look at it there (GameObject.onlyFor). */
   onlyFor?: Seat[];
   /** On the battlefield: the spell it was had been cast bestowed (CR 702.103b, bestow.ts). */

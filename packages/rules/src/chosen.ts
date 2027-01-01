@@ -16,7 +16,7 @@ import type { Derived, GameObject, GameState, Json, ObjId, Seat } from './state.
 import { hasSubtype } from './state.js';
 
 /** The choices a permanent remembers. types: one or more creature types ("choose two creature types"). player: also a chosen opponent. */
-export interface Chosen { color?: Color; types?: string[]; player?: Seat; word?: string; name?: string }
+export interface Chosen { color?: Color; types?: string[]; player?: Seat; word?: string; name?: string; /** The type of mana last noted (StepIR noteMana), which may be colorless. */ noted?: string }
 
 const COLORS5: readonly string[] = ['W', 'U', 'B', 'R', 'G'];
 const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
@@ -55,6 +55,7 @@ export function readChosen(raw: unknown): Chosen {
   if (word !== undefined) out.word = word;
   const name = text(r.name);
   if (name !== undefined) out.name = name;
+  if (typeof r.noted === 'string' && [...COLORS5, 'C'].includes(r.noted)) out.noted = r.noted;
   return out;
 }
 
@@ -134,7 +135,8 @@ export function pinChosen<T>(v: T, c: Chosen, kind?: ObjectFilter): T {
 
 /** What "one mana of the chosen color" can make for a permanent: its chosen colour, or nothing while none was chosen (CR 106.5). */
 export function manaOfChosen(d: Pick<Derived, 'chosen'>): string[][] {
-  const color = chosenOf(d).color;
+  const { color, noted } = chosenOf(d);
+  if (noted !== undefined) return [[noted]];
   return color === undefined ? [] : [[color]];
 }
 
@@ -142,6 +144,7 @@ export function manaOfChosen(d: Pick<Derived, 'chosen'>): string[][] {
 export function chosenWords(c: Chosen, who: (seat: Seat) => string = (s) => 'player ' + (s + 1)): string {
   const parts: string[] = [];
   if (c.word !== undefined) parts.push(c.word);
+  if (c.noted !== undefined) parts.push((COLOR_WORDS[c.noted] ?? 'colorless') + ' mana');
   if (c.color !== undefined) parts.push(COLOR_WORDS[c.color] ?? c.color);
   if (c.types !== undefined) parts.push(c.types.join(' and '));
   if (c.name !== undefined) parts.push('"' + c.name + '"');

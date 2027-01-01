@@ -206,7 +206,7 @@ function speaksOf(v: unknown, into: Set<Kind>): Set<Kind> {
   if (Array.isArray(v)) { for (const x of v) speaksOf(x, into); return into; }
   if (!isRec(v)) { if (v === 'chosenPlayer') into.add('player'); return into; }
   if (v.chosenType === true || ((v.k === 'addTypes' || v.k === 'setTypes') && v.chosen === true)) into.add('creatureType');
-  if (v.chosenColor === true || v.choices === 'chosenColor') into.add('color');
+  if (v.chosenColor === true || (v.choices === 'chosenColor' && v.noted !== true)) into.add('color');
   if (v.chosenName === true) into.add('cardName');
   if (v.targetsChosenPlayer === true || v.chosenSide === true || (typeof v.ev === 'string' && v.player === 'chosen')) into.add('player');
   for (const [k, x] of Object.entries(v)) if (k !== 'span') speaksOf(x, into);

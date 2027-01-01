@@ -100,10 +100,10 @@ export function applyFaceDown(d: Derived, as?: GameObject['downAs']): void {
   d.manaValue = 0;
   d.colors = [];
   d.supertypes = [];
-  d.types = [...(as?.types ?? []), 'creature'];
+  d.types = [...(as?.types ?? []), ...(as?.only ? [] : ['creature' as const])];
   d.subtypes = [...(as?.subtypes ?? [])];
-  d.power = d.basePower = 2;
-  d.toughness = d.baseToughness = 2;
+  d.power = d.basePower = as?.only ? null : 2;
+  d.toughness = d.baseToughness = as?.only ? null : 2;
   d.loyalty = null;
   d.abilities = [];
   d.keywords = [];
@@ -302,7 +302,7 @@ function activatedNow(pass: Pass, e: ContinuousEffect, d: Derived): Modification
   if (m.k !== 'addActivatedOf' || m.of === 'topCard') return m;
   const of = m.of;
   const theirs = pass.bf.filter((x) => x.id !== d.id && matchesObjectFilter(pass.state, of, x, e.controller, e.source, pass.env)).flatMap((x) => x.abilities.map((a) => a.ir));
-  return { k: 'addAbilities', abilities: theirs.filter((a) => a.kind === 'activated' && !(m.except === 'mana' && a.mana) && !(m.except === 'loyalty' && (a.loyalty !== undefined || a.loyaltyX !== undefined))) };
+  return { k: 'addAbilities', abilities: theirs.filter((a) => a.kind === 'activated' && !(m.only === 'loyalty' && a.loyalty === undefined && a.loyaltyX === undefined) && !(m.except === 'mana' && a.mana) && !(m.except === 'loyalty' && (a.loyalty !== undefined || a.loyaltyX !== undefined))) };
 }
 
 const asksQuality = (m: Modification): boolean => m.k === 'addAbilities' && m.abilities.some((a) => a.kind === 'keyword' && a.quality !== undefined);
@@ -833,7 +833,9 @@ function afterLayer(state: GameState, layer: Layer, bf: Derived[], retype: Set<O
   if (layer === '1') {
     for (const d of bf) {
       if (!d.faceDown) continue;
-      applyFaceDown(d, state.objects[d.id]?.downAs);
+      const as = state.objects[d.id]?.downAs;
+      applyFaceDown(d, as);
+      if (as?.only) d.abilities = intrinsicAbilities(d);   // CR 305.6: a Forest land, whatever card it is
       // CR 701.58a, 702.168a: a cloaked or disguised permanent has ward {2} from the start, for later effects to remove.
       if (state.objects[d.id]?.designations?.some((x) => x === 'cloaked' || x === 'disguised')) {
         d.abilities = [{ ir: keywordAbility('ward', { cost: { mana: [{ kind: 'generic', n: 2 }], parts: [] } }), origin: { k: 'rule', rule: 'cloak' } }];

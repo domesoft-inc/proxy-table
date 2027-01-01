@@ -30,7 +30,8 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
   if (step.choices === 'anyColor') options = COLORS.map((c) => [c]);
   else if (step.choices === 'chosenColor') {
     // The colour chosen for the source as it entered (chosen.ts); with none chosen there is no mana to add (CR 106.5).
-    const color = chosenFor(state, run.self, run.st.sourceLki).color;
+    const from = chosenFor(state, run.self, run.st.sourceLki);
+    const color = (step.noted ? from.noted : from.color) as ManaType | undefined;
     options = [...(step.or ?? []).map((c) => [...c] as ManaType[]), ...(color === undefined ? [] : [[color] as ManaType[]])];
   }
   else if (step.choices === 'devotionColor') options = COLORS.map((c) => Array.from({ length: devotion(state, run.lib, run.you, c) }, (): ManaType => c)).filter((m) => m.length > 0);

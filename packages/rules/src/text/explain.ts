@@ -759,7 +759,8 @@ function addManaText(s: Extract<StepIR, { op: 'addMana' }>): string {
   // How many: said outright, all of the one type chosen (CR 106.7).
   const oneOf = (): string => (s.n === 1 ? 'one mana of any ' : (isNum(s.n) ? countText(s.n) : manaAmount(s.n)) + ' mana of any one ');
   if (typeof s.choices === 'object' && 'eachColorAmong' in s.choices) return 'for each color among ' + filterText(s.choices.eachColorAmong, true) + ', add one mana of that color';
-  if (s.choices === 'chosenColor') body = (s.or ? list(s.or.map(manaGroup), 'or') + ' or ' : '') + (s.n === 1 ? 'one' : amountText(s.n)) + ' mana of the chosen color';
+  if (s.choices === 'chosenColor' && s.noted) body = (s.n === 1 ? 'one' : amountText(s.n)) + " mana of ~'s last noted type";
+  else if (s.choices === 'chosenColor') body = (s.or ? list(s.or.map(manaGroup), 'or') + ' or ' : '') + (s.n === 1 ? 'one' : amountText(s.n)) + ' mana of the chosen color';
   else if (s.choices === 'devotionColor') return 'add an amount of mana of a chosen color equal to your devotion to that color';
   else if (s.choices === 'commanderIdentity') body = oneOf() + "color in your commander's color identity";
   else if (!Array.isArray(s.choices) && typeof s.choices === 'object' && 'colorsOf' in s.choices) body = oneOf() + 'color among ' + filterText(s.choices.colorsOf, true);
@@ -1256,9 +1257,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.to === 'library' && s.pick && s.what.t === 'result') return one('put ' + movedText(s) + ' on top of your library');
       if (s.to === 'hand') return one((s.pick?.upTo && s.pick.n === 99 && s.what.t === 'target' && s.what.req.max === 1 ? 'you may return ' : 'return ') + movedText(s) + (s.from === 'graveyard' ? ' from your graveyard to your hand' : " to its owner's hand"));
       if (s.creatureHostsOnly) return one('return ' + movedText(s) + ' to the battlefield on creatures only');
-      if (s.to === 'battlefield') return one((s.pick?.upTo && s.pick.n === 99 && s.what.t === 'target' && s.what.req.max === 1 ? 'you may return ' : 'return ') + movedText(s) + (s.from === 'graveyard' ? ' from your graveyard' : '') + ' to the battlefield' + (s.transformed ? ' transformed' : '') + (s.flipped ? ' flipped' : '') + (s.under === 'owner' ? " under its owner's control" : s.under === 'you' ? ' under your control' : s.under === 'thatPlayer' ? " under that player's control" : '') + (s.tapped && s.attacking ? ' tapped and attacking' + (s.attackingWho ? ' that player' : '') : s.tapped ? ' tapped' : s.attacking ? ' attacking' : '')
+      if (s.to === 'battlefield') return one((s.pick?.upTo && s.pick.n === 99 && s.what.t === 'target' && s.what.req.max === 1 ? 'you may return ' : 'return ') + movedText(s) + (s.from === 'graveyard' ? ' from your graveyard' : '') + ' to the battlefield' + (s.faceDown ? ' face down' : '') + (s.transformed ? ' transformed' : '') + (s.flipped ? ' flipped' : '') + (s.under === 'owner' ? " under its owner's control" : s.under === 'you' ? ' under your control' : s.under === 'thatPlayer' ? " under that player's control" : '') + (s.tapped && s.attacking ? ' tapped and attacking' + (s.attackingWho ? ' that player' : '') : s.tapped ? ' tapped' : s.attacking ? ' attacking' : '')
         + (s.counters ? ' with ' + (s.counters.n === 1 ? article(s.counters.kind) : amountText(s.counters.n) + ' ' + s.counters.kind) + (s.counters.n === 1 ? ' counter' : ' counters') + ' on it' + (s.countersIf ? ' if it is ' + aFilter(s.countersIf) : '') : '') + (s.attachTo ? ' attached to ' + refText(s.attachTo) : '')
-        + (s.entersWith ? '. It enters with ' + s.entersWith.map((x) => (typeof x.n === 'number' ? x.n + ' additional ' : 'X additional ') + x.kind + (x.n === 1 ? ' counter' : ' counters') + ' on it' + (x.if ? " if it's " + aFilter(x.if) : '')).join(' and ') + (typeof s.entersWith[0]?.n === 'object' ? ', where X is ' + quantityText(s.entersWith[0].n) : '') : ''));
+        + (s.entersWith ? '. It enters with ' + s.entersWith.map((x) => (typeof x.n === 'number' ? x.n + ' additional ' : 'X additional ') + x.kind + (x.n === 1 ? ' counter' : ' counters') + ' on it' + (x.if ? " if it's " + aFilter(x.if) : '')).join(' and ') + (typeof s.entersWith[0]?.n === 'object' ? ', where X is ' + quantityText(s.entersWith[0].n) : '') : '') + (typeof s.faceDown === 'object' ? ". It's " + article([...s.faceDown.subtypes, ...s.faceDown.types].join(' ')) : ''));
       if (s.to === 'library' && s.pos === 'rolled') return one('put ' + refText(s.what) + " into its owner's library beneath the rolled number of cards");
       if (s.to === 'library' && s.what.t === 'each' && (s.what.filter.zone ?? 'battlefield') === 'battlefield' && typeof s.pos !== 'number' && !s.random) return one('put ' + refText(s.what) + ' on ' + (s.pos === 'bottom' ? 'the bottom' : 'top') + " of their owners' libraries");
       if (s.to === 'library') return one('put ' + refText(s.what) + (typeof s.pos === 'number' && s.pos > 2 ? " into its owner's library " + (ORDINAL_WORDS[s.pos] ?? (s.pos + 1) + 'th') + ' from the top' : s.pos === 2 ? " into its owner's library third from the top" : s.pos === 1 ? " into its owner's library second from the top" : s.pos === 'bottom' ? " on the bottom of its owner's library" : " on top of its owner's library") + (s.random ? ' in a random order' : ''));
@@ -1663,6 +1664,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'hold': return one('');
     case 'exileUntilAlike': return one('exile the top card of your library. You may put that card into your hand unless it has the same name as another card exiled this way. Repeat this process until you put a card into your hand or you exile two cards with the same name, whichever comes first');
     case 'doubleX': return one('double the value of X');
+    case 'adaptsFresh': return one('the next time ' + refText(s.what) + ' adapts this turn, it adapts as though it had no +1/+1 counters on it');
+    case 'noteMana': return one('note the type of mana spent to pay this activation cost');
     case 'keptForLife': return one('for each of those cards, pay ' + s.life + ' life or put the card on top of your library');
     case 'vault': return one('look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order');
     case 'castNow':
@@ -2554,6 +2557,7 @@ function changeText(m: StaticIR, many: boolean): string {
     if (each && Math.abs(each.p) + Math.abs(each.t) > 2) return (many ? 'get ' : 'gets ') + sizesText(each.p, each.t) + each.each;
     return (many ? 'get ' : 'gets ') + sizesText(power, toughness);
   }
+  if (m.modify.k === 'addActivatedOf' && m.modify.only && m.modify.of !== 'topCard') return (many ? 'have' : 'has') + ' all loyalty abilities of all ' + filterText(m.modify.of, true);
   if (m.modify.k === 'addActivatedOf') return (many ? 'have' : 'has') + ' all activated abilities of ' + (m.modify.of === 'topCard' ? 'that card' : 'all ' + filterText(m.modify.of, true)) + (m.modify.except ? ' except ' + m.modify.except + ' abilities' : '');
   if (m.modify.k === 'addKeywordsOf') {
     const { kind, of } = m.modify;
@@ -2955,6 +2959,7 @@ function plainReplacementText(r: ReplacementIR): string {
       return r.apply.dur ? 'As ~ enters, you may have it become a copy of ' + aFilter(r.apply.of) + ' until end of turn' + except : 'You may have ~ enter ' + (r.apply.tapped ? 'tapped ' : '') + 'as a copy of ' + aFilter(r.apply.of) + except + (r.apply.thenExile ? '. When you do, exile that card' : '');
     }
     case 'entersUntapped': return subject + ' untapped';
+    case 'entersAlso': return subject + ' as ' + article([...r.apply.modify.supertypes, ...r.apply.modify.subtypes, ...r.apply.modify.types].join(' ')) + ' in addition to its other types';
     case 'entersTapped': {
       if (r.unlessPayLife !== undefined) return 'As ~ enters, you may pay ' + r.unlessPayLife + " life. If you don't, ~ enters tapped";
       // "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless you revealed ... this way or ..." (grammar/revealLand.ts).

@@ -264,6 +264,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   // The counters each of them enters with, where that is not the same for all.
   const extra: Record<ObjId, Record<string, number>> = {};
   if (step.to === 'battlefield') {
+    if (step.faceDown) { over.faceDown = true; if (step.faceDown !== true) over.downAs = step.faceDown; }
     if (step.onlyTypes) over.effect = { layer: '4', source: run.self, controller: run.you, modify: { k: 'setTypes', supertypes: null, types: [...step.onlyTypes], subtypes: null }, cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved' };
     if (step.under === 'you') over.controller = run.you;
     if (step.under === 'thatPlayer') {

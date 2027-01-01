@@ -49,7 +49,11 @@ export function ifStep(run: Run, step: StepOf<'if'>, answers: Answer[] | null): 
     const a = answers[0];
     return a?.k === 'yesNo' && a.yes ? step.then.steps : step.otherwise?.steps ?? [];
   }
-  const holds = holdsNow(run, step.cond);
+  // "As though it had no +1/+1 counters on it": once, the next time it adapts this turn.
+  const adapts = step.adapt && run.self !== null ? findObject(state, run.self) : undefined;
+  const fresh = adapts?.adaptsFresh === state.turn.number;
+  if (adapts) delete adapts.adaptsFresh;
+  const holds = fresh || holdsNow(run, step.cond);
   if (holds === null) {
     // The engine cannot tell: the controller says (docs section 2.6).
     return askFor(run, makePrompt(state, {

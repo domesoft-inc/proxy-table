@@ -602,3 +602,75 @@ it('X doubled, and copied where it was paid (CR 107.3, 107.3m)', () => {
   t.activate(0, 'Bell', 0);
   expect(t.life(0)).toBe(63);
 });
+
+it('a discard put on top of the library instead, if its player likes (CR 614.1a, 701.9c)', () => {
+  const leng = 'If an effect causes you to discard a card, discard it, but you may put it on top of your library instead of into your graveyard.';
+  expect(understood(leng, false)).toBe(true);
+  const put = (n: number): Chooser => (p) => (p.body.k === 'replacement' ? { k: 'replacement', choice: n } : undefined);
+  const play = (n: number, text = 'Discard a card.') => {
+    const t = playedWhole({ battlefield: [[thing('Shelf', leng)], []], hands: [[spell(text), being('Ox')], []], libraries: [[land('Rock')], []] });
+    t.cast(0, 'Test Spell', put(n));
+    return [t.names(t.sc.state.zones.graveyard[0] ?? []), t.names(t.sc.state.zones.library[0] ?? [])];
+  };
+  expect(play(0)).toEqual([['Test Spell'], ['Rock', 'Ox']]);
+  expect(play(1)[1]).toEqual(['Rock']);
+  // Not of a cost (CR 118.12 and the word "effect").
+  const t = playedWhole({ battlefield: [[thing('Shelf', leng), thing('Mill', 'Discard a card: You gain 1 life.')], []], hands: [[being('Ox')], []], libraries: [[land('Rock')], []] });
+  t.activate(0, 'Mill', 0);
+  expect(names(t, 'graveyard', 0)).toEqual(['Ox']);
+});
+
+it('what adapts once more (CR 701.46)', () => {
+  const t = playedWhole({ battlefield: [[being('Cub', '1/1', '{1}: Adapt 2.'), being('Aide', '1/1', '{T}: The next time target creature adapts this turn, it adapts as though it had no +1/+1 counters on it.')], []] });
+  t.activate(0, 'Cub', 0); t.activate(0, 'Cub', 0);
+  expect(countersOf(t, 'Cub')).toBe(2);
+  t.activate(0, 'Aide', 0, aimAt(['Cub']));
+  t.activate(0, 'Cub', 0); t.activate(0, 'Cub', 0);
+  expect(countersOf(t, 'Cub')).toBe(4);
+});
+
+it('creatures that enter as something more (CR 614.1c)', () => {
+  const t = playedWhole({ battlefield: [[being('Brewer', '2/4', "Each other creature you control enters with a number of additional +1/+1 counters on it equal to this creature's power and as a Mutant in addition to its other types.")], []], hands: [[being('Ox'), spell('Create a 1/1 green Saproling creature token.'), spell('Destroy target creature.', '{1}{B}', 'Doom')], []] });
+  t.cast(0, 'Ox'); t.cast(0, 'Test Spell');
+  expect([of(t, 'Ox').subtypes, countersOf(t, 'Ox')]).toEqual([['Bear', 'Mutant'], 2]);
+  expect([of(t, 'Saproling').subtypes, countersOf(t, 'Saproling')]).toEqual([['Saproling', 'Mutant'], 2]);
+  t.cast(0, 'Doom', aimAt(['Brewer']));
+  expect(of(t, 'Ox').subtypes).toEqual(['Bear', 'Mutant']);
+});
+
+it('the type of mana noted (CR 106.1b)', () => {
+  const gem = thing('Gem', "{1}, {T}: Put a charge counter on this artifact. Note the type of mana spent to pay this activation cost. Activate only if there are no charge counters on this artifact.\n{T}, Remove a charge counter from this artifact: Add one mana of this artifact's last noted type.", 'Artifact', '{0}');
+  const t = playedWhole({ battlefield: [[gem], []], pools: ['U', ''] } as never);
+  t.activate(0, 'Gem', 0);
+  const o = t.sc.state.objects[t.sc.id('Gem')] as GameObject;
+  expect([o.chosen?.noted, countersOf(t, 'Gem', 'charge')]).toEqual(['U', 1]);
+  o.status.tapped = false;
+  t.d.act(0, { t: 'manaAbility', obj: o.id, ability: 1, choice: null });
+  expect(t.sc.state.players[0]?.pool.map((m) => m.type)).toEqual(['U']);
+});
+
+it("other planeswalkers' loyalty abilities (CR 613.1f)", () => {
+  const all = readCard('Elder', 'Legendary Planeswalker — Elder', '{3}{B}', '~ has all loyalty abilities of all other planeswalkers on the battlefield.\n[+1]: You draw a card.', undefined);
+  expect(all.extra.every((a) => a.conf === 'understood')).toBe(true);
+  const t = playedWhole({ battlefield: [[{ ...all, counters: { loyalty: 4 } } as never], [{ ...readCard('Sage', 'Planeswalker — Sage', '{2}{U}', '[+2]: You gain 3 life.\n[−1]: Draw a card.'), counters: { loyalty: 3 } } as never]], libraries: [[being('Ox')], []] });
+  expect(of(t, 'Elder').abilities.filter((a) => a.ir.kind === 'activated').length).toBe(3);
+  expect(of(t, 'Sage').abilities.length).toBe(2);
+});
+
+it('a creature that comes back as a face-down land (CR 708.2a)', () => {
+  const t = playedWhole({ battlefield: [[being('Warden', '3/3', "Whenever another nontoken creature you control dies, you may return it to the battlefield face down under its owner's control. It's a Forest land."), being('Ox', '2/2', 'Flying')], []], hands: [[spell('Destroy target creature.', '{1}{B}', 'Doom'), spell('Return target creature to its owner\'s hand.', '{1}{U}', 'Lift')], []] });
+  const mine = (): string[] => t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.status.faceDown);
+  t.cast(0, 'Doom', both(aimAt(['Ox']), say(true)));
+  const down = chars(t.sc.state, t.sc.lib, mine()[0] as string);
+  expect([mine().length, down.types, down.subtypes, down.power, down.name, down.keywords, down.abilities.map((a) => a.ir.kind)]).toEqual([1, ['land'], ['Forest'], null, '', [], ['activated']]);
+  expect(legalActions(t.sc.state, t.sc.lib, 0).some(({ action: a }) => a.t === 'manaAbility' && a.obj === down.id)).toBe(true);
+});
+
+it('a card of each card type among those revealed (CR 205.2a)', () => {
+  const text = 'When this creature enters, reveal the top ten cards of your library. For each card type, you may put a card of that type from among the revealed cards into your hand. Put the rest on the bottom of your library in a random order.';
+  const lib = [being('Ox'), being('Elk'), land('Rock'), thing('Golem', '', 'Artifact Creature — Golem'), ...Array.from({ length: 6 }, (_, i) => land('Hill ' + i)), being('Deep')];
+  const t = playedWhole({ hands: [[being('Seer', '7/7', text)], []], libraries: [lib, []] });
+  t.cast(0, 'Seer', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.filter((id) => ['Ox', 'Golem', 'Rock'].includes(t.names([id])[0] as string)) } : undefined));
+  expect(names(t, 'hand', 0).sort()).toEqual(['Golem', 'Ox', 'Rock']);
+  expect(top(t, 0, 1)).toEqual(['Deep']);
+});

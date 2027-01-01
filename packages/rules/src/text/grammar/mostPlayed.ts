@@ -7,6 +7,7 @@ import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { quantityPhrase } from './quantity.js';
 import { objectRef } from './target.js';
+import { subtype } from './vocab.js';
 
 type Steps = StepIR[];
 const IT: Ref = { t: 'it' };
@@ -129,7 +130,15 @@ export const withTheirCounters = (last: StepIR, more: Steps): StepIR | null => {
   return { ...last, body: { steps: [{ ...may, body: { steps: [...may.body.steps, ...more] } }] } };
 };
 
-export const mostClauses: P<Steps>[] = [map(lit('double the value of x'), (): Steps => [{ op: 'doubleX', what: IT }]), atRandom, exiledUnder, castDiscarded, takesExiled, fewBlockers];
+/** "You may return it to the battlefield face down under its owner's control. It's a Forest land" (CR 708.2a): what it is for as long as it lies face down. */
+const returnsDown: P<Steps> = map(seq(opt(lit('you may')), lit("return it to the battlefield face down under its owner's control"), opt(seq(punct('.'), lit("it's a"), subtype, word('land')))), ([may, , as]): Steps => {
+  const move: StepIR = { op: 'move', what: IT, to: 'battlefield', under: 'owner', faceDown: as ? { only: true, types: ['land'], subtypes: [as[2].subtype] } : true };
+  return may ? [{ op: 'may', who: 'you', body: { steps: [move] } }] : [move];
+});
+/** "The next time target creature adapts this turn, it adapts as though it had no +1/+1 counters on it" (CR 701.46). */
+const adaptsAgain: P<Steps> = map(seq(lit('the next time'), lazy(() => objectRef), lit('adapts this turn'), punct(','), lit('it adapts as though it had no'), counterKind, lit('counters on it')), ([, what]): Steps => [{ op: 'adaptsFresh', what }]);
+const notesMana: P<Steps> = map(lit('note the type of mana spent to pay this activation cost'), (): Steps => [{ op: 'noteMana' }]);
+export const mostClauses: P<Steps>[] = [adaptsAgain, notesMana,map(lit('double the value of x'), (): Steps => [{ op: 'doubleX', what: IT }]), atRandom, exiledUnder, castDiscarded, takesExiled, fewBlockers];
 /**
  * "Each opponent exiles cards from the top of their library until they exile an instant or sorcery card, then shuffles the rest into
  * their library. You may cast up to X instant and/or sorcery spells from among cards exiled this way without paying their mana costs" (CR 608.2g).
@@ -151,4 +160,4 @@ const castFromHand: P<Steps> = map(seq(lit('look at'), alt<P<{ who: PlayerRef }>
   if (f.plural || zone !== 'stack' || only.controller !== undefined || only.onStack !== undefined) return null;
   return [{ op: 'look', who, zone: 'hand', n: 0, by: 'you' }, { op: 'castNow', what: { t: 'aside' }, free: true, optional: true, ...(Object.keys(only).length > 0 ? { only: sortFilter(only) } : {}) }];
 });
-export const mostAcross: P<Steps> = alt(fromEachLibrary, castFromHand,millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);
+export const mostAcross: P<Steps> = alt(returnsDown, fromEachLibrary, castFromHand,millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);

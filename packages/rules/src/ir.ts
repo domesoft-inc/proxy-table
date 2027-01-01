@@ -881,7 +881,11 @@ export type StepIR =
   /** "Target unblocked attacking creature becomes blocked" (CR 509.1h): blocked, with no creature blocking it. */
   | { op: 'becomeBlocked'; what: Ref }
   /** "If <condition>, ... Otherwise, ..." inside an effect (CR 608.2c). */
-  | { op: 'if'; cond: ConditionIR; then: EffectIR; otherwise?: EffectIR }
+  | { op: 'if'; cond: ConditionIR; then: EffectIR; otherwise?: EffectIR; /** The instructions of adapt (CR 701.46a): done also for what "adapts as though it had no +1/+1 counters on it". */ adapt?: true }
+  /** "The next time target creature adapts this turn, it adapts as though it had no +1/+1 counters on it" (CR 701.46). */
+  | { op: 'adaptsFresh'; what: Ref }
+  /** "Note the type of mana spent to pay this activation cost" (CR 106.1b): the source remembers it, and the last one noted stands. */
+  | { op: 'noteMana' }
   | { op: 'counters'; kind: string; n: Quantity; on: Ref; remove?: true;
       /** With remove: every counter of the kind, whatever n says; kind '*' is every kind ("remove all counters"). */
       all?: true;
@@ -1195,6 +1199,8 @@ export type StepIR =
       countersIf?: ObjectFilter;
       /** "Return it to the battlefield. It's an enchantment": the only card types it has there, from the moment it enters (CR 205.1a, 614.12). */
       onlyTypes?: CardType[];
+      /** "Return it to the battlefield face down": a 2/2 creature (CR 708.2a), or what this says it is instead ("It's a Forest land"). */
+      faceDown?: true | { only?: true; types: CardType[]; subtypes: string[] };
       /** "It enters with X additional +1/+1 counters on it if it's a creature and ..." (CR 614.12): of the one card moved. */
       entersWith?: { kind: string; n: Quantity; if?: ObjectFilter }[];
       /** "Return ~ from your graveyard ...": only what is in that zone as the instruction runs is moved (CR 608.2c, 400.7). */
@@ -1219,6 +1225,8 @@ export type StepIR =
       choices: ManaChoice[] | 'anyColor' | 'commanderIdentity' | 'chosenColor' | 'devotionColor' | LandsMana | AmongMana | EachColorMana; n: Quantity; restriction?: SpendRestrictionIR;
       /** With chosenColor: "{G} or one mana of the chosen color", what may be added instead. */
       or?: ManaChoice[];
+      /** With chosenColor: "one mana of ~'s last noted type", the type of mana it noted (StepIR noteMana). */
+      noted?: true;
       /**
        * "When that mana is spent to cast a creature spell that shares a creature type with your
        * commander, scry 1" (CR 106.6a, 603.7): each unit of this mana carries a delayed trigger for the
@@ -3318,7 +3326,7 @@ export type CauseEv = 'enters' | 'leaves' | 'attacks' | 'dies' | 'cast' | 'comba
 
 export interface EventFilter {
   /** Zone changes, with anywhere 'self': only as a spell or ability of an opponent of its owner makes them discard it (CR 701.9). */
-  discardedBy?: 'opponent';
+  discardedBy?: 'opponent' /** "If an effect causes you to discard a card": whoever's, but not a cost or the cleanup step. */ | 'effect';
   /** Zone changes: a card of an opponent's of this permanent's controller, from whatever zone it would go ("if a card would be put into an opponent's graveyard from anywhere"). Tokens are no cards (CR 111.1). */
   anywhere?: 'opponent' | /** "a card or token would be put into a graveyard from anywhere", whoever owns it (CR 614.6) */ 'any'
     | /** "If ~ would be put into a graveyard from anywhere": the card itself, wherever it is (CR 113.6). */ 'self' | /** "a card would be put into your graveyard" */ 'yours' | /** "a card or token would be put into your graveyard" */ 'yoursAll';
@@ -3388,6 +3396,8 @@ export type ReplacementOutcome =
   | { k: 'sacrificesForCounters'; filter: ObjectFilter; each: number }
   /** "~ enters prepared" (CR 723.3a; prepared.ts). */
   | { k: 'entersPrepared' }
+  /** "Each other creature you control enters as a Mutant in addition to its other types" (CR 614.1c): what it is from then on. */
+  | { k: 'entersAlso'; modify: Extract<Modification, { k: 'addTypes' }> }
   | { k: 'entersWithCounters'; kind: string; n: Quantity;
       /** "As ~ enters, put N +1/+1 counters on it for each Beast card you reveal in your hand" (CR 614.1c, 702.38a): n for each card shown (enterReveal.ts). */
       revealed?: ObjectFilter;

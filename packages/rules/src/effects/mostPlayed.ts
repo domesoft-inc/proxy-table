@@ -23,6 +23,21 @@ export function hold(run: Run, step: StepOf<'hold'>): Out {
 }
 
 /** "Double the value of X" (CR 107.3): of a spell still on the stack. */
+/** "It adapts as though it had no +1/+1 counters on it" the next time this turn. */
+export function adaptsFresh(run: Run, step: StepOf<'adaptsFresh'>): Out {
+  for (const id of objectsOf(run, step.what)) { const o = findObject(run.state, id); if (o?.zone === 'battlefield') o.adaptsFresh = run.state.turn.number; }
+  return 'next';
+}
+
+/** "Note the type of mana spent to pay this activation cost" (CR 106.1b, 602.2b): with more than one type spent, any of them, the last. */
+export function noteMana(run: Run): Out {
+  const source = run.self === null ? undefined : findObject(run.state, run.self);
+  const spent = run.obj.stack?.paid.mana ?? [];
+  const last = spent[spent.length - 1];
+  if (source && last) source.chosen = { ...source.chosen, noted: last.type };
+  return 'next';
+}
+
 export function doubleX(run: Run, step: StepOf<'doubleX'>): Out {
   for (const id of objectsOf(run, step.what)) {
     const st = findObject(run.state, id)?.stack;
