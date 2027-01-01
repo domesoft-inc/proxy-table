@@ -630,6 +630,15 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
   if (theirs && body.kind === 'triggered' && ['dies', 'enters', 'leaves'].includes(body.when.ev) && hit?.op === 'damage' && hit.to.t === 'bound' && hit.to.name === 'player') {
     return settleThatPlayer({ ...body, effect: { ...body.effect, steps: [{ ...hit, to: { t: 'player', p: 'controllerOfIt' } }, ...body.effect.steps.slice(1)] } });
   }
+  // "Whenever a creature enchanted player controls enters, that player loses 1 life": that one player. With a target to choose it may be somebody else.
+  const named = body.kind === 'triggered' && (body.when.ev === 'enters' || body.when.ev === 'dies') ? body.when.player : undefined;
+  if (named === 'enchanted' || named === 'chosen') {
+    const said = JSON.stringify(body.effect);
+    if (!/"thatPlayer"|"t":"bound","name":"player"/.test(said)) return asksThem ? { ...body, effect: { steps: [{ op: 'manual', text: effectText(body.effect) }] } } : body;
+    if (asksThem || said.includes('"t":"target"')) return { ...body, effect: { steps: [{ op: 'manual', text: effectText(body.effect) }] } };
+    const who = named === 'enchanted' ? 'enchantedPlayer' : 'chosenPlayer';
+    return { ...body, effect: JSON.parse(said.split('"thatPlayer"').join('"' + who + '"').split('{"t":"bound","name":"player"}').join('{"t":"player","p":"' + who + '"}')) as EffectIR };
+  }
   if (!asksThem && !JSON.stringify(body.effect).includes('"thatPlayer"')) return body;
   // (A quick way out only: quoted abilities are left out step by step below.)
   if (body.kind === 'triggered') {

@@ -402,6 +402,8 @@ export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
 const CONTROLLED = ['creature', 'permanent', 'artifact', 'land', 'enchantment', 'planeswalker', 'spell'] as const;
 /** An object or a player that damage can be dealt to (CR 120.1). */
 export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
+  // "... to the player or planeswalker it's attacking": bound as the attack is declared (triggers.ts; settleMore.ts keeps it to one attacker).
+  map(seq(lit('the player or planeswalker'), alt(lit("it's attacking"), lit('that creature is attacking'), lit('~ is attacking'))), (): Ref => ({ t: 'bound', name: 'attacked' })),
   // "Whenever a source an opponent controls deals damage to you, ~ deals 1 damage to that source's controller" (CR 608.2h).
   map(lit("that source's controller"), (): Ref => ({ t: 'player', p: 'controllerOfSource' })),
   targetAlike,
