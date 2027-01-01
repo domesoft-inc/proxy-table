@@ -1386,6 +1386,12 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one('remove ' + what + ' from ' + (s.from.t === 'each' ? 'among ' + filterText(s.from.filter, true) : refText(s.from)));
     }
     case 'moveCounters': return one('move ' + (s.all ? 'all ' : s.any ? 'any number of ' : 'a ') + (s.kind ? s.kind + ' ' : '') + (s.all || s.any ? 'counters' : 'counter') + ' from ' + refText(s.from) + ' onto ' + refText(s.to));
+    case 'anotherCounter': {
+      const what = refText(s.on);
+      const that = s.on.t === 'target' && s.on.req.what === 'any' ? 'that permanent or player' : s.on.t === 'target' ? 'it' : what;
+      return one(s.each ? 'for each kind of counter on ' + what + ', give ' + that + ' another counter of that kind'
+        : 'choose a counter on ' + what + '. ' + (that === 'that permanent or player' ? 'Give ' + that + ' another counter of that kind' : 'Put another counter of that kind on ' + that));
+    }
     case 'doubleCounters': return one('double the number of ' + (s.kind ? s.kind + ' counters' : 'each kind of counter') + ' on ' + refText(s.on));
     case 'pay': {
       const free = (s.cost.mana ?? []).length === 0 && s.cost.parts.length === 0 && !s.cost.tap && !s.cost.untap;

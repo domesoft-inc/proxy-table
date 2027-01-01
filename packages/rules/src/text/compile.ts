@@ -499,7 +499,7 @@ function numberEffect(effect: EffectIR): EffectIR {
         const branch = (e: EffectIR): EffectIR => ({ steps: e.steps.map((x) => (x.op === 'token' && same(x) ? { ...x, spec: { ...x.spec, copyOf: what } } : step(x))) });
         return drop({ ...s, cond: { ...s.cond, what }, then: branch(s.then), otherwise: s.otherwise === undefined ? undefined : branch(s.otherwise) });
       }
-      case 'doubleCounters': return { ...s, on: ref(s.on) };
+      case 'doubleCounters': case 'anotherCounter': return { ...s, on: ref(s.on) };
       case 'spreadCounters': return { ...s, from: ref(s.from) };
       case 'takeCounters': return { ...s, from: ref(s.from) };
       case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
