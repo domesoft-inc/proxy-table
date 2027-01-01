@@ -121,6 +121,8 @@ describe('parlays', () => {
     expect(parlayTimes([{ times: 1.8 }, { times: 1.5 }, { times: 2 }])).toBe(5.4);
     expect(wagerPays({ amount: 50, times: 5.4 })).toBe(270);
     expect(parlayTimes([{ times: 200 }, { times: 200 }])).toBe(1000);
+    // 8.505 exactly, which a floating product holds as a little less.
+    expect(parlayTimes([{ times: 1.89 }, { times: 4.5 }])).toBe(8.51);
     const p = placed();
     const all = p.wagers![0]!.times;
     expect(all).toBe(parlayTimes(p.wagers![0]!.legs));

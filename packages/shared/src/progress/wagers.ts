@@ -75,10 +75,14 @@ export interface Wager {
 export const PARLAY_LEGS = 10;
 export const PARLAY_MAX_TIMES = 1000;
 
-/** The legs' odds multiplied, in hundredths. */
+/** The legs' odds multiplied, in hundredths. Worked in whole numbers: a fraction would round 8.505 down. */
 export function parlayTimes(legs: readonly { times: number }[]): number {
-  const times = legs.reduce((product, leg) => product * leg.times, 1);
-  return Math.min(PARLAY_MAX_TIMES, Math.round(times * 100) / 100);
+  const hundred = BigInt(100);
+  const product = legs.reduce((all, leg) => all * BigInt(Math.round(leg.times * 100)), BigInt(1));
+  const scale = hundred ** BigInt(legs.length);
+  // Half a hundredth or more goes up.
+  const hundredths = (product * hundred * BigInt(2) + scale) / (scale * BigInt(2));
+  return Math.min(PARLAY_MAX_TIMES, Number(hundredths) / 100);
 }
 
 /** Two legs that answer the same question cannot share a parlay: only one winner, one range per figure. */
