@@ -70,7 +70,7 @@ export function namedCards(text: string, byName: ReadonlyMap<string, Card>): str
  */
 export function namedTokens(text: string, byName: ReadonlyMap<string, Card>): Card[] {
   const out = new Set<Card>();
-  for (const m of text.matchAll(/\b(?:an?|one|two|three|four|five|X|that many)\s+((?:tapped\s+)?\p{Lu}[^.,;:"“”]{0,80}?)\s+tokens?\b/gu)) {
+  for (const m of text.matchAll(/\b(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|[a-z]+teen|twenty|X|that many)\s+((?:tapped\s+)?\p{Lu}[^.,;:"“”]{0,80}?)\s+tokens?\b/gu)) {
     const name = (m[1] as string).replace(/^tapped\s+/, '').replace(/\s+/g, ' ');
     // A card of the same name that is no token does not stand in the way of the token.
     const plain = byName.get(name);

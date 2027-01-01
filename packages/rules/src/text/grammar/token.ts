@@ -4,6 +4,7 @@ import type { Color } from '@proxytable/shared';
 import type { AbilityIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, TokenSpec } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import type { CardType, Supertype } from '../../state.js';
+import { tokenBaseName } from '../../tokenDefs.js';
 import type { P } from './kit.js';
 import { ahead, alt, lit, many, map, not, opt, punct, seq, tok, word } from './kit.js';
 import { keywordList, keywordRead } from './keyword.js';
@@ -183,9 +184,21 @@ const plain: P<TokenSpec> = map(
 const everyLand: P<TokenSpec> = map(seq(opt(colorList), word('land'), tokenWord, tokenName, alt(lit("that's"), lit('that (is|are)')), lit('every basic land type')),
   ([colors, , , name]) => ({ name, colors: colors ?? [], supertypes: [], types: ['land'], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'], abilities: [] }));
 
-/** A token named after a token card of the owner's set: "a Lucky Coin token" (CR 111.4, section 3.5 related links). */
+/** The names of a pool as tokens are named after them, worked out once for each pool. */
+const TOKEN_NAMES = new WeakMap<readonly string[], ReadonlySet<string>>();
+function namesOfTokens(pool: readonly string[]): ReadonlySet<string> {
+  let known = TOKEN_NAMES.get(pool);
+  if (!known) TOKEN_NAMES.set(pool, known = new Set(pool.map(tokenBaseName)));
+  return known;
+}
+
+/**
+ * A token named after a token card of the owner's set, or after a card: "a Lucky Coin token" (CR 111.4, 111.11,
+ * section 3.5 related links). Only the card of that name says what the token is, so where the names of the pool are
+ * known and it is not among them, the players make the token.
+ */
 const byName: P<TokenSpec> = map(seq(many(tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w) ? tk.raw : null)), undefined, 1), tokenWord),
-  ([ws]) => ({ name: ws.join(' '), colors: [], supertypes: [], types: [], subtypes: [], abilities: [] }));
+  ([ws], c) => (c.names && c.names.length > 0 && !namesOfTokens(c.names).has(tokenBaseName(ws.join(' '))) ? null : { name: ws.join(' '), colors: [], supertypes: [], types: [], subtypes: [], abilities: [] }));
 
 /** "Amass Zombies 2" (CR 701.47a): an Army of your own first if you have none, then counters on one and the creature type. */
 export const amass: P<StepIR[]> = map(seq(word('amass'), subtype, count), ([, { subtype: type }, n]): StepIR[] => {

@@ -707,6 +707,8 @@ export interface PaymentChoices {
   chosen: ObjId[][];
   /** Paid because an effect of this player's asked for it ("unless you discard a card"): who caused the discard (MoveRequest.by). */
   by?: Seat;
+  /** What is given belongs to one moment with what others give for the same instruction (CR 608.2f): its batch number (events.ts). */
+  moment?: number;
 }
 
 export interface CostsModule {

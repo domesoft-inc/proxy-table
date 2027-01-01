@@ -1034,7 +1034,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     const into = part.k === 'sacrifice' ? paid.sacrificed : part.k === 'discard' ? paid.discarded : part.k === 'exile' ? paid.exiled : paid.returned;
     if (part.k !== 'toGraveyard' && part.k !== 'toLibrary') into.push(...objs);
   }
-  const gone = moves.length > 0 ? moveObjects(state, lib, moves) : [];
+  const gone = moves.length > 0 ? moveObjects(state, lib, moves, choices.moment) : [];
   const held = parts.objects.flatMap((o) => (o.part.linked ? o.objs : []));
   const linked = gone.flatMap((m) => (m.k === 'moved' && held.includes(m.old) && m.to === 'exile' && m.obj !== null ? [m.obj] : []));
   if (linked.length > 0) paid.linked = linked;

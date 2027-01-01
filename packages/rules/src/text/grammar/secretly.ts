@@ -52,7 +52,7 @@ const votesRevealed = seq(opt(punct(',')), lit('then those votes are revealed'))
 const forPlayers: P<Steps> = map(seq(lit('each player secretly votes for'), alt(map(lit('another player'), () => 'another' as const), map(lit('a player'), () => 'any' as const)), votesRevealed), ([, players]) => [{ op: 'vote', players, secret: true }]);
 const hurtPerVote: P<Steps> = map(seq(lit('for each vote an opponent received'), punct(','), lit('~ deals'), number, lit('damage to that player and each creature that player controls')), ([, , , n]) => {
   const much: Quantity = { times: n, of: votes('thatPlayer') };
-  return [{ op: 'eachDoes', who: 'eachOpponent', cond: is(votes('thatPlayer'), '>=', 1), body: { steps: [{ op: 'damage', to: { t: 'player', p: 'thatPlayer' }, n: much }, { op: 'damage', to: { t: 'each', filter: { types: ['creature'], controller: 'thatPlayer' } }, n: much }] } }];
+  return [{ op: 'eachDoes', who: 'eachOpponent', cond: is(votes('thatPlayer'), '>=', 1), body: { steps: [{ op: 'damage', to: { t: 'player', p: 'thatPlayer' }, n: much, withNext: true }, { op: 'damage', to: { t: 'each', filter: { types: ['creature'], controller: 'thatPlayer' } }, n: much }] } }];
 });
 const drawPerVote: P<Steps> = map(lit('each player draws a card for each vote they received'), () => [{ op: 'eachDoes', who: 'eachPlayer', cond: is(votes('thatPlayer'), '>=', 1), body: { steps: [{ op: 'draw', who: 'thatPlayer', n: votes('thatPlayer') }] } }]);
 const stunPerVote: P<Steps> = map(seq(lit('for each creature with one or more votes'), punct(','), lit('put that many stun counters on it'), punct(','), lit('then tap it')), () =>

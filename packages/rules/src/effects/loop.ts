@@ -121,7 +121,9 @@ export function atOnce(run: Run, step: StepOf<'_atOnce'>): Out {
   const as = (h: Held): QStep => ({ op: '_as', bindings: h.bindings, them: h.them });
   if (one.op === 'damage') {
     const noted: QStep[] = memo.turnsFrom === undefined ? [] : [{ op: '_inTurn', at: 'done' }];
-    return [{ op: '_gather', on: true }, ...now.flatMap((h): QStep[] => [as(h), h.step, ...noted]), { op: '_gather', on: false }, { op: '_atOnce', bindings: step.bindings }];
+    // "2 damage to that player and each creature that player controls": both halves are one event for all of them, dealt with the second.
+    const half = one.withNext === true && memo.held.some((h) => h.k === k + 1 && h.step.op === 'damage');
+    return [{ op: '_gather', on: true }, ...now.flatMap((h): QStep[] => [as(h), h.step, ...noted]), ...(half ? [] : [{ op: '_gather' as const, on: false }]), { op: '_atOnce', bindings: step.bindings }];
   }
   if (one.op === 'gainLife' || one.op === 'loseLife') {
     // One event for each player, of all that it comes to (CR 119.3, 119.9).
