@@ -165,6 +165,24 @@ const byAttached = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s): S
   return n === null ? s : { ...s, n };
 }) });
 
+/**
+ * "You may put an Aura card from your hand onto the battlefield attached to it": the card just chosen is what the engine's "it"
+ * means by then, and nothing is attached to itself (CR 303.4d): it is what the event was about, or this permanent where the
+ * instruction before returned it.
+ */
+export function hostOfChosen(body: AbilityBody): AbilityBody {
+  if (!('effect' in body)) return body;
+  const inside = (steps: readonly StepIR[], before: Ref | null): StepIR[] => steps.map((s, i): StepIR => {
+    const last = steps[i - 1];
+    const host: Ref | null = last?.op === 'move' && last.what.t === 'self' ? last.what : before;
+    if (s.op === 'may') return { ...s, body: { ...s.body, steps: inside(s.body.steps, host) } };
+    if (s.op !== 'move' || s.what.t !== 'it' || s.attachTo?.t !== 'it' || last?.op !== 'chooses' || before === null) return s;
+    return { ...s, attachTo: before };
+  });
+  const of: Ref | null = body.kind === 'triggered' && !NO_OBJECT.has(body.when.ev) ? { t: 'bound', name: 'it' } : null;
+  return { ...body, effect: { ...body.effect, steps: inside(body.effect.steps, of) } } as AbilityBody;
+}
+
 /** Whether a condition is said of this permanent and of nothing the event was about. */
 function ofSelfAlone(cond: ConditionIR | undefined): boolean {
   const said = cond === undefined ? '' : JSON.stringify(cond);

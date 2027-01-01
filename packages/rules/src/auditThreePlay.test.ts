@@ -129,3 +129,19 @@ it('"if a creature card in your graveyard has flying. The same is true for ..." 
   fight(t, [['Test Cub', 1]]);
   expect([...of(t, 'Test Cub').keywords].sort()).toStrictEqual(['deathtouch', 'flying']);
 });
+
+describe('an Aura put from the hand "attached to it" goes on what the text speaks of, not on itself (CR 303.4d, 608.2c)', () => {
+  const agree: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
+  const aura = (): CardSpec => readCard('Test Wrap', 'Enchantment — Aura', '{W}', 'Enchant creature\nEnchanted creature gets +1/+1.');
+  it('the creature that dealt the damage', () => {
+    const t = playedWhole({ libraries: libraries(), hands: [[aura()], []], battlefield: [[bear('Test Cub'), readCard('Test Blade', 'Artifact — Equipment', '{2}', 'Whenever equipped creature deals combat damage, you may put an Aura card from your hand onto the battlefield attached to it.\nEquip {2}')], []] });
+    t.activate(0, 'Test Blade', of(t, 'Test Blade').abilities.findIndex((a) => a.ir.kind === 'activated'), aimAt(['Test Cub']));
+    fight(t, [['Test Cub', 1]], [], agree);
+    expect([t.sc.find('Test Wrap', { zone: 'battlefield' }).attachedTo, of(t, 'Test Cub').power]).toStrictEqual([{ obj: t.sc.id('Test Cub') }, 3]);
+  });
+  it('the creature that has just come back', () => {
+    const t = playedWhole({ libraries: libraries(), hands: [[aura()], []], battlefield: [[], []], graveyards: [[readCard('Test Shrike', 'Creature — Spirit', '{3}{W}', "{X}{W}: Return this card from your graveyard to the battlefield. You may put an Aura card with mana value X or less from your hand onto the battlefield attached to it. If you don't, exile this creature.", '2/2')], []] });
+    t.activate(0, 'Test Shrike', 0, (p) => (p.body.k === 'x' ? { k: 'x', x: 1 } : agree(p, t)));
+    expect([t.sc.find('Test Wrap', { zone: 'battlefield' }).attachedTo]).toStrictEqual([{ obj: t.sc.id('Test Shrike') }]);
+  });
+});
