@@ -25,6 +25,7 @@ import { chosenFor, chosenOf, landsNamed, ofChosenLand, wordHolds } from './chos
 import { countersAmong, countersOf, inCombatWith } from './filterMore.js';
 import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
+import { abilitiesOfKeyword } from './builtin.js';
 import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, LowerHalf, Seat } from './state.js';
 import { paidExtra, wasKicked } from './kicker.js';
 import { LAYERS, countersOnPlayers, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, lifeAmong, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, whereIs, yourNumber } from './state.js';
@@ -191,11 +192,11 @@ function cardsIn(state: GameState, lib: CardLibrary, f: ObjectFilter, you: Seat,
 function topCardOf(state: GameState, lib: CardLibrary | undefined, you: Seat, zone: 'library' | 'graveyard'): Printed | null {
   const obj = state.objects[state.zones[zone][you]?.at(-1) ?? ''];
   const v = obj && lib ? printedValues(state, lib, obj) : null;
-  return obj && v ? { obj, v, controller: obj.owner, commander: isCommander(state, obj) } : null;
+  return obj && v ? { obj, v, controller: obj.owner, commander: isCommander(state, obj), ...(lib ? { lib } : {}) } : null;
 }
 
-/** The activated abilities of a card away from the battlefield; a land card has the mana ability of each of its basic land types too (CR 305.6). */
-const activatedOf = (v: CopiableValues): AbilityIR[] => [...v.abilities, ...intrinsicAbilities(v).map((x) => x.ir)].filter((x) => x.kind === 'activated');
+/** The activated abilities of a card away from the battlefield; a land card has the mana ability of each of its basic land types too (CR 305.6), and a keyword is the ability it stands for (crew, level up: builtin.ts). */
+const activatedOf = (v: CopiableValues): AbilityIR[] => [...v.abilities, ...intrinsicAbilities(v).map((x) => x.ir), ...v.abilities.flatMap((a) => (a.kind === 'keyword' ? abilitiesOfKeyword(a) : []))].filter((x) => x.kind === 'activated');
 
 /** How many those are, by name when that is what is counted ("differently named"). */
 const countedAs = (q: { distinct?: true; sameName?: true }, found: readonly Printed[]): number =>
@@ -597,7 +598,12 @@ function abilityEffects(
       const { of } = modify;
       const wanted = keywordsOfKind(modify.kind);
       const cards = of.linkedTo !== undefined
-        ? linkedIds(state, obj.id, of.linkedTo).flatMap((id) => { const o = state.objects[id]; const v = o && !o.status.faceDown ? printedValues(state, lib, o) : null; return v ? [v] : []; })
+        ? linkedIds(state, obj.id, of.linkedTo).flatMap((id) => {
+          const o = state.objects[id];
+          const v = o && !o.status.faceDown ? printedValues(state, lib, o) : null;
+          // The link is settled; the rest of what is said of them is asked too ("a creature card exiled with ~").
+          return o && v && matchesPrinted(of, { obj: o, v, controller: o.zone === 'battlefield' ? quickController(state, o) : o.owner, commander: isCommander(state, o), lib }, you, obj.id) ? [v] : [];
+        })
         : cardsIn(state, lib, of, you, obj.id).filter((p) => !p.obj.status.faceDown).map((p) => p.v);
       const found = new Map<string, AbilityIR>();
       // A quality chosen as the card entered has not been chosen for a card that is not there.
@@ -661,7 +667,7 @@ function abilityEffects(
       if (to === null) continue;
       modify = { k: 'control', to };
     }
-    if (modify.k === 'addAbilities') modify = byGiver(chosenQuality(modify, obj), obj.id);
+    if (modify.k === 'addAbilities') modify = byGiver(chosenQuality(modify, obj, you), obj.id);
     // "Each equal to its mana value" is the affected permanent's own, which layers.ts reads for each.
     const ofEach = (q: unknown): boolean => typeof q === 'object' && q !== null && 'stat' in q && (q as { stat: unknown }).stat === 'manaValue' && (q as { of?: { t?: unknown } }).of?.t === 'self';
     if (modify.k === 'addPT' && /"(?:timesAttacked|ofEach)"/.test(JSON.stringify(modify))) modify = { k: 'addPT', power: eachOwn(state, modify.power, everyone, you, obj.id), toughness: eachOwn(state, modify.toughness, everyone, you, obj.id) };
@@ -829,14 +835,14 @@ export function byGiver<M extends object>(m: M, id: string): M {
  * "Protection from the chosen color" (CR 614.12, 607.2d): the quality is the choice of the
  * permanent that gives it, so what is given names it outright; with nothing chosen nothing is given.
  */
-function chosenQuality(m: Extract<ContinuousEffect['modify'], { k: 'addAbilities' }>, obj: GameObject): ContinuousEffect['modify'] {
+function chosenQuality(m: Extract<ContinuousEffect['modify'], { k: 'addAbilities' }>, obj: GameObject, you: Seat): ContinuousEffect['modify'] {
   if (!m.abilities.some((a) => a.kind === 'keyword' && a.kw === 'protection' && (a.filter?.chosenColor || a.spares === true || a.sparesAll === 'yours'))) return m;
   const color = chosenOf(obj).color;
   return { k: 'addAbilities', abilities: m.abilities.flatMap((a): AbilityIR[] => {
     if (a.kind !== 'keyword' || a.kw !== 'protection') return [a];
     const { spares, filter, ...rest } = a;
     if (filter?.chosenColor && color === undefined) return [];
-    return [{ ...rest, ...(filter?.chosenColor ? { filter: { colors: [color as Color] } } : filter ? { filter } : {}), ...(spares ? { spares: obj.id } : {}), ...(a.sparesAll === 'yours' ? { sparesOf: obj.controller } : {}) }];
+    return [{ ...rest, ...(filter?.chosenColor ? { filter: { colors: [color as Color] } } : filter ? { filter } : {}), ...(spares ? { spares: obj.id } : {}), ...(a.sparesAll === 'yours' ? { sparesOf: you } : {}) }];
   }) };
 }
 
