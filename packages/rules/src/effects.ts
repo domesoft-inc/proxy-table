@@ -54,7 +54,7 @@ import { windUp } from './effects/windUp.js';
 import { exchangeZones } from './effects/exchangeZones.js';
 import { become } from './effects/become.js';
 import { unlock } from './effects/doors.js';
-import { anotherCounter, counters, doubleCounters, doubleMana, loseMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
+import { anotherCounter, counters, doubleCounters, doubleMana, gotCounters, loseMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
@@ -372,7 +372,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   ownerTucks,
   friendOrFoe, side,
   redirect,
-  _shuffleLibraries: shuffleLibraries,
+  _shuffleLibraries: shuffleLibraries, _gotCounters: gotCounters,
   becomeCopy,
   encore, _encoreToken: encoreToken,
   discover: cascade,

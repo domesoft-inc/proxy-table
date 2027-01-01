@@ -90,7 +90,9 @@ export type QStep = StepIR
   /** These creatures, put there attacking, may attack one of the others instead (CR 508.4, effects/attackWhat.ts). */
   | { op: '_attackWhat'; ids: ObjId[]; others: Target[] }
   /** These players shuffle their libraries: the shuffle of "shuffles it into their library", put off until a move that waits on a choice is done (effects/shuffleInto.ts). */
-  | { op: '_shuffleLibraries'; seats: Seat[] };
+  | { op: '_shuffleLibraries'; seats: Seat[] }
+  /** What counters really came to lie on these permanents, which had so many, once the order of the effects on their number is settled (CR 616.1, effects/counters.ts). */
+  | { op: '_gotCounters'; kind: string; had: { id: ObjId; n: number }[] };
 
 export interface Memo {
   /** The last number worked out about "it", for a later instruction that means the same number (Quantity, again). */
