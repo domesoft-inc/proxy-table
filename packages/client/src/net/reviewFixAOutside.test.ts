@@ -54,4 +54,17 @@ describe('the data of a card from outside the game', () => {
     expect(outsideCards(big)).toBeNull();
     expect(outsideCards(Array.from({ length: RULES_LIMITS.maxOutsideCards + 1 }, (_, i) => [stubCard('P' + i)]))).toBeNull();
   });
+  it('keeps the whole message within its limit in bytes, not in characters: tokens are left out, never the card or its back', () => {
+    const long = (name: string, side: 'front' | 'back' = 'front') => ({ ...stubCard(name), side, text: '語'.repeat(RULES_LIMITS.maxCardText) });
+    const tokens = Array.from({ length: 28 }, (_, i) => long('T' + i));
+    const rest = { t: 'rulesOutside', prompt: 'p1', picks: [{ name: 'P', set: '', num: '' }], v: 7 };
+    const size = (cards: unknown): number => new TextEncoder().encode(JSON.stringify({ ...rest, cards })).length;
+    const cards = [long('P'), ...tokens, long('B', 'back')];
+    expect(size(cards)).toBeGreaterThan(RULES_LIMITS.maxOutsideBytes);
+    const sent = outsideCards([cards], rest)!;
+    expect(size(sent)).toBeLessThanOrEqual(RULES_LIMITS.maxOutsideBytes);
+    expect(sent.slice(0, 3).map((c) => c.name)).toStrictEqual(['P', 'B', 'T0']);
+    // As much as fits: one more token would not.
+    expect(size([...sent, tokens.at(-1)])).toBeGreaterThan(RULES_LIMITS.maxOutsideBytes);
+  });
 });

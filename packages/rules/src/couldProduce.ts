@@ -23,6 +23,7 @@ import type { AbilityIR, AmongMana, LandsMana, Quantity, StepIR } from './ir.js'
 import type { CardLibrary } from './library.js';
 import type { Derived, GameState, ManaType, ObjId, Seat } from './state.js';
 import { COLORS, MANA_TYPES } from './state.js';
+import { NUMBER_WORDS } from './text/lexer.js';
 import { condition } from './triggers.js';
 
 /** Whether choices of an addMana step is the "that a land ... could produce" form. */
@@ -65,8 +66,10 @@ export function amountNow(state: GameState, lib: CardLibrary, d: Derived, board:
  * 602.1a, 605.1a): the mana symbols that sentence adds, "any color" and "any type" are what it
  * names. A sentence that names none of those ("mana of the chosen color") could be anything: every
  * type, for the player to pick from. Its cost and its conditions do not matter (CR 106.7), but for whether the land is tapped for it.
+ * Each output is whole, with as much mana as the words say ("{G}{G}", "two mana of any one color"):
+ * an amount they do not say in a number is taken to be one.
  */
-function byHand(ir: AbilityIR): { types: ManaType[]; tap: boolean } | null {
+function byHand(ir: AbilityIR): { made: ManaType[][]; tap: boolean } | null {
   let text: string;
   if (ir.kind === 'unread') text = ir.text;
   else if (ir.kind === 'activated' && !ir.mana && ir.effect.steps.length > 0 && ir.effect.steps.every((s) => s.op === 'manual')) text = ir.span.text;
@@ -90,13 +93,29 @@ function byHand(ir: AbilityIR): { types: ManaType[]; tap: boolean } | null {
   const whole = said[1] ?? '';
   const first = /^(?:\s|,|\bor\b|\band\b|\{[^}]*\})*/i.exec(whole)?.[0] ?? '';
   const sentence = whole.split(/\b(?:then|pays?|spend|if|unless|when|whenever)\b/i)[0] ?? '';
-  const out = new Set<ManaType>();
-  for (const symbol of (first.includes('{') ? first : sentence).matchAll(/\{([^}]*)\}/g)) {
-    for (const half of (symbol[1] ?? '').toUpperCase().split('/')) if ((MANA_TYPES as readonly string[]).includes(half)) out.add(half as ManaType);
+  const symbols = first.includes('{') ? first : sentence;
+  const out: ManaType[][] = [];
+  // "{R} or {G}", "{B}{B}, {B}{R}, or {R}{R}": one of them. "{R}, {G}, and {W}": all of it at once.
+  const all = /\band\b/i.test(symbols) && !/\bor\b/i.test(symbols);
+  for (const part of all ? [symbols] : symbols.split(/,|\bor\b/i)) {
+    let ways: ManaType[][] = [[]];
+    for (const symbol of part.matchAll(/\{([^}]*)\}/g)) {
+      const halves = (symbol[1] ?? '').toUpperCase().split('/').filter((half): half is ManaType => (MANA_TYPES as readonly string[]).includes(half));
+      // (Of a long row of hybrid symbols not every mix is worked out.)
+      const kinds = [...new Set(halves)].slice(0, ways.length > 32 ? 1 : 2);
+      if (kinds.length > 0) ways = ways.flatMap((w) => kinds.map((m) => [...w, m]));
+    }
+    out.push(...ways.filter((w) => w.length > 0));
   }
-  if (/\bany\b[^.]*\bcolou?rs?\b/i.test(sentence)) for (const m of COLORS) out.add(m);
-  if (/\bany\b[^.]*\btypes?\b/i.test(sentence) || out.size === 0) for (const m of MANA_TYPES) out.add(m);
-  return { types: MANA_TYPES.filter((m) => out.has(m)), tap: /\{T\}/i.test(text.slice(0, colon)) };
+  // "{C} and one mana of any color" is one output: the symbols before it come with it.
+  const any = /(?:(\band)\s+)?(?:\b([a-z]+|\d+)\s+)?mana\b/i.exec(sentence);
+  const count = any?.[2]?.toLowerCase() ?? '';
+  const often = Math.min(Math.max(NUMBER_WORDS[count] ?? (Number(count) || 1), 1), MAX_COUNTED);
+  const before = any?.[1] !== undefined && out.length > 0 ? out.splice(0) : [[]];
+  const each = (types: readonly ManaType[]): void => { for (const w of before) for (const m of types) out.push([...w, ...Array.from({ length: often }, () => m)]); };
+  if (/\bany\b[^.]*\bcolou?rs?\b/i.test(sentence)) each(COLORS);
+  if (/\bany\b[^.]*\btypes?\b/i.test(sentence) || out.length === 0) each(MANA_TYPES);
+  return { made: out, tap: /\{T\}/i.test(text.slice(0, colon)) };
 }
 
 /** The instruction a mana ability's "if ... instead" comes to right now; null when the engine cannot tell. */
@@ -118,7 +137,7 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
     const ir = entry.ir;
     // A line left to the players: what its words say it adds (byHand).
     const hand = byHand(ir);
-    if (hand !== null) { for (const m of hand.types) (hand.tap ? outputs : untapped).push([m]); continue; }
+    if (hand !== null) { (hand.tap ? outputs : untapped).push(...hand.made); continue; }
     // Activated mana abilities (CR 605.1a).
     if (ir.kind !== 'activated' || !ir.mana) continue;
     let made: ManaType[][] = [[]];

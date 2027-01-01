@@ -143,7 +143,7 @@ const bytesOf = (x: unknown): number => new TextEncoder().encode(JSON.stringify(
 
 /**
  * The card entries of one rulesOutside message, for everything picked: each once, the cards themselves and
- * their back faces first, then the data of their tokens as far as the room's two limits allow (how many
+ * their back faces first, then the data of their tokens (any back face before the rest) as far as the room's two limits allow (how many
  * entries, and how large the message may be). rest: the message without them. null: the picked cards
  * alone are too much for one message.
  */
@@ -160,8 +160,9 @@ export function outsideCards(picked: readonly (readonly RulesCard[])[], rest: ob
   const out = [...needed.values()];
   for (const c of out) bytes += bytesOf(c) + 1;
   if (out.length > RULES_LIMITS.maxOutsideCards || bytes > RULES_LIMITS.maxOutsideBytes) return null;
-  for (const [name, c] of more) {
-    if (needed.has(name)) continue;
+  const backsFirst = [...more.values()].sort((a, b) => Number(b.side === 'back') - Number(a.side === 'back'));
+  for (const c of backsFirst) {
+    if (needed.has(c.name)) continue;
     const size = bytesOf(c) + 1;
     if (out.length >= RULES_LIMITS.maxOutsideCards) break;
     if (bytes + size > RULES_LIMITS.maxOutsideBytes) continue;
