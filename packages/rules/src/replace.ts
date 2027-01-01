@@ -500,8 +500,8 @@ function tokenAs(def: TokenDef, seat: Seat): Derived {
  */
 export function tokenPlan(
   state: GameState, lib: CardLibrary, seat: Seat, wanted: readonly TokenGroup[], p: Picker, make: (spec: TokenSpec, n: Quantity) => TokenGroup | null,
-  /** "Instead create that many tokens that are copies of ...", taken up by the player: one more effect with a place in the order. */
-  swap: { as: Applicable; def: TokenDef } | null = null,
+  /** "Instead create that many tokens that are copies of ...", taken up by the player: each is one more effect with a place in the order. */
+  swaps: readonly { as: Applicable; def: TokenDef }[] = [],
 ): { groups: TokenGroup[]; ask: string[] | null; byHand: string[]; applied: Applicable[] } {
   let groups = wanted.filter((g) => g.n > 0).map((g) => ({ ...g }));
   const byHand: string[] = [];
@@ -512,10 +512,11 @@ export function tokenPlan(
   };
   const done = new Set<string>();
   const applied: Applicable[] = [];
-  if (swap) {
+  const [only] = swaps;
+  if (only) {
     // Next to effects that only change how many of any token there are its place makes no difference, and nobody is asked.
-    if (all.every((c) => c.rep.apply.k === 'change' && c.rep.match.what === undefined)) groups = groups.map((g) => ({ ...g, def: swap.def }));
-    else all.push(swap.as);
+    if (swaps.length === 1 && all.every((c) => c.rep.apply.k === 'change' && c.rep.match.what === undefined)) groups = groups.map((g) => ({ ...g, def: only.def }));
+    else all.push(...swaps.map((s) => s.as));
   }
   for (;;) {
     const cands = all.filter((c) => !done.has(c.key) && groups.some((g) => fits(c, g)));
@@ -526,7 +527,8 @@ export function tokenPlan(
     done.add(c.key);
     applied.push(c);
     const a = c.rep.apply;
-    if (swap && c === swap.as) groups = groups.map((g) => ({ ...g, def: swap.def }));
+    const swap = swaps.find((s) => s.as === c);
+    if (swap) groups = groups.map((g) => ({ ...g, def: swap.def }));
     else if (a.k === 'change') groups = groups.map((g) => (fits(c, g) ? { ...g, n: changed(g.n, c.rep) } : g));
     else if (a.k === 'otherTokens') {
       const other: TokenGroup[] = [];

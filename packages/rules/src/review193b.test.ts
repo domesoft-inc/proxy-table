@@ -55,7 +55,8 @@ describe('G2, G3: "you may instead create that many tokens that are copies of eq
   it('each Equipment is offered for the first tokens, and none for later ones', () => {
     expect(twice(false, true)).toStrictEqual([['Soldier', 'Test Elk'], 2]);
     expect(twice(false, false)).toStrictEqual([['Soldier', 'Soldier'], 2]);
-    expect(twice(true)).toStrictEqual([['Soldier', 'Test Ox'], 1]);
+    // The tokens the first makes of them may still be replaced by the second (CR 616.1f).
+    expect(twice(true)).toStrictEqual([['Soldier', 'Test Ox'], 2]);
   });
   it('has a place in the order of the effects on those tokens, which the player chooses (CR 616.1)', () => {
     const made = (first: string, yes = true): string[] => tokens(order(treasure, { battlefield: [[ox('Ox'), placed(crown('Crown'), { attachedTo: 'Test Ox' }), thing('Camp', 'Enchantment', SOLDIER_TOO)], []] },
