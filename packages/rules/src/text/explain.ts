@@ -345,6 +345,7 @@ export function quantityText(q: Quantity): string {
   if ('artifactManaSpent' in q) return 'the amount of mana from artifact sources spent to cast it';
   if ('asCast' in q) return quantityText(q.asCast) + ' as you cast ~';
   if ('startingLife' in q) return 'your starting life total' + (q.startingLife > 0 ? ' plus ' + q.startingLife : '');
+  if ('playerCounters' in q && q.of === 'all') return 'the number of ' + q.playerCounters + ' counters among players';
   if ('playerCounters' in q) return 'the number of ' + q.playerCounters + ' counters you have';
   if ('yours' in q) return q.yours === 'dungeons' ? "the number of differently named dungeons you've completed" : q.yours === 'speed' ? 'your speed' : q.yours === 'turnsTaken' ? 'the number of turns you have taken this game' : q.yours === 'attackedPower' ? 'the total power of the creatures you attacked with this combat' : 'the number of players who attacked you during their last turn';
   if ('commandersValue' in q) return q.pick ? "that commander's mana value" : q.here ? 'the greatest mana value of a commander you own on the battlefield or in the command zone' : 'the greatest mana value among your commanders';
@@ -1643,7 +1644,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'piles': {
       const text = pilesText(s, { ref: refText, player: PLAYER_WORDS[s.who ?? 'you'], filter: (f) => article(filterText(f)) });
       if (text !== null) return one(text);
-      return one('that player separates those cards into two piles, and you put one pile into your ' + s.one + ' and the other into your ' + s.other);
+      return one('that player separates those cards into two piles, and you put one pile into your ' + s.one + ' and the other ' + (s.other === 'bottom' ? 'on the bottom of your library in any order' : 'into your ' + s.other));
     }
     case 'copySpell': return one(copySpellText(s, refText, s.by === undefined ? null : PLAYER_WORDS[s.by], quantityText, filterText) + (s.thenReturn ? ", then return that spell to its owner's hand" : ''));
     case 'reselect': return one('you may reselect which player or permanent ' + refText(s.what) + ' is attacking');
@@ -2387,6 +2388,7 @@ function staticText(mods: readonly StaticIR[]): string {
       // CR 509.1c: said of the creatures that could block, not of the one they must block.
       if (r.k === 'untapsWithOthers') { sentences.push('Untap all ' + filterText(r.affected.filter, true) + " during each other player's untap step"); i++; continue; }
       if (r.k === 'mayStayTapped') { sentences.push('You may choose not to untap ~ during your untap step'); i++; continue; }
+      if (r.k === 'noLoyaltyRule') { sentences.push(('filter' in r.affected ? filterText(r.affected.filter, true).replace(/^[a-z]/, (ch) => ch.toUpperCase()) : '~') + " aren't put into their owners' graveyards for having 0 loyalty"); i++; continue; }
       if (r.k === 'noLegendRule') { sentences.push('The "legend rule" doesn\'t apply' + ('filter' in r.affected && Object.keys(r.affected.filter).length > 0 ? ' to ' + filterText(r.affected.filter, true) : '')); i++; continue; }
       if (r.k === 'asUnblocked') { sentences.push('You may have ' + ('filter' in r.affected ? filterText(r.affected.filter, true) : refText(r.affected)) + ' assign ' + ('filter' in r.affected ? "their combat damage as though they weren't blocked" : "its combat damage as though it weren't blocked")); i++; continue; }
       if (r.k === 'lure') { sentences.push('All ' + (r.by ? filterText(r.by, true) : 'creatures') + ' able to block ' + ('filter' in r.affected ? filterText(r.affected.filter, true) : refText(r.affected)) + ' do so'); i++; continue; }
@@ -2472,6 +2474,7 @@ function changeText(m: StaticIR, many: boolean): string {
       case 'crewBonus': return r.toughness ? (many ? 'crew using their toughness rather than their power' : 'crews using its toughness rather than its power') : (many ? 'crew as though their power were ' : 'crews as though its power were ') + r.n + ' greater';
       case 'winOnEmptyDraw': return 'if you would draw a card from an empty library, you win the game instead';
       case 'drawInOthers': return "you draw a card during each opponent's draw step";
+      case 'noLoyaltyRule': return 'may have no loyalty';
       case 'noLegendRule': return "aren't subject to the legend rule";
       case 'doesntUntap': {
         // Whose untap step: the controller's of the thing itself, which is you only for your own permanent (CR 502.3).
@@ -2480,7 +2483,7 @@ function changeText(m: StaticIR, many: boolean): string {
       }
       case 'damageByToughness': return many ? 'assign combat damage equal to their toughness rather than their power' : 'assigns combat damage equal to its toughness rather than its power';
       case 'maxBlockers': return "can't be blocked by more than " + (r.n === 1 ? 'one creature' : r.n + ' creatures');
-      case 'minBlockers': return "can't be blocked except by " + (NUMBER_NAMES[r.n] ?? r.n) + ' or more creatures';
+      case 'minBlockers': return r.all ? "can't be blocked unless all creatures defending player controls block " + (many ? 'them' : 'it') : "can't be blocked except by " + (NUMBER_NAMES[r.n] ?? r.n) + ' or more creatures';
       case 'mayEnlist': return 'may enlist an untapped creature as it attacks';
       case 'mayStayTapped': return 'may stay tapped during your untap step';
       case 'mayExert': return 'may be exerted as it attacks';
@@ -2496,7 +2499,7 @@ function changeText(m: StaticIR, many: boolean): string {
       }
       case 'attackCost': case 'blockCost': {
         const paid = ' unless ' + (many ? 'their' : 'its') + ' controller pays ' + costText(r.cost) + (many ? ' for each of those creatures' : '');
-        return (r.k === 'blockCost' ? "can't block" : r.defender ? "can't attack you" + (r.defender === 'yours' ? ' or planeswalkers you control' : '') : "can't attack") + (r.perCounters ? ' unless its controller pays ' + costText(r.cost) + ', where X is the number of ' + (r.perCounters === true ? '' : r.perCounters + ' ') + 'counters on ' + (r.perCounters === true ? 'that creature' : 'it') : r.x !== undefined ? paid + ', where X is ' + quantityText(r.x) : paid);
+        return (r.k === 'blockCost' ? "can't block" : r.defender === 'walkers' ? "can't attack planeswalkers you control" : r.defender ? "can't attack you" + (r.defender === 'yours' ? ' or planeswalkers you control' : '') : "can't attack") + (r.perCounters ? ' unless its controller pays ' + costText(r.cost) + ', where X is the number of ' + (r.perCounters === true ? '' : r.perCounters + ' ') + 'counters on ' + (r.perCounters === true ? 'that creature' : 'it') : r.x !== undefined ? paid + ', where X is ' + quantityText(r.x) : paid);
       }
       default: return ruleText(r);
     }
@@ -2756,8 +2759,9 @@ function altCostOfText(r: Extract<RuleModIR, { k: 'altCostOf' }>): string {
 }
 
 function playerCantText(r: Extract<RuleModIR, { k: 'playerCant' }>, one: boolean): string {
-  const { during, exceptMana, exceptLoyalty, ...rest } = r;
+  const { during, exceptMana, exceptLoyalty, did, ...rest } = r;
   const spared = exceptMana ? " unless they're mana abilities" + (exceptLoyalty ? ' or loyalty abilities' : '') : '';
+  if (did) return 'who ' + (did === 'spell' ? 'cast a spell' : 'attacked') + ' this turn ' + playerCantText(rest, one);
   if (during === 'othersTurns' || during === 'offSorcery') return playerCantText(rest, one).replace(/^can't/, 'can') + (during === 'othersTurns' ? ' only during their own turns' : ' only any time they could cast a sorcery');
   if (during === 'combat') return playerCantText(rest, one) + ' during combat' + spared;
   if (during || exceptMana) return playerCantText(rest, one) + (during ? ' during their main phases' : '') + spared;

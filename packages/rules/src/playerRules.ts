@@ -84,6 +84,7 @@ function cants(state: GameState, lib: CardLibrary, seat: Seat, what: Rule<'playe
     if (f.rule.during === 'combat' && phaseOf(state.turn.step) !== 'combat') continue;
     if (f.rule.during === 'othersTurns' && state.turn.active === seat) continue;
     if (f.rule.during === 'offSorcery' && sorceryNow(state, seat, state.casting?.obj ?? '')) continue;
+    if (f.rule.did && happened(state, f.rule.did, 'you', seat) === 0) continue;
     out.push({ f, rule: f.rule });
   }
   return out;

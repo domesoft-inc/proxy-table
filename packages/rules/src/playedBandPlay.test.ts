@@ -4,7 +4,8 @@ import { chars } from './characteristics.js';
 import type { Seat } from './state.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, both, countersOf, countNamed, fight, pick, playedWhole, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, blockChoices, both, countersOf, fight, playedWhole, read, readCard, say, written, type PlayTable } from './testing/play.js';
+import { placed } from './testing/scenario.js';
 
 const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const size = (t: PlayTable, name: string) => { const d = of(t, name); return [d.power, d.toughness]; };
@@ -12,6 +13,7 @@ const being = (name: string, pt = '2/2', text = '', type = 'Creature — Bear', 
 const spell = (text: string, cost = '{1}{G}', name = 'Test Spell', type = 'Sorcery') => readCard(name, type, cost, text);
 const thing = (name: string, text: string, type = 'Artifact', cost = '{2}') => readCard(name, type, cost, text);
 const land = (name: string, sub = 'Forest') => readCard(name, 'Basic Land — ' + sub, '', '');
+const sage = (text: string) => placed(read(written('Sage', 'Legendary Planeswalker — Sage', '{2}{U}', text, { loyalty: '3' })), { counters: { loyalty: 3 } });
 const zone = (t: PlayTable, z: 'graveyard' | 'hand' | 'library' | 'exile', seat = 0) => t.names((z === 'exile' ? t.sc.state.zones.exile : t.sc.state.zones[z][seat]) ?? []);
 const deck = (n = 9, name = 'Card ') => Array.from({ length: n }, (_x, i) => being(name + i));
 const understood = (text: string, isSpell = true) => compileText(text, { isSpell }).every((a) => a.conf === 'understood');
@@ -86,4 +88,76 @@ it('an emblem with an activated ability (CR 114.4, 602.2)', () => {
   t.settle(aimAt([1 as Seat]));
   expect([t.life(1), t.sc.find('Rock').status.tapped]).toEqual([39, true]);
   expect(understood('You get an emblem with "{T}: Draw a card."')).toBe(false);
+});
+
+describe('spells and abilities on the stack', () => {
+  it('several spells copied, each with targets of its own (CR 707.10c)', () => {
+    const t = playedWhole({ hands: [[spell('Copy any number of target instant and/or sorcery spells. You may choose new targets for the copies.', '{U}', 'Echo', 'Instant'), spell('You gain 3 life.', '{W}', 'Balm', 'Instant'), spell('Target player draws a card.', '{U}', 'Look', 'Instant')], []], libraries: [deck(), deck()] });
+    const a = t.put(0, 'Balm'); const b = t.put(0, 'Look', aimAt([0 as Seat]));
+    t.cast(0, 'Echo', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [t.sc.state.casting ? [{ obj: a }, { obj: b }] : [{ player: 1 }]] } : undefined));
+    expect([t.life(0), zone(t, 'hand', 0).length, zone(t, 'hand', 1).length]).toEqual([46, 1, 1]);
+  });
+  it('a loyalty ability countered, and no other ability; twice {X} to pay (CR 606.1, 107.3)', () => {
+    expect(explained('Counter target spell unless its controller pays twice {X}.')).toBe('Counter target spell unless its controller pays {X}{X}.');
+    const t = playedWhole({ hands: [[], [spell('Counter target loyalty ability of a planeswalker.', '{U}', 'Hush', 'Instant')]], libraries: [deck(), deck()], battlefield: [[sage('[+1]: Draw a card.'), thing('Rod', '{0}: You gain 1 life.')], []] });
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Rod'), ability: 0 });
+    t.d.act(0, { t: 'pass' });
+    expect(t.d.refuse(1, { t: 'cast', obj: t.sc.id('Hush'), face: 'front' })).not.toBe('');
+    t.settle();
+    t.d.act(0, { t: 'activate', obj: t.sc.id('Sage'), ability: 0 });
+    t.d.act(0, { t: 'pass' });
+    t.cast(1, 'Hush', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.state.zones.stack.find((x) => t.names([x])[0] === '(ability)')! }]] } : undefined));
+    expect(zone(t, 'hand')).toEqual([]);
+  });
+});
+
+describe('who may attack and block', () => {
+  it('a player who cast a spell cannot attack, and one who attacked cannot cast (CR 101.2)', () => {
+    const arbiter = being('Arbiter', '5/6', "Each opponent who cast a spell this turn can't attack with creatures.\nEach opponent who attacked with a creature this turn can't cast spells.");
+    const table = () => playedWhole({ hands: [[spell('You gain 1 life.', '{W}', 'Balm', 'Instant')], []], battlefield: [[being('Ox')], [arbiter]] });
+    const t = table();
+    fight(t, [['Ox', 1]]);
+    expect([t.life(1), t.d.refuse(0, { t: 'cast', obj: t.sc.id('Balm'), face: 'front' })]).toEqual([38, "Arbiter says you can't cast that now."]);
+    const other = table();
+    other.cast(0, 'Balm');
+    expect(blockChoices(other, [])).toEqual({});
+    expect(other.asked.some((p) => p.body.k === 'attackers' && p.body.options.length > 0)).toBe(false);
+  });
+  it('blocked by all of them or none (CR 509.1b)', () => {
+    const table = () => playedWhole({ battlefield: [[being('Whale', '8/8', "Hexproof\nThis creature can't be blocked unless all creatures defending player controls block it.")], [being('A'), being('B')]] });
+    const t = table();
+    fight(t, [['Whale', 1]], [['A', 'Whale'], ['B', 'Whale']]);
+    expect([t.life(1), zone(t, 'graveyard', 1).length]).toEqual([40, 2]);
+    expect(() => fight(table(), [['Whale', 1]], [['A', 'Whale']])).toThrow();
+  });
+  it('a cost to attack planeswalkers alone (CR 508.1g)', () => {
+    const moat = thing('Moat', "Creatures can't attack planeswalkers you control unless their controller pays {1} for each creature they control that's attacking a planeswalker you control.", 'Enchantment');
+    const t = playedWhole({ battlefield: [[being('Ox')], [moat, sage('[+1]: Draw a card.')]] });
+    t.d.run((s) => s.pending?.prompts[0]?.body.k === 'attackers');
+    const b = t.sc.state.pending?.prompts[0]?.body;
+    expect(b?.k === 'attackers' && b.options[0]?.targets.map((to, i) => ['player' in to, (b.options[0]?.costs?.[i] ?? null) !== null])).toEqual([[true, false], [false, true]]);
+  });
+});
+
+it('single wordings: no loyalty, an exile counter, two piles, size of a spell, what was damaged, counters on players', () => {
+  const t = playedWhole({ players: 2, libraries: [deck(), deck()], hands: [[spell('Reveal the top three cards of your library. An opponent separates those cards into two piles. Put one pile into your hand and the other on the bottom of your library in any order.', '{U}', 'Sort'), spell('Destroy target creature.', '{B}', 'Doom'),
+    spell('Test Jab deals 1 damage to any target that was dealt damage this turn.', '{R}', 'Test Jab'), being('Wall', '0/4', '', 'Creature — Wall', '{1}{G}')], []],
+    battlefield: [[thing('Keep', 'Planeswalkers you control aren\'t put into their owners\' graveyards for having 0 loyalty.\nIf a creature an opponent controls would die, exile it instead and put a hit counter on it.\nEach creature spell you cast with toughness greater than its power costs {1} less to cast.', 'Enchantment'),
+      sage('[−3]: Draw a card.'), thing('Spark', '{0}: This artifact deals 1 damage to target player.')], [being('Foe')]] });
+  t.activate(0, 'Sage', 0);
+  expect(t.sc.find('Sage').zone).toBe('battlefield');
+  t.cast(0, 'Doom', aimAt(['Foe']));
+  expect([t.sc.find('Foe').zone, countersOf(t, 'Foe', 'hit')]).toEqual(['exile', 1]);
+  const before = zone(t, 'library').length + zone(t, 'hand').length;
+  t.cast(0, 'Sort');
+  expect(zone(t, 'library').length + zone(t, 'hand').length).toBe(before - 1);
+  expect(t.d.refuse(0, { t: 'cast', obj: t.sc.id('Test Jab'), face: 'front' })).not.toBe('');
+  t.activate(0, 'Spark', 0, aimAt([1 as Seat]));
+  t.cast(0, 'Test Jab', aimAt([1 as Seat]));
+  expect(t.life(1)).toBe(38);
+  const mana = t.sc.state.players[0]!.pool.length;
+  t.cast(0, 'Wall');
+  expect(mana - t.sc.state.players[0]!.pool.length).toBe(1);
+  for (const text of ['Create X 2/2 black Zombie creature tokens, where X is the total number of rad counters among players.', 'Choose target artifact creature you control. For each creature chosen this way, create a token that\'s a copy of it.',
+    'Target opponent sacrifices a creature or planeswalker they control with the greatest mana value among creatures and planeswalkers they control.', 'Add {W}{W}, {U}{U}, and {G}{G}.', 'Destroy target creature. You gain 1 life.']) expect([text, understood(text)]).toEqual([text, true]);
 });

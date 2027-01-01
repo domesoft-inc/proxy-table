@@ -150,4 +150,13 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   }],
   // X stands for the same power in the sentence after (CR 107.3m would have it once for the whole ability).
   [/\b(Sacrifice a creature\. When you do, [^.\n]+?) deals X damage to ([^.\n]*), where X is that creature's power\. If the sacrificed creature was (an? [A-Z][a-z]+), draw X cards\./g, "$1 deals damage equal to that creature's power to $2. If $3 was sacrificed this way, draw cards equal to the sacrificed creature's power."],
+  // "Twice {X}" is {X}{X} (CR 107.3).
+  [/\bpays twice \{X\}/g, 'pays {X}{X}'],
+  [/\bExile up to twice X target\b/g, 'Exile up to X plus X target'],
+  // The counter said after the move it comes with (CR 614.1a).
+  [/\b(would die, )(?:exile it instead|instead exile it) (?:with|and put) (an? [a-z]+ counter) on it\./g, '$1instead exile it with $2 on it.'],
+  // One thing chosen, and "each" of it: what an overloaded spell says of them all (CR 702.96).
+  [/\bChoose ((?:target|each) [a-z ]+ you control)\. For each [a-z]+ chosen this way, create a token that's a copy of it\./g, "Create a token that's a copy of $1."],
+  [/\b(sacrifices an? [a-z]+ or [a-z]+) they control (with the (?:greatest|least) (?:power|toughness|mana value) among )/g, '$1 $2'],
+  [/\bAdd ((?:\{[WUBRGC]\})+), ((?:(?:\{[WUBRGC]\})+, )+)and ((?:\{[WUBRGC]\})+)\./g, (_all: string, a: string, mid: string, z: string) => 'Add ' + a + mid.replace(/, /g, '') + z + '.'],
 ];

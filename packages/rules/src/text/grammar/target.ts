@@ -25,6 +25,7 @@ export const ANY_NUMBER = 99;
 type HowMany = { min: number; max: number; upTo?: Quantity; exactly?: true };
 const howMany: P<HowMany> = alt<P<HowMany>[]>(
   // "up to X target creatures": X is announced, or said by "where X is ..." (effect.ts defineX puts it here).
+  map(lit('up to x plus x'), () => ({ min: 0, max: ANY_NUMBER, upTo: { times: 2, of: { x: true as const } } })),
   map(lit('up to x'), () => ({ min: 0, max: ANY_NUMBER, upTo: { x: true as const } })),
   map(lit('up to that many'), () => ({ min: 0, max: ANY_NUMBER, upTo: { bound: 'amount' as const } })),
   // "X target creatures": exactly that many; both bounds come down to it (division.ts announcedReqs).
@@ -77,13 +78,15 @@ const spellOrAbility: P<ObjectFilter> = map(seq(lit('spell or ability'), alt<P<O
 const ALL_ON_STACK: OnStack = ['spell', 'activated', 'triggered'];
 const onlyThere = ({ zone: _z, ...f }: ObjectFilter): ObjectFilter => f;
 
-const stackItem: P<ObjectFilter> = map(seq(alt(
+/** "Loyalty ability (of a planeswalker)" (CR 606.1). */
+const loyaltyItem: P<ObjectFilter> = map(seq(lit('loyalty ability'), opt(lit('of a planeswalker'))), (): ObjectFilter => ({ zone: 'stack', onStack: ['activated'], trait: { loyalty: true } }));
+const stackItem: P<ObjectFilter> = alt(loyaltyItem, map(seq(alt(
   map(seq(lit('spell'), punct(','), lit('activated ability'), punct(','), lit('or triggered ability')), (): ObjectFilter['onStack'] => ['spell', 'activated', 'triggered']),
   map(lit('activated or triggered ability'), (): ObjectFilter['onStack'] => ['activated', 'triggered']),
   map(lit('activated ability'), (): ObjectFilter['onStack'] => ['activated']),
   map(lit('triggered ability'), (): ObjectFilter['onStack'] => ['triggered']),
 ), opt(alt(map(lit('you control'), () => 'you' as const), map(alt(lit("you don't control"), lit('an opponent controls')), () => 'opponent' as const))), opt(lazy(() => fromSource))),
-([onStack, whose, from]) => (from && onStack?.includes('spell') ? null : { ...(whose ? { controller: whose } : {}), zone: 'stack' as const, onStack, ...(from ? { fromSource: from } : {}) } as ObjectFilter));
+([onStack, whose, from]) => (from && onStack?.includes('spell') ? null : { ...(whose ? { controller: whose } : {}), zone: 'stack' as const, onStack, ...(from ? { fromSource: from } : {}) } as ObjectFilter)));
 
 /** "from an artifact source", "from a colorless source", "from another legendary source that's not a commander" (CR 113.7). */
 const fromSource: P<NonNullable<ObjectFilter['fromSource']>> = map(seq(word('from'), alt(map(word('a', 'an'), () => false), map(word('another'), () => true)), alt<P<NonNullable<ObjectFilter['fromSource']>>[]>(
@@ -182,12 +185,14 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
     ((b.f.zone ?? 'battlefield') === 'battlefield' && b.f.controller === undefined ? req('object', 1, 1, { filter: { zone: 'stack' }, or: b.f, orToo: { zone: 'graveyard' } }) : null)),
   // "Any target that isn't a Dragon": a player, or a permanent any target may be that is none (CR 115.4).
   map(seq(lit("any target that isn't a"), alt(map(word('commander'), (): ObjectFilter => ({ commander: true })), map(subtype, (s): ObjectFilter => ({ subtypes: [s.subtype] })))), ([, not]) => req('any', 1, 1, { filter: { not } })),
+  // "Any target that was dealt damage this turn" (CR 120.3): asked of a player and of a permanent alike.
+  map(lit('any target that was dealt damage this turn'), () => req('any', 1, 1, { filter: { wasDealtDamage: true }, who: { c: 'happened', what: 'damageTaken', who: 'thatPlayer' } })),
   map(lit('any target'), () => req('any', 1, 1)),
   map(lit('one or two targets'), () => req('any', 1, 2)),
   map(lit('one, two, or three targets'), () => req('any', 1, 3)),
   map(lit('any other target'), () => req('any', 1, 1, { filter: { other: true } })),
-  map(seq(fixed, word('target'), playerNoun, word('or'), word('planeswalker', 'planeswalkers')),
-    ([n, , p]) => req('any', n.min, n.max, { filter: { types: ['planeswalker'] }, ...(p === 'opponent' ? { players: 'opponent' as const } : {}) })),
+  map(seq(fixed, word('target'), playerNoun, word('or'), word('planeswalker', 'planeswalkers', 'battle', 'battles')),
+    ([n, , p, , kind]) => req('any', n.min, n.max, { filter: { types: [kind.startsWith('battle') ? 'battle' : 'planeswalker'] }, ...(p === 'opponent' ? { players: 'opponent' as const } : {}) })),
   map(seq(fixed, word('target'), word('creature', 'creatures'), word('or'), word('player', 'players')),
     ([n]) => req('any', n.min, n.max, { filter: { types: ['creature'] } })),
   map(seq(fixed, word('target'), lit('creature or planeswalker'), word('or'), word('player', 'players')),

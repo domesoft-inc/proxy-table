@@ -189,7 +189,7 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
       }
     }
     // CR 704.5i, 306.9: Derived.loyalty is the loyalty counters on the battlefield.
-    if (hasType(d, 'planeswalker') && (d.loyalty ?? 0) <= 0) move(d.id, 'graveyard', 'sba', '704.5i');
+    if (hasType(d, 'planeswalker') && (d.loyalty ?? 0) <= 0 && !hasRuleOfOwn(state, ruleBoard(state, lib), 'noLoyaltyRule', d)) move(d.id, 'graveyard', 'sba', '704.5i');
 
     const attach = attachmentLegal(state, lib, d, byId, isBestowed(obj));
     if (attach && !attach.legal) {

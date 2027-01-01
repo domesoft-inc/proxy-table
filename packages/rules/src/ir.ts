@@ -1571,7 +1571,7 @@ export type ResultAmount = 'lifeGained' | 'lifeLost' | 'countersRemoved' | 'dama
   | 'drawn';
 
 /** Where a pile goes, or what is done with the permanents in it ('stays': nothing). */
-export type PileFate = 'hand' | 'graveyard' | 'library' | 'exile' | 'battlefield' | 'sacrifice' | 'destroy' | 'destroyForGood' | 'stays';
+export type PileFate = 'hand' | 'graveyard' | 'library' | 'exile' | 'battlefield' | 'sacrifice' | 'destroy' | 'destroyForGood' | 'stays' | /** On the bottom of the library, in an order you choose; the other pile only. */ 'bottom';
 
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
@@ -1678,6 +1678,10 @@ export interface Trait {
   taps?: true;
   /** "With mana cost {0} or {1}" (CR 202.1): exactly one of these; what has no mana cost has none of them (CR 202.1b). */
   manaCosts?: CostSymbol[][];
+  /** "Target loyalty ability" (CR 606.1): said of an ability on the stack. */
+  loyalty?: true;
+  /** Said of a creature: its controller did this at least once this turn ("each opponent who cast a spell this turn can't attack with creatures"). */
+  controllerDid?: 'spell' | 'attack';
   /** "With a mana ability" (CR 605.1). */
   makesMana?: true;
   /** "That shares a color with a legendary creature you control": with any permanent that fits (CR 105.2). */
@@ -2040,7 +2044,7 @@ export type Quantity =
   | { asCast: Quantity }
   | { startingLife: number }
   /** "the number of experience counters you have" (CR 122.1). */
-  | { playerCounters: string; of: 'you' | /** Only inside a condition about each of several players. */ 'thatPlayer' }
+  | { playerCounters: string; of: 'you' | /** "Rad counters among players": everyone's. */ 'all' | /** Only inside a condition about each of several players. */ 'thatPlayer' }
   /** "For each poison counter they have": the player the event or the instruction is about (CR 122.1f). */
   | { poisonOf: 'thatPlayer' }
   /** "the greatest mana value among your commanders", wherever they are (CR 903.3, 202.3). */
@@ -2695,7 +2699,7 @@ export type RuleModIR =
   /** "can't be blocked by more than one creature" (CR 509.1b): at most n creatures block it. */
   | { k: 'maxBlockers'; affected: { filter: ObjectFilter } | Ref; n: number }
   /** "can't be blocked except by three or more creatures" (CR 509.1b): menace with another number. */
-  | { k: 'minBlockers'; affected: { filter: ObjectFilter } | Ref; n: number }
+  | { k: 'minBlockers'; affected: { filter: ObjectFilter } | Ref; n: number; /** As many as the defending player controls: all of them or none, and n says nothing. */ all?: true }
   /** "~ can't be put into the command zone from exile": its owner is not offered the move of CR 903.9a from there. Works in exile (CR 113.6b). */
   | { k: 'staysExiled'; affected: Ref }
   /** "Untap all artifacts you control during each other player's untap step" (CR 502.3): with that player's own permanents, all at once. */
@@ -2708,6 +2712,8 @@ export type RuleModIR =
   | { k: 'mayEnlist'; affected: Ref }
   /** "The 'legend rule' doesn't apply to creatures you control" (CR 704.5j). */
   | { k: 'noLegendRule'; affected: { filter: ObjectFilter } | Ref }
+  /** "Planeswalkers you control aren't put into their owners' graveyards for having 0 loyalty" (CR 704.5i, 101.2). */
+  | { k: 'noLoyaltyRule'; affected: { filter: ObjectFilter } | Ref }
   /**
    * A cost to attack or to block (CR 508.1g-h, 509.1d-e): the affected creatures can't unless their
    * controller pays cost for each of them. defender 'you': only for attacking the controller of the
@@ -2716,7 +2722,7 @@ export type RuleModIR =
    */
   | { k: 'attackCost' | 'blockCost'; affected: { filter: ObjectFilter } | Ref; cost: CostIR;
       /** 'yours': for attacking that player or a planeswalker they control. */
-      defender?: 'you' | 'yours';
+      defender?: 'you' | 'yours' | /** Only their planeswalkers. */ 'walkers';
       /** "pays {X}, where X is the number of counters on that creature": the {X} of cost is that many for each creature. */
       perCounters?: true | string;
       /** "pays {X} for each of those creatures, where X is the number of enchantments you control": what each {X} of cost is now (rules.ts works it out). */
@@ -2806,6 +2812,8 @@ export type RuleModIR =
         /** "You gain protection from everything": can't be targeted, damaged or enchanted (CR 702.16b-e, 702.16j). */
         | 'protected';
       filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number;
+      /** "Each opponent who attacked with a creature this turn": only a player who did. */
+      did?: 'attack' | 'spell';
       /** In an instruction, with limitPerTurn: "you can cast only one more spell this turn": that many beyond those cast before it. */
       more?: true; from?: ZoneName[]; players?: true;
       /** For a cast: only of a spell with mana value greater than the number of lands the caster controls. */

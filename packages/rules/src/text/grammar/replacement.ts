@@ -47,7 +47,7 @@ const ONCE = seq(lit('once each turn'), comma);
 
 type Leaving = Extract<ReplacementOutcome, { k: 'moveInstead' | 'returnInstead' }>;
 const goesInstead: P<Leaving> = alt<P<Leaving>[]>(
-  map(lit('exile it'), (): Leaving => ({ k: 'moveInstead', to: 'exile' })),
+  map(seq(lit('exile it'), opt(seq(word('with'), alt(map(word('a', 'an'), () => 1), number), counterKind, word('counter', 'counters'), lit('on it')))), ([, c]): Leaving => ({ k: 'moveInstead', to: 'exile', ...(c ? { counters: { kind: c[2], n: c[1] } } : {}) })),
   map(seq(lit('return it to the battlefield'), opt(word('tapped')), opt(seq(word('with'), alt(map(word('a', 'an'), () => 1), number), counterKind, word('counter', 'counters'), lit('on it')))),
     ([, tapped, c]): Leaving => ({ k: 'returnInstead', ...(tapped ? { tapped: true as const } : {}), ...(c ? { counters: { kind: c[2], n: c[1] } } : {}) })),
 );

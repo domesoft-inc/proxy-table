@@ -1181,6 +1181,11 @@ export function happenedLastTurn(state: GameState, what: LastTurnThing, who: 'yo
 }
 
 /** What happened this turn, as a number: for one player, or the most among the opponents, or for all. */
+/** Counters of a kind the players still in the game have, all of them together (CR 122.1, 800.4a). */
+export function countersOnPlayers(state: GameState, kind: string): number {
+  return state.players.reduce((n, p) => n + (p.status !== 'playing' ? 0 : kind === 'poison' ? p.poison : p.counters[kind] ?? 0), 0);
+}
+
 export function happened(state: GameState, what: import('./ir.js').Happening, who: 'you' | 'opponent' | 'opponents' | 'anyone', you: Seat, of?: string): number {
   const all = Array.from({ length: state.seats }, (_, s) => s);
   if (who === 'you') return happenedCount(state, what, [you], of);

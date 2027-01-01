@@ -215,6 +215,9 @@ const parts: P<StaticIR[]> = map(many(part, seq(opt(punct(',')), word('and')), 1
  * them on a spell (CR 113.6: the ability then works on the stack).
  */
 export const playerRuleStatic: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
+  map(seq(lit('each opponent who'), alt(map(lit('cast a spell'), () => 'spell' as const), map(alt(lit('attacked with a creature'), lit('attacked')), () => 'attack' as const)), lit('this turn'), CANT,
+    alt(map(alt(lit('attack with creatures'), lit('attack')), () => true), map(lit('cast spells'), () => false))), ([, did, , , attack]) => ({ mods: [attack
+    ? rule({ k: 'cantAttack', affected: { filter: { types: ['creature'], controller: 'opponent', trait: { controllerDid: did } } } }) : rule({ k: 'playerCant', who: 'eachOpponent', what: 'cast', did })] })),
   map(lit("each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls"), () => ({ mods: [{ rule: { k: 'playerCant' as const, who: 'eachOpponent' as const, what: 'cast' as const, filter: { not: { types: ['creature' as const] } }, overLands: true as const } }] })),
   // (Of an enchantment that exiled one card, or of one that goes on exiling: any of them, CR 607.2a.)
   map(seq(alt(map(lit('your opponents'), () => 'eachOpponent' as const), map(lit('players'), () => 'eachPlayer' as const)), CANT, lit('cast spells with the same name as'), alt(lit('the exiled card'), lit('a card exiled with ~'))),
@@ -295,6 +298,8 @@ const castSpells: P<Subject> = remembered(alt<P<Subject>[]>(
   map(seq(filterPhrase, casters, word('with'), word('power', 'toughness'), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))),
     ([f, who, , s, n, cmp]) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined && f.f.power === undefined && f.f.toughness === undefined
       ? { spells: withoutZone({ ...f.f, ...(s === 'power' ? { power: [cmp, n] as [Comparison, number] } : { toughness: [cmp, n] as [Comparison, number] }) }), who } : null)),
+  map(seq(filterPhrase, casters, lit('with toughness greater than (their|its) power')), ([f, who]) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined && f.f.trait === undefined
+    ? { spells: withoutZone({ ...f.f, trait: { own: { stat: 'toughness' as const, cmp: '>' as const, than: 'power' as const } } }), who } : null)),
   map(seq(filterPhrase, casters, lit('that share a creature type with ~')), ([f, who]) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined
     ? { spells: withoutZone({ ...f.f, sharesTypeWith: { t: 'self' as const } }), who } : null)),
   // "Creature spells you cast of the chosen type": the choice said after who casts them (CR 614.12; text/enterChoice.ts).

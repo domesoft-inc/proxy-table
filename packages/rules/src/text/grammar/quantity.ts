@@ -145,6 +145,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of counters on'), counterHolder), ([, on]) => ({ countersOn: on, kind: '*' })),
   // Counters of a player (CR 122.1).
   map(seq(lit('the number of'), counterKind, lit('counters you have')), ([, kind]) => ({ playerCounters: kind, of: 'you' as const })),
+  map(seq(lit('the'), opt(word('total')), lit('number of'), counterKind, lit('counters among players')), ([, , , kind]) => ({ playerCounters: kind, of: 'all' as const })),
   map(lit('the greatest mana value among your commanders'), () => ({ commandersValue: 'greatest' as const })),
   map(lit('the greatest mana value of a commander you own on the battlefield or in the command zone'), () => ({ commandersValue: 'greatest' as const, here: true as const })),
   map(lit('the mana value of a commander you own on the battlefield or in the command zone'), () => ({ commandersValue: 'greatest' as const, here: true as const, pick: true as const })),
