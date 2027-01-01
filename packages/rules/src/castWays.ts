@@ -269,11 +269,11 @@ function staticsFor(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObj
 }
 
 /** The card's own "You may cast ~ from your graveyard" (a static ability that works there, CR 113.6). */
-function ownZoneRules(state: GameState, lib: CardLibrary, obj: GameObject, abilities: readonly AbilityIR[]): CastFrom[] {
+function ownZoneRules(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, abilities: readonly AbilityIR[]): CastFrom[] {
   return abilities.flatMap((a) => (a.kind === 'static' && a.zone === obj.zone && (!a.cond || condition(state, lib, a.cond, { controller: obj.owner, source: obj.id }) === true)
-    ? a.mods.flatMap((m) => ('rule' in m && m.rule.k === 'castFrom' && m.rule.zone === obj.zone && m.rule.cards.nameIsSelf === true ? [m.rule] : [])) : []));
+    ? a.mods.flatMap((m) => ('rule' in m && m.rule.k === 'castFrom' && m.rule.zone === obj.zone && m.rule.cards.nameIsSelf === true && playerMatches(m.rule.who, obj.owner, seat) ? [m.rule] : [])) : []));
 }
-const ownZoneRule = (state: GameState, lib: CardLibrary, obj: GameObject, abilities: readonly AbilityIR[]): boolean => ownZoneRules(state, lib, obj, abilities).length > 0;
+const ownZoneRule = (state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, abilities: readonly AbilityIR[]): boolean => ownZoneRules(state, lib, seat, obj, abilities).length > 0;
 
 /** plain: from the hand or the command zone, where the rules let a card be cast with nothing said (CR 601.2a, 903.8). */
 /**
@@ -332,8 +332,8 @@ function yardCost(state: GameState, obj: GameObject, a: AbilityIR, manaCost: rea
 }
 /** The disturb cost of a card (CR 702.146a), or null: read off its front face, whichever face is being looked at. */
 export const disturbCost = (state: GameState, lib: CardLibrary, obj: GameObject): CostIR | null => frontCost(state, lib, obj, 'disturb');
-/** What its back face may be cast for from where the card is: disturb from the graveyard, More Than Meets the Eye from anywhere else it can be cast (CR 702.146a, 702.162a). */
-export const turnedCost = (state: GameState, lib: CardLibrary, obj: GameObject): CostIR | null => frontCost(state, lib, obj, obj.zone === 'graveyard' ? 'disturb' : 'castConverted');
+/** What its back face may be cast for from where the card is: disturb from the graveyard, More Than Meets the Eye from anywhere it can be cast (CR 702.146a, 702.162a). */
+export const turnedCost = (state: GameState, lib: CardLibrary, obj: GameObject): CostIR | null => (obj.zone === 'graveyard' ? disturbCost(state, lib, obj) : null) ?? frontCost(state, lib, obj, 'castConverted');
 function frontCost(state: GameState, lib: CardLibrary, obj: GameObject, kw: 'disturb' | 'castConverted'): CostIR | null {
   const own = cardOf(state, obj);
   const def = own ? getDef(lib, own.def) : null;
@@ -483,17 +483,17 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
   // CR 702.146a: by disturb, and by nothing else, the back face of such a card is cast from its owner's graveyard.
   if (d.face === 'back' && zone === 'graveyard') {
     const turned = disturbCost(state, lib, obj);
-    if (turned) return [altWay('disturb', turned, {})];
+    if (turned) return obj.owner === seat ? [altWay('disturb', turned, {})] : [];
   }
-  // CR 702.162a: converted, for that cost only.
-  const converted = d.face === 'back' && (zone === 'hand' || (zone === 'command' && isCommander(state, obj))) ? turnedCost(state, lib, obj) : null;
-  if (converted) return [altWay('castConverted', converted, {})];
+  // CR 702.162a: converted, for that cost only, wherever something lets the spell be cast.
+  const converted = d.face === 'back' ? turnedCost(state, lib, obj) : null;
   if (copy) perms.push({});
   else if (zone === 'hand' || (zone === 'command' && isCommander(state, obj))) {
     perms.push({ plain: true });
     for (const s of staticsFor(state, lib, seat, obj, d)) if (s.rule.payLife) perms.push({ payLife: true, via: s.src, ...(s.rule.oncePerTurn ? { once: true as const, key: s.key } : {}) });
   } else {
-    if (zone === 'graveyard') {
+    // (Each speaks of its owner's graveyard: another player needs a leave that names the card, and has it for what that says.)
+    if (zone === 'graveyard' && obj.owner === seat) {
       // Flashback, escape, mayhem, retrace: each is its own permission and its own cost.
       for (const a of [...abilities, ...grantedYardKeywords(state, lib, obj)]) {
         // CR 702.127a: a leave to cast it from there, for what it costs anyhow.
@@ -505,7 +505,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     // CR 702.143a: a foretold card, for its foretell cost.
     if (obj.foretoldFor && foretoldBefore(state, obj, seat)) out.push(altWay('foretell', obj.foretoldFor, {}));
     else if (foretoldBefore(state, obj, seat)) for (const a of abilities) if (a.kind === 'keyword' && a.kw === 'foretell' && a.cost) out.push(altWay('foretell', a.cost, {}));
-    for (const r of ownZoneRules(state, lib, obj, abilities)) perms.push({ via: obj.id, ...(r.instead ? { instead: r.instead } : {}), ...(r.extra ? { extra: r.extra } : {}), ...(r.using ? { using: r.using } : {}), ...onward(r) });
+    for (const r of ownZoneRules(state, lib, seat, obj, abilities)) perms.push({ via: obj.id, ...(r.instead ? { instead: r.instead } : {}), ...(r.extra ? { extra: r.extra } : {}), ...(r.using ? { using: r.using } : {}), ...onward(r) });
     for (const s of staticsFor(state, lib, seat, obj, d)) perms.push(said(s));
     for (const e of grantsFor(state, lib, seat, obj, d)) {
       if (e.cast?.frontOnly && d.face === 'back') continue;   // CR 716.3d
@@ -524,6 +524,8 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       else perms.push(p);
     }
   }
+  // (A leave that has a cost of its own, or none, allows no other alternative cost with it: CR 118.9a.)
+  if (converted) return perms.filter((p) => !p.payLife && !p.instead && !p.cost && !p.free && !p.using).map((p) => altWay('castConverted', converted, p));
   for (const p of perms) {
     if (p.payLife) {
       out.push(altWay('life', { parts: [{ k: 'life', n: d.manaValue }] }, p));
@@ -658,8 +660,8 @@ export function zonePermits(state: GameState, lib: CardLibrary, seat: Seat, obj:
   if (grants(state, lib, seat, obj.id).length > 0) return true;
   const d = chars(state, lib, obj.id);
   const abilities = d.abilities.map((a) => a.ir);
-  if (obj.zone === 'graveyard' && yardKeyword(state, obj, [...abilities, ...grantedYardKeywords(state, lib, obj)])) return true;
-  if (ownZoneRule(state, lib, obj, abilities) || foretoldBefore(state, obj, seat)) return true;
+  if (obj.zone === 'graveyard' && obj.owner === seat && yardKeyword(state, obj, [...abilities, ...grantedYardKeywords(state, lib, obj)])) return true;
+  if (ownZoneRule(state, lib, seat, obj, abilities) || foretoldBefore(state, obj, seat)) return true;
   if (leaves(state, seat).some((e) => e.rule.zone === obj.zone && poolFits(state, e.rule, e.source ?? obj.id, seat, obj))) return true;
   return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'castFrom' && m.rule.zone === obj.zone && playerMatches(m.rule.who, m.src.controller, seat) && poolFits(state, m.rule, m.src.id, seat, obj) && inForceNow(state, m.rule, m.src.controller, permissionKey(m.src, m.rule)));
 }
@@ -727,13 +729,13 @@ export function castableElsewhere(state: GameState, lib: CardLibrary, seat: Seat
   for (const o of objectsIn(state, 'graveyard', seat)) {
     if (yard || grants(state, lib, seat, o.id).length > 0 || grantedYardKeywords(state, lib, o).length > 0) { out.push(o); continue; }
     const abilities = chars(state, lib, o.id).abilities.map((a) => a.ir);
-    if (yardKeyword(state, o, abilities) || ownZoneRule(state, lib, o, abilities)) out.push(o);
+    if (yardKeyword(state, o, abilities) || ownZoneRule(state, lib, seat, o, abilities)) out.push(o);
   }
   const anyone = anyYards(state, lib, seat);
   // Another player's card in a graveyard, when an effect lets seat cast that very card (CR 601.2a).
   for (const other of livingSeats(state)) if (other !== seat) for (const o of objectsIn(state, 'graveyard', other)) if (grants(state, lib, seat, o.id).length > 0 || anyone) out.push(o);
   const exiled = mods.some((m) => m.rule.zone === 'exile');
-  for (const o of objectsIn(state, 'exile')) if ((o.owner === seat && (exiled || ownZoneRule(state, lib, o, chars(state, lib, o.id).abilities.map((a) => a.ir)))) || foretoldBefore(state, o, seat) || grants(state, lib, seat, o.id).length > 0 || counterRules(state, lib, seat, o).length > 0) out.push(o);
+  for (const o of objectsIn(state, 'exile')) if ((o.owner === seat && (exiled || ownZoneRule(state, lib, seat, o, chars(state, lib, o.id).abilities.map((a) => a.ir)))) || foretoldBefore(state, o, seat) || grants(state, lib, seat, o.id).length > 0 || counterRules(state, lib, seat, o).length > 0) out.push(o);
   const top = topCard(state, seat);
   const topObj = top === null ? undefined : findObject(state, top);
   // CR 401.2: never a card of the library that seat may not see, not even as an offer.
