@@ -111,6 +111,14 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\bPut (an? [+\-]\d\/[+\-]\d counter or an? [+\-]\d\/[+\-]\d counter) on\b/g, 'Put your choice of $1 on'],
   [/\bUntap all ([a-z ]+) you control and all \1 that player controls\b/g, 'Untap all $1 you control. Untap all $1 that player controls'],
   [/\b(create an? [^.\n"]* creature token, then mill [a-z]+ cards\. )Put (an? [^.\n]* counter) on the token if ([^.\n]* was milled this way)\./gi, '$1If $3, put $2 on that token.'],
+  // With "If you don't" after it the cast is made now or not at all; alone it might be a leave for later.
+  [/\b([Ee]xile the top card of (?:your|that player's) library\. You may cast (?:it|that card))(?=\. If you don't, )/g, '$1 now or never'],
+  [/\b([Rr]eturn up to [a-z]+ [a-z ]*cards) (with total mana value \d+ or less) (from your graveyard to the battlefield(?: tapped)?)(?=\.)/g, '$1 $3 $2'],
+  [/\bIf (?:that card|it) is snow(?=, you may reveal it)/g, "If it's a snow card"],
+  // One subject, two verbs.
+  [/(?<=: |\. |^)(~|This creature|[A-Z][a-z]+) deals ([^.\n"]*?) and gains ([a-z ]+ until end of turn)(?=\.)/gm, '$1 deals $2. $1 gains $3'],
+  [/(?<=\bLook at the top card of your library\. You may )reveal (?:that card|it) and put it into your hand(?=\. If you do, )/g, 'put that card revealed into your hand'],
+  [/\b[Uu]ntil end of turn, (~|this creature|this artifact)'s base power becomes equal to ([^.,\n"]+)(?=\.)/g, '$1 has base power equal to $2 until end of turn'],
   // What the tokens have, said after an amount, is said with them.
   [/(?<=if any of those cards remain exiled, [^.\n"]*)(creature token)( for each card put into your graveyard this way)\. Those tokens have ("[^"\n]*")/gi, '$1 with $3$2.'],
   // Whoever controls the spell spoken of (CR 109.5): of what an event was about, "that player"; of a target, "its controller".

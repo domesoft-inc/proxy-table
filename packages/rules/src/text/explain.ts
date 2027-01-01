@@ -655,7 +655,7 @@ function createText(s: Extract<StepIR, { op: 'token' }>): string {
   if (s.enters) {
     const { kind, n } = s.enters;
     if (s.spec.copyOf && n === 1) return 'create ' + made + (s.spec.except ? ', and' : ', except') + ' it enters with an additional ' + kind + ' counter on it';
-    return 'create ' + made + ' that enters with ' + (n === 1 ? 'a ' + kind + ' counter' : (isNum(n) ? n : 'X') + ' ' + kind + ' counters') + ' on it' + (isNum(n) || 'x' in n ? '' : ', where X is ' + quantityText(n));
+    return (s.under === 'controllerOfIt' ? 'its controller creates ' : 'create ') + made + ' that enters with ' + (n === 1 ? 'a ' + kind + ' counter' : (isNum(n) ? n : 'X') + ' ' + kind + ' counters') + ' on it' + (isNum(n) || 'x' in n ? '' : ', where X is ' + quantityText(n));
   }
   if (s.eachOpponent) {
     const whom = ' that player' + (s.attackingPlayer ? '' : ' or a planeswalker they control');
@@ -1162,7 +1162,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'myriad': return one("for each opponent other than defending player, you may create a token that's a copy of ~, tapped and attacking that player or a planeswalker they control, then exile those tokens at end of combat");
     case 'becomeCopy': {
       const also = [...(s.keepName ? ['its name is ~'] : []), ...(s.except ? [exceptText(s.except.mods, false).replace(/^, except /, '')] : []), ...(s.keepAbility ? ['it has this ability'] : [])];
-      return one((s.ifFound ? 'if you do, ' : '') + refText(s.what) + ' becomes a copy of ' + refText(s.of) + (s.dur === 'untilEOT' ? ' until end of turn' : '') + (also.length > 0 ? ', except ' + also.join(' and ') : ''));
+      return one((s.ifFound ? 'if you do, ' : '') + refText(s.what) + ' becomes a copy of ' + refText(s.of) + (s.dur === 'untilEOT' ? ' until end of turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : '') + (also.length > 0 ? ', except ' + also.join(' and ') : ''));
     }
     case 'redirect': if (s.next) {
       const { n, player, andPermanents, what, chosenSource, combat } = s.next;
@@ -1376,7 +1376,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.any && (s.filter.zone === 'graveyard' || s.filter.zone === 'exile') && next?.op === 'move' && next.to === 'battlefield' && next.what.t === 'it' && !next.from && !next.pick) {
         const lead = 'return it to the battlefield';
         const moved = stepWords(next).text;
-        const put = s.n === 1 ? aFilter(s.filter) : (s.upTo ? 'up to ' : '') + amountText(s.n) + ' ' + filterText(s.filter, true);
+        const put = s.n === 1 ? aFilter(s.filter) : (s.upTo ? 'up to ' : '') + amountText(s.n) + ' ' + filterText(s.filter, true) + (s.atMost ? ' with total ' + (s.atMost.stat === 'manaValue' ? 'mana value' : s.atMost.stat) + ' ' + amountText(s.atMost.n) + ' or less' : '');
         if (moved.startsWith(lead)) return { text: 'put ' + put + (s.random ? ' at random' : '') + ' onto the battlefield' + moved.slice(lead.length), used: 2 };
       }
       const others = othersChoiceText(s, next);
@@ -1400,7 +1400,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         if (moved.startsWith(lead)) return { text: 'put ' + chosen + ' onto the battlefield' + moved.slice(lead.length), used: 2 };
         return one('choose ' + chosen);
       }
-      return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' choose ' : ' chooses ') + (unlimited && s.atMost ? 'any number of ' + filterText(s.filter, true) + ' with total ' + s.atMost.stat + ' ' + amountText(s.atMost.n) + ' or less' : s.upTo ? 'up to ' + countText(s.n) + ' ' + filterText(s.filter, s.n !== 1) : s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true)) + (s.greatest ? ' with the greatest ' + (s.greatest === 'manaValue' ? 'mana value' : s.greatest) + ' among those' : '') + (s.who === 'you' ? ' you control' : ' they control'));
+      return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' choose ' : ' chooses ') + (unlimited && s.atMost ? 'any number of ' + filterText(s.filter, true) + ' with total ' + (s.atMost.stat === 'manaValue' ? 'mana value' : s.atMost.stat) + ' ' + amountText(s.atMost.n) + ' or less' : s.upTo ? 'up to ' + countText(s.n) + ' ' + filterText(s.filter, s.n !== 1) : s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true)) + (s.greatest ? ' with the greatest ' + (s.greatest === 'manaValue' ? 'mana value' : s.greatest) + ' among those' : '') + (s.who === 'you' ? ' you control' : ' they control'));
     }
     case 'playerSacrifices': if (s.rest) return one(who(s.who, 'sacrifice', 'sacrifices') + (Object.keys(s.filter).length === 0 ? ' the rest' : ' all other ' + filterText(s.filter, true) + (s.who === 'you' ? ' you control' : ' they control')));
       return one((s.whoRef?.t === 'target' && s.whoRef.req.max > 1 ? s.whoRef.req.text + ' each sacrifice' : who(s.who, 'sacrifice', 'sacrifices')) + ' ' + (s.share ? 'one in ' + s.share.of + ' of the ' + filterText(s.filter, true) + ' they control, rounded ' + (s.share.up ? 'up' : 'down') : s.all ? 'all ' + filterText(s.filter, true) + ' they control' : s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true))

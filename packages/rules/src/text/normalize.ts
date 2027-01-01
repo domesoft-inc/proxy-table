@@ -169,7 +169,7 @@ const NEVER_SHORT = new Set([...RULES_WORDS, ...KNOWN_SUBTYPES.map((s) => s.toLo
   'search']);
 
 /** How a card's text may name the card: exact names, short forms, and the name's words. */
-export interface SelfNames { exact: string[]; short: string[]; words: string[]; /** Names that are also a type of the card, in lower case. */ kinds?: string[]; /** The words of the name before its title break, in order. */ base?: string[]; /** Every subtype known, in lower case. */ types?: ReadonlySet<string> }
+export interface SelfNames { exact: string[]; short: string[]; words: string[]; /** Names that are also a type of the card, in lower case. */ kinds?: string[]; /** The words of the name before its title break, in order. */ base?: string[]; /** Every subtype known, in lower case. */ types?: ReadonlySet<string>; /** The first word of a longer name when it is also a type of the card. */ typed?: string }
 
 const TYPES = new WeakMap<readonly string[], ReadonlySet<string>>();
 /** The subtypes of a pool with the common ones and the one of two words (CR 205.3m), in lower case, made once for each pool. */
@@ -241,11 +241,18 @@ export function selfNames(rawName: string, subtypes: readonly string[] = [], poo
       short.add(cand);
     }
   }
+  const typed = bw.length >= 2 && words[0] === bw[0] && own.has((words[0] as string).toLowerCase()) ? words[0] : undefined;
   const byLength = (a: string, b: string): number => b.length - a.length;
   const nameWords = [...new Set(name.toLowerCase().split(/[^a-z0-9'-]+/).filter((x) => x.length >= 2 && !RULES_WORDS.has(x) || ['of', 'the'].includes(x)))];
   const kinds = [...exact].map((x) => x.toLowerCase()).filter((x) => own.has(x));
-  return { exact: [...exact].sort(byLength), short: [...short].sort(byLength), words: nameWords, base: base.split(/\s+/).filter((x) => x !== ''), kinds, types: typesOf(pool) };
+  return { exact: [...exact].sort(byLength), short: [...short].sort(byLength), words: nameWords, base: base.split(/\s+/).filter((x) => x !== ''), kinds, types: typesOf(pool), ...(typed !== undefined ? { typed } : {}) };
 }
+
+/**
+ * "Orrin deals 3 damage to any target" on the planeswalker Orrin Wrathful, whose type is Orrin too: the first word of the name
+ * at the start of a clause with a verb right after it is the card (CR 201.5); a type would have "a", "each" or a number before it.
+ */
+const ACTS = /(^|[.:;,—•]\s+|\b(?:and|then)\s+)(\p{Lu}[\p{L}'-]+)(?= (?:deals|gains|gets|becomes|enters|attacks|dies|fights)\b)/gmu;
 
 /** Words of the card's name standing next to "~" are part of the same reference. */
 function absorbNameWords(s: string, words: readonly string[]): string {
@@ -357,6 +364,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
       return '~';
     });
   }
+  if (names.typed !== undefined && out.includes(names.typed)) out = out.replace(ACTS, (hit: string, before: string, word: string) => (word === names.typed ? before + '~' : hit));
   if (/this\s/i.test(out)) for (const rx of THIS_OBJECT) out = out.replace(rx, '~');
   // What is left of a longer name next to "~" ("~ Vader", "Darth ~", "~, Child of ~") goes too.
   if (names.words.length > 0) out = absorbNameWords(out, names.words);

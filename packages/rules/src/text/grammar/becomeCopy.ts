@@ -31,7 +31,7 @@ const oneException: P<Modification | 'name' | 'ability'> = alt<P<Modification | 
   sizeException,
 );
 const exceptions = seq(opt(punct(',')), word('except'), many(oneException, alt(seq(punct(','), word('and')), word('and'), punct(',')), 1));
-const untilEot = alt(lit('until end of turn'), lit('this turn'));
+const untilEot = alt(map(alt(lit('until end of turn'), lit('this turn')), () => 'untilEOT' as const), map(lit('until your next turn'), () => 'untilYourNextTurn' as const));
 
 const becomes: P<Copy> = map(
   seq(opt(seq(untilEot, punct(','))), objectRef, word('becomes', 'become'), lit('a copy of'), alt(objectRef, oneExiled(filterPhrase)), opt(untilEot), opt(exceptions)),
@@ -53,7 +53,7 @@ const becomes: P<Copy> = map(
     }
     const mods = said.filter((x): x is Modification => x !== 'name' && x !== 'ability');
     return {
-      op: 'becomeCopy', what, of, dur: lead !== undefined || tail !== undefined ? 'untilEOT' : 'permanent',
+      op: 'becomeCopy', what, of, dur: lead?.[0] ?? tail ?? 'permanent',
       ...(said.includes('ability') ? { keepAbility: true as const } : {}),
       ...(said.includes('name') ? { keepName: true as const } : {}), ...(mods.length > 0 ? { except: { mods } } : {}),
     };

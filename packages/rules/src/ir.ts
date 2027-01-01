@@ -1097,7 +1097,7 @@ export type StepIR =
    * token copy; keepName: "except its name is ~" (it keeps the name it has by itself). When of
    * names nothing (the search before found no card), nothing happens.
    */
-  | { op: 'becomeCopy'; what: Ref; of: Ref; dur: 'untilEOT' | 'permanent'; keepName?: true; except?: { mods: Modification[] };
+  | { op: 'becomeCopy'; what: Ref; of: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'permanent'; keepName?: true; except?: { mods: Modification[] };
       /** "Except ... it has this ability": the copy has the ability being resolved as well (CR 707.9a). */
       keepAbility?: true;
       /** Written "If you do, ..." after the search for the card it copies. */

@@ -384,6 +384,8 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   lazy(() => castEachMilled),
   lazy(() => ownersLeave),
   map(seq(lit('you may cast'), thoseCards, unpaid), (): Steps => [{ op: 'castNow', what: IT, free: true, optional: true }]),
+  // "You may cast that card. If you don't, ...", in the words sameWords.ts puts it in: as part of this, and for its cost (CR 601.2, 608.2g).
+  map(seq(lit('you may cast'), thoseCards, lit('now or never')), (): Steps => [{ op: 'castNow', what: IT, optional: true }]),
   // "You may cast an instant or sorcery card exiled with ~, and mana of any type can be spent to cast that spell" (CR 607.2a, 608.2g, 609.4b).
   map(seq(lit('you may cast'), word('a', 'an'), filterPhrase, opt(unpaid), opt(anyMana)), ([, , f, free, any]): Steps | null => {
     if (f.plural || f.f.linkedTo !== 'exiled' || (free !== undefined && any !== undefined)) return null;

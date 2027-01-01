@@ -350,6 +350,14 @@ const counters: P<Steps> = alt(
   // "Put a shield counter on a creature you control": which one is chosen as it is done, no target (CR 608.2d). "Blight 2" (CR 701.68a).
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), alt(word('a', 'an'), word('another')), filterPhrase), ([, n, kind, , , another, f]) =>
     (f.plural || (f.f.controller !== 'you' && f.f.controller !== undefined) || f.f.zone !== undefined ? null : onChosen(another === 'another' ? { ...f.f, other: true } : f.f, kind, n))),
+  // "Put two +1/+1 counters on up to one creature": no target, and it may be none (CR 608.2d).
+  map(seq(word('put'), count, counterKind, word('counter', 'counters'), word('on'), lit('up to one'), filterPhrase), ([, n, kind, , , , f]): Steps | null => {
+    if (f.plural || (f.f.controller !== 'you' && f.f.controller !== undefined) || f.f.zone !== undefined) return null;
+    const [pick, ...put] = onChosen(f.f, kind, n);
+    return pick?.op === 'chooses' ? [{ ...pick, upTo: true }, ...put] : null;
+  }),
+  // "Tap up to three target creatures. Put a stun counter on one of them": which, is chosen as this happens (CR 608.2d).
+  map(seq(word('put'), count, counterKind, word('counter', 'counters'), lit('on one of them')), ([, n, kind]) => one({ op: 'counters', kind, n, on: { t: 'oneOf', of: { t: 'it' } } })),
   // "Put a +1/+1 counter on each of up to two Soldiers you control": which ones is chosen as it is done (CR 608.2d).
   map(seq(word('put'), count, counterKind, word('counter', 'counters'), lit('on each of up to'), number, filterPhrase), ([, n, kind, , , most, f]): Steps | null => {
     if (!f.plural || f.f.controller !== 'you' || f.f.zone !== undefined) return null;
