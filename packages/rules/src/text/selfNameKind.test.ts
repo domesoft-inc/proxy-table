@@ -23,3 +23,21 @@ describe('a word of the name where it stands for a kind of thing', () => {
     expect(norm('Whenever Mirela and at least one other creature attack, draw a card.', 'Mirela Tender')).toBe('Whenever ~ and at least one other creature attack, draw a card.');
   });
 });
+
+describe('a word of the name that is what is done, or a keyword', () => {
+  it.each([
+    ['Regenerate target creature.', 'Regenerate', 'Regenerate target creature.'],
+    ['As an additional cost to cast this spell, sacrifice a creature.', 'Sacrifice', 'As an additional cost to cast ~, sacrifice a creature.'],
+    ['Manifest dread. (Look at the top two cards of your library.)', 'Manifest Dread', 'Manifest dread.'],
+    ['Storm (When you cast this spell, copy it for each spell cast before it this turn.)', 'Ride the Storm', 'Storm'],
+    ['Escape—{1}{R}, Exile two other cards from your graveyard.', 'Escape Speed', 'Escape—{1}{R}, Exile two other cards from your graveyard.'],
+  ])('%s', (text, name, expected) => {
+    expect(norm(text, name)).toBe(expected);
+  });
+
+  it('is still the card where the card is spoken of', () => {
+    expect(norm('Regenerate deals 2 damage to any target.', 'Regenerate')).toBe('~ deals 2 damage to any target.');
+    expect(norm('Whenever Storm attacks, draw a card.', 'Ride the Storm')).toBe('Whenever ~ attacks, draw a card.');
+    expect(norm('Destroy Manifest Dread.', 'Manifest Dread')).toBe('Destroy ~.');
+  });
+});

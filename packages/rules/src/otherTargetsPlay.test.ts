@@ -8,8 +8,8 @@ import type { GameEvent } from './events.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { Target } from './state.js';
 import { explainAbility } from './text/explain.js';
-import { playTable, written, type PlayTable } from './testing/play.js';
-import { basic, placed, type CardSpec } from './testing/scenario.js';
+import { playTable, readCard, written, type PlayTable } from './testing/play.js';
+import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const maw = () => written('Test Maw', 'Legendary Creature — Dragon', '{4}{R}{R}{R}', 'Flying\nWhenever Test Maw attacks, Test Maw deals 4 damage to any target and 3 damage to each of up to two other targets.', { pt: '7/7' });
 const bear = (name: string) => written(name, 'Creature — Bear', '{1}{G}', '', { pt: '2/2' });
@@ -86,9 +86,14 @@ describe('"4 damage to any target and 3 damage to each of up to two other target
 });
 
 describe('two amounts with "it" as the source', () => {
-  it('are left by hand: after the first damage "it" would be what was damaged', () => {
+  it('keep it for both: after the first damage "it" is not what was damaged (StepIR keepIt)', () => {
     const pyre = (text: string) => written('Test Pyre', 'Enchantment', '{R}', text).extra.map((a) => [a.conf, isAutomatic(a)]);
-    expect(pyre('Whenever another creature you control enters, it deals 4 damage to target creature and 3 damage to any other target.')).toStrictEqual([['none', false]]);
+    expect(pyre('Whenever another creature you control enters, it deals 4 damage to target creature and 3 damage to any other target.')).toStrictEqual([['understood', true]]);
+    const card = readCard('Test Pyre', 'Enchantment', '{R}', 'Whenever another creature you control enters, it deals 4 damage to target creature and 3 damage to any other target.');
+    const t = playTable({ hands: [[creature('Test Imp', '{0}', 1, 1)], []], battlefield: [[card], [creature('Test Ox', '{1}', 9, 9), creature('Test Yak', '{1}', 9, 9)]] });
+    const events = t.cast(0, 'Test Imp', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id('Test Ox') }], [{ obj: t.sc.id('Test Yak') }]] } : undefined));
+    expect([t.sc.find('Test Ox').damage, t.sc.find('Test Yak').damage]).toStrictEqual([4, 3]);
+    expect(JSON.stringify(events.filter((e) => e.e.k === 'damage')).split(t.sc.id('Test Imp')).length).toBeGreaterThan(2);
     // One amount, and the source by its name, read as before.
     expect(pyre('Whenever another creature you control enters, it deals 4 damage to target creature.')).toStrictEqual([['understood', true]]);
     expect(pyre('Whenever another creature you control enters, Test Pyre deals 4 damage to target creature and 3 damage to any other target.')).toStrictEqual([['understood', true]]);
