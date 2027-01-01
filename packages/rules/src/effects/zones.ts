@@ -264,7 +264,6 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   // The counters each of them enters with, where that is not the same for all.
   const extra: Record<ObjId, Record<string, number>> = {};
   if (step.to === 'battlefield') {
-    if (step.faceDown) { over.faceDown = true; if (step.faceDown !== true) over.downAs = step.faceDown; }
     if (step.onlyTypes) over.effect = { layer: '4', source: run.self, controller: run.you, modify: { k: 'setTypes', supertypes: null, types: [...step.onlyTypes], subtypes: null }, cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved' };
     if (step.under === 'you') over.controller = run.you;
     if (step.under === 'thatPlayer') {
@@ -272,6 +271,11 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
       const that = players(run, 'thatPlayer')[0];
       if (that === undefined) return MANUAL('Put it onto the battlefield under the control of the player the card speaks of.');
       over.controller = that;
+    }
+    if (step.faceDown) {
+      // Nothing of the card itself counts as it enters, so an Aura needs nothing to enchant (CR 708.3).
+      memo.them = moveAll(run, ids, 'battlefield', 'effect', { ...over, faceDown: true, ...(step.faceDown === true ? {} : { downAs: step.faceDown }) });
+      return 'next';
     }
     const only = step.countersIf;
     const first = ids[0];

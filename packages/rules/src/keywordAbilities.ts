@@ -190,7 +190,7 @@ type Activated = Omit<AbilityOf<'activated'>, 'conf' | 'span'>;
 /** "[cost], Exile this card from your graveyard: ... Activate only as a sorcery." */
 const fromYard = (a: AbilityOf<'keyword'>, effect: AbilityOf<'activated'>['effect']): readonly AbilityIR[] => (a.cost === undefined ? NONE : [{
   kind: 'activated', conf: 'understood', span: dataSpan(a.span.text),
-  cost: { ...a.cost, parts: [...a.cost.parts, { k: 'exile', what: ME, n: 1, from: 'graveyard' }] }, mana: false, timing: 'sorcery', zone: 'graveyard', effect,
+  cost: { ...a.cost, parts: [...a.cost.parts, { k: 'exile', what: ME, n: 1, from: 'graveyard' }] }, mana: false, timing: 'sorcery', zone: 'graveyard', effect, ...(a.kw === 'embalm' || a.kw === 'eternalize' ? { called: 'embalm' as const } : {}),
 } satisfies Activated & Pick<AbilityOf<'activated'>, 'conf' | 'span'>]);
 
 /** CR 702.128a, 702.129a: a copy of the card with no mana cost, a Zombie besides, white; or black and 4/4. */

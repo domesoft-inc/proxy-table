@@ -209,7 +209,6 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
     let out: StepIR = step;
     if (own.includes('"eachOtherOpponent"') && !namesPlayer(around.when)) return byHand(step);
     // "The player or planeswalker it's attacking": of one creature that attacks.
-    if (own.includes('"t":"bound","name":"dealtTo"') && (around.when?.ev !== 'dealsDamage' || around.when.oneOrMore || around.when.or)) return byHand(step);
     if (own.includes('"t":"bound","name":"attacked"') && (around.when?.ev !== 'attacks' || around.when.oneOrMore || around.when.or)) return byHand(step);
     // "That source's controller" is known of an event of damage only (CR 608.2h).
     if (own.includes('"controllerOfSource"') && around.when !== undefined && around.when.ev !== 'dealsDamage' && around.when.ev !== 'dealtDamage') return byHand(step);

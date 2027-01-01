@@ -132,7 +132,7 @@ export const withTheirCounters = (last: StepIR, more: Steps): StepIR | null => {
 
 /** "You may return it to the battlefield face down under its owner's control. It's a Forest land" (CR 708.2a): what it is for as long as it lies face down. */
 const returnsDown: P<Steps> = map(seq(opt(lit('you may')), lit("return it to the battlefield face down under its owner's control"), opt(seq(punct('.'), lit("it's a"), subtype, word('land')))), ([may, , as]): Steps => {
-  const move: StepIR = { op: 'move', what: IT, to: 'battlefield', under: 'owner', faceDown: as ? { only: true, types: ['land'], subtypes: [as[2].subtype] } : true };
+  const move: StepIR = { op: 'move', what: IT, to: 'battlefield', under: 'owner', faceDown: as ? { noCreature: true, types: ['land'], subtypes: [as[2].subtype] } : true };
   return may ? [{ op: 'may', who: 'you', body: { steps: [move] } }] : [move];
 });
 /** "The next time target creature adapts this turn, it adapts as though it had no +1/+1 counters on it" (CR 701.46). */

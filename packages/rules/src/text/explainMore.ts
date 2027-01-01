@@ -84,6 +84,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.attackingHost) out.push('attacking enchanted player');
   if (trait?.controllerDid) out.push('whose controller ' + (trait.controllerDid === 'spell' ? 'cast a spell' : 'attacked') + ' this turn');
   if (trait?.sharesColor) out.push((many ? 'that share' : 'that shares') + ' a color with a ' + filterText(trait.sharesColor, false));
+  if (trait?.sharesName) out.push('with the same name as ' + (trait.sharesName.other ? '' : 'a ') + filterText(trait.sharesName, false));
   if (trait?.adventure) out.push(many ? 'that have an Adventure' : 'that has an Adventure');
   if (trait?.colorOfIt) out.push((many ? 'that share' : 'that shares') + ' a color with it');
   if (trait?.topmost) out.push('nearest the top of it');

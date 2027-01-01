@@ -9,6 +9,8 @@ export const player: P<PlayerRef> = remembered(alt<P<PlayerRef>[]>(
   // Of an Aura on a player who is attacked: only the active player attacks (CR 506.2), and only as an opponent of yours (text/settleMore.ts keeps it there).
   map(lit('each opponent attacking that player'), () => 'attackingOpponent' as const),
   map(lit('each player ~ attacked this turn'), () => 'attackedBySource' as const),
+  map(lit('each opponent who voted for a choice you voted for'), () => 'votedWithYou' as const),
+  map(lit("each opponent who voted for a choice you didn't vote for"), () => 'votedApart' as const),
   map(lit('each player other than its controller'), () => 'eachButControllerOfIt' as const),
   map(lit('each player other than its owner'), () => 'eachButOwnerOfIt' as const),
   map(lit('each player other than that player'), () => 'eachButThatPlayer' as const),
@@ -67,6 +69,7 @@ export const player: P<PlayerRef> = remembered(alt<P<PlayerRef>[]>(
 /** The canonical words for a player (explain.ts). */
 export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   you: 'you', eachOpponent: 'each opponent', eachPlayer: 'each player', targetPlayer: 'target player',
+  votedWithYou: 'each opponent who voted for a choice you voted for', votedApart: "each opponent who voted for a choice you didn't vote for",
   defendingPlayer: 'defending player', controllerOfIt: 'its controller', controllerOfEach: 'each of those controllers', ownerOfIt: 'its owner', ownersOfExiled: "the exiled card's owner",
   playerToRight: 'the player to your right', playerToLeft: 'the player to your left',
   attackedBySource: 'each player ~ attacked this turn', thatPlayer: 'that player', targetOpponent: 'target opponent',

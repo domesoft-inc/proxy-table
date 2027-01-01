@@ -308,6 +308,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   // First: "with flash or haste" before "with flash".
   traitSuffix,
   map(seq(lit('with mana cost'), oneSymbol, opt(seq(word('or'), oneSymbol))), ([, a, b]): Suffix => ({ trait: { manaCosts: b ? [[a], [b[1]]] : [[a]] } })),
+  map(seq(alt(lit('with the same name as'), lit('that (has|have) the same name as')), opt(word('a', 'an')), lazy(() => filterPhrase)), ([, a, g]): Suffix | null => (g.plural || (a === undefined) !== (g.f.other === true) || g.f.controller !== 'you' || !['battlefield', 'graveyard'].includes(g.f.zone ?? 'battlefield') ? null : { trait: { sharesName: g.f } })),
   map(seq(lit('that (shares|share) a color with'), word('a', 'an'), lazy(() => filterPhrase)), ([, , g]): Suffix | null => (g.plural || (g.f.zone ?? 'battlefield') !== 'battlefield' || g.f.controller !== 'you' ? null : { trait: { sharesColor: g.f } })),
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), thatIs), ([, s]) => s),
   // "each creature that isn't an Insect, Rat, or Squirrel".
@@ -490,8 +491,8 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
   // Two supertypes or colours side by side mean both, but the lists mean either.
   if ((f.supertypes?.length ?? 0) > 1 || ((f.colors?.length ?? 0) > 1 && !adjs.v.some((a) => 'colorsAny' in a))) return null;
   let n = nouns.v;
-  // "Basic land cards and/or Gate cards": where each noun has its own "card", what stands before the first is said of that one alone. And no card is a basic Gate.
-  const own = f.supertypes?.[0] === 'basic' && n.anyOf !== undefined || t.slice(adjs.i, nouns.i).filter((w) => w.k === 'word' && (w.w === 'card' || w.w === 'cards')).length > 1;
+  // "Basic land cards and/or Gate cards": where each noun has its own "card", what stands before the first is said of that one alone. And no card is a basic Gate, no Equipment is equipped ("each equipped creature and Equipment you control", CR 301.5).
+  const own = n.anyOf !== undefined && (f.supertypes?.[0] === 'basic' || f.attached === 'equipped' && n.anyOf.some((x) => x.subtypes?.includes('Equipment'))) || t.slice(adjs.i, nouns.i).filter((w) => w.k === 'word' && (w.w === 'card' || w.w === 'cards')).length > 1;
   const { other: lone, ...said } = f;
   if (n.mixed && Object.keys(said).length > 0) return null;
   if (own && Object.keys(said).length > 0) {

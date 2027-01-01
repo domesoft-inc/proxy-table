@@ -236,6 +236,8 @@ export function pick(...names: string[]): Chooser {
   };
 }
 
+/** Takes the option at that place wherever one of several is to be chosen ('modes'). */
+export const option = (i: number): Chooser => (prompt) => (prompt.body.k === 'modes' ? { k: 'modes', modes: [i] } : undefined);
 /** Says yes (or no) to every yes/no question. */
 export const say = (yes: boolean): Chooser => (prompt) => (prompt.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined);
 

@@ -3,6 +3,7 @@
 import type { ObjectFilter, TriggerIR } from '../ir.js';
 import { nthEventText, ordinalWord } from './explainTurn.js';
 import { rareText } from './explainRare.js';
+import { scarceText } from './explainScarce.js';
 import { wideText } from './explainWide.js';
 
 /** What explain.ts lends: its own words for filters. */
@@ -44,6 +45,8 @@ function eventText(w: TriggerIR, h: Words): string | null {
     return many ? 'one or more ' + words : h.article(words);
   };
   const counters = (many: boolean): string => (many ? 'one or more ' + (w.counter ? w.counter + ' ' : '') + 'counters' : h.article((w.counter ? w.counter + ' ' : '') + 'counter'));
+  const scarce = scarceText(w, h);
+  if (scarce !== null) return scarce;
   const rare = rareText(w, h);
   if (rare !== null) return rare;
   // "you draw your first card each turn", "loses life for the first time each turn" (explainTurn.ts).

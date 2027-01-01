@@ -6,7 +6,7 @@ import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, fight, pick, playedWhole, readings, say, written } from './testing/play.js';
+import { aimAt, both, countersOf, fight, pick, playedWhole, readings, say, written, option } from './testing/play.js';
 import { compileCard, learnNames } from './text/compile.js';
 import { basic, creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
@@ -406,7 +406,7 @@ describe('doors unlocked and locked by an effect (CR 709.5)', () => {
   it('with no locked door nothing happens, and the card is taken or the door unlocked', () => {
     const text = 'When ~ enters, return an enchantment card from your graveyard to your hand or unlock a locked door of a Room you control.';
     const t = table([], [host(text, '2/2')], [], { graveyards: [[written('Old Rite', 'Enchantment', '{1}', '')], []] });
-    t.cast(0, 'Test Host', say(true));
+    t.cast(0, 'Test Host', option(0));
     expect(where(t, 'Old Rite')).toEqual(['hand']);
   });
 });
@@ -472,11 +472,11 @@ it('turned face up, or a counter', () => {
   const text = 'Whenever a creature you control deals combat damage to a player, turn that creature face up or put a +1/+1 counter on it.';
   const t = table([host(text), elk()], [written('Test Veil', 'Sorcery', '{1}', 'Manifest the top card of your library.')], [], { libraries: [[elk('Hidden Elk', 4, 4), ...wood('A')], wood('B')] });
   t.cast(0, 'Test Veil');
-  fight(t, [['Test Elk', 1]], [], say(false));
+  fight(t, [['Test Elk', 1]], [], option(1));
   expect(countersOf(t, 'Test Elk')).toBe(1);
   advance(t, (s) => s.turn.active === 0 && s.turn.step === 'main1' && s.turn.number > 1);
   expect(t.sc.find('Hidden Elk').status.faceDown).toBe(true);
-  fight(t, [['Hidden Elk', 1]], [], say(true));
+  fight(t, [['Hidden Elk', 1]], [], option(0));
   expect([t.sc.find('Hidden Elk').status.faceDown, countersOf(t, 'Hidden Elk')]).toEqual([false, 0]);
 });
 

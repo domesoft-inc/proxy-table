@@ -353,7 +353,7 @@ export interface GameObject {
   /** With shownFor: the seats that knew the card before it was shown, and go on knowing it. */
   shownBefore?: Seat[];
   /** Turned face down by an effect that says what else it is then ("it's a 2/2 Cyberman artifact creature", CR 708.2a). */
-  downAs?: { types: CardType[]; subtypes: string[]; /** It is this and nothing more ("It's a Forest land"): no creature, no power and toughness. */ only?: true };
+  downAs?: DownAs;
   /** The turn in which it adapts once as though it had no +1/+1 counters on it. */
   adaptsFresh?: number;
   /** In exile face down: only these players may look at it, whoever owns it (CR 406.3). Absent: its owner. */
@@ -1595,6 +1595,9 @@ export type CastStage =
   | 'finish';     // 601.2i: the spell becomes cast, the ability activated
 export const CAST_STAGES: readonly CastStage[] = ['modes', 'targets', 'divide', 'legality', 'totalCost', 'pay', 'finish'];
 
+/** What an effect says a face-down permanent is (CR 708.2a): a 2/2 creature with these types besides, or no creature at all. */
+export interface DownAs { types: CardType[]; subtypes: string[]; /** "It's a Forest land." */ noCreature?: true }
+
 /** A request to move an object; see zones.moveObject in contracts.ts for the meaning of each field. */
 export interface MoveRequest {
   obj: ObjId;
@@ -1606,8 +1609,8 @@ export interface MoveRequest {
   controller: Seat | null;
   tapped: boolean;
   faceDown: boolean;
-  /** With faceDown, to the battlefield: what it is there (GameObject.downAs). */
-  downAs?: NonNullable<GameObject['downAs']>;
+  /** With faceDown, to the battlefield: what it is there (CR 708.2a). */
+  downAs?: DownAs;
   /** With faceDown, to exile: who may look at it there (GameObject.onlyFor). */
   onlyFor?: Seat[];
   /** On the battlefield: the spell it was had been cast bestowed (CR 702.103b, bestow.ts). */

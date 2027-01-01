@@ -207,6 +207,8 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   }
   const bindings = clone(run.st.bindings);
   handOn(bindings, memo.them);
+  // "Choose target creature. Whenever you attack this turn, ~ deals damage to that creature": the target, beside what the event will be about (CR 603.7c).
+  if (JSON.stringify(step.body).includes('"name":"aimed"') && memo.them[0] !== undefined) bindings.aimed = { obj: memo.them[0] };
   // "Exile ~: Return it at the beginning of the next end step": the card as the cost left it (CR 400.7j, 603.7c).
   const paid = paidSource(run);
   if (paid !== null && bindings.it === undefined) bindings.it = { obj: paid };
@@ -250,7 +252,9 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
   // "~ deals that much damage" later: the spell is its source, as it is now (CR 603.7d, 608.2h).
   const spell = run.obj.stack?.kind === 'spell' && JSON.stringify(step.body).includes('"op":"damage"') ? sourceDerived(run) : null;
   state.delayed.push({
-    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you, source: run.self ?? paid,
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: run.you,
+    // ("When ~ dies, return it to your hand at the beginning of the next end step": the card it became, CR 400.7e.)
+    source: run.self ?? paid ?? objectsOf(run, { t: 'self' })[0] ?? null,
     ...(spell ? { spell: clone(spell) } : {}), when, effect: clone(step.body), bindings, once: step.dur === undefined || step.once === true, duration: step.dur === 'untilEOT' || step.dur === 'untilYourNextTurn' ? step.dur : step.dur === 'endOfCombat' ? { untilStep: 'endCombat', turn: state.turn.number } : 'permanent', confidence: run.st.confidence,
     text: laterText(run, step.body, bindings), ...(step.dur === 'check' ? { untilChecked: true as const } : {}),
   });

@@ -100,12 +100,12 @@ export function applyFaceDown(d: Derived, as?: GameObject['downAs']): void {
   d.manaValue = 0;
   d.colors = [];
   d.supertypes = [];
-  d.types = [...(as?.types ?? []), ...(as?.only ? [] : ['creature' as const])];
+  d.types = [...(as?.types ?? []), ...(as?.noCreature ? [] : ['creature' as const])];
   d.subtypes = [...(as?.subtypes ?? [])];
-  d.power = d.basePower = as?.only ? null : 2;
-  d.toughness = d.baseToughness = as?.only ? null : 2;
+  d.power = d.basePower = as?.noCreature ? null : 2;
+  d.toughness = d.baseToughness = as?.noCreature ? null : 2;
   d.loyalty = null;
-  d.abilities = [];
+  d.abilities = intrinsicAbilities(d);   // of a basic land type (CR 305.6)
   d.keywords = [];
 }
 
@@ -233,14 +233,16 @@ function readsOf(f: ObjectFilter): number {
 const readsAffected = (a: ContinuousEffect['affected']): number => ('filter' in a ? readsOf(a.filter) | (a.fits ? readsOf(a.fits) : 0) : 0);
 
 /** "For each other creature that shares a creature type with it", "for each Equipment attached to it": counted anew for each permanent (Quantity ofEach). */
-const countsBoard = (q: Quantity): boolean => typeof q === 'object' && ('ofEach' in q ? q.ofEach === 'kin' || q.ofEach === 'attached' : 'times' in q && countsBoard(q.of));
+const countsBoard = (q: Quantity): boolean => typeof q === 'object' && ('ofEach' in q ? q.ofEach === 'kin' || q.ofEach === 'attached' || q.ofEach === 'others' : 'times' in q && countsBoard(q.of));
 const asksBoard = (m: Modification): m is Extract<Modification, { k: 'addPT' }> => m.k === 'addPT' && (countsBoard(m.power) || countsBoard(m.toughness));
 function boardCount(pass: Pass, e: ContinuousEffect, d: Derived, q: Quantity): Quantity {
   if (typeof q !== 'object') return q;
   if ('times' in q) return countsBoard(q) ? { ...q, of: boardCount(pass, e, d, q.of) } : q;
-  if (!('ofEach' in q) || (q.ofEach !== 'kin' && q.ofEach !== 'attached')) return q;
-  const mine = q.ofEach === 'kin' ? (x: Derived) => x.id !== d.id && shareCreatureType(x, d) : (x: Derived) => x.attachedTo !== null && 'obj' in x.attachedTo && x.attachedTo.obj === d.id;
-  return pass.bf.filter((x) => mine(x) && matchesObjectFilter(pass.state, q.filter, x, e.controller, e.source, pass.env)).length;
+  if (!('ofEach' in q) || (q.ofEach !== 'kin' && q.ofEach !== 'attached' && q.ofEach !== 'others')) return q;
+  const mine = q.ofEach === 'kin' ? (x: Derived) => x.id !== d.id && shareCreatureType(x, d) : q.ofEach === 'others' ? (x: Derived) => x.id !== d.id : (x: Derived) => x.attachedTo !== null && 'obj' in x.attachedTo && x.attachedTo.obj === d.id;
+  const found = pass.bf.filter((x) => mine(x) && matchesObjectFilter(pass.state, q.filter, x, e.controller, e.source, pass.env));
+  const kind = q.ofEach === 'others' ? q.counters : undefined;
+  return kind === undefined ? found.length : found.reduce((n, x) => n + (pass.state.objects[x.id]?.counters[kind] ?? 0), 0);
 }
 
 /** The characteristics a modification changes. */
@@ -835,7 +837,6 @@ function afterLayer(state: GameState, layer: Layer, bf: Derived[], retype: Set<O
       if (!d.faceDown) continue;
       const as = state.objects[d.id]?.downAs;
       applyFaceDown(d, as);
-      if (as?.only) d.abilities = intrinsicAbilities(d);   // CR 305.6: a Forest land, whatever card it is
       // CR 701.58a, 702.168a: a cloaked or disguised permanent has ward {2} from the start, for later effects to remove.
       if (state.objects[d.id]?.designations?.some((x) => x === 'cloaked' || x === 'disguised')) {
         d.abilities = [{ ir: keywordAbility('ward', { cost: { mana: [{ kind: 'generic', n: 2 }], parts: [] } }), origin: { k: 'rule', rule: 'cloak' } }];

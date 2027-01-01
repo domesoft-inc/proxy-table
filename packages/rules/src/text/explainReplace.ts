@@ -67,7 +67,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     return 'If a spell or ability an opponent controls causes you to discard ~, put it onto the battlefield' + (a.counters ? ' with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : '') + ' instead of putting it into your graveyard';
   if (r.event === 'zoneChange' && m.anywhere !== undefined && m.anywhere in whose) return 'If ' + whose[m.anywhere as keyof typeof whose] + ' from anywhere, ' + (a.k === 'moveInstead' && a.shuffle ? "reveal it and shuffle it into its owner's library instead" : 'exile it instead');
   if (r.event === 'zoneChange' && m.anywhere !== undefined && a.k === 'moveInstead')
-    return "If a card would be put into an opponent's graveyard from anywhere, " + (a.counters ? 'instead exile it with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : 'exile it instead');
+    return 'If a card' + (m.anywhere === 'any' ? ' or token would be put into a graveyard' : " would be put into an opponent's graveyard") + ' from anywhere, ' + (a.counters ? 'instead exile it with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : 'exile it instead');
   if (a.k === 'loseInstead') return 'If an opponent would gain life, that player loses that much life instead';
   if (r.event === 'zoneChange' && m.what !== undefined && (a.k === 'moveInstead' || a.k === 'returnInstead')) {
     if (a.k === 'moveInstead' && a.to === 'exile' && m.what === 'self' && m.to === undefined && !a.token) return once + '~ would leave the battlefield, exile it instead of putting it anywhere else';
@@ -80,6 +80,10 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     const head = 'If one or more ' + (m.what !== undefined && m.what !== 'self' ? w.many(m.what) : 'tokens') + ' would be created under your control, ';
     if (a.k === 'change') return head + 'twice that many of those tokens are created instead';
     return head + 'those tokens plus ' + w.token(a.token, a.n).replace(/^an? /, 'an additional ') + ' are created instead';
+  }
+  // "If one or more tokens would be created under your control, that many 3/3 ... tokens are created instead."
+  if (r.event === 'token' && a.k === 'otherTokens' && m.what === undefined && m.player === 'you' && a.tokens.length === 1) {
+    return 'If one or more tokens would be created under your control, that many of these are created instead: ' + w.token(a.tokens[0]!, 1);
   }
   // "If you would create a Clue, Food, or Treasure token, instead create one of each."
   if (r.event === 'token' && a.k === 'otherTokens' && m.what !== undefined && m.what !== 'self') {
@@ -134,6 +138,7 @@ export function replaceStep(s: Extract<StepIR, { op: 'replace' }>, w: ReplaceWor
   if (r.event === 'zoneChange' && s.what) return 'if ' + w.ref(s.what) + (s.dur === 'untilEOT' ? ' would die this turn, exile it instead' : ' would leave the battlefield, exile it instead of putting it anywhere else');
   if (r.event === 'zoneChange' && s.dur === 'untilEOT' && r.match.what !== undefined && r.match.what !== 'self') return 'if ' + thing(r.match.what, w) + ' would be put into a graveyard from the battlefield this turn, exile it instead';
   if (r.event === 'enter' && r.apply.k === 'entersTapped' && typeof r.match.what === 'object') return w.many(r.match.what) + ' enter tapped ' + w.dur(s.dur).trim();
+  if (r.event === 'enter' && r.apply.k === 'entersWithCounters' && typeof r.match.what === 'object' && typeof r.apply.n === 'number') return 'each ' + w.a(r.match.what).replace(/^an? /, '') + ' enters with ' + (r.apply.n === 1 ? 'an additional ' + r.apply.kind + ' counter' : r.apply.n + ' additional ' + r.apply.kind + ' counters') + ' on it ' + w.dur(s.dur).trim();
   if (r.event === 'damage') {
     if (s.from) { const said = damageWords(r, w.ref(s.from), s.dur === 'untilEOT' ? ' this turn' : '', w) ?? 'a replacement effect'; return s.dur === 'untilEOT' ? said : w.dur(s.dur).trim() + ', ' + said; }
     const body = damageWords(r, r.match.source === undefined ? 'a source' : sourceText(r.match.source, w), s.dur === 'untilEOT' ? ' this turn' : '', w) ?? 'a replacement effect';

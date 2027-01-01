@@ -594,7 +594,8 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
     const src = q.countersOn.t === 'self' && source !== null ? findObject(state, source) : undefined;
     return src ? src.counters[q.kind] ?? 0 : null;
   }
-  if ('happened' in q) return q.who === 'thatPlayer' || q.who === 'enchantedPlayer' ? null : happened(state, q.happened, q.who, controller);
+  if ('turnEvents' in q) return null;
+  if ('happened' in q) return (q.who === 'thatPlayer' || q.who === 'enchantedPlayer') ? null : happened(state, q.happened, q.who, controller);
   if ('times' in q) {
     const n = counted(state, lib, q.of, controller, source, targets);
     return n === null ? null : n * q.times;

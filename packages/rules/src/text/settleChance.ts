@@ -136,7 +136,7 @@ export function settleChance(body: AbilityBody): AbilityBody | null {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   const effect: EffectIR = { steps: randomModal(body.effect.steps) };
   // "Whenever you roll a 4 or higher, ... the result": the die the event was about.
-  if (!wellFounded(effect, body.kind === 'triggered' && body.when.ev === 'rolls' && !body.when.or ? [ROLLED] : [], body.kind === 'triggered' ? settledBy(body.when) : undefined)) return null;
+  if (!wellFounded(effect, body.kind === 'triggered' && (body.when.ev === 'rolls' || body.when.ev === 'clashes') && !body.when.or ? [body.when.ev === 'rolls' ? ROLLED : CLASH_WON] : [], body.kind === 'triggered' ? settledBy(body.when) : undefined)) return null;
   const out = { ...body, effect } as AbilityBody;
   return out.kind === 'activated' ? { ...out, cost: listedSacrifice(out.cost) } : out;
 }

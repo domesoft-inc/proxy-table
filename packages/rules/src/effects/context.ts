@@ -30,7 +30,7 @@ import { apnapOrder, partOf, phaseOf, findObject, getObject, isPlaying, lifeAmon
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
-import { quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
+import { BALLOT, eventsThisTurn, quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
 import * as zones from '../zones.js';
 import { countFrom, manaSpent } from '../spent.js';
 import { colorsAmong } from '../keywordEnters.js';
@@ -207,7 +207,10 @@ export function askFor(run: Run, prompts: Prompt | Prompt[], order: PromptGroup[
 
 /** The source of the resolving object as it is, or as it last was (CR 113.7a, 608.2h). */
 export function sourceDerived(run: Run): Derived | null {
-  return sourceDerivedOf(run.state, run.lib, run.obj);
+  const { state, st } = run;
+  const now = sourceDerivedOf(state, run.lib, run.obj);
+  // "When that creature dies this turn, ~ deals 3 damage" of a spell that has resolved, or a permanent that has left: as it last was (CR 608.2h, 113.7a).
+  return now ?? (st.source === null ? null : leftAs(state, st.source, -1, 'stack') ?? leftAs(state, st.source));
 }
 
 export function bindingObj(b: Binding | undefined): ObjId | null {
@@ -420,7 +423,13 @@ export function playersOfRef(run: Run, ref: Ref): Seat[] {
       if (!b && ref.name === 'player') return players(run, 'thatPlayer');
       return b && 'player' in b && isPlaying(run.state, b.player) ? [b.player] : [];
     }
-    case 'player': return players(run, ref.p);
+    case 'player': {
+      const of = ref.of ? announcedTargets(run, ref.of.i)[0] : undefined;
+      if (!of || !('obj' in of)) return ref.of ? [] : players(run, ref.p);
+      const there = findObject(run.state, of.obj);
+      const seat = there?.zone === 'battlefield' ? controllerOf(run.state, run.lib, there) : leftAs(run.state, of.obj)?.controller;
+      return seat === undefined ? [] : [seat];
+    }
     // "For each creature its controller controls": the controller of what is spoken of, as it is or last was (CR 608.2h).
     case 'it': { const d = derivedOf(run, ref); return d && isPlaying(run.state, d.controller) ? [d.controller] : []; }
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'player' in to ? [to.player] : []; }
@@ -481,6 +490,12 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       return opponentsOf(state, run.you).filter((s) => theirs.includes(s));
     }
     case 'attackedBySource': { syncTurnLog(state, run.lib); const src = run.self ?? run.st.source; return src === null ? [] : alive(apnapOrder(state).filter((s) => readTurnLog(state)?.attackedWhom?.[src]?.includes(s))); }
+    case 'votedWithYou': case 'votedApart': {
+      // (Who voted more than once is in both when they voted for different things.)
+      const choices = (s: Seat): string[] => Object.keys(run.st.bindings).flatMap((k) => (k.startsWith(BALLOT + s + ':') ? [k.slice((BALLOT + s + ':').length)] : []));
+      const mine = choices(run.you);
+      return opponentsOf(state, run.you).filter((s) => choices(s).some((v) => mine.includes(v) === (who === 'votedWithYou')));
+    }
     case 'ownersOfExiled': {
       const owners = objectsOf(run, { t: 'linked', key: 'exiled' }).map((id) => getObject(state, id).owner);
       return alive(apnapOrder(state).filter((seat) => owners.includes(seat)));
@@ -670,6 +685,11 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
     const was = gone === undefined ? null : leftAs(run.state, gone) ?? lastSeen(run.state, gone);
     if (was) return was;
   }
+  // "Enchanted creature deals damage equal to its power": the creature has died since, and is spoken of as it last was (CR 608.2h).
+  if ((ref.t === 'enchanted' || ref.t === 'equipped') && id === undefined) {
+    const host = goneHost(run, { what: ref });
+    if (host !== null) return leftAs(run.state, host);
+  }
   return past;
 }
 
@@ -792,6 +812,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     return n === null ? null : n * q.times;
   }
   // What this very effect has done so far counts (CR 608.2h): the log is brought up to date first.
+  if ('turnEvents' in q) { syncTurnLog(run.state, run.lib); return eventsThisTurn(run.state, run.lib, q.turnEvents, { controller: run.you, source: run.self, lki: run.st.sourceLki }); }
   if ('happened' in q && (q.who === 'thatPlayer' || q.who === 'enchantedPlayer')) {
     syncTurnLog(run.state, run.lib);
     const seat = players(run, q.who)[0];
@@ -828,6 +849,8 @@ export function quantity(run: Run, q: Quantity): number | null {
     }
     const d = derivedOf(run, q.of);
     // "You lose life equal to its mana value" when no card was revealed, exiled or sacrificed: there is no number, so it is 0 (CR 107.2).
+    // The Equipment is on nothing, the Aura never was on anything: there is no such creature, and no number either.
+    if (!d && (q.of.t === 'enchanted' || q.of.t === 'equipped')) return 0;
     if (!d) return q.of.t === 'it' && run.memo.none === true && run.memo.them.length === 0 ? 0 : null;
     return q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness) ?? 0;
   }
