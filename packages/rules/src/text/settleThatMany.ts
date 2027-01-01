@@ -118,13 +118,13 @@ export function settleThatMany(read: AbilityBody): AbilityBody {
       // "You may remove any number of counters from among creatures you control. If you do, put that many ...": as many as came off.
       if (!made && s.op === 'may' && s.body.steps.length === 1 && s.body.steps[0]?.op === 'takeCounters' && s.ifYouDo) return { ...s, ifYouDo: JSON.parse(JSON.stringify(s.ifYouDo).split(MANY).join(JSON.stringify({ result: 'countersRemoved' }))) as EffectIR };
       const before = e.steps[i - 1];
-      const of = before ? DONE[before.op] : undefined;
+      const of = before?.op === 'move' && before.to === 'graveyard' ? 'buried' : before ? DONE[before.op] : undefined;
       // "Sacrifice any number of lands. Search your library for up to that many land cards": as many as you chose to.
       if (!made && s.op === 'search' && before?.op === 'sacrifice' && before.what.t === 'it' && e.steps[i - 2]?.op === 'chooses' && ownWords(s).includes(MANY)) return JSON.parse(JSON.stringify(s).split(MANY).join(JSON.stringify({ result: 'sacrificed' }))) as StepIR;
-      if (made || !before || of === undefined || !('what' in before) || (before.what as { t: string }).t !== 'each' || !ownWords(s).includes(MANY)) return s;
+      if (made || !before || of === undefined || !('what' in before) || ((before.what as { t: string }).t !== 'each' && (before.what as { t: string }).t !== 'linked') || !ownWords(s).includes(MANY)) return s;
       // "At the beginning of the next end step, ... that many": a step of the turn has no number of its own; how many it was is handed on to it (CR 603.7c).
       if (s.op === 'delayed' && s.when.ev === 'step' && !s.when.or && s.watch === undefined) return { ...s, tally: of };
-      if (s.op !== 'draw' && s.op !== 'revealUntil' && s.op !== 'gainLife' && s.op !== 'token' && s.op !== 'search') return s;
+      if (s.op !== 'draw' && s.op !== 'revealUntil' && s.op !== 'gainLife' && s.op !== 'token' && s.op !== 'search' && s.op !== 'damage' && s.op !== 'loseLife') return s;
       return JSON.parse(JSON.stringify(s).split(MANY).join(JSON.stringify({ result: of }))) as StepIR;
     }) };
   };

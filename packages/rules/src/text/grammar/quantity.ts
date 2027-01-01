@@ -38,6 +38,8 @@ export const amount: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(word('x'), word('plus', 'minus'), number), ([, sign, n]): Quantity => ({ minus: [{ x: true }, sign === 'plus' ? 0 - n : n] })),
   map(word('x'), () => ({ x: true as const })),
   map(lit('twice x'), () => ({ times: 2, of: { x: true as const } })),
+  // "That many cards from the top of your library", as sameWords.ts says it: "the top that many cards".
+  (t, i, c) => { const before = t[i - 1]; return before?.k === 'word' && before.w === 'top' ? thatMany(t, i, c) : null; },
   // "you gain half X life ... Round down each time" (CR 107.1a): only where the text says how it is rounded.
   (t, i, c) => { const way = c.round; return way === undefined ? null : map(lit('half x'), (): Quantity => ({ half: { x: true }, ...(way === 'up' ? { up: true as const } : {}) }))(t, i, c); },
 );

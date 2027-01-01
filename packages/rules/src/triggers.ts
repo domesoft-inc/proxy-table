@@ -188,13 +188,15 @@ export const CAST_MANA = 'castMana';
 /** Whether an intervening "if" asks for X itself ("if X is 5 or more"). */
 const condOfX = (c: ConditionIR | undefined): boolean => c?.c === 'compare' && typeof c.a === 'object' && 'x' in c.a;
 
-function castBindings(fact: { ev: TriggerIR['ev']; subject?: Derived | null; aimedAt?: number; nth?: number; before?: number; words?: number; paid?: number; mana?: number; x?: number; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
+function castBindings(fact: { ev: TriggerIR['ev']; subject?: Derived | null; aimedAt?: number; nth?: number; before?: number; words?: number; paid?: number; mana?: number; x?: number; attackedOf?: Seat | null; struck?: { player: Seat } | { obj: ObjId }; bindings: Record<string, Binding> }, ir: AbilityOf<'triggered'>): Record<string, Binding> {
   const out = clone(fact.bindings);
   const reads = bindingsRead(ir.effect);
   // "At the beginning of your upkeep, ... target opponent ... that player ...": no card calls you "that player", so it is the one targeted or chosen.
   if (fact.ev === 'step' && ir.when.whose === 'your') delete out.player;
   // CR 701.37c, 702.37f, 702.168e: X of another ability of the card is the one chosen as its cost was paid; so of cycling (text/linkedX.ts).
   if ((fact.ev === 'discards' || fact.ev === 'becomesMonstrous' || fact.ev === 'turnedFaceUp') && reads.has(ANNOUNCED_X)) out[ANNOUNCED_X] = { n: fact.x ?? 0 };
+  // "Deals 1 damage to the player or planeswalker it's attacking": as it was declared, also when it has left combat since (CR 608.2h). A battle is neither.
+  if (fact.ev === 'attacks' && fact.struck && reads.has('attacked') && ('player' in fact.struck || typeof fact.attackedOf === 'number')) out.attacked = clone(fact.struck);
   if (fact.ev !== 'cast' && fact.ev !== 'enters') return out;
   // "with one or more targets, draw that many cards": how many it was cast with.
   if (ir.when.aimed) out.amount = { n: fact.aimedAt ?? 0 };
@@ -236,7 +238,7 @@ export function bindingsRead(effect: EffectIR): ReadonlySet<string> {
     if (typeof v !== 'object' || v === null) return;
     if (Array.isArray(v)) { for (const x of v) walk(x); return; }
     for (const [k, x] of Object.entries(v)) {
-      if (k === 'bound' && typeof x === 'string') names.add(x);
+      if ((k === 'bound' && typeof x === 'string') || (k === 'name' && x === 'attacked')) names.add(x);
       else if ((k === 'x' && x === true) || k === 'manaValueX') names.add(ANNOUNCED_X);   // ("with mana value X or less", CR 107.3m)
      
       else walk(x);
@@ -654,6 +656,8 @@ interface Fact {
   attacked?: Seat | null;
   /** For an attack on a planeswalker or a battle: who controls it; null or absent when a player was attacked. */
   attackedOf?: Seat | null;
+  /** Whom or what this creature attacks (CR 508.1b). */
+  struck?: { player: Seat } | { obj: ObjId };
 }
 
 /** What factsOf needs beyond the event itself. */
@@ -856,6 +860,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       const f = objFact(b.k === 'attack' ? 'attacks' : 'unblocked', b.obj);
       if (f && 'player' in b.target) f.bindings.defender = { player: b.target.player };
       if (f) f.attacked = 'player' in b.target ? b.target.player : null;
+      if (f) f.struck = b.target;
       // CR 508.1b: a planeswalker attacked; whose it is, for "attacks you or a planeswalker you control".
       // A battle attacked (CR 310.5) is neither a player nor a planeswalker: nobody's.
       const hit = f && 'obj' in b.target ? find(b.target.obj) : null;
@@ -1753,7 +1758,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           if (ir.ifCond) {
             const def = fact.bindings.defender;
             const about = fact.player ?? playerOfEvent(fact.bindings, fact.subject ?? undefined);
-            const seen: Ctx = { ...ctx, /* A permanent that was not cast has X = 0 (CR 107.3m). */ ...(fact.x === undefined && fact.ev !== 'enters' ? {} : { x: fact.x ?? 0 }), it: fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}), ...(fact.ev === 'cast' ? { mana: fact.mana ?? 0 } : {}) };
+            const seen: Ctx = { ...ctx, /* A permanent that was not cast has X = 0 (CR 107.3m). */ ...(fact.x === undefined && fact.ev !== 'enters' ? {} : { x: fact.x ?? 0 }), /* "Whenever ~ deals damage to a creature, if that creature ...": what was dealt it, as the effect's "it" is. */ it: fact.ev === 'dealsDamage' && when.victim && fact.victim ? fact.victim : fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}), ...(fact.ev === 'cast' ? { mana: fact.mana ?? 0 } : {}) };
             const holds = condition(state, lib, ir.ifCond, seen);
             if (holds === false) {
               if (limited && ir.spentByEvent) limited.usedAbilities.push(index);

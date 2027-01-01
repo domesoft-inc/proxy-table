@@ -190,6 +190,26 @@ export function namedPlayerEvent(base: P<TriggerIR>): P<TriggerIR> {
   };
 }
 
+/**
+ * "Whenever a creature enchanted player controls enters", "... dies", "a land the chosen player controls enters": what the reader
+ * knows of "a creature", where who controls it, or last did, is that one player (TriggerIR.player; CR 303.4m, 603.10a).
+ */
+export function namedControllerEvent(base: P<TriggerIR>): P<TriggerIR> {
+  return (t, i, c) => {
+    if (!isWord(t[i], 'a', 'an')) return null;
+    for (let k = i + 2; k < i + 7 && t[k]?.k === 'word'; k++) {
+      const who = namedAt(t, k, false);
+      if (who === null) continue;
+      const long = who === 'chosen' ? 4 : 3;
+      if (!isWord(t[k + long - 1], 'controls')) return null;
+      const r = base([...t.slice(0, k), ...t.slice(k + long)], i, c);
+      if (!r || r.i <= k || (r.v.ev !== 'enters' && r.v.ev !== 'dies') || r.v.or || r.v.oneOrMore || r.v.whose !== undefined || r.v.subject !== undefined || r.v.player !== undefined || r.v.filter === undefined || r.v.filter.controller !== undefined) return null;
+      return { v: { ...r.v, player: who }, i: r.i + long };
+    }
+    return null;
+  };
+}
+
 /** "At the beginning of enchanted player's upkeep", "... of the monarch's end step". plain reads the whole trigger. */
 export function namedPlayerStep(plain: P<TriggerIR>): P<TriggerIR> {
   return (t, i, c) => {

@@ -105,7 +105,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
     out.push('with ' + stat + ' ' + (THAN[f.powerVs.cmp] ?? '') + ' ' + owner + ' ' + (f.powerVs.ofStat ?? stat));
   }
   if (f.sharesNameWith) out.push('with the same name as ' + refText(f.sharesNameWith));
-  if (f.sharesTypeWith) out.push('that shares a ' + (f.cardTypes ? 'card' : 'creature') + ' type with ' + (f.sharesTypeWith.t === 'bound' && f.sharesTypeWith.name === 'sacrificed' ? 'the sacrificed ' + (f.cardTypes ? 'permanent' : 'creature') : refText(f.sharesTypeWith)));
+  if (f.sharesTypeWith) out.push('that shares a ' + (f.cardTypes === 'permanent' ? 'permanent' : f.cardTypes ? 'card' : 'creature') + ' type with ' + (f.sharesTypeWith.t === 'bound' && f.sharesTypeWith.name === 'sacrificed' ? 'the sacrificed ' + (f.cardTypes ? 'permanent' : 'creature') : refText(f.sharesTypeWith)));
   for (const [kin, says] of [[f.kinOf, 'that shares'], [f.not?.kinOf, "that doesn't share"]] as const) if (kin) out.push(says + ' a creature type with ' + kin.map((g) => (g.zone === 'graveyard' ? 'a creature card in your graveyard' : 'a creature you control')).join(' or '));
   if (f.notRef && !(f.sharesTypeWith && JSON.stringify(f.notRef) === JSON.stringify(f.sharesTypeWith))) out.push('other than ' + refText(f.notRef));
   if (f.enteredThisTurn) out.push('that entered this turn');

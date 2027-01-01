@@ -82,7 +82,9 @@ const oneOfEach: P<ObjectFilter[]> = (t, i, c) => {
 type To = 'hand' | 'battlefield' | 'graveyard' | 'library' | 'exile';
 type Rest = { rest: Dig['rest']; random?: true; order?: true; shuffle?: true };
 /** What is taken, before it is known how many cards are looked at: all, any number, or a number of them. */
-interface Take { take: Quantity | 'any' | 'every'; filter?: ObjectFilter; oneOf?: ObjectFilter[]; to: To; tapped?: true; attacking?: true; shown?: true; must?: true }
+interface Take { take: Quantity | 'any' | 'every'; filter?: ObjectFilter; oneOf?: ObjectFilter[]; to: To; tapped?: true; attacking?: true; shown?: true; must?: true;
+  /** "with mana value X or less from among them, where X is ...": said after what is taken (CR 107.3c). */
+  x?: Quantity }
 
 const next = alt(seq(punct('.'), opt(word('then'))), seq(punct(','), opt(word('then', 'and'))), word('then', 'and'));
 const topCards: P<Quantity> = alt(map(lit('the top card of your library'), () => 1 as Quantity), map(seq(lit('the top'), amount, lit('cards of your library')), ([, n]) => n), map(seq(thatMany, lit('cards from the top of your library')), ([n]) => n));
@@ -123,14 +125,15 @@ const kinds: P<Kinds> = alt<P<Kinds>[]>(
   map(seq(lit('any number of'), kind), ([, k]) => (k.plural ? { take: 'any' as const, filter: k.f } : null)),
 );
 
+const withX = (x: Quantity | undefined): { x?: Quantity } => (x === undefined ? {} : { x });
 /** "You may reveal up to two artifact cards from among them and put them into your hand", "you may put a land card from among them onto the battlefield tapped". */
 const described: P<Take> = alt<P<Take>[]>(
-  map(seq(may, word('reveal'), kinds, among, opt(punct(',')), opt(word('and', 'then')), word('put'), alt(word('it', 'them'), lit('that card'), lit('those cards'), lit('the revealed cards')), to),
+  map(seq(may, word('reveal'), kinds, among, opt(whereX), opt(alt(punct(','), punct('.'))), opt(word('and', 'then')), word('put'), alt(word('it', 'them'), lit('that card'), lit('those cards'), lit('the revealed cards')), to, opt(whereX)),
     // (Without "you may" one of them would have to be shown, and nobody could tell that it was there.)
-    ([mayTake, , k, , , , , , t]): Take | null => (!mayTake && (k.take === 1 || k.oneOf) ? null : { ...k, ...t, shown: true })),
+    ([mayTake, , k, , x, , , , , t, y]): Take | null => ((!mayTake && (k.take === 1 || k.oneOf)) || (x !== undefined && y !== undefined) ? null : { ...k, ...t, shown: true, ...withX(x ?? y) })),
   // "You may exile a nonland card from among them": face up, and what follows says what may be done with it.
   map(seq(lit('you may exile'), kinds, among), ([, k]): Take | null => (k.take === 1 && !k.oneOf ? { ...k, to: 'exile' } : null)),
-  map(seq(may, word('put'), kinds, among, to), ([mayTake, , k, , t]): Take | null => ({ ...k, ...t, ...(mayTake || (k.take !== 1 && !k.oneOf) ? {} : { must: true as const }) })),
+  map(seq(may, word('put'), kinds, among, to, opt(whereX)), ([mayTake, , k, , t, x]): Take | null => ({ ...k, ...t, ...withX(x), ...(mayTake || (k.take !== 1 && !k.oneOf) ? {} : { must: true as const }) })),
 );
 
 const how: P<Pick<Rest, 'random' | 'order'>> = map(opt(alt(map(lit('in any order'), () => 'order' as const), map(lit('in a random order'), () => 'random' as const))), (o) => (o === undefined ? {} : { [o]: true as const }));
@@ -141,7 +144,7 @@ const rest: P<Rest> = alt<P<Rest>[]>(
   map(seq(theRest, lit('into your graveyard')), () => ({ rest: 'graveyard' as const })),
   map(seq(theRest, lit('into your hand')), () => ({ rest: 'hand' as const })),
 );
-const shuffled: P<Rest> = map(word('shuffle'), () => ({ rest: 'top' as const, shuffle: true as const }));
+const shuffled: P<Rest> = map(seq(word('shuffle'), opt(seq(lit('the rest'), lit('into your library')))), () => ({ rest: 'top' as const, shuffle: true as const }));
 
 function made(h: Head, t: Take, r: Rest): Dig | null {
   // Several cards on top of the library would lie in an order nobody was asked for (CR 401.4).
@@ -201,13 +204,16 @@ const either = alt(described, some);
 /** defineX: puts what X is where it is spoken of (effect.ts). */
 const stepsOf = (defineX: (steps: StepIR[], q: Quantity) => StepIR[]) => (h: Head, t: Take, r: Rest, other?: { cond: ConditionIR; t: Take }): StepIR[] | null => {
   // An X in what is taken ("with mana value X or less") that nothing says the number of.
-  if (/"(?:x|manaValueX)"/.test(JSON.stringify([t, other?.t])) && !(typeof h.n === 'object' && 'x' in h.n)) return null;
+  const ofHead = typeof h.n === 'object' && 'x' in h.n;
+  if (t.x !== undefined && (ofHead || other || t.filter?.manaValueX === undefined)) return null;
+  if (t.x === undefined && /"(?:x|manaValueX)"/.test(JSON.stringify([t, other?.t])) && !ofHead) return null;
   const s = made(h, t, r);
   const o = other ? made(h, other.t, r) : null;
   if (s === null || (other && o === null)) return null;
   const all: StepIR[] = [other && o ? { op: 'if', cond: other.cond, then: { steps: [o] }, otherwise: { steps: [s] } } : s];
   if (r.shuffle) all.push({ op: 'shuffle', who: 'you' });
-  return h.x === undefined ? all : defineX(all, h.x);
+  const x = h.x ?? t.x;
+  return x === undefined ? all : defineX(all, x);
 };
 /** "If this spell was kicked, put two of those cards into your hand instead", "put two of them into your hand instead of one if ...". */
 const instead: P<{ cond: ConditionIR; t: Take }> = alt<P<{ cond: ConditionIR; t: Take }>[]>(

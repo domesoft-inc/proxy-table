@@ -609,7 +609,7 @@ export type StepIR =
       poisoned?: number;
       /** No permission for a while: the cards are played as this effect resolves (a castNow follows, CR 608.2g). */
       now?: true;
-      /** With now: the source remembers them as "exiled with ~" (CR 607.2a). */
+      /** The source remembers them as "exiled with ~" (CR 607.2a). */
       linked?: true;
       /** "You may play that card without paying its mana cost" (CR 118.9). */
       free?: true;
@@ -1007,7 +1007,7 @@ export type StepIR =
   | { op: 'keepOnly'; who: 'eachPlayer' | 'eachOpponent'; chooser: 'them' | 'you'; kinds: 'creature' | 'permanentTypes' }
   /** Any number of permanents and players with counters get one more of each kind they have. */
   | { op: 'proliferate'; /** "Proliferate X times". */ n?: Quantity; /** What "proliferate twice instead" did to it is settled (CR 614.5). Never in a text. */ settled?: true }   // CR 701.34
-  | { op: 'goad'; what: Ref; /** "Goaded for as long as you control ~"; until your next turn without it. */ dur?: 'whileYouControlSource' }   // CR 701.15
+  | { op: 'goad'; what: Ref; /** "Goaded for as long as you control ~"; 'permanent': "for the rest of the game"; until your next turn without it. */ dur?: 'whileYouControlSource' | 'permanent' }   // CR 701.15
   /** The top card of each player's library is exiled with this kind of counter on it. */
   | { op: 'collectTops'; counter: string }
   /** "X is the mana value of that card": X in the cost is not chosen but read off the exiled card (CR 107.3i). Does nothing itself. */
@@ -1508,6 +1508,8 @@ export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 
   | 'revealed'
   /** Put into a library by a move that keeps count (StepIR move tally): "then draw that many cards". */
   | 'tucked'
+  /** Put into a graveyard by a move (StepIR move): "then ~ deals that much damage". */
+  | 'buried'
   /** Put onto the battlefield by a move (StepIR move): "if you put a Cave onto the battlefield this way". */
   | 'entered';
 /** Amounts an instruction of the resolving effect really caused (CR 119, 120.10, 122). */
@@ -1758,7 +1760,7 @@ export interface ObjectFilter {
   /** "with the same name as that spell" (CR 201.2a): what has no name shares none (708.2). */
   sharesNameWith?: Ref;
   /** With sharesTypeWith: "shares a card type with it" (CR 205.2a), not a creature type. */
-  cardTypes?: true;
+  cardTypes?: true | 'permanent';
   /** "each other creature", "creatures other than target creature": not the object the reference names. */
   notRef?: Ref;
   /** "with a +1/+1 counter on it or haste": besides every other field, at least one of these must hold. */
@@ -2043,11 +2045,13 @@ export type TurnFactIR =
   | { k: 'gotCounter'; what: Ref }
   | { k: 'inCombat'; what: Ref; as?: 'blocker' | 'blocked' }
   /** "~ attacked or blocked this combat" (CR 508.1, 509.1), whatever became of it since. */
-  | { k: 'fought'; what: Ref }
+  | { k: 'fought'; what: Ref; /** "~ attacked this combat": blocking is not asked. */ as?: 'attacker' }
   /** "~ dealt damage to it this turn", said of what an event was about, as it last was (CR 608.2h). */
   | { k: 'damagedIt'; by: Ref; what: Ref }
   /** "~ dealt damage to another creature this turn" (CR 120.3): the thing dealt damage was a creature then. */
   | { k: 'hitCreature'; by: Ref }
+  /** "a source you controlled dealt 5 or more damage this turn": one source, all it dealt in the turn added up (CR 120.7, 608.2i). */
+  | { k: 'sourceDealt'; n: number }
   /** "~ attacked or blocked this turn" (CR 508.1, 509.1), whatever became of it since. */
   | { k: 'attackedOrBlocked'; what: Ref }
   /** "~ was dealt damage this turn" (CR 120.3). */
@@ -2063,7 +2067,7 @@ export type TurnFactIR =
    * a permanent of one of these types, controlled so as the damage was dealt, was dealt more than
    * lethal damage, or more than its loyalty. Where it is now, and who controls it now, does not matter.
    */
-  | { k: 'excessDamage'; types?: CardType[]; controller?: 'you' | 'opponent' };
+  | { k: 'excessDamage'; types?: CardType[]; controller?: 'you' | 'opponent'; /** This very permanent ("if that creature was dealt excess damage this turn"). */ of?: Ref };
 
 export type ConditionIR =
   | { c: 'controls'; filter: ObjectFilter; n?: [Comparison, number];

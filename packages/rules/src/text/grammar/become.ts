@@ -216,7 +216,7 @@ const sizedBase: P<BecomeMod[]> = alt(
 /** "can't have its power or toughness increased": nothing adds to them in layer 7c from then on. */
 const noGrowth: P<BecomeMod[]> = map(lit("can't have (its|their) power or toughness increased"), () => [{ layer: '7c' as const, modify: { k: 'noIncrease' as const } }]);
 /** "and gains flying", said with something else of the same objects (alone it is effect.ts's own grant). */
-const gainsKeywords: P<BecomeMod[]> = map(seq(word('gain', 'gains', 'has', 'have'), keywordList), ([, ks]) => [gains(ks.map((kw) => ({ kw })))]);
+const gainsKeywords: P<BecomeMod[]> = map(seq(word('gain', 'gains', 'has', 'have'), keywordItems), ([, ks]) => [gains(ks)]);
 const setColor = (verb: P<string>): P<BecomeMod[]> =>
   alt<P<BecomeMod[]>[]>(
     // "~ is all colors", "all Slivers are colorless" (CR 105.2).
@@ -339,7 +339,7 @@ const butItIs: P<Steps> = map(seq(opt(word('but')), itRef, word('is', 'are'), sp
 });
 
 /** What was just put somewhere, as the start of a sentence says it: one, or each of several. */
-const whatIs = alt(word("it's"), lit('that creature is'), lit('each of them is'), lit('they are'), lit("they're"), lit('those creatures are'));
+const whatIs = alt(word("it's"), lit('that creature is'), lit('the creature is'), lit('each of them is'), lit('they are'), lit("they're"), lit('those creatures are'));
 /** "It's black and is a Nightmare in addition to its other creature types": black alone, and one type more (CR 105.3, 205.1b). */
 const colorAndType: P<BecomeMod[]> = map(seq(colorList, word('and'), opt(word('is', 'are')), word('a', 'an'), subtype, besidesTypes), ([colors, , , , s]) =>
   [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [s.subtype] } }, { layer: '5', modify: { k: 'setColors', colors } }]);
@@ -348,12 +348,16 @@ const besideWhatItIs: P<BecomeMod[]> = map(spec, (s) => (s.keeps === null ? null
 const itsA: P<Steps> = map(seq(whatIs, alt(colorAndType, besideWhatItIs), opt(seq(word('and'), word('has', 'have'), lit('no abilities')))), ([, mods, none]) =>
   [become({ t: 'it' }, none ? [...mods, { layer: '6', modify: { k: 'removeAbilities', which: 'all' } }] : mods, undefined)]);
 
+/** "It has flying and is an Angel in addition to its other types.": an ability and a type more (CR 205.1b, 613.1f). */
+const hasAndIs: P<Steps> = map(seq(alt(word('it'), lit('that creature')), word('has'), keywordList, word('and'), word('is'), besideWhatItIs), ([, , ks, , , mods]) =>
+  [become({ t: 'it' }, [...mods, gains(ks.map((kw) => ({ kw })))], undefined)]);
+
 /** "They're Zombies in addition to their other types.": of several objects just moved. */
 const theyreAlso: P<Steps> = map(seq(lit("they're"), (t, i, c) => { const r = subtype(t, i, c); return r && r.v.plural ? r : null; }, lit('in addition to their other types')), ([, s]): Steps =>
   [become({ t: 'it' }, [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [s.subtype] } }], undefined)]);
 
 /** "and it's goaded" (CR 701.15), after what was said of the same permanent. */
-const itsGoaded: P<Steps> = map(seq(alt(lit("it's"), lit('it is')), word('goaded')), (): Steps => [{ op: 'goad', what: { t: 'it' } }]);
+const itsGoaded: P<Steps> = map(seq(alt(lit("it's"), lit('it is'), lit('the token is'), lit('that token is'), lit('the tokens are'), lit('those tokens are')), word('goaded'), opt(lit('for the rest of the game'))), ([, , ever]): Steps => [{ op: 'goad', what: { t: 'it' }, ...(ever ? { dur: 'permanent' as const } : {}) }]);
 
 /**
  * "Until end of turn, target creature gets +1/+0 and becomes an artifact in addition to its other
@@ -391,7 +395,7 @@ export function settleBecome<T extends { kind: string }>(body: T | null): T | nu
   return steps === null ? body : ({ ...body, effect: { ...b.effect, steps } } as T);
 }
 
-export const becomeClauses: P<Steps>[] = [said(false), pumpAnd, switchPT, butItIs, itsA, theyreAlso, itsGoaded];
+export const becomeClauses: P<Steps>[] = [said(false), pumpAnd, switchPT, butItIs, itsA, hasAndIs, theyreAlso, itsGoaded];
 
 /** "~ becomes a 2/2 red and white Clown creature until end of turn. It's still a land.": two sentences, one instruction. */
 /** "Choose a creature type other than Wall. Target creature becomes that type until end of turn." (CR 205.3m, 608.2d): the choice is part of the change. */
