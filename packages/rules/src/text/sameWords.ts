@@ -464,7 +464,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\bFor each creature sacrificed this way, you add ((?:\{[WUBRGC]\})+)\./g, 'Add $1 for each creature sacrificed this way.'],
   [/\beach player on your team may discard a card, then each player who discarded a card this way draws a card\./g, 'you may discard a card. If you do, draw a card.'],
   // Creature types whose plural is the same word, as what a sentence is about: permanents of that type (CR 109.2).
-  [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai|Fish|Nephilim|Kor|Myr|Aetherborn|Kavu|Dauthi|Soltari|Thalakos|Ferengi|Graveborn|Bison|Sheep|Squid|Metathran|Elk|Starfish|Jellyfish|Spawn|Gith|Aurochs)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
+  [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai|Fish|Nephilim|Kor|Myr|Aetherborn|Kavu|Dauthi|Soltari|Thalakos|Ferengi|Graveborn|Bison|Sheep|Squid|Metathran|Elk|Starfish|Jellyfish|Spawn|Gith|Aurochs|Astartes|Custodes)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
   // A static ability with its condition after "if" (CR 611.3a).
   [/^(This (?:creature|land|artifact|enchantment)|~) (doesn't untap during your untap step|can't be blocked) if (?=[^,.]*\.?$)/gm, '$1 $2 as long as '],
   // The mana in the cost of each of those abilities.

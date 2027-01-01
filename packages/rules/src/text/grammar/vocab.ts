@@ -41,7 +41,8 @@ const IRREGULAR_PLURALS: Readonly<Record<string, string>> = {
   treefolk: 'treefolk', octopi: 'octopus', cyclopes: 'cyclops', homunculi: 'homunculus', mercenaries: 'mercenary',
   sorceries: 'sorcery', abilities: 'ability', gates: 'gate', cartouches: 'cartouche',
   // Singulars that end in s: without these "Cyclops" would lose its s.
-  cyclops: 'cyclops', aurochs: 'aurochs', rhinoceros: 'rhinoceros', thalakos: 'thalakos',
+  cyclops: 'cyclops', aurochs: 'aurochs', rhinoceros: 'rhinoceros', thalakos: 'thalakos', astartes: 'astartes', custodes: 'custodes',
+  nixilis: 'nixilis', bolas: 'bolas', xenagos: 'xenagos', vronos: 'vronos',
 };
 
 /** The singular of a word, or the word itself; plural is true when it was one. */

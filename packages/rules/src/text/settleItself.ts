@@ -98,11 +98,11 @@ function byItself(e: EffectIR): EffectIR {
 }
 
 /** The amount with its power, toughness or counters as this permanent's; null when it speaks of none. */
-function ofSelf(q: Quantity): Quantity | null {
+function ofSelf(q: Quantity, whose: Ref = { t: 'self' }): Quantity | null {
   if (typeof q !== 'object') return null;
-  if ('stat' in q) return plainIt(q.of) && q.stat !== 'manaValue' ? { ...q, of: { t: 'self' } } : null;
-  if ('countersOn' in q) return plainIt(q.countersOn) ? { ...q, countersOn: { t: 'self' } } : null;
-  if ('times' in q) { const of = ofSelf(q.of); return of === null ? null : { ...q, of }; }
+  if ('stat' in q) return plainIt(q.of) && q.stat !== 'manaValue' ? { ...q, of: whose } : null;
+  if ('countersOn' in q) return plainIt(q.countersOn) ? { ...q, countersOn: whose } : null;
+  if ('times' in q) { const of = ofSelf(q.of, whose); return of === null ? null : { ...q, of }; }
   return null;
 }
 
@@ -158,6 +158,12 @@ export function tokenPastMill(e: EffectIR): EffectIR | null {
   if (!between.some(given)) return e;
   return between.every(given) ? { ...e, steps: [...e.steps.slice(0, at), ...between, ...e.steps.slice(at, at + 1), ...e.steps.slice(user)] } : null;
 }
+/** "Enchanted creature deals damage equal to its power": "its" is the creature's that deals it, whatever the event was about. */
+const byAttached = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s): StepIR => {
+  if (s.op !== 'damage' || (s.from?.t !== 'enchanted' && s.from?.t !== 'equipped')) return s;
+  const n = ofSelf(s.n, s.from);
+  return n === null ? s : { ...s, n };
+}) });
 
 /** Whether a condition is said of this permanent and of nothing the event was about. */
 function ofSelfAlone(cond: ConditionIR | undefined): boolean {
@@ -172,8 +178,9 @@ const ofOwnIf = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s): Step
 }) });
 
 /** words: the ability as it is written. */
-export function settleItself(body: AbilityBody, words: string): AbilityBody {
-  if (body.kind !== 'triggered' && body.kind !== 'activated') return body;
+export function settleItself(said: AbilityBody, words: string): AbilityBody {
+  if (said.kind !== 'triggered' && said.kind !== 'activated') return said;
+  let body: typeof said = { ...said, effect: byAttached(said.effect) };
   if (body.kind === 'activated') return { ...body, effect: byItself(body.cost.parts.some((p) => p.k === 'sacrifice' && p.what.t === 'choose') ? ofSacrificed(ofSource(body.effect)) : ofSource(body.effect)) };
   if (!events(body.when).every((w) => NO_OBJECT.has(w.ev))) {
     // (With nothing before it, "it" already is the source of an event about ~ itself.)

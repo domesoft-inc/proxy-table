@@ -860,7 +860,9 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // CR 509.3c: the attacker becomes blocked; collect keeps it to once per attacker, or, for
       // "becomes blocked by a creature", lets it be once per blocker (CR 509.3d).
       const blocked = objFact('becomesBlocked', b.attacker);
-      if (blocked) out.push({ ...blocked, opposing: find(b.obj) });
+      // CR 508.5: whom the attacker attacks, for an ability of something else that speaks of it ("whenever equipped creature becomes blocked, ... defending player").
+      const attacked = around.state.turn.combat?.attackers.find((x) => x.id === b.attacker)?.defender;
+      if (blocked) out.push({ ...blocked, opposing: find(b.obj), ...(attacked === undefined ? {} : { bindings: { ...blocked.bindings, defender: { player: attacked } } }) });
       return out;
     }
     case 'counters': {
@@ -946,7 +948,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // CR 602.2b: the ability is activated; the event is about its source, as it is or last was.
       const st = findObject(around.state, b.obj)?.stack;
       const subject = st ? (st.source !== null ? find(st.source) : null) ?? st.sourceLki : null;
-      return [{ ...base, ev: 'activates', ...(st?.ability?.kind === 'activated' ? { activated: { exhaust: st.ability.exhaust === true, powerUp: st.ability.powerUp === true, loyalty: st.ability.loyalty !== undefined } } : {}), subject, player: b.controller, bindings: { player: { player: b.controller }, ...(subject ? { it: { obj: subject.id } } : {}) } }, ...dilemma(st?.modes ?? [])];
+      return [{ ...base, ev: 'activates', ...(st?.ability?.kind === 'activated' ? { activated: { exhaust: st.ability.exhaust === true, powerUp: st.ability.powerUp === true, loyalty: st.ability.loyalty !== undefined } } : {}), subject, player: b.controller, bindings: { player: { player: b.controller }, setOff: { obj: b.obj }, ...(subject ? { it: { obj: subject.id } } : {}) } }, ...dilemma(st?.modes ?? [])];
     }
     case 'mana': {
       // CR 605.1a, 605.3b: activating a mana ability is activating an ability, though nothing goes on the stack.

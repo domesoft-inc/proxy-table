@@ -46,7 +46,7 @@ export function revealUntilText(s: Extract<StepIR, { op: 'revealUntil' }>, w: Wo
   const head = s.who === 'you' ? 'reveal' : PLAYER_WORDS[s.who] + ' reveals';
   return (head + ' cards from the top of your library until you reveal ' + (s.n === undefined ? w.article(noun) : w.amountText(s.n) + ' ' + nouns)).replace('your', their as string).replace('you reveal', they as string)
     + (s.to === 'exile' ? '. Exile ' : s.to === 'hand' && s.who !== 'you' ? '. They put ' : '. Put ') + (s.n === undefined ? 'that card' : 'those cards') + (s.to === 'exile' ? '' : ' ')
-    + (s.to === 'exile' ? '' : s.to === 'hand' ? 'into ' + their + ' hand' : s.to === 'graveyard' ? 'into ' + their + ' graveyard' : 'onto the battlefield' + (s.tapped ? ' tapped' : '')) + ' and ' + (s.who === 'you' ? rest : rest.replace('your', 'their'));
+    + (s.to === 'exile' ? '' : s.to === 'hand' ? 'into ' + their + ' hand' : s.to === 'graveyard' ? 'into ' + their + ' graveyard' : 'onto the battlefield' + (s.tapped ? ' tapped' : '') + (s.attacking ? (s.tapped ? ' and' : '') + ' attacking' : '')) + ' and ' + (s.who === 'you' ? rest : rest.replace('your', 'their'));
 }
 
 /** "A basic land card or a card with flash": two descriptions no one noun covers. */

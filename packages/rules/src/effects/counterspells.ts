@@ -326,7 +326,8 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   // "Pay an amount of {E} equal to that card's mana value" (CR 107.14).
   if (cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object' && !('x' in p.n))) {
     const parts = cost.parts.map((p) => (p.k === 'energy' && !(typeof p.n === 'object' && 'x' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
-    if (parts.some((p) => p.k === 'energy' && p.n === null)) return MANUAL('Pay the energy the card says, or not (the engine could not work out how much).');
+    // (Of a token that was never made, there is no amount and nothing to lose.)
+    if (parts.some((p) => p.k === 'energy' && p.n === null)) return !step.then && nothingAtStake(run, step) ? 'next' : MANUAL('Pay the energy the card says, or not (the engine could not work out how much).');
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }
   if (cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object')) return payChosen(run, step, cost, seats[0], answers);

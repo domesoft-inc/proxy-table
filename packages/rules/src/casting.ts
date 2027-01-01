@@ -1336,6 +1336,8 @@ function hasX(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const d = st.kind === 'spell' ? chars(state, lib, obj.id) : null;
   const ofModes = extraModeCosts(state, lib, obj, st, effectSteps(state, lib, obj)).flatMap((extra) => extra.mana ?? []);
   const mana = d ? [...(wayCost(st.way, halfCosts(d.abilities.map((a) => a.ir)) ? [] : d.manaCost).mana ?? []), ...ofModes] : st.ability?.kind === 'activated' ? st.ability.cost.mana ?? [] : [];
+  // "Kicker {X}": X of a kicker cost that is paid (CR 702.33a, 107.3a), also where the mana cost itself is not.
+  if (d && (withKicker<CostIR>(state, lib, obj, { mana: [], parts: [] }).mana ?? []).some((sym) => sym.kind === 'x')) return true;
   // CR 107.3: X in a mana cost, a loyalty cost of X counters, or X of anything else in a cost ("sacrifice X creatures").
   return mana.some((sym) => sym.kind === 'x') || (st.ability?.kind === 'activated' && (st.ability.loyaltyX !== undefined || costs.asksValueX(st.ability.cost)))
     || wholeCost(state, lib, obj, []).parts.some((p) => ('n' in p && typeof p.n === 'object' && p.n !== null && 'x' in p.n) || (p.k === 'counterOn' && typeof p.counter?.n === 'object'));

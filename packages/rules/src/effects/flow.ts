@@ -210,6 +210,8 @@ export function delayed(run: Run, step: StepOf<'delayed'>): Out {
     // by the permanent as it last was on the battlefield (CR 608.2h); that player is "that player" in the body.
     const was = when.of === 'controllerOfIt' || when.of === 'ownerOfIt' ? derivedOf(run, { t: 'it' }) : null;
     const seat = was ? (when.of === 'ownerOfIt' ? was.owner : was.controller) : players(run, when.of)[0];
+    // "Exile up to one target creature. Return that card ... at the beginning of its owner's next end step", with no target: nothing comes back later.
+    if (seat === undefined && (when.of === 'controllerOfIt' || when.of === 'ownerOfIt') && memo.them.length === 0 && run.obj.stack?.targets.every((g) => g.length === 0) && step.body.steps.every((s) => 'what' in s && (s.what as { t?: string }).t === 'it')) return 'next';
     if (seat === undefined || !isPlaying(state, seat)) return MANUAL(describe(step.body) + ' (later; the engine could not tell in whose turn)');
     delete when.of;
     when.seat = seat;

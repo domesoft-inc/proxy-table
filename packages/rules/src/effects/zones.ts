@@ -23,12 +23,12 @@ import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsAfterCost, objects
 import { asEntering, orderPrompt } from '../replace.js';
 import { settleDestruction, type Saves } from '../destruction.js';
 import { moveNoted, resultLog, vanished } from './results.js';
-import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
+import { ableToEnter, auraHosts, auraMayGoOn, hostsFor, thenEnchant } from './aside.js';
 import { ordersOf, tuck } from './tuck.js';
 import { attach, turnOver, turnUpsideDown } from './permanents.js';
 import { exileLinked } from './linked.js';
 import { noteLinks } from '../linked.js';
-import { movedTo } from './context.js';
+import { movedTo, playersOfRef } from './context.js';
 
 export function destroy(run: Run, step: StepOf<'destroy'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
@@ -285,7 +285,10 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     // CR 303.4i: an Aura that can't enchant what it would be attached to stays where it is; with nothing there, so does any Aura.
     const host = objectsOf(run, step.attachTo).find((id) => getObject(state, id).zone === 'battlefield');
     const seatOf = (id: ObjId): Seat => over.controller ?? getObject(state, id).owner;
-    hosts = new Map(ids.map((id): [ObjId, Target | null] => (host !== undefined && auraMayGoOn(run, id, seatOf(id), host) ? [id, { obj: host }] : [id, null])));
+    // "Transformed ... attached to target opponent" (CR 303.4a, 712.14a): what it may enchant is said on the face it enters with; the state-based check looks at that (CR 704.5m).
+    const whom = host === undefined ? playersOfRef(run, step.attachTo)[0] : undefined;
+    const fits = (id: ObjId): boolean => step.transformed === true || (hostsFor(run, id, seatOf(id))?.some((h) => 'player' in h && h.player === whom) ?? true);
+    hosts = new Map(ids.map((id): [ObjId, Target | null] => whom !== undefined ? [id, fits(id) ? { player: whom } : null] : (host !== undefined && auraMayGoOn(run, id, seatOf(id), host) ? [id, { obj: host }] : [id, null])));
     ids = ids.filter((id) => hosts?.get(id) !== null || !chars(state, run.lib, id).subtypes.includes('Aura'));
   } else if (step.to === 'battlefield' && step.pick === undefined && next?.op !== 'attach' && next?.op !== 'delayed') {
     const said = auraHosts(run, ids, (id) => over.controller ?? getObject(state, id).owner, answers, [], step.creatureHostsOnly);

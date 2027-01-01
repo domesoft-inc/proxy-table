@@ -11,7 +11,7 @@ const num = (q: Quantity | null): string => (typeof q === 'number' ? String(q) :
 const article = (words: string): string => (/^[aeiou]/i.test(words) ? 'an ' : 'a ') + words;
 
 type Types = Extract<Modification, { k: 'setTypes' | 'addTypes' }>;
-const typeWords = (m: Types): string => [...(m.subtypes ?? []), ...(m.types ?? [])].join(' ');
+const typeWords = (m: Types): string => [...(m.supertypes ?? []), ...(m.subtypes ?? []), ...(m.types ?? [])].join(' ');
 
 /**
  * One Modification as a predicate, or null for the ones explain.ts words itself (a pump, a
@@ -53,6 +53,7 @@ export function becomeText(mods: readonly BecomeMod[], say?: (q: Quantity) => st
   for (let i = 0; i < mods.length; i++) {
     const m = (mods[i] as BecomeMod).modify;
     const { choice } = mods[i] as BecomeMod;
+    if (!choice && m.k === 'setTypes' && m.creatureTypes && m.subtypes?.length === 0 && m.types === null) { out.push('loses all creature types'); continue; }
     if (choice) {
       out.push('becomes ' + (choice.from ? choice.from.map((t) => article(t)).join(' or ') : 'the ' + (choice.k === 'color' ? (choice.some ? 'color or colors' : 'color') : choice.k === 'landType' ? 'basic land type' : 'creature type') + ' of your choice' + (choice.other ? ' other than ' + choice.other : '')) + (m.k === 'addTypes' ? ' in addition to its other types' : ''));
       continue;

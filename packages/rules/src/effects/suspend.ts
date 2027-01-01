@@ -30,7 +30,8 @@ export function suspend(run: Run, step: StepOf<'suspend'>): Out {
   const named = step.paid ? run.st.paid.exiled.flatMap((id) => movedTo(run, id) ?? []).flatMap((o) => (o.zone === 'exile' ? [o.id] : [])) : objectsOf(run, step.what);
   for (const id of named) {
     const obj = findObject(state, id);
-    if (!obj || (obj.zone === 'exile' && step.what.t !== 'it') || obj.zone === 'stack') continue;
+    // "Exile ~ with three time counters on it" on a sorcery: the resolving card itself, so that it is not put into the graveyard after (CR 608.2n). A copy of a spell is no card.
+    if (!obj || (obj.zone === 'exile' && step.what.t !== 'it') || (obj.zone === 'stack' && (id !== run.obj.id || obj.stack?.kind !== 'spell' || obj.kind !== 'card'))) continue;
     const n = step.n === 'itsManaValue' ? chars(state, lib, id).manaValue : all;
     const now = exileWithTime(state, lib, id, n, run.you);
     if (!now) continue;

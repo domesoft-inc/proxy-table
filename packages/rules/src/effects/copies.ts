@@ -30,6 +30,8 @@ export function changeTarget(run: Run, step: StepOf<'changeTarget'>, answers: An
   const { state, lib } = run;
   const id = objectsOf(run, step.what).find((o) => findObject(state, o)?.zone === 'stack' && o !== run.obj.id);
   const spell = id === undefined ? undefined : findObject(state, id);
+  // "You lose life equal to that spell's mana value" speaks of it afterwards, changed or not (CR 608.2c).
+  if (spell) run.memo.them = [spell.id];
   if (!spell?.stack || spell.stack.targets.flat().length !== 1) return 'next';
   const offer = newTargetsOffer(state, lib, spell);
   if (!offer) return 'next';
@@ -156,7 +158,10 @@ export function copySpell(run: Run, step: StepOf<'copySpell'>, answers: Answer[]
   if (scr === null) {
     const seat = step.by === undefined ? run.you : players(run, step.by)[0];
     if (seat === undefined) { memo.them = []; return 'next'; }
-    const id = objectsOf(run, step.what).find((x) => step.what.t === 'target' || spellAsItWas(state, x)) ?? wasSpell(run, step.what);
+    // "Whenever you activate an ability ..., copy it": the ability, not the permanent it is of, which "it" is otherwise.
+    const setOff = step.what.t === 'it' && (memo.them.length === 0 || (memo.them.length === 1 && memo.them[0] === bindingObj(run.st.bindings.it))) ? bindingObj(run.st.bindings.setOff) : null;
+    const what: Ref = setOff === null ? step.what : { t: 'bound', name: 'setOff' };
+    const id = objectsOf(run, what).find((x) => what.t === 'target' || spellAsItWas(state, x)) ?? wasSpell(run, what);
     if (id === undefined) {
       memo.them = [];
       // A target that is gone leaves nothing to copy (CR 608.2b). Anything else named a spell that has left the stack.

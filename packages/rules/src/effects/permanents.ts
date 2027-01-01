@@ -79,6 +79,19 @@ export function tapByControl(run: Run, step: StepOf<'tapByControl'>): Out {
 
 export function pump(run: Run, step: StepOf<'pump'>): Out {
   const { state, memo } = run;
+  // "Each attacking creature gets +1/+0 for each nonbasic land defending player controls": of whom each of them attacks (CR 508.5a, 802.2a).
+  if (step.what.t === 'each' && step.what.filter.attacking && !run.st.bindings.defender && JSON.stringify([step.p, step.t]).includes('"defendingPlayer"')) {
+    const them = objectsOf(run, step.what);
+    for (const a of (state.turn.combat?.attackers ?? []).filter((x) => them.includes(x.id))) {
+      run.st.bindings.defender = { player: a.defender };
+      const [power, toughness] = [quantity(run, step.p), quantity(run, step.t)];
+      delete run.st.bindings.defender;
+      if (power === null || toughness === null) return MANUAL('Change the power and toughness (the engine could not work out the amount).');
+      addEffect(run, '7c', [a.id], { k: 'addPT', power, toughness }, step.dur);
+    }
+    memo.them = them;
+    return 'next';
+  }
   const p = quantity(run, step.p);
   const t = quantity(run, step.t);
   if (p === null || t === null) return MANUAL('Change the power and toughness (the engine could not work out the amount).');
@@ -250,6 +263,8 @@ export function unattachStep(run: Run, step: StepOf<'unattach'>): Out {
     for (const id of hosts) {
       if (canUnattach(state, lib, id)) unattach(state, getObject(state, id));
     }
+    // "..., then transform it": what was just named, not what the event was about (CR 608.2c).
+    run.memo.them = [...hosts];
     return 'next';
   }
   for (const id of state.zones.battlefield) {

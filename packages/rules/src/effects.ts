@@ -261,7 +261,7 @@ function goesOn(run: Run, since: number): boolean {
 }
 
 /** The instructions that say what "it" is by what they find, move or take: with nothing, there is no "it" (Memo none). */
-const FINDS: ReadonlySet<string> = new Set(['mill', 'discard', 'exile', 'sacrifice', 'playerSacrifices', 'destroy', 'returnToHand', 'move', 'chooses', 'search', 'revealUntil', 'dig', 'look']);
+const FINDS: ReadonlySet<string> = new Set(['mill', 'tap', 'untap', 'discard', 'exile', 'sacrifice', 'playerSacrifices', 'destroy', 'returnToHand', 'move', 'chooses', 'search', 'revealUntil', 'dig', 'look']);
 
 /**
  * A number that changes when the game does: every object but the resolving one, the zones, the
