@@ -9,15 +9,13 @@ import { byChance, DEEDS, differs, play, wordingsIn, type Way, type Wording } fr
 const RUNS = Math.min(15, Math.max(1, Number(process.env.RULES_PROPERTY_RUNS) || 1));
 const WORDINGS = 30 * RUNS;
 const WAYS: readonly Way[] = ['beside', 'own', 'given', 'spell'];
-/** A stack that deals damage is one source, and its player loses life once. What is right for many at once is not settled (docs/RULES-ENGINE.md section 2.7). */
-const OPEN = /whenever (?:an opponent|a player|you|one or more (?:opponents|players)) loses? life/i;
 
 it('a stack does what as many single tokens do', { timeout: 60_000 + RUNS * 60_000 }, () => {
   const here = dirname(fileURLToPath(import.meta.url));
   const seen = new Map<string, Wording>();
   for (const f of globSync('**/*.test.ts', { cwd: here }).sort()) {
     if (f.includes('swarmWordings')) continue;
-    for (const w of wordingsIn(readFileSync(join(here, f), 'utf8'))) if (!byChance(w.text) && !OPEN.test(w.text)) seen.set(w.type.split(' ')[0] + '|' + w.text, w);
+    for (const w of wordingsIn(readFileSync(join(here, f), 'utf8'))) if (!byChance(w.text)) seen.set(w.type.split(' ')[0] + '|' + w.text, w);
   }
   const all = [...seen.values()];
   expect(all.length).toBeGreaterThan(1000);

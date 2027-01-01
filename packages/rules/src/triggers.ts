@@ -1385,6 +1385,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
   };
   /** What each of a swarm dealt with this event; run: with all that it dealt at the same time. */
   const sharesDealt = (e: GameEvent, run: boolean): Share[] | null => {
+    if (e.e.k === 'life') return e.e.shares ? addShares([], 0, e.e.shares) : null;
     let out: Share[] | null = null;
     for (const x of run ? events : [e]) {
       if (x.e.k !== 'damage' || !x.e.shares || damageRun(x) !== damageRun(e)) continue;
@@ -1610,21 +1611,23 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           // Each of a swarm (swarm.ts) has the ability, and is an event: each has triggers of its own (CR 603.2c).
           const own = !among && subject?.id === source && (!when.filter || when.filter.nameIsSelf === true);
           // Of a swarm that dealt damage only those that dealt some are events, each with what it dealt itself.
-          const dealt = e.e.k === 'damage' && fact.ev === 'dealsDamage' && !whole && subject && sizeOf(subject) > 1 ? sharesDealt(e, atOnce !== null) : null;
+          const dealt = e.e.k === 'damage' && fact.ev === 'dealsDamage' && !whole && subject && sizeOf(subject) > 1 ? sharesDealt(e, atOnce !== null)
+            // Life lost to the damage of a swarm: each that dealt some made its player lose life.
+            : fact.ev === 'losesLife' && !whole ? sharesDealt(e, false) : null;
           // Those that have used up their limit are out.
           const some = lefts.some((n) => n <= 0);
           const acting = own && some ? onlyThose(dealt ?? [[1, sizeOf(c.d)]], lefts.map((n, i) => [n > 0, i < (parts.get(source)?.ids.length ?? 1) ? 1 : Infinity] as const)) : dealt;
           const dealers = acting?.reduce((sum, [x, k]) => sum + (x > 0 ? k : 0), 0) ?? null;
           const has = own ? dealers ?? sizeOf(c.d) : sizeOf(c.d);
           // (An ability that triggered is one ability of one of them: each has its own event.)
-          const about = own || whole || limited || !subject || fact.ev === 'attackTriggers' ? 1 : (dealers ?? sizeOf(subject)) - (among && (dealers === null || dealers === sizeOf(subject)) ? 1 : 0);
+          const about = own || whole || limited || (!subject && dealers === null) || fact.ev === 'attackTriggers' ? 1 : (dealers ?? (subject ? sizeOf(subject) : 1)) - (among && (dealers === null || dealers === sizeOf(c.d)) ? 1 : 0);
           const perEvent = whole || each1 || limited ? 1 : fact.times;
           const each = Math.min(perEvent * about, left);
           if (dealers === 0) return;
           const does = doing(effect);
           const toSubject = OF_SUBJECT.test(does);
           const toSource = OF_ITSELF.test(does) || (own && toSubject);
-          const swarms = sizeOf(c.d) > 1 || (subject !== null && sizeOf(subject) > 1);
+          const swarms = sizeOf(c.d) > 1 || (subject !== null && sizeOf(subject) > 1) || (dealers ?? 1) > 1;
           // Few enough: one trigger for each, and where something is done to one of them, one token for each to do it to.
           const tokens = acting && (dealers ?? 0) <= MAX_SWARM_TRIGGERS ? acting.flatMap(([x, k], i) => (x > 0 ? Array.from({ length: k }, (_, j) => ({ at: acting.slice(0, i).reduce((sum, [, n]) => sum + n, 0) + j, n: x })) : [])) : null;
           const farthest = tokens?.at(-1)?.at ?? 0;

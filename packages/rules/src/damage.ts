@@ -407,7 +407,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
         }
       } else if (!lifeLocked(state, lib, seat, 'lose', combat ? 'combatDamage' : 'damage', force)) {
         p.life -= n;   // CR 120.3a
-        emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'damage' });
+        emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'damage', ...each });
       }
       if (card !== null) p.commanderDamage[card] = (p.commanderDamage[card] ?? 0) + n;   // CR 903.10a
       const toxic = combat ? toxicOf(src) * dealing : 0;

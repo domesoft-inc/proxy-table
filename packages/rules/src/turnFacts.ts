@@ -45,6 +45,9 @@ function noteEnteredWith(state: GameState, d: Derived, seq: number): void {
 /** An object as it is now, kept for the rest of the turn: what it can do is not asked of it any more. */
 const plain = (d: Derived): Derived => ({ ...clone(d), abilities: [] });
 
+/** How many times a player lost life with one event: once for each of a swarm that dealt them damage (swarm.ts). */
+const timesLost = (b: { shares?: [n: number, tokens: number][] }): number => b.shares?.reduce((n, [x, k]) => n + (x > 0 ? k : 0), 0) ?? 1;
+
 /** Counts an event into the parts of the turn's log this file keeps. find: an object as it is or last was. */
 export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => Derived | null): void {
   const b = e.e;
@@ -60,7 +63,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
     case 'life': {
       if (b.cause === 'fix' || b.delta >= 0 || !inRange(b.seat)) return;
       const list = (turnLog(state).lifeLossTimes ??= zeros());
-      list[b.seat] = (list[b.seat] ?? 0) + 1;
+      list[b.seat] = (list[b.seat] ?? 0) + timesLost(b);
       return;
     }
     case 'tap': {
@@ -224,8 +227,8 @@ export function nthRange(state: GameState, e: GameEvent, later: readonly GameEve
     return [now - b.n, now];
   }
   if (b.k === 'life' && b.delta < 0 && b.cause !== 'fix') {
-    const now = (log?.lifeLossTimes?.[b.seat] ?? 1) - after((x) => (x.k === 'life' && x.seat === b.seat && x.delta < 0 && x.cause !== 'fix' ? 1 : 0));
-    return [now - 1, now];
+    const now = (log?.lifeLossTimes?.[b.seat] ?? timesLost(b)) - after((x) => (x.k === 'life' && x.seat === b.seat && x.delta < 0 && x.cause !== 'fix' ? timesLost(x) : 0));
+    return [now - timesLost(b), now];
   }
   if (b.k === 'life' && b.delta > 0 && b.cause !== 'fix') {
     // The log keeps how much life was gained, not how often (CR 119.3): only the first time can be

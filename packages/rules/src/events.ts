@@ -123,7 +123,9 @@ export type EventBody =
   | { k: 'damage'; src: ObjId; to: Target; n: number; combat: boolean; commander: CardKey | null; with?: number; shares?: [n: number, tokens: number][] }
   | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix';
       /** Paid as this permanent entered: it was not there yet (CR 614.12). */
-      asEnters?: ObjId }
+      asEnters?: ObjId;
+      /** Lost to damage of a source that stands for many: what each of them dealt, as in 'damage'. Each of them made the player lose life once. */
+      shares?: [n: number, tokens: number][] }
   /** A player drew n cards (CR 121); the cards themselves are zone events visible to the drawer. */
   | { k: 'draw'; seat: Seat; n: number }
   /** A player proliferated (CR 701.34), with or without choosing anything. */

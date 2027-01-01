@@ -21,6 +21,12 @@ describe('words that came to something else with a stack', () => {
     ['several targets for each of several triggers', 'own', 'attack', 'Whenever you attack, put a +1/+1 counter on each of up to X target creatures you control, where X is the number of opponents you attacked this turn.'],
     ['a counter from one target onto another', 'own', 'attack', 'At the beginning of combat on your turn, you may move a counter from target creature you control onto a second target creature you control.'],
     ['up to a hundred targets', 'own', 'charge', 'Whenever this creature attacks, up to one hundred target creatures each get +0/+X until end of turn, where X is the number of cards in your hand.'],
+    ['life lost to each of them', 'beside', 'ping', 'Whenever an opponent loses life, you gain 1 life.'],
+    ['as much life as each of them took', 'beside', 'charge', 'Whenever an opponent loses life, you gain that much life.'],
+    ['life lost to each of them, seen by each of them', 'given', 'ping', 'Whenever an opponent loses life, you gain 1 life.'],
+    ['the second time a player loses life', 'beside', 'ping', 'Whenever an opponent loses life for the second time each turn, you gain 1 life.'],
+    ['life lost, once each turn', 'beside', 'ping', 'Whenever an opponent loses life, you gain 1 life. This ability triggers only once each turn.'],
+    ['life lost by one or more', 'beside', 'ping', 'Whenever one or more opponents lose life, you gain 1 life.'],
     ['exerted whole, and all of them attack', 'own', 'charge', 'You may exert this creature as it attacks. When you do, you gain 1 life.'],
   ])('%s', (_name, way, deed, text, type = 'Artifact') => {
     const [stack, single] = [true, false].map((stacked) => play({ type, text, pt: '2/2' }, way, deed, N, stacked));
