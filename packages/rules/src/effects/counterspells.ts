@@ -20,7 +20,7 @@ import { costText as wholeCost, payQuestion, payText } from '../text/explain.js'
 import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, isPlaying, readTurnLog, turnLog, zoneList } from '../state.js';
 import { holdsSecret } from '../hidden.js';
-import { comesOfIt } from './choices.js';
+import { comesOfIt, nothingToSpeakOf } from './choices.js';
 import type { Out, QStep, Run } from './context.js';
 import { MANUAL, askFor, describe, objectsOf, players, quantity, showTo, topOf, whole, ofThem } from './context.js';
 import { began, noteCountered } from './results.js';
@@ -358,6 +358,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   let done = typeof memo.scr === 'number' ? memo.scr : 0;
   for (;;) {
     const seat = seats[done];
+    if (seat === undefined && !step.otherwise) nothingToSpeakOf(run, step.then);
     if (seat === undefined) return step.otherwise ? (seats.length === 1 && seats[0] !== undefined ? ofThem(run, step.who, seats[0], step.otherwise.steps) : step.otherwise.steps) : 'next';
     if (answers) {
       const a = answers[0];
@@ -426,7 +427,7 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
   const payable = (x: number): boolean => { const c = costOf(x); return seat !== undefined && c !== null && canPayNow(run, seat, c, run.self); };
   // What follows may count what was paid ("deals that much damage"): of a payment declined it is nothing.
   const energy = cost.parts.some((p) => p.k === 'energy');
-  const refusal = (): Out => { if (energy || (step.xIn !== undefined && !step.then)) run.st.x = 0; return step.otherwise?.steps ?? 'next'; };
+  const refusal = (): Out => { if (energy || (step.xIn !== undefined && !step.then)) run.st.x = 0; if (!step.otherwise) nothingToSpeakOf(run, step.then); return step.otherwise?.steps ?? 'next'; };
   if (seat === undefined || !payable(least)) return refusal();
   const life = cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object');
   const most = step.most === undefined ? null : whole(quantity(run, step.most));

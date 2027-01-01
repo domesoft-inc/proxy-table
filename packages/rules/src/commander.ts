@@ -11,7 +11,7 @@ import { BASIC_LAND_MANA } from './ir.js';
 import type { CardDef, CardLibrary, DefKey, FaceDef } from './library.js';
 import { findDef, getDef } from './library.js';
 import { newCardKey, newObjId, nextInt } from './rng.js';
-import type { GameState, Seat, ZoneName } from './state.js';
+import type { GameState, ObjId, Seat, ZoneName } from './state.js';
 import { apnapOrder, makeObject, stamp, zoneList } from './state.js';
 import * as zones from './zones.js';
 
@@ -25,7 +25,7 @@ const COLOR_ORDER: readonly Color[] = ['W', 'U', 'B', 'R', 'G'];
  * Creates one physical card and its object in a zone. Placing a card that did not exist yet is
  * not a zone change, so it does not go through zones.moveObject (and emits nothing).
  */
-function createCard(state: GameState, lib: CardLibrary, owner: Seat, def: DefKey, zone: ZoneName, commander: boolean): void {
+export function createCard(state: GameState, lib: CardLibrary, owner: Seat, def: DefKey, zone: ZoneName, commander: boolean): ObjId {
   getDef(lib, def);
   const key = newCardKey(state);
   const id = newObjId(state);
@@ -35,6 +35,7 @@ function createCard(state: GameState, lib: CardLibrary, owner: Seat, def: DefKey
   if (zone === 'command') obj.revealedTo = 'all';
   state.objects[id] = obj;
   zoneList(state, zone, owner).push(id);
+  return id;
 }
 
 /** CR 103.1-103.4, 903.6, 903.7; see CommanderModule in contracts.ts. */

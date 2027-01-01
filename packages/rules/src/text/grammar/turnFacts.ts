@@ -159,6 +159,7 @@ const ofOneThing: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(itself, lit('was dealt damage'), thisTurn), ([what]) => fact({ k: 'wasHurt', what })),
   map(seq(itself, alt(lit("wasn't dealt damage"), lit('was not dealt damage')), thisTurn), ([what]) => ({ c: 'not' as const, cond: fact({ k: 'wasHurt', what }) })),
   map(seq(number, lit('or more damage was dealt to'), alt(map(lit('~'), () => SELF), map(word('it'), () => IT)), thisTurn), ([n, , what]) => ({ c: 'compare' as const, a: { damageOn: what }, cmp: '>=' as const, b: n })),
+  map(seq(lit('a source you controlled dealt'), number, lit('or more damage'), thisTurn), ([, n]) => fact({ k: 'sourceDealt', n })),
   map(seq(lit('~ dealt damage to another creature'), thisTurn), () => fact({ k: 'hitCreature', by: SELF })),
   map(seq(lit('~'), alt(lit("didn't enter"), lit('did not enter')), opt(lit('the battlefield')), thisTurn), () => ({ c: 'not' as const, cond: { c: 'is' as const, what: SELF, filter: { enteredThisTurn: true as const } } })),
 );

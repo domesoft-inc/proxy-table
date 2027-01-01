@@ -19,6 +19,7 @@ import { spentCondition } from './spent.js';
 import { itsStats } from './itsStats.js';
 import { castRecordCondition } from './castRecord.js';
 import { boardFacts, heldOrBuried } from './conditionBoard.js';
+import { askedConditions, largerThanSource } from './conditionAsked.js';
 import { kickedCondition } from './keywordsMore.js';
 import { escapedCondition } from './casts.js';
 import { sameNameCondition, turnedCondition, xCondition } from './turnObjects.js';
@@ -166,6 +167,8 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "if it had no time counters on it": as it last was on the battlefield (CR 603.10a).
   map(seq(word('it'), word('has', 'had'), word('no'), counterKind, word('counters'), lit('on it')),
     ([, , , kind]): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'it' }, kind }, cmp: '=', b: 0 })),
+  // "Then if there are three or more charge counters on it" (CR 122.1).
+  map(seq(alt(lit('there are'), lit('there is')), soMany, counterKind, word('counter', 'counters'), lit('on it')), ([, n, kind]): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'it' }, kind }, cmp: n[0], b: n[1] })),
   // "If you spent mana from a Treasure to activate this ability" (spent.ts).
   spentCondition,
   // "If the result equals the chosen number", "if the result is 10 or greater": after a roll (chanceWords.ts).
@@ -304,7 +307,7 @@ const hasGreatest: P<ConditionIR> = map(
 
 /** The condition itself, after "if" or "as long as". */
 export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
-  lazy(() => eachColor), lazy(() => heldOrReturned), lazy(() => heldOrBuried),
+  lazy(() => largerThanSource), lazy(() => eachColor), lazy(() => heldOrReturned), lazy(() => heldOrBuried),
   // What the turn's log keeps besides (turnFacts.ts), and several such facts joined by "or".
   lazy(() => turnFactCondition), lazy(() => countCondition),
   lazy(() => turnedCondition), lazy(() => xCondition), lazy(() => sameNameCondition),
@@ -417,6 +420,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('the number of'), filterPhrase, lit('is'), alt(map(lit('greater than'), () => '>' as const), map(lit('less than'), () => '<' as const), map(lit('equal to'), () => '=' as const)), lit('the number of'), counterKind, word('counters'), lit('on ~')),
     ([, f, , cmp, , kind]) => (f.plural ? { c: 'compare' as const, a: { count: f.f }, cmp, b: { countersOn: SELF, kind } } : null)),
   aboutSelf,
+  lazy(() => askedConditions),
   thisTurn,
   kickedCondition,
   lazy(() => castRecordCondition),

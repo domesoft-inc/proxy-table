@@ -50,6 +50,8 @@ export const RULES_LIMITS = {
   maxCardBytesPerSeat: 512 * 1024,
   /** Size of the room's override file, as JSON. */
   maxOverrideBytes: 60_000,
+  /** Card entries in one rulesOutside message: the cards picked, their back faces and the tokens they make. */
+  maxOutsideCards: 60,
   /** Most spectators watching one room, manual or rules. */
   maxSpectators: 8,
   /** Most seconds for the away timeout and the turn timer. */
@@ -141,6 +143,14 @@ export type RulesClientMsg<Action = unknown, Overrides = unknown> =
   | { t: 'rulesOverrides'; file: Overrides | null }
   /** One engine action. v: the `v` of the last rulesView you got. */
   | { t: 'rules'; action: Action; v: number }
+  /**
+   * The answer to an 'outside' question (a card from outside the game), instead of `rules`: the cards
+   * picked from your own card files, in the form they have in a deck message, and their data as
+   * rulesCards sends it (with their back faces and tokens, and nothing else). To pick none, or a card
+   * in exile, answer with `rules` as any other question. Only the seat asked may send it, and only
+   * while it is asked. v: as for `rules`. Refusals are rulesRefused.
+   */
+  | { t: 'rulesOutside'; prompt: string; picks: CardRef[]; cards: RulesCard[]; v: number }
   /** Give the default answer now for a disconnected seat the game is waiting on. */
   | { t: 'rulesActFor'; seat: number }
   | BotMsg

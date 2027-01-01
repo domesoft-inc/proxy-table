@@ -108,11 +108,14 @@ export const restriction: P<SpendRestrictionIR> = longest<P<SpendRestrictionIR>[
 const eachColor: P<StepIR> = map(seq(lit('for each'), colorWord, word('among'), filterPhrase, punct(','), lit('add one mana of that'), colorWord), ([, , , f]) =>
   (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield' || f.f.linkedTo === 'crafted') ? { op: 'addMana' as const, choices: { eachColorAmong: f.f }, n: 1 } : null));
 
+/** "One mana of any color for each charge counter removed this way": each is its own choice (CR 608.2d). */
+const anyForEach: P<AddBody> = map(seq(lit('one mana of any'), colorWord, forEach), ([, , n]) => ({ choices: 'anyColor' as const, n, combination: true as const }));
+
 /** The whole clause: "add {G} or {U}", with "for each" and a restriction sentence after it. */
 export const addChosenMana: P<StepIR> = map(lit('a player of your choice adds {c}'), (): StepIR => ({ op: 'addMana', choices: [['C']], n: 1, toChosen: true }));
 
 export const addMana: P<StepIR> = alt(eachColor, map(
-  seq(word('add'), opt(lit('an additional')), alt<P<AddBody>[]>(combination, chosenColor, orChosenColor, anyColor, amountOf, thatMuchOf, // "{B} or {G} for each ...": each mana is its own choice, so any combination (CR 608.2d).
+  seq(word('add'), opt(lit('an additional')), alt<P<AddBody>[]>(combination, chosenColor, orChosenColor, anyForEach, anyColor, amountOf, thatMuchOf, // "{B} or {G} for each ...": each mana is its own choice, so any combination (CR 608.2d).
     // "Add X {G} or X {W}, where X is ...": all of the one kind chosen.
     map(many(map(seq(word('x'), group), ([, g]) => g), word('or'), 1), (choices): AddBody => ({ choices, n: { x: true } })),
     map(soMany, (g): AddBody => ({ choices: [g], n: 1 })),

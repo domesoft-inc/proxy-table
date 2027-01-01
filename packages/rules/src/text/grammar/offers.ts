@@ -5,6 +5,7 @@
 //  - forage (CR 701.61), endure (CR 701.63), learn (CR 701.48), recruit (CR 701.70), written out as
 //    the instructions the rules give them, which the engine already carries out;
 //  - "... unless ~ attacked this turn": an instruction with its exception after it (CR 608.2c).
+import { learnSteps } from './outside.js';
 import type { CostIR, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR, TokenSpec } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
@@ -86,10 +87,8 @@ function endures(on: Ref, n: Quantity): StepIR {
 const endure: P<Steps> = map(seq(alt<P<Ref>[]>(map(lit('~'), () => ({ t: 'self' as const })), map(word('it'), () => ({ t: 'it' as const }))), word('endures', 'endure'), amount), ([on, , n]) =>
   (n === 0 ? null : [endures(on, n)]));
 
-/** CR 701.48a. A card from outside the game is never had in Commander (CR 903.11), so what is left is the discard and the draw. */
-const learn: P<Steps> = map(word('learn'), (): Steps => [
-  { op: 'may', who: 'you', body: { steps: [{ op: 'discard', who: 'you', n: 1 }] }, ifYouDo: { steps: [{ op: 'draw', who: 'you', n: 1 }] } },
-]);
+/** CR 701.48a. */
+const learn: P<Steps> = map(word('learn'), learnSteps);
 
 /** CR 701.70a. */
 const recruit: P<Steps> = map(word('recruit'), (): Steps => [

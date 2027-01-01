@@ -199,6 +199,8 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
     case 'damage': {
       noteHurt(state, b.src, b.to, b.n, find);
       noteDealt(state, b.src, b.n, b.combat === true, find);
+      const whose = b.n > 0 ? controllerOfSource(state, b.src, find) : null;
+      if (whose !== null && inRange(whose)) { const dealt = ((turnLog(state).bySource ??= {})[b.src] ??= {}); dealt[whose] = (dealt[whose] ?? 0) + b.n; }
       if (!('player' in b.to) || b.n <= 0 || !inRange(b.to.player)) return;
       const log = turnLog(state);
       const to = b.to.player;
@@ -554,9 +556,11 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
       const { combat } = state.turn;
       const log = readTurnLog(state);
       // The log says who attacked this turn; in a later combat phase of it only that combat's own lists do.
-      const attacked = (state.turn.combats ?? 1) === 1 ? log?.attacked.includes(id) ?? false : (combat?.attackers.some((a) => a.id === id) ?? false) || (combat?.declared?.some((a) => a.obj === id) ?? false);
-      return attacked || Object.values(log?.combatBlocks ?? {}).some((by) => by.includes(id));
+      // (And as the attackers are declared the log has not noted all of them yet.)
+      const attacked = ((state.turn.combats ?? 1) === 1 && log?.attacked.includes(id)) || (combat?.attackers.some((a) => a.id === id) ?? false) || (combat?.declared?.some((a) => a.obj === id) ?? false);
+      return attacked || (fact.as !== 'attacker' && Object.values(log?.combatBlocks ?? {}).some((by) => by.includes(id)));
     }
+    case 'sourceDealt': return Object.values(readTurnLog(state)?.bySource ?? {}).some((dealt) => (dealt[env.controller] ?? 0) >= fact.n);
     case 'hitCreature': {
       const id = env.idOf(fact.by);
       return id === undefined ? null : id !== null && (readTurnLog(state)?.hitCreatures?.[id] ?? []).some((x) => x !== id);
@@ -587,6 +591,7 @@ export function turnFact(state: GameState, fact: TurnFactIR, env: FactEnv): bool
     case 'resolved': return null;
     // CR 120.10: noted by damage.ts as the damage was dealt, with who controlled the permanent then.
     case 'excessDamage':
+      if (fact.of) { const id = env.idOf(fact.of); return id === undefined ? null : (readTurnLog(state)?.excess ?? []).some((x) => x.obj === id); }
       return (readTurnLog(state)?.excess ?? []).some((x) => (fact.types === undefined || fact.types.some((t) => x.types.includes(t)))
         && (fact.controller === undefined || (x.controller === env.controller) === (fact.controller === 'you')));
   }

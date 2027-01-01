@@ -7,7 +7,7 @@ import { DbView } from './dbView.js';
 import { work } from './deckReport.js';
 import { DeckView } from './deckView.js';
 import { MAIN, MAYBE, SIDE, addCard, setName } from './model.js';
-import { cardNamed, makeCtx } from './testKit.js';
+import { CARDS, cardNamed, makeCtx, testIndex } from './testKit.js';
 
 useFakeDom();
 
@@ -41,6 +41,27 @@ describe('a deck with cards the card database does not have', () => {
     const made = makeCtx();
     lands(made, 10);
     expect(rowsOf(shown(made).el, 'de-unknown')).toEqual([]);
+  });
+});
+
+describe('a deck with cards that bring in a card from outside the game', () => {
+  const withText = (name: string, text: string) => ({ ...cardNamed('Dawn Recruit'), name, text, printings: [] });
+  const cards = [...CARDS, withText('Zz Wisher', 'When Zz Wisher enters, you may reveal a sorcery card you own from outside the game and put it into your hand.'), withText('Zz Pupil', 'When Zz Pupil enters, learn.'), withText('Zz Speaker', 'When Zz Speaker enters, ask a person outside the game if they like it.')];
+  const noteFor = (...names: string[]) => {
+    const made = makeCtx(testIndex(cards));
+    lands(made, 10);
+    for (const name of names) made.state.add(cards.find((c) => c.name === name)!, MAIN);
+    return rowsOf(shown(made).el, 'de-outside').map((x) => x.textContent);
+  };
+  it('tells of the house rule, naming them, found by what the game does with them', () => {
+    const [note, ...more] = noteFor('Zz Wisher', 'Zz Pupil', 'Zz Speaker');
+    expect(more).toEqual([]);
+    expect(note).toContain('Zz Wisher, Zz Pupil: these cards let you bring in a card');
+    expect(note).not.toContain('Zz Speaker');
+    for (const said of ['house rule', 'outside your commander’s colors', 'already in this deck', 'on this computer']) expect(note).toContain(said);
+  });
+  it('says nothing for a deck without one', () => {
+    expect(noteFor('Zz Speaker', 'Dawn Recruit')).toEqual([]);
   });
 });
 

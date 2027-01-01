@@ -197,7 +197,7 @@ export function goad(run: Run, step: StepOf<'goad'>): Out {
   // CR 701.15a-b: until your next turn they attack each combat if able, and attack a player
   // other than you if able (combat.ts reads who goaded them).
   const ids = objectsOf(run, step.what);
-  if (step.dur === undefined) addRule(state, 'mustAttack', ids, run.you, 'untilYourNextTurn', true);
+  if (step.dur !== 'whileYouControlSource') addRule(state, 'mustAttack', ids, run.you, step.dur ?? 'untilYourNextTurn', true);
   else {
     // "For as long as you control ~" (CR 611.2b): over already when that is no longer so (control.ts ends it later).
     const source = run.self === null ? undefined : findObject(state, run.self);

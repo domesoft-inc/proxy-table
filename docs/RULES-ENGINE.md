@@ -105,6 +105,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `creatureTypes.ts` | Which subtypes are creature types, sharing one, and changeling: every creature type in every zone (`state.hasSubtype` and the other matchers ask here) | 205.3m, 702.73 |
 | `enterReveal.ts` | "As ~ enters, you may reveal a Dragon card from your hand. ~ enters tapped unless you revealed a Dragon card this way or ...": asked in private as it enters (`ReplacementIR.unlessReveal`, `replace.ts`, `zones.ts`); also "you may have ~ enter with a +1/+1 counter on it" (unleash) | 614.1c, 614.12, 702.98a |
 | `kinds.ts` | How many different kinds there are among some objects: mana values, basic land types ("domain"), and the creatures in a party | 202.3, 305.6, 700.8 |
+| `outside.ts`, `effects/outside.ts` | Cards from outside the game ("wishes", and the Lesson half of learn): the question, what may be brought in, and the card becoming one of the game (Stage 6, "Cards from outside the game") | 400.11, 701.48, 903.11 |
 | `effects/suspend.ts` (`timeTravel`, `gainSuspend`) | Time travel asks its player twice, what gets one more time counter and what of the rest loses one, and does both at once. "It gains suspend" is read only right after a card is exiled with its counters (`text/settleCounterMoves.ts`). "Suspended card" is a description: in exile, with suspend and a time counter | 701.56, 702.62 |
 | `tribute.ts` | Tribute, asked as the creature has entered and before anything triggers on it: its controller chooses the opponent, who may pay; `'tributePaid'` among its designations answers "if tribute wasn't paid" | 702.104 |
 | `effects/haunt.ts` | Haunt: the card in exile keeps the creature it haunts (`GameObject.haunting`, seen as a mark on both), and its other ability listens from exile (`TriggerIR.subject` 'haunted'). An instant or sorcery is told by the event `spellBuried` (`stack.ts`). The fix `haunt` sets or ends it | 702.55 |
@@ -361,6 +362,7 @@ type PromptBody =
   | { k: 'yesNo'; text: string }                                              // "you may"
   | { k: 'chooseObjects'; from: ObjId[]; min: number; max: number; text: string }   // discard, sacrifice, search
   | { k: 'choosePlayer' | 'chooseColor' | 'chooseNumber' | 'chooseType'; options: unknown[] }
+  | { k: 'outside'; filter: ObjectFilter; max: number; text: string; identity: Color[]; exile?: ObjId[] }   // 400.11b
   | { k: 'legend'; objs: ObjId[] }                                            // 704.5j
   | { k: 'confirmReading'; obj: ObjId; explained: string }                    // partly understood: apply or by hand
   | { k: 'resolveByHand'; obj: ObjId; text: string };                         // the manual fallback (§2.6)
@@ -806,6 +808,7 @@ Both are changed with the ordinary `{ t: 'settings', absentSeconds?, turnTimerSe
 | `{ t: 'rulesOverrides', file: OverrideFile \| null }` | lobby, seat 0 (the host) only | The room's override file (the JSON of `packages/rules` `overrides.ts`), checked with `validateOverrides`, at most 60,000 bytes; `null` drops it. Always answered with `rulesOverridesResult` to the sender. Accepted: a public log line ("Ann set the card-reading file (N cards, K keywords, T typos)"), every deck read again, new reports and summary. The file applies to every seat's cards, by exact card name. |
 | `{ t: 'start' }` | lobby | 2 to 4 seats, each with a deck. Builds the library and the engine's game (seeded from the server's randomness), logs "The game starts with the rules engine. Ann goes first." |
 | `{ t: 'rules', action: Action, v: number }` | game | One engine `Action`. `v` is the `v` of the last `rulesView` the client got. |
+| `{ t: 'rulesOutside', prompt, picks: CardRef[], cards: RulesCard[], v }` | game | The answer to an `outside` question that picks cards (none, or a card in exile, is answered with `rules`). Taken only from the seat asked, while it is asked. `cards` is the data of the cards picked, their other faces and their tokens, at most `maxOutsideCards` entries, and is checked and read as a deck's is, within the same limits for the seat; any other entry is refused. The engine judges the cards with a library that has them, and only an accepted answer keeps them. Refusals are `rulesRefused`. |
 | `{ t: 'undo' }` | game | The manual table's message: undoes the sender's own last action (below). Refused with `error`. |
 | `{ t: 'rulesActFor', seat: number }` | game | Gives the default answer now for a **disconnected** seat the game waits on (the rules room's "pass for a disconnected player"). Refused with `error` for a connected seat, your own, or one the game is not waiting on. |
 | `{ t: 'leave' }` | game | Leaving for good: the player concedes (CR 104.3a), the server closes the socket (1000); the seat stays theirs and can rejoin to watch. In the lobby it frees the seat as before. |
@@ -1456,6 +1459,19 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
   question of this kind must do the same; `hiddenPass.test.ts` compares what the other seats are sent byte for byte.
 - A move sent to a seat does not carry the key of the physical card, except for a commander leaving the command zone
   (`view.eventsFor`): the key is the same in every zone, and would let a card be followed through a hand.
+- Cards from outside the game (CR 400.11, 903.11; `outside.ts`, `effects/outside.ts`, `text/grammar/outside.ts`).
+  The group's house rule (issue #213) is wider than CR 903.11a on purpose: any card of the player's own card files
+  may be chosen, also one outside the colors of their commander and one with the name of a card in their deck or
+  already brought in. What stays is CR 400.11b: it is a new card of the game, never an object that is in it. The
+  engine cannot know those files: it asks an `outside` question with the filter and the colors of the commander; the
+  client searches the files on the player's computer, and the host adds the definition of the card picked to the
+  library before it applies the answer (a name the library has already is read as it was). The engine then refuses a
+  token, another player's card, and one that does not fit the filter (`outsideFits`, by what is printed: a filter that
+  asks anything else is not read). The client leaves out the cards outside the commander's colors until asked, and the
+  deck editor tells of the house rule for a deck that has such an effect, found by its step. Only the player asked
+  sees the question; the others are told that a card came, and which one only if it is revealed. None may always be
+  chosen, also where the text does not say "may", as nobody else can check what a player owns; that is the default.
+  The computer player brings none in; it does take a card of its own from exile.
 - An extra phase may come after a main phase counted from here (`ExtraPhase.mains`) and untap a group
   as it begins (`untapEach`), worked out then (CR 500.8).
 - "Target player" said in two modes is two targets; "each mode must target a different player" marks
@@ -1512,7 +1528,7 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
 
 ### Deliberately left out
 
-- Other formats, sideboards, companion, limited range of influence (801), teams and shared team turns (805, 808-811), Brawl, Commander draft.
+- Other formats, sideboards (see "Cards from outside the game" in Stage 6), companion, limited range of influence (801), teams and shared team turns (805, 808-811), Brawl, Commander draft.
 - Planechase, Archenemy, Vanguard, Conspiracy (901-905 except 903), and the ante zone.
 - Banding.
 - Subgames (730), restarting (728), controlling another player (724), attractions, stickers.

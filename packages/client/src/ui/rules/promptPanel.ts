@@ -11,6 +11,7 @@ import { hidePeek, peekCards } from './cardPeek.js';
 import type { RulesController } from './controller.js';
 import { rangeText, targetsOffered, type PromptDraft } from './draft.js';
 import { openFixPanel } from './fixPanel.js';
+import { outsideChoices } from './outsideCards.js';
 import { costPips } from './pay.js';
 import { reportable } from './report.js';
 import { openReportDialog } from './reportDialog.js';
@@ -421,6 +422,14 @@ function body(c: Ctx): (HTMLElement | null)[] {
         // A limit on the total ("with total mana value 4 or less"): each with what it counts for, and the total so far.
         b.atMost ? h('p.r-left', null, 'Total ' + draft.picked(b.atMost) + ' of at most ' + b.atMost.n) : null,
         b.atLeast ? h('p.r-left', null, 'Total ' + draft.picked(b.atLeast) + ' of at least ' + b.atLeast.n) : null,
+        foot(c),
+      ];
+    case 'outside':
+      return [
+        h('p', null, b.text),
+        ...outsideChoices({ ui: c.ui, prompt: prompt.id, question: b, draft, redraw: () => c.redraw() }),
+        b.exile && b.exile.length > 0 ? h('p', null, 'Or a card you own in exile:') : null,
+        b.exile && b.exile.length > 0 ? h('div.r-chips', null, ...b.exile.map((id) => chip(objName(names, id), draft.objs.includes(id), () => (draft.toggleExiled(id), c.redraw())))) : null,
         foot(c),
       ];
     case 'choosePlayer':

@@ -128,6 +128,14 @@ export function deckCardData(deck: { cards: readonly CardRef[]; commanders: read
   return { cards: [...out.values()].slice(0, RULES_LIMITS.maxCardsPerSeat), missing };
 }
 
+/** The data that goes with one card from outside the game: its own, its other face, and the tokens it makes. */
+export function outsideCardData(ref: CardRef, index: CardSource): RulesCard[] {
+  const [card, ...more] = deckCardData({ cards: [ref], commanders: [] }, index).cards;
+  if (!card) return [];
+  // The room takes nothing else with it: another card this one names stays outside.
+  return [card, ...more.filter((c) => c.isToken || (c.side === 'back' && c.name === card.transform))].slice(0, MAX_RELATED);
+}
+
 /** Splits card entries into groups whose JSON stays under `budget` bytes (one message each). */
 export function chunkCards(cards: readonly RulesCard[], budget = CHUNK_BYTES): RulesCard[][] {
   const chunks: RulesCard[][] = [];

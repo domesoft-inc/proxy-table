@@ -292,7 +292,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   }
   if (f.sharesTypeWith) {
     const other = look(f.sharesTypeWith);
-    if (!other || !(f.cardTypes ? d.types.some((t) => other.types.includes(t)) : shareCreatureType(d, other))) return false;
+    if (!other || !(f.cardTypes ? d.types.some((t) => other.types.includes(t) && (f.cardTypes !== 'permanent' || t !== 'kindred')) : shareCreatureType(d, other))) return false;
   }
   if (f.kinOf) {
     const lib = env?.lib;
