@@ -1920,6 +1920,18 @@ function saidOfReturned(steps: StepIR[]): StepIR[] {
   return steps;
 }
 
+/** The spell cast last in this, also under "when you do" or later, goes to exile instead of a graveyard (CR 614.1a); null when it ends otherwise. */
+function castThenExiled(l: StepIR): StepIR | null {
+  const inside = (e: EffectIR | undefined): EffectIR | null => { const end = e?.steps[e.steps.length - 1]; const done = end ? castThenExiled(end) : null; return e && done ? { ...e, steps: [...e.steps.slice(0, -1), done] } : null; };
+  switch (l.op) {
+    case 'castNow': return l.exile || l.copy ? null : { ...l, exile: true };
+    case 'delayed': { const body = inside(l.body); return body && { ...l, body }; }
+    case 'pay': { const then = l.otherwise ? null : inside(l.then); return then && { ...l, then }; }
+    case 'may': { const whenYouDo = l.ifYouDo || l.ifYouDont ? null : inside(l.whenYouDo); return whenYouDo && { ...l, whenYouDo }; }
+    default: return null;
+  }
+}
+
 export function effectBody(text: string, toks: readonly Token[], given: ParseCtx, from = 0, to = toks.length): EffectRead {
   // A roll with its results table (CR 706.3): each row is read as an effect of its own (chance.ts).
   const table = rollTable(toks, given, from, to, (s, e, c = given) => effectBody(text, toks, c, s, e).steps);
@@ -2242,12 +2254,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       return;
     }
     // "At the beginning of your next upkeep, you may cast that card ... If that spell would be put into your graveyard, exile it instead" (CR 614.1a).
-    const castNext = lastCast?.op === 'delayed' ? lastCast.body.steps[lastCast.body.steps.length - 1] : lastCast;
-    if (castNext?.op === 'castNow' && !castNext.exile && !castNext.copy && whole(ifYardExile) && lastCast) {
-      const kept: StepIR = { ...castNext, exile: true };
-      out.steps[out.steps.length - 1] = lastCast.op === 'delayed' ? { ...lastCast, body: { steps: [...lastCast.body.steps.slice(0, -1), kept] } } : kept;
-      return;
-    }
+    const exiled = lastCast && whole(ifYardExile) ? castThenExiled(lastCast) : null;
+    if (exiled) { out.steps[out.steps.length - 1] = exiled; return; }
     // "You may cast target instant card from your graveyard this turn. If that spell would be put into your graveyard, exile it instead": the same of a permission.
     if (lastCast?.op === 'mayCast' && !lastCast.after && !lastCast.play && whole(ifYardExile)) { out.steps[out.steps.length - 1] = { ...lastCast, after: 'exile' }; return; }
     // "Look at the top card of your library. If it's a land card, you may reveal it and put it into your hand. If you don't put the card into your hand, you may put it into your graveyard": it is on top still.
