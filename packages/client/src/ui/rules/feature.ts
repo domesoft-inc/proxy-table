@@ -22,7 +22,7 @@ import { audio } from '../../audio/engine.js';
 import type { SlotId } from '../../audio/slots.js';
 import { createStriker } from '../cardEffects.js';
 import { ArrowLayer, arrowsFor, type ArrowEnd, type Box } from './arrows.js';
-import { playerMenu } from './cardRules.js';
+import { emblemUses, playerMenu } from './cardRules.js';
 import { NAG_MS, type RulesController } from './controller.js';
 import { closeFixPanel, isFixPanelOpen, openFixPanel } from './fixPanel.js';
 import { closeShortcutSheet, isShortcutSheetOpen, openShortcutSheet, shortcutFor } from './keys.js';
@@ -378,7 +378,21 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
       if (view.turn.priority === p.seat) words.push('priority');
       if (words.length > 0) bits.push(h('span.r-pstat', { class: rp && rp.status !== 'playing' ? 'out' : '' }, words.join(' · ')));
       // The monarch, the city's blessing and emblems (public), each with its words on hover.
-      for (const tag of designationTags(rp)) bits.push(h('span.r-pstat.r-desig', { title: tag.title, dataset: { kind: tag.kind } }, tag.text));
+      for (const tag of designationTags(rp)) {
+        const el = h('span.r-pstat.r-desig', { title: tag.title, dataset: { kind: tag.kind } }, tag.text);
+        // An emblem with an ability to activate is no card on the table: its tag is what is clicked (CR 114.4).
+        const uses = tag.kind === 'emblem' ? emblemUses(rules, rp) : [];
+        if (uses.length > 0) {
+          el.classList.add('r-usable');
+          el.title = tag.title + '\nClick to activate.';
+          el.addEventListener('click', (e: MouseEvent) => {
+            e.stopPropagation();
+            if (uses.length === 1) void rules.act(uses[0]!.action);
+            else openMenu(e.clientX, e.clientY, [{ header: 'Emblems' }, ...uses.map((u) => ({ label: u.label, action: () => void rules.act(u.action) }))]);
+          });
+        }
+        bits.push(el);
+      }
       const head = seatPlate(p.seat);
       if (head) {
         for (const old of Array.from(head.childNodes) as HTMLElement[]) if (old.classList?.contains('r-pstat') || old.classList?.contains('r-aim-tag')) old.remove();

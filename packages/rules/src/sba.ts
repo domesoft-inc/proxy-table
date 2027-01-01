@@ -116,7 +116,7 @@ function attachmentLegal(state: GameState, lib: CardLibrary, d: Derived, byId: R
     const host = byId.get(to.obj);
     if (!host || host.id === d.id) return verdict(false);
     // CR 702.16d: nor equipped by an Equipment it has protection from.
-    if (equipment) return verdict(!hasType(d, 'creature') && hasType(host, 'creature') && !protectedFrom(state, host, d) && attachesOnly(state, lib, d, host));
+    if (equipment) return verdict(!hasType(d, 'creature') && hasType(host, 'creature') && !protectedFrom(state, host, d, true) && attachesOnly(state, lib, d, host));
     return verdict(hasType(host, 'land'));
   }
   // CR 704.5p: anything else attached becomes unattached.

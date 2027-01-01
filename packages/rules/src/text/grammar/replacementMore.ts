@@ -11,6 +11,7 @@ import { counterKind } from './counterWords.js';
 import { eachKind, recipient } from './damageInstead.js';
 import type { Recipient } from './damageInstead.js';
 import { filterPhrase, sortFilter } from './filter.js';
+import { energySymbol } from './quantity.js';
 import { tokenPhrase } from './token.js';
 
 type Rep = ReplacementIR;
@@ -59,6 +60,7 @@ const eachOfThose = lit('of each of those kinds of counters');
 const anyKind: P<Rep> = alt<P<Rep>[]>(
   // On the player themselves: poison, energy, experience and so on (CR 122.1).
   map(seq(lit('if you would get one or more counters'), comma, lit('you get'), howMany, eachOfThose, word('instead')), ([, , , m]): Rep => ({ event: 'counters', match: { player: 'you' }, apply: changeBy(m) })),
+  map(seq(lit('if you would get one or more'), lazy(() => energySymbol), comma, lit('you get'), howMany, lazy(() => energySymbol), word('instead')), ([, , , , m]): Rep => ({ event: 'counters', match: { player: 'you', counter: 'energy' }, apply: changeBy(m) })),
   map(seq(lit('if one or more counters would be put on'), oneOrKinds, comma, howMany, eachOfThose, lit('are put on'), onIt, word('instead')),
     ([, what, , m]): Rep => ({ event: 'counters', match: { what }, apply: changeBy(m) })),
   map(seq(lit('if you would put one or more counters on'), oneOrKinds, comma, word('put'), howMany, eachOfThose, word('on'), onIt, word('instead')),

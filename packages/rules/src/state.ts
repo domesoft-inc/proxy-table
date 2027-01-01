@@ -352,6 +352,8 @@ export interface GameObject {
   shownFor?: 'miracle' | 'upkeep' | 'now' | { stack: ObjId };
   /** With shownFor: the seats that knew the card before it was shown, and go on knowing it. */
   shownBefore?: Seat[];
+  /** Turned face down by an effect that says what else it is then ("it's a 2/2 Cyberman artifact creature", CR 708.2a). */
+  downAs?: { types: CardType[]; subtypes: string[] };
   /** In exile face down: only these players may look at it, whoever owns it (CR 406.3). Absent: its owner. */
   onlyFor?: Seat[];
   /** Present exactly while the object is on the stack. */
@@ -1022,6 +1024,8 @@ export interface TurnLog {
   /** By who played them: the zones other than a hand that lands were played from (CR 305.1). */
   landsFrom?: Record<Seat, ZoneName[]>;
   /** +1/+1 counters put on creatures: who put them, who controlled the creature (CR 122.6). */
+  /** Energy counters each player paid or lost. */
+  energySpent?: number[];
   plusPut?: { by: Seat | null; on: Seat; creature: boolean; n: number; /** What they were put on. */ at: ObjId }[];
   /** Dice rolled, as they count after what changed the roll (CR 706.2). */
   rolls?: { seat: Seat; result: number }[];
@@ -1140,6 +1144,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   }
   if (what === 'landFromExile' || what === 'landFromElsewhere') return seats.reduce((n, s) => n + (log.landsFrom?.[s] ?? []).filter((z) => what === 'landFromElsewhere' || z === 'exile').length, 0);
   // plusYouPut: on creatures that player controls; plusOnYours: on any permanent of theirs, by anyone.
+  if (what === 'energySpent') return seats.reduce((n, s) => n + (log.energySpent?.[s] ?? 0), 0);
   if (what === 'plusOnCreatures') return (log.plusPut ?? []).reduce((n, x) => n + (x.creature && x.by !== null && seats.includes(x.by) ? x.n : 0), 0);
   if (what === 'plusYouPut' || what === 'plusOnYours') return (log.plusPut ?? []).reduce((n, x) => n + (seats.includes(x.on) && (what === 'plusOnYours' || (x.creature && x.by === x.on)) ? x.n : 0), 0);
   if (what === 'creatureAttacked') return log.attacked.length;

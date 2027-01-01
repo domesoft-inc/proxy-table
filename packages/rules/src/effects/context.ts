@@ -434,6 +434,7 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       const src = run.self !== null ? findObject(state, run.self) : undefined;
       return alive([src && src.zone === 'battlefield' ? controllerOf(state, run.lib, src) : run.st.sourceLki?.controller ?? run.you]);
     }
+    case 'sourceOwner': return alive([(run.self !== null ? findObject(state, run.self)?.owner : undefined) ?? run.st.sourceLki?.owner ?? run.you]);
     case 'eachOpponent': return opponentsOf(state, run.you);
     case 'thosePlayers': {
       const named = Object.entries(run.st.bindings).flatMap(([k, b]) => ((k === 'player' || k.startsWith('alsoPlayer')) && 'player' in b ? [b.player] : []));

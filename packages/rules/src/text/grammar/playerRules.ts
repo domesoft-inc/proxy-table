@@ -141,7 +141,7 @@ const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
   lifeFloor,
   // CR 106.4, 500.5; "a player", "players" are everybody.
   keptUnspent,
-  map(seq(lit('if you would lose unspent mana'), punct(','), lit('that mana becomes colorless instead')), () => ({ k: 'keepsMana' as const, who: 'you' as const, colorless: true as const })),
+  map(seq(lit('if you would lose unspent mana'), punct(','), lit('that mana becomes'), alt(map(word('colorless'), () => null), colorWord), word('instead')), ([, , , color]) => ({ k: 'keepsMana' as const, who: 'you' as const, ...(color === null ? { colorless: true as const } : { into: color }) })),
   map(lit("damage doesn't cause you to lose life"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const, only: 'lose' as const, damageOnly: true as const })),
   map(lit("your life total can't change"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const })),
   map(alt(lit("players' life totals can't change"), lit("each player's life total can't change"), lit("life totals can't change")), () => ({ k: 'lifeCantChange' as const, who: 'eachPlayer' as const })),

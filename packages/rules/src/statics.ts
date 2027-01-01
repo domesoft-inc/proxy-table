@@ -795,13 +795,13 @@ export function byGiver<M extends object>(m: M, id: string): M {
  * permanent that gives it, so what is given names it outright; with nothing chosen nothing is given.
  */
 function chosenQuality(m: Extract<ContinuousEffect['modify'], { k: 'addAbilities' }>, obj: GameObject): ContinuousEffect['modify'] {
-  if (!m.abilities.some((a) => a.kind === 'keyword' && a.kw === 'protection' && (a.filter?.chosenColor || a.spares === true))) return m;
+  if (!m.abilities.some((a) => a.kind === 'keyword' && a.kw === 'protection' && (a.filter?.chosenColor || a.spares === true || a.sparesAll === 'yours'))) return m;
   const color = chosenOf(obj).color;
   return { k: 'addAbilities', abilities: m.abilities.flatMap((a): AbilityIR[] => {
     if (a.kind !== 'keyword' || a.kw !== 'protection') return [a];
     const { spares, filter, ...rest } = a;
     if (filter?.chosenColor && color === undefined) return [];
-    return [{ ...rest, ...(filter?.chosenColor ? { filter: { colors: [color as Color] } } : filter ? { filter } : {}), ...(spares ? { spares: obj.id } : {}) }];
+    return [{ ...rest, ...(filter?.chosenColor ? { filter: { colors: [color as Color] } } : filter ? { filter } : {}), ...(spares ? { spares: obj.id } : {}), ...(a.sparesAll === 'yours' ? { sparesOf: obj.controller } : {}) }];
   }) };
 }
 

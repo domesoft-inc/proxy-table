@@ -14,7 +14,7 @@
 import { enchantedPlayer } from './enchantPlayer.js';
 import { linkedValues } from './linked.js';
 import { libraryFacts } from './library.js';
-import type { CostSymbol } from '@proxytable/shared';
+import type { Color, CostSymbol } from '@proxytable/shared';
 import { allChars, chars, countedChars } from './characteristics.js';
 import { chosenFits, chosenFor, chosenOf } from './chosen.js';
 import type { Chosen } from './chosen.js';
@@ -262,11 +262,14 @@ export function lifeLostTo(force: InForce[], seat: Seat, life: number, n: number
 }
 
 /** Whether mana the seat would lose becomes colorless instead (CR 614.1a, 106.4). */
-export const manaTurnsColorless = (force: InForce[], seat: Seat): boolean => force.some((f) => f.rule.k === 'keepsMana' && f.rule.colorless === true && names(f, f.rule.who, seat));
+export const manaTurnsColorless = (force: InForce[], seat: Seat): Color | 'C' | null => {
+  for (const f of force) if (f.rule.k === 'keepsMana' && (f.rule.colorless || f.rule.into) && names(f, f.rule.who, seat)) return f.rule.into ?? 'C';
+  return null;
+};
 
 /** Whether mana of this type stays in the seat's pool as a step or phase ends (CR 500.5, 106.4). */
 export function keepsMana(force: InForce[], seat: Seat, type: string): boolean {
-  return force.some((f) => f.rule.k === 'keepsMana' && !f.rule.colorless && names(f, f.rule.who, seat) && (f.rule.color === undefined || f.rule.color === type));
+  return force.some((f) => f.rule.k === 'keepsMana' && !f.rule.colorless && !f.rule.into && names(f, f.rule.who, seat) && (f.rule.color === undefined || f.rule.color === type));
 }
 
 /** Whether damage to the seat is dealt as though its source had infect (CR 702.90b). */

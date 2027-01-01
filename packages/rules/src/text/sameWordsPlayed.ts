@@ -31,6 +31,8 @@ function kindsNamed(said: string): readonly string[] | null {
 }
 
 export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  // (Who draws is who puts.)
+  [new RegExp('(' + ME + ")('s owner draws a card), then that player may put", 'g'), '$1$2. $1\'s owner may put'],
   // Two sentences of one Aura: what it makes of the creature, and what is left of its abilities (CR 613.1f).
   [/^(Enchanted creature) is an? ([A-Z][a-z]+) with base power and toughness (\d+\/\d+)\. It has ([a-z ]+) and loses all other abilities\.(?= *(?:\(|$))/gm, '$1 is a $2 and has base power and toughness $3.\n$1 loses all abilities and has $4.'],
   [/\bwith mana value less than or equal to the amount of (\{E\}|life) paid this way\b/g, 'with mana value X or less, where X is the amount of $1 paid this way'],

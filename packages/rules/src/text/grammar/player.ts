@@ -40,6 +40,7 @@ export const player: P<PlayerRef> = remembered(alt<P<PlayerRef>[]>(
   map(lit("its controller"), () => 'controllerOfIt' as const),
   // The controller of the card itself, who is not "you" in an ability another player may activate (CR 602.2).
   map(seq(self, word("'s"), word('controller')), () => 'sourceController' as const),
+  map(seq(self, word("'s"), word('owner')), () => 'sourceOwner' as const),
   map(lit("that source's controller"), () => 'controllerOfSource' as const),
   map(lit("that creature's controller"), () => 'controllerOfIt' as const),
   // (Without its "'s": a slip the group makes.)
@@ -65,7 +66,7 @@ export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   defendingPlayer: 'defending player', controllerOfIt: 'its controller', controllerOfEach: 'each of those controllers', ownerOfIt: 'its owner', ownersOfExiled: "the exiled card's owner",
   playerToRight: 'the player to your right', playerToLeft: 'the player to your left',
   thatPlayer: 'that player', targetOpponent: 'target opponent',
-  controllerOfSource: "that source's controller", opponentsWhoCouldNot: "each opponent who can't", eachOtherOpponent: 'each other opponent', eachButControllerOfIt: 'each player other than its controller', eachButOwnerOfIt: 'each player other than its owner', eachButThatPlayer: 'each player other than that player', sourceController: "~'s controller", chosenPlayer: 'the chosen player',
+  controllerOfSource: "that source's controller", opponentsWhoCouldNot: "each opponent who can't", eachOtherOpponent: 'each other opponent', eachButControllerOfIt: 'each player other than its controller', eachButOwnerOfIt: 'each player other than its owner', eachButThatPlayer: 'each player other than that player', sourceController: "~'s controller", sourceOwner: "~'s owner", chosenPlayer: 'the chosen player',
   enchantedPlayer: 'enchanted player', monarch: 'the monarch', giftee: 'the promised opponent', thatOrController: "that player or that permanent's controller", thosePlayers: 'each of those players', attackingOpponent: 'each opponent attacking that player',
 };
 

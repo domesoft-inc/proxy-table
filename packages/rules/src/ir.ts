@@ -182,6 +182,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       quality?: KeywordQuality;
       /** Protection only: "This effect doesn't remove this Aura" (CR 702.16c): the Aura that gives it stays on; once given, which one. */
       spares?: true | string;
+      /** "... doesn't remove Auras", "... Auras and Equipment you control that are already attached to it": all of those; once given, whose (CR 702.16c-d). */
+      sparesAll?: 'auras' | 'yours'; sparesOf?: number;
       /** Backup only: the abilities printed below it, which it gives (CR 702.165a). */
       gives?: AbilityIR[]; }
   /** The body of an instant or sorcery (CR 113.3a). */
@@ -818,7 +820,7 @@ export type StepIR =
   /** CR 710.4: flips it, once and for all; a permanent that is no flip card has nothing to show for it. */
   | { op: 'flipOver'; what: Ref }
   /** "Turn target face-down creature face up", "turn ~ face down" (CR 708.2a, 708.8; cloak.ts). */
-  | { op: 'turnFace'; what: Ref; up: boolean }
+  | { op: 'turnFace'; what: Ref; up: boolean; /** "It's a 2/2 Cyberman artifact creature": what it is face down, besides a 2/2 creature (CR 708.2a). */ as?: { types: CardType[]; subtypes: string[] } }
   /** "Look at target face-down creature" (CR 708.5): you see which card it is, and nobody else. */
   | { op: 'peek'; what: Ref }
   /** "Cloak the top card of target player's library" (CR 701.58; cloak.ts): who is whose library it is; the controller of the effect puts it onto the battlefield. */
@@ -1624,6 +1626,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'thatOrController'
   /** "~'s controller": who controls the source as the instruction runs; not "you" in an ability another player may activate (CR 602.2). */
   | 'sourceController'
+  /** "~'s owner" (CR 108.3): whoever controls the source now. */
+  | 'sourceOwner'
   /** "The exiled card's owner": each player who owns a card that a linked ability exiled and that is still in exile (CR 607.2a, 607.3). */
   | 'ownersOfExiled'
   /** The opponent promised a gift as the spell was cast (CR 702.174). */
@@ -2109,6 +2113,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
   | 'plusYouPut' | 'plusOnYours'
   /** +1/+1 counters the player put on creatures, whoever controlled those. */
   | 'plusOnCreatures'
+  /** energySpent: energy counters the player paid or lost (CR 107.14, 122.1). */
+  | 'energySpent'
   /** playersAttacked: the players the player attacked with creatures. */
   | 'playersAttacked'
   /**
@@ -2852,6 +2858,7 @@ export type RuleModIR =
    */
   /** "You don't lose unspent red mana as steps and phases end" (CR 106.4, 500.5): mana of this color, or all of it. */
   | { k: 'keepsMana'; who: PlayerRef; color?: Color;
+      /** "... that mana becomes black instead". */ into?: Color;
       /** "If you would lose unspent mana, that mana becomes colorless instead": it stays, but as colorless mana. */
       colorless?: true }
   | { k: 'lifeCantChange'; who: PlayerRef; only?: 'gain' | 'lose'; exceptCombatDamage?: true;

@@ -247,7 +247,7 @@ export function protectedFrom(state: GameState, d: Derived, from: Derived, attac
   if (!d.keywords.includes('protection')) return false;
   for (const a of d.abilities) {
     if (a.ir.kind !== 'keyword' || a.ir.kw !== 'protection') continue;
-    if (attached && a.ir.spares === from.id) continue;
+    if (attached && (a.ir.spares === from.id || (a.ir.sparesAll === 'auras' && from.subtypes.includes('Aura')) || (a.ir.sparesAll === 'yours' && from.controller === a.ir.sparesOf))) continue;
     const f: ObjectFilter | undefined = a.ir.filter;
     if (!f || matchBody(state, f, from, d.controller, d.id)) return true;
   }

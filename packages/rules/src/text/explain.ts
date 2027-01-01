@@ -1668,7 +1668,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'speedUp': return one('your speed increases by 1');
     case 'dayNight': return one('it becomes ' + s.is);
     case 'becomeMonarch': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' become' : ' becomes') + ' the monarch');
-    case 'turnFace': return one('turn ' + refText(s.what) + ' face ' + (s.up ? 'up' : 'down'));
+    case 'turnFace': return one('turn ' + refText(s.what) + ' face ' + (s.up ? 'up' : 'down') + (s.as ? '. It\'s a 2/2 ' + [...s.as.subtypes, ...s.as.types].join(' ') + ' creature' : ''));
     case 'peek': return one('look at ' + refText(s.what));
     case 'cloak': if (s.dread) return one(s.who === 'you' ? 'manifest dread' : (s.who === 'controllerOfIt' ? 'its controller' : 'that player') + ' manifests dread');
       {
@@ -2611,7 +2611,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'damageAsWither': return 'All damage is dealt as though its source had wither';
     case 'damageUnpreventable': return (r.combat ? 'Combat damage' : 'Damage') + (r.source === undefined ? '' : ' that would be dealt by ' + (r.source === 'self' ? '~' : filterText(r.source, true))) + " can't be prevented";
     case 'damageAsInfect': return 'All damage is dealt to ' + (r.who === 'you' ? 'you' : 'players') + ' as though its source had infect';
-    case 'keepsMana': if (r.colorless) return 'If ' + (r.who === 'you' ? 'you' : 'a player') + ' would lose unspent mana, that mana becomes colorless instead'; return (r.who === 'you' ? 'You' : 'Players') + " don't lose unspent " + (r.color ? { W: 'white ', U: 'blue ', B: 'black ', R: 'red ', G: 'green ' }[r.color] : '') + 'mana as steps and phases end';
+    case 'keepsMana': if (r.colorless || r.into) return 'If ' + (r.who === 'you' ? 'you' : 'a player') + ' would lose unspent mana, that mana becomes ' + (r.into ? COLOR_NAMES[r.into] : 'colorless') + ' instead'; return (r.who === 'you' ? 'You' : 'Players') + " don't lose unspent " + (r.color ? { W: 'white ', U: 'blue ', B: 'black ', R: 'red ', G: 'green ' }[r.color] : '') + 'mana as steps and phases end';
     case 'lifeCantChange':
       if (r.who !== 'you') return r.only === 'lose' ? "Players can't lose life" : "Players' life totals can't change";
       if (r.damageOnly) return "Damage doesn't cause you to lose life";
@@ -2958,7 +2958,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
     return name + ' from ' + (q.k === 'itsColors' ? 'each of its colors' : q.k === 'exiledTypes' ? "each of the exiled card's card types" : q.k === 'chosenPlayer' ? 'the chosen player' : 'each ' + (q.k === 'colorsAmong' ? 'color' : 'mana value') + ' among ' + filterText(q.of, true));
   }
   if (a.filter) {
-    if (a.kw === 'protection' && a.filter.chosenColor) return name + ' from the chosen color' + (a.spares ? " (this effect doesn't remove ~)" : '');
+    if (a.kw === 'protection' && a.filter.chosenColor) return name + ' from the chosen color' + (a.spares ? " (this effect doesn't remove ~)" : a.sparesAll ? " (this effect doesn't remove Auras" + (a.sparesAll === 'yours' ? ' and Equipment you control that are already attached to it' : '') + ')' : '');
     if (a.kw === 'protection' || a.kw === 'hexproof') return name + ' from ' + (a.filter.colors && Object.keys(a.filter).length === 1 ? (a.filter.colors.length === 5 ? 'each color' : a.filter.colors.map((c) => COLOR_NAMES[c]).join(' and from ')) : filterText(a.filter, true));
     return name + ' ' + filterText(a.filter, false);
   }

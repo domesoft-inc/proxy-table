@@ -149,6 +149,7 @@ export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega
     return;
   }
   obj.status.faceDown = false;
+  delete obj.downAs;
   for (const p of obj.pile ?? []) p.faceDown = false;   // CR 731.2f
   obj.designations = (obj.designations ?? []).filter((x) => !MARKS.includes(x));
   emit(state, 'public', { k: 'note', text: 'Seat ' + (obj.controller + 1) + ' turns a face-down creature face up.' });
@@ -183,6 +184,7 @@ export function turnFace(run: Run, step: StepOf<'turnFace'>): Out {
     if (obj.status.faceDown || twoSided(state, lib, obj)) continue;
     emit(state, 'public', { k: 'note', text: chars(state, lib, id).name + ' is turned face down: a 2/2 creature.' });
     obj.status.faceDown = true;
+    if (step.as) obj.downAs = clone(step.as);
     for (const p of obj.pile ?? []) p.faceDown = true;   // CR 731.2f
     // Which card it is, only its controller may look up from now on (CR 708.5).
     obj.revealedTo = [];

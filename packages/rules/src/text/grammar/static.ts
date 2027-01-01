@@ -415,8 +415,9 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
 const ruleWhile: P<StaticRead> = map(seq(whileFirst, ruleChange), ([cond, r]) => (r.cond || r.zone ? null : { ...r, cond }));
 
 /** "Enchanted creature has protection from the chosen color. This effect doesn't remove ~" (CR 702.16c, 303.4c): the Aura stays on what it protects. */
-const protectsAndStays: P<StaticRead> = map(seq(affected, word('has', 'have'), granted, punct('.'), alt(lit("this effect doesn't remove ~"), lit("this effect doesn't remove this aura"))), ([who, , ab]) =>
-  (ab.every((a) => a.kind === 'keyword' && a.kw === 'protection') && 't' in who && who.t === 'enchanted' ? { mods: [grantMod(who, ab.map((a) => ({ ...a, spares: true as const }) as AbilityIR))] } : null));
+const protectsAndStays: P<StaticRead> = map(seq(affected, opt(map(seq(word('gets'), addPT, word('and')), ([, n]) => n)), word('has', 'have'), granted, punct('.'), lit("this effect doesn't remove"), alt<P<{ spares: true } | { sparesAll: 'auras' | 'yours' }>[]>(
+  map(alt(lit('~'), lit('this aura')), () => ({ spares: true as const })), map(lit('auras and equipment you control that are already attached to it'), () => ({ sparesAll: 'yours' as const })), map(seq(word('auras'), ahead(alt(punct('.'), end))), () => ({ sparesAll: 'auras' as const })))), ([who, size, , ab, , , which]) =>
+  (ab.every((a) => a.kind === 'keyword' && a.kw === 'protection') && 't' in who && who.t === 'enchanted' ? { mods: [...(size ? [pumpMod(who, size)] : []), grantMod(who, ab.map((a) => ({ ...a, ...which }) as AbilityIR))] } : null));
 
 /** "~ is the chosen type in addition to its other types" (CR 614.12, 205.1b). */
 const isChosenType: P<StaticRead> = map(seq(lit('~ is the chosen'), opt(word('creature')), lit('type in addition to its other types')), () =>

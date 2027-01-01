@@ -899,6 +899,9 @@ export function emptyPools(state: GameState, all = true, lib: CardLibrary | null
   const force = lib !== null && state.players.some((p) => p.pool.length > 0) ? rulesInForce(state, lib) : [];
   // What was kept for the combat alone is ordinary mana from its end on, also where another rule keeps it now.
   if (combatOver) for (const p of state.players) p.pool = p.pool.map((u) => { if (u.keep !== 'combat') return u; const { keep: _over, ...rest } = u; return rest; });
-  for (const p of state.players) p.pool = p.pool.flatMap((u) => ((!all && u.keep !== undefined) || keepsMana(force, p.seat, u.type) ? [u] : manaTurnsColorless(force, p.seat) ? [{ ...u, type: 'C' as const }] : []));
+  for (const p of state.players) {
+    const into = manaTurnsColorless(force, p.seat);
+    p.pool = p.pool.flatMap((u) => ((!all && u.keep !== undefined) || keepsMana(force, p.seat, u.type) ? [u] : into !== null ? [{ ...u, type: into }] : []));
+  }
 }
 
