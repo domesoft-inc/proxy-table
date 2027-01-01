@@ -48,17 +48,12 @@ it('a creature that dies with counters of both kinds on it had them all: they do
   }
 });
 
-it('"you may pay. If you do, double target creature\'s power. That creature must be blocked": said of the target, paid or not (CR 608.2c)', () => {
-  for (const paid of [true, false]) {
-    const t = playedWhole({
-      libraries: libraries(), hands: [[], []],
-      battlefield: [[bear('Test Hunter'), readCard('Test Horn', 'Artifact', '{1}', 'At the beginning of combat on your turn, you may pay {0}. If you do, double target creature\'s power until end of turn. That creature must be blocked this combat if able.')], [bear('Test Guard')]],
-    });
-    advance(t, (s) => s.turn.step === 'beginCombat', () => undefined);
-    t.settle(both(aimAt(['Test Hunter']), say(paid)));
-    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Hunter')).power).toBe(paid ? 4 : 2);
-    expect(JSON.stringify(t.sc.state.combatRules ?? [])).toContain('mustBeBlocked');
+it('"you may pay. If you do, double target creature\'s power. That creature must be blocked": not read, for the text does not say what holds when the offer is declined (CR 118.12, 608.2c)', () => {
+  for (const last of ['That creature must be blocked this combat if able.', 'That creature gains flying until end of turn.']) {
+    expect(() => readCard('Test Horn', 'Artifact', '{1}', `At the beginning of combat on your turn, you may pay {0}. If you do, double target creature's power until end of turn. ${last}`)).toThrow(/read as/);
   }
+  // What goes with the tapping goes with the offer.
+  readCard('Test Harpoon', 'Artifact', '{1}', "At the beginning of combat on your turn, you may pay {0}. If you do, tap target creature. That creature doesn't untap during its controller's next untap step.");
 });
 
 it('"up to X target cards, where X is the number of permanents target opponent controls": not read, since X hangs on another target', () => {
