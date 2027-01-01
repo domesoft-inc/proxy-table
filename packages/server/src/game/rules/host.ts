@@ -10,6 +10,8 @@ import {
   apply,
   defaultAnswer,
   defKey,
+  extendLibrary,
+  findDef,
   checkDeck,
   describeEvent,
   eventsFor,
@@ -67,6 +69,8 @@ interface Running {
   past: Glimpse[];
   /** What each seat has done, to tell its player at the end. */
   counts: Count[];
+  /** The printings of the cards brought in from outside the game. */
+  brought: Map<DefKey, Print>;
   /** The printing each seat chose for its tokens. */
   tokens: readonly (readonly CardRef[])[];
   /**
@@ -273,17 +277,68 @@ export class RulesRoom implements RulesHost {
     g.table.started = true;
     g.table.turn = null;
     g.undoSlot = null;
-    this.game = { lib, state, undo: null, past: [], counts: g.seats.map(newCount), tokens: g.seats.map((_, seat) => player(g, seat).deck!.tokens ?? []) };
+    this.game = { lib, state, undo: null, past: [], counts: g.seats.map(newCount), brought: new Map(), tokens: g.seats.map((_, seat) => player(g, seat).deck!.tokens ?? []) };
     this.automaticInARow = 0;
     log(g, 'The game starts with the rules engine. ' + name(g, viewFor(state, lib, null).turn.active) + ' goes first.');
     // The setup's shuffles and opening draws, once, to every seat as the first events (a reconnect does not get them again).
     this.send(setupEvents(state));
   }
 
+  private refuse(seat: number, reason: string, extra: Partial<Extract<RulesServerMsg, { t: 'rulesRefused' }>> = {}): false {
+    send(this.g, seat, { t: 'rulesRefused', reason, v: this.running().state.v, ...extra });
+    return false;
+  }
+
   act(seat: number, m: Record<string, unknown>): void {
+    this.carryOut(seat, m, this.running().lib);
+  }
+
+  /**
+   * Cards from outside the game (CR 400.11b): the data of what the player picked is checked and read as
+   * a deck's is, and the engine judges the cards themselves as it takes the answer. Until it has, they
+   * are in a library of their own: a refused pick leaves nothing behind.
+   */
+  outside(seat: number, m: Record<string, unknown>): void {
     const game = this.running();
-    const refuse = (reason: string, extra: Partial<Extract<RulesServerMsg, { t: 'rulesRefused' }>> = {}): void =>
-      send(this.g, seat, { t: 'rulesRefused', reason, v: game.state.v, ...extra });
+    const open = game.state.pending;
+    const asked = open?.prompts.find((p, i) => p.id === m.prompt && p.seat === seat && open.answers[i] === null);
+    if (asked?.body.k !== 'outside') return void this.refuse(seat, 'The game is not asking you for a card from outside the game.');
+    const picks = v.cardRefs(m.picks, asked.body.max);
+    if (!picks || picks.length === 0) return void this.refuse(seat, 'Choose at most ' + asked.body.max + (asked.body.max === 1 ? ' card.' : ' cards.'));
+    if (!Array.isArray(m.cards) || m.cards.length > RULES_LIMITS.maxOutsideCards) return void this.refuse(seat, 'Malformed card data.');
+    const sent = new Map<string, RulesCard>();
+    for (const raw of m.cards) {
+      const card = rulesCard(raw);
+      if (!card) return void this.refuse(seat, 'The data of that card is malformed.');
+      sent.set(nameKey(card.name), card);
+    }
+    // Only the cards picked, their other faces and tokens: nothing else gets into the game's library.
+    const chosen = picks.map((r) => sent.get(nameKey(r.name)));
+    const backs = new Set(chosen.flatMap((c) => (c?.transform === undefined ? [] : [nameKey(c.transform)])));
+    if (chosen.some((c) => c === undefined || c.isToken || c.side === 'back')) return void this.refuse(seat, 'The data of the card you chose is missing.');
+    for (const [key, card] of sent) if (!chosen.includes(card) && !card.isToken && !(backs.has(key) && card.side === 'back')) return void this.refuse(seat, 'Card data of a card you did not choose: ' + card.name + '.');
+
+    const s = this.seat(seat);
+    // What the seat's cards say already stays as it is: the game is played with it.
+    const next = new Map([...sent, ...s.cards]);
+    if (next.size > RULES_LIMITS.maxCardsPerSeat || cardBytes(next.values()) > RULES_LIMITS.maxCardBytesPerSeat) return void this.refuse(seat, 'Too much card data for one game.');
+    const read = readSeat(seat, next, this.overrideFile);
+    const lib = extendLibrary(game.lib, [...read.defs.values()].filter((d) => !findDef(game.lib, d.key)));
+    const defs = picks.map((r) => defKey(seat, r.name));
+    const action = { t: 'answer', prompt: asked.id, answer: { k: 'outside', defs, objs: [] } } satisfies Action;
+    this.carryOut(seat, { v: m.v, action }, lib, () => {
+      game.lib = lib;
+      s.cards = next;
+      s.read = read;
+      for (const r of picks) if (r.set || r.num) game.brought.set(defKey(seat, r.name), { set: r.set, num: r.num });
+      this.printed = null;
+    });
+  }
+
+  /** One action of a seat's, with this library; accepted: run before its result is kept and sent. False when it was refused. */
+  private carryOut(seat: number, m: Record<string, unknown>, lib: CardLibrary, accepted?: () => void): boolean {
+    const game = this.running();
+    const refuse = (reason: string, extra: Partial<Extract<RulesServerMsg, { t: 'rulesRefused' }>> = {}): false => this.refuse(seat, reason, extra);
     if (typeof m.v !== 'number' || !Number.isInteger(m.v)) return refuse('An action must carry the v of the view it was chosen from.');
     if (!v.isObject(m.action) || typeof m.action.t !== 'string') return refuse('That is not an action.');
     const action = m.action as unknown as Action;
@@ -291,11 +346,13 @@ export class RulesRoom implements RulesHost {
     if (m.v !== game.state.v && !takesLate(game.state, seat, action, from ?? null)) {
       return refuse('The table changed before that arrived. This is how it is now.', { stale: true, view: viewFor(game.state, game.lib, seat) });
     }
-    const r = apply(game.state, game.lib, seat, action, m.v, from);
+    const r = apply(game.state, lib, seat, action, m.v, from);
     if (!r.ok) return refuse(r.reason, r.fix ? { fix: { t: 'fix', op: r.fix } satisfies Action } : {});
+    accepted?.();
     // Leaving is for good; anything that showed a hidden card or was random is final (CR 701.24).
     this.commit(r, r.final || action.t === 'concede' ? null : seat, action.t === 'fix');
     this.automaticInARow = 0;
+    return true;
   }
 
   undo(seat: number): void {
@@ -484,7 +541,7 @@ export class RulesRoom implements RulesHost {
     return Object.keys(out).length ? out : undefined;
   }
 
-  /** The deck lines' printings by physical card, and the first of each card. The decks do not change once a game runs. */
+  /** The deck lines' printings by physical card, and the first of each card. Worked out again when a card comes in from outside the game. */
   private printsOf(state: EngineState): { byCard: Map<string, Print>; byDef: Map<DefKey, Print>; only: Map<DefKey, Print> } {
     if (this.printed) return this.printed;
     const lines = new Map<DefKey, Print[]>();
@@ -496,6 +553,7 @@ export class RulesRoom implements RulesHost {
         lines.set(key, [...(lines.get(key) ?? []), { set, num }]);
       }
     });
+    for (const [key, print] of this.game?.brought ?? []) if (!lines.has(key)) lines.set(key, [print]);
     const byDef = new Map([...lines].map(([key, prints]) => [key, prints[0]!]));
     const only = new Map([...lines].filter(([, prints]) => prints.every((p) => p.set === prints[0]!.set && p.num === prints[0]!.num)).map(([key, prints]) => [key, prints[0]!]));
     const byCard = new Map<string, Print>();
