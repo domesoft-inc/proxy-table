@@ -338,3 +338,12 @@ it('"when this creature is put into your graveyard from the battlefield, at the 
   t.settle();
   expect([t.life(0), t.names(t.sc.state.zones.hand[0] ?? [])]).toStrictEqual([39, ['Test Roach']]);
 });
+
+it('a Vehicle card in a graveyard has the power its own text counts (CR 208.3, 604.3)', () => {
+  const t = playedWhole({
+    libraries: libraries(), battlefield: [[readCard('Test Giant', 'Creature — Giant', '{4}', '', '4/4')], []],
+    graveyards: [[readCard('Test Cart', 'Artifact — Vehicle', '{2}', "Test Cart's power is equal to the greatest mana value among creatures you control.\nCrew 3\nScavenge {2}{G}", '*/5')], []],
+  });
+  t.activate(0, 'Test Cart', 2, aimAt(['Test Giant']));
+  expect(countersOf(t, 'Test Giant')).toBe(4);
+});
