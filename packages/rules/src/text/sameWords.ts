@@ -111,6 +111,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\bPut (an? [+\-]\d\/[+\-]\d counter or an? [+\-]\d\/[+\-]\d counter) on\b/g, 'Put your choice of $1 on'],
   [/\bUntap all ([a-z ]+) you control and all \1 that player controls\b/g, 'Untap all $1 you control. Untap all $1 that player controls'],
   [/\b(create an? [^.\n"]* creature token, then mill [a-z]+ cards\. )Put (an? [^.\n]* counter) on the token if ([^.\n]* was milled this way)\./gi, '$1If $3, put $2 on that token.'],
+  // What the tokens have, said after an amount, is said with them.
+  [/(?<=if any of those cards remain exiled, [^.\n"]*)(creature token)( for each card put into your graveyard this way)\. Those tokens have ("[^"\n]*")/gi, '$1 with $3$2.'],
   // Whoever controls the spell spoken of (CR 109.5): of what an event was about, "that player"; of a target, "its controller".
   [/^(When(?:ever)? [^,\n]* becomes the target of a spell(?: or ability)?, [^.\n]*?)\bthat spell(?: or ability)?'s controller\b/gm, '$1that player'],
   [/(?<=^(?:Counter|Change the target of) target (?:[a-z]+ )*spell\b[^\n]*?)\b([Tt])hat spell's controller\b/gm, (_all: string, t: string) => (t === 'T' ? 'Its' : 'its') + ' controller'],

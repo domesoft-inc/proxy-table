@@ -331,6 +331,7 @@ export function quantityText(q: Quantity): string {
   if ('playerCounters' in q) return 'the number of ' + q.playerCounters + ' counters you have';
   if ('yours' in q) return q.yours === 'dungeons' ? "the number of differently named dungeons you've completed" : q.yours === 'speed' ? 'your speed' : q.yours === 'turnsTaken' ? 'the number of turns you have taken this game' : q.yours === 'attackedPower' ? 'the total power of the creatures you attacked with this combat' : 'the number of players who attacked you during their last turn';
   if ('commandersValue' in q) return q.here ? 'the greatest mana value of a commander you own on the battlefield or in the command zone' : 'the greatest mana value among your commanders';
+  if ('totalOf' in q && q.sum === 'number') return 'the number of ' + (q.totalOf.t === 'it' ? 'those cards' : refText(q.totalOf));
   if ('totalOf' in q) return 'the total ' + (q.sum === 'manaValue' ? 'mana value' : q.sum) + ' of ' + (q.totalOf.t === 'it' ? 'those cards' : refText(q.totalOf));
   if ('commanderColors' in q) return "the number of colors in your commanders' color identity";
   if ('commanderCasts' in q && q.commanderCasts === 'it') return "the number of times it's been cast from the command zone this game";
@@ -2226,6 +2227,7 @@ export function conditionText(c: ConditionIR): string {
         return filterText(f, true) + ' you control have total power ' + c.b + ' or greater';
       }
       if (typeof c.a === 'object' && 'players' in c.a && typeof c.b === 'number' && c.cmp === '>=') return 'you have ' + c.b + ' or more opponents';
+      if (typeof c.a === 'object' && 'stillExiled' in c.a && c.cmp === '>=' && c.b === 1) return 'any of those cards are still exiled';
       if (typeof c.a === 'object' && ('cardTypesIn' in c.a || 'kindsAmong' in c.a) && typeof c.b === 'number' && (c.cmp === '>=' || c.cmp === '<=')) return 'there are ' + c.b + (c.cmp === '>=' ? ' or more ' : ' or fewer ') + quantityText(c.a).replace('the number of ', '');
       if (typeof c.a === 'object' && 'devotion' in c.a && typeof c.b === 'number' && c.cmp === '<') return quantityText(c.a) + ' is less than ' + c.b;
       if (typeof c.a === 'object' && 'count' in c.a && c.a.count.zone === 'graveyard' && c.a.count.controller === 'you' && typeof c.b === 'number' && c.cmp === '>=') {

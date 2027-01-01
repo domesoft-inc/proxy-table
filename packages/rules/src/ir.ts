@@ -1904,7 +1904,7 @@ export type Quantity =
   /** "the greatest mana value among your commanders", wherever they are (CR 903.3, 202.3). */
   | { commandersValue: 'greatest'; /** "... of a commander you own on the battlefield or in the command zone": only those there. */ here?: true }
   /** "the total mana value of those cards": of what the instruction before acted on (CR 202.3, 608.2c). */
-  | { totalOf: Ref; sum: 'power' | 'toughness' | 'manaValue' }
+  | { totalOf: Ref; sum: 'power' | 'toughness' | 'manaValue' | /** How many of them there are. */ 'number' }
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
   | { players: 'attacked' | 'opponents' }
   /** "half X, rounded down" (up: rounded up). */

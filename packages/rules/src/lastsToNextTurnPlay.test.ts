@@ -51,4 +51,14 @@ describe('until your next turn', () => {
     const a = word(text).extra[0];
     expect(a && 'effect' in a ? a.effect.steps.map((s) => [s.op, 'dur' in s ? s.dur : undefined]) : a).toStrictEqual([[op, 'untilYourNextTurn']]);
   });
+  it('creatures that come later must attack too (CR 611.2c)', () => {
+    const pages = () => [1, 2, 3, 4, 5, 6].map((n) => sorcery('Page ' + n, '{1}'));
+    const t = playedWhole({ hands: [[readCard('Test Urge', 'Sorcery', '{0}', 'Until your next turn, creatures your opponents control attack each combat if able.')], [readCard('Haste Ox', 'Creature — Ox', '{0}', 'Haste', '2/2')]], battlefield: [[], [creature('Far Ox', '{1}', 2, 2)]], libraries: [pages(), pages()] });
+    t.cast(0, 'Test Urge');
+    t.d.run((s) => s.turn.active === 1 && s.turn.step === 'main1' && s.turn.priority === 1, 800);
+    t.cast(1, 'Haste Ox');
+    t.d.run((s) => s.pending?.prompts.some((p) => p.body.k === 'attackers') === true, 400);
+    const asked = t.sc.state.pending?.prompts[0]?.body;
+    expect(asked?.k === 'attackers' ? [...asked.must].sort() : null).toStrictEqual([t.sc.id('Far Ox'), t.sc.id('Haste Ox')].sort());
+  });
 });
