@@ -206,6 +206,8 @@ export function answerText(names: Names, a: Answer | null | undefined): string {
       return a.type;
     case 'legend':
       return 'Keep ' + objName(names, a.keep);
+    case 'outside':
+      return a.defs.length + a.objs.length === 0 ? 'Choose none' : 'Choose ' + [...a.defs, ...a.objs.map((id) => objName(names, id))].join(', ');
     default:
       return 'OK';
   }
