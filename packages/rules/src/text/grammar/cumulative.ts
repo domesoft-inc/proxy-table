@@ -13,7 +13,7 @@ export const cumulativeDone: P<Steps> = map(seq(lit('pay the cumulative upkeep b
   map(lit('put a +1/+1 counter on a creature an opponent controls'), () => ({ steps: [{ op: 'chooses', who: 'you', filter: FOES, n: 1, any: true }, { op: 'counters', kind: '+1/+1', n: 1, on: { t: 'it' } }] })),
 )), ([, body]): Steps => {
   const gone: EffectIR = { steps: [{ op: 'sacrifice', what: { t: 'self' } }] };
+  // (Where it can be done for none the offer is not made, and it goes: effects/idle.ts. With no age counter there is nothing to do, and it may be paid.)
   const pay: StepIR = { op: 'may', who: 'you', body: { steps: [{ op: 'process', body, times: { countersOn: { t: 'self' }, kind: 'age' } }] }, ifYouDont: gone };
-  const on = body.steps[0]?.op === 'chooses';
-  return [{ op: 'counters', kind: 'age', n: 1, on: { t: 'self' } }, on ? { op: 'if', cond: { c: 'controls', filter: FOES }, then: { steps: [pay] }, otherwise: gone } : pay];
+  return [{ op: 'counters', kind: 'age', n: 1, on: { t: 'self' } }, pay];
 });
