@@ -43,6 +43,7 @@ import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { nextInt } from './rng.js';
 import { holdsSecret, showInHand } from './hidden.js';
+import type { PowerFor } from './crew.js';
 import { crewText, suggestCrew, totalPower } from './crew.js';
 import { chosenOf as chosenAsEntered } from './chosen.js';
 
@@ -836,7 +837,7 @@ function checkParts(
       if (taken.has(id)) return refuse('The same object cannot be chosen twice for a cost.');
       taken.add(id);
     }
-    if (part.k === 'tapOther' && part.totalPower !== undefined && totalPower(state, lib, objs, part.team) < part.totalPower) {
+    if (part.k === 'tapOther' && part.totalPower !== undefined && totalPower(state, lib, objs, part) < part.totalPower) {
       return refuse('Tap creatures with total power ' + part.totalPower + ' or more.');
     }
     objects.push({ part, objs });
@@ -1118,7 +1119,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     } else if (part.all) {
       continue;   // CR 118.5: an empty hand can be discarded.
     } else if (part.k === 'tapOther' && part.totalPower !== undefined) {
-      if (suggestCrew(state, lib, candidatesFor(state, lib, seat, part, source), part.totalPower, part.team) === null) return false;
+      if (suggestCrew(state, lib, candidatesFor(state, lib, seat, part, source), part.totalPower, part) === null) return false;
     } else if (evidenceOf(part) !== undefined) {
       if (suggestEvidence(state, lib, candidatesFor(state, lib, seat, part as ObjectPart, source), evidenceOf(part) as number) === null) return false;
     } else if (candidatesFor(state, lib, seat, part, source).length < (part.what.t === 'choose' ? n : 1)) return false;
@@ -1343,7 +1344,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, asked) => {
       const need = crewOf(c);
       const evidence = evidenceOf(c.part);
       if (evidence !== undefined) return suggestEvidence(state, lib, from, evidence) !== null;
-      return need === undefined ? from.length >= c.n : suggestCrew(state, lib, from, need, c.part.k === 'tapOther' ? c.part.team : undefined) !== null;
+      return need === undefined ? from.length >= c.n : suggestCrew(state, lib, from, need, c.part.k === 'tapOther' ? c.part : undefined) !== null;
     });
     const spread = t.cost.parts.flatMap((part, i) => (part.k === 'removeCounters' && spreads(part) ? [{ i, part, n: quantity(part.n, ctx.x) ?? 0 }] : []));
     const enough = spread.every((c) => enoughOf(c.part, counterSources(state, lib, ctx.seat, c.part, ctx.source), c.n));
@@ -1382,11 +1383,11 @@ export const runTask: TaskRunner<'pay'> = (state, lib, asked) => {
           const need = crewOf(c);
           // CR 702.122a: any number of them, as long as their power adds up (crew.ts checks the answer).
           if (need !== undefined) {
-            const team = c.part.k === 'tapOther' ? c.part.team : undefined;
+            const { team, saddle }: PowerFor = c.part.k === 'tapOther' ? c.part : {};
             return makePrompt(state, {
-              seat: ctx.seat, title: team ? 'choosing creatures for teamwork' : c.part.k === 'tapOther' && c.part.saddle ? 'choosing creatures to saddle with' : 'choosing creatures to crew with', for: ctx.obj,
-              body: { k: 'chooseObjects', from, min: 0, max: from.length, text: crewText(need), totalPower: need, ...(team ? { team } : {}) },
-              default: { k: 'chooseObjects', objs: suggestCrew(state, lib, from, need, team) ?? [] },
+              seat: ctx.seat, title: team ? 'choosing creatures for teamwork' : saddle ? 'choosing creatures to saddle with' : 'choosing creatures to crew with', for: ctx.obj,
+              body: { k: 'chooseObjects', from, min: 0, max: from.length, text: crewText(need), totalPower: need, ...(team ? { team } : {}), ...(saddle ? { saddle } : {}) },
+              default: { k: 'chooseObjects', objs: suggestCrew(state, lib, from, need, { ...(team ? { team } : {}), ...(saddle ? { saddle } : {}) }) ?? [] },
             });
           }
           const evidence = evidenceOf(c.part);

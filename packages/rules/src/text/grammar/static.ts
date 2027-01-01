@@ -53,6 +53,9 @@ const manyEquipment: P<Affected> = (t, i, c) => {
   return f && next?.k === 'word' && ['have', 'get', 'are', 'gain', 'lose', "can't"].includes(next.w) ? { v: { filter: f.v.f }, i: f.i } : null;
 };
 
+/** Beside "crews Vehicles ..." alone, which says nothing of saddling (CR 702.122a, 702.171a). */
+const SADDLES_TOO = 'saddles mounts and crews vehicles as though its power were';
+
 export const affected: P<Affected> = remembered(alt<P<Affected>[]>(
   manyEquipment,
   // "~ and creatures you control have hexproof": either.
@@ -206,7 +209,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
     [{ layer: '5' as const, affected: who, modify: { k: 'addColors' as const, colors: [color] } }]),
   map(lit("can't be blocked"), () => [rule({ k: 'cantBeBlocked', affected: who })]),
   map(seq(lit("its activated abilities can't be activated"), opt(lit("unless they're mana abilities"))), ([, mana]) => [rule({ k: 'cantActivate', affected: who, ...(mana ? { exceptMana: true as const } : {}) })]),
-  map(seq(alt(lit('crews vehicles as though its power were'), lit('saddles mounts and crews vehicles as though its power were')), number, word('greater')), ([, n]) => [rule({ k: 'crewBonus', affected: who, n })]),
+  map(seq(alt(lit('crews vehicles as though its power were'), lit(SADDLES_TOO)), number, word('greater')), ([how, n]) => [rule({ k: 'crewBonus', affected: who, n, ...(how === SADDLES_TOO ? { saddles: true as const } : {}) })]),
   map(lit('(attacks|attack) each combat if able'), () => [rule({ k: 'mustAttack', affected: who })]),
   // "Attacks an opponent with the most life among your opponents each combat if able" (CR 508.1d).
   map(seq(lit('(attacks|attack) an opponent with the most life'), opt(lit('among your opponents')), lit('each combat if able')), () => [rule({ k: 'mustAttackMost', affected: who })]),

@@ -26,8 +26,8 @@ const handByAmount: P<StaticRead> = alt<P<StaticRead>[]>(
 
 const moreBlocks: P<StaticRead> = map(seq(lit('~ can block an additional creature each combat'), lazy(() => forEach)), ([, per]) => ({ mods: [rule({ k: 'extraBlocks', affected: { t: 'self' }, n: 1, per })] }));
 
-const crewsByToughness: P<StaticRead> = map(seq(lazy(() => affected), alt(lit('crews vehicles'), lit('saddles mounts and crews vehicles'), lit('crew vehicles')), lit('using (its|their) toughness rather than (its|their) power')), ([who]) =>
-  ({ mods: [rule({ k: 'crewBonus', affected: who, n: 0, toughness: true })] }));
+const crewsByToughness: P<StaticRead> = map(seq(lazy(() => affected), alt(lit('crews vehicles'), lit('saddles mounts and crews vehicles'), lit('crew vehicles')), lit('using (its|their) toughness rather than (its|their) power')), ([who, how]) =>
+  ({ mods: [rule({ k: 'crewBonus', affected: who, n: 0, toughness: true, ...(how.startsWith('saddles') ? { saddles: true as const } : {}) })] }));
 
 const BASIC: Readonly<Record<string, string>> = { plains: 'Plains', islands: 'Island', swamps: 'Swamp', mountains: 'Mountain', forests: 'Forest' };
 /** "All Mountains are Plains" (CR 305.7): the old type and the abilities of their rules text go. */
