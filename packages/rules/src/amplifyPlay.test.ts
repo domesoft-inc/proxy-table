@@ -1,5 +1,7 @@
 // "As ~ enters, put N +1/+1 counters on it for each Beast card you reveal in your hand" (CR 614.1c, 702.38a).
 import { describe, expect, it } from 'vitest';
+import { defKey } from './library.js';
+import { viewFor } from './view.js';
 import { countersOf, pick, playTable, readCard, readings, written } from './testing/play.js';
 
 const being = (name: string, kind = 'Beast', text = '') => readCard('Test ' + name, 'Creature — ' + kind, '{1}', text, '2/2');
@@ -11,12 +13,13 @@ describe('cards revealed as it enters', () => {
     const events = t.cast(0, 'Test Alpha', (p) => {
       if (p.body.k !== 'chooseObjects') return undefined;
       expect([p.private, t.names(p.body.from).sort()]).toEqual([true, ['Test Elk', 'Test Ox']]);
-      return { k: 'chooseObjects', objs: p.body.from.slice(0, 1) };
+      return pick('Test Elk')(p, t);
     });
     expect(countersOf(t, 'Test Alpha')).toBe(2);
     // The one shown is named to all, and the other is not spoken of; neither stays revealed (CR 701.20a).
-    expect(events.flatMap((e) => (e.e.k === 'reveal' ? [e.was?.shown?.length, typeof e.was?.shown?.[0]] : []))).toEqual([1, 'string']);
-    expect(t.sc.state.zones.hand[0]!.filter((id) => t.sc.state.objects[id]!.revealedTo === 'all')).toHaveLength(0);
+    expect(events.flatMap((e) => (e.e.k === 'reveal' ? [[e.e.to, e.was?.shown]] : []))).toEqual([['all', [defKey(0, 'Test Elk')]]]);
+    const seen = (seat: number | null): string[] => ['Test Ox', 'Test Elk', 'Test Newt'].filter((name) => JSON.stringify(viewFor(t.sc.state, t.sc.lib, seat)).includes(name));
+    expect([seen(0), seen(1), seen(null)]).toEqual([['Test Ox', 'Test Elk', 'Test Newt'], [], []]);
   });
   it('is asked whatever the hand holds, and never with an empty one', () => {
     for (const [hand, asks] of [[[being('Newt', 'Newt')], 1], [[], 0]] as const) {

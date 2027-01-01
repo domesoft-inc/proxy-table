@@ -31,6 +31,7 @@ import { duringText } from './grammar/activateOnly.js';
 import { PLAYER_WORDS } from './grammar/player.js';
 import { COLOR_NAMES } from './grammar/vocab.js';
 import { copySpellText, exceptText } from './explainCopies.js';
+import { withItself } from '../withItself.js';
 
 const NUMBER_NAMES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -3084,7 +3085,7 @@ function plainReplacementText(r: ReplacementIR): string {
   const subject = r.match.what === 'self' || r.match.what === undefined ? '~ enters' : cap(filterText(r.match.what, true)) + ' enter';
   switch (r.apply.k) {
     case 'chooseAsEnters': return enterChoiceText(r.apply);
-    case 'asEnters': return (r.apply.at === 'transforms' ? 'As ~ transforms' : r.apply.at ? 'As ~ is turned face up' : 'As ~ enters') + (r.apply.orTurnedUp ? ' or is turned face up' : '') + ', ' + effectText(r.apply.effect).replace(/^[A-Z](?=[a-z])/, (ch) => ch.toLowerCase()).replace(/\.$/, '');
+    case 'asEnters': return (r.apply.at === 'transforms' ? 'As ~ transforms' : r.apply.at ? 'As ~ is turned face up' : 'As ~ enters') + (r.apply.orTurnedUp ? ' or is turned face up' : '') + ', ' + effectText(r.apply.besides ? withItself(r.apply.effect) : r.apply.effect).replace(/^[A-Z](?=[a-z])/, (ch) => ch.toLowerCase()).replace(/\.$/, '');
     case 'sacrificesForCounters': return 'As ~ enters, you may sacrifice any number of ' + filterText(r.apply.filter, true) + '. ~ enters with ' + (r.apply.each === 1 ? '' : r.apply.each + ' times ') + 'that many +1/+1 counters on it';
     case 'entersPrepared': return subject + ' prepared';
     case 'entersAsCopy': {

@@ -139,8 +139,8 @@ export function chooseAttacks(t: Table, body: PromptBodyOf<'attackers'>, nerve: 
 
   // 3. Keep enough at home for the swing back: the least useful attackers stay until it is safe.
   const home = creaturesOf(t, t.me);
-  const danger = (): number => {
-    const away = new Set(plan.filter((p) => !has(p.it, 'vigilance')).map((p) => p.it.id));
+  const danger = (group = plan): number => {
+    const away = new Set(group.filter((p) => !has(p.it, 'vigilance')).map((p) => p.it.id));
     const guard = home.filter((o) => !away.has(o.id)).map((o) => ({ ...o, tapped: o.tapped && !has(o, 'vigilance') && away.has(o.id) }));
     const hits = t.foes.map((s) => through(creaturesOf(t, s).filter((o) => !has(o, 'defender')), guard)).sort((a, b) => b - a);
     return hits.reduce((n, h, i) => n + (i === 0 ? h : h * 0.5), 0);
@@ -158,7 +158,9 @@ export function chooseAttacks(t: Table, body: PromptBodyOf<'attackers'>, nerve: 
     }
   }
   // When one attacks, all that can must: then all of them, or none where that is no good.
-  const going = !body.together || plan.length === 0 ? plan : plan.some((p) => p.must) || bests.reduce((n, p) => n + p.gain, 0) > 0 ? bests : [];
+  // (No good either where those that go along were to guard against the swing back.)
+  const bare = (): boolean => danger(bests) > danger([]) && life - danger(bests) < Math.min(nerve.safety, life * 0.45);
+  const going = !body.together || plan.length === 0 ? plan : plan.some((p) => p.must) || (bests.reduce((n, p) => n + p.gain, 0) > 0 && !bare()) ? bests : [];
   return { k: 'attackers', attacks: going.map((p) => ({ id: p.it.id, target: p.target })) };
 }
 

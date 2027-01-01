@@ -39,10 +39,12 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
   }
   if (r.event === 'counters' && a.k === 'change' && m.what !== undefined && typeof a.by === 'number' && (m.counter === undefined || m.by !== undefined || a.by < 0)) {
     const n = (a.times ?? 1) === 2 ? 'twice that many' : 'that many ' + (a.by < 0 ? 'minus ' : 'plus ') + num(Math.abs(a.by));
+    // "That many -1/-1 counters minus one": what is taken off comes after the kind.
+    const fewer = a.by < 0 && m.counter !== undefined && m.by === undefined ? 'that many ' + m.counter + ' counters minus ' + num(-a.by) : null;
     const kinds = m.counter === undefined ? 'of each of those kinds of counters' : m.counter + ' counters';
     const what = (m.counter === undefined ? '' : m.counter + ' ') + 'counters';
     if (m.effect) return 'If an effect would put one or more ' + what + ' on ' + thing(m.what) + ', it puts twice that many of those counters on that permanent instead';
-    return m.by === 'you' ? 'If you would put one or more ' + what + ' on ' + thing(m.what) + ', put ' + n + ' ' + kinds + ' on it instead' : 'If one or more ' + what + ' would be put on ' + thing(m.what) + ', ' + n + ' ' + kinds + ' are put on it instead';
+    return m.by === 'you' ? 'If you would put one or more ' + what + ' on ' + thing(m.what) + ', put ' + n + ' ' + kinds + ' on it instead' : 'If one or more ' + what + ' would be put on ' + thing(m.what) + ', ' + (fewer ?? n + ' ' + kinds) + ' are put on it instead';
   }
   if (r.event === 'token' && a.k === 'change' && a.times === 3) return 'If one or more ' + (m.what !== undefined && m.what !== 'self' ? w.many(m.what) : 'tokens') + ' would be created under your control, three times that many of those tokens are created instead';
   if (r.event === 'triggerFires' && m.ward && m.source !== undefined && m.source !== 'self') return 'Ward abilities of ' + w.many(m.source) + " don't trigger";
@@ -54,7 +56,7 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
     return 'If ' + who + ' causes a triggered ability of ' + thing(m.source) + (m.sourceEmblem ? ' or an emblem you own' : '') + ' to trigger, that ability triggers an additional time';
   }
   if (r.event === 'zoneChange' && a.k === 'moveInstead' && m.anywhere === 'any' && m.what !== undefined) return 'If ' + thing(m.what) + ' card would be put into a graveyard from anywhere, exile it instead';
-  if (r.event === 'zoneChange' && a.k === 'moveInstead' && m.anywhere === undefined && m.what !== undefined && !a.token && !a.life && !a.linked && !a.shuffle && (a.to !== 'exile' || a.counters || a.then || Object.keys(m.what).length === 0 || (m.what !== 'self' && m.what.damagedBySource))) {
+  if (r.event === 'zoneChange' && a.k === 'moveInstead' && !r.optional && m.anywhere === undefined && m.what !== undefined && !a.token && !a.life && !a.linked && !a.shuffle && (a.to !== 'exile' || a.counters || a.then || Object.keys(m.what).length === 0 || (m.what !== 'self' && m.what.damagedBySource))) {
     const goes = a.to === 'exile' ? 'exile it' + (a.counters ? counters(a.counters) : '') : a.to === 'hand' ? "return it to its owner's hand" : 'put it on ' + (a.pos === 'bottom' ? 'the bottom of' : 'top of') + " its owner's library";
     return 'If ' + thing(m.what) + (Object.keys(m.what).length === 0 ? ' would be put into a graveyard, ' : ' would die, ') + goes + ' instead' + (a.then ? '. When you do, ' + effect(a.then).replace(/\.$/, '').replace(/^[A-Z]/, (l) => l.toLowerCase()) : '');
   }

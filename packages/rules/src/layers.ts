@@ -80,6 +80,7 @@ export function keywordsOf(abilities: readonly DerivedAbility[]): KeywordId[] {
 export function setCopiable(d: Derived, v: CopiableValues): void {
   d.name = v.name;
   d.manaCost = v.manaCost.slice();
+  if (v.zeroCost) d.zeroCost = true; else delete d.zeroCost;
   d.manaValue = manaValueOf(v.manaCost);
   d.colors = v.colors.slice();
   d.supertypes = v.supertypes.slice();
@@ -98,6 +99,7 @@ export function setCopiable(d: Derived, v: CopiableValues): void {
 export function applyFaceDown(d: Derived, as?: GameObject['downAs']): void {
   d.name = '';
   d.manaCost = [];
+  delete d.zeroCost;
   d.manaValue = 0;
   d.colors = [];
   d.supertypes = [];
@@ -474,7 +476,7 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
       break;
     case 'setColors': d.colors = sortColors(m.colors); break;
     case 'addColors': d.colors = sortColors([...d.colors, ...m.colors]); break;
-    case 'noManaCost': d.manaCost = []; d.manaValue = 0; break;
+    case 'noManaCost': d.manaCost = []; delete d.zeroCost; d.manaValue = 0; break;
     case 'addAbilities':
       d.abilities = [...d.abilities, ...m.abilities.map((ir: AbilityIR): DerivedAbility => ({ ir, origin: { k: 'effect', effect: e.id } }))];
       d.keywords = keywordsOf(d.abilities);

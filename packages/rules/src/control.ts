@@ -57,7 +57,8 @@ export function settleControl(state: GameState, lib: CardLibrary): void {
     state.effects = state.effects.filter((e) => stillTied(state, lib, e));
     again = state.effects.length < before;
   }
-  // "For as long as it has a flood counter on it": of each thing alone, and for good (CR 611.2b).
+  // "For as long as it has a flood counter on it": of each thing alone, and for good (CR 611.2b). The last counter leaving ends it at
+  // once (events.ts endWithCounter); here go those that had none to begin with, or are gone.
   if (state.effects.some((e) => e.whileCounter !== undefined)) {
     state.effects = state.effects.flatMap((e) => {
       const kind = e.whileCounter;

@@ -126,6 +126,8 @@ export interface CopiableValues {
   ownName?: string;
   name: string;
   manaCost: CostSymbol[];
+  /** With an empty manaCost: it is {0}, which can be paid, and not no mana cost at all (CR 202.1b, 118.6). */
+  zeroCost?: true;
   colors: Color[];
   supertypes: Supertype[];
   types: CardType[];
@@ -195,6 +197,8 @@ export interface Derived {
   commander: boolean;
   name: string;
   manaCost: CostSymbol[];
+  /** Its mana cost is {0}, as CopiableValues says it. */
+  zeroCost?: true;
   /** CR 202.3. */
   manaValue: number;
   colors: Color[];
@@ -554,6 +558,8 @@ export interface StackData {
   atOnce?: true | 'part';
   /** What this does is part of this permanent's entering, which does not see it (CR 603.6d, 614.12; enterDeed.ts). */
   asEnters?: ObjId;
+  /** The permanents as part of whose entering that one enters (atOnce.ts). */
+  asAlso?: ObjId[];
   /** The effects on draws that do not apply to what this draws (CR 614.5; atOnce.ts). */
   without?: string[];
   /** Decides at resolution: automatic, confirm the reading first, or resolve by hand. */

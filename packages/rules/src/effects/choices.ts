@@ -77,7 +77,8 @@ function facedWords(run: Run, e: EffectIR): string {
 }
 
 export function modal(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): Out {
-  if (step.who !== undefined) return villainous(run, step, answers);
+  // (A choice of the controller's own as this resolves is asked the same way, but nobody faces it: it is never made an additional time, CR 701.55c.)
+  if (step.who !== undefined) return villainous(run, step.who === 'you' ? { ...step, again: true } : step, answers);
   if (run.memo.listed) return askModes(run, step, undefined, answers);
   // A resolution that had begun in a game saved before those two existed: a list of the effect's own is told by its words.
   const words = JSON.stringify(step);
