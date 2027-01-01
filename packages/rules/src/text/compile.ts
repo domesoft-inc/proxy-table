@@ -948,7 +948,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
   // (Nor by an alternative cost, which is asked about as the spell is cast; nor by the number of counters something enters with.)
-  if (!turnedAsItHappens(aimed as AbilityIR) && (aimed.kind === 'replacement' || (aimed.kind === 'static' && (JSON.stringify(aimed.mods).includes('"turned":') || !turnedIsPrinted(aimed.cond)))) && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
+  if (!turnedAsItHappens(aimed as AbilityIR) && (aimed.kind === 'replacement' || (aimed.kind === 'static' && (JSON.stringify(aimed.mods.filter((m) => !('rule' in m && m.rule.k === 'castOnlyIf'))).includes('"turned":') || !turnedIsPrinted(aimed.cond)))) && JSON.stringify(aimed).includes('"turned":')) return unread(span.text, span, 'what happened this turn is not counted all the time');
   const told = settleInTurn(aimed);
   if (told === null) return unread(span.text, span, 'who of the players is meant');
   // "If it doesn't have the same name as ...", "if that enchantment is an Aura, ... to the token": of the one object the event is about.

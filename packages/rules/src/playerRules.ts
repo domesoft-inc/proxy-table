@@ -18,6 +18,7 @@ import type { CostSymbol } from '@proxytable/shared';
 import { allChars, chars, countedChars } from './characteristics.js';
 import { chosenFits, chosenFor, chosenOf } from './chosen.js';
 import type { Chosen } from './chosen.js';
+import { landsMaking } from './couldProduce.js';
 import { clone } from './clone.js';
 import { countedSort, sorceryNow } from './costs.js';
 import type { GameEvent } from './events.js';
@@ -388,14 +389,14 @@ export function cantBeSacrificed(state: GameState, lib: CardLibrary, id: ObjId):
 }
 
 /** Whether a rule keeps players from paying life to cast spells or activate abilities (CR 601.2h, 602.2b); no life at all can always be paid (CR 119.4b). */
-export const lifeBarred = (state: GameState, lib: CardLibrary): boolean => rulesInForce(state, lib).some((f) => f.rule.k === 'payBan');
+export const lifeBarred = (state: GameState, lib: CardLibrary, /** For a mana ability. */ mana = false): boolean => rulesInForce(state, lib).some((f) => f.rule.k === 'payBan' && !(mana && f.rule.notMana));
 
 /** Whether a rule keeps this permanent from being sacrificed to cast a spell or activate an ability. */
 export function sacrificeBarred(state: GameState, lib: CardLibrary, id: ObjId): boolean {
   const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'payBan');
   if (force.length === 0 || findObject(state, id)?.zone !== 'battlefield') return false;
   const d = chars(state, lib, id);
-  return force.some((f) => f.rule.k === 'payBan' && matchesObjectFilter(state, f.rule.sacrifice, d, f.controller, f.source));
+  return force.some((f) => f.rule.k === 'payBan' && f.rule.sacrifice !== undefined && matchesObjectFilter(state, f.rule.sacrifice, d, f.controller, f.source));
 }
 
 /** The same for an effect that would have it sacrificed: also "spells and abilities your opponents control can't cause you to sacrifice permanents", said of what resolves now (CR 101.2). */
@@ -568,6 +569,9 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
       .map((d) => statFor(d, q.total));
     return q.greatest ? each.reduce((a, b) => Math.max(a, b), 0) : each.reduce((a, b) => a + b, 0);
   }
+  if ('landsMaking' in q) return landsMaking(state, lib, controller, q.landsMaking);
+  if ('allCounters' in q) return [...allChars(state, lib, 'battlefield').map((d) => d.counters), ...state.players.filter((p) => p.status === 'playing').map((p) => p.counters)]
+    .reduce((n, c) => n + Object.values(c).reduce((a, b) => a + b, 0), 0);
   if ('mostOfOpponent' in q) return mostOfOpponent(state, controller, allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOpponent, d, ctx)), q.all);
   if ('colorsAmong' in q) return new Set(countedChars(state, lib, q.colorsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.colorsAmong, d, ctx)).flatMap((d) => d.colors)).size;
   if ('countersOn' in q) {

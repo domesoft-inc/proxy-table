@@ -374,7 +374,7 @@ function abilitiesLess(state: GameState, lib: CardLibrary, seat: Seat, source: O
     const you = m.src.controller;
     const held = findObject(state, m.src.id)?.attachedTo;
     const holder = held && 'obj' in held ? held.obj : null;
-    if (r.sources === 'holder' ? source === null || holder !== source
+    if (r.sources === 'self' ? source !== m.src.id : r.sources === 'holder' ? source === null || holder !== source
       : r.sources ? at === null || (!r.sources.chosenName && at.zone !== (r.sources.zone ?? 'battlefield')) || !matchesObjectFilter(state, r.sources.chosenName ? { ...r.sources, zone: at.zone } : r.sources, at, you, m.src.id) : r.who === undefined && !r.everyone && you !== seat) continue;
     if (r.who !== undefined && (r.who === 'you') !== (you === seat)) continue;
     if (r.first && (readTurnLog(state)?.sorts?.ofArtifact?.[seat] ?? 0) > 0) continue;

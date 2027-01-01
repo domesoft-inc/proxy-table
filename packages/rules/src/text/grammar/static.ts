@@ -19,7 +19,7 @@ import { ahead, alt, end, lazy, lit, longest, many, map, number, opt, punct, rem
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
 import { besidesTypes, colorWord, keywordName, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
-import { anyMana } from './spending.js';
+import { ownAnyMana, anyMana } from './spending.js';
 import { asLongAs, asLongAsIt, asLongAsItIs, condition, unless, whileFirst } from './condition.js';
 import { cost, costPart } from './cost.js';
 import { granted, kwAbility } from './effect.js';
@@ -103,6 +103,7 @@ const onEach = alt(word('it', 'them'), lit('that creature'));
 const forEachOwn: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), lazy(() => counterKind), lit('counter on'), onEach), ([, kind]): Quantity => ({ ofEach: 'counters', kind })),
   map(lit('for each of (its|their) colors'), (): Quantity => ({ ofEach: 'colors' })),
+  map(lit('for each point of bushido it has'), (): Quantity => ({ ofEach: 'bushido' })),
   // (The description takes "with the same name as that creature" along with it: here that creature is each one that gets the bonus.)
   map(seq(lit('for each other'), lazy(() => filterPhrase)), ([, { f: { sharesNameWith, ...f }, plural }]): Quantity | null =>
     (plural || sharesNameWith?.t !== 'it' || (f.zone ?? 'battlefield') !== 'battlefield' ? null : { ofEach: 'named', filter: f })),
@@ -387,7 +388,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(spellsYouCast, word('cost', 'costs'), manaRun, word('less', 'more'), opt(lit('to cast'))), ([s, , delta, dir]) =>
     ({ mods: [rule({ k: 'costChange', spells: s.spells, who: s.who, delta, reduce: dir === 'less' })] })),
   map(seq(lit('if you would roll one or more dice'), punct(','), lit('instead roll that many dice plus one and ignore the lowest roll')), () => ({ mods: [rule({ k: 'extraDie' })] })),
-  map(anyMana, (m) => ({ mods: [rule({ k: 'anyMana', ...m })] })),
+  map(alt<P<Omit<Extract<RuleModIR, { k: 'anyMana' }>, 'k'>>[]>(ownAnyMana, anyMana), (m) => ({ mods: [rule({ k: 'anyMana', ...m })] })),
   map(seq(lit('for each'), manaRun, lit('in a cost'), punct(','), lit('you may pay 2 life rather than pay that mana')), ([, m]) => (m.length === 1 && m[0]?.kind === 'color' ? { mods: [rule({ k: 'lifeForColor', color: m[0].c })] } : null)),
   map(seq(lit('while voting'), punct(','), alt(map(lit('you may vote an additional time'), () => true), map(lit('you get an additional vote'), () => false))), ([, , may]) => ({ mods: [rule({ k: 'extraVote', ...(may ? { may: true as const } : {}) })] })),
   map(seq(lit('if you would copy a spell one or more times'), punct(','), lit('instead copy it that many times plus an additional time'), punct('.'), lit('you may choose new targets for the additional copy')), () => ({ mods: [rule({ k: 'extraSpellCopy' })] })),
@@ -633,7 +634,7 @@ const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : 
 const treasureSpent: P<Quantity> = map(lit('for each mana from a treasure spent to cast them'), () => ({ spent: 'any' as const, of: 'source' as const, from: { subtypes: ['Treasure'] } }));
 const onItself = alt(lit('counter on it'), lit('counter on ~'));
 /** What replace.ts can count for a permanent that is entering: also the mana its spell was cast with (CR 601.2h). */
-const enterAmount = (q: Quantity): boolean => staticAmount(q)
+const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q === 'object' && 'convokers' in q)
   // (Of the type chosen as it enters: text/enterChoice.ts countsOnce.)
   || (typeof q !== 'number' && 'count' in q && q.count.chosenType === true && (() => { const { chosenType: _chosen, ...rest } = q.count; return staticAmount({ ...q, count: rest }); })()) || (typeof q !== 'number' && 'total' in q && q.also !== undefined && [q.of, q.also].every((of) => enterAmount({ total: q.total, of }))) || (typeof q !== 'number' && 'total' in q && q.also === undefined && q.total !== 'counters' && (q.of.zone === undefined || q.of.zone === 'battlefield') && staticAmount({ count: q.of })) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
 

@@ -50,4 +50,8 @@ export const SAME_FEW: readonly Pair[] = [
   [/^(~ deals X damage to target creature or planeswalker and you gain X life)\. X is /gm, '$1, where X is '],
   // A rule for a player's next turn: the player is chosen first, as the words after it speak of them (CR 508.1d, 601.2c).
   [/(^|: )During (target (?:player|opponent))'s next turn, (?:creatures|each creature) that player controls attacks?( you| ~|) if able\./gm, '$1Choose $2. Creatures that player controls attack$3 during their next turn if able.'],
+  // A spell not cast yet is not among those cast: "another" says nothing of it (CR 601.3).
+  [/^(Cast this spell only if you've cast )another (white|blue|black|red|green) spell this turn\.$/gm, '$1a $2 spell this turn.'],
+  [/^As long as (you've discarded a card this turn), you may pay (\{[^.\n]+\}) to cast this spell\.$/gm, "If $1, you may pay $2 rather than pay this spell's mana cost."],
+  [/^You can cast spells only during your turn and you can cast no more than (two) spells each turn\.$/gm, "You can cast spells only during your turn.\nYou can't cast more than $1 spells each turn."],
 ];

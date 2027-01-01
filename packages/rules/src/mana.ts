@@ -529,7 +529,7 @@ export function checkActivation(state: GameState, lib: CardLibrary, seat: Seat, 
   const banned = activateForbidden(state, lib, seat, d, true, false, ir?.kind === 'activated' ? ir : undefined);
   if (banned !== null) return refuse(banned);
   if (info.life > 0 && lifeLocked(state, lib, seat, 'lose', 'payment')) return refuse("Your life total can't change, so you can't pay life.");
-  if (info.life > 0 && lifeBarred(state, lib)) return refuse(LIFE_BARRED);
+  if (info.life > 0 && lifeBarred(state, lib, true)) return refuse(LIFE_BARRED);
   if (info.sacrificeSelf && sacrificeBarred(state, lib, id)) return refuse(d.name + " can't be sacrificed to activate an ability.");
   if (info.mana && poolFor(state, lib, seat, info.mana, d, info.life) === null) return refuse(d.name + ' costs mana to use: add that mana to your pool first.');
   if (info.energy !== undefined && info.energy > energyOf(state, seat)) return refuse(NO_ENERGY);
@@ -548,7 +548,7 @@ function poolFor(state: GameState, lib: CardLibrary, seat: Seat, cost: readonly 
   const free = pool.map((u, i) => ({ u, i })).filter((x) => maySpend(x.u, { kind: 'ability', d })).sort((a, b) => Number(a.u.restriction === null) - Number(b.u.restriction === null) || many(b.u.type) - many(a.u.type) || a.i - b.i);
   // Life only where a rule lets a symbol be paid with it, and the mana is not there (CR 119.4).
   for (const req of requirementsOf(asPaid(state, lib, seat, { kind: 'ability', d }, cost), 0)) {
-    if (req.life > 0 && (req.life + taken > playerOf(state, seat).life || lifeLocked(state, lib, seat, 'lose', 'payment') || lifeBarred(state, lib))) continue;
+    if (req.life > 0 && (req.life + taken > playerOf(state, seat).life || lifeLocked(state, lib, seat, 'lose', 'payment') || lifeBarred(state, lib, true))) continue;
     const used = assignUnits(req, free.map((x) => x.u));
     if (used !== null) return { units: used.map((k) => (free[k] as { i: number }).i), life: req.life };
   }

@@ -1,6 +1,7 @@
 // What every executor shares (effects.ts drives, effects/*.ts carry out): the instruction queue and
 // the resolution in progress (Run, Memo), asking a question, and the lookups that work out what an
 // instruction speaks of: objects, players, numbers, conditions.
+import { counted } from '../playerRules.js';
 import { withOthers } from '../merged.js';
 import { ask } from '../agenda.js';
 import { effectSteps, isLegalTarget, sourceDerivedOf, targetSlots } from '../casting.js';
@@ -890,6 +891,8 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (q.from) return units === null ? null : countFrom(run.state, run.lib, units, q.from, run.you);
     return units === null ? null : units.filter((u) => q.spent === 'any' || (q.spent === 'snow' ? u.snow : u.type === q.spent)).length;
   }
+  if ('convokers' in q) return run.obj.stack?.convoked?.length ?? null;
+  if ('allCounters' in q || 'landsMaking' in q) return counted(run.state, run.lib, q, run.you, run.self, 0);
   if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;
   // Said of each permanent a static ability changes (layers.ts), never by an effect.
   if ('timesAttacked' in q || 'ofEach' in q || 'ofSpell' in q) return null;

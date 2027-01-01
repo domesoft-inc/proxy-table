@@ -1886,6 +1886,12 @@ export type Quantity =
   | { x: true }                                                  // the announced X (CR 107.3)
   /** "For each mana from an artifact source spent to cast it": asked of the spell as its permanent enters. */
   | { artifactManaSpent: true }
+  /** "For each creature that convoked it" (CR 702.51c): of the spell, as its permanent enters. */
+  | { convokers: true }
+  /** "For each counter among players and permanents" (CR 122.1): every counter there is on either. */
+  | { allCounters: true }
+  /** "For each land your opponents control that could produce {C}" (CR 106.7): worked out by couldProduce.ts. */
+  | { landsMaking: 'C'; whose: 'opponents' }
   /** What the source devoured as it entered (CR 702.82b-c), of a kind: "for each creature it devoured". */
   | { devoured: ObjectFilter }
   /** "For each poison counter your opponents have" (CR 122.1, 704.5c). */
@@ -1977,6 +1983,8 @@ export type Quantity =
    */
   | { ofEach: 'counters'; kind: string; now?: Record<string, number> }
   | { ofEach: 'colors' }
+  /** "For each point of bushido it has" (CR 702.45b): the numbers of its bushido abilities together. */
+  | { ofEach: 'bushido' }
   | { ofEach: 'named'; filter: ObjectFilter; now?: Record<string, number> }
   /** "+1/+1 for each other creature that shares a creature type with it", "+2/+0 for each Equipment attached to it": counted by layers.ts, as the permanents are in that layer. */
   | { ofEach: 'kin' | 'attached'; filter: ObjectFilter }
@@ -2718,7 +2726,7 @@ export type RuleModIR =
   /** "... can't cause you to discard cards" (CR 101.2, 701.9). */
   | { k: 'cantCauseDiscard' }
   /** "Players can't pay life or sacrifice creatures to cast spells or activate abilities" (CR 118.3, 601.2h, 602.2b): mana abilities too; effects, special actions and costs to attack or block are not touched. */
-  | { k: 'payBan'; sacrifice: ObjectFilter }
+  | { k: 'payBan'; /** Absent where only life is meant. */ sacrifice?: ObjectFilter; /** "... or to activate abilities that aren't mana abilities" (CR 605.1). */ notMana?: true }
   /** "If an opponent would search a library, that player searches the top four cards of that library instead" (CR 701.23, 614.1a): a player who searches sees and finds only those; what is shuffled after stays the whole library. */
   | { k: 'searchTop'; n: number }
   /** "Spells and abilities your opponents control can't cause their controller to search their library" (CR 701.23, 101.2). */
@@ -2956,7 +2964,7 @@ export type RuleModIR =
    * loyalty, 606; ninjutsu, 702.49; power-up, 702.193). who: only those that player activates; everyone: whoever does. aimed: only those that target such an
    * object. 'self' is ~, 'holder' the permanent ~ is attached to.
    */
-  | { k: 'abilitiesLess'; n: Quantity; sources?: ObjectFilter | 'holder'; notMana?: true; floor?: true; more?: true;
+  | { k: 'abilitiesLess'; n: Quantity; /** 'self': the abilities of what says it alone. */ sources?: ObjectFilter | 'holder' | 'self'; notMana?: true; floor?: true; more?: true;
     sort?: AbilitySort; who?: 'you' | 'opponents'; aimed?: ObjectFilter | 'self' | 'holder'; everyone?: true;
     /** "The first activated ability of an artifact you activate each turn": sources are artifacts, and none was activated yet (TurnLog.sorts). */ first?: true }
   /**
@@ -3051,7 +3059,7 @@ export type RuleModIR =
    * can't be cast while cond does not hold, or outside the steps of during (in your own turn with yourTurn).
    */
   /** "You may spend mana as though it were mana of any color" (color), "you can spend mana of any type to cast creature spells" (CR 609.4b, anyMana.ts); only: what it may be spent on that way. */
-  | { k: 'anyMana'; who: 'you' | 'eachPlayer'; color?: true; only?: SpendRestrictionIR }
+  | { k: 'anyMana'; who: 'you' | 'eachPlayer'; color?: true; only?: SpendRestrictionIR; /** "To activate ~'s abilities": only for those of the source itself. */ own?: true }
   /** "If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll" (CR 706.6, 614.1a). */
   | { k: 'extraDie' }
   /** "For each {B} in a cost, you may pay 2 life rather than pay that mana" (CR 118.9, anyMana.ts): in every cost its controller pays. */
