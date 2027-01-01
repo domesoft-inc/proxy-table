@@ -1378,7 +1378,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'revealCards': return one('reveal ' + refText(s.what));
     case 'newTargets': return one('you may choose new targets for ' + refText(s.what));
     case 'changeTarget': return one('change ' + (s.to && s.what.t === 'target' && !s.what.req.singleTargetSpell ? 'a' : 'the') + ' target of ' + refText(s.what) + (s.to ? ' to ' + refText(s.to) : ''));
-    case 'choosePlayer': return one((s.from === 'opponent' ? 'choose an opponent' : 'choose a player') + (s.mostLife ? ' with the most life or tied for most life' : '') + (s.most ? ' who ' + (typeof s.most === 'object' && 'count' in s.most ? 'controls' : 'has') + ' the most ' + heldText(s.most) : '') + (s.random ? ' at random' : '') + (s.notAttacked ? " that ~ didn't attack during your last combat" : ''));
+    case 'choosePlayer': return one((s.from === 'opponent' ? 'choose an opponent' : 'choose a player') + (s.mostLife ? ' with the most life or tied for most life' : '') + (s.most && JSON.stringify(s.most) === '{"minus":[0,{"lifeOf":"thatPlayer"}]}' ? ' with the lowest life total' : s.most ? ' who ' + (typeof s.most === 'object' && 'count' in s.most ? 'controls' : 'has') + ' the most ' + heldText(s.most) : '') + (s.random ? ' at random' : '') + (s.notAttacked ? " that ~ didn't attack during your last combat" : ''));
     case 'look': return one(lookText(s, { filterText, amountText, article }));
     case 'revealUntil': return one(revealUntilText(s, { filterText, amountText: timesText, article }));
     // Suspend (CR 702.62; effects/suspend.ts).
@@ -1402,6 +1402,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.who === 'you' && s.filter.zone === 'hand' && Object.keys(s.filter).length === 1 && next?.op === 'move' && next.to === 'library' && (next.pos === 'top' || next.pos === 'bottom') && next.what.t === 'it') {
         return { text: 'put ' + (s.n === 1 ? 'a card' : s.upTo && typeof s.n === 'object' && 'cards' in s.n ? 'any number of cards' : (s.upTo ? 'up to ' : '') + amountText(s.n) + ' cards') + ' from your hand on ' + (next.pos === 'top' ? 'top of' : 'the bottom of') + ' your library' + (s.n === 1 ? '' : ' in any order'), used: 2 };
       }
+      const limit = s.atMost ? ' with total ' + (s.atMost.stat === 'manaValue' ? 'mana value' : s.atMost.stat) + ' ' + amountText(s.atMost.n) + ' or less' : '';
       // As many as there are is any number of them.
       // (Cards of a hand up to a number of something else are not: that number is said.)
       const shown = next?.op === 'revealCards' || (next?.op === 'returnToHand' && s.n === 99 && s.upTo && s.who === 'you') ? chosenVerbText(s, next, { filterText, amountText, article }) : null;
@@ -1416,7 +1417,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (unlimited && s.who === 'you' && !s.among) {
         if (s.filter.zone === 'hand' && next?.op === 'move' && next.to === 'battlefield') return { text: 'put any number of ' + filterText({ ...s.filter, zone: undefined }, false) + ' cards from your hand onto the battlefield' + (next.tapped ? ' tapped' : ''), used: 2 };
         if (next && (next.op === 'tap' || next.op === 'untap') && next.what.t === 'it') return { text: 'you may ' + next.op + ' any number of ' + filterText(s.filter, true) + ' you control', used: 2 };
-        return one('choose any number of ' + filterText(s.filter, true) + (s.differentNames ? ' with different ' + (s.differentNames === true ? 'names' : s.differentNames === 'manaValue' ? 'mana values' : s.differentNames + 's') : ''));
+        return one('choose any number of ' + filterText(s.filter, true) + limit + (s.differentNames ? ' with different ' + (s.differentNames === true ? 'names' : s.differentNames === 'manaValue' ? 'mana values' : s.differentNames + 's') : ''));
       }
       if (s.among && s.filter.controller === 'you') {
         const chosen = 'choose any number of ' + filterText(s.filter, true) + ' that had a counter put on them this way';

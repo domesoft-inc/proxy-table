@@ -134,6 +134,7 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(lit('attacking enchanted player'), (): Part => ({ trait: { attackingHost: true } })),
   map(seq(alt(lit("that wasn't cast"), lit("that weren't cast")), not(word('from'))), (): Part => ({ trait: { uncast: true } })),
   map(lit('with a mana ability'), (): Part => ({ trait: { makesMana: true } })),
+  map(lit('without mana abilities'), (): Part => ({ not: { trait: { makesMana: true } } })),
   map(lit('that (has|have) an adventure'), (): Part => ({ trait: { adventure: true } })),
   map(seq(alt(map(lit('that blocked or (was|were) blocked'), () => true), map(lit('that blocked'), () => false)), opt(seq(lit('by'), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null)), lit('this turn')), ([either, by]): Part | null =>
     (by && (by[2].plural || (by[2].f.zone ?? 'battlefield') !== 'battlefield' || !either) ? null : { trait: { fought: { as: either ? 'either' : 'blocker', ...(by ? { by: by[2].f } : {}) } } })),

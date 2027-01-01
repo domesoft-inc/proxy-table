@@ -56,6 +56,19 @@ export const SAME_FEW: readonly Pair[] = [
   [/^You can cast spells only during your turn and you can cast no more than (two) spells each turn\.$/gm, "You can cast spells only during your turn.\nYou can't cast more than $1 spells each turn."],
   [/^(Whenever an? (?:[a-z]+ )?(?:artifact|creature|enchantment|land|permanent)) enters under an opponent's control\b/gm, '$1 an opponent controls enters'],
   [/\bit's a (land|creature|artifact) or (double-faced) card\b/g, "it's a $1 card or a $2 card"],
+  [/\b(all creatures) it blocked this (turn|combat)\b/g, '$1 that were blocked by it this $2'],
+  [/\b(each creature) it blocked this (turn|combat)\b/g, '$1 that was blocked by it this $2'],
+  // A number counted as it is done is the same said in the sentence after it (CR 608.2h).
+  [/\bcount (the number of [^.\n]+)\. (Creatures your opponents control with power less than or equal to )that number (can't block this turn)/g, '$2$1 $3'],
+  [/\bprevent all combat damage ~ would deal this turn\b/g, 'prevent all combat damage that would be dealt by ~ this turn'],
+  [/\bhave it (deal damage equal to its power to you and any target)\b/g, 'have ~ $1'],
+  [/\b(search that player's library for a card and exile it, then )the player shuffles\b/g, '$1that player shuffles'],
+  [/\bthat player reveals their hand and you choose (a [^.\n]*card from it\. Exile that card)/gi, 'that player reveals their hand. You choose $1'],
+  [/^(When ~ enters, if tribute wasn't paid, it gains [a-z ]+) and "/gm, '$1. It gains "'],
+  [/\bif ~ has (\w+ or more) (\w+) counters on it, remove all of them from it and create\b/g, 'if ~ has $1 $2 counters on it, remove all $2 counters from it and create'],
+  [/\b(reveal your hand and put all [a-z ]+ cards from )it( onto the battlefield)\b/g, '$1your hand$2'],
+  [/^(Whenever you roll a )1 or 2,/gm, '$12 or less,'],
+  [/\b(that player reveals the top card of their library\. If it's an? [^.\n]+ card, )the player (may put it onto the battlefield)\b/g, '$1that player $2'],
   // ~ is itself a creature with its name (CR 201.2).
   [/^Whenever ~ or another creature with the same name deals\b/gm, 'Whenever a creature named ~ deals'],
   // The power of the creature given up, as it was (CR 608.2h).

@@ -120,11 +120,33 @@ export function spreadCounters(run: Run, step: StepOf<'spreadCounters'>, answers
   return 'next';
 }
 
+/** Counters of one kind moved from several permanents onto one (CR 122.5): all of them arrive at once. any: how many from each is chosen as it is done. */
+function gatherCounters(run: Run, kind: string, all: readonly ObjId[], to: ObjId | undefined, any: boolean, answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  if (to === undefined || countersForbidden(state, lib, { obj: to }, kind, rulesInForce(state, lib))) return 'next';
+  const held = (id: ObjId): number => getObject(state, id).counters[kind] ?? 0;
+  const from = all.filter((id) => held(id) > 0 && !counterStays(state, lib, id, kind));
+  if (from.length === 0) return 'next';
+  if (any && !answers) {
+    return askFor(run, from.map((id) => makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: 'moving ' + kind + ' counters',
+      body: { k: 'chooseNumber', min: 0, max: held(id), text: 'Move how many ' + kind + ' counters from ' + chars(state, lib, id).name + '?' }, default: { k: 'chooseNumber', n: held(id) },
+    })));
+  }
+  const taken = from.map((id, i) => { const a = answers?.[i]; return any && a?.k === 'chooseNumber' ? Math.max(0, Math.min(held(id), Math.floor(a.n))) : held(id); });
+  from.forEach((id, i) => { if (taken[i]) changeCounters(state, { obj: id }, kind, -(taken[i] as number), run.you); });
+  const sum = taken.reduce((a, b) => a + b, 0);
+  if (sum > 0) putCounters(state, lib, to, kind, sum, run.you);
+  memo.them = [to];
+  return 'next';
+}
+
 export function moveCounters(run: Run, step: StepOf<'moveCounters'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   const on = (id: ObjId | undefined): id is ObjId => id !== undefined && findObject(state, id)?.zone === 'battlefield';
   const from = objectsOf(run, step.from)[0];
   const to = objectsOf(run, step.to)[0];
+  if (step.from.t === 'each' && step.kind !== undefined) return gatherCounters(run, step.kind, objectsOf(run, step.from).filter((id) => id !== to && on(id)), on(to) ? to : undefined, step.any === true, answers);
   if (!on(from) || !on(to) || from === to) return 'next';
   const force = rulesInForce(state, run.lib);
   const held = getObject(state, from).counters;
