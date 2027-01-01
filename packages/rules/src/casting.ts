@@ -1517,6 +1517,8 @@ export function targetSlots(steps: readonly StepIR[], lists: ModeLists): { i: nu
       for (const [key, part] of Object.entries(rec)) if (!LATER_ABILITIES[rec.op]?.includes(key)) walk(part);
       return;
     }
+    // What a permanent, a player's emblem or a token is given is an ability of its own, which is aimed when it is used (CR 115.1, 603.3d).
+    if (typeof rec.kind === 'string' && ABILITY_KINDS.has(rec.kind)) return;
     // A token's own abilities (TokenSpec.abilities).
     if (Array.isArray(rec.abilities) && Array.isArray(rec.types) && Array.isArray(rec.subtypes)) {
       for (const [key, part] of Object.entries(rec)) if (key !== 'abilities') walk(part);
@@ -1586,6 +1588,8 @@ export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObjec
   const open = modal.modes.map((_, i) => i).filter((i) => !spent.includes(i));
   return (open.length >= min ? open : modal.modes.map((_, i) => i)).slice(0, min);
 }
+
+const ABILITY_KINDS: ReadonlySet<string> = new Set<AbilityIR['kind']>(['triggered', 'activated', 'static', 'replacement', 'spell', 'keyword']);
 
 /** The parts of an instruction that are abilities of another object, now or later: see targetReqs. */
 const LATER_ABILITIES: Readonly<Record<string, readonly string[]>> = {

@@ -91,6 +91,8 @@ export type QStep = StepIR
   | { op: '_shuffleLibraries'; seats: Seat[] };
 
 export interface Memo {
+  /** The last number worked out about "it", for a later instruction that means the same number (Quantity, again). */
+  stat?: { of: 'power' | 'toughness' | 'manaValue'; n: number };
   obj: ObjId | null;
   /** The spell's own card or the ability's source, where an instruction of this resolution put it (null: nowhere, CR 400.7j); absent while it is where it was (effects.ts goesOn). */
   card?: ObjId | null;
@@ -855,12 +857,15 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (q.of.t === 'linked' && q.of.key !== 'chosen') {
       return objectsOf(run, q.of).map((id) => chars(run.state, run.lib, id)).reduce((sum, d) => sum + ((q.stat === 'manaValue' ? d.manaValue : q.stat === 'power' ? d.power : d.toughness) ?? 0), 0);
     }
+    if (q.again && run.memo.stat?.of === q.stat) return run.memo.stat.n;
     const d = derivedOf(run, q.of);
     // "You lose life equal to its mana value" when no card was revealed, exiled or sacrificed: there is no number, so it is 0 (CR 107.2).
     // The Equipment is on nothing, the Aura never was on anything: there is no such creature, and no number either.
     if (!d && (q.of.t === 'enchanted' || q.of.t === 'equipped')) return 0;
     if (!d) return q.of.t === 'it' && run.memo.none === true && run.memo.them.length === 0 ? 0 : null;
-    return q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness) ?? 0;
+    const n = q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness) ?? 0;
+    if (q.of.t === 'it') run.memo.stat = { of: q.stat, n };
+    return n;
   }
   if ('damageOn' in q) {
     syncTurnLog(run.state, run.lib);

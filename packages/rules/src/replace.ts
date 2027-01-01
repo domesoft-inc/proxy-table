@@ -156,10 +156,16 @@ export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEve
   return out;
 }
 
-/** The zone-change effects of permanents that are about to leave together, for the moves of the others (MoveRequest wereThere). */
+/**
+ * The zone-change effects of permanents that are about to leave together, and of what is attached to one of them, for the
+ * moves of the others (MoveRequest wereThere). on: what the effect's source was attached to before the event (CR 614.4).
+ */
 export function leavingEffects(state: GameState, lib: CardLibrary, ids: ReadonlySet<ObjId>): NonNullable<MoveRequest['wereThere']> {
-  return effectsOn(state, lib, 'zoneChange').flatMap((c) => (c.src !== null && c.source !== null && ids.has(c.source) && c.src.zone === 'battlefield'
-    ? [{ key: c.key, source: c.source, controller: c.controller, name: c.name, rep: c.rep }] : []));
+  return effectsOn(state, lib, 'zoneChange').flatMap((c) => {
+    if (c.src === null || c.source === null || c.src.zone !== 'battlefield') return [];
+    const on = c.src.attachedTo !== null && 'obj' in c.src.attachedTo ? c.src.attachedTo.obj : null;
+    return ids.has(c.source) || (on !== null && ids.has(on)) ? [{ key: c.key, source: c.source, controller: c.controller, name: c.name, rep: c.rep, ...(on !== null ? { on } : {}) }] : [];
+  });
 }
 
 /** What a replacement effect does, in a few words, for the question about the order. */
@@ -982,6 +988,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
   const elsewhere = obj.zone !== 'battlefield';
   if ((elsewhere && req.to !== 'graveyard') || req.to === 'battlefield' || req.cause === 'fix' || req.cause === 'left') return { req, returned: false };
   const inForce = effectsOn(state, lib, 'zoneChange');
+  const wasOn = new Map((req.wereThere ?? []).flatMap((w) => (w.on === undefined ? [] : [[w.key, w.on] as const])));
   // Of what leaves in the same event and was moved before this one: as it was before the event, it was there (CR 614.4).
   for (const w of req.wereThere ?? []) if (!inForce.some((c) => c.key === w.key)) inForce.push({ ...w, src: null, self: false });
   // "If ~ would be put into a graveyard from anywhere": of the card alone, wherever it is (CR 113.6); on the battlefield it is in force already.
@@ -1024,7 +1031,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     if (m.card !== undefined) return false;   // the commander rule has its own path (zones.ts)
     if (c.objs) return c.objs.includes(me.id);
     if (m.what === undefined) return false;
-    return m.what === 'self' ? c.source === me.id : matchBody(state, m.what, me, c.controller, c.source, { lib });
+    return m.what === 'self' ? c.source === me.id : matchBody(state, m.what, me, c.controller, c.source, { lib, ...(wasOn.has(c.key) ? { host: wasOn.get(c.key) as ObjId } : {}) });
   });
   if (all.length === 0) return { req, returned: false };
   const p: Picker = { picks: req.replPicks ?? [], used: 0 };

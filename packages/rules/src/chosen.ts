@@ -121,8 +121,8 @@ export function chosenFits(f: ObjectFilter, d: Pick<Derived, 'types' | 'subtypes
 /**
  * v, the instructions still to come of an ability that has just chosen something as it resolves (CR
  * 608.2d), with the choice written into them: a color, a type or a name is from here on that one,
- * whatever the ability's source has chosen for itself or chooses later. (A spell keeps its choice on
- * itself, where chosenFor finds it.) kind: what a card must be to have the name ("a nonland card name", CR 201.4a).
+ * whatever the ability's source has chosen for itself or chooses later. A spell keeps its choice on itself too,
+ * but what it makes (an emblem, a token, a delayed trigger, an ability it grants) outlives it and has chosen nothing. kind: what a card must be to have the name ("a nonland card name", CR 201.4a).
  */
 export function pinChosen<T>(v: T, c: Chosen, kind?: ObjectFilter): T {
   if (Array.isArray(v)) return v.map((x) => pinChosen(x, c, kind)) as T;
@@ -136,6 +136,7 @@ export function pinChosen<T>(v: T, c: Chosen, kind?: ObjectFilter): T {
   if (out.chosenColor === true && c.color !== undefined) { delete out.chosenColor; also({ colors: [c.color] }, 'colors'); }
   if (out.chosenType === true && c.types !== undefined) { delete out.chosenType; also({ subtypes: [...c.types] }, 'subtypes'); }
   if (out.chosenName === true && c.name !== undefined) { delete out.chosenName; also({ name: c.name }, 'name'); if (kind) out.not = { anyOf: [{ not: kind }, ...(out.not === undefined ? [] : [out.not])] }; }
+  if (out.op === 'addMana' && out.choices === 'chosenColor' && c.color !== undefined) out.choices = [[c.color]];
   return out as T;
 }
 
