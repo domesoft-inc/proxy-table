@@ -166,6 +166,17 @@ describe('a swarm divided while a trigger speaks of all of it', () => {
 });
 
 describe('a loop that is counted', () => {
+  it('leaves only the one itself out of what "other" creatures did this turn', () => {
+    // Two enter each round and one of them stays: what is remembered of the one that stays is that one only.
+    const t = table([device('{0}, Sacrifice a creature: Create two 1/1 green Frog creature tokens. You gain 1 life.', 'Altar')], 1);
+    let uses = 0;
+    while (!viewFor(t.sc.state, t.sc.lib, 0).loop && uses < 12) { t.use('Altar'); uses++; }
+    t.loop(50_000);
+    const entered = turnLog(t.sc.state).asEntered!;
+    expect(tally(entered)).toBe(2 * (50_000 + uses));
+    for (const o of t.tokens()) expect(tally(entered.filter((d) => d.id === o.id))).toBeLessThanOrEqual(howMany(o));
+  });
+
   it('is none where each round adds a turn', () => {
     const t = table([device('{0}: Take an extra turn after this one. You gain 1 life.')]);
     for (let i = 0; i < 4; i++) t.use();

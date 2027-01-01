@@ -29,7 +29,7 @@ import type { CardLibrary } from './library.js';
 import { printedName } from './library.js';
 import { describe } from './log.js';
 import type { Answer, Prompt } from './prompts.js';
-import type { GameObject, GameState, Json, LoopEntry, LoopRun, LoopTrack, ManaUnit, ObjId, Seat, TaskOf } from './state.js';
+import type { Derived, GameObject, GameState, Json, LoopEntry, LoopRun, LoopTrack, ManaUnit, ObjId, Seat, TaskOf } from './state.js';
 import { howMany, isPlaying, livingSeats, MAX_BATTLEFIELD, MAX_POOL, tally, stackTop, stamp, task, yieldKey } from './state.js';
 import { finishGame } from './ending.js';
 import { freshId, idTaken } from './freshIds.js';
@@ -959,8 +959,14 @@ function growPast(b: GameState, c: GameState, far: GameState, rounds: number): b
     const added = on.slice(was.length, is.length);
     const last = added.at(-1);
     const look = (x: object): string => JSON.stringify({ ...x, id: '', timestamp: 0, many: 0 });
-    if (short === each * rounds) for (const x of added) setMany(x, howMany(x) * (1 + rounds));
-    else if (last && added.every((x) => look(x) === look(last))) setMany(last, howMany(last) + short);
+    // (Beside what there was, under ids of their own: "other" creatures leave out one of them, not all.)
+    const more = (x: Derived, many: number): void => {
+      const others = { ...clone(x), id: freshId(far) };
+      setMany(others, many);
+      on.push(others);
+    };
+    if (short === each * rounds) for (const x of added) more(x, howMany(x) * rounds);
+    else if (last && added.every((x) => look(x) === look(last))) more(last, short);
     else return false;
   }
   return true;
