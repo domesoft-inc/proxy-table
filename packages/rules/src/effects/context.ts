@@ -242,7 +242,22 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
 function sameNamed(run: Run, ids: readonly ObjId[], filter: ObjectFilter): ObjId[] {
   const { state, lib } = run;
   const names = new Set(ids.map((id) => chars(state, lib, id).name).filter((n) => n !== ''));
-  return allChars(state, lib, 'battlefield').filter((d) => !ids.includes(d.id) && names.has(d.name) && matchBody(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+  return allChars(state, lib, filter.zone === 'graveyard' ? 'graveyard' : 'battlefield').filter((d) => !ids.includes(d.id) && names.has(d.name) && matchBody(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+}
+
+/** Every other permanent of that description with the mana value of one of these (CR 202.3). */
+function sameValued(run: Run, ids: readonly ObjId[], filter: ObjectFilter): ObjId[] {
+  const { state, lib } = run;
+  const values = new Set(ids.map((id) => chars(state, lib, id).manaValue));
+  return allChars(state, lib, 'battlefield').filter((d) => !ids.includes(d.id) && values.has(d.manaValue) && matchBody(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+}
+
+/** What "and all other ..." after a target adds to it. */
+function alikeTo(run: Run, aim: readonly ObjId[], ref: Extract<Ref, { t: 'target' }>, alike: ObjectFilter): ObjId[] {
+  const more = (ref.share === 'color' ? sameColored : ref.share === 'manaValue' ? sameValued : sameNamed)(run, aim, alike);
+  if (!ref.theirs) return more;
+  const whose = new Set(aim.map((id) => chars(run.state, run.lib, id).controller));
+  return more.filter((id) => whose.has(chars(run.state, run.lib, id).controller));
 }
 
 /** Every other permanent of that description that shares a color with one of these; what is colorless shares none (CR 105.2, 105.2c). */
@@ -269,7 +284,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     // CR 201.5a.
     case 'giver': return ref.id !== undefined && findObject(state, ref.id)?.zone === 'battlefield' ? [ref.id] : [];
     case 'self': { const now = run.self ?? openly(state, run.memo.card) ?? becameOf(run); return now !== null ? [now] : []; }
-    case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...(ref.share === 'color' ? sameColored : sameNamed)(run, aim, ref.alike)] : aim; }
+    case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...alikeTo(run, aim, ref, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
       // The card the cost exiled, while it is where the cost put it (CR 400.7j, 608.2h).

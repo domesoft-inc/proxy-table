@@ -8,7 +8,7 @@ import type { Token } from '../lexer.js';
 import { withTogether } from './together.js';
 import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, many, map, not, number, opt, punct, remembered, seq, word } from './kit.js';
-import { filterPhrase, sortFilter } from './filter.js';
+import { addNot, filterPhrase, sortFilter } from './filter.js';
 import { RULES_WORDS, subtype } from './vocab.js';
 import { linkedRef } from './linked.js';
 import { votedRef } from './voting.js';
@@ -331,11 +331,28 @@ export const aimedThere: P<Ref> = (t, i, c) => {
 const selfAndAnother: P<Ref> = map(seq(lit('~ and'), alt(target, itRef), opt(word('each'))), ([, other]): Ref | null =>
   (other.t === 'target' && other.req.what !== 'object' ? null : { t: 'several', of: [{ t: 'self' }, other] }));
 
-/** "target creature and all other creatures with the same name as that creature" (CR 201.2). */
-const targetAlike: P<Ref> = map(seq(target, word('and'), alt(lit('all other'), lit('each other')), filterPhrase), ([r, , how, f]): Ref | null => {
-  const { sharesNameWith: of, ...alike } = f.f;
-  return of?.t !== 'it' || r.t !== 'target' || r.req.what !== 'object' || r.req.max !== 1 || (alike.zone ?? 'battlefield') !== 'battlefield' || alike.other || alike.notRef || f.plural !== (how === 'all other') ? null : { ...r, alike };
+/** "All other creatures", "each other nonland permanent", "all other creatures its controller controls": theirs, only those. */
+const allOther: P<{ f: ObjectFilter; theirs: boolean }> = map(seq(alt(lit('all other'), lit('each other')), filterPhrase, opt(alt(lit('its controller controls'), lit('that player controls'))), opt(alt(lit('with the same name as that (creature|permanent|artifact|enchantment|land)'), lit('with the same name as it')))), ([how, f, after, named]) => {
+  // "That player controls" may be read as part of the description.
+  const theirs = after !== undefined || f.f.controller === 'thatPlayer';
+  return f.plural !== (how === 'all other') || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.other || f.f.notRef || (after !== undefined && f.f.controller !== undefined) || (named === undefined) === (f.f.sharesNameWith?.t !== 'it') ? null : { f: f.f, theirs };
 });
+/** "target creature and all other creatures with the same name as that creature" (CR 201.2); "target nonland permanent not named ~ and ...". */
+const targetAlike: P<Ref> = map(seq(target, opt(lit('not named ~')), word('and'), allOther), ([r, besides, , { f, theirs }]): Ref | null => {
+  const { sharesNameWith: _of, controller, ...rest } = f;
+  const alike = controller === undefined || controller === 'thatPlayer' ? rest : { ...rest, controller };
+  if (r.t !== 'target' || r.req.what !== 'object' || r.req.max !== 1 || (r.req.filter?.zone ?? 'battlefield') !== 'battlefield') return null;
+  const filter = besides === undefined ? r.req.filter : addNot(r.req.filter ?? {}, { sameNameAsSource: true });
+  if (!filter) return null;
+  const req = besides === undefined ? r.req : { ...r.req, filter, text: r.req.text + ' not named ~' };
+  return { ...r, req, alike, ...(theirs ? { theirs: true as const } : {}) };
+});
+/** "Target nonland permanent and each other nonland permanent with the same mana value as that permanent" (CR 202.3). */
+const targetValued: P<Ref> = map(seq(target, word('and'), alt(lit('all other'), lit('each other')), filterPhrase, lit('with the same mana value as that (creature|permanent|artifact|enchantment)')), ([r, , how, f]): Ref | null =>
+  (r.t !== 'target' || r.req.what !== 'object' || r.req.max !== 1 || (r.req.filter?.zone ?? 'battlefield') !== 'battlefield' || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.other || f.plural !== (how === 'all other') ? null : { ...r, alike: f.f, share: 'manaValue' }));
+/** "Target creature card and all other cards with the same name as that card from your graveyard". */
+const cardAlike: P<Ref> = map(seq(word('target'), opt(word('creature', 'artifact', 'enchantment', 'land')), lit('card and all other cards with the same name as that card from your graveyard')), ([, kind]): Ref =>
+  ({ t: 'target', i: 0, req: { what: 'object', filter: { ...(kind ? { types: [kind as CardType] } : {}), controller: 'you', zone: 'graveyard' }, min: 1, max: 1, text: 'target ' + (kind ? kind + ' ' : '') + 'card from your graveyard' }, alike: { controller: 'you', zone: 'graveyard' } }));
 
 /** "target creature and each other creature that shares a color with it" (CR 105.2). */
 const targetColored: P<Ref> = map(seq(target, lit('and each other'), filterPhrase, lit('that shares a color with it')), ([r, , f]): Ref | null =>
@@ -351,6 +368,8 @@ export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
   map(lit('equipped creature'), () => ({ t: 'equipped' as const })),
   targetAlike,
   targetColored,
+  targetValued,
+  cardAlike,
   target,
   // "each of up to three target creatures": every one of the targets (CR 115.1).
   map(seq(lit('each of'), target), ([, r]) => r),
@@ -375,6 +394,8 @@ const CONTROLLED = ['creature', 'permanent', 'artifact', 'land', 'enchantment', 
 export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   targetAlike,
   targetColored,
+  targetValued,
+  cardAlike,
   target,
   // "to each of up to two target creatures": every one of the targets gets the amount (CR 120.1).
   map(seq(lit('each of'), target), ([, r]) => r),
