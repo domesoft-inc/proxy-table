@@ -376,6 +376,28 @@ function emergeWays(state: GameState, lib: CardLibrary, seat: Seat, a: AbilityOf
     });
 }
 
+/**
+ * Offering (CR 702.48a-c): one way for each permanent that could be sacrificed, whose whole mana cost comes off the total, its
+ * colored mana off the same colors first (CR 118.7). The dearest first: that is the point of it.
+ */
+function offeringWays(state: GameState, lib: CardLibrary, seat: Seat, what: ObjectFilter, source: ObjId, p: Permission): WayOption[] {
+  return candidatesFor(state, lib, seat, { k: 'sacrifice', what: { t: 'choose', filter: what }, n: 1 }, source)
+    .map((id) => chars(state, lib, id)).sort((x, y) => y.manaValue - x.manaValue)
+    .map((d) => {
+      const off = d.manaCost.filter((s) => s.kind !== 'x');
+      const sacrifice = { k: 'sacrifice', what: { t: 'choose', filter: what, only: d.id }, n: 1 } as CostPart;
+      const name = d.name || 'a face-down permanent';
+      const way: CastWay = { cost: 'normal', tag: 'offering', quick: true, label: 'offering ' + name, less: [...(p.less ?? []), ...clone(off)] };
+      if (p.via !== undefined) way.via = p.via;
+      if (p.anyMana) way.anyMana = true;
+      if (p.anyColor) way.anyColor = true;
+      if (p.once) way.once = true;
+      if (p.once && p.key !== undefined) way.perm = p.key;
+      carry(way, { ...p, extra: [...(p.extra ?? []), sacrifice] });
+      return { way, text: 'Pay its mana cost, sacrificing ' + name + (off.length > 0 ? ' for ' + costText({ mana: off, parts: [] }) + ' less' : '') + andPay(p) };
+    });
+}
+
 /** Whether a keyword of these lets the card be cast from the graveyard now. */
 const yardKeyword = (state: GameState, obj: GameObject, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => yardCost(state, obj, a, []) !== null || (a.kind === 'keyword' && a.kw === 'disturb'));
 
@@ -555,7 +577,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
       const key = r.shared ? m.src.id + SHARED : m.src.id + '#' + JSON.stringify(r.spells);
       // (A leave good for one spell a turn that is itself used up by the cast is not joined with another such.)
       if (r.once && (p.once || (readTurnLog(state)?.castPermissionsUsed ?? []).includes(key))) continue;
-      out.push(altWay('alternative', r.cost, { ...p, plain: undefined, via: p.via ?? m.src.id, ...(r.once ? { once: true as const, key } : {}) }));
+      out.push(altWay('alternative', r.value ? { mana: [{ kind: 'generic', n: d.manaValue }], parts: [] } : r.cost, { ...p, plain: undefined, via: p.via ?? m.src.id, ...(r.once ? { once: true as const, key } : {}) }));
     }
     // The card's own alternative costs, with their conditions (CR 118.9, 702.137a), and evoke that a permanent gives to spells cast from hand.
     for (const a of [...abilities, ...(zone === 'hand' ? evokeGiven(state, lib, seat, d) : []), ...waysGiven(state, lib, seat, d)]) {
@@ -586,12 +608,16 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
         out.push(altWay('warp', a.cost, p));
       } else if (a.kind === 'static') {
         for (const m of a.mods) {
+          if ('rule' in m && m.rule.k === 'offering' && !p.free && p.instead === undefined) out.push(...offeringWays(state, lib, seat, m.rule.what, obj.id, p));
           if (!('rule' in m) || m.rule.k !== 'altCost') continue;
           if (m.rule.from !== undefined && m.rule.from !== zone) continue;
           // A condition the engine cannot judge offers nothing: the players pay by hand (a fix).
           if (m.rule.cond && condition(state, lib, m.rule.cond, { controller: seat, source: obj.id }) !== true) continue;
           if (a.cond && condition(state, lib, a.cond, { controller: seat, source: obj.id }) !== true) continue;
-          for (const c of forEachOpponent(state, seat, m.rule.cost)) out.push(altWay(OWN_COST, c, p));
+          for (const c of forEachOpponent(state, seat, m.rule.cost)) {
+            const w = altWay(OWN_COST, c, p);
+            out.push(m.rule.quick && w.way ? { ...w, way: { ...w.way, quick: true } } : w);
+          }
         }
       }
     }

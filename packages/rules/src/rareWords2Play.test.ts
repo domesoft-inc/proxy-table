@@ -95,8 +95,10 @@ describe('ends of a library and a graveyard, what regenerates itself, and other 
     ['{3}: Target player puts the bottom card of their library into their graveyard. If it\'s a creature card, you create a 2/2 black Zombie creature token.', 'the bottom card of that player\'s library'], ['If ~ would be destroyed, regenerate it.', 'regenerate it'],
     ['{T}: Target creature attacks target opponent this turn if able.', 'attacks that player this turn'], ['{T}: ~ deals 4 damage to target attacking, blocking, or tapped creature.', 'attacking, blocking, or tapped'], ['{T}: Target blocking or blocked creature you control gets +2/+2 until end of turn.', 'blocking or blocked'],
     ['{T}: ~ deals X damage to any target, where X is 2 plus the number of creatures and/or Spacecraft you control.', 'Spacecraft'], ['Ward\u2014Sacrifice a legendary artifact or legendary creature.', 'legendary'],
+    // Who activates it and who draws may be two players (CR 602.2): its controller does both, whoever asked.
+    ["{7}: ~'s controller sacrifices it and draws a card.", 'Its controller draws a card'],
   ])('%s', (text, said) => { expect(thing(text).extra.map((a) => explainAbility(a)).join(' ')).toContain(said); });
-  it.each([['{1}: Put the top card of your library on the bottom of your library.'], ['{1}: Put all but the bottom card of your library into your graveyard.'], ['If another creature would be destroyed, regenerate it.'], /* who activates it and who draws may be two players */ ["{7}: ~'s controller sacrifices it and draws a card."]])('stays with the players: %s', (text) => { expect(() => thing(text)).toThrow('read as'); });
+  it.each([['{1}: Put the top card of your library on the bottom of your library.'], ['{1}: Put all but the bottom card of your library into your graveyard.'], ['If another creature would be destroyed, regenerate it.']])('stays with the players: %s', (text) => { expect(() => thing(text)).toThrow('read as'); });
   it('the last card into the graveyard is the top one', () => {
     const t = table([thing('{0}: Put the top card of your graveyard on the bottom of your library.')], [], [spell('You gain 1 life.', 'Test First'), spell('You gain 1 life.', 'Test Last')]);
     t.cast(0, 'Test First'); t.cast(0, 'Test Last'); t.activate(0, 'Test Word', 0);
