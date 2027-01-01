@@ -16,6 +16,7 @@ export function isReceipt(r: unknown): r is Receipt {
     list(r.factors, (f) => text(f, 'label') && numbers(f, ['count', 'points'])) &&
     list(r.challenges, (c) => text(c, 'text') && numbers(c, ['xp'])) &&
     list(r.levels, (l) => numbers(l, ['level']) && isObject(l) && (l.draft === undefined || list(l.draft, (d) => typeof d === 'string'))) &&
+    (r.reached === undefined || Number.isFinite(r.reached)) &&
     (r.unlocks === undefined || list(r.unlocks, (u) => UNLOCKS.some((known) => known.id === u)))
   );
 }

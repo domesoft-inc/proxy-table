@@ -1,12 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { bonusesFor } from './bonus.js';
-import { finishGame, freshProgress } from './state.js';
+import { climbOf, draftsWaiting, finishGame, freshProgress } from './state.js';
 import { noStats, satOut } from './stats.js';
 import type { AdvancedStats } from './advanced.js';
 
 const counted = (values: AdvancedStats['values']): AdvancedStats => ({ values, versus: [] });
 const lost = { won: false };
 const total = (values: AdvancedStats['values'], game = lost): number => bonusesFor(counted(values), game).reduce((n, b) => n + b.xp, 0);
+
+it('a receipt tells of every level and chest pick, listed or not, also with no room for more picks', () => {
+  for (const [full, count] of [[false, 3000], [true, 3000], [true, 50]] as const) {
+    const p = { ...freshProgress(), rolls: 0, level: 9, ...(full ? { drafts: Array.from({ length: 500 }, () => ['chest-magic', 'chest-scrolls', 'chest-hoops']) } : {}) };
+    const waiting = draftsWaiting(p);
+    const r = finishGame(p, { ...noStats(), turns: 12, ownTurns: 6, damage: count * 1000 }, { won: true });
+    expect(p.level).toBeGreaterThan(10);
+    expect(climbOf(r)).toEqual({ levels: p.level - 9, to: p.level, picks: draftsWaiting(p) - waiting });
+    expect(r.reached !== undefined).toBe(p.level - 9 > 1000);
+  }
+  expect(climbOf({ levels: [] }).levels).toBe(0);
+});
 
 describe('bonus XP', () => {
   it('lists only what happened, with how many of each', () => {

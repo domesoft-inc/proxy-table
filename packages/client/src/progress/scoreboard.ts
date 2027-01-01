@@ -1,7 +1,7 @@
 // The screen after a game: the verdict, the card of the match, the XP receipt tallying up and
 // everything that happened, over everything until closed.
 import './scoreboard.css';
-import { MANA, SCRATCH_THEMES, SCRATCH_TIERS, boardSize, manaTotal, type AdvancedStats, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer, type Unearned } from '@proxytable/shared';
+import { MANA, SCRATCH_THEMES, SCRATCH_TIERS, boardSize, bringsPick, climbOf, manaTotal, type AdvancedStats, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer, type Unearned } from '@proxytable/shared';
 import { picture } from '../casino/pictures.js';
 import { advancedStats } from './advancedPanel.js';
 import { profile } from './profile.js';
@@ -324,12 +324,13 @@ function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement 
   // A huge challenge can be worth a hundred levels: sum them up instead of listing each.
   const many = r.levels.length > 6;
   if (many) {
-    note(`${n(r.levels.length)} levels, up to level ${n(r.levels[r.levels.length - 1]!.level)}`, '⬆');
-    note(`${n(r.levels.filter((l) => l.draft).length)} new chest picks`, '🎁');
+    const all = climbOf(r);
+    note(`${n(all.levels)} levels, up to level ${n(all.to)}`, '⬆');
+    note(`${n(all.picks)} new chest picks`, '🎁');
   }
   for (const up of many ? r.levels.filter((l) => l.storeKey || l.newChallenge) : r.levels) {
     if (up.storeKey) note('Level 1: Store Key unlocked, plus a Rare Chest', '🔑');
-    else note(`Level ${up.level}${up.draft ? ': pick 1 of 3 chests' : ''}`, '⬆');
+    else note(`Level ${up.level}${bringsPick(up.level) ? ': pick 1 of 3 chests' : ''}`, '⬆');
     if (up.newChallenge) {
       root.append(drop('sb-board-drop', make('i', 'sb-board', '★'), 'New challenge slot', `Level ${up.level}: your challenge board now holds ${boardSize(up.level)}`, delay()));
       row += 1;
@@ -341,7 +342,7 @@ function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement 
       : drop('sb-book-drop', picture('🏆', 'sb-book', ''), 'Sportsbook', 'Bet Pizza Rolls in the Bookie Zone before a game', delay()));
     row += 1;
   }
-  if (r.levels.some((l) => l.draft || l.chest)) root.append(make('p', 'sb-dim', 'Your chests are waiting in your Inventory on the main screen.'));
+  if (r.levels.some((l) => bringsPick(l.level) || l.chest)) root.append(make('p', 'sb-dim', 'Your chests are waiting in your Inventory on the main screen.'));
   return root;
 }
 

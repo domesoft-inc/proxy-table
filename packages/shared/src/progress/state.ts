@@ -112,6 +112,17 @@ export interface LevelUp {
   draft?: string[];
 }
 
+/** Every second level brings a pick of three chests. */
+export const bringsPick = (level: number): boolean => level > 1 && level % 2 === 0;
+
+/** All the levels of a payment, also those it has too many of to list: how many, the last, and the chest picks. */
+export function climbOf(r: Pick<Receipt, 'levels' | 'reached'>): { levels: number; to: number; picks: number } {
+  if (!r.levels.length) return { levels: 0, to: 0, picks: 0 };
+  const from = r.levels[0]!.level;
+  const to = r.reached ?? r.levels.at(-1)!.level;
+  return { levels: to - from + 1, to, picks: Math.floor(to / 2) - Math.floor((from - 1) / 2) };
+}
+
 function fillBoard(p: Progress, random: () => number): void {
   if (p.level < BOARD_LEVEL) return;
   p.board = p.board.filter((c) => templateOf(c));
@@ -130,7 +141,7 @@ function addXp(p: Progress, amount: number, random: () => number): LevelUp[] {
       up.storeKey = true;
       up.chest = FIRST_CHEST;
       p.chests.push(FIRST_CHEST);
-    } else if (p.level % 2 === 0) {
+    } else if (bringsPick(p.level)) {
       if (p.drafts.length < DRAFTS_KEPT) {
         up.draft = draft(random);
         p.drafts.push(up.draft);
@@ -170,6 +181,8 @@ export interface Receipt {
   welcomeXp: number;
   totalXp: number;
   levels: LevelUp[];
+  /** The level it ended on, when there were too many to list them all. */
+  reached?: number;
   /** The locked screens this game opened. */
   unlocks?: UnlockId[];
   /** Scratch cards dropped. */
@@ -211,10 +224,11 @@ export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, r
   const bonuses = result.advanced && !unearned && wasPlayed(stats.turns) && joinedIn(stats) ? bonusesFor(result.advanced, { won }) : [];
   const earned = matchXp + done.reduce((n, c) => n + c.xp, 0) + bonuses.reduce((n, b) => n + b.xp, 0);
   const welcomeXp = p.level === 0 && !nothing ? Math.max(0, costOf(1) - p.xp - earned) : 0;
+  const before = p.level;
   const levels = addXp(p, earned + welcomeXp, random);
   p.rolls += rolls;
   const unlocks = unlock(p);
-  return { ...(unlocks.length ? { unlocks } : {}), won: result.won && !result.draw, draw: !!result.draw, factors: factorsOf(stats), score, rolls, placement, ...(unearned ? { unearned } : {}), baseXp, streak: p.streak, multiplier, matchXp, challenges: done, ...(bonuses.length ? { bonuses } : {}), welcomeXp, totalXp: earned + welcomeXp, levels };
+  return { ...(unlocks.length ? { unlocks } : {}), won: result.won && !result.draw, draw: !!result.draw, factors: factorsOf(stats), score, rolls, placement, ...(unearned ? { unearned } : {}), baseXp, streak: p.streak, multiplier, matchXp, challenges: done, ...(bonuses.length ? { bonuses } : {}), welcomeXp, totalXp: earned + welcomeXp, levels, ...(p.level - before > levels.length ? { reached: p.level } : {}) };
 }
 
 /** Takes draft `index` and keeps one of its chests. */
