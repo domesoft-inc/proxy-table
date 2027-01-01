@@ -1729,6 +1729,13 @@ function sourceOf(obj: GameObject): ObjId | null {
   return obj.stack && obj.stack.kind !== 'spell' ? obj.stack.source : obj.id;
 }
 
+/** What a description of a spell or ability says of its own targets, asked of an ability: "if that target is you", "that targets only ~" (CR 115.7, 115.9). The rest of it is said of spells. */
+function aimedAsSaid(state: GameState, lib: CardLibrary, obj: GameObject, req: TargetReq, ability: ObjId): boolean {
+  const { targets, targetsYou } = req.filter ?? {};
+  if (targets === undefined && targetsYou === undefined) return true;
+  return matchesFilter(state, chars(state, lib, ability), { zone: 'stack', onStack: ['activated', 'triggered'], ...(targets ? { targets } : {}), ...(targetsYou ? { targetsYou } : {}) }, obj.controller, sourceOf(obj), targetEnv(state, lib, obj));
+}
+
 /**
  * Whether target fits a requirement of the stack object right now (CR 115.1, 115.4, 608.2b).
  * An object must still exist (its id changes with every zone change, CR 400.7), a player must
@@ -1762,7 +1769,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
   if (req === null) return true;
   if (req.what === 'player') return false;
   // A spell is a spell whatever it is made of; an ability on the stack is none (CR 112.1).
-  if (req.orAbility && it.zone === 'stack' && it.kind === 'ability') return (!req.singleTargetSpell || it.stack?.targets.flat().length === 1) && (!req.withTargets || (it.stack?.targets.flat().length ?? 0) > 0) && !targetForbidden(state, lib, target, obj);
+  if (req.orAbility && it.zone === 'stack' && it.kind === 'ability') return aimedAsSaid(state, lib, obj, req, it.id) && (!req.singleTargetSpell || it.stack?.targets.flat().length === 1) && (!req.withTargets || (it.stack?.targets.flat().length ?? 0) > 0) && !targetForbidden(state, lib, target, obj);
   // "target spell or creature": whichever filter is about the zone it is in (CR 115.2).
   if (req.or) {
     const { or, orToo, ...plain } = req;

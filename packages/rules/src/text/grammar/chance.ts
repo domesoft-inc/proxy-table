@@ -16,7 +16,7 @@
 //  - "deals 5 damage divided as you choose among any number of targets", "distribute three +1/+1
 //    counters among one, two, or three target creatures".
 import type { Color } from '@proxytable/shared';
-import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, Ref, StepIR, TargetReq } from '../../ir.js';
+import type { AbilityIR, Comparison, ConditionIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, TargetReq } from '../../ir.js';
 import { landTypesToChoose } from '../../chosen.js';
 import { KEYWORDS } from '../../keywords.js';
 import type { Token } from '../lexer.js';
@@ -187,12 +187,14 @@ function rowsOfSteps(toks: readonly Token[], c: ParseCtx, from: number, to: numb
   const aim = aims.length === 1 ? aims[0] : undefined;
   const rows: ParseCtx = aim === undefined ? c : { ...c, aimed: { ref: aim, many: aim.req.max > 1 } };
   if (low) steps.push({ op: 'if', cond: { c: 'compare', a: { bound: ROLLED }, cmp: '<=', b: low.upTo }, then: { steps: low.steps } });
-  const taken = new Set<number>();
+  const taken: [number, number][] = [];
+  const found: { cond: ConditionIR; then: EffectIR }[] = [];
   for (const [k, m] of marks.entries()) {
     // With something added to the roll, "15+" has no end, and it may start past what the die shows.
     const hi = m.to ?? Math.max(sides, open ? m.from : 0);
     if (m.from < 1 || (hi > sides && !open) || hi < m.from) return null;
-    for (let n = m.from; n <= hi; n++) { if (taken.has(n)) return null; taken.add(n); }
+    if (taken.some(([from_, to_]) => m.from <= to_ && from_ <= hi)) return null;
+    taken.push([m.from, hi]);
     const end = marks[k + 1]?.at ?? to;
     const then = m.next < end ? read(m.next, end, rows) : [];
     if (then.length === 0) return null;
@@ -201,8 +203,13 @@ function rowsOfSteps(toks: readonly Token[], c: ParseCtx, from: number, to: numb
       : m.from === 1 && !low ? { c: 'compare', a: r, cmp: '<=', b: hi }
         : m.to === null || (hi === sides && !open) ? { c: 'compare', a: r, cmp: '>=', b: m.from }
           : { c: 'all', conds: [{ c: 'compare', a: r, cmp: '>=', b: m.from }, { c: 'compare', a: r, cmp: '<=', b: hi }] };
-    steps.push({ op: 'if', cond, then: { steps: then } });
+    found.push({ cond, then: { steps: then } });
   }
+  // One row is carried out (CR 706.3, 608.2c). A row that rolls or chooses again changes the number the others ask about, so those are asked only where it was not the one.
+  const asked = words ? 'chooseValue' : 'roll';
+  const again = found.slice(0, -1).some((r) => JSON.stringify(r.then).includes('"op":"' + asked + '"'));
+  if (!again) steps.push(...found.map((r): StepIR => ({ op: 'if', ...r })));
+  else steps.push(found.reduceRight<StepIR | null>((rest, r) => ({ op: 'if', ...r, ...(rest ? { otherwise: { steps: [rest] } } : {}) }), null) as StepIR);
   return steps;
 }
 

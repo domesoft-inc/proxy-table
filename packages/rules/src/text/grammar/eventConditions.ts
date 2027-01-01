@@ -6,6 +6,7 @@ import type { Comparison, ConditionIR, ObjectFilter, Quantity, Ref, TriggerIR } 
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
+import { countedOnIt } from './condition.js';
 import { anyCounterOnIt } from './conditionMore.js';
 import { eventFacts } from './conditionBoard.js';
 import { quantityPhrase } from './quantity.js';
@@ -40,6 +41,7 @@ const ofThatPlayer = (cond: ConditionIR): ConditionIR => ({ c: 'forPlayer', who:
 const about: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(alt(lit('~ is on the battlefield'), lit("it's on the battlefield")), (): ConditionIR => ({ c: 'where', is: 'battlefield' })),
   anyCounterOnIt,
+  lazy(() => countedOnIt),
   map(seq(it, word('has', 'had'), howMany, kindOf, word('counter', 'counters'), lit('on it')), ([, , [cmp, b], kind]) => ({ c: 'compare', a: { countersOn: IT, kind }, cmp, b })),
   map(seq(word('its'), statWord, word('is', 'was'), itsNumber, alt(number, lazy(() => quantityPhrase))), ([, s, , cmp, b]) => ({ c: 'compare', a: stat(s, IT), cmp, b })),
   map(seq(word('its'), statWord, word('is', 'was'), number, orBeyond), ([, s, , b, cmp]) => ({ c: 'compare', a: stat(s, IT), cmp, b })),

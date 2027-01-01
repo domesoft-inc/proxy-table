@@ -162,6 +162,7 @@ export function impulse(run: Run, step: StepOf<'impulse'>): Out {
   const { state, memo } = run;
   const n = whole(quantity(run, step.n));
   const seat = players(run, step.who)[0];
+  if (step.keepsX && n !== null) run.st.bindings.takenX = { n };
   if (n === null || seat === undefined) return MANUAL('Exile the cards from the top of the library; they may be played for the time the card says.');
   // "The top card of each opponent's library": from each of them, all at once (CR 608.2c).
   const poisoned = step.poisoned;

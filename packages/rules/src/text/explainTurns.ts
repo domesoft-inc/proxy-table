@@ -19,7 +19,7 @@ export function turnStepText(s: TurnStep, w: TurnWords): string {
       const heads = typeof n === 'object' && 'bound' in n && n.bound === 'heads';
       const vote = typeof n === 'object' && 'bound' in n && n.bound.startsWith('votes:') ? n.bound.slice(6) : null;
       const turns = heads || vote !== null ? 'an extra turn' : typeof n !== 'number' ? w.amount(n) + ' extra turns' : n === 1 ? 'an extra turn' : num(n) + ' extra turns';
-      const first = (s.who === 'you' ? 'take ' : w.player(s.who) + ' takes ') + turns + ' after this one' + (heads ? ' for each coin that came up heads' : vote !== null ? ' for each ' + vote + ' vote' : '');
+      const first = (vote !== null ? 'for each ' + vote + ' vote, ' : '') + (s.who === 'you' ? 'take ' : w.player(s.who) + ' takes ') + turns + ' after this one' + (heads ? ' for each coin that came up heads' : '');
       if (s.skip) return first + '. Skip the ' + UNIT[s.skip][0] + ' of that turn';
       return s.atEndStep ? first + ". At the beginning of that turn's end step, " + w.chain(s.atEndStep) : first;
     }
@@ -28,7 +28,7 @@ export function turnStepText(s: TurnStep, w: TurnWords): string {
       if (s.soon) return (s.yours ? 'you get' : 'there is') + ' an additional upkeep step after this step';
       if (s.phases[0] === 'end') return 'there is an additional end step after this step';
       if (s.untapEach || s.after) return (s.after ? 'after the second main phase this turn, there is ' : 'after this phase, there is ') + phasesText(s.phases) + (s.untapEach ? '. At the beginning of that combat, untap ' + w.ref({ t: 'each', filter: s.untapEach }) : '');
-      if (s.sent) return 'after this phase, there is ' + phasesText(s.phases) + '. Each of those creatures attacks that combat if able, and not you or planeswalkers you control';
+      if (s.sent) return 'after this phase, there is ' + phasesText(s.phases) + '. Each of those creatures attacks that combat if able. They can\'t attack you or planeswalkers you control that combat';
       if (s.onlyAttack) return 'after this phase, there is ' + phasesText(s.phases) + '. Only ' + w.filter(s.onlyAttack) + ' can attack during that combat phase';
       return s.untap ? 'untap ' + w.ref(s.untap) + ' after this phase and there is ' + phasesText(s.phases) : 'after this phase, there is ' + phasesText(s.phases);
     case 'endTurn': return 'end the turn';

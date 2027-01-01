@@ -25,7 +25,7 @@ const EVENTS: [string, string][] = [
   ['Whenever a player or permanent becomes the target of an ability you control', 'a player or permanent'],
   ['Whenever one or more opponents each lose exactly 1 life', 'exactly 1 life'],
   ['Whenever a creature you control exploits a non-Human creature', 'non-human'],
-  ["Whenever one or more counters are put on a creature you control, if it's the first time counters have been put on that creature this turn", 'for the first time each turn'],
+  ["Whenever one or more counters are put on a creature you control, if it's the first time counters have been put on that creature this turn", 'the first time counters have been put on that creature this turn'],
   ["Whenever a player activates an artifact's ability without {T} in its activation cost", 'without {t}'],
   ['Whenever Test Bell or another creature with the same name deals combat damage to a player', 'deals combat damage'],
   ["Whenever a land enters under an opponent's control, if that player had another land enter the battlefield under their control this turn", 'land'],
