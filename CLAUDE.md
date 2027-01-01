@@ -16,7 +16,7 @@ the parts. Open work is in the GitHub issues (`gh issue list`), not in a file.
   mistakes, not style; a rule that is wrong for this code is tuned in `eslint.config.mjs`, not worked
   around in the source.
 - `COCKATRICE_DIR=<folder> npm test` also runs the tests that read a real Cockatrice folder.
-- The `tests` GitHub workflow runs typecheck and the whole suite on every pull request and on `main`.
+- The `tests` GitHub workflow runs typecheck, lint and the whole suite on every pull request and on `main`.
   A push to a branch runs only the packages it touches and those that use them (`branch tests`); the
   same here: `node scripts/affected.mjs`. `RULES_PROPERTY_RUNS=30 npm test` plays many more random
   games, as `tests` does once a night.
