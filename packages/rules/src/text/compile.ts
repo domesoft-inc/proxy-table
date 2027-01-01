@@ -1594,6 +1594,9 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   }
   // Instant and sorcery bodies (CR 113.3a).
   if (f.isSpell) {
+    // "If ~ would be put into a graveyard from anywhere, ...": of the card wherever it is, no part of what the spell does (CR 113.6, 614.1a).
+    const moved = /^if ~ would be put into a graveyard from anywhere,/i.test(text) ? whole(entersReplacement)(toks, 0, c)?.v : undefined;
+    if (moved?.every((rep) => rep.match.anywhere === 'self')) return { bodies: moved.map((rep) => ({ kind: 'replacement' as const, rep })) };
     const tempted = temptingOffer(text, c);
     if (tempted) return { bodies: [{ kind: 'spell', effect: { steps: tempted } }] };
     // "Choose three. You may choose the same mode more than once" (CR 700.2d): every mode is offered three
