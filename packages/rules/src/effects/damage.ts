@@ -38,19 +38,33 @@ export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: A
   // After the amount is worked out: "you gain life equal to the life gained this way" speaks of the instruction before.
   began(run, step.op === 'gainLife' ? 'lifeGained' : 'lifeLost');
   if (n === 0) return 'next';
+  const attackers = (seat: Seat): number => (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && a.target.player === seat).length;
+  return changeLives(run, step.op === 'gainLife', players(run, step.who, step.whoRef).map((seat) => ({ seat, n: step.op === 'loseLife' && step.perAttacker ? n * attackers(seat) : n })), answers);
+}
+
+/** "For each creature, its controller loses 1 life": what it comes to for each player, changed at once (effects/loop.ts). */
+export function lives(run: Run, step: StepOf<'_lives'>, answers: Answer[] | null): Out {
+  began(run, step.up ? 'lifeGained' : 'lifeLost');
+  return changeLives(run, step.up, step.of, answers);
+}
+
+/** Each of these players gains or loses so much life, all at the same time and each in one event (CR 119.3, 119.9, 608.2f). */
+function changeLives(run: Run, gain: boolean, of: readonly { seat: Seat; n: number }[], answers: Answer[] | null): Out {
+  const { state } = run;
   // CR 119.7, 119.8: a player who can't gain life, or whose life total can't change, stays where they are.
-  const seats = players(run, step.who, step.whoRef).filter((seat) => state.players[seat] && !lifeLocked(state, run.lib, seat, step.op === 'gainLife' ? 'gain' : 'lose'));
+  const those = of.filter(({ seat }) => state.players[seat] && !lifeLocked(state, run.lib, seat, gain ? 'gain' : 'lose'));
+  const seats = those.map((x) => x.seat);
   // "If you would gain life, you gain that much plus 1 instead" (CR 614.1a): each player's amount,
   // in the order that player chose when two or more effects change it (CR 616.1; picks in memo.scr).
-  const attackers = (seat: Seat): number => (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && a.target.player === seat).length;
-  const amounts = seats.map((seat) => (step.op === 'loseLife' && step.perAttacker ? n * attackers(seat) : n));
+  const amounts = those.map((x) => x.n);
   const turned = new Set<Seat>();
-  if (step.op === 'gainLife') {
+  if (gain) {
     const picks = Array.isArray(run.memo.scr) ? [...(run.memo.scr as number[])] : [];
     if (answers && answers[0]?.k === 'replacement') picks.push(answers[0].choice);
     const p = { picks, used: 0 };
     const applied: Applicable[] = [];
     for (const [i, seat] of seats.entries()) {
+      const n = amounts[i] ?? 0;
       const plan = lifeGainPlan(state, run.lib, seat, n, p);
       if (plan.ask) {
         run.memo.scr = picks;
@@ -64,12 +78,12 @@ export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: A
   }
   for (const [i, seat] of seats.entries()) {
     const p = state.players[seat];
-    const gets = amounts[i] ?? n;
+    const gets = amounts[i] ?? 0;
     if (!p || gets <= 0) continue;
     // CR 119.3.
-    const up = step.op === 'gainLife' && !turned.has(seat);
+    const up = gain && !turned.has(seat);
     // A gain turned into a loss is a loss, which may be forbidden too (CR 119.8).
-    if (step.op === 'gainLife' && !up && lifeLocked(state, run.lib, seat, 'lose')) continue;
+    if (gain && !up && lifeLocked(state, run.lib, seat, 'lose')) continue;
     p.life += up ? gets : -gets;
     emit(state, 'public', { k: 'life', seat, delta: up ? gets : -gets, cause: up ? 'gain' : 'loss' });
     if (up) resultLog(run).lifeGained += gets; else resultLog(run).lifeLost += gets;

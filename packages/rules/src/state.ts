@@ -333,7 +333,7 @@ export interface GameObject {
   /** Dealt damage by a source with deathtouch since SBAs were last checked (CR 704.5h). */
   deathtouched: boolean;
   /** Regeneration shields made this turn (CR 701.19a); they go with the turn. */
-  regeneration?: { turn: number; n: number; /** "It can't be regenerated this turn": the shields do nothing (CR 701.19c). */ cant?: true; /** Those among them a delayed trigger waits on, by id; the oldest is used first. */ told?: string[] };
+  regeneration?: { turn: number; n: number; /** "It can't be regenerated this turn": the shields do nothing (CR 701.19c). */ cant?: true; /** Those among them a delayed trigger waits on, by id; their controller says which is used (CR 616.1, destruction.ts). how: two with the same words come to the same; by: whose effect it is. */ told?: { id: string; how: string; by: string }[] };
   /** CR 613.7: from stamp(), set when the object enters its zone. */
   timestamp: number;
   /**
@@ -1427,6 +1427,8 @@ export interface PlayerRuleEffect {
   /** Applies only during the turn the duration ends with, not while waiting for it. */
   thatTurnOnly?: true;
   createdTurn: number;
+  /** When it was made, where the order among effects matters: a maximum hand size (CR 613.7, 613.11). */
+  at?: number;
 }
 
 /**

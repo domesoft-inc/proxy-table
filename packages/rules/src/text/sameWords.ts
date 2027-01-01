@@ -10,6 +10,7 @@ import { SAME_MOST } from './sameWordsMost.js';
 import { PLAYED_WORDS } from './sameWordsPlayed.js';
 import { SAME_SPELLS } from './sameWordsSpells.js';
 import { SAME_EFFECTS } from './sameWordsEffects.js';
+import { SAME_WHOLE } from './sameWordsWhole.js';
 import { SAME_TAIL } from './sameWordsTail.js';
 import { SAME_AS_TOO } from './sameWordsTriggers.js';
 
@@ -826,5 +827,5 @@ export function selfSaid(card: Pick<Card, 'name' | 'text'>): string {
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */
 export function inKnownWords(card: Card): string {
   const text = writtenOut(paidModeKeywords(card.text), card);
-  return [...SAME_AS, ...SAME_TAIL, ...SAME_AS_TOO, ...SAME_RARE, ...SAME_SPELLS, ...SAME_FEW, ...SAME_EFFECTS, ...SAME_MOST].reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), sameForEach(text));
+  return [...SAME_AS, ...SAME_TAIL, ...SAME_AS_TOO, ...SAME_RARE, ...SAME_SPELLS, ...SAME_FEW, ...SAME_WHOLE, ...SAME_EFFECTS, ...SAME_MOST].reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), sameForEach(text));
 }

@@ -5,10 +5,10 @@
 // back here until the last of them is in, and then carried out together, one instruction of the card at a time.
 import { clone } from '../clone.js';
 import type { Ref, StepIR } from '../ir.js';
-import type { ObjId, StackData } from '../state.js';
+import type { ObjId, Seat, StackData } from '../state.js';
 import { findObject } from '../state.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { movedTo, objectsOf } from './context.js';
+import { MANUAL, movedTo, objectsOf, players, quantity, whole } from './context.js';
 
 /** An instruction held back: which of the card's it is, and what it speaks of. */
 export interface Held { k: number; step: StepIR; bindings: StackData['bindings']; them: ObjId[]; /** What one and the same object or player of the loop has still to do. */ turn: string }
@@ -19,7 +19,7 @@ const heldAt = (s: object): number | undefined => (s as { held?: number }).held;
 const OF_ONE = /"t":"it"|OfIt"|"thatPlayer"|"name":"player"|"self"/;
 /** An instruction that is one for all the objects together, when "it" is all of them. */
 function grouped(s: StepIR): boolean {
-  if (s.op === 'damage') return true;
+  if (s.op === 'damage' || s.op === 'gainLife' || (s.op === 'loseLife' && !s.perAttacker)) return true;
   if (s.op !== 'destroy' && s.op !== 'exile' && s.op !== 'sacrifice' && s.op !== 'returnToHand' && s.op !== 'move') return false;
   if ((s.op === 'destroy' && (s.spareThem || s.andSameName)) || (s.op === 'exile' && (s.thenDraw || s.until || s.linked || s.faceDown || s.castFor || s.tokensToo))) return false;
   if (s.op === 'move' && (s.pick || s.attachTo || s.entersWith || s.countersIf || s.attacking || s.transformed || s.flipped || s.onlyTypes || s.to === 'library')) return false;
@@ -28,12 +28,26 @@ function grouped(s: StepIR): boolean {
 }
 
 /** What would need to know what became of the one it was done to, before the others: done one after the other. */
-const LOOKS_BACK = /"result"|"couldNot"|"dealtThisWay"|"op":"(?:eachOne|eachDoes|process|modal|explore|castNow|vote|delayed|revealUntil)"/;
+const LOOKS_BACK = /"couldNot"|"dealtThisWay"|"op":"(?:eachOne|eachDoes|process|modal|explore|castNow|vote|delayed|revealUntil)"/;
+/** The instructions that could have done a thing said to be done "this way" (effects/results.ts); of any other kind, any may have. */
+const DOES: Readonly<Record<string, RegExp>> = {
+  destroyed: /^(?:destroy)$/, sacrificed: /^(?:sacrifice|playerSacrifices)$/, died: /^(?:destroy|sacrifice|playerSacrifices|discard)$/, exiled: /^(?:exile|move)$/,
+  damage: /^damage$/, damaged: /^damage$/, excess: /^damage$/, lifeGained: /^gainLife$/, lifeLost: /^loseLife$/, discarded: /^discard$/, drawn: /^draw$/, drew: /^draw$/,
+};
+/** Whether the instructions ask what they did themselves; what was done "this way" before the loop began is done already. */
+function looksBack(steps: readonly StepIR[]): boolean {
+  const text = JSON.stringify(steps);
+  if (LOOKS_BACK.test(text)) return true;
+  const ops = [...text.matchAll(/"op":"(\w+)"/g)].map((m) => m[1] ?? '');
+  // (A condition names the thing done as "of": {"c":"result","of":"destroyed"}.)
+  const asked = [...text.matchAll(/"result":"(\w+)"|"(?:c|t)":"result","of":"(\w+)"/g)].map((m) => m[1] ?? m[2] ?? '');
+  return asked.length < (text.match(/"result"/g)?.length ?? 0) || asked.some((k) => { const by = DOES[k]; return !by || ops.some((o) => by.test(o)); });
+}
 const INSIDE = ['then', 'otherwise', 'ifYouDo', 'ifYouDont', 'win', 'lose'] as const;
 
 /** The instructions of a loop with those marked that wait for the questions of all the others; null when none of them has to. */
 export function heldBack(steps: readonly StepIR[]): StepIR[] | null {
-  if (LOOKS_BACK.test(JSON.stringify(steps))) return null;
+  if (looksBack(steps)) return null;
   let k = 0;
   let able = true;
   const walk = (list: readonly StepIR[]): { steps: StepIR[]; held: boolean } => {
@@ -105,6 +119,21 @@ export function atOnce(run: Run, step: StepOf<'_atOnce'>): Out {
   if (one.op === 'damage') {
     const noted: QStep[] = memo.turnsFrom === undefined ? [] : [{ op: '_inTurn', at: 'done' }];
     return [{ op: '_gather', on: true }, ...now.flatMap((h): QStep[] => [as(h), h.step, ...noted]), { op: '_gather', on: false }, { op: '_atOnce', bindings: step.bindings }];
+  }
+  if (one.op === 'gainLife' || one.op === 'loseLife') {
+    // One event for each player, of all that it comes to (CR 119.3, 119.9).
+    const of: { seat: Seat; n: number }[] = [];
+    for (const h of now) {
+      const s = h.step as StepOf<'gainLife' | 'loseLife'>;
+      speakAgain(run, { op: '_as', bindings: h.bindings, them: h.them });
+      const n = whole(quantity(run, s.n));
+      if (n === null) return [back(memo.them), ...MANUAL('Change the life totals (the engine could not work out the amount).'), { op: '_atOnce', bindings: step.bindings }];
+      for (const seat of players(run, s.who, s.whoRef)) {
+        const has = of.find((x) => x.seat === seat);
+        if (has) has.n += n; else of.push({ seat, n });
+      }
+    }
+    return [{ op: '_lives', up: one.op === 'gainLife', of: of.filter((x) => x.n > 0) }, { op: '_atOnce', bindings: step.bindings }];
   }
   if (!grouped(one)) return [...now.flatMap((h): QStep[] => [as(h), h.step, { op: '_carry', turn: h.turn }]), { op: '_atOnce', bindings: step.bindings }];
   const ids: ObjId[] = [];

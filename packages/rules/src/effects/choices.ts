@@ -518,6 +518,7 @@ function fittingChoice(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat:
   // "A nonland card from it" (CR 608.2d): among the cards the reveal before showed, whoever's they are.
   const { zone: _shown, ...said } = step.filter;
   const from = step.aside ? objectsOf(run, { t: 'aside' }).filter((id) => matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)))
+    : step.outOf ? objectsOf(run, step.outOf).filter((id) => findObject(state, id) !== undefined && matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)))
     : step.among ? memo.them.filter((id) => findObject(state, id) !== undefined && matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)) && (step.filter.controller !== 'you' || chars(state, lib, id).controller === run.you))
     : step.any && !hand ? wide()
     // "Target player exiles a card from their graveyard": out of their own (CR 404.2).

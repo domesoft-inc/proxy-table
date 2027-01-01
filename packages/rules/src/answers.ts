@@ -10,6 +10,7 @@ import type { AnswerChecker, AnswersModule, ModuleName } from './contracts.js';
 import { PROMPT_OWNER } from './contracts.js';
 import * as costs from './costs.js';
 import { chars } from './characteristics.js';
+import { withinNames } from './sameNames.js';
 import { crewAnswerProblem } from './crew.js';
 import { goTogether, UNLIKE, withSharedType } from './landTypes.js';
 import * as mulligan from './mulligan.js';
@@ -171,6 +172,13 @@ function sameNameProblem(state: GameState, lib: CardLibrary, prompt: Prompt, ans
   return new Set(names).size === names.length ? null : 'Two of those have the same name: choose cards that each have a different name.';
 }
 
+/** Why a choice with more cards of one name than there are things of that name is no answer (CR 201.2, 608.2d), or null. */
+function perNameProblem(state: GameState, lib: CardLibrary, prompt: Prompt, answer: Answer): string | null {
+  if (prompt.body.k !== 'chooseObjects' || answer.k !== 'chooseObjects' || !prompt.body.perName) return null;
+  const there = answer.objs.filter((id) => findObject(state, id) !== undefined);
+  return withinNames(there, prompt.body.perName, (id) => chars(state, lib, id).name).length === there.length ? null : 'There are more cards of one name among those than there are permanents with that name: choose one card for each.';
+}
+
 /** Why a choice of cards that must "share a land type" is no answer (CR 205.3i), or null. */
 function landTypeProblem(state: GameState, lib: CardLibrary, prompt: Prompt, answer: Answer): string | null {
   if (prompt.body.k !== 'chooseObjects' || answer.k !== 'chooseObjects' || !prompt.body.shareLandType) return null;
@@ -195,7 +203,7 @@ export const validateAnswer: AnswersModule['validateAnswer'] = (state: GameState
   const crew = crewAnswerProblem(state, lib, prompt, answer);
   if (crew !== null) return crew;
   // "that each have different names" (CR 201.2a) needs the game to know the names.
-  const names = sameNameProblem(state, lib, prompt, answer);
+  const names = sameNameProblem(state, lib, prompt, answer) ?? perNameProblem(state, lib, prompt, answer);
   if (names !== null) return names;
   const lands = landTypeProblem(state, lib, prompt, answer);
   if (lands !== null) return lands;
