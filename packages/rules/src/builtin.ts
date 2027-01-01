@@ -110,6 +110,17 @@ export const PREDEFINED_TOKENS: Readonly<Record<string, CopiableValues>> = deepF
     kind: 'activated', cost: { tap: true, parts: [] }, mana: true, timing: 'instant',
     effect: { steps: [{ op: 'addMana', choices: [['C']], n: 1, restriction: { k: 'spellsOrAbilities', filter: { types: ['artifact'] }, anyAbility: true, anyCost: true } }] },
   })]),
+  // CR 111.10w.
+  Vibranium: artifactToken('Vibranium', [keywordAbility('indestructible'), understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{T}: Add {C}. This mana can\'t be spent to cast a nonartifact spell.', {
+    kind: 'activated', cost: { tap: true, parts: [] }, mana: true, timing: 'instant',
+    effect: { steps: [{ op: 'addMana', choices: [['C']], n: 1, restriction: { k: 'spellsOrAbilities', filter: { types: ['artifact'] }, anyAbility: true, anyCost: true } }] },
+  })]),
+  // CR 111.10x.
+  Heartwood: { ...artifactToken('Heartwood', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{T}: Add {R} or {G}.', {
+    kind: 'activated', cost: { tap: true, parts: [] }, effect: { steps: [{ op: 'addMana', choices: [['R'], ['G']], n: 1 }] }, mana: true, timing: 'instant',
+  })]), colors: ['R', 'G'] },
+  // CR 111.10d: a creature.
+  Walker: { ...artifactToken('Walker', []), colors: ['B'], types: ['creature'], subtypes: ['Zombie'], power: { n: 2, star: false }, toughness: { n: 2, star: false } },
   // CR 111.10t.
   Junk: artifactToken('Junk', [understood<Omit<AbilityOf<'activated'>, 'conf' | 'span'>>('{T}, Sacrifice this token: Exile the top card of your library. You may play that card this turn. Activate only as a sorcery.', {
     kind: 'activated', cost: { tap: true, parts: [SAC_SELF] }, effect: { steps: [{ op: 'impulse', who: 'you', n: 1, dur: 'untilEOT' }] }, mana: false, timing: 'sorcery',

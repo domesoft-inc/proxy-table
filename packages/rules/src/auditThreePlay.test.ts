@@ -78,3 +78,23 @@ describe('"any other target" of what an enchanted creature deals (CR 115.4)', ()
     expect(t.sc.find('Test Foe').damage).toBe(2);
   });
 });
+
+describe('tokens known by name alone', () => {
+  const named = (name: string) => playedWhole({ libraries: libraries(), hands: [[readCard('Test Makers', 'Sorcery', '{G}', 'Create two ' + name + ' tokens.')], []] });
+  it('a Walker token is a 2/2 black Zombie (CR 111.10d)', () => {
+    const t = named('Walker');
+    t.cast(0, 'Test Makers');
+    const made = t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id));
+    expect(made.map((d) => [d.name, d.types, d.subtypes, d.colors, d.power, d.toughness])).toStrictEqual(Array.from({ length: 2 }, () => ['Walker', ['creature'], ['Zombie'], ['B'], 2, 2]));
+  });
+  it('a Vibranium token is indestructible and taps for {C}, a Heartwood token is red and green (CR 111.10w, 111.10x)', () => {
+    const t = named('Vibranium');
+    t.cast(0, 'Test Makers');
+    const v = chars(t.sc.state, t.sc.lib, t.sc.state.zones.battlefield[0] as string);
+    expect([v.types, v.keywords, v.abilities.some((a) => a.ir.kind === 'activated' && a.ir.mana)]).toStrictEqual([['artifact'], ['indestructible'], true]);
+    const u = named('Heartwood');
+    u.cast(0, 'Test Makers');
+    const h = chars(u.sc.state, u.sc.lib, u.sc.state.zones.battlefield[0] as string);
+    expect([h.types, [...h.colors].sort()]).toStrictEqual([['artifact'], ['G', 'R']]);
+  });
+});
