@@ -876,7 +876,7 @@ export type StepIR =
    */
   | { op: 'exchangeControl'; a: Ref; b?: Ref }
   /** "Exchange life totals with target opponent", "exchange your life total with ~'s toughness" (CR 701.12c, 701.12g). */
-  | { op: 'exchangeLife'; who: PlayerRef; whoRef?: Ref; with: { who: PlayerRef; whoRef?: Ref } | { stat: 'power' | 'toughness'; of: Ref } }
+  | { op: 'exchangeLife'; who: PlayerRef; whoRef?: Ref; with: /** "Two target players exchange life totals": the two that whoRef names. */ { both: true } | { who: PlayerRef; whoRef?: Ref } | { stat: 'power' | 'toughness'; of: Ref } }
   /**
    * What permanents are is changed for a while (CR 611.2, 613.1d-f, 613.4): "becomes a 3/3 Golem
    * artifact creature until end of turn", "loses all abilities", "has base power and toughness
@@ -1752,6 +1752,8 @@ export type Quantity =
   | { devoured: ObjectFilter }
   /** "For each poison counter your opponents have" (CR 122.1, 704.5c). */
   | { poisonOnOpponents: true }
+  /** "The difference between those players' life totals": of the two players an instruction before targeted (CR 608.2h). */
+  | { lifeGap: true }
   /** "The number of opponents who have three or more poison counters". */
   | { playersPoisoned: number }
   /** "The number of colors in your commanders' color identity" (CR 903.4). */

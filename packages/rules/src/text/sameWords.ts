@@ -591,6 +591,12 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // An effect with no end said lasts as long as the thing is there (CR 611.2a).
   // "It" and "those tokens" only where the line names such a thing before.
   [/((?<=\b(?:creature|artifact|permanent|token)s?\b[^\n]*)[.] (?=It |That |Those )|(?:^|[.] )(?=Creatures ))(It|That creature|That artifact|Those tokens|Creatures you control) (gains?) (haste|indestructible|flying|trample|hexproof|lifelink|vigilance|menace|deathtouch)\.(?= |$)/gm, '$1$2 $3 $4 for the rest of the game.'],
+  // What a token has, said in a sentence of its own (CR 111.3).
+  [/\b([Cc]reate [^.\n"]*? tokens?)(?: (with [^.\n"]*))?\. (?:It has|They have) (?=")/g, (_all: string, made: string, also: string | undefined) => made + (also ? ' ' + also + ' and ' : ' with ')],
+  // "..., create three Spawn tokens with "...". Otherwise, create one of those tokens."
+  [/\b(create )(?:two|three|four) ([^."\n]*? token)s( with "[^"\n]*")?(\.?) Otherwise, create one of those tokens\./g, (all: string, make: string, token: string, has: string | undefined) => all.replace(/create one of those tokens\.$/, make + (/^(?:[aeiou]|8|11|18)/i.test(token) ? 'an ' : 'a ') + token + (has ?? '') + (has ? '' : '.'))],
+  // "Exile all artifacts, creatures, and lands from the battlefield, all cards from all graveyards, and all cards from all hands."
+  [/\bExile (all [^.\n"]*?) from the battlefield, all cards from all graveyards, and all cards from all hands\./g, 'Exile $1. Exile all graveyards. Exile all hands.'],
   // Two things said of the spell and its damage at once (CR 101.2, 615.12).
   [/^([^\n]*\bdeals? [^\n]*\bdamage\b[^\n]*\.)\n(?:[A-Z][a-z ]+ — )?(If [^,\n]+), this spell can't be countered and the damage can't be prevented\.$/gm, "$1 $2, the damage can't be prevented.\n$2, this spell can't be countered."],
 ];

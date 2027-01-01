@@ -282,6 +282,8 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return types.size;
   }
   if ('countersAmong' in q) return all.filter((p) => matchesPrinted(q.countersAmong, p, you, source, that, all)).reduce((n, p) => n + countersOf(p.obj.counters, q.kind), 0);
+  // "The number of slime counters on" the permanent that made the token: none once it is gone.
+  if ('countersOn' in q && q.countersOn.t === 'giver') return countersOf(state.objects[q.countersOn.id ?? '']?.counters ?? {}, q.kind);
   if ('countersOn' in q && q.countersOn.t === 'self') return countersOf(state.objects[source]?.counters ?? {}, q.kind);
   if ('times' in q) {
     const n = quantityPrinted(state, q.of, all, you, source, that, lib);
@@ -724,7 +726,7 @@ export function staticControl(state: GameState, lib: CardLibrary): boolean {
 
 const naming = new WeakMap<object, boolean>();
 /** Abilities that call the permanent giving them by name (CR 201.5a), with which permanent that is. */
-function byGiver<M extends ContinuousEffect['modify']>(m: M, id: string): M {
+export function byGiver<M extends object>(m: M, id: string): M {
   let names = naming.get(m);
   if (names === undefined) naming.set(m, (names = JSON.stringify(m).includes('"giver"')));
   return names ? JSON.parse(JSON.stringify(m).split('{"t":"giver"}').join(JSON.stringify({ t: 'giver', id })).split('"giver":true').join('"giver":' + JSON.stringify(id))) as M : m;

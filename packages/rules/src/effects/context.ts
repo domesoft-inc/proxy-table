@@ -794,6 +794,10 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('poisonOf' in q) { const s = players(run, q.poisonOf)[0]; return s === undefined ? null : run.state.players[s]?.poison ?? 0; }
   if ('playersPoisoned' in q) return opponentsOf(run.state, run.you).filter((s) => (run.state.players[s]?.poison ?? 0) >= q.playersPoisoned).length;
   if ('poisonShortOf' in q) { const s = run.st.targets.flat().flatMap((t) => ('player' in t ? [t.player] : []))[0]; return s === undefined ? 0 : Math.max(0, q.poisonShortOf - (run.state.players[s]?.poison ?? 0)); }
+  if ('lifeGap' in q) {
+    const two = run.st.targets.map((_t, i) => chosenAt(run, i).flatMap((t) => ('player' in t ? [t.player] : []))).find((seats) => seats.length === 2);
+    return two ? Math.abs((run.state.players[two[0] as Seat]?.life ?? 0) - (run.state.players[two[1] as Seat]?.life ?? 0)) : 0;
+  }
   if ('poisonOnOpponents' in q) return opponentsOf(run.state, run.you).reduce((n, s) => n + (run.state.players[s]?.poison ?? 0), 0);
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;

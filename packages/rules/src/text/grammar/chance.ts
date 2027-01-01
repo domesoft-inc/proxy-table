@@ -238,8 +238,14 @@ const chooseCreatureType: P<Steps> = map(seq(opt(word('you')), word('choose'), a
 /** "Choose a nonland card name." (CR 201.4): the sentence after it says what for. */
 const named = map(seq(nameSaid, ahead(alt(punct('.'), end, seq(punct(','), word('then'))))), ([kind]) => kind);
 const counterChoice: P<Steps> = map(
-  seq(word('put'), opt(seq(count, counterKind, word('counter', 'counters'), word('and'))), lit('your choice of'), word('a', 'an'), many(kindInList, listSep, 2), word('counter'), word('on'), objectRef),
-  ([, first, , , kinds, , , on]): Steps | null => {
+  seq(word('put'), opt(seq(count, counterKind, word('counter', 'counters'), word('and'))), alt<P<string[]>[]>(
+    map(seq(lit('your choice of'), word('a', 'an'), many(kindInList, listSep, 2), word('counter')), ([, , kinds]) => kinds),
+    // "your choice of a reach counter, a vigilance counter, or a trample counter"
+    map(seq(lit('your choice of'), many(map(seq(word('a', 'an'), kindInList, word('counter')), ([, k]) => k), listSep, 2)), ([, kinds]) => kinds),
+    // "a counter from among flying, first strike, lifelink, or vigilance"
+    map(seq(opt(lit('your choice of')), lit('a counter from among'), many(kindInList, alt(listSep, seq(opt(punct(',')), word('and'))), 2)), ([, , kinds]) => kinds),
+  ), word('on'), objectRef),
+  ([, first, kinds, , on]): Steps | null => {
     if (new Set(kinds).size !== kinds.length) return null;
     // After the first instruction "it" is what got the counter: the same target is not asked for twice.
     const again: Ref = first && (on.t === 'target' || on.t === 'each' || on.t === 'oneOf') ? { t: 'it' } : on;
