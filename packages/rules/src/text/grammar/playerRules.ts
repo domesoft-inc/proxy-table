@@ -535,7 +535,7 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(lit('until your next turn'), punct(','), lit("your life total can't change and you gain protection from everything")), () => [
     ruleStep('you', { k: 'lifeCantChange', who: 'you' }, 'untilYourNextTurn'), ruleStep('you', { k: 'playerCant', who: 'you', what: 'protected' }, 'untilYourNextTurn')]),
   ...shielded,
-  map(seq(thisTurn, punct(','), hexproofSeen), ([, , r]) => [ruleStep('you', r, 'untilEOT')]),
+  map(seq(thisTurn, punct(','), hexproofSeen), ([, , r]) => [ruleStep(r.who, r, 'untilEOT')]),
   map(seq(cantSentence(anyone), duration), ([s, dur]) => cantSteps(s, dur)),
   // "That player can't gain life for the rest of the game" (CR 611.2a).
   map(seq(cantSentence(anyone), lit('for the rest of the game')), ([s]) => (s.cants.length === 1 && s.cants[0]?.what === 'gainLife' ? [ruleStep(s.who, { k: 'playerCant', who: s.who, what: 'gainLife' }, 'permanent')] : null)),

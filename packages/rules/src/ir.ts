@@ -455,8 +455,8 @@ export type StepIR =
       cant?: true;
       /** On regenerate only: "when it regenerates this way" follows, said of this shield alone (CR 701.19a, 603.7). */
       told?: true;
-      /** On destroy only: "it can't be regenerated" (CR 701.19c). */
-      noRegenerate?: true;
+      /** On destroy only: "it can't be regenerated" (CR 701.19c); with a filter, "creatures destroyed this way can't be regenerated", said of those alone. */
+      noRegenerate?: true | ObjectFilter;
       /** On destroy only: the "other" of "destroy all other creatures" is what an earlier instruction did not make. */
       spareThem?: true;
       /** On destroy only: "and all other permanents with the same name as that permanent" (CR 201.2). */
@@ -485,7 +485,7 @@ export type StepIR =
   /** The source remembers what what names as "the chosen creature" for its other abilities (CR 607.2d); nothing else happens. */
   | { op: 'link'; what: Ref; as: 'chosen' }
   /** "Choose target creature you control.", a sentence of its own: nothing happens to it yet, but it is what the next instructions call "that creature", "it" or "the chosen creature" (CR 115.1, 608.2c). */
-  | { op: 'aim'; what: Ref }
+  | { op: 'aim'; what: Ref; /** What is written down about it for after it has gone (CR 608.2h): its copiable values, for a becomeCopy (noted), or what is attached to it, for Ref wasAttached (noted). */ note?: 'copy' | 'attached' }
   /** CR 701.6. unless: "unless its controller pays ..." (CR 118.12): that player may pay to stop it. */
   /** to: "if that spell is countered this way, put it on top of its owner's library instead" (CR 701.6a). */
   /** ifTopMatches: only if the card then revealed from the top of your library has its mana value. */
@@ -529,7 +529,7 @@ export type StepIR =
       random?: true;
       /** On discard only, "that player discards that card": these cards, chosen before (n is not used). */
       what?: Ref }
-  | { op: 'gainLife' | 'loseLife'; who: PlayerRef; whoRef?: Ref; n: Quantity; /** With loseLife: by the ability of rad counters (CR 729.1a; rads.ts). */ radiation?: true;
+  | { op: 'gainLife' | 'loseLife'; who: PlayerRef; whoRef?: Ref; n: Quantity; /** With gainLife of one player, n their life total: that total is doubled, so one below 0 is lost again and not gained (CR 701.10d). */ doubles?: true; /** With loseLife: by the ability of rad counters (CR 729.1a; rads.ts). */ radiation?: true;
       /** "equal to the number of creatures attacking them": n for each creature attacking that player. */
       perAttacker?: true }            // CR 119
   /** "Each opponent sacrifices a creature": the player chooses what (CR 701.21). */
@@ -655,6 +655,8 @@ export type StepIR =
       all?: true;
       /** "Put a land card from among them ..." with no "you may": one must be taken when one of the cards revealed fits (CR 608.2d). */
       must?: true;
+      /** "You may put two of them": take cards (as many as there are, with fewer) or none (CR 608.2d). */
+      whole?: true;
       /** The cards taken enter the battlefield with these counters on them (CR 614.1c). */
       counters?: Record<string, number>;
       /** With rest 'bottom', "in a random order": nobody knows the order of the cards put there. */
@@ -669,7 +671,7 @@ export type StepIR =
    * Exile the top n cards of a library; who may play them for the duration ("impulse draw").
    * untilEndOfYourNextTurn: through the cleanup step of that player's next turn (CR 611.2b, 514.2).
    */
-  | { op: 'impulse'; who: PlayerRef; n: Quantity; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'untilYourNextUpkeep' | 'permanent' | 'whileSource' | 'whileYouControlSource';
+  | { op: 'impulse'; who: PlayerRef; n: Quantity; /** n is kept as the 'takenX' binding: "a spell with mana value X or less from among them" (CR 608.2h). */ keepsX?: true; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'untilYourNextUpkeep' | 'permanent' | 'whileSource' | 'whileYouControlSource';
       /** Whose library: "that player's", "target opponent's". Absent: that of who may play them. */
       of?: Ref;
       /** "The bottom card" (CR 401.1). */ end?: 'bottom';
@@ -1261,7 +1263,7 @@ export type StepIR =
    * token copy; keepName: "except its name is ~" (it keeps the name it has by itself). When of
    * names nothing (the search before found no card), nothing happens.
    */
-  | { op: 'becomeCopy'; what: Ref; of: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'permanent'; keepName?: true; except?: { mods: Modification[] };
+  | { op: 'becomeCopy'; what: Ref; of: Ref; /** Of what an aim before wrote down (note), as it was then. */ noted?: true; dur: 'untilEOT' | 'untilYourNextTurn' | 'permanent'; keepName?: true; except?: { mods: Modification[] };
       /** "Except ... it has this ability": the copy has the ability being resolved as well (CR 707.9a). */
       keepAbility?: true;
       /** Written "If you do, ..." after the search for the card it copies. */
@@ -1375,7 +1377,7 @@ export type StepIR =
   | { op: 'changeTarget'; what: Ref; /** "The new target must be a creature", "... a player", "to another creature". */ must?: ObjectFilter | 'player'; /** "... to ~": that is the new target, where it may be one (CR 115.7b); of several targets the controller says which is changed. */ to?: Ref }
   /** "You may choose new targets for target spell" (CR 115.7d): the controller of the effect may, for a spell or an ability on the stack; each stays that is not changed. */
   | { op: 'newTargets'; what: Ref }
-  | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** Nobody is asked: the player this ability targets is the chosen player of the permanent from then on (CR 607.2d). */ same?: true; /** "As ~ transforms into ..., choose an opponent": the chosen player of the permanent from then on (CR 607.2d). */ kept?: true; /** "A player with the most life or tied for most life". */ mostLife?: true;
+  | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** Only those this can be done for, where it is a cost to do it (CR 119.7). */ able?: 'gainLife'; /** Nobody is asked: the player this ability targets is the chosen player of the permanent from then on (CR 607.2d). */ same?: true; /** "As ~ transforms into ..., choose an opponent": the chosen player of the permanent from then on (CR 607.2d). */ kept?: true; /** "A player with the most life or tied for most life". */ mostLife?: true;
       /** "The player who controls the most creatures", "... with the most cards in hand": the amount is written of 'thatPlayer'. */ most?: Quantity;
       /** "At random": the generator chooses (rng.ts), and nobody is asked. */
       random?: true;
@@ -1411,7 +1413,9 @@ export type StepIR =
       who: 'targetPlayer' | 'targetOpponent' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt' | 'thatOrController' | 'eachPlayer' | 'eachOpponent' | 'attackingOpponent' | 'eachButControllerOfIt' | 'eachButOwnerOfIt' | 'eachButThatPlayer' | 'opponentsWhoCouldNot' | 'votedWithYou'; cond?: ConditionIR; did?: boolean;
       /** "Starting with you, each player ...", "starting with the next opponent in turn order": who begins, in turn order from there; the active player without it (CR 101.4). */ order?: 'youFirst' | 'youLast';
       /** With did, "each player who discarded a card this way" where more than one thing was offered: which. */
-      act?: DoneByEach; body: EffectIR }
+      act?: DoneByEach;
+      /** The amounts of the instructions are one X of each player's, worked out for all of them before any of them does anything (CR 608.2h): "draws X cards and loses X life, where X is the number of cards in their hand". */
+      fixed?: true; body: EffectIR }
   /**
    * "Target opponent chooses a creature they control": that player picks n of their own permanents
    * as the effect resolves (CR 608.2d); the instructions after it speak of "it" or "them".
@@ -1469,7 +1473,7 @@ export type StepIR =
    * showed stops being shown when the spell or ability has finished resolving (CR 701.20a).
    */
   /** random: that many cards of a hand, taken at random (CR 701.20a); the others stay hidden. */
-  | { op: 'look'; who: PlayerRef; whoRef?: Ref; zone: 'library' | 'hand'; n: Quantity; random?: Quantity; by?: 'you' | /** "That player looks at the top three cards of your library", of the opponent targeted. */ 'targetOpponent' | /** Of the player just chosen. */ 'thatPlayer'; reveal?: true; reorder?: true;
+  | { op: 'look'; who: PlayerRef; whoRef?: Ref; zone: 'library' | 'hand'; n: Quantity; /** n is kept as the 'takenX' binding: "a spell with mana value X or less from among them" (CR 608.2h). */ keepsX?: true; random?: Quantity; by?: 'you' | /** "That player looks at the top three cards of your library", of the opponent targeted. */ 'targetOpponent' | /** Of the player just chosen. */ 'thatPlayer'; reveal?: true; reorder?: true;
       /** "Reveals their hand and the top card of their library": with the cards of the look just before, all of them "them". */ plus?: true }
   /**
    * "Reveal cards from the top of your library until you reveal a creature card. Put that card
@@ -1643,7 +1647,7 @@ export type Ref =
   /** "Each creature that convoked this spell": those still there (CR 702.51c). */
   | { t: 'convoked' }
   /** "An Equipment that was attached to ~", after ~ left the battlefield: what was attached to the source as it left and is still there (CR 603.10a, 608.2h). */
-  | { t: 'wasAttached'; filter: ObjectFilter }
+  | { t: 'wasAttached'; filter: ObjectFilter; /** ... to what an aim before wrote it down of (StepIR aim note), whether that has left or not. */ noted?: true }
   /** "one of them", "one of those cards": the controller picks one of what of names as the instruction runs (CR 608.2d); not a target. */
   | { t: 'oneOf'; of: Ref; /** "An artifact or creature card from among those cards": only one that fits; with a zone, only one that is there now. */ only?: ObjectFilter }
   /** "target artifact and target enchantment": each its own target (CR 115.1), all acted on at once (CR 608.2c). One object may be both (CR 115.3). */
@@ -1823,8 +1827,8 @@ export interface Trait {
   blocksYours?: true;
   /** "That attacked you this turn" (CR 508.1), by the turn's log. */
   attackedYou?: true;
-  /** Cast, and not put onto the battlefield (CR 601.2, castRecord.ts). */
-  wasCast?: true;
+  /** "That was cast this turn": a spell on the stack, or a permanent that came from one this turn, not one put onto the battlefield or a copy (CR 601.2i, castRecord.ts). */
+  castThisTurn?: true;
   /** "Wasn't cast, or no mana was spent to cast it" (CR 601.2h). */
   unpaid?: true;
   /** "Entered or was cast from a graveyard" (CR 400.7, 601.2a). */
@@ -3683,6 +3687,8 @@ export type ReplacementOutcome =
       token?: TokenSpec;
       /** "Reveal ~ and shuffle it into its owner's library instead" (CR 701.24): with to 'library'. */
       shuffle?: true;
+      /** "... instead that card is revealed and put on the bottom of that player's library": everyone sees what it is before it moves (CR 701.20a). */
+      reveal?: true;
       /** "... instead exile it and you gain 2 life". */
       life?: number;
       /** With to 'library': on top of it or on the bottom (absent: as the move said). */
@@ -3964,6 +3970,11 @@ export const LAND_SUBTYPES: ReadonlySet<string> = new Set([
 ]);
 /** "Is every nonbasic land type" (CR 205.3i), as a type line writes them. */
 export const NONBASIC_LAND_TYPES: readonly string[] = ['Cave', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Planet', 'Power-Plant', 'Sphere', 'Tower', 'Town', "Urza's"];
+/** The artifact types (CR 205.3g), as a type line writes them. */
+export const ARTIFACT_SUBTYPES: readonly string[] = [
+  'Attraction', 'Blood', 'Bobblehead', 'Book', 'Clue', 'Communicator', 'Contraption', 'Equipment', 'Food', 'Fortification', 'Gold', 'Heartwood', 'Incubator', 'Infinity', 'Junk', 'Lander', 'Map',
+  'Mutagen', 'Powerstone', 'Spacecraft', 'Stone', 'Treasure', 'Vehicle', 'Vibranium',
+];
 const ENCHANTMENT_SUBTYPES: ReadonlySet<string> = new Set(['aura', 'background', 'cartouche', 'case', 'class', 'curse', 'role', 'room', 'rune', 'saga', 'shard', 'shrine']);
 /**
  * The subtypes that are not creature types (CR 205.3g-k: artifact, enchantment, land and battle
@@ -3971,8 +3982,7 @@ const ENCHANTMENT_SUBTYPES: ReadonlySet<string> = new Set(['aura', 'background',
  * set invents for an artifact or a land is taken for a creature type.
  */
 export const OTHER_SUBTYPES: ReadonlySet<string> = new Set([
-  'attraction', 'blood', 'bobblehead', 'clue', 'contraption', 'equipment', 'food', 'fortification', 'gold', 'incubator', 'junk', 'map',
-  'powerstone', 'treasure', 'vehicle',
+  ...ARTIFACT_SUBTYPES.map((s) => s.toLowerCase()),
   ...ENCHANTMENT_SUBTYPES,
   ...LAND_SUBTYPES,
   'siege',

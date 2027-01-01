@@ -43,7 +43,7 @@ export function counterMovesFit(body: object): boolean {
     const when = 'when' in body ? body.when as TriggerIR : null;
     if (!when || when.ev !== 'countersPut' || !when.oneOrMore || when.or) return false;
   }
-  if (words.includes('"t":"wasAttached"') && !('cost' in body && soldItself(body.cost as CostIR))) return false;
+  if (words.includes('"t":"wasAttached"') && !words.includes('"note":"attached"') && !('cost' in body && soldItself(body.cost as CostIR))) return false;
   // The card exiled to pay: one card of a hand, and nothing else exiled for it.
   if (words.includes('"paid":true') && words.includes('"op":"suspend"')) {
     const parts = 'cost' in body ? (body.cost as CostIR).parts.filter((p) => p.k === 'exile') : [];

@@ -19,9 +19,28 @@ const comma = opt(punct(','));
 /** Instructions atOnce.ts may be handed, each about "you", the player or the object of the event, or ~. */
 const PLAIN: ReadonlySet<string> = new Set(['draw', 'outside', 'mill', 'loseLife', 'gainLife', 'counters', 'token', 'exile', 'returnToHand', 'move', 'playerSacrifices', 'dig', 'if', 'loseGame', 'may', 'discard', 'scry', 'look', 'impulse', 'chooses', 'sacrifice', 'search', 'shuffle', 'shuffleInto']);
 
+/** Instructions after which "it" is what they made, found or moved, no longer what the event was about. */
+const RENEWS: ReadonlySet<string> = new Set(['chooses', 'dig', 'exile', 'impulse', 'look', 'move', 'outside', 'playerSacrifices', 'returnToHand', 'sacrifice', 'search', 'token']);
+/** "It" said of ~, up to the first instruction that gives the word something else to mean. "That creature" stays the one of the event. */
+function ofSelf(steps: readonly StepIR[]): StepIR[] {
+  let renewed = false;
+  const said = <T>(x: T): T => JSON.parse(JSON.stringify(x).replace(renewed ? /\{"t":"bound","name":"it"[^{}]*\}/g : /\{"t":"(?:it|bound","name":"it)"[^{}]*\}/g, '{"t":"self"}')) as T;
+  const walk = (list: readonly StepIR[]): StepIR[] => list.map((s) => {
+    const inner = Object.entries(s).filter(([, v]) => Array.isArray((v as { steps?: unknown } | null)?.steps)) as [string, { steps: StepIR[] }][];
+    const own = said(Object.fromEntries(Object.entries(s).filter(([k]) => !inner.some(([x]) => x === k)))) as Record<string, unknown>;
+    // Of two branches each begins with what "it" was before them.
+    const before = renewed;
+    let after = renewed || RENEWS.has(s.op);
+    const bodies = inner.map(([k, body]) => { renewed = before; const done = { ...body, steps: walk(body.steps) }; after ||= renewed; return [k, done] as const; });
+    renewed = after;
+    return { ...own, ...Object.fromEntries(bodies) } as unknown as StepIR;
+  });
+  return walk(steps);
+}
+
 /** The steps, if they are plain and speak of nothing the event does not give; what is said of the damaged object is said of ~ where that is what is damaged. */
 function plain(steps: readonly StepIR[], event: { player: boolean; amount: boolean; self: boolean; it: boolean }): StepIR[] | null {
-  const said = event.self ? JSON.parse(JSON.stringify(steps).replace(/\{"t":"(?:it|bound","name":"it)"[^{}]*\}/g, '{"t":"self"}')) as StepIR[] : [...steps];
+  const said = event.self ? ofSelf(steps) : [...steps];
   const words = JSON.stringify(said);
   // "An opponent of your choice gains control of it": the player is the one just chosen.
   if (said.length === 2 && said[0]?.op === 'choosePlayer' && said[1]?.op === 'control' && said[1].who === 'thatPlayer' && said[1].what.t === 'self') return said;
@@ -41,7 +60,9 @@ const MANY = lit('that many');
 /** "That many" said as an X, which every instruction can be about: "exile that many cards from the top of your library" as "exile the top X cards of your library". */
 function asX(t: Toks, c: ParseCtx): { toks: Tok[]; twice: boolean } {
   const out: Tok[] = [];
-  let twice = false;
+  const all = t.map((_k, i) => (TWICE(t, i, c) ? 'twice' : TOP(t, i, c) || (MANY(t, i, c) && !(i > 0 && TWICE(t, i - 1, c))) ? 'once' : null));
+  // Every one of them twice is an X of twice as many; beside a plain "that many" it is said as "twice X".
+  const twice = all.includes('twice') && !all.includes('once');
   for (let i = 0; i < t.length;) {
     const at = t[i] as Tok;
     const w = (s: string): Tok => ({ ...at, k: 'word', w: s, raw: s }) as Tok;
@@ -49,9 +70,9 @@ function asX(t: Toks, c: ParseCtx): { toks: Tok[]; twice: boolean } {
     const two = top ? null : TWICE(t, i, c);
     const many = two ?? MANY(t, i, c);
     if (top) out.push(w('the'), w('top'), w('x'), w('cards'), w('of'));
+    else if (two && !twice) out.push(w('twice'), w('x'));
     else if (many) out.push(w('x'));
     else out.push(at);
-    if (two) twice = true;
     i = top?.i ?? many?.i ?? i + 1;
   }
   return { toks: out, twice };

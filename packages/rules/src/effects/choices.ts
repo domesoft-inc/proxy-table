@@ -15,7 +15,7 @@ import type { EffectIR, ObjectFilter, PlayerRef, Quantity, StepIR, TotalStat } f
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { VILLAINOUS_TITLE } from '../promptTitles.js';
-import { cantBeMadeToSacrifice, countersForbidden, rulesInForce } from '../playerRules.js';
+import { cantBeMadeToSacrifice, countersForbidden, lifeLocked, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
 import { seatWord } from '../turnOrder.js';
 import { apnapOrder, findObject, getObject, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from '../state.js';
@@ -462,7 +462,7 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
     return 'next';
   }
   const host = step.another && run.self !== null ? findObject(state, run.self)?.attachedTo : undefined;
-  const seats = (step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state)).filter((s) => !(host && 'player' in host && host.player === s));
+  const seats = (step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state)).filter((s) => !(host && 'player' in host && host.player === s) && !(step.able && lifeLocked(state, run.lib, s, 'gain')));
   const top = Math.max(...seats.map((s) => state.players[s]?.life ?? 0));
   const spared = (s: Seat): boolean => !(playerOf(state, run.you).lastCombat ?? []).some((a) => a.obj === run.self && a.seat === s);
   const of = step.most;

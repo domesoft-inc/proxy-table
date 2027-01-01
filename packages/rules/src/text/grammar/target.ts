@@ -314,6 +314,9 @@ export const target: P<Ref> = map(targetReq, (r) => ({ t: 'target' as const, i: 
 const NEXT_UNTAP = lit("(its|their) (controller's|controllers') next untap (step|steps)");
 const BY_ITSELF = new Set(['its', 'their', 'it', 'other', 'another', 'with', 'that']);
 const saidOfAll: P<true> = (t, i, c) => {
+  // "Each of them fights target creature": one fight for each (CR 701.14a), and the instruction is of one creature.
+  const verb = t[i];
+  if (verb?.k === 'word' && (verb.w === 'fights' || verb.w === 'fight')) return null;
   for (let k = i; k < t.length; k++) {
     const tk = t[k];
     if (tk?.k === 'punct' && tk.p === '.') break;

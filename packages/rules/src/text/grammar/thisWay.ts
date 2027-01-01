@@ -84,7 +84,7 @@ export const forEachThisWay: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), noun, opt(word('you')), lit('put into your hand'), THIS_WAY), ([, n]) => (n.plural ? null : withFilter({ result: 'returned' as const }, n.f))),
   map(seq(lit('for each'), noun, lit('shuffled into your library'), THIS_WAY), ([, n]) => (n.plural ? null : withFilter({ result: 'tucked' as const }, n.f))),
   map(lit('for each player who drew a card this way'), () => ({ result: 'drew' as const })),
-  map(seq(lit('for each'), opt(counterKind), lit('counter removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
+  map(seq(lit('for each'), opt(counterKind), lit('counter removed'), THIS_WAY), ([, kind]) => removedOf(kind)),
   map(seq(lit('for each 1 life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),
   map(seq(lit('for each 1 life'), word('lost'), THIS_WAY), () => ({ result: 'lifeLost' as const })),
   map(seq(lit('for each 1 damage dealt'), THIS_WAY), () => ({ result: 'damage' as const })),
@@ -92,8 +92,12 @@ export const forEachThisWay: P<Quantity> = alt<P<Quantity>[]>(
 );
 
 /** Placeholders in a filter's name, taken out again by settleThisWay: the one object the instruction before acted on; the delayed "dies this turn". */
-const THAT_ONE = ' that one';
+export const THAT_ONE = ' that one';
 const DIES_THIS_TURN = ' dies this turn';
+/** ... and the kind of counter said, which has to be the one kind the removal takes: the engine keeps one number for all kinds. */
+const OF_KIND = ' counters of kind ';
+const removedOf = (kind: string | undefined): Quantity => ({ result: 'countersRemoved' as const, ...(kind === undefined ? {} : { filter: { name: OF_KIND + kind } }) });
+const kindRemoved = (s: StepIR | undefined): string | undefined => (s?.op === 'counters' ? (s.kinds ? undefined : s.kind) : s?.op === 'takeCounters' ? s.kind : undefined);
 const statWord: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
 const amountOf = opt(alt(lit('the amount of'), lit('the total'), word('the')));
 /** "the discarded card", "the milled card": the one thing the instruction before, or the cost, did that to (CR 608.2h). (What was sacrificed is asked for in quantity.ts, what was exiled in namedTokens.ts.) */
@@ -117,7 +121,7 @@ export const amountThisWay: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('the number of'), milledThere), ([, n]) => (n.plural ? milled(n.f) : null)),
   map(seq(lit('the number of'), theyDid), ([, n]) => (n.plural ? { result: n.of, filter: n.f } : null)),
   map(seq(lit('the number of'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? withFilter({ result: of }, n.f) : null)),
-  map(seq(lit('the number of'), opt(counterKind), lit('counters removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
+  map(seq(lit('the number of'), opt(counterKind), lit('counters removed'), THIS_WAY), ([, kind]) => removedOf(kind)),
   map(seq(amountOf, word('life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),
   map(seq(amountOf, word('life'), word('lost'), THIS_WAY), () => ({ result: 'lifeLost' as const })),
   map(seq(amountOf, lit('excess damage dealt'), THIS_WAY), () => ({ result: 'excess' as const })),
@@ -187,7 +191,7 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(orMore, noun, isWas, done, THIS_WAY), ([n, nn, , of]) => withFilter({ c: 'result' as const, of, n }, nn.f)),
   // "If no life is lost this way", "if no counters were removed this way", "if one or more counters were removed this way" (CR 608.2c).
   map(seq(lit('no life'), isWas, lit('lost this way')), () => ({ c: 'compare' as const, a: { result: 'lifeLost' as const }, cmp: '=' as const, b: 0 })),
-  map(seq(alt(map(word('no'), () => 0), map(seq(number, lit('or more')), ([n]) => n)), opt(counterKind), word('counters'), isWas, lit('removed this way')), ([n]) => ({ c: 'compare' as const, a: { result: 'countersRemoved' as const }, cmp: n === 0 ? '=' as const : '>=' as const, b: n })),
+  map(seq(alt(map(word('no'), () => 0), map(seq(number, lit('or more')), ([n]) => n)), opt(counterKind), word('counters'), isWas, lit('removed this way')), ([n, kind]) => ({ c: 'compare' as const, a: removedOf(kind), cmp: n === 0 ? '=' as const : '>=' as const, b: n })),
   // "If you put two or more +1/+1 counters on creatures this way".
   map(seq(lit('you put'), number, lit('or more +1/+1 counters on creatures this way')), ([, n]) => ({ c: 'compare' as const, a: { result: 'countersPut' as const }, cmp: '>=' as const, b: n })),
   // "If two cards that share a color were milled this way", "if two or more of those cards have the same name" (said of what was just exiled).
@@ -498,6 +502,13 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
       }
       const had = seen.get(kind);
       const before = had && had.since <= 1 ? had.steps.slice(-1) : had ? [...had.steps] : [];
+      // "For each +1/+1 counter removed this way" after all counters were: how many of them were +1/+1 counters nobody has counted.
+      const counted = kind === 'countersRemoved' ? (node.filter as ObjectFilter | undefined)?.name?.slice(OF_KIND.length) : undefined;
+      if (counted !== undefined) {
+        delete node.filter;
+        const off = before.length === 1 ? kindRemoved(before[0]) : before.length === 0 ? cost?.parts.find((p) => p.k === 'removeCounters')?.kind : undefined;
+        if (off !== counted) return null;
+      }
       const f = node.filter as ObjectFilter | undefined;
       // "Died", not "put into a graveyard": said apart only of an instruction that discards too (CR 700.4).
       if (kind === 'died' && f?.zone === 'battlefield' && before[0]?.op !== 'discardOrSacrifice') { const { zone: _z, ...rest } = f; if (Object.keys(rest).length === 0) delete node.filter; else node.filter = rest; }

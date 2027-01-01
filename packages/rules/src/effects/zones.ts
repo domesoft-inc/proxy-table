@@ -50,7 +50,8 @@ export function destroy(run: Run, step: StepOf<'destroy'>, answers: Answer[] | n
   const asked = memo.scr as { saves: Saves; about: ObjId; options: string[] } | null;
   const saves: Saves = { ...asked?.saves };
   if (asked && answers?.[0]?.k === 'replacement') saves[asked.about] = asked.options[answers[0].choice] ?? '';
-  const settled = settleDestruction(state, lib, ids, { noRegenerate: step.noRegenerate === true }, saves);
+  const never = step.noRegenerate;
+  const settled = settleDestruction(state, lib, ids, { noRegenerate: (id) => never === true || (never !== undefined && matchesObjectFilter(state, never, chars(state, lib, id), run.you, run.self, filterEnv(run))) }, saves);
   if ('ask' in settled) {
     memo.scr = { saves, about: settled.about, options: settled.options } as never;
     return askFor(run, orderPrompt(state, settled.ask, settled.about));

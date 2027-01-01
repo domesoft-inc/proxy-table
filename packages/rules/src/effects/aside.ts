@@ -4,6 +4,8 @@
 // moved since is a new object (CR 400.7), so what is still found under its id is still where it was left.
 import { ordersOf, tuck } from './tuck.js';
 import { allChars, chars } from '../characteristics.js';
+import { clone } from '../clone.js';
+import { copiableValuesOf } from '../copyValues.js';
 import type { TotalStat } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';
 import { makePrompt } from '../agenda.js';
@@ -12,7 +14,7 @@ import type { Answer } from '../prompts.js';
 import { protectedFrom } from '../rules.js';
 import type { MoveRequest, ObjId, Seat, Target, TokenDef } from '../state.js';
 import { getDef, hasBack } from '../library.js';
-import { cardOf, findObject, getObject, makeObject } from '../state.js';
+import { attachmentsOf, cardOf, findObject, getObject, makeObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, filterEnv, moveAll, objectsOf } from './context.js';
 import { randomizeBottom } from './looks.js';
@@ -170,6 +172,10 @@ export function auraHosts(run: Run, ids: readonly ObjId[], seatOf: (id: ObjId) =
 /** "Choose target creature you control.": what follows speaks of it (CR 608.2c); a target no longer legal is nobody's (CR 608.2b). */
 export function aim(run: Run, step: StepOf<'aim'>): Out {
   run.memo.them = objectsOf(run, step.what);
+  const { them } = run.memo;
+  const one = step.note === 'copy' ? findObject(run.state, them[0] ?? '') : undefined;
+  if (step.note === 'copy') run.memo.copied = one ? clone(copiableValuesOf(run.state, run.lib, one)) : null;
+  if (step.note === 'attached') run.memo.worn = them.flatMap((id) => attachmentsOf(run.state, { obj: id }).map((o) => o.id));
   run.memo.aimed = true;
   return 'next';
 }

@@ -10,10 +10,11 @@ const comma = opt(punct(','));
 
 /** "Put it on top of its owner's library instead", where that may be left (CR 616.1): asked as the move is about to be made. */
 const ontoLibrary: P<Rep> = alt<P<Rep>[]>(
-  map(seq(lit('if ~ would be put into a graveyard'), opt(lit('from anywhere')), comma, lit("you may put it on top of its owner's library instead")), (): Rep =>
-    ({ event: 'zoneChange', match: { anywhere: 'self', to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'library', pos: 'top' }, optional: true })),
+  // Without "from anywhere" it works on the battlefield alone, where its other abilities do (CR 113.6).
+  map(seq(lit('if ~ would be put into a graveyard'), opt(lit('from anywhere')), comma, lit("you may put it on top of its owner's library instead")), ([, far]): Rep =>
+    ({ event: 'zoneChange', match: { ...(far === undefined ? { what: 'self' } : { anywhere: 'self' }), to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'library', pos: 'top' }, optional: true })),
   map(seq(lit('if a spell or ability an opponent controls causes you to discard a card'), comma, lit('you may reveal that card and put it on top of your library instead of putting it anywhere else')), (): Rep =>
-    ({ event: 'zoneChange', match: { anywhere: 'yours', discardedBy: 'opponent', to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'library', pos: 'top' }, optional: true })),
+    ({ event: 'zoneChange', match: { anywhere: 'yours', discardedBy: 'opponent', to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'library', pos: 'top', reveal: true }, optional: true })),
 );
 
 /** "If you would gain life, draw that many cards instead" (CR 614.1a, 119.9). */

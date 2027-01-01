@@ -347,6 +347,11 @@ export function wasKicked(obj: GameObject | undefined, by?: string): boolean {
   return obj !== undefined && ((obj.stack?.kicked ?? []).some((i) => i !== obj.stack?.buybackAt) || (obj.designations ?? []).includes('kicked'));
 }
 
+/** How often the spell was kicked, or the one this permanent was: once for each kicker cost paid, or as often as multikicker was (CR 702.33c-d). Squad and replicate are counted in the same place. */
+export function timesPaid(obj: GameObject): number {
+  return obj.stack?.times ?? obj.paidTimes ?? Math.max(wasKicked(obj) ? 1 : 0, obj.stack ? (obj.stack.kickedBy ?? []).length : (obj.designations ?? []).filter((x) => x.startsWith(KICKED_BY)).length);
+}
+
 /** CR 601.2b: an optional additional cost of the spell was paid. */
 export function paidExtra(obj: GameObject | undefined): boolean {
   return obj !== undefined && ((obj.stack?.extras?.length ?? 0) > 0 || (obj.designations ?? []).includes('paidExtra'));

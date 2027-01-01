@@ -49,7 +49,7 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
   if (r.event === 'triggerFires' && m.sourceHost) return 'If a triggered ability of the creature ~ is attached to triggers, that ability triggers an additional time';
   if (r.event === 'triggerFires' && a.k === 'change' && a.times !== 0 && !m.cause && !m.sourceSpell && typeof m.source === 'object' && m.source.anyOf?.length === 2 && m.source.anyOf[0]?.nameIsSelf && m.source.anyOf[1]?.attachedTo === 'self') return 'If a triggered ability of ~ or ' + thing(m.source.anyOf[1]) + ' triggers, that ability triggers an additional time';
   if (r.event === 'triggerFires' && m.sourceSpell && m.source !== undefined) return 'If a triggered ability of ' + thing({ ...m.sourceSpell, zone: 'stack' }) + ' or ' + thing(m.source) + ' triggers, that ability triggers an additional time';
-  if (r.event === 'triggerFires' && a.k === 'change' && a.times !== 0 && m.cause && m.source !== undefined && (m.cause.orEv || m.cause.ev === 'dies' || m.cause.ev === 'combatDamage' || m.cause.ev === 'youGainLife' || m.cause.ev === 'turnedFaceUp')) {
+  if (r.event === 'triggerFires' && a.k === 'change' && a.times !== 0 && m.cause && m.source !== undefined && (m.sourceEmblem || m.cause.orEv || m.cause.ev === 'dies' || m.cause.ev === 'combatDamage' || m.cause.ev === 'youGainLife' || m.cause.ev === 'turnedFaceUp')) {
     const who = m.cause.ev === 'turnedFaceUp' ? 'turning a face-down permanent face up' : m.cause.ev === 'youGainLife' ? 'you gaining life' : thing(m.cause.what) + ' ' + (m.cause.orEv ? HAPPENED[m.cause.ev] + ' or ' + HAPPENED[m.cause.orEv] : HAPPENED[m.cause.ev]);
     return 'If ' + who + ' causes a triggered ability of ' + thing(m.source) + (m.sourceEmblem ? ' or an emblem you own' : '') + ' to trigger, that ability triggers an additional time';
   }
@@ -60,7 +60,6 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
   }
   if (r.event === 'life' && a.k === 'change' && (a.times === 0 || m.player === 'eachPlayer')) return a.times === 0 ? 'If a player would gain life, that player gains no life instead' : null;
   if (r.event === 'mill' && a.k === 'change' && a.by !== 0 && typeof a.by === 'number') return 'If an opponent would mill one or more cards, they mill that many cards plus ' + num(a.by) + ' instead';
-  if (r.event === 'damage' && a.k === 'change' && m.chosenSide) return 'If ' + (m.source === undefined ? 'a source' : sourceText(m.source, w)) + ' would deal damage' + damageTo(r, w) + ', it deals double that damage instead';
   if (r.event === 'enter' && a.k === 'moveInstead' && m.what !== undefined) return 'If ' + thing(m.what) + ' would enter and it wasn\'t cast, exile it instead';
   if (a.k === 'payToEnter') {
     const what = a.act === 'discard' ? w.a(a.filter) + ' card' : a.n === 1 ? w.a(a.filter) : num(a.n) + ' ' + w.many(a.filter);

@@ -58,7 +58,7 @@ export function happenedMoreText(c: Extract<ConditionIR, { c: 'happened' }>): st
     case 'creatureAttacked': return more(c.n, 'a creature', 'creatures') + ' attacked this turn';
     case 'dieRolled': return "you've rolled " + more(c.n, 'a die', 'dice') + ' this turn';
     case 'sixRolled': return "you've rolled " + more(c.n, 'a 6', '6s') + ' this turn';
-    case 'cardBuried': return (c.who === 'you' ? 'you' : c.who === 'opponent' ? 'an opponent' : 'a player') + ' had ' + (c.n?.[1] ?? 1) + ' or more cards put into a graveyard from anywhere this turn';
+    case 'cardBuried': return (c.who === 'you' ? 'you' : c.who === 'opponent' ? 'an opponent' : 'a player') + ' had ' + (c.n?.[1] ?? 1) + ' or more cards put into ' + (c.who === 'you' ? 'your' : 'their') + ' graveyard from anywhere this turn';
     case 'hurtByCreatures': return (c.who === 'you' ? "you've" : 'a player has') + ' been dealt damage by ' + (c.n?.[1] ?? 1) + ' or more creatures this turn';
     case 'creatureCardBuried': return more(c.n, 'a creature card was', 'creature cards were') + ' put into ' + (c.who === 'you' ? 'your graveyard' : c.n ? 'graveyards' : 'a graveyard') + ' from anywhere this turn';
     case 'spellFromHand': case 'spellFromExile': case 'spellFromElsewhere': return (c.who === 'you' ? "you've" : who + ' has') + ' cast ' + more(c.n, 'a spell', 'spells') + ' ' + CAST_FROM[c.what] + ' this turn';

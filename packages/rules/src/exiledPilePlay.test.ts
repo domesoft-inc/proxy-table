@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { CardSpec } from './testing/scenario.js';
-import { pick, playTable, read, readings, written } from './testing/play.js';
+import { pick, playTable, read, readings, say, written } from './testing/play.js';
 
 type Table = ReturnType<typeof playTable>;
 
@@ -116,8 +116,7 @@ describe('one of them (CR 608.2d)', () => {
   it('"from among cards you own exiled with it": not another player\'s', () => {
     const free = (name: string): CardSpec => written(name, 'Creature — Ally', '{0}', '', { pt: '1/1' });
     const t = filled('Whenever you gain life, you may cast an Ally spell from among cards you own exiled with this creature.', free('Mine'), free('Theirs'));
-    const offered: string[] = [];
-    t.cast(0, 'Test Boon', (p, u) => { if (p.body.k === 'chooseObjects') offered.push(...u.names(p.body.from)); return undefined; });
-    expect(offered).not.toContain('Theirs');
+    t.cast(0, 'Test Boon', say(true));
+    expect([names(t, 0).includes('Mine'), t.names(t.sc.state.zones.exile)]).toStrictEqual([true, ['Theirs']]);
   });
 });

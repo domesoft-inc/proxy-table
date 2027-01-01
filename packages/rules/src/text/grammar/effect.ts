@@ -90,7 +90,7 @@ import { digOf, digs, sinkOf } from './digs.js';
 import { changesAimed, changesTarget } from './changeTarget.js';
 import { outsideOffer, outsideOrExiled, outsideTold } from './outside.js';
 import { afterEither, calledOff, deed, eitherPay, mayEither, offerActions, unlessEither } from './offers.js';
-import { reselects, reselectsEach, saidOfThatPlayer, temptingClauses } from './tempting.js';
+import { reselects, reselectsEach, saidOfThatPlayer, sameIncubated, temptingClauses } from './tempting.js';
 import { alsoDeals, spellDeals } from './alsoDeals.js';
 import { endsInWideSearch, foundThenCast, foundThenPut, libraryAcross, libraryClauses, maySacrificeSome, orHalves, shuffleIfSearched, topOrElse } from './library.js';
 import { becomeAcross, becomeClauses, underLeadingDuration } from './become.js';
@@ -1141,9 +1141,9 @@ const youAndThatDraw: P<Steps> = map(seq(lit('you and that player each draw'), t
 
 /** "Destroy all green creatures or all white creatures": which of the two is chosen as it resolves (CR 608.2d); it is no modal spell (CR 700.2). */
 const allOrAll: P<Steps> = map(
-  seq(lit('destroy all'), filterPhrase, lit('or all'), filterPhrase, opt(seq(punct('.'), alt(lit("they can't be regenerated"), seq(filterPhrase, lit("destroyed this way can't be regenerated")))))),
+  seq(lit('destroy all'), filterPhrase, lit('or all'), filterPhrase, opt(seq(punct('.'), alt<P<true | ObjectFilter>[]>(map(lit("they can't be regenerated"), () => true as const), map(seq(filterPhrase, lit("destroyed this way can't be regenerated")), ([f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? f.f : null)))))),
   ([, a, , b, spared]): Steps | null => (!a.plural || !b.plural || (a.f.zone ?? 'battlefield') !== 'battlefield' || (b.f.zone ?? 'battlefield') !== 'battlefield' ? null
-    : one({ op: 'modal', who: 'you', min: 1, max: 1, modes: [a, b].map((x) => ({ steps: [{ op: 'destroy' as const, what: { t: 'each' as const, filter: x.f }, ...(spared ? { noRegenerate: true as const } : {}) }] })) })));
+    : one({ op: 'modal', who: 'you', min: 1, max: 1, modes: [a, b].map((x) => ({ steps: [{ op: 'destroy' as const, what: { t: 'each' as const, filter: x.f }, ...(spared ? { noRegenerate: spared[1] } : {}) }] })) })));
 
 /** "Search your library for a creature card, reveal it, put it into your hand or graveyard, then shuffle": which of the two is said as it resolves (CR 608.2d). */
 const handOrYard: P<Steps> = (t, i, c) => {
@@ -3213,7 +3213,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       out.steps = whole;
     }
   }
-  out.steps = paidEnergy(processOf(out.steps), sliceText(text, toks, from, to));
+  out.steps = paidEnergy(processOf(sameIncubated(out.steps)), sliceText(text, toks, from, to));
   out.steps = foldCopies(saidOfReturned(saidOfReflexive(joinTokenFollowers(drawnForDiscarded(out.steps)))), sliceText(text, toks, from, to));   // "You may choose new targets for the copy" (copies.ts)
   // "Choose target card in an opponent's graveyard. You may cast that card this turn": the leave to cast is only for a card of your own (grammar/casts.ts).
   if (out.steps[0]?.op === 'aim' && !ownGraveyardCard(out.steps[0].what) && !(out.steps[0].what.t === 'target' && out.steps[0].what.req.filter?.linkedTo === 'exiled') && out.steps.some((s) => s.op === 'mayCast')) return { steps: [{ op: 'manual', text: sliceText(text, toks, from, to) }] };

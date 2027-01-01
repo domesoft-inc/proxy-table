@@ -297,7 +297,7 @@ it('a copy of each card exiled with it, cast for nothing (CR 707.12)', () => {
 
 it('protection from what was cast this turn (CR 702.16)', () => {
   expect(understood('Flying, protection from spells and from permanents that were cast this turn\nMadness—Pay six {C}.', false)).toBe(true);
-  const cast = { types: ['creature' as const], enteredThisTurn: true as const, trait: { wasCast: true as const } };
+  const cast = { types: ['creature' as const], trait: { castThisTurn: true as const } };
   const t2 = playedWhole({ hands: [[being('New', '2/2', '', 'Creature — Bear', '{G}')], []], battlefield: [[being('Old', '2/2')], []] });
   t2.cast(0, 'New');
   expect(['New', 'Old'].map((n) => matchesFilter(t2.sc.state, cast, of(t2, n), { controller: 0, source: null }, t2.sc.lib))).toEqual([true, false]);

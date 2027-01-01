@@ -746,8 +746,6 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b([Cc]reate [^.\n"]*? tokens?)(?: (with [^.\n"]*))?\. (?:It has|They have) (?=")/g, (_all: string, made: string, also: string | undefined) => made + (also ? ' ' + also + ' and ' : ' with ')],
   // "..., create three Spawn tokens with "...". Otherwise, create one of those tokens."
   [/\b(create )(?:two|three|four) ([^."\n]*? token)s( with "[^"\n]*")?(\.?) Otherwise, create one of those tokens\./g, (all: string, make: string, token: string, has: string | undefined) => all.replace(/create one of those tokens\.$/, make + (/^(?:[aeiou]|8|11|18)/i.test(token) ? 'an ' : 'a ') + token + (has ?? '') + (has ? '' : '.'))],
-  // "Exile all artifacts, creatures, and lands from the battlefield, all cards from all graveyards, and all cards from all hands."
-  [/\bExile (all [^.\n"]*?) from the battlefield, all cards from all graveyards, and all cards from all hands\./g, 'Exile $1. Exile all graveyards. Exile all hands.'],
   // "For each card discarded this way, creatures you control get +1/+0 until end of turn": how often, said first.
   [/\bFor each ([a-z ]+ this way), (?:creatures you control get) (\+\d+\/\+\d+) until end of turn\./g, 'Creatures you control get $2 until end of turn for each $1.'],
   // A mana ability is never a target (CR 605.3b).
