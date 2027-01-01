@@ -2608,6 +2608,7 @@ function changeText(m: StaticIR, many: boolean): string {
       case 'winOnEmptyDraw': return 'if you would draw a card from an empty library, you win the game instead';
       case 'drawInOthers': return "you draw a card during each opponent's draw step";
       case 'noLoyaltyRule': return 'may have no loyalty';
+      case 'lethalByPower': return 'are destroyed by damage equal to their power rather than their toughness';
       case 'noLegendRule': return "aren't subject to the legend rule";
       case 'doesntUntap': {
         // Whose untap step: the controller's of the thing itself, which is you only for your own permanent (CR 502.3).
@@ -2660,6 +2661,7 @@ function changeText(m: StaticIR, many: boolean): string {
   if (m.modify.k === 'addLinkedActivated') return (many ? 'have' : 'has') + ' all activated abilities of all ' + (m.modify.cards ?? 'creature') + ' cards exiled with ~';
   if (m.modify.k === 'addAbilities') return (many ? 'have ' : 'has ') + grantedText(m.modify.abilities);
   // CR 205.1b: "is a Wizard in addition to its other types".
+  if (m.modify.k === 'addTypes' && m.modify.elsewhere === 'graveyard') return 'are the chosen type in addition to their other types';
   if (m.modify.k === 'addTypes' && m.modify.chosen) return (many ? 'are' : 'is') + ' the chosen type in addition to ' + (many ? 'their' : 'its') + ' other types' + sameElsewhere(m.modify);
   if (m.modify.k === 'setTypes' && m.modify.chosen) return (many ? 'are' : 'is') + ' the chosen type' + sameElsewhere(m.modify);
   if (m.modify.k === 'addTypes' && m.modify.elsewhere) return 'are ' + list([...m.modify.types.map((t) => t + 's'), ...m.modify.subtypes.map(plural)], 'and') + ' in addition to their other types' + sameElsewhere(m.modify);
@@ -2681,7 +2683,7 @@ function changeText(m: StaticIR, many: boolean): string {
 }
 
 /** "The same is true for creature spells you control and creature cards you own ..." */
-const sameElsewhere = (m: { elsewhere?: 'creature' | 'nonlandPermanent' | 'land' | 'all' }): string =>
+const sameElsewhere = (m: { elsewhere?: 'creature' | 'graveyard' | 'nonlandPermanent' | 'land' | 'all' }): string =>
   (m.elsewhere === undefined ? '' : m.elsewhere === 'all' ? ', and so are all spells and all cards in other zones' : m.elsewhere === 'land' ? ', and so are your land cards in other zones' : ', and so are your ' + (m.elsewhere === 'creature' ? 'creature' : 'nonland permanent') + ' spells and cards in other zones');
 
 /** Who can't block it: "by creatures with greater power", "except by creatures with flying or Dragons". */
@@ -2884,7 +2886,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'firstCoinsWon': return 'The first time you flip one or more coins each turn, those coins come up heads and you win those flips';
     case 'extraDie': return 'If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll';
     case 'assist': return 'Assist: another player can pay up to {' + (r.n === 'x' ? 'X' : r.n) + "} of ~'s cost";
-    case 'castOnlyIf': return 'Cast ~ only ' + [...(r.during ? ['during ' + duringText(r.during)] : []), ...(r.cond ? [onlyIfText(r.cond)] : [])].join(' and only ');
+    case 'castOnlyIf': if (r.from) return 'Cast ~ only from your graveyard'; return 'Cast ~ only ' + [...(r.during ? ['during ' + duringText(r.during)] : []), ...(r.cond ? [onlyIfText(r.cond)] : [])].join(' and only ');
     case 'keepsCounters': return "Counters remain on ~ as it moves to any zone other than a player's hand or library";
     case 'facesAgain': return 'If an opponent would face a villainous choice, they face that choice an additional time';
     case 'revealsFirstDraw': return (r.may ? 'You may reveal' : 'Reveal') + ' the first card you draw ' + (r.yourTurn ? 'on each of your turns' : 'each turn') + ' as you draw it';
@@ -2989,6 +2991,7 @@ function costChangeText(r: Extract<RuleModIR, { k: 'costChange' }>, turn: boolea
   if (r.forLife !== undefined) return 'As an additional cost to cast ' + spells + ', you may pay ' + r.forLife + ' life. Those spells cost ' + r.delta.map(symbolText).join('') + ' less to cast if you paid life this way. This effect reduces only the amount of colored mana you pay';
   const cast = (r.who === 'you' ? ' you cast' : r.who === 'eachOpponent' ? ' your opponents cast' : r.who === 'eachPlayer' ? '' : ' ' + PLAYER_WORDS[r.who] + ' casts') + (r.from && !r.self && r.from.join() !== 'graveyard,exile,library,command' ? ' from ' + r.from.map((z) => (z === 'graveyard' ? (r.who === 'you' ? 'your graveyard' : 'graveyards') : z)).join(' or from ') : '') + (r.targetsChosenPlayer ? ' that target the chosen player' : '') + (r.targetsSelf ? ' that target ~' : r.targetsAttached ? ' that target what ~ is attached to' : r.targetsYours ? ' that target you or a permanent you control' : '') + (r.from?.join() === 'graveyard,exile,library,command' ? ' from anywhere other than ' + (r.who === 'you' ? 'your' : 'their') + ' hand' : '') + (r.targets && !r.self ? ' that target ' + aFilter(r.targets) : '');
   if (r.self && r.targets) return '~ costs ' + r.delta.map(symbolText).join('') + (r.reduce ? ' less' : ' more') + ' to cast if it targets ' + aFilter(r.targets) + (r.targetsA ? ' that target ' + article(filterText(r.targetsA)) : '');
+  if (r.self && r.from?.join() === 'graveyard') { const { from: _f, ...rest } = r; return costChangeText(rest, turn).replace(' to cast', ' to cast from your graveyard'); }
   const subject = r.self ? '~ costs' : r.next ? 'The next ' + spells + ' you cast this turn costs' : r.nth !== undefined ? 'The ' + (['first', 'second', 'third'][r.nth - 1] ?? r.nth + 'th') + ' ' + spells + (r.who === 'eachOpponent' ? ' each opponent casts' : r.who === 'eachPlayer' ? ' each player casts' : ' you cast') + ' each turn costs' : cap(spells) + cast + (turn && cast !== '' ? ' this turn' : '') + ' cost';
   const dir = r.reduce ? ' less' : ' more';
   if (r.life !== undefined) return subject + ' an additional ' + r.life + ' life to cast' + (r.per === undefined ? '' : typeof r.per === 'object' && 'targets' in r.per ? ' for each target' + (r.per.targets === 'all' ? '' : ' beyond the first') : ' for each of ' + quantityText(r.per));
@@ -3258,7 +3261,7 @@ function abilityText(a: AbilityIR): string {
       pendingX = outer;
       const body = x === null ? said : said + ', where X is ' + quantityText(x);
       if (a.zone === 'graveyard' && a.mods.every((m) => 'modify' in m)) return 'As long as ~ is in your graveyard' + (a.cond ? ' and ' + conditionText(a.cond) : '') + ', ' + body.charAt(0).toLowerCase() + body.slice(1) + '.';
-      if (a.zone === 'stack') return 'As long as ~ is on the stack, ' + body.charAt(0).toLowerCase() + body.slice(1) + '.';
+      if (a.zone === 'stack') return 'As long as ~ is on the stack' + (a.cond ? ' and ' + conditionText(a.cond) : '') + ', ' + body.charAt(0).toLowerCase() + body.slice(1) + '.';
       if (a.zone === 'command' && a.alsoIn?.includes('battlefield')) return 'As long as ~ is in the command zone or on the battlefield, ' + body.charAt(0).toLowerCase() + body.slice(1) + whileText(a) + '.';
       // A condition after two sentences would seem to be of the second alone.
       if (a.cond && /\. If (you cast )?a spell /.test(body)) return whileText(a).trim().replace(/^./, (ch) => ch.toUpperCase()) + ', ' + body.charAt(0).toLowerCase() + body.slice(1) + '.';

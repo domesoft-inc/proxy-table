@@ -36,6 +36,7 @@ import {
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
 import type { RuleBoard } from './rules.js';
+import { lethalSize } from './rules.js';
 import { blockRoom, combatLimit,
   affects, attackCost, blockCost, blockedByThose, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, hasRuleOfOwn, isLure, mayBlock, mostBlockers, mustAttackPlayers, sentElsewhere, mustBeBlocked, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
   timesRuled, toldToAttack,
@@ -1082,12 +1083,12 @@ function pendingOf(b: Board, plan: readonly Assignment[]): Pending {
  * damage marked and the damage already assigned this step (CR 702.19b); 1 from a source with
  * deathtouch (CR 702.2c); 0 once deathtouch damage is already assigned to it.
  */
-function lethalFor(state: GameState, b: Board, pending: Pending, source: Derived, recipient: ObjId): number {
+function lethalFor(state: GameState, rb: RuleBoard, b: Board, pending: Pending, source: Derived, recipient: ObjId): number {
   const d = at(b, recipient);
   if (!d) return 0;
   const p = pending[targetKey({ obj: recipient })];
   if (p?.deathtouch) return 0;
-  const left = Math.max(0, (d.toughness ?? 0) - getObject(state, recipient).damage - (p?.n ?? 0));
+  const left = Math.max(0, lethalSize(state, rb, d) - getObject(state, recipient).damage - (p?.n ?? 0));
   return hasDeathtouch(source.keywords) ? Math.min(1, left) : left;
 }
 
@@ -1148,7 +1149,7 @@ function planFor(
     if (blockers.length === 0) return null;
   }
   const recipients: Target[] = blockers.map((id) => ({ obj: id }));
-  const lethal = blockers.map((id) => lethalFor(state, b, pending, d, id));
+  const lethal = blockers.map((id) => lethalFor(state, rb, b, pending, d, id));
   if (target) {
     recipients.push({ ...target });
     lethal.push(lethalForTarget(b, pending, target));

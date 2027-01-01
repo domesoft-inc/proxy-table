@@ -358,4 +358,8 @@ const entersWithNow: P<Steps> = map(seq(lit('this turn'), comma, word('each'), f
 const dealsUntil: P<Steps> = map(seq(duration, comma, word('if'), objectRef, lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([dur, , , from, , combat, , to, , m]): Steps | null =>
   (dur === 'whileSource' || dur === 'permanent' || !ONE.includes(from.t) ? null : forNow(damageRep(undefined, combat, to?.[1], m), dur, { from })));
 
-export const replacementClauses: P<Steps>[] = [entersTappedNow, entersTappedLonger, entersWithNow, dealsUntil, tokensForNow, uncastForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, yardThisTurn, lazy(() => nextDraw), lazy(() => nextLoss), leavesForExile, leavesInstead, dealsThisTurn];
+/** "If any source would deal 1 or more damage to a permanent or player this turn, it deals 2 damage to that permanent or player instead" (CR 614.1a): that much, whatever it was. */
+const thatMuchOnly: P<Steps> = map(seq(lit('if any source would deal 1 or more damage to a permanent or player this turn'), comma, lit('it deals'), number, lit('damage to that permanent or player instead')), ([, , , by]): Steps | null =>
+  forNow({ event: 'damage', match: { source: {} }, apply: { k: 'change', by, times: 0 } }, 'untilEOT'));
+
+export const replacementClauses: P<Steps>[] = [thatMuchOnly, entersTappedNow, entersTappedLonger, entersWithNow, dealsUntil, tokensForNow, uncastForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, yardThisTurn, lazy(() => nextDraw), lazy(() => nextLoss), leavesForExile, leavesInstead, dealsThisTurn];

@@ -17,4 +17,10 @@ export const SAME_SWEEP: readonly Pair[] = [
   // So many, each of their choice (CR 701.21a).
   [/^(Target opponent|Target player|Each opponent|Each player) sacrifices an? (creature|land|artifact|enchantment|permanent) of their choice for each ((?:creature|land|artifact|enchantment|permanent|card)) ([^\n.,]+)\.$/gm,
     "$1 sacrifices X $2s of their choice, where X is the number of $3s $4."],
+  // Two things in one sentence, each an ability of its own (CR 113.6b, 601.2f, 601.3).
+  [/^You may cast (~|this card) from your graveyard if you pay (\{\d\}) more to cast it for each other (creature card) in your graveyard\.$/gm, 'You may cast ~ from your graveyard.\n~ costs $2 more to cast from your graveyard for each other $3 in your graveyard.'],
+  [/^You may cast (~|this card) from your graveyard, but not from anywhere else\.$/gm, 'You may cast ~ from your graveyard.\n~ can be cast only from your graveyard.'],
+  // "This way" is by its escape, and it enters no other way with them (CR 702.138d).
+  [/^((?:~|This creature) escapes with [^\n.]+ on it\.) When it enters this way, /gm, '$1\nWhen ~ enters, if it escaped, '],
+  [/^Except for creatures named ([^\n.]+?) and artifact creatures, creatures you control can't attack\.$/gm, "Nonartifact creatures you control not named $1 can't attack."],
 ];

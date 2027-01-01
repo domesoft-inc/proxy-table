@@ -146,7 +146,7 @@ function widelySaid(state: GameState, id: ObjId, d: Derived, from: Elsewhere): v
       if (colors) d.colors = sortColors(m.k === 'addColors' ? [...d.colors, ...colors] : [...colors]);
       continue;
     }
-    if (whose !== seat || !kinds[typeof m.elsewhere === 'string' ? m.elsewhere : 'creature']) continue;
+    if (whose !== seat || (m.elsewhere === 'graveyard' && obj.zone !== 'graveyard') || !kinds[m.elsewhere === 'graveyard' ? 'creature' : typeof m.elsewhere === 'string' ? m.elsewhere : 'creature']) continue;
     if (m.k === 'everyCreatureType') { d.everyCreatureType = true; continue; }
     if (m.chosen && types.length === 0) continue;
     if (m.k === 'addTypes') {

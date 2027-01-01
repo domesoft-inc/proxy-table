@@ -54,6 +54,7 @@ export function castOnlyProblem(state: GameState, lib: CardLibrary, seat: Seat, 
     if (a.kind !== 'static') continue;
     for (const m of a.mods) {
       if (!('rule' in m) || m.rule.k !== 'castOnlyIf') continue;
+      if (m.rule.from && card.zone !== m.rule.from && card.zone !== 'stack') return name + ' can be cast only from a graveyard.';
       const step = wrongStep(state, m.rule.during, name + ' can be cast');
       if (step !== null) return step;
       if (m.rule.cond && condition(state, lib, m.rule.cond, { controller: seat, source: id }) === false) {

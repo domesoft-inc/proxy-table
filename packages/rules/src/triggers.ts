@@ -12,6 +12,7 @@
 // later in the batch is read from the last known information its zone event carries. Objects
 // that leave the battlefield with the same batch number on their zone events (one
 // zones.moveObjects call) left at the same time and see each other leave.
+import { expandKeywords } from './builtin.js';
 import { extraTriggers, roomsAgain, triggerStopped } from './replace.js';
 import { auraInYard } from './auraYard.js';
 import { hasBlessing, hasStory } from './blessing.js';
@@ -1501,7 +1502,7 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
   // A spell just cast, for its own "when you cast this spell" (storm, cascade; CR 113.6d, 601.2i): it sees its own casting and nothing else.
   for (const e of events) {
     if (e.e.k !== 'cast' || !findObject(state, e.e.obj)) continue;
-    const d = characteristics.chars(state, lib, e.e.obj);
+    const d = withOwnKeywords(state, lib, characteristics.chars(state, lib, e.e.obj));
     if (d.abilities.some((a) => a.ir.kind === 'triggered' && ownCasting(a.ir.when))) out.push({ d, entered: -1, left: null, zone: 'stack' });
   }
   // A card just revealed for its miracle, for that ability alone (CR 702.94a).
@@ -1550,6 +1551,15 @@ const ownBurial = (w: TriggerIR): boolean => w.ev === 'putIntoGraveyard' && w.fi
 const buriedNow = (c: Candidate, e: GameEvent, fact: Fact): boolean => c.zone === 'graveyard' && fact.ev === 'putIntoGraveyard' && c.entered === e.seq && fact.from !== 'battlefield';
 
 /** "When you cast this spell": the one trigger event an ability of a spell on the stack answers to. */
+/** "This spell has cascade as long as there are four or more card types among cards in your graveyard": the spell as it has just been cast (CR 113.6, 702.85a). */
+function withOwnKeywords(state: GameState, lib: CardLibrary, d: Derived): Derived {
+  const given = d.abilities.flatMap(({ ir, origin }) => (ir.kind === 'static' && ir.zone === 'stack' && (!ir.cond || condition(state, lib, ir.cond, { controller: d.controller, source: d.id }) === true)
+    ? ir.mods.flatMap((m) => ('modify' in m && m.modify.k === 'addAbilities' ? m.modify.abilities.map((a) => ({ ir: a, origin })) : [])) : []));
+  if (given.length === 0) return d;
+  const more: Derived = { ...d, abilities: given, keywords: given.flatMap((a) => (a.ir.kind === 'keyword' ? [a.ir.kw] : [])) };
+  expandKeywords(more);
+  return { ...d, abilities: [...d.abilities, ...more.abilities] };
+}
 const ownCasting = (w: TriggerIR): boolean => w.ev === 'cast' && w.filter?.nameIsSelf === true && !w.or;
 
 /** Whether this draw has in it the first card that player draws in their own draw step (CR 504.1). */

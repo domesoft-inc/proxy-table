@@ -1,4 +1,5 @@
 // Life, damage, fights and prevention (CR 119, 120, 615, 701.14).
+import { lethalSize, ruleBoard } from '../rules.js';
 import { chars } from '../characteristics.js';
 import { nextInt } from '../rng.js';
 import { clone } from '../clone.js';
@@ -141,7 +142,7 @@ function enoughFor(run: Run, hits: readonly Hit[]): Enough {
     if (!o) continue;
     const d = chars(state, lib, o.id);
     pre.set(o.id, {
-      left: hasType(d, 'creature') ? Math.max(0, (d.toughness ?? 0) - o.damage) : null,
+      left: hasType(d, 'creature') ? Math.max(0, lethalSize(state, ruleBoard(state, lib), d) - o.damage) : null,
       creature: hasType(d, 'creature'),
       walker: hasType(d, 'planeswalker') ? countersOn(o, 'loyalty') : hasType(d, 'battle') ? countersOn(o, 'defense') : null,
     });

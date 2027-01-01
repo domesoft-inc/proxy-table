@@ -23,7 +23,7 @@ import { hasDeathtouch, hasLifelink } from './keywords.js';
 import { matchBody } from './layers.js';
 import { libraryFacts, type CardLibrary } from './library.js';
 import { lifeLostTo, countersForbidden, damageUnpreventable, damagedAsWither, damagedAsInfect, lifeLocked, rulesInForce } from './playerRules.js';
-import { protectedFrom } from './rules.js';
+import { lethalSize, protectedFrom, ruleBoard } from './rules.js';
 import { seatWord } from './turnOrder.js';
 import type { DamageRedirect, Derived, GameObject, GameState, ObjId, PreventionShield, Seat, Target } from './state.js';
 import { tokensAtOnce } from './zones.js';
@@ -371,7 +371,7 @@ function useShields(state: GameState, lib: CardLibrary, board: readonly Derived[
  * is applied; before: what the hits dealt at the same time have dealt it already, and whether one
  * of their sources had deathtouch.
  */
-function noteExcess(state: GameState, obj: GameObject, target: Derived, src: Derived, n: number, before: Map<ObjId, number>): void {
+function noteExcess(state: GameState, lib: CardLibrary, obj: GameObject, target: Derived, src: Derived, n: number, before: Map<ObjId, number>): void {
   // The sources that deal damage to it at once are taken together (CR 120.10): what they have dealt
   // so far with this hit, against what was enough before any of it.
   const total = (before.get(obj.id) ?? 0) + n;
@@ -380,7 +380,7 @@ function noteExcess(state: GameState, obj: GameObject, target: Derived, src: Der
   before.set(obj.id + '/marked', marked);
   // CR 702.2c: once a source with deathtouch has dealt it some, 1 was lethal.
   if (hasDeathtouch(src.keywords)) before.set(obj.id + '/deathtouch', 1);
-  const lethal = hasType(target, 'creature') ? Math.max(0, (target.toughness ?? 0) - marked) : null;
+  const lethal = hasType(target, 'creature') ? Math.max(0, lethalSize(state, ruleBoard(state, lib), target) - marked) : null;
   const forCreature = lethal === null ? null : before.has(obj.id + '/deathtouch') ? Math.min(lethal, 1) : lethal;
   const forWalker = hasType(target, 'planeswalker') ? before.get(obj.id + '/loyalty') ?? countersOn(obj, 'loyalty') : null;
   if (hasType(target, 'planeswalker') && !before.has(obj.id + '/loyalty')) before.set(obj.id + '/loyalty', countersOn(obj, 'loyalty'));
@@ -540,7 +540,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     }
     const obj = findObject(state, hit.to.obj);
     if (!obj || !target) continue;
-    noteExcess(state, obj, target, src, n, sofar);
+    noteExcess(state, lib, obj, target, src, n, sofar);
     emit(state, 'public', { k: 'damage', src: src.id, to: { obj: obj.id }, n, combat, commander: null, ...together(src.id) });
     if (hasType(target, 'creature')) {
       // CR 702.80a wither, 702.90c infect, 120.3d: -1/-1 counters instead of marked damage.

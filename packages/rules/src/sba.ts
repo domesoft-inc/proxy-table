@@ -27,7 +27,7 @@ import { eliminatePlayers } from './multiplayer.js';
 import { cantLose, cantLoseToLife, cantWin, conditionHolds, heldOn, isProtected, objectCant, protectedByStatic } from './playerRules.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
 import type { RuleBoard } from './rules.js';
-import { hasRuleOfOwn, protectedFrom, ruleBoard } from './rules.js';
+import { hasRuleOfOwn, lethalSize, protectedFrom, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, MoveCause, MoveRequest, ObjId, Seat, Task, TaskOf, ZoneName } from './state.js';
 import {
   apnapOrder, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isCommander, isPlaying, makeMoveRequest,
@@ -171,6 +171,7 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
 
   const derived = characteristics.allChars(state, lib, 'battlefield');
   const byId = new Map<ObjId, Derived>(derived.map((d) => [d.id, d]));
+  let board: RuleBoard | undefined;
   for (const d of derived) {
     const obj = findObject(state, d.id);
     if (!obj) continue;
@@ -180,7 +181,7 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
       if (toughness <= 0) {
         // CR 704.5f: not destruction, so indestructible does not help.
         move(d.id, 'graveyard', 'sba', '704.5f');
-      } else if (d.damage > 0 && d.damage >= toughness) {
+      } else if (d.damage > 0 && d.damage >= lethalSize(state, board ??= ruleBoard(state, lib, derived), d)) {
         // CR 704.5g, 702.12b.
         if (!indestructible) move(d.id, 'graveyard', 'destroy', '704.5g');
       } else if (obj.deathtouched) {

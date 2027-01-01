@@ -2975,6 +2975,8 @@ export type RuleModIR =
   | { k: 'mayStayTapped'; affected: Ref }
   /** Enlist's cost, asked the same way (CR 702.154a; enlist.ts). */
   | { k: 'mayEnlist'; affected: Ref }
+  /** "Lethal damage dealt to creatures you control is determined by their power rather than their toughness" (CR 120.6, 704.5g). */
+  | { k: 'lethalByPower'; affected: { filter: ObjectFilter } | Ref }
   /** "The 'legend rule' doesn't apply to creatures you control" (CR 704.5j). */
   | { k: 'noLegendRule'; affected: { filter: ObjectFilter } | Ref }
   /** "Planeswalkers you control aren't put into their owners' graveyards for having 0 loyalty" (CR 704.5i, 101.2). */
@@ -3407,7 +3409,7 @@ export type RuleModIR =
   | { k: 'leastCost'; n: number }
   /** Assist (CR 702.132a): another player may pay up to so much of the spell's generic mana, or up to X (assist.ts). */
   | { k: 'assist'; n: number | 'x' }
-  | { k: 'castOnlyIf'; cond?: ConditionIR; during?: Step[] }
+  | { k: 'castOnlyIf'; cond?: ConditionIR; during?: Step[]; /** "But not from anywhere else" (CR 601.3). */ from?: 'graveyard' }
   /** "X can't be greater than the number of players in the game": the most the spell's own X may be (CR 107.3a, 601.2b). */
   | { k: 'mostX'; n: Quantity }
   /** "You can't choose an untapped creature as ~'s target as you cast it" (CR 601.2c): asked as the spell is cast and never again, nor of a copy. */
