@@ -155,6 +155,8 @@ function fatesSettle(a: Pick, b: Pick, life: number, players: number): boolean {
 /** Whether one of two picks settles the other, at a table of `players` that starts on `life`. */
 export function settles(a: Pick, b: Pick, life: number, players: number): boolean {
   if (fatesSettle(a, b, life, players) || numbersSettle(a, b, life, players)) return true;
+  // One roll of the dice: who goes first says everybody's place.
+  if (a.kind === 'turnOrder' && b.kind === 'turnOrder') return true;
   // Ending on 1 life is having fallen to it.
   return [[a, b], [b, a]].some(([x, y]) => x!.kind === 'exact' && x!.pick === 1 && y!.kind === 'fellTo1' && x!.seat === y!.seat);
 }

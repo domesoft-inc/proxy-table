@@ -261,6 +261,7 @@ describe('parlays', () => {
       [tokens, p('twentyTokens')], [tokens, p('twentyTokens', 0, 1)], [tokens, p('firstToken', 0, label('firstToken', 'never'))], [p('tokens'), p('copiedTokens')],
       [p('damage', 0, 2), p('dealt50')], [p('draws', 0, 3), p('drew20')], [p('spells'), p('creature', 0, label('creature', '7 to 12'))],
       [win, p('mostlife')], [win, p('life', 1, 0)], [win, p('mostlife', 1)], [win, p('exact', 0, 24)], [p('vs:dealt', 0, 2, 1), p('vs:taken', 1, 2, 0)], [p('exact', 0, 1), p('fellTo1')],
+      [p('turnOrder', 0, 0), p('turnOrder', 1, 1)], [p('turnOrder', 0, 0), p('turnOrder', 1, 0)],
       [p('life', 0, 2), p('lowestLife', 0, 2)], [p('life', 0, 2), p('lowestLife', 0, 0)], [p('life', 0, 2), p('outHow', 0, 1)], [p('life', 0, 2), p('outHow', 0, 0)],
     ] as const) expect(apart(a, b), `${a.kind} and ${b.kind}`).toBe(false);
     for (const [a, b] of [

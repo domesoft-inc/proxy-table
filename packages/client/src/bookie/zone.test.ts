@@ -81,6 +81,20 @@ describe('the Bookie Zone screen', () => {
     at.zone.destroy();
   });
 
+  it('lets a pick take the place of another only when it goes with the rest of the slip', () => {
+    const at = open();
+    const button = (words: string) => all(at.zone.element as unknown as FakeElement).find((e) => e.tagName.toLowerCase() === 'button' && `${e.textContent}`.startsWith(words))! as unknown as HTMLButtonElement;
+    at.press('Ann (you)33%');
+    expect(button('Bo33%').disabled).toBe(false);
+    at.press('Players');
+    at.press('Bo');
+    at.press('out of life');
+    at.press('The match');
+    expect(button('Ann (you)33%').disabled).toBe(false);
+    expect(button('Bo33%').disabled).toBe(true);
+    at.zone.destroy();
+  });
+
   /** Two single bets sent off together, the first of them still being saved. */
   function placing() {
     const at = open();

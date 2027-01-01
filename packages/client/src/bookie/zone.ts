@@ -246,12 +246,16 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
 
   /* ---------------------------------------------------------------- the board */
 
+  /** What stays on the slip beside a pick: one pick of each bet, so a second one takes the first one's place. */
+  function beside(pick: WagerPick): WagerPick[] {
+    const { subject } = marketOf(pick.kind)!;
+    return picks.filter((p) => p.kind !== pick.kind || (subject !== 'who' && subject !== 'table' && (p.seat !== pick.seat || p.foe !== pick.foe)));
+  }
+
   function toggle(pick: WagerPick): void {
     if (!canBet()) return;
-    const market = marketOf(pick.kind)!;
     const had = picks.some((p) => same(p, pick));
-    // One pick of each bet: a second one takes the first one's place.
-    picks = picks.filter((p) => p.kind !== pick.kind || (market.subject !== 'who' && market.subject !== 'table' && (p.seat !== pick.seat || p.foe !== pick.foe)));
+    picks = beside(pick);
     note = '';
     if (!had) {
       if (picks.length >= PARLAY_LEGS) note = `The slip holds at most ${PARLAY_LEGS} picks.`;
@@ -263,12 +267,9 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
 
   /** The pick on the slip that keeps this one off it; singles each ride on their own stake, so there nothing does. */
   function blockedBy(pick: WagerPick): WagerPick | undefined {
-    if (mode !== 'parlay') return undefined;
-    const market = marketOf(pick.kind)!;
-    // Another answer to a question already on the slip is not blocked: a click takes that one's place.
-    const swaps = (p: WagerPick): boolean => p.kind === pick.kind && (market.subject === 'who' || market.subject === 'table' || (p.seat === pick.seat && p.foe === pick.foe));
-    if (picks.some(swaps)) return undefined;
-    return picks.find((p) => clash(p, pick, state!.startingLife, state!.names.length));
+    // A pick on the slip can always be taken off it.
+    if (mode !== 'parlay' || picks.some((p) => same(p, pick))) return undefined;
+    return beside(pick).find((p) => clash(p, pick, state!.startingLife, state!.names.length));
   }
 
   /** One outcome: how likely, what it pays, and a click that puts it on the slip. */
