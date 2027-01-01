@@ -1,12 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyAction, freshProfile, type ClientMsg, type Profile } from '@proxytable/shared';
 
-const held = vi.hoisted(() => ({ profile: undefined as unknown as Profile }));
+const held = vi.hoisted(() => ({ profile: undefined as unknown as Profile, saving: undefined as Promise<void> | undefined }));
 vi.mock('../progress/profile.js', async (original) => ({
   ...await original(),
   profile: () => held.profile,
   profileState: () => ({ test: false }),
-  act: async (action: Parameters<typeof applyAction>[1]) => applyAction(held.profile, action, 1000, Math.random),
+  // Made at once, and told once it is saved.
+  act: async (action: Parameters<typeof applyAction>[1]) => {
+    const came = applyAction(held.profile, action, 1000, Math.random);
+    await held.saving;
+    return came;
+  },
 }));
 
 import { demoIndex } from '../demo/demoCards.js';
@@ -42,6 +47,7 @@ function open(change: Partial<ZoneState> = {}) {
 describe('the Bookie Zone screen', () => {
   beforeEach(() => {
     held.profile = { ...freshProfile(), rolls: 1000, unlocked: ['sportsbook'] };
+    held.saving = undefined;
   });
 
   it('places two picks as one parlay, and gives it back to somebody who will not gamble', async () => {
@@ -58,6 +64,32 @@ describe('the Bookie Zone screen', () => {
     expect(held.profile.rolls).toBe(1000);
     expect(at.sent).toContainEqual({ t: 'bookie', op: 'skip' });
     at.zone.destroy();
+  });
+
+  /** Two single bets sent off together, the first of them still being saved. */
+  function placing() {
+    const at = open();
+    at.press('Bo33%');
+    at.press('9 to 12');
+    at.press('Singles');
+    let saved!: () => void;
+    held.saving = new Promise((resolve) => (saved = resolve));
+    at.press('Place 2 bets');
+    expect(held.profile.wagers).toHaveLength(1);
+    return { at, saved };
+  }
+
+  it('places no more of a batch once the player skips, or once betting closes', async () => {
+    for (const end of ['skip', 'close'] as const) {
+      held.profile = { ...freshProfile(), rolls: 1000, unlocked: ['sportsbook'] };
+      const { at, saved } = placing();
+      if (end === 'skip') at.press('Play without betting');
+      else at.zone.destroy();
+      saved();
+      await settle();
+      expect(held.profile.wagers ?? [], end).toHaveLength(end === 'skip' ? 0 : 1);
+      if (end === 'skip') at.zone.destroy();
+    }
   });
 
   it('warns once of picks that were not placed, then locks in', () => {

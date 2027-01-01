@@ -103,6 +103,8 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
   let stake = 25;
   let note = '';
   let busy = false;
+  /** Goes up when the player skips or the zone closes: bets still being placed one by one stop there. */
+  let called = 0;
   /** Asked once more about picks that were never staked. */
   let warned = false;
   const open = new Set<string>(['Life', 'The box score', 'Damage and life', 'Attack and defense']);
@@ -534,6 +536,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
     const at = state;
     if (!at || busy || !canBet()) return;
     busy = true;
+    const mine = called;
     try {
       if (parlay()) {
         const came = await act({ k: 'parlayPlace', room: at.room, amount: stake, picks, table: table() });
@@ -543,6 +546,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
         note = '';
         for (const pick of [...picks]) {
           const came = await act({ k: 'wagerPlace', room: at.room, amount: stake, ...pick, ...table() });
+          if (mine !== called) return;
           if (!came.ok) {
             note = came.reason ?? 'That did not go through.';
             break;
@@ -695,6 +699,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
   async function skip(): Promise<void> {
     const at = state;
     if (!at) return;
+    called += 1;
     picks = [];
     note = '';
     showKnight(at.names[at.mine] ?? 'You');
@@ -788,6 +793,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
       clearInterval(ticking);
       unhear();
       chat.destroy();
+      called += 1;
       state = null;
     },
   };
