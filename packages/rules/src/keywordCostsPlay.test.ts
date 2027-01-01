@@ -3,9 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { CardSpec, ScenarioOptions } from './testing/scenario.js';
-import { basic } from './testing/scenario.js';
+import { asCommander, basic } from './testing/scenario.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, playTable, readCard, readings, say, written } from './testing/play.js';
+import { aimAt, both, playedWhole, playTable, readCard, readings, say, written } from './testing/play.js';
 import { viewFor } from './view.js';
 
 const woods = Array.from({ length: 10 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
@@ -32,6 +32,22 @@ describe('Costs of a keyword made less or more (CR 118.7a, 601.2f)', () => {
       t.cast(0, 'Test Dasher', (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [1] } : undefined));
       expect([before - pool(t), t.sc.find('Test Dasher').zone]).toStrictEqual([cost, 'battlefield']);
     }
+  });
+  it('of a commander the discount comes off the dash cost and the tax together, never off coloured mana (CR 903.8, ruling 7b)', () => {
+    const dash = (p: { body: { k: string } }) => (p.body.k === 'modes' ? { k: 'modes' as const, modes: [1] } : undefined);
+    const play = (less: number, casts: number, mana: string): number | string => {
+      const t = playedWhole({ libraries: [woods, woods], command: [[asCommander(dasher)], []], battlefield: [[rule('Dash costs you pay cost {' + less + '} less.')], []], pools: [mana, ''] });
+      const card = t.sc.find('Test Dasher').card as string;
+      (t.sc.state.cards[card] as { castsFromCommand: number }).castsFromCommand = casts;
+      try { t.cast(0, 'Test Dasher', dash); } catch { return 'refused'; }
+      return t.sc.find('Test Dasher').zone === 'battlefield' ? mana.length - pool(t) : 'not cast';
+    };
+    // Dash {2}{R} and {4} of tax: {6}{R} in all.
+    expect([play(2, 2, 'RCCCCCC'), play(5, 2, 'RCCCCCC'), play(9, 2, 'RCCCCCC')]).toStrictEqual([5, 2, 1]);
+    // What is just enough, and one short of it.
+    expect([play(5, 2, 'RC'), play(5, 2, 'R'), play(9, 2, 'C')]).toStrictEqual([2, 'refused', 'refused']);
+    // Without tax nothing but the dash cost is there to take it from.
+    expect(play(5, 0, 'RCC')).toBe(1);
   });
   it('flashback costs less for you and more for your opponents', () => {
     const song = readCard('Test Song', 'Sorcery', '{G}', 'You gain 1 life.\nFlashback {2}{G}');

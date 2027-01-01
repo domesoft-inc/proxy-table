@@ -400,8 +400,9 @@ const chosenVerb: P<Steps> = alt<P<Steps>[]>(
     const c = chosen(f.f, n, ['graveyard']);
     return c === null ? null : [c, { op: 'returnToHand', what: { t: 'it' } }];
   }),
+  // "That many": as many as the instruction before sacrificed or discarded (settleThatMany.ts).
   // (The total in the order sameWords.ts puts it: "return up to two creature cards with total mana value 4 or less from your graveyard to the battlefield".)
-  map(seq(word('return'), howMany, filterPhrase, lit('to the battlefield'), opt(word('tapped')), opt(seq(lit('with total mana value'), number, lit('or less')))), ([, n, f, , tapped, total]): Steps | null => {
+  map(seq(word('return'), alt(howMany, map(thatMany, (n) => ({ n }))), filterPhrase, lit('to the battlefield'), opt(word('tapped')), opt(seq(lit('with total mana value'), number, lit('or less')))), ([, n, f, , tapped, total]): Steps | null => {
     if (f.f.zone !== 'graveyard' || f.f.controller !== 'you' || (total !== undefined && !f.plural)) return null;
     const c = chosen(f.f, n, ['graveyard']);
     return c === null ? null : [total === undefined ? c : { ...c, atMost: { stat: 'manaValue', n: total[1] } } as StepIR, { op: 'move', what: { t: 'it' }, to: 'battlefield', ...(tapped ? { tapped: true as const } : {}) }];

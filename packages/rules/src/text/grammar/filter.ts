@@ -172,6 +172,10 @@ const nounGroup: P<Noun> = map(nounList, (input) => {
   if (ns.length === 1) return ns[0] as Noun;
   // "instant or sorcery spell", "artifact or creature card": the last noun's kind is everyone's.
   const lastNoun = ns[ns.length - 1] as Noun;
+  // "Artifacts, enchantments, and/or tokens": a token of any type is one more alternative, and no word about the others (CR 111.1).
+  if (lastNoun.token && lastNoun.types.length + lastNoun.subtypes.length === 0 && lastNoun.plural && ns.slice(0, -1).every((n) => n.plural && n.types.length === 1 && n.subtypes.length === 0 && n.zone === undefined && n.token === undefined && n.without === undefined && n.permanentCard === undefined)) {
+    return { types: [], subtypes: [], plural: true, anyOf: [{ types: ns.slice(0, -1).flatMap((n) => n.types) }, { token: true }] };
+  }
   if (ns.slice(0, -1).every((n) => n.zone === undefined && n.token === undefined)) {
     ns = ns.map((n) => ({ ...n, ...(lastNoun.zone ? { zone: lastNoun.zone } : {}), ...(lastNoun.token ? { token: true as const } : {}), ...(lastNoun.permanentCard ? { permanentCard: true as const } : {}) }));
   }

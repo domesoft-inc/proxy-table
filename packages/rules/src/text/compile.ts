@@ -57,7 +57,7 @@ import { RULES_WORDS } from './grammar/vocab.js';
 import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
-import { settleLinkedX, strayX, ownX, xOfItself } from './linkedX.js';
+import { settleCastX, settleLinkedX, strayCostX, strayX, ownX, xOfItself } from './linkedX.js';
 import { amountOfCondition, settleAmount } from './settleAmount.js';
 import { settleBackup } from './settleBackup.js';
 import { settleCast } from './settleCast.js';
@@ -156,6 +156,8 @@ export interface CompileOptions {
   as?: string;
   /** Reading one of the two texts of a card with cleave or awaken. */
   asWay?: true;
+  /** Whether the card's mana cost, or its other face, brings an X; absent when text is read without a card (then any X is let through). */
+  castX?: boolean;
 }
 
 /** What one face is read with. */
@@ -911,6 +913,9 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (JSON.stringify(aimed).includes('"a":{"x":true}') && (/\bwhere x is\b/i.test(span.text) || !(aimed.kind === 'spell' || (aimed.kind === 'static' && aimed.mods.every((m) => 'rule' in m && m.rule.k === 'cantBeCountered')) || xOfItself(aimed) || (aimed.kind === 'activated' && (aimed.cost.mana ?? []).some((s) => s.kind === 'x'))))) return unread(span.text, span, 'which X is meant');
   // "When this creature enters, you may sacrifice X Foods": that X could be the one it was cast with (CR 107.3m).
   if (aimed.kind === 'triggered' && (strayX(aimed) || (/\bsacrifice x /i.test(span.text) && JSON.stringify(aimed.effect).includes('"tally":"sacrificed"') && ownX(aimed)))) return byHand(aimed, span, ['which X is meant'], loose);
+  // "Other spells you've cast this turn" of a permanent: other than the spell it was, which nothing tells from the rest once it is there (CR 400.7).
+  if (aimed.kind !== 'spell' && JSON.stringify(aimed).includes('"butIt":"self"')) return byHand(aimed, span, ['other than which spell it counts'], loose);
+  if (aimed.kind === 'activated' && strayCostX(aimed)) return byHand(aimed, span, ['which X is meant: its cost has none'], loose);
   // What died or entered this turn is asked as something happens, not by an ability that is always on.
   // (As the condition of an ability that is on or off it is: statics.ts reads the turn's log. How big or able something was then is not in it.)
   // (Nor by an alternative cost, which is asked about as the spell is cast; nor by the number of counters something enters with.)
@@ -1629,6 +1634,9 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   }
   // Instant and sorcery bodies (CR 113.3a).
   if (f.isSpell) {
+    // "If ~ would be put into a graveyard from anywhere, ...": of the card wherever it is, no part of what the spell does (CR 113.6, 614.1a).
+    const moved = /^if ~ would be put into a graveyard from anywhere,/i.test(text) ? whole(entersReplacement)(toks, 0, c)?.v : undefined;
+    if (moved?.every((rep) => rep.match.anywhere === 'self')) return { bodies: moved.map((rep) => ({ kind: 'replacement' as const, rep })) };
     const tempted = temptingOffer(text, c);
     if (tempted) return { bodies: [{ kind: 'spell', effect: { steps: tempted } }] };
     // "Choose three. You may choose the same mode more than once" (CR 700.2d): every mode is offered three
@@ -2615,9 +2623,10 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
   }
   // What speaks of a choice made as the card enters is kept only where that choice is made and followed (enterChoice.ts).
   const settled = settleChoices(markPuts(abilities));
+  const whichX = (a: AbilityIR): AbilityIR => byHand(a as AbilityBody, a.span, ['which X is meant'], false);
   // Abilities of one card that speak of each other's exiles and choices (CR 607.2; links.ts).
   // "Enchant player" where the card means a creature by it stays unread (settleDesignations.ts).
-  const linked = settleBackup(settleEnchantPlayer(settleFlips(linkFace(settleLinkedX(settled, (a) => byHand(a as AbilityBody, a.span, ['which X is meant'], false))), card)), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
+  const linked = settleBackup(settleEnchantPlayer(settleFlips(linkFace(settleCastX(settleLinkedX(settled, whichX), opts.castX !== false || opts.asWay === true, whichX)), card)), (a) => unread(a.span.text, a.span, 'backup: an ability printed below is not read'));
   // The guard on the rule in finish: whatever the passes above made of an ability, one with unread words runs nothing.
   const paid = linked.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && m.rule.k === 'additionalCost' && [m.rule.cost, m.rule.or, m.rule.orToo].some(sacrificeIn)));
   const spellCosts = linked.flatMap((a) => (a.kind === 'static' ? a.mods : [])).flatMap((m) => ('rule' in m && m.rule.k === 'additionalCost' ? [m.rule.cost, m.rule.or, m.rule.orToo].filter((x): x is CostIR => x !== undefined) : []));
@@ -2658,8 +2667,9 @@ function lowerKeys(r: Record<string, string>): KeywordBook {
 export function compileCard(card: Card, overrides?: OverrideFile | null, opts: CompileOptions & { back?: Card } = {}): CompiledCard {
   // A split, adventurer, omen or preparation card is read as its two parts (halves.ts); the override file knows it by its whole name.
   const two = opts.back ? null : halvesOf(applyCharOverrides(card, overrides));
-  const faces = two ? two.halves.map((h) => compileFace(h, overrides, { ...opts, as: card.name })) : [compileFace(card, overrides, opts)];
-  if (opts.back) faces.push(compileFace(opts.back, overrides, opts));
+  const castX = (c: Card, other?: Card): boolean => /x/i.test(c.manaCost + (other?.manaCost ?? '')) || /\{X\}/.test(other?.text ?? '');
+  const faces = two ? two.halves.map((h) => compileFace(h, overrides, { ...opts, as: card.name, castX: castX(h) })) : [compileFace(card, overrides, { ...opts, castX: castX(card, opts.back) })];
+  if (opts.back) faces.push(compileFace(opts.back, overrides, { ...opts, castX: castX(opts.back, card) }));
   return {
     def: defKey(opts.owner ?? 'builtin', card.name),
     compilerVersion: COMPILER_VERSION,

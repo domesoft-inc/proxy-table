@@ -44,9 +44,47 @@ describe('"if you would lose the game, instead ..."', () => {
     const t = run(venom, [throne]);
     expect([out(t, 1), on(t, 'Test Throne')]).toEqual(['lost', false]);
   });
-  it('two of them are spent one at a time', () => {
-    const t = run(zap, [throne, angel]);
-    expect([out(t, 1), inExile(t).length]).toEqual(['playing', 1]);
+  it('with two or more of them the player who would lose says which applies, and only that one is spent (CR 616.1)', () => {
+    const glass = readCard('Test Glass', 'Artifact', '{5}', 'If you would lose the game, instead shuffle your hand, your graveyard, and all permanents you own into your library, then draw seven cards and your life total becomes 20.');
+    const pick = (spell: CardSpec, name: string, theirs: CardSpec[]): PlayTable => {
+      const t = playedWhole({ hands: [[spell], []], battlefield: [[], theirs], libraries: [cards(5), cards(9)] });
+      let asked = 0;
+      t.cast(0, named(spell), (p, table) => {
+        if (p.body.k === 'yesNo') return { k: 'yesNo', yes: true };
+        if (p.body.k !== 'replacement') return aimAt([1])(p, table);
+        asked += 1;
+        expect([p.seat, p.body.options.length]).toEqual([1, theirs.length]);
+        return { k: 'replacement', choice: p.body.options.findIndex((o) => o.startsWith(name)) };
+      });
+      expect(asked).toBe(1);
+      return t;
+    };
+    for (const spell of [zap, doom]) {
+      const one = pick(spell, 'Test Throne', [throne, angel, glass]);
+      expect([out(one, 1), one.life(1), inExile(one), on(one, 'Test Seraph'), on(one, 'Test Glass')]).toEqual(['playing', 1, ['Test Throne'], true, true]);
+      const other = pick(spell, 'Test Seraph', [throne, angel, glass]);
+      expect([other.life(1), inExile(other), on(other, 'Test Throne')]).toEqual([40, ['Test Seraph'], true]);
+      const anew = pick(spell, 'Test Glass', [throne, angel, glass]);
+      expect([anew.life(1), anew.hand(1).length, inExile(anew), on(anew, 'Test Throne')]).toEqual([20, 7, [], false]);
+    }
+  });
+  it('two players saved by the same check each say their own, and one with nothing loses', () => {
+    const all = readCard('Test All', 'Sorcery', '{0}', 'Each player loses 50 life.');
+    const t = playedWhole({ players: 3, hands: [[all], [], []], battlefield: [[throne, angel], [throne, angel], []], libraries: [cards(5), cards(5), cards(5)] });
+    const seats: number[] = [];
+    t.cast(0, 'Test All', (p) => {
+      if (p.body.k !== 'replacement') return undefined;
+      seats.push(p.seat);
+      return { k: 'replacement', choice: p.body.options.findIndex((o) => o.startsWith(p.seat === 0 ? 'Test Seraph' : 'Test Throne')) };
+    });
+    expect([seats, [0, 1, 2].map((s) => out(t, s)), t.life(0), t.life(1)]).toEqual([[0, 1], ['playing', 'playing', 'lost'], 40, 1]);
+  });
+  it('a spell goes on with its next instruction once that is answered', () => {
+    const more = readCard('Test More', 'Sorcery', '{0}', 'Target player loses the game. You gain 3 life.');
+    const t = playedWhole({ hands: [[more], []], battlefield: [[], [throne, angel]], libraries: [cards(5), cards(5)] });
+    const seen: string[] = [];
+    t.cast(0, 'Test More', (p, table) => { seen.push(p.body.k + ' ' + t.life(0)); return p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'replacement' ? { k: 'replacement', choice: 0 } : aimAt([1])(p, table); });
+    expect([seen, t.life(0), t.life(1)]).toEqual([['targets 40', 'yesNo 40', 'replacement 40'], 43, 1]);
   });
   it('one that dies in the same check still stands in for the loss', () => {
     const both = readCard('Test Both', 'Sorcery', '{0}', 'Target player loses 50 life. All creatures get -9/-9 until end of turn.');

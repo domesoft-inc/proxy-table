@@ -7,7 +7,7 @@
 import type { ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, not, opt, punct, seq, word } from './kit.js';
+import { alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
 import { amount } from './quantity.js';
 import { itRef, target } from './target.js';
 
@@ -21,7 +21,7 @@ const incubator = (n: Quantity, under?: PlayerRef): Steps => [
   { op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: ['Incubator'], abilities: [], predefined: 'Incubator' }, n: 1, enters: { kind: '+1/+1', n }, ...(under ? { under } : {}) },
 ];
 const incubate: P<Steps> = alt(
-  map(seq(word('incubate'), amount), ([, n]) => incubator(n)),
+  map(seq(word('incubate'), amount, opt(alt(map(word('twice'), () => 2), map(seq(number, word('times')), ([n]) => n)))), ([, n, times]): Steps => Array.from({ length: times ?? 1 }, () => incubator(n)).flat()),
   // "Exile target nonland permanent. Its controller incubates X, where X is its mana value": that player creates it (CR 701.53a).
   map(seq(lit('its controller incubates'), alt(map(seq(word('x'), punct(','), lit('where x is its mana value')), (): Quantity => ({ stat: 'manaValue', of: { t: 'it' } })), map(seq(amount, not(punct(','))), ([n]) => n))), ([, n]) => incubator(n, 'controllerOfIt')),
 );
