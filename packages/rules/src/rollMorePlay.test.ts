@@ -34,9 +34,18 @@ describe('"roll two dN and choose one result"', () => {
 
 describe('the higher of two, and a roll with something added', () => {
   it('ignores the lower roll', () => {
-    const { t, rolls } = cast('Roll two d20 and ignore the lower roll. You gain life equal to the result.');
-    expect(rolls).toHaveLength(1);
-    expect(life(t, 0) - 40).toBe(rolls[0]);
+    const lowFirst = new Set<boolean>();
+    for (let seed = 1; seed <= 8; seed++) {
+      const { t, rolls } = cast('Roll two d20 and ignore the lower roll. You gain life equal to the result.', undefined, { seed });
+      // What both dice showed, as the log tells it.
+      const shown = t.sc.state.events.flatMap((e) => { const m = e.e.k === 'note' ? /^Rolled (\d+) and (\d+):/.exec(e.e.text) : null; return m ? [[Number(m[1]), Number(m[2])] as const] : []; });
+      expect(shown).toHaveLength(1);
+      const [a, b] = shown[0]!;
+      if (a !== b) lowFirst.add(a < b);
+      expect([rolls, life(t, 0) - 40]).toEqual([[a > b ? a : b], a > b ? a : b]);
+    }
+    // The higher was the first die in some and the second in others.
+    expect(lowFirst.size).toBe(2);
   });
   const text = 'Roll a d20 and add the number of cards in your hand.\n1—14 | You gain 1 life.\n15+ | You gain 2 life.';
   it('adds the cards in hand; the last row has no end', () => {

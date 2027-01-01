@@ -148,7 +148,7 @@ describe('other words for what was known', () => {
     ['Whenever Test Thing deals combat damage to defending player, draw a card.'],
     ['Whenever you cycle Test Thing or cycle another card while Test Thing is on the battlefield, draw a card.'],
     ['Whenever you scry, choose one and Test Thing gets +1/+1 until end of turn.\n• Draw a card.\n• You gain 2 life.'],
-  ])('%s', (text) => { expect(read(text, '2/2').every((r) => r === 'understood')).toBe(true); });
+  ])('%s', (text) => { expect(read(text, '2/2')).toEqual(text.includes(' or cycle another ') ? ['understood', 'understood'] : ['understood']); });
   it('"activate only as a sorcery" after one of two things to do is said of the whole ability (CR 602.5d)', () => {
     const body = (text: string): unknown => { const a = written('Test Thing', 'Artifact', '{1}', text).extra[0]!; return a.kind === 'activated' ? [a.conf, a.timing, a.limit, a.cond?.c] : a.kind; };
     expect(body('{1}: Put a lore counter on target Saga you control or remove one from it. Activate only as a sorcery.')).toEqual(['understood', 'sorcery', undefined, undefined]);

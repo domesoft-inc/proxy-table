@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Chooser } from './testing/play.js';
-import { aimAt, both, countNamed, fight, playedWhole, readCard, readings, written } from './testing/play.js';
+import { aimAt, both, countNamed, fight, pick, playedWhole, readCard, readings, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const ant = creature('Test Ant', '{G}', 1, 1);
@@ -67,8 +67,20 @@ describe('damage that goes elsewhere the next time', () => {
     expect([t.life(1), t.sc.find('Test Elk').damage]).toStrictEqual([40, 2]);
   });
   it('of a source of your choice, to you', () => {
-    const t = playedWhole({ battlefield: [[...mana, ant], []], hands: [[spell(SPELLS[8]), readCard('Test Jab', 'Instant', '{R}', 'Test Jab deals 2 damage to target creature.')], []], libraries: [deck, deck] });
-    t.cast(0, 'Test Spell', aimAt(['Test Ant']));
-    expect(countNamed(t, 'Test Ant')).toBe(1);
+    const pin = (name: string) => readCard(name, 'Artifact', '{1}', '{0}: ~ deals 2 damage to target creature.');
+    const t = playedWhole({ battlefield: [[...mana, ant, cow, pin('Test Pin'), pin('Test Nail')], []], hands: [[spell(SPELLS[8])], []], libraries: [deck, deck] });
+    t.cast(0, 'Test Spell', both(aimAt(['Test Ant']), pick('Test Pin')));
+    // Another source and another creature are not spoken of.
+    t.activate(0, 'Test Pin', 0, aimAt(['Test Cow']));
+    expect([t.life(0), t.sc.find('Test Cow').damage]).toStrictEqual([40, 2]);
+    t.activate(0, 'Test Pin', 0, aimAt(['Test Ant']));
+    expect([t.life(0), t.sc.find('Test Ant').zone, t.sc.find('Test Ant').damage]).toStrictEqual([38, 'battlefield', 0]);
+    // Only the next time.
+    t.activate(0, 'Test Pin', 0, aimAt(['Test Ant']));
+    expect([t.life(0), countNamed(t, 'Test Ant')]).toStrictEqual([38, 0]);
+    const other = playedWhole({ battlefield: [[...mana, ant, pin('Test Pin'), pin('Test Nail')], []], hands: [[spell(SPELLS[8])], []], libraries: [deck, deck] });
+    other.cast(0, 'Test Spell', both(aimAt(['Test Ant']), pick('Test Pin')));
+    other.activate(0, 'Test Nail', 0, aimAt(['Test Ant']));
+    expect([other.life(0), countNamed(other, 'Test Ant')]).toStrictEqual([40, 0]);
   });
 });
