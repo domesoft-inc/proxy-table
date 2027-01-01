@@ -51,7 +51,7 @@ let subject = 0;
 let exactLife = 10;
 let note = '';
 /** The legs on the slip, not yet placed, and the room they are about. */
-let picks: Pick<WagerLeg, 'kind' | 'seat' | 'pick'>[] = [];
+let picks: (Pick<WagerLeg, 'kind' | 'seat' | 'pick' | 'name'> & { startingLife: number })[] = [];
 let picksRoom = '';
 
 /** Whether the Sportsbook is folded open; kept, so it stays as the player left it. */
@@ -88,7 +88,9 @@ function prune(at: LobbyBets): void {
     if (w.locked) continue;
     if (w.legs.some((leg) => gone(at, leg, w.startingLife))) void act({ k: 'wagerCancel', id: w.id }).then(draw);
   }
-  picks = picks.filter((leg) => leg.seat < at.names.length && !(MARKETS[leg.kind].rulesOnly && !at.rules));
+  const kept = picks.filter((leg) => leg.seat < at.names.length && !gone(at, leg, leg.startingLife));
+  // The same list while nothing left it: a bet being placed tells by that whether to empty it.
+  if (kept.length !== picks.length) picks = kept;
 }
 
 /** Puts an outcome on the slip, or takes it off again; it replaces another answer to the same question. */
@@ -97,7 +99,8 @@ function choose(kind: WagerKind, seat: number, pick: number): void {
   const rest = picks.filter((l) => !sameQuestion(l, { kind, seat }));
   if (!had && rest.length >= PARLAY_LEGS) note = `A parlay takes at most ${PARLAY_LEGS} legs.`;
   else {
-    picks = had ? rest : [...rest, { kind, seat, pick }];
+    const name = MARKETS[kind].seat || kind === 'winner' || kind === 'mostlife' ? (lobby?.names[seat] ?? '') : '';
+    picks = had ? rest : [...rest, { kind, seat, pick, name, startingLife: lobby?.startingLife ?? 0 }];
     note = '';
   }
   draw();
@@ -206,7 +209,7 @@ function builder(): HTMLElement {
   const box = make('section', 'wg-slip wg-builder');
   box.append(make('h4', '', `Parlay slip (${picks.length} leg${picks.length === 1 ? '' : 's'})`));
   if (!picks.length) box.append(make('p', 'wg-about', 'Click outcomes below to add them. Their odds multiply, and every one of them has to come in.'));
-  const legs = picks.map((leg) => ({ ...leg, name: MARKETS[leg.kind].seat || leg.kind === 'winner' || leg.kind === 'mostlife' ? (at.names[leg.seat] ?? '') : '', times: timesFor(oddsOf(leg.kind, leg.seat, leg.pick)) }));
+  const legs = picks.map((leg) => ({ ...leg, times: timesFor(oddsOf(leg.kind, leg.seat, leg.pick)) }));
   for (const leg of legs) {
     const line = make('div', 'wg-line');
     const off = button('wg-drop', '✕', () => choose(leg.kind, leg.seat, leg.pick));

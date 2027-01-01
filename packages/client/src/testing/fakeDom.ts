@@ -109,6 +109,13 @@ export class FakeElement extends FakeNode {
     this.append(...items);
   }
 
+  after(...items: FakeNode[]): void {
+    const at = this.parentNode;
+    if (!at) return;
+    const next = at.childNodes[at.childNodes.indexOf(this) + 1] ?? null;
+    for (const item of items) at.insertBefore(item, next);
+  }
+
   before(...items: FakeNode[]): void {
     for (const item of items) this.parentNode?.insertBefore(item, this);
   }

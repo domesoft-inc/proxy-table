@@ -10,7 +10,7 @@ vi.mock('./profile.js', async (original) => ({
 }));
 vi.mock('../net/serverBus.js', async (original) => ({ ...await original(), onServerMessage: (fn: (m: ServerMsg) => void) => void held.heard.push(fn) }));
 
-import { showGameWagers } from './wagers.js';
+import { showGameWagers, showLobbyWagers } from './wagers.js';
 import type { FakeElement } from '../testing/fakeDom.js';
 import { useFakeDom } from '../testing/tableKit.js';
 
@@ -57,3 +57,35 @@ describe("a watcher's wagers", () => {
   });
 });
 
+
+describe('the parlay slip', () => {
+  const lobby = { room: 'SLIP', names, mine: 0, startingLife: 20, rules: true };
+  const open = (room: string) => {
+    held.profile = { ...freshProfile(), rolls: 100, unlocked: ['sportsbook'] };
+    const slot = document.createElement('div');
+    document.body.append(slot);
+    const at = { ...lobby, room };
+    showLobbyWagers(slot, at);
+    const page = slot as unknown as FakeElement;
+    const click = (label: RegExp) => page.find(String(label), (el) => el.tagName === 'button' && label.test(el.getAttribute('aria-label') ?? el.textContent)).click();
+    if (!page.textContent.includes('Parlay slip')) click(/Open the Sportsbook/);
+    click(/^Add Bo, /);
+    return { slot, page, at, click };
+  };
+
+  it('drops a pick on a seat that someone else has taken', () => {
+    const t = open('SEAT');
+    expect(t.page.textContent).toContain('Parlay slip (1 leg)');
+    showLobbyWagers(t.slot, { ...t.at, names: ['Ann', 'Cy'] });
+    expect(t.page.textContent).toContain('Parlay slip (0 legs)');
+  });
+
+  it('is emptied by a placed bet though the room was told of again meanwhile', async () => {
+    const t = open('SAME');
+    t.click(/^Place bet$/);
+    showLobbyWagers(t.slot, { ...t.at });
+    await settle();
+    expect(held.profile.wagers).toHaveLength(1);
+    expect(t.page.textContent).toContain('Parlay slip (0 legs)');
+  });
+});
