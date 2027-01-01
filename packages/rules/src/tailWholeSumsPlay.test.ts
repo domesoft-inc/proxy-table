@@ -14,6 +14,7 @@ const elk = creature('Test Elk', '{4}{U}{U}', 2, 6);
 const mana = Array.from({ length: 10 }, () => basic('Mountain'));
 const deck = Array.from({ length: 12 }, () => basic('Forest'));
 const spell = (text: string, cost = '{R}', type = 'Sorcery') => readCard('Test Spell', type, cost, text);
+const thing = (name: string, type: string, text: string) => readCard(name, type, '', text);
 const x = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
 
 const TEXTS = [
@@ -37,8 +38,14 @@ const TEXTS = [
   'Create a 0/0 green Ooze creature token with trample. Put X +1/+1 counters on it, where X is two plus the total number of cards you own in exile and in your graveyard that are Oozes or are named Test Spell.',
   "Test Spell deals X damage to any target. If a creature dealt damage this way would die this turn, exile it instead.\nHellbent — If you have no cards in hand, this spell can't be countered and the damage can't be prevented.",
   "As an additional cost to cast this spell, tap an untapped creature you control.\nExile target tapped creature. Put a +1/+1 counter on the creature tapped to pay this spell's additional cost.",
+  'Search your library and graveyard for five cards and exile the rest. Put the chosen cards on top of your library in any order. You lose half your life, rounded up.',
+  'Exile all creatures. Each player creates a 0/0 green and blue Fractal creature token and puts a number of +1/+1 counters on it equal to the total power of creatures they controlled that were exiled this way.',
+  "Return all creatures to their owners' hands. For each opponent who controlled a creature returned this way, you create two 1/1 blue Faerie creature tokens with flying.",
+  "For each artifact or creature card in target opponent's graveyard, add {C} and you gain 1 life.",
+  'Search your library for a Plains card. If target opponent controls more lands than you, you may search your library for an additional Plains card. Reveal those cards, put them into your hand, then shuffle.',
+  "Counter target spell unless its controller pays {X}. If that player doesn't, they tap all lands with mana abilities they control and lose all unspent mana.",
 ] as const;
-const [GRIM, BRAWL, ARC, FLAME, LESS, SHIELD, DRAIN, HANDTOP, PRY, BAN, EITHER, FEINT, LIFE, GRIND, DIN, RISEN, CANDLE, SLIME, , SWALLOW] = TEXTS;
+const [GRIM, BRAWL, ARC, FLAME, LESS, SHIELD, DRAIN, HANDTOP, PRY, BAN, EITHER, FEINT, LIFE, GRIND, DIN, RISEN, CANDLE, SLIME, , SWALLOW, DOOM, REMAINS, LOSERS, SPOILS, TITHE, SINK] = TEXTS;
 
 describe('read', () => {
   it.each(TEXTS)('%s', (text) => expect(readings(written('Test Spell', 'Sorcery', '{X}{R}', text)).every((c) => c === 'understood')).toBe(true));
@@ -168,5 +175,43 @@ describe('names, sacrifices and sums', () => {
     const t = playedWhole({ battlefield: [[...mana, ant], [{ spec: cow, tapped: true }]], hands: [[spell(SWALLOW)], []], libraries: [deck, deck] });
     t.cast(0, 'Test Spell', aimAt(['Test Cow']));
     expect([t.sc.find('Test Cow').zone, t.sc.find('Test Ant').counters]).toStrictEqual(['exile', { '+1/+1': 1 }]);
+  });
+});
+
+describe('spells of one wording', () => {
+  it.each([[false, 'graveyard', true], [true, 'battlefield', false]] as const)('a spell paid for or not: paid %s', (paid, zone, spent) => {
+    const t = playedWhole({ battlefield: [[], [...mana.slice(0, 4), thing('Test Spire', 'Land', '')]], hands: [[spell(SINK, '{X}{U}', 'Instant')], [readCard('Test Crab', 'Creature — Crab', '{G}', 'Flash', '1/1')]], libraries: [deck, deck], pools: ['UUU', 'GGG'] });
+    t.d.pass(0);
+    t.put(1, 'Test Crab');
+    t.d.pass(1);
+    t.cast(0, 'Test Spell', both(x(2), aimAt(['Test Crab']), (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: paid } : undefined)));
+    expect([t.sc.find('Test Crab').zone, t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === 'Mountain' && t.sc.state.objects[id]?.status.tapped).length === 4, t.sc.find('Test Spire').status.tapped]).toStrictEqual([zone, spent, false]);
+  });
+  it('five cards of the library and the graveyard, the rest exiled, half the life gone', () => {
+    const t = playedWhole({ battlefield: [[...mana], []], hands: [[spell(DOOM)], []], libraries: [[ant, bee, cow, elk, ...deck], deck], graveyards: [[creature('Test Imp', '{B}', 1, 1), basic('Swamp')], []], life: [41, 40] });
+    t.cast(0, 'Test Spell', (p) => (p.body.k === 'chooseObjects' && p.body.min === 5 ? { k: 'chooseObjects', objs: p.body.from.filter((id) => !['Forest', 'Swamp'].includes(t.names([id])[0] as string)) } : undefined));
+    expect(t.names(t.sc.state.zones.library[0] as string[]).sort()).toStrictEqual(['Test Ant', 'Test Bee', 'Test Cow', 'Test Elk', 'Test Imp']);
+    expect([t.sc.state.zones.exile.length, t.names(t.sc.state.zones.graveyard[0] as string[]), t.life(0)]).toStrictEqual([13, ['Test Spell'], 20]);
+  });
+  it('a token for each player, as large as what they lost', () => {
+    const t = playedWhole({ battlefield: [[...mana, ant], [cow, bee]], hands: [[spell(REMAINS)], []], libraries: [deck, deck] });
+    t.cast(0, 'Test Spell');
+    const made = t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]).filter((o) => o?.kind === 'token');
+    expect(made.map((o) => [o?.controller, o?.counters['+1/+1']]).sort()).toStrictEqual([[0, 1], [1, 5]]);
+  });
+  it.each([[[cow], 2], [[], 0]] as const)('tokens for an opponent who lost a creature', (theirs, n) => {
+    const t = playedWhole({ battlefield: [[...mana, ant], [...theirs]], hands: [[spell(LOSERS)], []], libraries: [deck, deck] });
+    t.cast(0, 'Test Spell');
+    expect(t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.kind === 'token')).toHaveLength(n);
+  });
+  it('mana and life for the cards of a graveyard', () => {
+    const t = playedWhole({ battlefield: [[...mana], []], hands: [[spell(SPOILS)], []], graveyards: [[], [cow, ant, basic('Swamp')]], libraries: [deck, deck], pools: ['R', ''] });
+    t.cast(0, 'Test Spell', aimAt([1]));
+    expect([t.life(0), JSON.stringify(t.sc.state.players[0]?.pool).match(/"C"/g)?.length]).toStrictEqual([42, 2]);
+  });
+  it.each([[12, 2], [1, 1]] as const)('one Plains, or two against more lands: %i', (lands, n) => {
+    const t = playedWhole({ battlefield: [[...mana], Array.from({ length: lands }, () => basic('Island'))], hands: [[spell(TITHE)], []], libraries: [[basic('Plains'), basic('Plains'), basic('Plains'), ...deck], deck] });
+    t.cast(0, 'Test Spell', both(aimAt([1]), (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) } : undefined)));
+    expect(t.hand(0)).toHaveLength(n);
   });
 });

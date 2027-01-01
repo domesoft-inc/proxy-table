@@ -1104,6 +1104,8 @@ export type StepIR =
       attachTo?: Ref;
       /** "... and reveal them. An opponent chooses one": the cards found are shown and stay where they are; the instructions after it say where they go, and shuffle. */
       hold?: true;
+      /** With to library, "search your library and graveyard for five cards and exile the rest": everything else in the zones searched goes to exile, and nothing is shuffled. */
+      exileRest?: true;
       /** Each searcher shuffles as part of this step. */
       shuffle?: true;
       /**

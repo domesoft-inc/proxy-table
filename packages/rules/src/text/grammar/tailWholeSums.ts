@@ -95,8 +95,36 @@ const risen: P<Steps> = map(seq(lit('target player creates'), lazy(() => tokenPh
   return what.t !== 'target' ? null : [{ op: 'eachDoes', who: 'targetPlayer', body: { steps: [{ op: 'token', spec: made.spec, n: made.n, under: 'thatPlayer' }, { op: 'pump', what, p: fewer, t: fewer, dur: 'untilEOT' }] } }];
 });
 
+// --- spells of one wording ---
+/** "Search your library and graveyard for five cards and exile the rest. Put the chosen cards on top of your library in any order" (CR 701.23b). */
+const doom: P<Steps> = map(seq(lit('search your library and graveyard for'), number, lit('cards and exile the rest'), dot, lit('put the chosen cards on top of your library in any order')), ([, n]): Steps =>
+  [{ op: 'search', who: 'you', filter: {}, to: 'library', n, zones: ['graveyard', 'library'], exileRest: true }]);
+/** "Each player creates a 0/0 ... token and puts a number of +1/+1 counters on it equal to the total power of creatures they controlled that were exiled this way." */
+const remains: P<Steps> = map(seq(lit('each player creates'), lazy(() => tokenPhrase), lit('and puts a number of'), counterKind, lit('counters on it equal to the total power of creatures they controlled that were exiled this way')), ([, made, , kind]): Steps =>
+  [{ op: 'eachDoes', who: 'eachPlayer', body: { steps: [{ op: 'token', spec: made.spec, n: made.n, under: 'thatPlayer' }, { op: 'counters', kind, n: { result: 'exiled', filter: { types: ['creature'], controller: 'thatPlayer' }, by: 'power' }, on: IT }] } }]);
+/** "For each opponent who controlled a creature returned this way, you create two 1/1 ... tokens." */
+const perLoser: P<Steps> = map(seq(lit('for each opponent who controlled a creature returned this way'), punct(','), lit('you create'), lazy(() => tokenPhrase)), ([, , , made]): Steps =>
+  [{ op: 'eachDoes', who: 'eachOpponent', cond: { c: 'compare', a: { result: 'returned', filter: { types: ['creature'], controller: 'thatPlayer' } }, cmp: '>', b: 0 }, body: { steps: [{ op: 'token', spec: made.spec, n: made.n }] } }]);
+/** "For each artifact or creature card in target opponent's graveyard, add {C} and you gain 1 life." */
+const spoils: P<Steps> = map(seq(lit('for each artifact or creature card in'), word('target'), lit("opponent's graveyard"), punct(','), lit('add {C} and you gain 1 life')), (): Steps => {
+  const n: Quantity = { count: { types: ['artifact', 'creature'], zone: 'graveyard', controller: 'thatPlayer' } };
+  return [{ op: 'aim', what: { t: 'target', i: 0, req: { what: 'player', players: 'opponent', min: 1, max: 1, text: 'target opponent' } } }, { op: 'addMana', choices: [['C']], n }, { op: 'gainLife', who: 'you', n }];
+});
+/** "Search your library for a Plains card. If target opponent controls more lands than you, you may search your library for an additional Plains card. Reveal those cards, put them into your hand, then shuffle." */
+const tithe: P<Steps> = map(seq(lit('search your library for a'), filterPhrase, dot, lit('if target opponent controls more lands than you , you may search your library for an additional'), filterPhrase, dot, lit('reveal those cards , put them into your hand , then shuffle')), ([, f, , , g]): Steps | null => {
+  if (JSON.stringify(f.f) !== JSON.stringify(g.f)) return null;
+  const { zone: _z, ...filter } = f.f;
+  const find = (n: number): Steps => [{ op: 'search', who: 'you', filter, to: 'hand', n, upTo: true, reveal: true }, { op: 'shuffle', who: 'you' }];
+  const lands = (controller: 'you' | 'thatPlayer'): Quantity => ({ count: { types: ['land'], controller } });
+  return [{ op: 'aim', what: { t: 'target', i: 0, req: { what: 'player', players: 'opponent', min: 1, max: 1, text: 'target opponent' } } }, { op: 'if', cond: { c: 'compare', a: lands('thatPlayer'), cmp: '>', b: lands('you') }, then: { steps: find(2) }, otherwise: { steps: find(1) } }];
+});
+/** "Counter target spell unless its controller pays {X}. If that player doesn't, they tap all lands with mana abilities they control and lose all unspent mana" (CR 605.1). */
+const sink: P<Steps> = map(seq(word('counter'), thing, lit('unless its controller pays {X}'), dot, lit("if that player doesn't , they tap all lands with mana abilities they control and lose all unspent mana")), ([, what]): Steps =>
+  [{ op: 'aim', what }, { op: 'eachDoes', who: 'controllerOfIt', body: { steps: [{ op: 'pay', who: 'thatPlayer', cost: { mana: [{ kind: 'x' }], parts: [] }, otherwise: { steps: [
+    { op: 'counter', what: same(what) }, { op: 'tap', what: { t: 'each', filter: { types: ['land'], controller: 'thatPlayer', trait: { makesMana: true } } } }, { op: 'loseMana', who: 'thatPlayer' }] } }] } }]);
+
 /** Those that run over a full stop, and single ones (effect.ts acrossSentences). */
-export const wholeSums: P<Steps> = alt<P<Steps>[]>(brawl, mutual, arcs, lessForMana, shielded, drained, handOrTop, pried, feint, grinds, risen);
+export const wholeSums: P<Steps> = alt<P<Steps>[]>(brawl, mutual, arcs, lessForMana, shielded, drained, handOrTop, pried, doom, remains, perLoser, spoils, tithe, sink, feint, grinds, risen);
 /** Single instructions, also inside others (effect.ts). */
 export const sumClauses: P<Steps>[] = [halfToYou, eitherSpell, banned, lifeForSymbols, fireherd,
   map(seq(lit('put a'), counterKind, lit('counter on the creature tapped to pay ~'), lit("'s additional cost")), ([, kind]): Steps => [{ op: 'counters', kind, n: 1, on: { t: 'bound', name: TAPPED_FOR_COST } }])];

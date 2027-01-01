@@ -441,7 +441,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   }
   if (scr.lib === undefined) {
     if (!where.includes('library')) scr.lib = false;
-    else if (other.length === 0) scr.lib = true;
+    else if (other.length === 0 || step.exileRest) scr.lib = true;
     else if (answers && scr.found === undefined) {
       const a = answers[0];
       scr.lib = a?.k === 'yesNo' && a.yes;
@@ -547,6 +547,13 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   if (step.to === 'library') {
     // "Search, then shuffle and put that card on top" (CR 701.23, 701.24): the card goes back
     // after the shuffle. A shuffle gives every card a new id, so the card is followed by its key.
+    if (step.exileRest) {
+      // (Nothing is left to shuffle: what was not found is exiled, all at once.)
+      moveAll(run, [...other, 'library' as const].flatMap((zone) => state.zones[zone][seat] ?? []).filter((id) => !rest.includes(id)), 'exile', 'effect');
+      memo.them = tuck(run, rest, 'top');
+      showTo(state, memo.them, [seat]);
+      return 'next';
+    }
     const keys = rest.map((id) => getObject(state, id).card).filter((k): k is NonNullable<typeof k> => k !== null);
     if (searchedIt()) shuffles();
     const now = keys.map((k) => state.cards[k]?.obj).filter((id): id is ObjId => typeof id === 'string' && findObject(state, id) !== undefined);
