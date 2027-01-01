@@ -336,7 +336,7 @@ const butItIs: P<Steps> = map(seq(opt(word('but')), itRef, word('is', 'are'), sp
 });
 
 /** What was just put somewhere, as the start of a sentence says it: one, or each of several. */
-const whatIs = alt(word("it's"), lit('that creature is'), lit('each of them is'), lit('they are'), lit("they're"), lit('those creatures are'));
+const whatIs = alt(word("it's"), lit('that creature is'), lit('the creature is'), lit('each of them is'), lit('they are'), lit("they're"), lit('those creatures are'));
 /** "It's black and is a Nightmare in addition to its other creature types": black alone, and one type more (CR 105.3, 205.1b). */
 const colorAndType: P<BecomeMod[]> = map(seq(colorList, word('and'), opt(word('is', 'are')), word('a', 'an'), subtype, besidesTypes), ([colors, , , , s]) =>
   [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [s.subtype] } }, { layer: '5', modify: { k: 'setColors', colors } }]);

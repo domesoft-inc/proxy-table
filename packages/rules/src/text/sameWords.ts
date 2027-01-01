@@ -520,6 +520,10 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b([Ee]xiles?|[Ll]ook at|[Rr]eveals?) that many cards from the top of (your|their) library\b/g, '$1 the top that many cards of $2 library'],
   [/^(When (?:this creature|~) enters, (?:draw a card|destroy all (?!creatures\.)[^.\n]*)\. If )it was kicked, /gm, '$1~ was kicked, '],
   [/\beach of that player's opponents may /g, 'each other player may '],
+  // "A if it has a counter on it. If it doesn't, B": one or the other.
+  [/\b([Dd]raw a card if )(?:that creature|it)( has [^.,\n]* counters? on it)\. If it doesn't, /g, '$1it$2. Otherwise, '],
+  [/\bgets an additional poison counter\b/g, 'gets a poison counter'],
+  [/\bIf the creature had (power|toughness) /g, 'If it had $1 '],
   [/\bput each card exiled with ~ into its owner's hand/g, "return all cards exiled with ~ to their owners' hands"],
   [/\bchoose a card at random exiled with ~ and put (?:that card|it)\b/g, 'put a card exiled with ~ at random'],
   [/\bif there are cards exiled with ~, put them into their (owner's graveyard|owners' graveyards)/g, 'if there are one or more cards exiled with ~, put all cards exiled with ~ into their $1'],

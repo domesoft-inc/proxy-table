@@ -23,7 +23,7 @@ const inZone = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 it('a token goaded for the rest of the game', () => {
   const t = table([host('Whenever ~ deals combat damage to a player, that player creates a 4/2 red Pirate creature token. The token is goaded for the rest of the game.', '2/2')]);
   fight(t, [['Test Host', 1]]);
-  const goads = (): string[] => t.sc.state.ruleEffects.filter((e) => e.rule === 'mustAttack').map((e) => e.duration);
+  const goads = (): unknown[] => t.sc.state.ruleEffects.filter((e) => e.rule === 'mustAttack').map((e) => e.duration);
   expect(goads()).toEqual(['permanent']);
   nextTurn(t); nextTurn(t);
   expect(goads()).toEqual(['permanent']);
@@ -104,4 +104,42 @@ it('a creature you own but do not control', () => {
   const before = t.life(0);
   fight(t, [['Test Elk', 0]]);
   expect(t.life(0) - before).toBe(-2);   // Theirs altogether.
+});
+
+it('nonland permanents you own and control leave and come back', () => {
+  const t = table([elk()], [host('When ~ enters, exile any number of other nonland permanents you own and control. Return those cards to the battlefield at the beginning of the next end step.')], [elk('Their Elk')]);
+  const all: Parameters<PlayTable['settle']>[0] = (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [...p.body.from] } : undefined);
+  t.cast(0, 'Test Host', all); t.settle(all);
+  expect([inZone(t, 'Test Elk'), inZone(t, 'Their Elk')]).toEqual(['exile', 'battlefield']);
+  nextTurn(t);
+  expect(inZone(t, 'Test Elk')).toBe('battlefield');
+});
+
+it('"if ~ is in the command zone": it works there alone', () => {
+  for (const zone of ['command', 'battlefield'] as const) {
+    const ox = host('At the beginning of your upkeep, if ~ is in the command zone, you gain 2 life.', '2/2');
+    const t = table(zone === 'battlefield' ? [ox] : [], [], [], { turn: { active: 1, step: 'end', priority: 1 }, ...(zone === 'command' ? { command: [[{ ...ox, commander: true }], []] } : {}) });
+    const before = t.life(0);
+    advance(t, (s) => s.turn.active === 0 && s.turn.step === 'main1');
+    expect(t.life(0) - before).toBe(zone === 'command' ? 2 : 0);
+  }
+});
+
+it('a card if it has a counter on it, and a counter if it does not', () => {
+  const t = table([host("Whenever a creature you control deals combat damage to a player, draw a card if that creature has a +1/+1 counter on it. If it doesn't, put a +1/+1 counter on it."), elk()]);
+  fight(t, [['Test Elk', 1]]);
+  expect([plus(t, 'Test Elk'), t.hand(0).length]).toEqual([1, 0]);
+  nextTurn(t); nextTurn(t);
+  const before = t.hand(0).length;
+  fight(t, [['Test Elk', 1]]);
+  expect([plus(t, 'Test Elk'), t.hand(0).length - before]).toEqual([1, 1]);
+});
+
+it('a coin flipped only once you have said yes', () => {
+  for (const yes of [true, false]) {
+    const t = table([host('Whenever you cast a spell, you may flip a coin. If you win the flip, you gain 1 life. If you lose the flip, you lose 1 life.')], [written('Test Coin', 'Artifact', '{0}', '')]);
+    const before = t.life(0);
+    t.cast(0, 'Test Coin', say(yes)); t.settle(say(yes));
+    expect(Math.abs(t.life(0) - before)).toBe(yes ? 1 : 0);
+  }
 });

@@ -1443,6 +1443,13 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   const text = mendOffer(written).replace(/^(when(?:ever)? ~) (enter|attack|block|die)(?= (?:or|and) |,)/i, '$1 $2s').replace(/^(when(?:ever)? ~ (?:enters|attacks|blocks|dies) or) (attack|block|die)(?=,)/i, '$1 $2s');
   // "As long as ~ is in the command zone or on the battlefield, ..." and the same words as the
   // condition of a trigger: where the ability works (CR 113.6, ir.worksIn), not a condition to check.
+  // "At the beginning of your upkeep, if ~ is in the command zone, ...": there alone (CR 113.6b).
+  const commandOnly = /(?<=^(?:when|whenever|at) [^.]*?,) if ~ is in the command zone,/i.exec(text);
+  if (commandOnly) {
+    const r = readAbility(text.slice(0, commandOnly.index) + text.slice(commandOnly.index + commandOnly[0].length), modes, f, c);
+    if (!r || r.loose || r.bodies.length === 0 || !r.bodies.every((b) => b.kind === 'triggered' && b.zone === undefined)) return null;
+    return { ...r, bodies: r.bodies.map((b) => ({ ...b, zone: 'command' }) as AbilityBody) };
+  }
   const fromCommand = /^as long as ~ is in the command zone or on the battlefield, |(?<=^(?:when|whenever|at) [^.]*?,) if ~ is in the command zone or on the battlefield,/i.exec(text);
   if (fromCommand) {
     const r = readAbility(text.slice(0, fromCommand.index) + text.slice(fromCommand.index + fromCommand[0].length), modes, f, c);

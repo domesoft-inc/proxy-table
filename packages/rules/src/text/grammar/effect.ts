@@ -2322,6 +2322,14 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (won !== null && continues((l) => (l.op === 'flip' && !l.win && l.n === undefined && !l.untilLost ? { ...l, win: body(won) } : null))) return;
     const lost = at(t, s, seq(lit('if you lose the flip'), opt(punct(','))), c);
     if (lost !== null && continues((l) => (l.op === 'flip' && !l.lose && l.n === undefined && !l.untilLost ? { ...l, lose: body(lost) } : null))) return;
+    // "You may flip a coin. If you win the flip, ...": of the coin flipped once you have said yes.
+    const offered = won !== null || lost !== null ? out.steps[out.steps.length - 1] : undefined;
+    const coin = offered?.op === 'may' && !offered.ifYouDo && !offered.ifYouDont && !offered.whenYouDo && offered.body.steps.length === 1 ? offered.body.steps[0] : undefined;
+    const face = won !== null ? 'win' as const : 'lose' as const;
+    if (offered?.op === 'may' && coin?.op === 'flip' && !coin[face] && coin.n === undefined && !coin.untilLost) {
+      out.steps[out.steps.length - 1] = { ...offered, body: { ...offered.body, steps: [{ ...coin, [face]: body((won ?? lost) as number) }] } };
+      return;
+    }
     const else_ = at(t, s, otherwise, c);
     // "If a player does, ... Otherwise, ..." after an offer the first who accepts decides: nobody accepted.
     if (else_ !== null && continues((l) => (l.op === 'pay' && l.then && !l.otherwise && !l.each && l.then.steps.length > 1 && happensOnce({ ...l, each: true, then: { steps: l.then.steps.slice(0, 1) } }) ? { ...l, otherwise: body(else_) } : null))) return;
