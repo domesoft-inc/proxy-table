@@ -848,6 +848,10 @@ export interface TurnState {
   extraCleanup: boolean;
   /** How many combat phases have begun this turn, the present one included ("if it's the first combat phase of the turn", CR 500.8); absent for none. */
   combats?: number;
+  /** How many end steps have begun this turn, the present one included ("if it's the first end step of the turn", CR 500.9); absent for none. */
+  ends?: number;
+  /** End steps still to come after this one (CR 500.9). */
+  extraEnds?: number;
   /**
    * The step was chosen by hand by this seat: it does not pass by itself here, whatever its stops
    * say, until it moves on with a pass of its own (or the step ends).
@@ -870,7 +874,7 @@ export interface TurnState {
   /** An extra phase has begun this turn. */
   hadExtraPhase?: true;
   /** The phase being played is an extra one (CR 500.8); resume: the step the turn goes on with once no extra phase is left. */
-  extraPhase?: { resume: Step };
+  extraPhase?: { resume: Step; /** Of this beginning phase only the upkeep step is played. */ only?: true };
   /** Turns, steps and phases players are still to skip, each used up by one skip (CR 614.10a). */
   skips?: SkipEffect[];
   /** The player who took the first turn (CR 103.1). */
@@ -884,7 +888,8 @@ export interface TurnState {
  * untap: these as it begins. begins: "at the beginning of that combat", a delayed trigger made as that phase begins, so not when it is skipped (CR 500.11, 603.7).
  * mains: it waits until that many main phases more have ended ("after the second main phase this turn").
  */
-export interface ExtraPhase { phase: 'combat' | 'main'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number }
+/** upkeep: a beginning phase of which only that step is played (CR 500.10). */
+export interface ExtraPhase { phase: 'combat' | 'main' | 'beginning' | 'upkeep'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number }
 /** One turn, step or phase a player is still to skip (CR 614.10). turn: only in the turn of that number ("this turn"). by: the name of what said so, for the log. */
 export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: string }
 /** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins. */

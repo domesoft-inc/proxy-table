@@ -1297,7 +1297,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'timeTravel': return one('time travel' + (s.n === undefined ? '' : ' ' + timesText(s.n) + ' times'));
     case 'castSuspended': return one('you may cast it without paying its mana cost');
     case 'extraTurn': case 'extraPhase': case 'endTurn': case 'endCombat': case 'skip': case 'removeFromCombat':
-      return one(turnStepText(s, { ref: refText, player: (p) => PLAYER_WORDS[p], chain: (e) => chainText(e.steps) }));
+      return one(turnStepText(s, { ref: refText, amount: countText, player: (p) => PLAYER_WORDS[p], chain: (e) => chainText(e.steps) }));
     case 'chooses': {
       if (s.least && next?.op === 'counters' && next.on.t === 'it') return { text: 'bolster ' + amountText(next.n), used: 2 };
       const taken = s.aside ? takeAsideText(s, next, filterText, article) : null;
@@ -2139,6 +2139,7 @@ export function conditionText(c: ConditionIR): string {
     case 'beenAttacked': return "you've been attacked this step";
     case 'sparedYou': return 'none of those creatures attacked you';
     case 'sameNamed': return 'it has the same name as ' + c.among.map((f) => (f.zone === undefined || f.zone === 'battlefield' ? 'another ' + filterText(f) : article(filterText(f)) + (f.zone === 'graveyard' && !/graveyard/.test(filterText(f)) ? ' card in your graveyard' : '')).replace(/^((?:a|an) \w+) in (your|a) graveyard$/, '$1 card in $2 graveyard')).join(' or ');
+    case 'firstEndStep': return "it's the first end step of the turn";
     case 'combatPhase': return c.first ? "it's the first combat phase of " + (c.whose === 'your' ? 'your' : 'the') + ' turn' : c.whose === 'your' ? "it's your combat phase" : "it's a combat phase";
     case 'somePlayerHand': return 'a player has ' + c.atMost + ' or fewer cards in hand';
     case 'opponentPoisoned': return 'an opponent has ' + c.poison + ' or more poison counters';

@@ -56,6 +56,7 @@ export function dropExtraPhases(state: GameState): ExtraPhase[] {
   const waiting = state.turn.extraPhases ?? [];
   delete state.turn.extraPhases;
   delete state.turn.extraPhase;
+  delete state.turn.extraEnds;
   return waiting;
 }
 
@@ -90,5 +91,5 @@ export const SKIP_WORDS: Readonly<Record<SkipWhat, string>> = { turn: 'turn', un
 
 /** "an extra combat phase and an extra main phase", for the log. */
 export function phaseWords(phases: readonly ExtraPhase[]): string {
-  return phases.map((p) => (p.phase === 'combat' ? 'an extra combat phase' : 'an extra main phase')).join(' and ');
+  return phases.map((p) => (p.phase === 'upkeep' ? 'an extra upkeep step' : 'an extra ' + p.phase + ' phase')).join(' and ');
 }

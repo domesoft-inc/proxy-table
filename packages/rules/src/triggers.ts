@@ -417,6 +417,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       // An object without a name shares it with nothing (CR 201.2a).
       return !it ? null : it.name !== '' && c.among.some((f) => characteristics.allChars(state, lib, f.zone ?? 'battlefield').some((d) => d.id !== it.id && d.name === it.name && matchesFilter(state, f, d, ctx, lib)));
     }
+    case 'firstEndStep': return state.turn.step === 'end' && (state.turn.ends ?? 1) === 1;
     case 'combatPhase': return phaseOf(state.turn.step) === 'combat' && (!c.first || (state.turn.combats ?? 1) === 1) && (c.whose === undefined || state.turn.active === ctx.controller);
     case 'somePlayerHand': return state.players.some((p, s) => p.status === 'playing' && (state.zones.hand[s]?.length ?? 0) <= c.atMost);
     case 'opponentPoisoned': return opponentsOf(state, ctx.controller).some((s) => (state.players[s]?.poison ?? 0) >= c.poison);

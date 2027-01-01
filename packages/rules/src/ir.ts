@@ -1334,9 +1334,12 @@ export type StepIR =
    * "After this phase, there is an additional combat phase [followed by an additional main phase]"
    * (CR 500.8): the phases come directly after the phase being played, in this order. An additional
    * main phase is a postcombat one (CR 505.1a). untap: "untap it after this phase and there is an
-   * additional combat phase", what untaps as the first of them begins.
+   * additional combat phase", what untaps as the first of them begins. 'beginning' is an untap, an upkeep and a draw
+   * step, 'upkeep' such a phase with that step alone (CR 500.10), 'end' another end step after this one (CR 500.9).
    */
-  | { op: 'extraPhase'; phases: ('combat' | 'main')[]; untap?: Ref;
+  | { op: 'extraPhase'; phases: ('combat' | 'main' | 'beginning' | 'upkeep' | 'end')[]; untap?: Ref;
+      /** "You get that many additional upkeep steps": so many of each, and none in another player's turn (CR 500.10, 500.10a). */
+      n?: Quantity; yours?: true;
       /** "At the beginning of that combat, untap all creatures you control": judged as that phase begins (CR 603.7). */
       untapEach?: ObjectFilter;
       /** "After the second main phase this turn": not after the phase being played (CR 500.8). */
@@ -2019,6 +2022,8 @@ export type ConditionIR =
   | { c: 'somePlayerHand'; atMost: number }
   /** "during your main phase": either main phase of your turn (CR 505.1). */
   | { c: 'mainPhase'; whose?: 'your' }
+  /** "if it's the first end step of the turn" (CR 500.9). */
+  | { c: 'firstEndStep' }
   /** "if it's a combat phase"; first: "the first combat phase of the turn" (CR 506.1, 500.8). */
   | { c: 'combatPhase'; first?: true; whose?: 'your' }
   | { c: 'not'; cond: ConditionIR }
