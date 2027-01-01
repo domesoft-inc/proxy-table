@@ -529,3 +529,17 @@ it('"choose up to one target card in your graveyard. You may pay an amount of {E
   };
   expect([after([]), after(['Test Cub'])]).toStrictEqual([[[], []], [['Test Cub'], []]]);
 });
+
+it('"put a +1/+1 counter on target creature you control if you weren\'t the starting player. Then that creature deals damage equal to its power": that creature, either way (CR 608.2c)', () => {
+  const words = "Put a +1/+1 counter on target creature you control if you weren't the starting player. Then that creature deals damage equal to its power to target creature you don't control.";
+  const smite = (seat: 0 | 1): number[] => {
+    const own = [bear('Test Claw'), basic('Forest', 'Test Wood')];
+    const foe = [bear('Test Prey', '1/9')];
+    const hand = [readCard('Test Smite', 'Instant', '{G}', words)];
+    const t = playedWhole({ libraries: libraries(), hands: seat === 0 ? [hand, []] : [[], hand], battlefield: seat === 0 ? [own, foe] : [foe, own] });
+    if (seat === 1) advance(t, (s) => s.turn.active === 1 && s.turn.step === 'main1');
+    t.cast(seat, 'Test Smite', aimAt(['Test Claw'], ['Test Prey']));
+    return [countersOf(t, 'Test Claw'), t.sc.find('Test Prey').damage];
+  };
+  expect([smite(0), smite(1)]).toStrictEqual([[0, 2], [1, 3]]);
+});

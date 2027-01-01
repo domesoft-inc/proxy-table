@@ -1002,7 +1002,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (unsettled.kind === 'triggered' && unsettled.when.more?.players && unsettled.when.ev === 'dealsDamage' && JSON.stringify(unsettled.effect).includes('"thatPlayer"')) return unread(span.text, span, 'which of the players is meant');
   if (JSON.stringify(unsettled).includes('"bound":"castMana"') && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
   const turned = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
-  const body = turned === null ? null : otherThanAffected(otherThanEntered(turned));
+  const body = turned === null ? null : aimedBeforeIf(otherThanAffected(otherThanEntered(turned)));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
   const own = settleOwnWords(body);
@@ -1481,6 +1481,25 @@ function otherThanEntered(body: AbilityBody): AbilityBody {
     return Object.fromEntries(Object.entries(counted).map(([k, v]) => [k, walk(v)]));
   };
   return JSON.stringify(body).includes('"other":true') ? walk(body) as AbilityBody : body;
+}
+
+/**
+ * "Put a +1/+1 counter on target creature you control if you weren't the starting player. Then that creature deals damage equal to its power ...":
+ * the target is spoken of whether or not the condition held, so it is named before the condition is asked (CR 608.2c).
+ */
+function aimedBeforeIf(body: AbilityBody): AbilityBody {
+  if (body.kind !== 'spell') return body;
+  const steps = body.effect.steps;
+  const at = steps.findIndex((s, i) => {
+    const then = s.op === 'if' && !s.otherwise && s.then.steps.length === 1 ? s.then.steps[0] : undefined;
+    const next = steps[i + 1];
+    return then?.op === 'counters' && then.on.t === 'target' && next?.op === 'damage' && next.from?.t === 'it';
+  });
+  const first = steps[at];
+  const put = first?.op === 'if' ? first.then.steps[0] : undefined;
+  if (first?.op !== 'if' || put?.op !== 'counters') return body;
+  const now: StepIR[] = [{ op: 'aim', what: put.on }, { ...first, then: { ...first.then, steps: [{ ...put, on: { t: 'it' } }] } }];
+  return { ...body, effect: { ...body.effect, steps: [...steps.slice(0, at), ...now, ...steps.slice(at + 1)] } };
 }
 
 /**
