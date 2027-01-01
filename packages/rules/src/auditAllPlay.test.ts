@@ -321,3 +321,12 @@ describe('"Whenever a creature deals combat damage to you, that creature\'s cont
     expect([of(t, 'Test Front').controller, byHand(t)]).toEqual([0, 0]);
   });
 });
+
+describe('"Create a … Role token attached to target creature you control. When you do, that creature fights …" (CR 608.2c, 701.14a)', () => {
+  it('the creature fights, not the Role', () => {
+    const curse = spell('Test Curse', "Create a Monster Role token attached to target creature you control. When you do, that creature fights up to one target creature you don't control.");
+    const t = playTable({ libraries: libraries(), hands: [[curse], []], battlefield: [[readCard('Test Friend', 'Creature — Bear', '{1}{G}', '', '3/3')], [readCard('Test Foe', 'Creature — Wall', '{1}{G}', '', '1/9')]] });
+    t.cast(0, 'Test Curse', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [(p.body.legal[0] ?? []).slice(0, 1)] } : undefined));
+    expect([of(t, 'Test Foe').damage, of(t, 'Test Friend').damage, byHand(t)]).toEqual([4, 1, 0]);
+  });
+});
