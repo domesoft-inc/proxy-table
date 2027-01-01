@@ -1304,7 +1304,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return one((s.dur === 'untilYourNextTurn' ? 'until your next turn, ' : '') + triggerText({ ...s.when, filter: { types: ['creature'] } }).replace(/^When(?:ever)? an? creature /, 'whenever any of those creatures ') + (s.dur === 'untilEOT' ? ' this turn' : '') + ', ' + chainText(s.body.steps));
       }
       if (s.watch === 'object' && s.on) return one('when ' + (s.when.ev === 'dies' ? 'that permanent dies' + (s.when.or?.[0]?.ev === 'exiled' ? ' or is exiled' : '') : 'it becomes tapped') + (s.dur === 'untilEOT' ? ' this turn, ' : ', ') + chainText(s.body.steps));
-      if (s.watch === 'shield') return one('when damage is prevented this way, ' + chainText(s.body.steps));
+      if (s.watch === 'shield') return one((s.when.ev === 'regenerates' ? 'when it regenerates this way, ' : 'when damage is prevented this way, ') + chainText(s.body.steps));
       if (s.watch === 'damaged' && s.dur === 'untilEOT') return one('if a ' + (s.when.filter?.types ? 'creature' : 'permanent') + (s.when.filter?.controller === 'you' ? ' you control' : '') + ' dealt damage this way dies this turn, ' + chainText(s.body.steps));
       if (s.watch === 'damaged') return one('if ' + (s.when.filter ? article(filterText(s.when.filter)) + (s.when.ev === 'dies' ? ' dies' : ' was destroyed') : s.when.ev === 'dies' ? 'it dies' : 'it is destroyed') + ' this way, ' + chainText(s.body.steps));
       if (s.once) return one(triggerText(s.when).replace(/^When(?:ever)? you cast /, 'when you next cast ') + ' this turn, ' + chainText(s.body.steps));
@@ -2994,7 +2994,7 @@ function abilityText(a: AbilityIR): string {
       if (a.loyalty === undefined && a.timing === 'sorcery') out += ' Activate only as a sorcery.';
       if (a.loyalty === undefined && a.limit === 'oncePerTurn') out += ' Activate only once each turn.';
       if (a.cond) out += ' Activate only ' + onlyIfText(a.cond) + '.';
-      if (a.during) out += ' Activate only during ' + duringText(a.during) + '.';
+      if (a.during) out += (' Activate only during ' + duringText(a.during) + '.').replace('during outside', 'outside');
       if (a.asInstant) out += ' Activate only as an instant.';
       if (a.onlyOnce) out += ' Activate only once.';
       if (a.perTurn !== undefined) out += ' Activate only ' + (a.perTurn === 2 ? 'twice' : (NUMBER_NAMES[a.perTurn] ?? a.perTurn) + ' times') + ' each turn.';

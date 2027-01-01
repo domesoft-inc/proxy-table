@@ -22,6 +22,8 @@ const BEFORE_BLOCKS: Step[] = ['beginCombat', 'declareAttackers'];
 const BEFORE_DAMAGE: Step[] = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers'];
 const yourTurn = (): ConditionIR => ({ c: 'yourTurn' });
 
+/** Every step but those of combat, as "You can't activate this ability during combat" leaves them. */
+const OUT_OF_COMBAT: readonly Step[] = ['untap', 'upkeep', 'draw', 'main1', 'main2', 'end', 'cleanup'];
 /** The steps a restriction can name, in the words explain.ts writes and this file reads back. */
 const STEP_WORDS: readonly (readonly [Step, string])[] = [
   ['upkeep', 'the upkeep'], ['draw', 'the draw step'], ['beginCombat', 'the beginning of combat'], ['declareAttackers', 'the declare attackers step'],
@@ -35,6 +37,7 @@ const stepName: P<Step> = alt<P<Step>[]>(...STEP_WORDS.map(([step, words]) => ma
 export function duringText(during: readonly Step[]): string {
   const same = (steps: readonly Step[]): boolean => steps.length === during.length && steps.every((s) => during.includes(s));
   if (same(COMBAT)) return 'combat';
+  if (same(OUT_OF_COMBAT)) return 'outside combat';
   if (same(BEFORE_BLOCKS)) return 'combat before blockers are declared';
   if (same(COMBAT.slice(2))) return 'combat after blockers are declared';
   return during.map((s) => STEP_WORDS.find(([step]) => step === s)?.[1] ?? s).join(' or ');
@@ -56,6 +59,7 @@ const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   map(lit('during the end of combat step'), () => ({ during: ['endCombat' as const] })),
   map(seq(word('during'), many(stepName, word('or'), 1)), ([, steps]) => (new Set(steps).size === steps.length ? { during: steps } : null)),
   map(lit('before the end of combat step'), () => ({ during: [...BEFORE_DAMAGE, 'firstStrikeDamage', 'combatDamage'] as Step[] })),
+  map(lit('outside combat'), () => ({ during: [...OUT_OF_COMBAT] })),
   map(lit('as an instant'), () => ({ asInstant: true as const })),
   // Then it works from there and nowhere else (CR 113.6).
   map(alt(lit('if this card is in your graveyard'), lit('if ~ is in your graveyard')), () => ({ inYard: true as const })),

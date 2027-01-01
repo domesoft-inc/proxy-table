@@ -429,6 +429,8 @@ export type StepIR =
       byController?: true;
       /** On regenerate only: "it can't be regenerated this turn", the opposite (CR 701.19c). */
       cant?: true;
+      /** On regenerate only: "when it regenerates this way" follows, said of this shield alone (CR 701.19a, 603.7). */
+      told?: true;
       /** On destroy only: "it can't be regenerated" (CR 701.19c). */
       noRegenerate?: true;
       /** On destroy only: the "other" of "destroy all other creatures" is what an earlier instruction did not make. */
@@ -1340,7 +1342,7 @@ export type StepIR =
       /** "When ... this turn": it triggers every time until the turn ends, not once (CR 603.7b). */
       /**
        * The trigger watches only the permanents the damage instruction before it dealt damage to ("if that creature dies this way", CR 603.7c),
-       * or ('shield') only the prevention shield the instruction before it made ("when damage is prevented this way", CR 615.13).
+       * or ('shield') only the prevention shield the instruction before it made ("when damage is prevented this way", CR 615.13), or the regeneration shield it made (CR 701.19a).
        */
       watch?: 'damaged' | 'shield' | 'object';
       /** "Exile all creatures you control. At the beginning of the next end step, ... that many": how many of these the effect did, counted as the trigger is made and kept for it (CR 603.7c). */
@@ -2394,6 +2396,8 @@ export interface TriggerIR {
     | 'tapsForMana'
     /** A prevention shield prevented damage (CR 615.13); only in the delayed trigger an effect makes for its own shield (objs holds the shield's id). */
     | 'prevented'
+    /** A regeneration shield was used up (CR 701.19a); only in the delayed trigger made for that shield (objs holds its id). */
+    | 'regenerates'
     /**
      * state: a state trigger (CR 603.8), "When you control no Islands, ...": it triggers when cond
      * holds, and not again while it is waiting or on the stack (stateTriggers.ts).

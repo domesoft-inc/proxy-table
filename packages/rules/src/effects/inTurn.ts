@@ -63,7 +63,7 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   if (cond) syncTurnLog(state, lib);
   const doers = (step.act ? memo.doersOf?.[step.act] : memo.doers) ?? [];
   // What each chose in secret, or the votes for each, only this effect knows (Quantity said).
-  const spoken = cond !== undefined && JSON.stringify(cond).includes('"said":');
+  const spoken = cond !== undefined && /"said":|"result":/.test(JSON.stringify(cond));
   const seats = inOrder(run, step, players(run, step.who, step.whoRef)).filter((s) => (did === undefined || doers.includes(s) === did)
     && (!cond || (spoken ? speakingOf(run, s, () => holdsNow(run, cond)) === true : condition(state, lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, that: s, player: s }) === true)));
 

@@ -52,6 +52,10 @@ const withFilter = <T extends object>(o: T, f: ObjectFilter | undefined): T & { 
 const whoseWas: P<'you' | 'thatPlayer'> = map(seq(alt(map(word('you'), () => 'you' as const), map(alt(word('they'), lit('that player')), () => 'thatPlayer' as const)), lit('controlled that (was|were)')), ([w]) => w);
 const nounWhose: P<{ f?: ObjectFilter; plural: boolean }> = map(seq(noun, opt(whoseWas)), ([n, w]) => (w === undefined ? n : { plural: n.plural, f: sortFilter({ ...(n.f ?? {}), controller: w }) }));
 
+/** "cards they discarded this way", "nonland cards you discarded this way": what that one player did it to (CR 608.2h). */
+const theyDid: P<{ f: ObjectFilter; plural: boolean; of: ResultOf }> = map(seq(noun, alt(map(word('you'), () => 'you' as const), map(alt(word('they'), lit('that player')), () => 'thatPlayer' as const)), word('discarded', 'sacrificed'), THIS_WAY), ([n, w, of]) =>
+  ({ plural: n.plural, of: of as ResultOf, f: sortFilter({ ...(n.f ?? {}), controller: w }) }));
+
 /** "green card in it", "Forest and green card in it", after "reveals their hand": cards of the hand just revealed (settleThisWay keeps it to that). */
 const inThatHand: P<ObjectFilter> = map(seq(noun, opt(seq(word('and'), noun)), alt(lit('in it'), lit('in their hand'), lit("in that player's hand"))), ([a, more]) => {
   if (!a.f || (more !== undefined && !more[1].f)) return null;
@@ -72,6 +76,7 @@ const milled = (f: ObjectFilter | undefined): Quantity => withFilter({ result: '
 export const forEachThisWay: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), milledThere), ([, n]) => (n.plural ? null : milled(n.f))),
   map(seq(lit('for each'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? null : withFilter({ result: of }, n.f))),
+  map(seq(lit('for each'), theyDid), ([, n]) => (n.plural ? null : { result: n.of, filter: n.f })),
   map(seq(lit('for each'), inThatHand), ([, filter]) => ({ result: 'revealed' as const, filter })),
   map(seq(lit('for each card type among'), noun, done, THIS_WAY), ([, n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), types: true as const } : null)),
   // "For each card drawn this way", "for each card (you) put into your hand this way", "for each card shuffled into your library this way".
@@ -110,6 +115,7 @@ export const amountThisWay: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('the number of'), noun, opt(word('you')), lit('put into your hand'), THIS_WAY), ([, n]) => (n.plural ? withFilter({ result: 'returned' as const }, n.f) : null)),
   map(seq(lit('the number of'), noun, lit('shuffled into your library'), THIS_WAY), ([, n]) => (n.plural ? withFilter({ result: 'tucked' as const }, n.f) : null)),
   map(seq(lit('the number of'), milledThere), ([, n]) => (n.plural ? milled(n.f) : null)),
+  map(seq(lit('the number of'), theyDid), ([, n]) => (n.plural ? { result: n.of, filter: n.f } : null)),
   map(seq(lit('the number of'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? withFilter({ result: of }, n.f) : null)),
   map(seq(lit('the number of'), opt(counterKind), lit('counters removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
   map(seq(amountOf, word('life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),

@@ -1,0 +1,39 @@
+// More of what spells and the effect part of abilities say in other words than the reader knows (sameWords.ts says when these are used), of wordings one to four cards print.
+type Pair = readonly [RegExp, string | ((...found: string[]) => string)];
+
+const big = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+export const SAME_EFFECTS: readonly Pair[] = [
+  // --- who does it, and how often ---
+  [/\b([Ss]acrifice [Tt]arget [a-z]+ by its controller), then that player ([^.\n]*)\./g, '$1. Its controller $2.'],
+  [/\b[Tt]hat player investigates for (each nontoken creature exiled this way)\./g, 'For $1, its controller investigates.'],
+  [/\bReveal the top card of target opponent's library\. If it's an? (\w+), /g, 'Target opponent reveals the top card of their library. If it\'s a $1 card, '],
+  [/\b([Tt]arget (?:player|opponent) loses \d+ life), then reveals a card at random from their hand\./g, '$1. That player reveals a card at random from their hand.'],
+  [/\b(Target opponent) may choose to put those cards into your hand\./g, '$1 may have you put those cards into your hand.'],
+  [/\b(?:If any player pays ([^,.\n]+)|[Tt]hen if any player pays ([^,.\n]+)), ([^.\n]*)\./g, (_all: string, a: string | undefined, b: string | undefined, does: string) => 'Any player may pay ' + (a ?? b) + '. If anyone does, ' + does + '.'],
+  [/(^|: )Unless an opponent pays ([^,.\n]+), ([^.\n]*)\./gm, (_all: string, at: string, cost: string, does: string) => at + 'Any opponent may pay ' + cost + '. If no one does, ' + does + '.'],
+  // --- as many as were ---
+  [/\breturn an? (\w+ card|card) from your graveyard to your hand for each card (revealed|discarded) this way\./gi, (all: string, card: string, did: string) => all.charAt(0) + 'eturn a number of ' + card + 's from your graveyard to your hand equal to the number of cards ' + did + ' this way.'],
+  [/\b[Ff]or each counter removed, ([^.\n]*? until end of turn)\./g, (_all: string, does: string) => big(does) + ' for each counter removed this way.'],
+  [/\b[Ii]f (?:that player|they) discards? an? (\w+ card) this way, /g, 'If a $1 was discarded this way, '],
+  [/\bReveal a number of cards from the top of your library equal to ([^.\n]*?)\. Put one into your hand and /g, 'Reveal the top X cards of your library, where X is $1. Put one of them into your hand and '],
+  // --- which of them ---
+  [/(~|This [a-z]+) deals (\d+|X) damage to each of those creatures with (flying|reach|trample)\./g, 'For each of those creatures, if it has $3, $1 deals $2 damage to it.'],
+  [/\bDestroy any of them that are ([A-Z][a-z]+)s\./g, "For each of those creatures, if it's a $1, destroy it."],
+  [/\bPut each (creature) card milled this way onto the battlefield\./g, 'Put all $1 cards milled this way onto the battlefield.'],
+  [/\b([Tt]ap any number of untapped ([A-Z][a-z]+) creatures you control\. If you do, [^.\n]*? on each of those) \2s\./g, '$1 creatures.'],
+  [/\bReveal the top three cards of your library and put one of them into your hand\. (You gain life equal to that card's mana value\.) Put all other cards revealed this way into your graveyard\./g, 'Reveal the top three cards of your library. Put one of them into your hand and the rest into your graveyard. $1'],
+  [/\b(target basic land cards) from a player's graveyard on top of their library in any order\. That player draws /g, "$1 from a single graveyard on top of their owner's library in any order. Its owner draws "],
+  [/\b([Ss]earch your library for) a land card of each basic land type\b/g, '$1 a Plains card, an Island card, a Swamp card, a Mountain card, and a Forest card'],
+  [/\bseven or more lands and\/or ([A-Z][a-z]+)\b/g, 'seven or more permanents that are lands or $1'],
+  [/\bThis creature and each other creature with the same name as it get /g, 'Creatures named ~ get '],
+  [/~ and each other creature with the same name as it get /g, 'Creatures named ~ get '],
+  // --- when, and if ---
+  [/(^|: )Whenever (target creature) deals damage this turn, /gm, '$1Choose $2. Whenever that creature deals damage this turn, '],
+  [/\bFlip a coin at the beginning of the next end step\. If you lose the flip, ([^.\n]*)\./g, 'At the beginning of the next end step, flip a coin. If you lose the flip, $1.'],
+  [/\b([Ww]hen you next cast an instant or sorcery spell this turn, copy that spell) an additional time\./g, '$1.'],
+  [/\bReturn ~ to the battlefield under its owner's control when that token dies\./g, "When that token dies, return ~ to the battlefield under its owner's control."],
+  [/\b(instead destroy all creatures), (then create [^.\n]*)\. Creatures destroyed this way can't be regenerated\./g, (_all: string, all: string, then: string) => all + ". They can't be regenerated. " + big(then.slice(5)) + '.'],
+  [/(\{[TQ]\}[^:\n]*: )(Destroy all \w+s) of the color of your choice\./g, '$1Choose a color. $2 of the chosen color.'],
+  [/\bYou can't activate this ability during combat\./g, 'Activate only outside combat.'],
+];

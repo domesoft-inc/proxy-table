@@ -62,7 +62,7 @@ import { choiceSpares } from './choiceSpares.js';
 import { secretClauses, secretFirst } from './secretly.js';
 import { combatLater, eachBack, eachCombatThisTurn, playedClauses, watchedEver } from './playedMore.js';
 import { eachNames, eachPlayerClauses, exileSacrificeReturn, keepsOfEachKind, toldBefore } from './eachPlayer.js';
-import { preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whatFollows, whenPrevented } from './shields.js';
+import { preventChosen, preventNext, preventThen, redirectNext, shieldGives, shieldTrigger, whatFollows, whenPrevented, whenRegenerated, regeneratedTrigger } from './shields.js';
 import { afterGroupPay, forEachWhoDoes, forEachWhoDoesnt, unlessBurned, firstDecides, groupOffer, happensOnce, ifAnyoneDoes, ifNoOneDoes, unlessTogether } from './payments.js';
 import { combatClause, combatSentences, noPrevention, noPreventionIf, unpreventable } from './combatRules.js';
 import { conditionThisWay, whenDamagedDies, forEachThisWay, cardsOfTargets, lifeOfTargets, movesThisWay, targetPlayers } from './thisWay.js';
@@ -1941,7 +1941,7 @@ function amend(steps: readonly StepIR[], f: (last: StepIR) => StepIR | null): St
     if (inner) return [...steps.slice(0, -1), { ...last, then: { steps: inner } }];
   }
   // "At the beginning of the next end step, you may pay {2}. If you don't, ...": answered at that time (CR 603.7).
-  if (last.op === 'delayed' && ['pay', 'may'].includes(last.body.steps[last.body.steps.length - 1]?.op ?? '')) {
+  if (last.op === 'delayed' && ['pay', 'may', 'flip'].includes(last.body.steps[last.body.steps.length - 1]?.op ?? '')) {
     const inner = amend(last.body.steps, f);
     if (inner) return [...steps.slice(0, -1), { ...last, body: { ...last.body, steps: inner } }];
   }
@@ -2684,6 +2684,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const stopped = at(t, s, whenPrevented, c);
     const waits = stopped !== null && stopped < e ? shieldTrigger(last, body(stopped)) : null;
     if (waits) { out.steps.push(waits); return; }
+    const renewed = at(t, s, whenRegenerated, c);
+    const again = renewed !== null && renewed < e ? regeneratedTrigger(last, body(renewed)) : null;
+    if (again) { out.steps.push(again); return; }
     // "When the creature an opponent controls dies this turn, ...": the one target of that description (CR 603.7c).
     const ofOneOfThem = seq(word('when', 'whenever'), lit('the creature an opponent controls dies this turn'), opt(punct(',')))(t, s, c);
     const foes = ofOneOfThem ? targetsIn(out.steps).filter((r) => r.req.filter?.controller === 'opponent') : [];
@@ -2857,6 +2860,11 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const happened = ifYouDo === null ? null : entered ?? ifYouDid(last);
     // "Put a +1/+1 counter on it. If you do, ...": whether any counter was put there (CR 608.2c), by what the instruction changed.
     if (ifYouDo !== null && last && (last.op === 'counters' || (last.op === 'move' && last.what.t === 'linked' && last.pick))) { out.steps.push({ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: body(ifYouDo) }); return; }
+    // "Shuffle a card from your hand into your library. If you do, ...": whether one was.
+    if (ifYouDo !== null && last?.op === 'shuffle' && before?.op === 'move' && before.to === 'library' && before.what.t === 'it') { before.tally = true; out.steps.push({ op: 'if', cond: { c: 'result', of: 'tucked' }, then: later(ifYouDo) }); return; }
+    // "At the beginning of the next end step, sacrifice it. If you do, ...": asked then, of what is done then (CR 603.7).
+    const then_ = last?.op === 'delayed' && last.when.ev === 'step' && !last.on && last.body.steps.length === 1 ? ifYouDid(last.body.steps[0]) : null;
+    if (ifYouDo !== null && last?.op === 'delayed' && then_) { out.steps[out.steps.length - 1] = { ...last, body: { steps: [...last.body.steps, { op: 'if', cond: then_, then: later(ifYouDo) }] } }; return; }
     if (ifYouDo !== null && happened) { out.steps.push({ op: 'if', cond: happened, then: later(ifYouDo) }); return; }
     // "Put a +1/+1 counter on it if it's a creature and a loyalty counter on it if it's a planeswalker": two instructions, each with its own "if".
     const twice = eachWithItsIf(s, e, c);

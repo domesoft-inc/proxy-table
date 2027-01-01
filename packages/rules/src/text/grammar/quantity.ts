@@ -84,11 +84,14 @@ const statOf: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
   thatRef('creature', 'spell', 'card', 'permanent', 'land', 'artifact', 'token'),
   map(lit('the sacrificed (creature|artifact|permanent|land|enchantment|token)'), () => ({ t: 'bound' as const, name: SACRIFICED })),
+  map(lit('the (creature|permanent|artifact|land) tapped this way'), () => ({ t: 'bound' as const, name: TAPPED })),
 );
 /** Placeholder binding names the reader settles before an ability leaves compile.ts (settleMore.ts). */
 export const SACRIFICED = 'sacrificed';
 export const DIFFERENCE = 'difference';
 export const TAPPED = 'tapped';
+/** The other permanent tapped to pay for the ability (effects/context.ts of the same name). */
+export const TAPPED_FOR_COST = 'tappedForCost';
 
 const stat: P<'power' | 'toughness' | 'manaValue'> = alt(
   map(word('power'), () => 'power' as const),

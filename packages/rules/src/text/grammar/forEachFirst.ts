@@ -17,7 +17,9 @@ function times(steps: Steps, n: Quantity): StepIR | null {
   // "Put a +1/+1 counter on that creature": each of the things counted, which is not the same.
   // "~ deals 1 damage to that land's controller": to each of their controllers, which eachOne below says.
   if (s.op === 'damage' && JSON.stringify(s.to).includes('controllerOfIt')) return null;
-  if (/"t":"(?:it|each)"|"by":|"divide"|"upTo"|"max":(?!1\b)/.test(JSON.stringify(s))) return null;
+  // (A counter on each of a group, so many times over, is so many counters on each.)
+  const onAll = s.op === 'counters' && s.on.t === 'each' && !s.remove;
+  if ((onAll ? /"t":"it"|"by":|"upTo"/ : /"t":"(?:it|each)"|"by":|"divide"|"upTo"|"max":(?!1\b)/).test(JSON.stringify(s))) return null;
   return { ...s, n } as StepIR;
 }
 

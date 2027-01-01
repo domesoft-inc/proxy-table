@@ -146,6 +146,14 @@ export function shieldTrigger(last: StepIR | undefined, body: { steps: StepIR[] 
   return { op: 'delayed', when: { ev: 'prevented' }, body, watch: 'shield', dur: 'untilEOT' };
 }
 
+/** "When it regenerates this way, ..." (CR 701.19a, 603.7c): said of the one shield the sentence before made. */
+export const whenRegenerated: P<unknown> = seq(word('when'), alt(word('it', '~'), lit('that creature')), lit('regenerates this way'), opt(punct(',')));
+export function regeneratedTrigger(last: StepIR | undefined, body: { steps: StepIR[] }): StepIR | null {
+  if (last?.op !== 'regenerate' || last.cant || !(last.what.t === 'self' || last.what.t === 'it' || (last.what.t === 'target' && last.what.req.max === 1))) return null;
+  last.told = true;
+  return { op: 'delayed', when: { ev: 'regenerates' }, body, watch: 'shield', dur: 'untilEOT' };
+}
+
 /** "one or more creatures an opponent controls attack you": once for each such attack on you (CR 508.1, 603.2c), as "an opponent attacks you". */
 const attackYouWords: P<TriggerIR> = map(
   seq(lit('one or more creatures'), alt(lit('an opponent controls'), lit('your opponents control')), word('attack', 'attacks'), word('you')),

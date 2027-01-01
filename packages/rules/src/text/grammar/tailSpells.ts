@@ -7,7 +7,7 @@ import { ahead, alt, end, lazy, lit, map, mapAt, number, opt, punct, seq, word }
 import { filterPhrase, sortFilter } from './filter.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
-import { amount } from './quantity.js';
+import { amount, quantityPhrase } from './quantity.js';
 import { target, targetReq } from './target.js';
 import { tokenPhrase } from './token.js';
 
@@ -146,4 +146,15 @@ const putsOne = (who: PlayerRef, { zone: _z, ...f }: ObjectFilter): StepIR[] => 
 const shuffledIn: P<StepIR[]> = map(lit('shuffle a card from your hand into your library'), () => [{ op: 'chooses', who: 'you', filter: { zone: 'hand' }, n: 1 }, { op: 'shuffleInto', what: { t: 'it' } }]);
 const everyTop: P<StepIR[]> = map(lit("look at the top card of each player's library"), () => [{ op: 'look', who: 'eachPlayer', zone: 'library', n: 1, by: 'you' }]);
 
-export const tailSpells: P<StepIR[]>[] = [withAttached, edges, keepSome, itsOwnEnd, halfGone, asStrong, yardBack, theirsPuts, moreThisTurn, reattaches, drained, exilesYard, likeIt, exchanges, shuffledIn, everyTop, eachCreates, eachDeals, noCombats, asMuchAgain];
+/** "For each card less than two a player draws this way, that player gains 2 life": of each player what is short of it (CR 121.1, 608.2h). */
+const drewLess: P<StepIR[]> = map(seq(lit('for each card less than'), number, lit('a player draws this way'), punct(','), lit('that player gains'), number, word('life')), ([, n, , , , life]) =>
+  [{ op: 'eachDoes', who: 'eachPlayer', body: { steps: [{ op: 'gainLife', who: 'thatPlayer', n: { times: life, of: { minus: [n, { result: 'drawn', filter: { controller: 'thatPlayer' } }] } } }] } }]);
+
+/** "Return a number of cards from your graveyard to your hand equal to the number of cards discarded this way": chosen as it is done (CR 608.2d). */
+const asManyBack: P<StepIR[]> = map(seq(lit('return a number of'), filterPhrase, lit('to your hand equal to'), quantityPhrase), ([, f, , n]): StepIR[] | null =>
+  (!f.plural || f.f.zone !== 'graveyard' || f.f.controller !== 'you' ? null : [{ op: 'chooses', who: 'you', filter: f.f, n, any: true }, { op: 'returnToHand', what: { t: 'it' } }]));
+/** "~ deals damage to each creature and each player equal to the number of ...": one amount, dealt to all at once (CR 120.1). */
+const dealsAll: P<StepIR[]> = map(seq(lit('~ deals damage to each creature and each player equal to'), quantityPhrase), ([, n]): StepIR[] =>
+  [{ op: 'damage', n, to: { t: 'each', filter: { types: ['creature'] } }, withNext: true }, { op: 'damage', n, to: { t: 'player', p: 'eachPlayer' } }]);
+
+export const tailSpells: P<StepIR[]>[] = [drewLess, asManyBack, dealsAll, withAttached, edges, keepSome, itsOwnEnd, halfGone, asStrong, yardBack, theirsPuts, moreThisTurn, reattaches, drained, exilesYard, likeIt, exchanges, shuffledIn, everyTop, eachCreates, eachDeals, noCombats, asMuchAgain];
