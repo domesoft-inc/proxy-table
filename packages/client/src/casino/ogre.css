@@ -1,0 +1,61 @@
+/* Ogre Stomp: the goblin village, the machine, its wheel and its ogre. */
+.cs-ogre-room { background-image: url('./art/ogre/room.svg'); }
+.cs-scene.cs-ogre-room .cs-stage { flex-basis: 860px; zoom: 1; --cs-z: 1; }
+.og-machine { display: flex; align-items: flex-end; justify-content: center; width: 100%; }
+.og-brute { position: relative; flex: 0 1 230px; min-width: 0; margin-right: -26px; z-index: 2; pointer-events: none; }
+.og-ogre { display: block; width: 100%; transform-origin: 60% 100%; animation: og-breathe 3.2s ease-in-out infinite; filter: drop-shadow(0 14px 16px rgba(0, 0, 0, 0.7)); }
+.og-brute.stomping .og-ogre { animation: og-stomp 0.8s ease-in; }
+.og-bubble { position: absolute; top: -22px; left: 20%; padding: 4px 12px; border-radius: 16px; background: #fff; color: #2a1408; font-weight: 900; }
+.og-bubble:empty { display: none; }
+@keyframes og-breathe { 50% { transform: scale(1.025, 1.04); } }
+@keyframes og-stomp { 30% { transform: translateY(-46px) rotate(-7deg); } 55% { transform: translateY(8px) scale(1.12, 0.9) rotate(5deg); } }
+.og-cabinet { --og-cell: clamp(52px, min(9.6vw, 13vh), 116px); position: relative; flex: none; box-sizing: border-box; padding: 12px 16px 14px; border: 6px solid #e8b64a; border-radius: 40px 40px 22px 22px; background: linear-gradient(90deg, #1d3a12, #3f7a22 18%, #2c5a18 55%, #3f7a22 82%, #17300e); box-shadow: inset 0 0 0 3px #7a5312, 0 24px 50px rgba(0, 0, 0, 0.7); color: #fff4d6; }
+.og-jackpots { display: grid; grid-template-columns: 1.3fr 1.1fr 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.og-jack { display: flex; flex-direction: column; align-items: center; padding: 3px 4px; border: 2px solid #ffe58a; border-radius: 10px; background: var(--og-jack); font-weight: 900; font-variant-numeric: tabular-nums; }
+.og-jack span { font-size: 11px; letter-spacing: 0.16em; }
+.og-grand { --og-jack: linear-gradient(#d9a200, #6d4a00); }
+.og-major { --og-jack: linear-gradient(#d63742, #6d0c12); }
+.og-minor { --og-jack: linear-gradient(#2b7fe0, #0b2f66); }
+.og-mini { --og-jack: linear-gradient(#2aa85c, #0c4424); }
+.og-jack.won { animation: og-flash 0.4s steps(1) infinite; }
+@keyframes og-flash { 50% { filter: brightness(2.2); box-shadow: 0 0 24px 8px #ffd23f; } }
+.og-window { position: relative; padding: 8px; border-radius: 14px; background: linear-gradient(#f6d98a, #a8741d 50%, #f6d98a); }
+.og-grid, .og-over { display: grid; grid-template-columns: repeat(5, var(--og-cell)); gap: 0 6px; }
+.og-reel { height: calc(var(--og-cell) * 3); overflow: hidden; border-radius: 8px; background: linear-gradient(#05030a, #1c1430 50%, #05030a); }
+.og-strip { will-change: transform; }
+.og-face { display: flex; align-items: center; justify-content: center; width: var(--og-cell); height: var(--og-cell); }
+.og-sym { width: 94%; height: 94%; }
+.og-reel.turning .og-face { filter: blur(1.4px); }
+.og-over { position: absolute; inset: 8px; grid-template-rows: repeat(3, var(--og-cell)); pointer-events: none; }
+.og-cell { position: relative; display: flex; align-items: center; justify-content: center; border-radius: 12px; }
+.og-cell.hit { box-shadow: inset 0 0 0 4px #ffd23f, 0 0 18px 3px #ffd23f; animation: og-pulse 0.7s ease-in-out infinite; }
+.og-cell.crash { animation: og-crash 0.42s ease-in; }
+.og-building { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 12px; background: radial-gradient(#4a2f7a, #140a28); animation: og-pop 0.3s ease-out; }
+.og-prize { position: relative; z-index: 1; padding: 2px 8px; border: 2px solid #fff1a8; border-radius: 14px; background: rgba(20, 4, 10, 0.9); color: #ffd23f; font-size: clamp(13px, calc(var(--og-cell) * 0.22), 24px); font-weight: 900; animation: og-pop 0.3s ease-out; }
+.og-jack-prize { background: #c8232c; color: #fff; }
+.og-grid.tense .og-reel.turning { box-shadow: 0 0 20px 5px #ffb000; }
+.og-grid.quake, .og-grid.quake + .og-over { animation: og-quake 0.35s linear; }
+@keyframes og-pulse { 50% { filter: brightness(1.7); } }
+@keyframes og-crash { 0% { transform: translateY(-220%); background: rgba(160, 170, 185, 0.9); } 80% { transform: none; background: rgba(160, 170, 185, 0.5); } }
+@keyframes og-pop { from { transform: scale(0.2); opacity: 0; } }
+@keyframes og-quake { 20% { transform: translate(-6px, 4px); } 45% { transform: translate(7px, -4px); } 70% { transform: translate(-4px, -2px); } }
+.og-overlay { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-radius: 14px; background: rgba(8, 2, 16, 0.86); text-align: center; }
+.og-overlay[hidden] { display: none; }
+.og-banner { animation: og-pop 0.3s ease-out; }
+.og-big { font-size: clamp(22px, 4.4vw, 52px); font-weight: 900; letter-spacing: 0.06em; color: #ffd23f; text-shadow: 0 0 12px #ff8a00, 0 4px 0 #5a2a00; }
+.og-wheel-holder { position: relative; width: calc(var(--og-cell) * 3.2); height: calc(var(--og-cell) * 3.2); }
+.og-wheel { position: absolute; inset: 0; overflow: hidden; border: 6px solid #e8b64a; border-radius: 50%; box-shadow: 0 0 30px 6px rgba(255, 176, 0, 0.55), inset 0 0 0 3px #2a1400; }
+.og-wedge { position: absolute; left: 50%; top: 50%; width: 46%; margin-top: -0.6em; transform-origin: 0 50%; text-align: right; font-size: clamp(9px, calc(var(--og-cell) * 0.15), 16px); font-weight: 900; line-height: 1.2; color: #fff; text-shadow: 0 1px 3px #000; }
+.og-pointer { position: absolute; left: 50%; top: -10px; margin-left: -13px; border: 13px solid transparent; border-top: 28px solid #fff6d8; filter: drop-shadow(0 2px 3px #000); }
+.og-hub { position: absolute; left: 50%; top: 50%; width: 22%; height: 22%; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3a8, #a86b10); border: 3px solid #2a1400; }
+.og-cabinet.bonus { box-shadow: inset 0 0 0 3px #7a5312, 0 0 40px 10px #ffb000, 0 24px 50px rgba(0, 0, 0, 0.7); }
+.og-cabinet.og-fort { background: linear-gradient(90deg, #2c0f4a, #6a2fb5 50%, #240a3c); }
+.og-cabinet.og-rockfall { background: linear-gradient(90deg, #14283a, #3f6b8c 50%, #102030); }
+.og-cabinet.og-forge { background: linear-gradient(90deg, #4a1c04, #c05a0a 50%, #3a1402); }
+.og-total { color: #9dff8a; }
+.og-spin { min-width: 120px; font-size: 20px; }
+.og-small { width: 28px; height: 28px; margin-right: 6px; vertical-align: middle; }
+@media (max-width: 700px) { .og-brute { display: none; } }
+body.pt-motion-off .og-ogre, body.pt-motion-minimal .og-ogre, body.pt-motion-off .og-cell, body.pt-motion-minimal .og-cell, body.pt-motion-off .og-jack, body.pt-motion-minimal .og-jack { animation: none; }
+.og-cabinet .cs-bet { border: 2px solid #7a5312; background: #f6d98a; color: #3a2400; }
+.og-cabinet .cs-bet[aria-pressed='true'] { background: #fff; box-shadow: 0 0 10px 3px #ffd23f; }

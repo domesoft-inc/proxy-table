@@ -34,7 +34,7 @@
 // a token that says its own size, "attacking one of your opponents", "can block only creatures with flying", a discard
 // unless another card is discarded, equip abilities given to Equipment; cards exiled or revealed until one of a kind and
 // what is done with it and with the rest over several sentences (grammar/aside.ts), cards and targets under a limit on
-// their total (grammar/together.ts), split second, tiered, "X can't be greater than"; exert as a creature attacks (not "if you
+// their total (grammar/together.ts), split second, tiered, "X can't be greater than"; exert as a creature attacks and as a cost (not "if you
 // do"), counters removed from among your permanents as a cost, life totals exchanged with each other or a toughness, what
 // was sacrificed told to a "When you do", land cards put into your graveyard for the first time each turn, any amount
 // of mana paid inside an effect, mana not lost as steps end, excess damage dealt to the controller instead, behold as an
@@ -189,6 +189,14 @@
 // next spell of a kind at a lower cost, an owner who chooses the top or bottom of their library, cards exiled face down that one
 // player may look at and play, a copy of an exiled card that is cast, a target chosen at random, and what was attached to
 // a creature that died.
+// Also closed: "instead" said first and with its condition last; what the thing given up as a cost was; more that a cost may
+// ask for (evidence, forage, the top of a library or a graveyard, all or one or more counters, half a life total, one of
+// two costs in front of one ability), and forecast. Still by hand: "you may forage" inside an effect, "unattach ~" as a cost.
+// Also closed: "the next spell you cast this turn can't be countered / has convoke / as though it had flash", life for the
+// damage a shield prevents, life totals set, doubled or halved, "choose a color" as the first thing a spell does, power or
+// toughness X or less, emblems for other players and ones that deal damage, one player's card exiled from their own
+// graveyard or hand, a card at random from your graveyard, mana of two different colors, and no maximum hand size for good.
+// Still by hand: "choose a color" of an activated ability, "if damage is prevented this way, ~ deals that much damage".
 
 export interface IrGap {
   id: string;
@@ -259,7 +267,7 @@ export const IR_GAPS: readonly IrGap[] = [
   {
     id: 'copy',
     spell: true,
-    what: 'Copies still without a reading: several permanents that become copies at once, a copy with a stated new target ("the copy targets that opponent", CR 707.10e), and exceptions that are not plain ("except it\'s a Food artifact and loses all creature types"). (Read and carried out: copying a spell, or a target activated or triggered ability, with or without new targets, storm, cascade, a copy another player may make, token copies with the exceptions "isn\'t legendary", "is a 1/1", "is a Spirit in addition to its other types", "has haste": grammar/copies.ts, copies.ts, effects/copies.ts; one permanent that "becomes a copy of" one object, until end of turn or for good, with those exceptions and "its name is ~": grammar/becomeCopy.ts, effects/becomeCopy.ts.)',
+    what: 'Copies still without a reading: several permanents that become copies at once, a copy with a stated new target ("the copy targets that opponent", CR 707.10e), and exceptions that are not plain ("except it\'s a Food artifact and loses all creature types"). (Read and carried out: copying a spell, or a target activated or triggered ability, with or without new targets, storm, cascade, a copy another player may make, token copies with the exceptions "isn\'t legendary", "is a 1/1", "is a Spirit in addition to its other types", "is an artifact" (that card type alone), "has haste": grammar/copies.ts, copies.ts, effects/copies.ts; one permanent that "becomes a copy of" one object, until end of turn or for good, with those exceptions and "its name is ~": grammar/becomeCopy.ts, effects/becomeCopy.ts.)',
     example: 'Copy target instant or sorcery spell. The copy targets that opponent.',
     survey: 14,
     compiledAs: 'unread or partial',
@@ -273,15 +281,15 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'other-cr-keywords',
-    what: 'CR keyword abilities not in KeywordId: provoke and others (CR 702). (Carried out: ascend (blessing.ts), storm, cascade, gravestorm and demonstrate (copyKeywords.ts), encore (effects/encore.ts), evoke, embalm, eternalize, job select and echo (keywordAbilities.ts), crew and suspend (keywordCrewSuspend.ts), station and what stands beside a station symbol (keywordAbilities.ts, compile.ts), escape, spectacle and overload (castWays.ts; only a text that also reads with "each" for "target"), convoke, improvise and delve (convoke.ts), squad and replicate (kicker.ts), escalate (casting.ts), devour (keywordEnters.ts), dredge (replaceTasks.ts), harmonize (castWays.ts), foretell (foretell.ts), blitz (dash.ts), impending, flanking, dethrone, annihilator, afflict, bushido, battle cry, training, decayed and backup (keywordAbilities.ts), myriad (effects/myriad.ts), mobilize, hideaway (effects/hideaway.ts), riot, melee, rampage, renown, vanishing and kicker with one or several costs, and the keyword actions connive, detain, monstrosity, adapt, populate and discover: keywordAbilities.ts, keywordEnters.ts, kicker.ts, grammar/keywordsMore.ts. Not read: "Kicker A and/or B", "target creature connives" for a creature that may be another player\'s, "it was kicked".)',
-    example: 'Provoke',
+    what: 'CR keyword abilities not in KeywordId: absorb, poisonous and others (CR 702). (Carried out: ascend (blessing.ts), cipher (effects/cipher.ts), ripple (copyKeywords.ts), storm, cascade, gravestorm and demonstrate (copyKeywords.ts), encore (effects/encore.ts), evoke, embalm, eternalize, job select and echo (keywordAbilities.ts), crew and suspend (keywordCrewSuspend.ts), station and what stands beside a station symbol (keywordAbilities.ts, compile.ts), escape, spectacle and overload (castWays.ts; only a text that also reads with "each" for "target"), convoke, improvise and delve (convoke.ts), squad and replicate (kicker.ts), escalate (casting.ts), devour (keywordEnters.ts), dredge (replaceTasks.ts), harmonize (castWays.ts), foretell (foretell.ts), plot (plot.ts), madness (zones.ts, keywordAbilities.ts), entwine (compile.ts, casting.ts), disturb, prowl, surge, freerunning and emerge (castWays.ts), level up with its level symbols (keywordAbilities.ts, compile.ts), umbra armor (destruction.ts), prototype (prototype.ts), mutate (mutate.ts, merged.ts), saddle (keywordCrewSuspend.ts), miracle (miracle.ts; not one that another card gives), forecast (sameWords.ts), haunt (effects/haunt.ts), tribute (tribute.ts), suspend with X, outlast, scavenge, boast, champion and craft (sameWords.ts; not materials that share something), jump-start (castWays.ts), splice (splice.ts), casualty and conspire (kicker.ts, copyKeywords.ts), bolster (grammar/keywordsMore.ts), suspect (suspect.ts), day and night (dayNight.ts), speed (speed.ts), For Mirrodin!, blitz (dash.ts), impending, flanking, dethrone, annihilator, afflict, bushido, battle cry, training, decayed, ingest, provoke and backup (keywordAbilities.ts), myriad (effects/myriad.ts), mobilize, hideaway (effects/hideaway.ts), riot, melee, rampage, renown, vanishing and kicker with one or several costs, and the keyword actions connive, detain, monstrosity, adapt, populate and discover: keywordAbilities.ts, keywordEnters.ts, kicker.ts, grammar/keywordsMore.ts. Not read: "target creature connives" for a creature that may be another player\'s, "it was kicked".)',
+    example: 'Poisonous 1',
     survey: 27,
     compiledAs: 'unread, with why naming the keyword',
   },
   {
     id: 'other-trigger-events',
-    what: 'Trigger events still without a reading: an event on its first, second or Nth time in a turn ("loses life for the first time each turn"; read of cards of a kind put into your graveyard), an activation that is not of a mana ability ("activate an ability that isn\'t a mana ability"), a creature "activating" an ability, "enters from your hand" (a creature that is cast enters from the stack: the author says which is meant), "attacks another player", and a list of events whose effect speaks of "it", "that creature" or "they", or that ends in "during your turn". (Read: sacrifices, discards, counters put on and removed, cards exiled, leaving a graveyard or put into one from a library, life lost, abilities activated, lands played, spells and lands played from exile, "enters from exile", attacks counted or told from the defending side, noncombat damage, "X or Y" lists of events, and "When ... this turn" inside an effect: grammar/triggerEvents.ts.)',
-    example: "Whenever you activate an ability that isn't a mana ability, put a +1/+1 counter on ~.",
+    what: 'Trigger events still without a reading: an event on its first, second or Nth time in a turn ("loses life for the first time each turn"; read of cards of a kind put into your graveyard), a creature "activating" an ability, "enters from your hand" (a creature that is cast enters from the stack: the author says which is meant), and a list of events whose effect speaks of "it", "that creature" or "they", or that ends in "during your turn". (Read: sacrifices, discards, counters put on and removed, cards exiled, leaving a graveyard or put into one from a library, life lost, abilities activated, lands played, spells and lands played from exile, "enters from exile", attacks counted or told from the defending side, noncombat damage, "X or Y" lists of events, an activation of no mana ability, and "When ... this turn" inside an effect: grammar/triggerEvents.ts.)',
+    example: 'Whenever a creature you control activates an ability, put a +1/+1 counter on ~.',
     survey: 4,
     compiledAs: 'partial: the first event is the trigger and the words after it are a manual step; unread when no event reads',
   },
@@ -302,16 +310,16 @@ export const IR_GAPS: readonly IrGap[] = [
   {
     id: 'additional-cost-choices',
     spell: true,
-    what: 'Additional and alternative costs with a choice in them ("sacrifice a creature or pay 3 life", "you may pay {0} rather than pay this spell\'s mana cost", CR 118.9, 601.2b). A fixed additional cost and "can\'t be countered" are read.',
-    example: 'As an additional cost to cast ~, reveal a Dragon card from your hand or pay {1}.',
+    what: 'Additional and alternative costs with a choice in them that is not between two or three costs ("pay {1}{R} and/or {1}{G} any number of times", CR 601.2b). A fixed cost, one of two or three, half the lands, one revealed or beheld, and what is given up one by one to pay less are read.',
+    example: 'As an additional cost to cast ~, you may pay {1}{R} and/or {1}{G} any number of times.',
     survey: 14,
     compiledAs: 'unread: none of it is read, so a cost is never mistaken for an effect',
   },
   {
     id: 'prevent-damage',
     spell: true,
-    what: 'Prevention that looks at the source or at what it prevented: "the next time a source of your choice would deal damage", "you gain that much life" (CR 615.7, 609.7). Read: "prevent all (combat) damage that would be dealt this turn" (to or by something), a static "prevent all damage that would be dealt to ~", and shields that are used up, "prevent the next N damage that would be dealt to you / to any target / to you and/or permanents you control this turn" with "When damage is prevented this way, ..." (shields.ts).',
-    example: 'The next time a source of your choice would deal damage to you this turn, prevent that damage.',
+    what: 'Prevention of a part of the damage or with damage dealt back for what it prevented: "prevent half that damage", "if damage is prevented this way, ~ deals that much damage to ..." (CR 615.5, 615.7). Read: the next time, or all turn, for "a red source of your choice" (CR 609.7a, 615.8), "prevent all (combat) damage that would be dealt this turn" (to or by something), a static "prevent all damage that would be dealt to ~" and the ones that take a counter off or give life for it (grammar/damageInstead.ts), and shields that are used up, "prevent the next N damage that would be dealt to you / to any target / to you and/or permanents you control this turn" with "When damage is prevented this way, ..." or "You gain life equal to the damage prevented this way" (shields.ts).',
+    example: 'The next time a source of your choice would deal damage to you this turn, prevent half that damage, rounded down.',
     survey: 8,
     compiledAs: 'partial or unread',
   },
@@ -324,8 +332,8 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'enchant-player',
-    what: '"Hexproof from"/"protection from everything": the keyword filter is an ObjectFilter and cannot name all things. ("Enchant player" and "enchant opponent" are read: grammar/designations.ts. "Enchanted player" in a static ability is not: settleDesignations.ts.)',
-    example: "Enchant player\nEnchanted player can't gain life.",
+    what: '"Hexproof from"/"protection from everything": the keyword filter is an ObjectFilter and cannot name all things. ("Enchant player" and "enchant opponent" are read: grammar/designations.ts. "Enchanted player" in a static ability is read where a rule says what that player cannot do, settleDesignations.ts, and in "creatures enchanted player controls", grammar/filterMore.ts.)',
+    example: "Enchant player\nEnchanted player has protection from everything.",
     survey: 7,
     compiledAs: 'unread',
   },
@@ -333,7 +341,7 @@ export const IR_GAPS: readonly IrGap[] = [
     id: 'random-and-choice',
     spell: true,
     what: 'Random results the reader has no words for: a roll with something added or subtracted, several dice at once, rerolls, a permanent other than a creature, or a card outside a hand and your graveyard, picked at random, a target "chosen at random". One die (also with a results table), coins flipped several times, "discard a card at random", "choose one at random —", a number or a listed token chosen on resolution and "your choice of" keywords or keyword counters are read (grammar/chance.ts).',
-    example: 'Return a card at random from your graveyard to your hand.',
+    example: 'Target opponent chosen at random loses 2 life.',
     survey: 11,
     compiledAs: 'partial or unread',
   },
@@ -354,23 +362,23 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'cost-changes',
-    what: 'Cost changes about abilities ("abilities cost {2} less to activate", CR 601.2f, 602.2b), with a condition about another player written after them, or that count what the engine does not count as a cost is worked out. A change for a kind of spell, for the spell itself (also "if you control a ..." and "if it targets a ..."), for spells that target something or come from the graveyard, for the first spell each turn and one that counts permanents, counters, targets or spells cast is read (RuleModIR costChange per, nth, self).',
-    example: 'Activated abilities of creatures you control cost {2} less to activate.',
+    what: 'Cost changes that make mana abilities cost more too ("activated abilities of white enchantments cost {3} more to activate", CR 601.2f, 602.2b; those that are not mana abilities, and less, are RuleModIR abilitiesLess), with a condition about another player written after them, or that count what the engine does not count as a cost is worked out. A change for a kind of spell, for the spell itself (also "if you control a ..." and "if it targets a ..."), for spells that target something or come from the graveyard, for the first spell each turn and one that counts permanents, counters, targets or spells cast is read (RuleModIR costChange per, nth, self).',
+    example: 'Activated abilities of white enchantments cost {3} more to activate.',
     survey: 14,
     compiledAs: 'unread',
   },
   {
     id: 'extra-turns-and-phases',
-    what: 'What is said about one extra turn beyond a single instruction for its end step ("skip the untap step of that turn"), extra steps (CR 500.9), an extra phase "after your next combat phase", a turn skipped by a static ability, and controlling another player\'s turn. Read: "take an extra turn after this one" (also with "at the beginning of that turn\'s end step, ..."), "after this phase, there is an additional combat phase [followed by an additional main phase]", "end the turn", "end the combat phase", "skips their next turn / draw step / untap step / upkeep / combat phase", static "skip your draw step", and "remove ... from combat" (CR 500.7, 500.8, 500.11, 614.10, 725).',
-    example: 'Take an extra turn after this one. Skip the untap step of that turn.',
+    what: 'What is said about one extra turn beyond a single instruction for its end step ("during that turn, you can\'t cast spells"), extra steps other than upkeep and end steps (CR 500.9), an extra phase "after your next combat phase", a turn skipped by a static ability, and controlling another player\'s turn. Read: "take an extra turn after this one" (also with "at the beginning of that turn\'s end step, ..."), "after this phase, there is an additional combat phase [followed by an additional main phase]", "end the turn", "end the combat phase", "skips their next turn / draw step / untap step / upkeep / combat phase", static "skip your draw step", and "remove ... from combat" (CR 500.7, 500.8, 500.11, 614.10, 725).',
+    example: "Take an extra turn after this one. During that turn, you can't cast spells.",
     survey: 4,
     compiledAs: 'unread',
     spell: true,
   },
   {
     id: 'designations',
-    what: 'Designations a player has other than the monarch and the city\'s blessing, which are read (grammar/designations.ts; CR 726, 702.131): the initiative (CR 725), day and night (CR 730).',
-    example: 'When ~ enters, you take the initiative.',
+    what: 'Designations a player has other than the monarch, the city\'s blessing, the initiative and a completed dungeon, which are read (grammar/designations.ts; CR 726, 702.131, 727, 309). Of day and night (CR 732, read): "it can\'t become night", "it stops being day or night".',
+    example: 'It can\'t become night.',
     survey: 11,
     compiledAs: 'partial: manual step',
   },
@@ -383,15 +391,15 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'as-enters-choices',
-    what: 'Choices made as a permanent enters other than those text/enterChoice.ts reads (a colour, one or more creature types, a card name, a player, an opponent, anchor words whose every word labels a line): a number, a basic land type, a card type, a nonland card name, a choice that also says how it enters ("choose an opponent; it enters under their control"), and a mention of the choice in a condition, a cost or a replacement effect (CR 614.12, 607.2d).',
-    example: 'As ~ enters, choose a basic land type.',
+    what: 'Choices made as a permanent enters other than those text/enterChoice.ts reads (a colour, one or more creature types, a card name, a player, an opponent, anchor words whose every word labels a line): a number, two land types, a word, a choice that also says how it enters ("choose an opponent; it enters under their control"), and a mention of the choice in a condition, a cost or a replacement effect (CR 614.12, 607.2d).',
+    example: 'As ~ enters, choose two basic land types.',
     survey: 7,
     compiledAs: 'unread',
   },
   {
     id: 'activation-timing',
-    what: 'Activation and cast limits about a moment inside a step, or with a condition that has no words here: "only before blockers are declared", "only before attackers are declared" (CR 602.5b, 601.3). (Read: sorcery speed, once or N times a turn, your turn, combat, named steps, a read condition, also one about what happened this turn, several joined by "and only", and who may activate: grammar/activateOnly.ts.)',
-    example: '{1}: ~ gains flying until end of turn. Activate only before blockers are declared.',
+    what: 'Activation and cast limits about a moment inside a step, or with a condition that has no words here: "only after attackers are declared" (CR 602.5b, 601.3). (Read: sorcery speed, once or N times a turn, your turn, combat, named steps, a read condition, also one about what happened this turn, several joined by "and only", and who may activate: grammar/activateOnly.ts.)',
+    example: '{1}: ~ gains flying until end of turn. Activate only after attackers are declared.',
     survey: 2,
     compiledAs: 'partial: the limit is a manual step',
   },

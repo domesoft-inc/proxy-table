@@ -26,7 +26,7 @@ describe('the lines are read, and said again as they are printed', () => {
     expect(automatic(text)).toBe(true);
     expect(explainAbility(compileText(text)[0]!)).toBe(text);
   });
-  it.each(['Devour land 3', 'Devour', 'Dredge', 'Impending {2}{W}{W}', 'Harmonize'])('left by hand: %s', (text) => expect(automatic(text)).toBe(false));
+  it.each(['Devour nonland 3', 'Devour', 'Dredge', 'Impending {2}{W}{W}', 'Harmonize'])('left by hand: %s', (text) => expect(automatic(text)).toBe(false));
 });
 
 describe('escalate (CR 702.120)', () => {
@@ -55,7 +55,7 @@ describe('devour (CR 702.82)', () => {
   it('puts N counters for each creature sacrificed, before anything sees it enter', () => {
     const t = playTable({ hands: [[wurm()], []], battlefield: [[bear('Bear A'), bear('Bear B'), bear('Bear C')], [bear('Their Bear')]] });
     t.cast(0, 'Test Glutton', take(/devour/, 'Bear A', 'Bear B'));
-    const question = asked(t, 'choosing creatures to devour');
+    const question = asked(t, 'choosing what to devour');
     expect(question.map((p) => (p.body.k === 'chooseObjects' ? t.names(p.body.from).length : 0))).toStrictEqual([3]);
     expect([countersOf(t, 'Test Glutton'), t.life(0), t.sc.find('Bear A').zone, t.sc.find('Bear C').zone]).toStrictEqual([4, 45, 'graveyard', 'battlefield']);
   });
@@ -65,7 +65,7 @@ describe('devour (CR 702.82)', () => {
     expect([countersOf(t, 'Test Glutton'), t.sc.find('Bear A').zone]).toStrictEqual([0, 'battlefield']);
     const alone = playTable({ hands: [[wurm()], []] });
     alone.cast(0, 'Test Glutton');
-    expect(asked(alone, 'choosing creatures to devour')).toHaveLength(0);
+    expect(asked(alone, 'choosing what to devour')).toHaveLength(0);
   });
 });
 

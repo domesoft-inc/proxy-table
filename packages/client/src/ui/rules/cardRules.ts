@@ -26,7 +26,7 @@ export function hintLabel(hint: ActionHint): string {
       return hint.label.startsWith('Cast ') ? hint.label : a.face === 'back' ? 'Cast (back face)' : 'Cast';
     case 'activate':
       // Suspending a card is no activation (a special action, CR 702.62a): the engine's own words say it.
-      return /^Suspend \d/.test(hint.label) ? hint.label : 'Activate: ' + hint.label;
+      return /^Suspend [\dX]/.test(hint.label) ? hint.label : 'Activate: ' + hint.label;
     case 'manaAbility':
       return 'Mana: ' + hint.label;
     default:
@@ -79,6 +79,14 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
   if (obj?.exiledWith !== undefined) out.push({ cls: 'r-exiled-with', title: 'Exiled with ' + objName(names, obj.exiledWith), text: 'with ' + objName(names, obj.exiledWith) });
   // Said of a face-down one too, whose facts only its controller is sent.
   if (obj?.zone === 'phased' && zone === 'battlefield') out.push({ cls: 'r-phased', title: 'Phased out: it is treated as though it does not exist until it phases in', text: 'phased out' });
+  // CR 702.140e: what lies under it gives it abilities that the card on top does not show; the enlarged card has them in full.
+  if (obj?.under) {
+    const under = rules.under(obj.id);
+    const names = under.map((u) => u.name ?? 'a face-down card').join(', ');
+    const giving = under.filter((u) => u.gives).map((u) => u.name);
+    const has = giving.length === under.length ? 'It has the abilities of all of them.' : giving.length > 0 ? 'It has the abilities of ' + giving.join(' and ') + ' too.' : 'What is face down gives it no abilities.';
+    out.push({ cls: 'r-merged', title: 'Merged: under it lies ' + names + '. ' + has, text: '+ ' + names });
+  }
   if (!obj || !r) return out;
   if (zone === 'battlefield') {
     // A token's colors show over any picture: many tokens share a name, and some have no picture. As the game counts them now.
@@ -94,6 +102,7 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
       out.push({ cls: 'r-defense', title: 'Defense: each damage takes one away', text: '⛨' + (obj.counters.defense ?? 0) });
       if (obj.protector !== undefined) out.push({ cls: 'r-protector', title: 'This player protects it: they block for it and cannot attack it', text: 'protected by ' + seatName(names, obj.protector) });
     }
+    for (const m of r.marks ?? []) out.push({ cls: 'r-mark', title: 'This permanent is ' + m + '.', text: m });
     if (r.damage > 0) out.push({ cls: 'r-damage', title: 'Damage marked this turn', text: r.damage + ' dmg' });
     if (r.sick) out.push({ cls: 'r-sick', title: 'Summoning sick: it cannot attack or use {T} this turn', text: 'sick' });
     if (r.attacking) out.push({ cls: 'r-attack', title: 'Attacking', text: '⚔ ' + targetName(names, r.attacking) });
@@ -109,7 +118,15 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
     }
     if (r.partial) out.push({ cls: 'r-check', title: 'Two effects may depend on each other: check this card', text: 'check' });
   }
+  else if (zone === 'exile') for (const m of r.marks ?? []) out.push({ cls: 'r-mark', title: 'This card is ' + m + exiledMark(m), text: m });
   return out;
+}
+
+/** What a mark on a card in exile means for the game (view.ts): haunting a creature (CR 702.55) or encoded on one (CR 702.99). */
+function exiledMark(mark: string): string {
+  if (mark.startsWith('haunting ')) return ': it triggers when that creature dies.';
+  if (mark.startsWith('encoded on ')) return ': when that creature deals combat damage to a player, a copy of this card may be cast.';
+  return '.';
 }
 
 /** The classes a card gets in a rules game. */
@@ -215,6 +232,11 @@ function menuPoint(el: Element, e: { clientX: number; clientY: number }): { x: n
   return low ? { x: r.left + r.width + 4, y: r.top } : { x: r.left, y: bottom + 4 };
 }
 
+/** What the viewer may activate on the emblems of this player. */
+export function emblemUses(rules: RulesController, p: { emblems?: readonly { id: string }[] } | undefined): { label: string; action: Action }[] {
+  return (p?.emblems ?? []).flatMap((e) => rules.hintsFor(e.id).map((hint) => ({ label: hintLabel(hint), action: hint.action })));
+}
+
 /** The right-click menu of any card in a rules game: its actions, then the fixes. */
 export function rulesCardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
   const rules = ui.rules!;
@@ -252,6 +274,8 @@ export function rulesCardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
     entries.push({ label: 'Change control…', action: () => void openFixPanel(rules, { kind: 'control', values: { obj: id, to: rules.seat ?? 0 } }) });
     entries.push({ label: 'Attach to…', action: () => void openFixPanel(rules, { kind: 'attach', values: { obj: id } }) });
     if (obj?.kind === 'token') entries.push({ label: 'Duplicate token', action: () => void fix({ op: 'duplicateToken', obj: id }) });
+    entries.push({ label: 'Merge with… (mutate)', action: () => void openFixPanel(rules, { kind: 'merge', values: { obj: id } }) });
+    if (obj?.under) entries.push({ label: 'Take the merged cards apart', action: () => void fix({ op: 'split', obj: id }) });
     entries.push({ label: 'Turn over (transform)', action: () => void fix({ op: 'transform', obj: id }) });
     if (obj?.rules?.attacking || (obj?.rules?.blocking.length ?? 0) > 0) entries.push({ label: 'Remove from combat', action: () => void fix({ op: 'removeFromCombat', obj: id }) });
     else if (obj && isCreature(obj)) entries.push({ label: 'Make it attack…', action: () => void openFixPanel(rules, { kind: 'addAttacker', values: { obj: id } }) });
@@ -291,7 +315,10 @@ export function playerMenu(ui: Ui, seat: number): MenuEntry[] {
   entries.push(
     { separator: true },
     p.monarch ? { label: 'No longer the monarch', action: () => void fix({ op: 'monarch', seat: null }) } : { label: 'Make them the monarch', action: () => void fix({ op: 'monarch', seat }) },
+    p.initiative ? { label: 'No longer has the initiative', action: () => void fix({ op: 'initiative', seat: null }) } : { label: 'Give them the initiative', action: () => void fix({ op: 'initiative', seat }) },
+    { label: 'Their dungeon…', action: () => void openFixPanel(rules, { kind: 'dungeon', values: { seat } }) },
     { label: p.blessing ? "Take the city's blessing away" : "Give the city's blessing", action: () => void fix({ op: 'blessing', seat, has: !p.blessing }) },
+    { label: p.story ? 'Take the enduring story away' : 'Give an enduring story', action: () => void fix({ op: 'story', seat, has: !p.story }) },
     { label: 'Give an emblem…', action: () => void openFixPanel(rules, { kind: 'emblem', values: { seat } }) },
     ...(p.emblems ?? []).map((e) => ({ label: 'Remove emblem: ' + e.text.join(' ').slice(0, 60), action: () => void fix({ op: 'removeEmblem', obj: e.id }) })),
   );

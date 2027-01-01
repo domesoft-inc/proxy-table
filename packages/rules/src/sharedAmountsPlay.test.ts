@@ -106,7 +106,7 @@ describe('small wordings', () => {
   });
   it('not read: an amount nobody can say', () => {
     expect(readings(written('Odd', 'Sorcery', '{R}', "Draw cards equal to the number of cards in target opponent's library."))).not.toStrictEqual(['understood']);
-    expect(readings(written('Odd', 'Sorcery', '{R}', 'Destroy all permanents except for artifacts you control.'))).not.toStrictEqual(['understood']);
+    expect(readings(written('Odd', 'Sorcery', '{R}', 'Destroy all permanents except for three artifacts you control.'))).not.toStrictEqual(['understood']);
   });
 });
 

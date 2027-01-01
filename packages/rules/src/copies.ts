@@ -18,13 +18,14 @@ import { makePrompt } from './agenda.js';
 import { isLegalTarget, isPermanentSpell, namedReqs, targetCandidates } from './casting.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
+import { otherFace } from './copyValues.js';
 import { announcedReqs } from './division.js';
 import { emit } from './events.js';
 import type { AbilityIR, TargetReq } from './ir.js';
 import { withExceptions } from './exceptions.js';
 import { markGifted, markKicked, wasGifted, wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
-import { findDef, hasBack, isRoom, printedValues } from './library.js';
+import { findDef, isRoom, printedValues } from './library.js';
 import type { Prompt } from './prompts.js';
 import type { CopiableValues, GameObject, GameState, Modification, ObjId, Seat, StackData, Target, TokenDef } from './state.js';
 import { cardOf, findObject, makeMoveRequest } from './state.js';
@@ -43,10 +44,6 @@ export function copyProblem(state: GameState, lib: CardLibrary, orig: GameObject
   if (orig.kind !== 'card' && orig.kind !== 'spellCopy') return 'that is not a spell';
   if (orig.status.faceDown) return 'the spell is face down';
   if (printedValues(state, lib, orig) === null) return 'the game cannot tell what the spell is';
-  // CR 707.10g: the copy of a double-faced permanent spell has both faces, and so has the token it becomes.
-  const card = cardOf(state, orig);
-  const def = card ? findDef(lib, card.def) : undefined;
-  if (def && hasBack(def) && isPermanentSpell(findObject(state, orig.id) ? chars(state, lib, orig.id) : printedValues(state, lib, orig) as CopiableValues)) return 'the spell is a double-faced permanent card';
   return null;
 }
 
@@ -55,7 +52,7 @@ export function copyProblem(state: GameState, lib: CardLibrary, orig: GameObject
  * Call copyProblem first. The copy has the decisions made for the spell; no mana was spent on it
  * (what was sacrificed, discarded or exiled to pay for the spell is the copy's too, CR 707.10).
  */
-export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameObject, controller: Seat): ObjId {
+export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameObject, controller: Seat, except?: readonly Modification[], loyalty?: number): ObjId {
   const st = orig.stack as StackData;
   if (orig.kind === 'ability') {
     // CR 707.10: the copy has the same source and every decision; nothing was paid for it.
@@ -64,7 +61,8 @@ export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameO
     copy.stack = { ...clone(st), paid: { ...clone(st.paid), mana: [], life: 0, tax: 0 }, complete: true };
     return id;
   }
-  const values = printedValues(state, lib, orig) as CopiableValues;
+  const said = printedValues(state, lib, orig) as CopiableValues;
+  const values = except ? { ...(withExceptions(said, except) ?? said), ...(loyalty === undefined ? {} : { loyalty: { n: loyalty, star: false } }) } : said;   // CR 707.9; the caller has asked whether they can be applied.
   const stack: StackData = {
     ...clone(st),
     source: null, sourceLki: null, ability: null, abilityIndex: null,
@@ -76,8 +74,11 @@ export function copySpellOnStack(state: GameState, lib: CardLibrary, orig: GameO
   };
   delete stack.castInMain;
   delete stack.castCopy;
+  delete stack.uncounterable;
+  delete stack.backTo;
   delete stack.enterWith;   // Said of the spell itself, not one of its decisions (CR 707.10).
-  return zones.createSpellCopy(state, { values, face: orig.face, controller, stack });
+  const { back } = otherFace(state, lib, orig);
+  return zones.createSpellCopy(state, { values, ...(back ? { back: except ? withExceptions(back, except) ?? back : back } : {}), face: orig.face, controller, stack });
 }
 
 const same = (a: Target, b: Target): boolean => ('obj' in a ? 'obj' in b && a.obj === b.obj : 'player' in b && a.player === b.player);
@@ -85,38 +86,50 @@ const same = (a: Target, b: Target): boolean => ('obj' in a ? 'obj' in b && a.ob
 /**
  * What "you may choose new targets for the copy" can offer (CR 707.10c): for each target
  * requirement, as many targets as the copy has for it now (the number of targets is not a thing
- * the rule lets change), chosen among what is legal for the copy's controller. null when the copy
- * has no targets, when a requirement has fewer legal targets than it needs, or when "another
- * target" leaves no way to choose them all (CR 115.3): then every target stays as it is. stale: one or more of its present targets is no longer legal; such a target may
- * stay, so the player is asked whether to choose at all before being asked to choose legal ones.
+ * the rule lets change), chosen among what is legal for the copy's controller; each of the present
+ * ones (now) may stay, also one that is no longer legal (CR 115.7d). null when the copy has no
+ * targets, or when nothing could be chosen but what it has: then every target stays as it is.
  */
-export function newTargetsOffer(state: GameState, lib: CardLibrary, copy: GameObject): { reqs: TargetReq[]; legal: Target[][]; now: Target[][]; stale: boolean } | null {
+export function newTargetsOffer(state: GameState, lib: CardLibrary, copy: GameObject): { reqs: TargetReq[]; legal: Target[][]; now: Target[][] } | null {
   const st = copy.stack;
   if (!st || st.targets.every((list) => list.length === 0)) return null;
   const announced = announcedReqs(state, lib, copy);
   const now = announced.map((_r, i) => [...(st.targets[i] ?? [])]);
   const reqs = announced.map((req, i) => ({ ...req, min: (now[i] as Target[]).length, max: (now[i] as Target[]).length }));
   const legal = reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, copy, req)));
-  if (reqs.some((req, i) => (legal[i] as Target[]).length < req.min)) return null;
-  // Asked only when there is an answer: a question about targets cannot be taken back here.
-  if (firstTargets(reqs, legal) === null) return null;
-  const stale = now.some((list, i) => list.some((t) => !isLegalTarget(state, lib, copy, reqs[i] ?? null, t)));
-  return { reqs, legal, now, stale };
+  // Asked only when there is an answer: some new target that leaves a full choice ("another target", CR 115.3).
+  const either = legal.map((list, i) => [...list, ...(now[i] as Target[]).filter((t) => !list.some((l) => same(l, t)))]);
+  const some = legal.some((list, i) => list.some((t) => !(now[i] as Target[]).some((n) => same(n, t))
+    && firstTargets(reqs, either.map((all, j) => (j === i ? [t, ...((reqs[j] as TargetReq).min > 1 ? all.filter((x) => !same(x, t)) : [])] : all))) !== null));
+  // Two targets of a divided amount may also change places, each getting the other's share (CR 601.2d, 707.10c).
+  const shares = (i: number): number[] => { const before = now.slice(0, i).reduce((n, list) => n + list.length, 0); return (now[i] as Target[]).flatMap((t, k) => ((legal[i] as Target[]).some((l) => same(l, t)) ? [st.division[before + k] ?? 0] : [])); };
+  if (!some && !now.some((_list, i) => new Set(shares(i)).size > 1)) return null;
+  return { reqs, legal, now };
 }
 
-/** The question "which targets does the copy have?" for its controller; the default keeps what is legal of the present ones. */
-export function newTargetsPrompt(state: GameState, lib: CardLibrary, copy: GameObject): Prompt | null {
+/**
+ * The targets of a copy that is to target this and nothing else (CR 707.10d-e): the same for each target the spell has.
+ * null when it could not be the target of one of them, or of all of them together ("another target", CR 115.3), or a single "target" of the spell has several: then no such
+ * copy is made. The spell is looked at as the one who will control the copy would have it.
+ */
+export function targetsAt(state: GameState, lib: CardLibrary, spell: GameObject, controller: Seat, at: Target): Target[][] | null {
+  const st = spell.stack;
+  if (!st || st.targets.every((list) => list.length === 0)) return null;
+  const theirs = { ...spell, controller };
+  const reqs = announcedReqs(state, lib, theirs);
+  if (!st.targets.every((list, i) => list.length === 0 || (list.length === 1 && reqs[i] !== undefined && isLegalTarget(state, lib, theirs, reqs[i] as TargetReq, at)))) return null;
+  const all = st.targets.map((list) => list.map(() => ({ ...at })));
+  return apartProblem(reqs, all) === null ? all : null;
+}
+
+/** The question "which targets does the copy have?" for its controller; the default keeps every one as it is. */
+export function newTargetsPrompt(state: GameState, lib: CardLibrary, copy: GameObject, asks?: { seat: Seat; title: string }): Prompt | null {
   const offer = newTargetsOffer(state, lib, copy);
   if (!offer) return null;
-  const keep = offer.now.map((list, i) => {
-    const ok = list.filter((t) => (offer.legal[i] as Target[]).some((l) => same(l, t)));
-    const more = (offer.legal[i] as Target[]).filter((l) => !ok.some((t) => same(l, t)));
-    return [...ok, ...more].slice(0, (offer.reqs[i] as TargetReq).min);
-  });
   return makePrompt(state, {
-    seat: copy.controller, for: copy.id, title: 'choosing new targets for a copy',
-    body: { k: 'targets', reqs: namedReqs(state, lib, copy, offer.reqs), legal: offer.legal },
-    default: { k: 'targets', chosen: apartProblem(offer.reqs, keep) === null ? keep : firstTargets(offer.reqs, offer.legal) ?? keep },
+    seat: asks?.seat ?? copy.controller, for: copy.id, title: asks?.title ?? 'choosing new targets for a copy',
+    body: { k: 'targets', reqs: namedReqs(state, lib, copy, offer.reqs), legal: offer.legal, now: offer.now },
+    default: { k: 'targets', chosen: offer.now },
   });
 }
 
@@ -130,7 +143,7 @@ export function copyBecomesToken(state: GameState, lib: CardLibrary, obj: GameOb
   if (obj.kind !== 'spellCopy' || obj.copyOf === null || obj.stack === null) return false;
   const d = chars(state, lib, obj.id);
   if (!isPermanentSpell(d)) return false;
-  const def: TokenDef = { values: clone(obj.copyOf), def: obj.stack.copy?.def ?? null };
+  const def: TokenDef = { values: clone(printedValues(state, lib, obj) ?? obj.copyOf), def: obj.stack.copy?.def ?? null, ...otherFace(state, lib, obj) };
   // CR 709.5e, 608.3f: the copy of a Room spell is a Room with both doors, the one of the half that was cast unlocked.
   const card = def.def === null ? undefined : findDef(lib, def.def);
   const door: 0 | 1 | null = card && isRoom(card) ? (obj.face === 'back' ? 1 : 0) : null;
@@ -146,7 +159,7 @@ export function copyBecomesToken(state: GameState, lib: CardLibrary, obj: GameOb
     emit(state, 'public', { k: 'attach', obj: token.id, to: clone(target) });
   }
   // CR 702.33e: the permanent's own abilities may ask whether it was kicked.
-  if (token && kicked) markKicked(token);
+  if (token && kicked) markKicked(token, obj.stack.kickedBy);
   if (token && gifted) markGifted(token);   // CR 702.174
   zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'resolve'));
   return true;

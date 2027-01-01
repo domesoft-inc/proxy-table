@@ -4,7 +4,7 @@
 // on top of X.
 import type { ThatNoun } from './referents.js';
 import { fits, kindsOfRef } from './referents.js';
-import type { ConditionIR, EffectIR, Ref, StepIR } from '../../ir.js';
+import type { PlayerRef, ConditionIR, EffectIR, Ref, StepIR } from '../../ir.js';
 
 /** The object X acts on, standing for "it" in Y until the targets are numbered (settleInstead). */
 export const INSTEAD_OF = 'insteadOf';
@@ -37,6 +37,8 @@ function withIt<T>(v: T, r: Ref): T {
     const rec = x as Record<string, unknown>;
     // "If that land is a Mountain" after damage to any target: not the target (referents.ts); settleThat.ts finds the land.
     if (rec.t === 'it' && typeof rec.noun === 'string' && fits(rec.noun as ThatNoun, kindsOfRef(r) ?? null) === 'no') return rec;
+    // "Put a +1/+1 counter on ~. If that creature was a Goblin ...": a card says "it" of itself, so that one is another (CR 608.2c); settleThat.ts finds it.
+    if (rec.t === 'it' && typeof rec.noun === 'string' && r.t === 'self') return rec;
     // A "nonland permanent card" is no land either.
     if (rec.t === 'it' && typeof rec.noun === 'string' && r.t === 'target' && (r.req.filter?.not?.types as string[] | undefined)?.includes(rec.noun)) return rec;
     // "Deals 1 damage to any target. If that creature ...": the target, unless the event was about a creature too (settleThat.ts looks).
@@ -67,7 +69,7 @@ function plainMay(s: StepIR | undefined): StepIR | null {
  * "It" in the condition and in Y is what the replaced instruction acts on, which has not happened
  * when the condition is looked at.
  */
-export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: readonly StepIR[]): StepIR[] | null {
+export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: readonly StepIR[], all = false): StepIR[] | null {
   if (prev.length === 0 || then.length === 0) return null;
   // "Return up to two creature cards from your graveyard to the battlefield. If ..., return all of them instead":
   // the choice and what is done with it are one instruction, and Y, which names its own objects, takes its place.
@@ -88,10 +90,21 @@ export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: re
     const may = (body: StepIR[], rest?: StepIR[]): StepIR => ({ op: 'may', who: 'you', body: { steps: body }, ...(rest ? { ifYouDont: { steps: rest } } : {}) });
     return [{ ...s, then: { steps: [may(s.then.steps, [may([withIt(offer, ref[0] as Ref)])])] }, otherwise: { steps: [may([offer])] } }];
   }
+  // "Destroy target creature if it has mana value 2 or less. If ..., destroy that creature if it has mana value 4 or less instead":
+  // the target is chosen either way, and which "if" is asked of it hangs on the condition.
+  const [chosen, asked] = prev;
+  if (prev.length === 2 && chosen?.op === 'aim' && chosen.what.t === 'target' && asked?.op === 'if' && !asked.otherwise && asked.then.steps.length === 1 && then.length === 1) {
+    const does = then[0]?.op === 'if' && !then[0].otherwise && then[0].then.steps.length === 1 ? then[0].then.steps[0] : then[0];
+    const acts = does && !NOT_PLAIN.includes(does.op) ? objectRefs(does) : [];
+    if (acts.length !== 1 || acts[0]?.t !== 'it' || /"t":"target"/.test(JSON.stringify([cond, then]))) return null;
+    return [chosen, { op: 'if', cond, then: { steps: [...then] }, otherwise: { steps: [asked] } }];
+  }
+  // On a line of its own ("Threshold — If ..., instead Y"), Y that names nothing of what is above takes the place of it all, whatever that is.
+  if (all && !then.some((s) => s.op === 'manual') && !/"t":"it"|OfIt"|"thatPlayer"|"bound"|"result"|"dealtThisWay"/.test(JSON.stringify([cond, then]))) return [{ op: 'if', cond, then: { steps: [...then] }, otherwise: { steps: [...prev] } }];
   if (prev.some((s) => NOT_PLAIN.includes(s.op)) || then.some((s) => s.op === 'manual')) return null;
   let keep: StepIR[];
   let replaced: StepIR[];
-  if (prev.length === 1) { keep = []; replaced = [...prev]; }
+  if (prev.length === 1 || all) { keep = []; replaced = [...prev]; }
   else if (then.length >= 2 && same(then[0], prev[0])) { keep = []; replaced = [...prev]; }
   else if (then.length === prev.length && then.every((s, i) => s.op === prev[i]?.op)) { keep = []; replaced = [...prev]; }
   else if (then.length === 1 && then[0]?.op === prev[prev.length - 1]?.op && prev.filter((s) => s.op === then[0]?.op).length === 1) { keep = prev.slice(0, -1); replaced = prev.slice(-1); }
@@ -99,8 +112,8 @@ export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: re
   // What "it" means: the one object the first replaced instruction acts on.
   const head = replaced[0] as StepIR;
   const refs = objectRefs(head);
-  // Damage is dealt to it; anything else is done to it.
-  const acted: unknown = head.op === 'damage' ? head.to : 'what' in head ? head.what : 'on' in head ? head.on : undefined;
+  // Damage is dealt to it, or by it to itself; anything else is done to it.
+  const acted: unknown = head.op === 'damage' ? (typeof head.to === 'object' && 'itself' in head.to && head.to.itself && head.from ? head.from : head.to) : 'what' in head ? head.what : 'on' in head ? head.on : undefined;
   const first = typeof acted === 'object' && acted !== null && refs.some((r) => r === acted) ? (acted as Ref) : refs[0];
   const one = first !== undefined && (first === acted || refs.every((r) => same(r, first))) ? first : undefined;
   let c = cond;
@@ -111,12 +124,25 @@ export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: re
     const { from: _f, ...rest } = s;
     return rest as StepIR;
   });
+  // "... equal to its power. If ..., it deals twice that much damage to itself instead": as much as the instruction whose place it takes would have dealt.
+  if (head.op === 'damage' && typeof head.to === 'object' && 'itself' in head.to) {
+    y = y.map((s) => (s.op === 'damage' && typeof s.n === 'object' && 'times' in s.n && typeof s.n.of === 'object' && 'bound' in s.n.of && s.n.of.bound === 'amount' ? { ...s, n: { times: s.n.times, of: head.n } } as StepIR : s));
+  }
+  // "Target player loses 1 life. If ..., that player loses 3 life instead": the player who is the target (CR 115.1), never the
+  // one the triggering event was about.
+  if (JSON.stringify(y).includes('"thatPlayer"')) {
+    const named = replaced.find((s): s is StepIR & { who: PlayerRef } => 'who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent'));
+    if (named) y = y.map((s) => ('who' in s && s.who === 'thatPlayer' ? { ...s, who: named.who } as StepIR : s));
+    if (named && JSON.stringify(y).includes('"thatPlayer"')) return null;
+  }
   const saysIt = (v: unknown): boolean => /"t":"it"|"controllerOfIt"|"ownerOfIt"/.test(JSON.stringify(v));
   if (one && one.t !== 'it') {
     // "Its controller", "its owner" cannot be told before the instruction ran: not read.
     if (/"controllerOfIt"|"ownerOfIt"/.test(JSON.stringify([c, y]))) return null;
     c = withIt(c, one);
     y = withIt(y, one);
+    // "Return those cards instead", of several things that several instructions named: not the first of them alone.
+    if (all && saysIt([cond, then]) && new Set(replaced.flatMap(objectRefs).filter((r) => r.t === 'target').map((r) => JSON.stringify(r))).size > 1) return null;
   } else if (!one && keep.length === 0 && refs.length > 0 && saysIt([c, y])) return null;
   return [...keep, { op: 'if', cond: c, then: { steps: y }, otherwise: { steps: replaced } }];
 }

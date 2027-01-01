@@ -21,9 +21,9 @@ export const COLOR_NAMES: Readonly<Record<Color, string>> = { W: 'white', U: 'bl
  * token"). Capitalised words in a subtype position are read as subtypes whether listed or not.
  */
 export const KNOWN_SUBTYPES: readonly string[] = [
-  'Advisor', 'Angel', 'Assassin', 'Aura', 'Bat', 'Bear', 'Beast', 'Bird', 'Cat', 'Cleric', 'Construct', 'Demon',
+  'Kithkin', 'Advisor', 'Angel', 'Assassin', 'Aura', 'Bat', 'Bear', 'Beast', 'Bird', 'Cat', 'Cleric', 'Construct', 'Demon',
   'Detective', 'Devil', 'Dinosaur', 'Djinn', 'Dog', 'Dragon', 'Drake', 'Druid', 'Dwarf', 'Elemental', 'Elf', 'Equipment',
-  'Faerie', 'Fish', 'Fox', 'Fungus', 'Giant', 'Gnome', 'Goat', 'Goblin', 'God', 'Golem', 'Horror', 'Horse', 'Human',
+  'Faerie', 'Fish', 'Fox', 'Fungus', 'Giant', 'Gnome', 'Goat', 'Goblin', 'God', 'Golem', 'Halfling', 'Horror', 'Horse', 'Human',
   'Hydra', 'Illusion', 'Insect', 'Knight', 'Merfolk', 'Minotaur', 'Monk', 'Mouse', 'Mutant', 'Ninja', 'Noble', 'Ogre',
   'Orc', 'Ox', 'Peasant', 'Pegasus', 'Pirate', 'Plant', 'Rabbit', 'Rat', 'Robot', 'Rogue', 'Saproling', 'Scout',
   'Serpent', 'Shaman', 'Shark', 'Skeleton', 'Snake', 'Soldier', 'Sphinx', 'Spider', 'Spirit', 'Squirrel', 'Thopter',
@@ -41,7 +41,8 @@ const IRREGULAR_PLURALS: Readonly<Record<string, string>> = {
   treefolk: 'treefolk', octopi: 'octopus', cyclopes: 'cyclops', homunculi: 'homunculus', mercenaries: 'mercenary',
   sorceries: 'sorcery', abilities: 'ability', gates: 'gate', cartouches: 'cartouche',
   // Singulars that end in s: without these "Cyclops" would lose its s.
-  cyclops: 'cyclops', aurochs: 'aurochs', rhinoceros: 'rhinoceros', thalakos: 'thalakos',
+  cyclops: 'cyclops', aurochs: 'aurochs', rhinoceros: 'rhinoceros', thalakos: 'thalakos', astartes: 'astartes', custodes: 'custodes',
+  spacecraft: 'spacecraft', nixilis: 'nixilis', bolas: 'bolas', xenagos: 'xenagos', vronos: 'vronos',
 };
 
 /** The singular of a word, or the word itself; plural is true when it was one. */
@@ -83,10 +84,10 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'reach', 'menace', 'deathtouch', 'lifelink', 'indestructible', 'defender', 'hexproof', 'shroud', 'flash', 'prowess',
   'first', 'double', 'strike', 'undying', 'persist', 'cascade', 'there', 'where', 'equal', 'number', 'turn', 'end',
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'toxic', 'cycling', 'flashback', 'changeling',
-  'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'convoke', 'improvise', 'delve', 'evoke', 'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'echo', 'monstrosity', 'monstrous', 'adapt', 'populate', 'discover', 'gift', 'ahead', 'squad', 'replicate', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad', 'mobilize', 'hideaway',
+  'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'harness', 'harnessed', 'vanishing', 'syphon', 'convoke', 'improvise', 'delve', 'evoke', 'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'echo', 'monstrosity', 'monstrous', 'adapt', 'populate', 'discover', 'gift', 'ahead', 'squad', 'replicate', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad', 'mobilize', 'hideaway',
   'mentor', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
-  'rebound', 'retrace', 'phasing', 'multikicker', 'phase', 'phases', 'sunburst', 'compleated', 'mayhem', 'unearth', 'exploit', 'exploits', 'ninjutsu', 'harmonize', 'impending', 'escalate', 'devour', 'dredge', 'flanking', 'station',
-  'blitz', 'foretell', 'foretold', 'dethrone', 'backup', 'monarch', 'annihilator', 'afflict', 'bushido', 'training', 'decayed', 'morph', 'megamorph', 'disguise', 'turned',
+  'rebound', 'paradigm', 'retrace', 'phasing', 'multikicker', 'phase', 'phases', 'sunburst', 'compleated', 'mayhem', 'aftermath', 'unearth', 'exploit', 'exploits', 'ninjutsu', 'harmonize', 'impending', 'escalate', 'tribute', 'haunt', 'haunts', 'haunting', 'devour', 'dredge', 'flanking', 'station',
+  'ripple', 'blitz', 'foretell', 'foretold', 'plot', 'plotted', 'madness', 'miracle', 'entwine', 'disturb', 'prowl', 'surge', 'freerunning', 'sneak', 'emerge', 'saddle', 'saddled', 'saddles', 'suspect', 'suspected', 'warped', 'jump-start', 'casualty', 'splice', 'onto', 'conspire', 'champion', 'unlock', 'bolster', 'prototype', 'daybound', 'nightbound', 'dethrone', 'ingest', 'provoke', 'backup', 'monarch', 'annihilator', 'afflict', 'bushido', 'training', 'decayed', 'morph', 'megamorph', 'disguise', 'turned',
   'overload', 'cleave', 'awaken', 'buyback', 'firebending', 'soulbond',
 ]);
 
@@ -101,7 +102,12 @@ export function subtypeWord(ownSubtypes: readonly string[]): P<{ subtype: string
   return made.read;
 }
 /** The same with the card's own subtypes, for a grammar that is made once. */
-export const subtype: P<{ subtype: string; plural: boolean }> = (t, i, c) => subtypeWord(c.ownSubtypes)(t, i, c);
+export const subtype: P<{ subtype: string; plural: boolean }> = (t, i, c) => {
+  // The one creature type of two words (CR 205.3m).
+  const [time, lord] = [t[i], t[i + 1]];
+  if (time?.k === 'word' && time.w === 'time' && lord?.k === 'word' && /^lords?$/.test(lord.w)) return { v: { subtype: 'Time Lord', plural: lord.w === 'lords' }, i: i + 2 };
+  return subtypeWord(c.ownSubtypes)(t, i, c);
+};
 /** One reader for each list: the list holds every subtype of the card pool, and the grammars ask for its reader at every noun. */
 const SUBTYPE_WORDS = new WeakMap<readonly string[], { n: number; read: P<{ subtype: string; plural: boolean }> }>();
 function subtypeWordOf(ownSubtypes: readonly string[]): P<{ subtype: string; plural: boolean }> {
@@ -114,6 +120,8 @@ function subtypeWordOf(ownSubtypes: readonly string[]): P<{ subtype: string; plu
     if (RULES_WORDS.has(tk.w) || RULES_WORDS.has(w)) return null;
     // A mark and a state, no subtypes (CR 701.54b, 708.2): read as one, nothing would ever have it.
     if (w === 'ring-bearer' || w === 'face-down') return null;
+    // Five creature types together, and none of its own (CR 700.12): filter.ts reads it.
+    if (w === 'outlaw') return null;
     // "Non-Human" says what a thing is not (filter.ts): never a subtype of that name.
     if (/^non-/.test(w)) return null;
     if (CARD_TYPES.includes(w as CardType) || (SUPERTYPES as readonly string[]).includes(w)) return null;
@@ -127,7 +135,7 @@ export const ORDINAL_WORDS: readonly string[] = ['first', 'second', 'third', 'fo
 
 /** Keyword names by their words, longest first: "first strike" before "first". */
 const KEYWORD_PHRASES: readonly [string[], KeywordId][] = KEYWORD_IDS
-  .map((id): [string[], KeywordId] => [KEYWORDS[id].name.toLowerCase().split(' '), id])
+  .map((id): [string[], KeywordId] => [KEYWORDS[id].name.toLowerCase().replace('!', '').split(' '), id])
   .sort((a, b) => b[0].length - a[0].length);
 
 /** A keyword by name ("first strike"), in any case, with no parameter. */
@@ -143,9 +151,9 @@ export const PLAIN_KEYWORDS: ReadonlySet<KeywordId> = new Set<KeywordId>([
   'flying', 'reach', 'haste', 'vigilance', 'firstStrike', 'doubleStrike', 'deathtouch', 'lifelink', 'trample', 'menace',
   'defender', 'indestructible', 'hexproof', 'shroud', 'flash', 'prowess', 'undying', 'persist', 'cascade',
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'changeling',
-  'phasing', 'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk',
-  'battleCry', 'training', 'decayed', 'exploit',
-  'compleated', 'soulbond', 'station', 'convoke',
+  'phasing', 'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk', 'artifactLandwalk', 'legendaryLandwalk', 'snowLandwalk',
+  'battleCry', 'training', 'decayed', 'ingest', 'provoke', 'exploit',
+  'compleated', 'soulbond', 'station', 'convoke', 'umbraArmor', 'forMirrodin', 'startEngines', 'daybound', 'nightbound',
 ]);
 
 /** "white", "blue", "black", "red" or "green" (CR 105.1). */
@@ -153,3 +161,6 @@ export const colorWord: P<Color> = tok((tk) => (tk.k === 'word' ? COLOR_WORDS[tk
 
 /** "in addition to its other types": what is said is had as well (CR 205.1b). */
 export const besidesTypes = alt(lit('in addition to (its|their) other types'), lit('in addition to (its|their) other creature types'));
+
+/** Every landwalk there is (CR 702.14a). */
+export const LANDWALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk', 'artifactLandwalk', 'legendaryLandwalk', 'snowLandwalk', 'landwalkOf'];

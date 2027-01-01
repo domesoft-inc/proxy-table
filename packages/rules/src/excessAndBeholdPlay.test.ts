@@ -41,8 +41,10 @@ describe('"you may behold a Dragon. If you do"', () => {
   const dragon = readCard('Test Wyrm', 'Creature — Dragon', '{4}{R}', 'Flying', '4/4');
   it('a card in hand is shown to everyone', () => {
     const t = playTable({ hands: [[seer, dragon], []] });
-    t.cast(0, 'Test Seer', say(true));
-    expect([countNamed(t, 'Treasure'), t.sc.find('Test Wyrm').zone, t.sc.find('Test Wyrm').revealedTo]).toStrictEqual([1, 'hand', 'all']);
+    const events = t.cast(0, 'Test Seer', say(true));
+    expect(events.flatMap((e) => (e.e.k === 'reveal' ? [[e.e.to, e.e.objs]] : []))).toStrictEqual([['all', [t.sc.id('Test Wyrm')]]]);
+    // Shown for as long as the ability resolves (CR 701.20a).
+    expect([countNamed(t, 'Treasure'), t.sc.find('Test Wyrm').zone, t.sc.find('Test Wyrm').revealedTo]).toStrictEqual([1, 'hand', []]);
   });
   it('a permanent is chosen, and the hand stays hidden', () => {
     const t = playTable({ battlefield: [[dragon], []], hands: [[seer, readCard('Test Worm', 'Creature — Dragon', '{4}{R}', 'Flying', '4/4')], []] });
@@ -55,8 +57,10 @@ describe('"you may behold a Dragon. If you do"', () => {
     t.cast(0, 'Test Seer', say(true));
     expect(countNamed(t, 'Treasure')).toBe(0);
   });
-  it('as a cost it is not read', () => {
-    expect(readings(written('Test Odd', 'Instant', '{R}', 'As an additional cost to cast this spell, behold a Dragon.\nDraw a card.'))).not.toStrictEqual(['understood', 'understood']);
+  it('as a cost it is read (spellCostsPlay.test.ts), of a permanent of your own only', () => {
+    const cost = (what: string): string[] => readings(written('Test Odd', 'Instant', '{R}', 'As an additional cost to cast this spell, behold ' + what + '.\nDraw a card.'));
+    expect(cost('a Dragon')).toStrictEqual(['understood', 'understood']);
+    expect(cost('a Dragon an opponent controls')).not.toStrictEqual(['understood', 'understood']);
   });
 });
 

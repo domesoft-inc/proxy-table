@@ -33,10 +33,12 @@ function applyNow(state: GameState, lib: CardLibrary, steps: readonly StepIR[], 
       const n = typeof s.n === 'object' && 'commanderCasts' in s.n ? castsOfThis(state, spell.id) : quantityAsEntering(state, lib, s.n, seat, spell.id);
       if (n !== null) addEnterCounters(state, spell.id, s.kind, n);
       else emit(state, 'public', { k: 'note', text: chars(state, lib, spell.id).name + ' enters with more counters, but the engine cannot tell how many: put them on by hand.' });
+    } else if (s.op === 'uncounterable') {
+      if (spell.stack) spell.stack.uncounterable = true;
     } else if (s.op === 'grant') {
       state.effects.push({
         id: newId(state, 'e', (id) => state.effects.some((e) => e.id === id)), layer: '6', timestamp: stamp(state), source: null, controller: seat,
-        affected: { locked: [spell.id] }, modify: { k: 'addAbilities', abilities: clone(s.abilities) }, cda: false, duration: 'untilEOT', createdTurn: state.turn.number, origin: 'resolved',
+        affected: { locked: [spell.id] }, modify: { k: 'addAbilities', abilities: clone(s.abilities) }, cda: false, duration: s.dur === 'permanent' ? 'permanent' : 'untilEOT', createdTurn: state.turn.number, origin: 'resolved',
       });
     }
   }
@@ -49,21 +51,23 @@ function applyNow(state: GameState, lib: CardLibrary, steps: readonly StepIR[], 
  */
 export function manaSpentTriggers(state: GameState, lib: CardLibrary, spell: GameObject, seat: Seat, event: number): void {
   const st = spell.stack;
-  if (!st || st.kind !== 'spell') return;
+  // Of an ability, only the riders that speak of one; a mana ability can't be copied and sets off nothing of the kind.
+  const ability = st?.kind === 'activated';
+  if (!st || (st.kind !== 'spell' && !ability) || (ability && st.ability?.kind === 'activated' && st.ability.mana)) return;
   let d: Derived | null = null;
   for (const unit of st.paid.mana) {
     const rider = unit.whenSpent;
-    if (!rider) continue;
+    if (!rider || (ability && !rider.orAbility)) continue;
     d ??= chars(state, lib, spell.id);
     if (rider.on && !matchesFilter(rider.on, d)) continue;
     if (rider.yours && state.cards[spell.card ?? '']?.owner !== seat) continue;
     if (rider.sharesCommanderType && !commandersOf(state, lib, seat).some((c) => shareCreatureType(c, d as Derived))) continue;
     if (rider.now) { applyNow(state, lib, rider.effect.steps, spell, seat); continue; }
-    const ability: AbilityOf<'triggered'> = { kind: 'triggered', conf: 'understood', span: dataSpan(rider.text), when: { ev: 'cast' }, optional: false, effect: clone(rider.effect) };
+    const made: AbilityOf<'triggered'> = { kind: 'triggered', conf: 'understood', span: dataSpan(rider.text), when: { ev: 'cast' }, optional: false, effect: clone(rider.effect) };
     const source = unit.source !== null && findObject(state, unit.source) ? unit.source : null;
     state.pendingTriggers.push({
       id: newId(state, 't', (id) => state.pendingTriggers.some((t) => t.id === id)), controller: seat, source,
-      sourceLki: source === null ? null : clone(chars(state, lib, source)), ability, abilityIndex: null, delayed: null, builtin: null,
+      sourceLki: source === null ? null : clone(chars(state, lib, source)), ability: made, abilityIndex: null, delayed: null, builtin: null,
       event, bindings: { it: { obj: spell.id } }, confidence: 'understood', text: rider.text,
     });
   }

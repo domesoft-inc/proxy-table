@@ -19,6 +19,8 @@ const exiledPossessive = word("creature's", "card's", "permanent's", "artifact's
 /** "the mana value of the exiled creature", "the exiled card's power": thisWay.ts keeps it only where one instruction before exiled something. */
 export const exiledStat: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(word('the'), stat, lit('of the exiled'), exiledNoun), ([, s]): Quantity => ({ stat: s, of: { t: 'result', of: 'exiled' } })),
+  // "the power of the creature exiled this way" (CR 608.2h).
+  map(seq(word('the'), stat, lit('of the'), exiledNoun, lit('exiled this way')), ([, s]): Quantity => ({ stat: s, of: { t: 'result', of: 'exiled' } })),
   map(seq(lit('the exiled'), exiledPossessive, stat), ([, , s]): Quantity => ({ stat: s, of: { t: 'result', of: 'exiled' } })),
 );
 
@@ -31,6 +33,8 @@ export function ifYouDid(prev: StepIR | undefined): ConditionIR | null {
   if (prev.op === 'tap' && prev.orUntap) return null;
   // "Discard a card. If you do, ...", "Sacrifice a creature. If you do, ...": told to you.
   if ((prev.op === 'discard' && !prev.all) || (prev.op === 'playerSacrifices' && !prev.all)) return prev.who === 'you' ? { c: 'result', of: prev.op === 'discard' ? 'discarded' : 'sacrificed', ...(wholeHand(prev) ? { hand: true as const } : {}) } : null;
+  // "Exile ~, then return it to the battlefield transformed. If you do, ...": whether it came.
+  if (prev.op === 'move' && prev.to === 'battlefield' && prev.what.t === 'it') return { c: 'result', of: 'entered' };
   const of = DID[prev.op];
   return of === undefined ? null : { c: 'result', of };
 }

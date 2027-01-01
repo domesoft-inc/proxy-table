@@ -93,8 +93,9 @@ export function chooseAttacks(t: Table, body: PromptBodyOf<'attackers'>, nerve: 
     if (able.length > 0 && finishes(t, seat, able.map((m) => m.it))) {
       // A creature that must attack and cannot reach them goes where it can.
       for (const m of mine) {
-        const target = at(m.targets, seat) ?? (m.must ? m.all[0] : undefined);
-        if (target && (m.must || swing(m.it) > 0)) attacks.push({ id: m.it.id, target });
+        // ("If a creature attacks, all attack if able": whatever can attack without paying goes too.)
+        const target = at(m.targets, seat) ?? (m.must ? m.all[0] : body.together ? m.targets[0] : undefined);
+        if (target && (m.must || body.together || swing(m.it) > 0)) attacks.push({ id: m.it.id, target });
       }
       return { k: 'attackers', attacks };
     }
@@ -102,6 +103,7 @@ export function chooseAttacks(t: Table, body: PromptBodyOf<'attackers'>, nerve: 
 
   // 2. Otherwise each creature attacks where the fight it would get is worth it.
   const plan: { it: ObjectView; target: Target; gain: number; must: boolean }[] = [];
+  const bests: typeof plan = [];
   const total = mine.reduce((n, m) => n + swing(m.it), 0);
   for (const m of mine) {
     let best: { target: Target; gain: number } | null = null;
@@ -131,13 +133,14 @@ export function chooseAttacks(t: Table, body: PromptBodyOf<'attackers'>, nerve: 
       const bias = isObj(target) ? 0 : 0.02 * creaturesOf(t, seat).length + 0.3 / life;
       if (!best || gain + bias > best.gain) best = { target, gain: gain + bias };
     }
+    if (best) bests.push({ it: m.it, target: best.target, gain: best.gain, must: m.must });
     if (best && (m.must || (best.gain > 0.05 && swing(m.it) + mobilized(m.it) > 0))) plan.push({ it: m.it, target: best.target, gain: best.gain, must: m.must });
   }
 
   // 3. Keep enough at home for the swing back: the least useful attackers stay until it is safe.
   const home = creaturesOf(t, t.me);
-  const danger = (): number => {
-    const away = new Set(plan.filter((p) => !has(p.it, 'vigilance')).map((p) => p.it.id));
+  const danger = (group = plan): number => {
+    const away = new Set(group.filter((p) => !has(p.it, 'vigilance')).map((p) => p.it.id));
     const guard = home.filter((o) => !away.has(o.id)).map((o) => ({ ...o, tapped: o.tapped && !has(o, 'vigilance') && away.has(o.id) }));
     const hits = t.foes.map((s) => through(creaturesOf(t, s).filter((o) => !has(o, 'defender')), guard)).sort((a, b) => b - a);
     return hits.reduce((n, h, i) => n + (i === 0 ? h : h * 0.5), 0);
@@ -154,10 +157,15 @@ export function chooseAttacks(t: Table, body: PromptBodyOf<'attackers'>, nerve: 
       break;
     }
   }
-  return { k: 'attackers', attacks: plan.map((p) => ({ id: p.it.id, target: p.target })) };
+  // When one attacks, all that can must: then all of them, or none where that is no good.
+  // (No good either where those that go along were to guard against the swing back.)
+  const bare = (): boolean => danger(bests) > danger([]) && life - danger(bests) < Math.min(nerve.safety, life * 0.45);
+  const going = !body.together || plan.length === 0 ? plan : plan.some((p) => p.must) || (bests.reduce((n, p) => n + p.gain, 0) > 0 && !bare()) ? bests : [];
+  return { k: 'attackers', attacks: going.map((p) => ({ id: p.it.id, target: p.target })) };
 }
 
-export function chooseBlocks(t: Table, body: PromptBodyOf<'blockers'>, nerve: Nerve): AnswerOf<'blockers'> {
+/** The same at every level: a gentle opponent is less bold and overlooks an attack or an answer (mind.ts Style), but blocks as well as it can. */
+export function chooseBlocks(t: Table, body: PromptBodyOf<'blockers'>): AnswerOf<'blockers'> {
   const coming = (t.view.combat?.attackers ?? []).filter((a) => a.defender === t.me).flatMap((a) => {
     const it = find(t, a.id);
     return it ? [{ it, atMe: a.target !== null && !isObj(a.target) }] : [];
