@@ -345,8 +345,12 @@ export function shieldPick(answer: Answer | undefined): number {
 const followsFrom = (state: GameState, board: readonly Derived[], s: PreventionShield, hit: Hit): boolean =>
   s.after?.from === undefined || matchBody(state, s.after.from, hit.src, s.after.you, null, { all: board });
 
+/** Life to gain for prevented damage: each effect's own gain, by what it is the effect of (CR 615.5, 119.9). */
+type Gains = Map<string, { seat: Seat; n: number }>;
+const addGain = (gains: Gains, by: string, seat: Seat, n: number): void => { gains.set(by, { seat, n: (gains.get(by)?.n ?? 0) + n }); };
+
 /** Uses the shields up and says what each prevented (CR 615.7; a 'prevented' event for "when damage is prevented this way", CR 615.13). */
-function useShields(state: GameState, lib: CardLibrary, board: readonly Derived[], hits: readonly Hit[], p: ShieldPlan, life: Map<Seat, number>, back: Hit[]): void {
+function useShields(state: GameState, lib: CardLibrary, board: readonly Derived[], hits: readonly Hit[], p: ShieldPlan, life: Gains, back: Hit[]): void {
   for (const u of p.used) {
     const s = (state.shields ?? []).find((x) => x.id === u.shield);
     if (!s || s.left === undefined || u.n <= 0) continue;
@@ -354,7 +358,7 @@ function useShields(state: GameState, lib: CardLibrary, board: readonly Derived[
     // What follows, at once (CR 615.5).
     const hit = hits[u.hit] as Hit;
     const after = followsFrom(state, board, s, hit) ? s.after : undefined;
-    if (after && 'life' in after) life.set(after.you, (life.get(after.you) ?? 0) + u.n);
+    if (after && 'life' in after) addGain(life, 'shield/' + u.shield, after.you, u.n);
     else if (after && 'tokens' in after) tokensAtOnce(state, lib, after.you, after.tokens, u.n);
     else if (after && 'counters' in after) {
       if ('obj' in hit.to && findObject(state, hit.to.obj) && !countersForbidden(state, lib, hit.to, after.counters)) putCounters(state, lib, hit.to.obj, after.counters, u.n, after.you, 0, after.source ?? undefined);
@@ -437,7 +441,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
    * done once. (Only an effect that prevents a stated amount applies to each source's damage apart, CR 615.10.)
    */
   const taken = new Map<string, { obj: ObjId; kind: string; n: number; rads?: { by: Seat; src: ObjId } }>();
-  const gained = new Map<Seat, number>();
+  const gained: Gains = new Map();
   /** What effects do for the damage they prevented or took the place of, once the rest of it is dealt (CR 615.5, 614.6): one application for all the damage dealt at once, or for that of each source where the effect speaks of "a source". */
   const does = new Map<string, AtOnce>();
   const besides = (source: ObjId | null, by: Seat, name: string, then: EffectIR, hit: Hit, n: number, each: boolean): void => {
@@ -479,11 +483,12 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
         besides(p.src, p.you, p.name, p.then, hit, hit.unpreventable ? whole : p.n === 'all' ? rest : Math.min(p.n, rest), p.each === true);
         if (!hit.unpreventable) rest -= p.n === 'all' ? rest : Math.min(p.n, rest);
       }
-      if (p.gain && !hit.unpreventable && rest > 0) { gained.set(p.you, (gained.get(p.you) ?? 0) + rest); rest = 0; }
+      if (p.gain && !hit.unpreventable && rest > 0) { addGain(gained, p.src, p.you, rest); rest = 0; }
     }
     // What a shield of this turn has follow the damage it prevented (CR 615.5); where another could have prevented it too, the affected player would take this one.
-    const follows = rest > 0 && !hit.unpreventable ? (state.shields ?? []).find((s) => s.after !== undefined && followsFrom(state, board, s, hit) && shieldCovers(state, board, s, hit, target, combat))?.after : undefined;
-    if (follows && 'life' in follows) gained.set(follows.you, (gained.get(follows.you) ?? 0) + rest);
+    const followed = rest > 0 && !hit.unpreventable ? (state.shields ?? []).findIndex((s) => s.after !== undefined && followsFrom(state, board, s, hit) && shieldCovers(state, board, s, hit, target, combat)) : -1;
+    const follows = state.shields?.[followed]?.after;
+    if (follows && 'life' in follows) addGain(gained, 'all/' + followed, follows.you, rest);
     else if (follows && 'tokens' in follows) tokensAtOnce(state, lib, follows.you, follows.tokens, rest);
     else if (follows && 'counters' in follows && target && !countersForbidden(state, lib, { obj: target.id }, follows.counters, force)) putCounters(state, lib, target.id, follows.counters, rest, follows.you, 0, follows.source ?? undefined);
     // What dealt it back, and "when damage is prevented this way", speak of the same rest: prevented once, so by one effect (CR 615.7).
@@ -581,9 +586,9 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     else delete obj.counters[t.kind];
     emit(state, 'public', { k: 'counters', on: { obj: obj.id }, kind: t.kind, delta: -off });
     // As many as were really removed, in turn order (CR 101.4).
-    if (t.rads) for (const seat of apnapOrder(state)) putPlayerCounters(state, lib, seat, 'rad', off, t.rads.by, t.rads.src);
+    if (t.rads) for (const seat of apnapOrder(state)) if (!countersForbidden(state, lib, { player: seat }, 'rad', force)) putPlayerCounters(state, lib, seat, 'rad', off, t.rads.by, t.rads.src);
   }
-  for (const [seat, n] of gained) gainLife(state, lib, seat, n);
+  for (const { seat, n } of gained.values()) if (!lifeLocked(state, lib, seat, 'gain', 'other', force)) gainLife(state, lib, seat, n);
   for (const a of does.values()) runAtOnce(state, lib, a);
   // CR 702.15b, 702.15e: each lifelink source is its own life gain.
   for (const { src, n } of bySource.values()) {
