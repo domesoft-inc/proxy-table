@@ -1731,7 +1731,7 @@ export type Task = TaskBase & (
   /** Before the first hands are drawn: the colors of the commanders whose color is chosen (CR 903.4b; opening.ts). */
   | { k: 'commanderColor'; /** The commander the open question is about. */ card?: CardKey }
   /** Mulligans are over: begin turn 1 (CR 103.8). */
-  | { k: 'beginGame'; /** A player is asked which cards of their hand to exile for what they put onto the battlefield (opening.ts). */ exiling?: true }
+  | { k: 'beginGame'; /** The player whose question is open (opening.ts). */ asked?: Seat; /** It is the question which cards of their hand they exile, for that many they put onto the battlefield. */ exiling?: number }
   /** Perform the turn-based actions of this step (CR 703.4): untap, draw, and so on. */
   | { k: 'turnBasedAction'; step: Step }
   /** CR 508.1: the active player declares attackers. */
