@@ -10,7 +10,7 @@ import { emit } from '../events.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { GameState, ObjId, Seat, Target } from '../state.js';
 import { matchesObjectFilter } from '../layers.js';
-import { countersForbidden, manaTurnsColorless, rulesInForce } from '../playerRules.js';
+import { counterStays, countersForbidden, manaTurnsColorless, rulesInForce } from '../playerRules.js';
 import { countersOn, findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, players, playersMeant, playersOfRef, quantity, speakOf, whole } from './context.js';
@@ -153,7 +153,7 @@ export function moveCounters(run: Run, step: StepOf<'moveCounters'>, answers: An
   const asked = (i: number, most: number): number => { const a = answers?.[i]; return a?.k === 'chooseNumber' ? Math.max(0, Math.min(most, Math.floor(a.n))) : most; };
   for (const [i, kind] of moved.entries()) {
     const n = step.any ? asked(i, held[kind] ?? 0) : step.all ? (held[kind] ?? 0) : 1;
-    if (n <= 0) continue;
+    if (n <= 0 || counterStays(state, run.lib, from, kind)) continue;
     changeCounters(state, { obj: from }, kind, -n, run.you);
     putCounters(state, run.lib, to, kind, n, run.you);
   }
@@ -213,7 +213,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
     for (const id of ids) {
       const held = getObject(state, id).counters;
       for (const kind of Object.keys(held)) {
-        if (step.kind !== '*' && kind !== step.kind) continue;
+        if ((step.kind !== '*' && kind !== step.kind) || counterStays(state, run.lib, id, kind)) continue;
         resultLog(run).countersRemoved += held[kind] ?? 0;
         changeCounters(state, { obj: id }, kind, -(held[kind] ?? 0), run.you);
       }
@@ -253,7 +253,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
   }
   // Counters that were not there were not removed (CR 609.3).
   if (step.remove) began(run, 'countersRemoved');
-  if (step.remove) for (const id of ids) resultLog(run).countersRemoved += Math.min(all, countersOn(getObject(state, id), step.kind));
+  if (step.remove) { for (const id of ids) if (!counterStays(state, run.lib, id, step.kind)) resultLog(run).countersRemoved += Math.min(all, countersOn(getObject(state, id), step.kind)); }
   else began(run, 'countersPut', 'gotCounter');
   const on = (id: ObjId): number => getObject(state, id).counters[step.kind] ?? 0;
   // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.
@@ -265,7 +265,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
     const n = own ? own.get(id) ?? 0 : all;
     if (n === 0 && own) continue;
     if (!may({ obj: id })) continue;
-    if (step.remove) changeCounters(state, { obj: id }, step.kind, -n, run.you);
+    if (step.remove) { if (!counterStays(state, run.lib, id, step.kind)) changeCounters(state, { obj: id }, step.kind, -n, run.you); }
     else {
       const had = on(id);
       putCounters(state, run.lib, id, step.kind, n, run.you);

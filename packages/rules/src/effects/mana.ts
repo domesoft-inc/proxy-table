@@ -105,7 +105,7 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
   if (options.length > 1) {
     if (!answers) {
       return askFor(run, makePrompt(state, {
-        seat: step.who === 'targetPlayer' ? to : run.you, for: run.obj.id, title: 'choosing which mana to add',   // CR 106.4: whoever adds it says which
+        seat: step.who === 'targetPlayer' || step.who === 'thatPlayer' ? to : run.you, for: run.obj.id, title: 'choosing which mana to add',   // CR 106.4: whoever adds it says which
         body: { k: 'modes', min: 1, max: 1, texts: options.map((o) => { const one = o.map((m) => '{' + m + '}').join(''); return 'Add ' + (n <= 10 ? one.repeat(n) : one + ' ' + n + ' times'); }) },
         default: { k: 'modes', modes: [0] },
       }));

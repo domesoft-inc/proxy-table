@@ -159,8 +159,10 @@ export const costPart: P<Piece> = alt<P<Piece>[]>(
     (f.f.zone === undefined || f.f.zone === 'hand'
       ? { part: { k: 'discard' as const, what: { t: 'choose' as const, filter: sortFilter({ ...f.f, zone: 'hand' as const }) }, n } }
       : null)),
+  // "Pay 1 life for each card in your hand", as the cost is paid (CR 119.4, 602.2b).
+  map(lit('pay 1 life for each card in your hand'), () => ({ part: { k: 'life' as const, n: { cards: 'hand' as const, of: 'you' as const } } })),
   // The one amount costs.ts can work out as the cost is paid (CR 903.4).
-  map(seq(lit('pay life'), equalTo), ([, n]) => (typeof n === 'object' && 'commanderColors' in n ? { part: { k: 'life' as const, n } } : null)),
+  map(seq(lit('pay life'), equalTo), ([, n]) => (typeof n === 'object' && ('commanderColors' in n || ('cards' in n && n.cards === 'hand' && n.of === 'you')) ? { part: { k: 'life' as const, n } } : null)),
   // "Pay {E}{E}", and without its verb after "you may pay", "unless you pay" (CR 107.14).
   map(seq(opt(word('pay')), energyRun), ([, n]) => (typeof n === 'number' || isX(n) ? { part: { k: 'energy' as const, n } } : null)),
   map(seq(word('pay'), amount, word('life')), ([, n]) => ({ part: { k: 'life' as const, n } })),

@@ -81,13 +81,14 @@ const FATE: Readonly<Record<PileFate, (one: boolean) => string>> = {
   hand: (one) => (one ? 'goes' : 'go') + ' into the hand', graveyard: (one) => (one ? 'goes' : 'go') + ' into the graveyard', library: (one) => (one ? 'is' : 'are') + ' shuffled into the library', exile: (one) => (one ? 'is' : 'are') + ' exiled',
   battlefield: (one) => (one ? 'goes' : 'go') + ' onto the battlefield', sacrifice: (one) => (one ? 'is' : 'are') + ' sacrificed', destroy: (one) => (one ? 'is' : 'are') + ' destroyed', destroyForGood: (one) => (one ? 'is' : 'are') + ' destroyed',
   stays: (one) => (one ? 'stays' : 'stay') + ' as ' + (one ? 'it is' : 'they are'),
+  bottom: (one) => (one ? 'goes' : 'go') + ' to the bottom of the library',
 };
 
 /** Both piles meet their fate at once as the instruction says; "it" afterwards is the chosen one. */
 function fates(run: Run, step: StepOf<'piles'>, mine: ObjId[], other: ObjId[]): Out {
   const { state, memo } = run;
   const go = (ids: ObjId[], to: PileFate): ObjId[] => {
-    if (to === 'stays' || to === 'sacrifice' || to === 'destroy' || to === 'destroyForGood') return ids;
+    if (to === 'stays' || to === 'bottom' || to === 'sacrifice' || to === 'destroy' || to === 'destroyForGood') return ids;
     // A card found in a library and shuffled into it is there already.
     if (to === 'library') return [...ids.filter((id) => getObject(state, id).zone === 'library'), ...moveAll(run, ids.filter((id) => getObject(state, id).zone !== 'library'), 'library', 'effect')];
     return moveAll(run, to === 'battlefield' ? ableToEnter(run, ids, run.you) : ids, to, 'effect', to === 'battlefield' ? { controller: run.you } : {});
@@ -95,6 +96,8 @@ function fates(run: Run, step: StepOf<'piles'>, mine: ObjId[], other: ObjId[]): 
   const got = go(mine, step.one);
   go(other, step.other);
   memo.them = got;
+  // (They are still on top: what was looked at and not taken.)
+  if (step.other === 'bottom') { memo.them = other; return [{ op: 'move', what: { t: 'it' }, to: 'library', pos: 'bottom' }]; }
   if (step.one === 'sacrifice') return [{ op: 'sacrifice', what: { t: 'it' }, byController: true }];
   if (step.one === 'destroy' || step.one === 'destroyForGood') return [{ op: 'destroy', what: { t: 'it' }, ...(step.one === 'destroyForGood' ? { noRegenerate: true as const } : {}) }];
   return 'next';

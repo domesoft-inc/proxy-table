@@ -100,6 +100,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       return;
     }
     case 'roll': if (inRange(b.seat)) (turnLog(state).rolls ??= []).push({ seat: b.seat, result: b.result }); return;
+    case 'coin': if (inRange(b.seat)) (turnLog(state).flips ??= []).push(b.seat); return;
     case 'counters': {
       const grown = b.delta > 0 && b.kind === '+1/+1' && 'obj' in b.on ? find(b.on.obj) : null;
       if (grown && inRange(grown.controller)) (turnLog(state).plusPut ??= []).push({ by: b.by ?? null, on: grown.controller, creature: grown.types.includes('creature'), n: b.delta, at: grown.id });
@@ -107,6 +108,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         const got = (turnLog(state).gotCounters ??= []);
         if (!got.includes(b.on.obj)) got.push(b.on.obj);
       }
+      if (b.delta < 0 && b.kind === 'energy' && 'player' in b.on && inRange(b.on.player)) { const spent = (turnLog(state).energySpent ??= zeros()); spent[b.on.player] = (spent[b.on.player] ?? 0) - b.delta; }
       const on = 'obj' in b.on ? find(b.on.obj) : null;
       if (b.delta <= 0 || b.by === undefined || !inRange(b.by) || !on || !on.types.includes('creature')) return;
       const list = (turnLog(state).countersOnCreatures ??= zeros());

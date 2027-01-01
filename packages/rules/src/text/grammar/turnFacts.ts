@@ -9,7 +9,7 @@ import { enlistedCondition } from './enlist.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, not, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase } from './filter.js';
-import { quantityPhrase } from './quantity.js';
+import { energySymbol, quantityPhrase } from './quantity.js';
 import { withoutZone } from './otherPlayers.js';
 import { counterKind } from './counterWords.js';
 
@@ -245,6 +245,7 @@ const rolledOrGrew: P<ConditionIR> = map(seq(youHave, alt<P<ConditionIR>[]>(
   map(lit('rolled a die'), () => did('dieRolled', 'you')),
   map(seq(word('rolled'), atLeast, word('dice')), ([, n]) => did('dieRolled', 'you', n)),
   map(seq(lit('rolled a'), number), ([, n]) => (n === 6 ? did('sixRolled', 'you') : null)),
+  map(seq(lit('paid or lost'), atLeast, lazy(() => energySymbol)), ([, n]) => did('energySpent', 'you', n)),
   map(lit('put one or more +1/+1 counters on ~'), () => fact({ k: 'gotCounter', what: SELF, plusByYou: true })),
 ), thisTurn), ([, c]) => c);
 
@@ -259,4 +260,5 @@ const moreAmounts: P<Quantity> = alt<P<Quantity>[]>(
 );
 export const turnFactAmount: P<Quantity> = alt(moreAmounts, map(seq(lit('the number of cards'), youHave, word('drew', 'drawn'), thisTurn), () => ({ happened: 'cardDrawn' as const, who: 'you' as const })));
 /** "for each +1/+1 counter you've put on creatures under your control this turn" (CR 122.6). */
-export const forEachTurnFact: P<Quantity> = map(seq(lit('for each'), counterKind, lit("counter you've put on creatures under your control"), thisTurn), ([, kind]) => (kind === '+1/+1' ? { happened: 'plusYouPut' as const, who: 'you' as const } : null));
+export const forEachTurnFact: P<Quantity> = alt<P<Quantity>[]>(map(seq(lit('for each'), counterKind, lit("counter you've put on creatures under your control"), thisTurn), ([, kind]) => (kind === '+1/+1' ? { happened: 'plusYouPut' as const, who: 'you' as const } : null)),
+  map(seq(lit('for each'), lazy(() => energySymbol), lit("you've paid or lost"), thisTurn), () => ({ happened: 'energySpent' as const, who: 'you' as const })));

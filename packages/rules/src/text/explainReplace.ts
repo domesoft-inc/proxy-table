@@ -91,6 +91,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     const oneOfEach = kinds.length === a.tokens.length && a.tokens.every((t, i) => t.predefined === kinds[i]);
     return 'If you would create ' + w.a(m.what) + ', instead create ' + (oneOfEach ? 'one of each' : made.length <= 2 ? made.join(' and ') : made.slice(0, -1).join(', ') + ', and ' + made[made.length - 1]);
   }
+  if (r.event === 'counters' && a.k === 'change' && m.player === 'you' && m.counter === 'energy') return 'If you would get one or more {E}, you get ' + ((a.times ?? 1) === 2 ? 'twice that many' : 'that many plus ' + num(a.by as number)) + ' {E} instead';
   if (r.event === 'counters' && a.k === 'change' && m.player === 'you') return 'If you would get one or more counters, you get ' + ((a.times ?? 1) === 2 ? 'twice that many' : 'that many plus ' + num(a.by as number)) + ' of each of those kinds of counters instead';
   if (r.event === 'counters' && a.k === 'change' && m.what !== undefined && m.counter !== undefined) {
     const n = (a.times ?? 1) === 2 ? 'twice that many' : 'that many plus ' + num(typeof a.by === 'number' ? a.by : 0);

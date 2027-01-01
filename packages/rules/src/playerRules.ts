@@ -14,7 +14,7 @@
 import { enchantedPlayer } from './enchantPlayer.js';
 import { linkedValues } from './linked.js';
 import { libraryFacts } from './library.js';
-import type { CostSymbol } from '@proxytable/shared';
+import type { Color, CostSymbol } from '@proxytable/shared';
 import { allChars, chars, countedChars } from './characteristics.js';
 import { chosenFits, chosenFor, chosenOf } from './chosen.js';
 import type { Chosen } from './chosen.js';
@@ -85,6 +85,7 @@ function cants(state: GameState, lib: CardLibrary, seat: Seat, what: Rule<'playe
     if (f.rule.during === 'combat' && phaseOf(state.turn.step) !== 'combat') continue;
     if (f.rule.during === 'othersTurns' && state.turn.active === seat) continue;
     if (f.rule.during === 'offSorcery' && sorceryNow(state, seat, state.casting?.obj ?? '')) continue;
+    if (f.rule.did && (f.rule.did === 'attackedYours' ? !(readTurnLog(state)?.attackedSeats?.[seat] ?? []).includes(f.controller) : happened(state, f.rule.did, 'you', seat) === 0)) continue;
     out.push({ f, rule: f.rule });
   }
   return out;
@@ -263,11 +264,14 @@ export function lifeLostTo(force: InForce[], seat: Seat, life: number, n: number
 }
 
 /** Whether mana the seat would lose becomes colorless instead (CR 614.1a, 106.4). */
-export const manaTurnsColorless = (force: InForce[], seat: Seat): boolean => force.some((f) => f.rule.k === 'keepsMana' && f.rule.colorless === true && names(f, f.rule.who, seat));
+export const manaTurnsColorless = (force: InForce[], seat: Seat): Color | 'C' | null => {
+  for (const f of force) if (f.rule.k === 'keepsMana' && (f.rule.colorless || f.rule.into) && names(f, f.rule.who, seat)) return f.rule.into ?? 'C';
+  return null;
+};
 
 /** Whether mana of this type stays in the seat's pool as a step or phase ends (CR 500.5, 106.4). */
 export function keepsMana(force: InForce[], seat: Seat, type: string): boolean {
-  return force.some((f) => f.rule.k === 'keepsMana' && !f.rule.colorless && names(f, f.rule.who, seat) && (f.rule.color === undefined || f.rule.color === type));
+  return force.some((f) => f.rule.k === 'keepsMana' && !f.rule.colorless && !f.rule.into && names(f, f.rule.who, seat) && (f.rule.color === undefined || f.rule.color === type));
 }
 
 /** Whether damage to the seat is dealt as though its source had infect (CR 702.90b). */
@@ -375,7 +379,17 @@ export function enteringCountersForbidden(state: GameState, lib: CardLibrary, as
 
 /** Whether a rule of some object keeps this permanent from being transformed, turned face up, equipped, untapped, enchanted or tapped to crew (CR 101.2); but: a rule of this one does not count ("other Auras"). */
 export function objectCant(state: GameState, lib: CardLibrary, id: ObjId, what: 'transform' | 'beTurnedUp' | 'beEquipped' | 'becomeUntapped' | 'beEnchanted' | 'crewVehicles', but?: ObjId): boolean {
+  // A stun counter that can't be removed keeps it tapped (CR 122.1d, 101.2).
+  if (what === 'becomeUntapped' && (findObject(state, id)?.counters.stun ?? 0) > 0 && counterStays(state, lib, id, 'stun')) return true;
   const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'objectCant' && f.rule.what === what && (but === undefined || f.source !== but));
+  if (force.length === 0 || findObject(state, id)?.zone !== 'battlefield') return false;
+  const d = chars(state, lib, id);
+  return force.some((f) => f.rule.k === 'objectCant' && affects(state, f, f.rule, d));
+}
+
+/** Whether counters of that kind can't be removed from the permanent now (CR 122.1, 101.2). */
+export function counterStays(state: GameState, lib: CardLibrary, id: ObjId, kind: string): boolean {
+  const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'objectCant' && f.rule.what === 'loseCounters' && (f.rule.counterKind ?? kind) === kind);
   if (force.length === 0 || findObject(state, id)?.zone !== 'battlefield') return false;
   const d = chars(state, lib, id);
   return force.some((f) => f.rule.k === 'objectCant' && affects(state, f, f.rule, d));
