@@ -1,5 +1,5 @@
 // Clockwork: 7/8 (2+2+3) in D minor, 24 bars.
-import { MUSIC_RATE, type Loop, type Samples, hz, voice, pluck, soften, bass, drum, snare, crash, reed, choir, chime, once, take, resonate, written, brighten, compose, struck, held, hiss, type OwnSong } from './synth.js';
+import { MUSIC_RATE, type Loop, type Samples, hz, voice, pluck, soften, bass, drum, snare, crash, reed, choir, once, take, resonate, written, brighten, compose, struck, held, hiss, type OwnSong } from './synth.js';
 
 const COG = 60 / 250;
 
