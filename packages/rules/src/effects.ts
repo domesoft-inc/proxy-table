@@ -53,6 +53,7 @@ import { edgeCard } from './effects/edgeCard.js';
 import { windUp } from './effects/windUp.js';
 import { exchangeZones } from './effects/exchangeZones.js';
 import { become } from './effects/become.js';
+import { unlock } from './effects/doors.js';
 import { anotherCounter, counters, doubleCounters, doubleMana, loseMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
@@ -318,6 +319,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   doubleMana,
   loseMana,
   anotherCounter,
+  unlock: (run, step, answers) => unlock(run, step, answers),
   moveCounters,
   takeCounters,
   spreadCounters,

@@ -3,7 +3,7 @@
 import { RING_BEARER_YOURS } from './tempting.js';
 import type { ConditionIR, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, number, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, map, opt, number, seq, tok, word } from './kit.js';
 import { quantityPhrase } from './quantity.js';
 import { keywordName } from './vocab.js';
 
@@ -32,6 +32,11 @@ export const askedConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(it, word('has', 'had'), lit('greater power or toughness than ~')), () => ({ c: 'any', conds: [more('power'), more('toughness')] })),
   map(seq(it, word('has', 'had'), alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const)), lit('greater than'), lazy(() => quantityPhrase)), ([, , stat, , b]) =>
     (JSON.stringify(b).includes('"t":"it"') ? null : { c: 'compare', a: { stat, of: IT }, cmp: '>', b })),
+  // CR 701.54c: counted by the game.
+  map(seq(opt(lit('~ is your ring-bearer and')), lit('the ring has tempted you'), number, lit('or more times this game')), ([bearer, , n]): ConditionIR => {
+    const often: ConditionIR = { c: 'compare', a: { yours: 'ringTimes' }, cmp: '>=', b: n };
+    return bearer ? { c: 'all', conds: [{ c: 'is', what: { t: 'self' }, filter: RING_BEARER_YOURS }, often] } : often;
+  }),
   // "Unless ~ is your Ring-bearer" (CR 701.54a).
   map(lit('~ is your ring-bearer'), () => ({ c: 'is' as const, what: { t: 'self' as const }, filter: RING_BEARER_YOURS })),
   // "If it entered under your control" (CR 110.2a), right after it did.
@@ -40,6 +45,9 @@ export const askedConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(it, alt(lit("doesn't have"), lit("didn't have")), keywordName), ([, , kw]) => (kw === 'suspend' ? null : not(isIt({ keyword: kw })))),
   map(seq(alt<P<unknown>[]>(word("it's", "he's", "she's"), lit('it is'), lit('that creature is')), word('modified')), () =>
     isIt({ anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'itsController' }] })),
+  // "If that creature is equipped", "if it's enchanted" (CR 301.5, 303.4), "if that spell was all colors" (CR 105.2).
+  map(seq(lit('that (creature|permanent|artifact|land) is'), word('equipped', 'enchanted')), ([, w]) => isIt({ attached: w as 'equipped' | 'enchanted' })),
+  map(seq(alt(lit('that (creature|permanent|spell|card)'), word('it')), lit('(is|was) all colors')), () => isIt({ colorCount: ['>=', 5] })),
   // "If that creature was dealt excess damage this turn" (CR 120.10).
   map(seq(alt(lit('that (creature|permanent)'), word('it')), lit('was dealt excess damage this turn')), () => ({ c: 'turnFact', fact: { k: 'excessDamage', of: IT } })),
   map(seq(word('it', 'he', 'she'), lit('was blocked this turn')), () => ({ c: 'turnFact', fact: { k: 'inCombat', what: IT, as: 'blocked' } })),

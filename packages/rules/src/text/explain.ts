@@ -350,7 +350,7 @@ export function quantityText(q: Quantity): string {
   if ('asCast' in q) return quantityText(q.asCast) + ' as you cast ~';
   if ('startingLife' in q) return 'your starting life total' + (q.startingLife > 0 ? ' plus ' + q.startingLife : '');
   if ('playerCounters' in q) return 'the number of ' + q.playerCounters + ' counters you have';
-  if ('yours' in q) return q.yours === 'dungeons' ? "the number of differently named dungeons you've completed" : q.yours === 'speed' ? 'your speed' : q.yours === 'turnsTaken' ? 'the number of turns you have taken this game' : q.yours === 'attackedPower' ? 'the total power of the creatures you attacked with this combat' : 'the number of players who attacked you during their last turn';
+  if ('yours' in q) return q.yours === 'ringTimes' ? 'the number of times the Ring has tempted you this game' : q.yours === 'dungeons' ? "the number of differently named dungeons you've completed" : q.yours === 'speed' ? 'your speed' : q.yours === 'turnsTaken' ? 'the number of turns you have taken this game' : q.yours === 'attackedPower' ? 'the total power of the creatures you attacked with this combat' : 'the number of players who attacked you during their last turn';
   if ('commandersValue' in q) return q.pick ? "that commander's mana value" : q.here ? 'the greatest mana value of a commander you own on the battlefield or in the command zone' : 'the greatest mana value among your commanders';
   if ('totalOf' in q && q.sum === 'number') return 'the number of ' + (q.totalOf.t === 'it' ? 'those cards' : refText(q.totalOf));
   if ('totalOf' in q) return 'the total ' + (q.sum === 'manaValue' ? 'mana value' : q.sum) + ' of ' + (q.totalOf.t === 'it' ? 'those cards' : refText(q.totalOf));
@@ -1473,6 +1473,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one('remove ' + what + ' from ' + (s.from.t === 'each' ? 'among ' + filterText(s.from.filter, true) : refText(s.from)));
     }
     case 'moveCounters': return one('move ' + (s.all ? 'all ' : s.any ? 'any number of ' : 'a ') + (s.kind ? s.kind + ' ' : '') + (s.all || s.any ? 'counters' : 'counter') + ' from ' + refText(s.from) + ' onto ' + refText(s.to));
+    case 'unlock': return one((s.lock ? 'lock or unlock a door of ' : 'unlock a locked door of ') + (s.of ? refText(s.of) : 'a Room you control'));
     case 'anotherCounter': {
       const what = refText(s.on);
       const that = s.on.t === 'target' && s.on.req.what === 'any' ? 'that permanent or player' : s.on.t === 'target' ? 'it' : what;
@@ -1607,10 +1608,12 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         const top = 'exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) ? cardsText(s.n) : ('x' in s.n ? '' : (pendingX = s.n), 'X cards')) + ' of ' + whose + ' library' + (s.faceDown ? ' face down' : '');
         if (s.now) return one(top);
         if (!s.faceDown && s.dur === 'untilEndOfYourNextTurn' && s.anyMana === true && !s.castOnly && s.n !== 1) return one('exile the top ' + (typeof s.n === 'number' ? s.n : 'X') + ' cards of ' + whose + ' library. Until the end of your next turn, you may play those cards. If you cast a spell this way, mana of any type can be spent to cast it');
+        if (s.attackTurns) return one(top + '. During any turn you attacked with ' + attackTurnsWords(s.attackTurns) + ', you may ' + (s.castOnly ? 'cast ' : 'play ') + those + (s.anyMana ? ' and ' + anyManaWords(s.anyMana) + ' that spell' : ''));
         return one(s.dur === 'permanent' ? top + '. You may ' + (s.castOnly ? 'cast' : 'play') + (those === 'that card' ? ' that card for as long as it remains exiled' : ' those cards for as long as they remain exiled') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + (those === 'that card' ? ' it' : ' them') : '')
           : top + (s.dur === 'untilEOT' ? '. Until end of turn' : s.dur === 'untilYourNextTurn' ? '. Until your next turn' : s.dur === 'untilYourNextUpkeep' ? '. Until your next upkeep' : s.dur === 'untilYourNextEndStep' ? '. Until your next end step' : tiedWords(s.dur) !== undefined ? '. For' + (tiedWords(s.dur) as string).slice(4) : '. Until the end of your next turn') + ', you may ' + (s.castOnly ? 'cast ' : 'play ') + those + (s.anyMana ? ' and ' + anyManaWords(s.anyMana) + ' ' + (those === 'that card' ? 'that spell' : 'those spells') : ''));
       }
       // "During any turn you attacked with a commander, you may play those cards": the permission stays, for those turns.
+      if (s.attackTurns) return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library. During any turn you attacked with ' + attackTurnsWords(s.attackTurns) + ', you may ' + (s.castOnly ? 'cast ' : 'play ') + (s.n === 1 ? 'that card' : 'those cards'));
       if (s.commanderTurns) return one('exile the top ' + (isNum(s.n) ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library, during any turn you attacked with a commander, you may play those cards');
       return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library' + (s.faceDown ? ' face down' : '') + (s.now ? '' : ', you may ' + (s.castOnly ? 'cast ' : 'play ') + (s.n === 1 ? 'it' : 'them') + (s.untilNext ? ' until you exile another card with ~' : s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilYourNextEndStep' ? ' until your next end step' : s.dur === 'permanent' ? (s.n === 1 ? ' for as long as it remains exiled' : ' for as long as they remain exiled') : tiedWords(s.dur) ?? ' until the end of your next turn'))
       + (s.free ? ' without paying ' + (s.n === 1 ? 'its mana cost' : 'their mana costs') : '') + (s.less ? ', and spells you cast this way cost ' + s.less.map(symbolText).join('') + ' less to cast' : ''));
@@ -1633,7 +1636,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'warpExile': return one('exile ' + refText(s.what) + ' until it is cast again');
     case 'pair': return one('you may pair ~ with ' + (s.withIt ? 'it' : 'another unpaired creature you control'));
     case 'stationCharge': return one('put charge counters equal to the tapped creature\'s power on ~');
-    case 'animate': return one('return enchanted creature card to the battlefield under your control and attach ~ to it');
+    case 'animate': if (s.what) return one('~ becomes an Aura that enchants what it puts onto the battlefield. Put ' + refText(s.what) + ' onto the battlefield' + (s.tapped ? ' tapped' : '') + ' under your control and attach ~ to it');
+      if (s.tapped) return one('put enchanted creature card onto the battlefield tapped under your control and attach ~ to it');
+      return one('return enchanted creature card to the battlefield under your control and attach ~ to it');
     case 'vault': return one('look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order');
     case 'castNow':
       if (s.any && s.what.t === 'each' && s.what.filter.zone === 'hand' && s.free) return one('you may cast any number of ' + (s.only ? filterText(s.only, false) + ' ' : '') + 'spells from your hand without paying their mana costs');
@@ -1945,6 +1950,7 @@ export const payText = (s: { cost: CostIR; xIn?: Color; least?: 1; x?: Quantity 
 export const payQuestion = (cost: string): string => (cost === 'nothing' ? 'Pay {0}' : /^(?:\{|any )/.test(cost) ? 'Pay ' + cost : cap(cost)) + '?';
 
 /** What mana a permission to cast takes (CR 609.4b). */
+const attackTurnsWords = (k: { with: ObjectFilter; n: number }): string => (k.with.nameIsSelf ? '~' : k.n === 1 ? aFilter(k.with) : k.n + ' or more ' + filterText(k.with, true));
 const anyManaWords = (any: true | 'color' | undefined): string => (any === 'color' ? 'you may spend mana as though it were mana of any color to cast' : 'mana of any type can be spent to cast');
 
 /** The mana of a cost, apart from the part of it that is a waterbend cost (CostIR waterbend). */
@@ -2166,6 +2172,8 @@ export function conditionText(c: ConditionIR): string {
     case 'topCard': return 'the top card of your ' + c.zone + ' is ' + (Object.keys(c.filter).join() === 'colors' ? (c.filter.colors ?? []).map((x) => COLOR_NAMES[x]).join(' or ') : aFilter(c.filter) + ' card');
     case 'castFromZone': return '~ was cast from a ' + c.zone;
     case 'escaped': return '~ escaped';
+    case 'where': return c.is === 'battlefield' ? '~ is on the battlefield' : c.is === 'cameUnder' ? '~ came under your control this turn'
+      : '~ is in your graveyard with ' + (c.directly ? 'a creature card directly' : c.n + ' or more creature cards') + ' above it';
     case 'sinceLastUpkeep': return '~ came under your control since the beginning of your last upkeep';
     case 'youCast': return c.anyone ? 'it was cast' : c.fromHand ? 'you cast it from your hand' : c.from ? 'you cast it from ' + (c.yours ? 'your ' : 'a ') + c.from : 'you cast it';
     case 'cameFrom': return 'it entered from ' + (c.yours ? 'your ' : 'a ') + c.zone;

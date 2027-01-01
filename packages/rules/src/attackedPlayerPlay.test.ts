@@ -43,7 +43,7 @@ describe('a trigger for the turn that was paid for', () => {
 describe('near misses stay with the players', () => {
   it.each([
     'When Test Odd enters, other creatures you control attacking that player get +2/+0 until end of turn.',
-    'Whenever one or more creatures you control attack a player, creatures attacking that player get +2/+0 until end of turn.',
+    'Whenever one or more creatures you control attack one or more of your opponents, creatures attacking that player get +2/+0 until end of turn.',
     'Whenever Test Odd attacks a player who has less life than you, draw a card.',
     'Whenever Test Odd attacks, until end of turn, each other opponent loses 1 life.',
   ])('%s', (text) => {

@@ -251,11 +251,17 @@ export const targetReq: P<TargetReq> = remembered((t, i, c) => {
   if (!r) return null;
   // "Two target cards from an opponent's graveyard": both from that one's.
   const theirs = r.v.what === 'object' && r.v.max > 1 && r.v.filter?.zone === 'graveyard' && r.v.filter.controller === 'opponent' && !r.v.upTo && lit("an opponent's graveyard")(t, r.i - 3, c)?.i === r.i;
+  // "Of their choice", "of defending player's choice": who chooses it (TargetReq.chosenBy); settleCounterMoves.ts keeps it to abilities that know that player.
+  const picks = r.v.max === 1 && r.v.what !== 'player' ? whoseChoice(t, r.i, c) : null;
+  if (picks) return { v: { ...r.v, chosenBy: picks.v, text: phraseText(t, i, picks.i) }, i: picks.i };
   return { v: { ...r.v, ...(theirs ? { equal: { stat: 'graveyard' as const } } : {}), text: phraseText(t, i, r.i) }, i: r.i };
 });
+const whoseChoice: P<'thatPlayer' | 'defendingPlayer'> = alt(
+  map(alt(lit('of their choice'), lit("of that player's choice")), () => 'thatPlayer' as const),
+  map(lit("of defending player's choice"), () => 'defendingPlayer' as const));
 const isCards = (tk: Token | undefined): boolean => tk?.k === 'word' && tk.w === 'cards';
 
-function phraseText(t: readonly Token[], from: number, to: number): string {
+export function phraseText(t: readonly Token[], from: number, to: number): string {
   return t.slice(from, to).map((tk) => (tk.k === 'word' ? (tk.raw === 'X' || /[A-Z]/.test(tk.raw.slice(1)) || (/^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w)) ? tk.raw : tk.w) : tk.k === 'num' ? String(tk.n) : tk.k === 'self' ? '~' : tk.k === 'punct' ? tk.p : tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'sym' ? '{' + tk.s + '}' : '')).join(' ').replace(/ ,/g, ',').replace(/ \/ /g, '/');
 }
 
@@ -506,6 +512,8 @@ export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
 const CONTROLLED = ['creature', 'permanent', 'artifact', 'land', 'enchantment', 'planeswalker', 'spell'] as const;
 /** An object or a player that damage can be dealt to (CR 120.1). */
 export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
+  // After "that player chooses target player who ..." (settleCounterMoves.ts keeps it there).
+  map(lit('the second player'), () => ({ t: 'player' as const, p: 'targetPlayer' as const })),
   // "... to the player or planeswalker it's attacking": bound as the attack is declared (triggers.ts; settleMore.ts keeps it to one attacker).
   map(seq(lit('the player or planeswalker'), alt(lit("it's attacking"), lit('that creature is attacking'), lit('~ is attacking'))), (): Ref => ({ t: 'bound', name: 'attacked' })),
   // "Whenever a source an opponent controls deals damage to you, ~ deals 1 damage to that source's controller" (CR 608.2h).

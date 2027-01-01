@@ -168,6 +168,7 @@ const graveyard: P<{ whose?: Whose }> = alt(
 
 /** CR 404: "a card leaves your graveyard", "a card is put into a graveyard from a library" (from anywhere when it says so). */
 const graveyardEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(lit('another card is put into your graveyard from anywhere'), () => ({ ev: 'putIntoGraveyard' as const, filter: { other: true, token: false }, whose: 'your' as const })),
   map(seq(cards, word('leaves', 'leave'), graveyard), ([s, , g]) => (s.card ? { ev: 'leavesGraveyard' as const, ...group(s.group), ...some(s.kind), ...g } : null)),
   map(seq(cards, alt(lit('is put into exile'), lit('are put into exile')), fromZone), ([s, , z]) => (s.card ? { ev: 'exiled' as const, ...group(s.group), ...some(s.kind), ...z } : null)),
   map(seq(cards, alt(lit('is put into'), lit('are put into')), graveyard, alt(map(lit('from anywhere'), () => ({})), map(alt(lit('from a library'), lit('from your library'), lit('from their library')), () => ({ from: ['library' as ZoneName] })))),
@@ -314,6 +315,8 @@ const ofGroup = (events: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
     if ((r.v.ev === 'losesLife' || (r.v.ev === 'attacks' && r.v.whose === 'opponent')) && !r.v.or && (tk.w === 'it' || (tk.w === 'that' && next?.k === 'word' && ['spell', 'card', 'creature'].includes(next.w))) && rest.slice(0, k).some((x) => x.k === 'word' && x.w === 'target')) return false;
     // Cards that moved together are found again by "one of them" (effects/pick.ts); what is done to that one afterwards is "it".
     if (!r.v.or && CARDS_MOVED.includes(r.v.ev)) {
+      // "Put them onto the battlefield", "exile them": every card that moved with the first is known (triggers.ts, the "also" bindings).
+      if (tk.w === 'them' && r.v.ev !== 'leavesGraveyard' && says(k - 1, 'put', 'exile')) return false;
       const before = rest.slice(0, k);
       const picked = (at: number): boolean => at >= 1 && [['one', 'of', 'them'], ['among', 'those', 'cards']].some((ws) => ws.every((w, j) => { const x = rest[at - 1 + j]; return x?.k === 'word' && x.w === w; }));
       if ((tk.w === 'them' && picked(k - 1)) || (tk.w === 'those' && picked(k)) || (tk.w === 'it' && before.some((_, j) => picked(j)))) return false;

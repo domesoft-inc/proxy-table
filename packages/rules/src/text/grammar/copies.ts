@@ -318,8 +318,8 @@ const NOT_LEGENDARY = /^the cop(?:y isn't|ies aren't) legendary\.?$/i;
 /** "For each token you control, create a token that's a copy of that permanent": one of each, all at once (CR 707.2). */
 /** "Choose any number of target creatures you control. For each of them, create a token that's a copy of that creature, except it has haste." */
 const copyOfChosen: P<Steps> = map(
-  seq(lit('for each of them'), opt(punct(',')), word('create'), alt(lit("a token that's a copy of it"), lit("a token that's a copy of that creature"), lit("a token that's a copy of that permanent")), opt(seq(opt(punct(',')), word('except'), exceptions))),
-  ([, , , , except]): Steps => [{ op: 'token', n: 1, every: true, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'it' }, ...(except ? { except: { mods: except[2] } } : {}) } }],
+  seq(lit('for each of them'), opt(punct(',')), word('create'), alt(lit('a tapped'), word('a')), alt(lit("token that's a copy of it"), lit("token that's a copy of that creature"), lit("token that's a copy of that permanent")), opt(seq(opt(punct(',')), word('except'), exceptions))),
+  ([, , , lead, , except]): Steps => [{ op: 'token', n: 1, every: true, ...(lead === 'a' ? {} : { tapped: true as const }), spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'it' }, ...(except ? { except: { mods: except[2] } } : {}) } }],
 );
 
 /** What there is one copy of each of: "each creature you control", "each creature target player controls", "each card exiled this way", "each of X target permanents". */
