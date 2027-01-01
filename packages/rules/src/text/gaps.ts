@@ -369,7 +369,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'extra-turns-and-phases',
-    what: 'What is said about one extra turn beyond a single instruction for its end step ("skip the untap step of that turn"), extra steps (CR 500.9), an extra phase "after your next combat phase", a turn skipped by a static ability, and controlling another player\'s turn. Read: "take an extra turn after this one" (also with "at the beginning of that turn\'s end step, ..."), "after this phase, there is an additional combat phase [followed by an additional main phase]", "end the turn", "end the combat phase", "skips their next turn / draw step / untap step / upkeep / combat phase", static "skip your draw step", and "remove ... from combat" (CR 500.7, 500.8, 500.11, 614.10, 725).',
+    what: 'What is said about one extra turn beyond a single instruction for its end step ("skip the untap step of that turn"), extra steps other than upkeep and end steps (CR 500.9), an extra phase "after your next combat phase", a turn skipped by a static ability, and controlling another player\'s turn. Read: "take an extra turn after this one" (also with "at the beginning of that turn\'s end step, ..."), "after this phase, there is an additional combat phase [followed by an additional main phase]", "end the turn", "end the combat phase", "skips their next turn / draw step / untap step / upkeep / combat phase", static "skip your draw step", and "remove ... from combat" (CR 500.7, 500.8, 500.11, 614.10, 725).',
     example: 'Take an extra turn after this one. Skip the untap step of that turn.',
     survey: 4,
     compiledAs: 'unread',
