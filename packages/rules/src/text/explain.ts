@@ -1252,14 +1252,14 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     case 'redirect': if (s.next) {
       const { n, player, andPermanents, what, chosenSource, combat } = s.next;
-      const whom = player ? (player === 'you' ? 'you' : PLAYER_WORDS[player]) + (andPermanents ? ' and/or permanents you control' : '') : what ? refText(what) : null;
+      const whom = player && what ? refText(what) + ' and/or you' : player === 'eachOpponent' ? 'an opponent' : player ? (player === 'you' ? 'you' : PLAYER_WORDS[player]) + (andPermanents ? ' and/or permanents you control' : '') : what ? refText(what) : null;
       const kind = (combat ? 'combat ' : '') + 'damage';
       if (s.next.allTurn) return one('all ' + kind + ' that would be dealt' + (whom === null ? '' : ' to ' + whom) + ' this turn' + (s.next.by ? ' by ' + refText(s.next.by) : chosenSource ? ' by ' + chosenSourceText(chosenSource) : '') + ' is dealt to ' + refText(s.to) + ' instead');
       if (n !== undefined) {
         if (!isNum(n) && !('x' in n)) pendingX = n;
         return one('the next ' + (isNum(n) ? String(n) : 'X') + ' ' + kind + ' that would be dealt to ' + (whom ?? 'anything') + ' this turn is dealt to ' + refText(s.to) + ' instead');
       }
-      return one('the next time ' + (chosenSource ? chosenSourceText(chosenSource) + ' would deal ' + kind + (whom === null ? '' : ' to ' + whom) : kind + ' would be dealt to ' + (whom ?? 'anything')) + ' this turn, that damage is dealt to ' + refText(s.to) + ' instead');
+      return one('the next time ' + (s.next.by ? refText(s.next.by) + ' would deal ' + kind + ' to ' + (whom ?? 'anything') : chosenSource ? chosenSourceText(chosenSource) + ' would deal ' + kind + (whom === null ? '' : ' to ' + whom) : kind + ' would be dealt to ' + (whom ?? 'anything')) + ' this turn, that damage is dealt to ' + refText(s.to) + ' instead');
     }
       return one('until end of turn, all damage that would be dealt to you and creatures you control is dealt to ' + refText(s.to) + ' instead');
     case 'ownerTucks': if (s.what.t === 'each') return one('for each ' + filterText(s.what.filter) + ', its owner puts it on their choice of the top or bottom of their library'); if (s.by === 'you') return one('put ' + refText(s.what) + " on your choice of the top or bottom of its owner's library");

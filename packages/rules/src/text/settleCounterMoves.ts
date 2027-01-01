@@ -15,7 +15,7 @@ export function counterMovesFit(body: object): boolean {
   // The same of one that another player chooses: a player the event names, and no other target beside it.
   const picker = /"chosenBy":"(\w+)"/.exec(words)?.[1];
   if (words.includes('{"t":"player","p":"targetPlayer"}') && !words.includes('"beside":')) return false;
-  if (picker !== undefined) {
+  if (picker !== undefined && picker !== 'anOpponent') {
     const when = 'when' in body ? body.when as TriggerIR : null;
     if (!when || when.or || words.split('"req":{').length !== 2) return false;
     if (picker === 'thatPlayer' ? when.whose === 'your' || !namesPlayer(when) : when.oneOrMore || (picker === 'defendingPlayer' ? when.ev !== 'attacks' : !when.filter)) return false;

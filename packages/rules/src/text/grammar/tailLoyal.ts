@@ -2,6 +2,7 @@
 // a hand or exile, cards put down as artifact creatures, a search of every player's library, and what follows creatures tapped for it.
 import type { ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
+import { SAID_BEFORE } from '../../ir.js';
 import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { cardOnly } from './library.js';
@@ -57,7 +58,14 @@ const tapsToShuffle: P<Steps> = map(seq(lit('tap any number of untapped creature
     whenYouDo: { steps: [{ op: 'shuffleInto', what: { ...what, req: { ...what.req, filter: sortFilter({ ...filter, manaValueVs: { cmp: '<=', n: TAPPED } }) } } }] }, tally: 'tapped' }];
 });
 
+const sameOne = (r: Ref): Ref | null => (r.t === 'target' && r.req.max === 1 ? { ...r, i: SAID_BEFORE } : null);
+/** "Tap target creature you control and target creature of an opponent's choice they control. Those creatures fight each other" (CR 701.14). */
+const tapsAndFight: P<Steps> = map(seq(word('tap'), target, word('and'), target, dot, lit('those creatures fight each other')), ([, a, , b]): Steps | null => {
+  const [x, y] = [sameOne(a), sameOne(b)];
+  return x === null || y === null ? null : [{ op: 'tap', what: a }, { op: 'tap', what: b }, { op: 'fight', a: x, b: y }];
+});
+
 /** Those that run over a full stop (effect.ts acrossSentences). */
-export const loyalAcross: P<Steps> = alt<P<Steps>[]>(putsDown, oneOfEach, gathers, phasedTheirs, phasedLong, tapsToShuffle);
+export const loyalAcross: P<Steps> = alt<P<Steps>[]>(putsDown, oneOfEach, gathers, phasedTheirs, phasedLong, tapsToShuffle, tapsAndFight);
 /** Single instructions. */
 export const loyalClauses: P<Steps>[] = [castsYard, castsExiled, freeHand, raisesSome];

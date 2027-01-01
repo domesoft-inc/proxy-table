@@ -479,6 +479,8 @@ export type Binding = { obj: ObjId } | { player: Seat } | { n: number } | { lki:
 /** The stack-only part of an object: a spell, an ability or a manual item (CR 405, 113.7a). */
 export interface StackData {
   kind: StackKind;
+  /** The opponent who chooses the targets "of an opponent's choice" (aims.ts). */
+  picker?: Seat;
   /** Counters an effect said the permanent this spell becomes enters with (CR 614.12). */
   enterWith?: Record<string, number>;
   /** An effect said that it can't be countered (CR 101.2). */

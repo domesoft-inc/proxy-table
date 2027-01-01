@@ -3583,7 +3583,9 @@ export interface TargetReq {
    * "Target creature of their choice", "... of defending player's choice": that player chooses it as the triggered
    * ability is put on the stack (CR 601.2c, 603.3d). Whether it is legal is still judged for the ability's controller.
    */
-  chosenBy?: 'thatPlayer' | 'defendingPlayer' | 'controllerOfIt';
+  chosenBy?: 'thatPlayer' | 'defendingPlayer' | 'controllerOfIt' | /** "Target creature of an opponent's choice", in any spell or ability (aims.ts). */ 'anOpponent';
+  /** With chosenBy 'anOpponent': "... they control", of the opponent who chooses. */
+  ofPicker?: true;
   /**
    * "That player chooses target player who controls more creatures than they do and is their opponent": with chosenBy
    * 'thatPlayer', an opponent of the one who chooses, of whom this amount (said of "that player") is more, or less, than it

@@ -22,6 +22,7 @@ import { eventPlayerIs } from './enchantPlayer.js';
 import { attackingPlayer, monarchOf, monarchTriggers, playerIs } from './monarch.js';
 import { castHow } from './foretell.js';
 import { ask, makePrompt, pushTask, takeAnswer, takeAnswers } from './agenda.js';
+import { nextAim, opponentAims, takeAim } from './aims.js';
 import type { FilterEnv } from './filterMore.js';
 import { countersOf, hasMore, matchesMore, mostOfOpponent, statFor } from './filterMore.js';
 import { announceTargets, effectSteps, enoughModes, markDeadModes, modalMax, modeTexts, namedReqs, spokenPlayer, suggestedModes, targetCandidates, targetReqs } from './casting.js';
@@ -2106,14 +2107,16 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
       return;
     }
   }
-  if (phase === 'targets' && answers) {
+  const reqs = announcedReqs(state, lib, obj);
+  const shared = opponentAims(reqs);
+  if (phase === 'targets' && answers && !shared) {
     const a = answers[0];
     if (a?.k === 'targets') st.targets = a.chosen;
     announceTargets(state, obj);
     divide();
     return;
   }
-  const reqs = announcedReqs(state, lib, obj);
+  if (phase === 'targets' && answers) takeAim(obj, reqs, answers[0]);
   if (reqs.length === 0) return;
   const legal = reqs.map((req) => {
     const all = req.max === 0 ? [] : targetCandidates(state, lib, obj, req);
@@ -2123,6 +2126,18 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   if (first === null) {
     // CR 603.3d (and CR 115.3 for "another target"): no legal choice for a target it requires: the ability is removed from the stack.
     zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'effect'));
+    return;
+  }
+  if (shared) {
+    // "... of an opponent's choice": one question after the other (aims.ts).
+    if (later()) return;
+    const asked = nextAim(state, obj, namedReqs(state, lib, obj, reqs), legal, first);
+    if (asked === 'none') zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'effect'));
+    else if (asked !== null) ask(state, asked, again('targets'));
+    else {
+      announceTargets(state, obj);
+      divide();
+    }
     return;
   }
   if (reqs.every((req, i) => (legal[i] as Target[]).length === req.min)) {

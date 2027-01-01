@@ -2,6 +2,9 @@
 type Pair = readonly [RegExp, string | ((...found: string[]) => string)];
 
 export const SAME_LOYAL: readonly Pair[] = [
+  [/\bAn opponent chooses target creature they control\. Create a token that's a copy of that creature\. (?:That token|It) gains haste until end of turn\. Exile (?:the|that) token at /g, "Create a token that's a copy of target creature of an opponent's choice they control. That token gains haste until end of turn. Exile it at "],
+  [/\b([Tt]arget [a-z]+) of your choice\b/g, '$1'],
+  [/\b([Tt]he next time a source of your choice would deal [^.]*? this turn, that )source deals that damage to ([^.]*? instead)/g, '$1damage is dealt to $2'],
   [/\b(Destroy all creatures target opponent controls\. ~ deals damage to that player equal to) their total power\./g, '$1 the total power of creatures destroyed this way.'],
   [/\bPay any amount of mana\. Look at the top that many cards of your library, then /g, 'You may pay {X}. Look at the top X cards of your library, then '],
   [/\bCreate ([A-Z][A-Za-z' ]*?), a legendary ([a-z]+ [A-Z][a-z]+ artifact token) with /g, 'Create a legendary $2 named $1 with '],
