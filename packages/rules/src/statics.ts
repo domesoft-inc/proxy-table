@@ -217,6 +217,10 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     return seat === undefined ? 0 : quantityPrinted(state, { ...q, count: { ...q.count, controller: 'thatPlayer' } }, all, you, source, seat, lib);
   }
   if ('ofEach' in q || 'ofSpell' in q) return null;
+  if ('playersWho' in q) {
+    const vs = apnapOrder(state).filter((s) => isPlaying(state, s) && (q.among === 'all' || s !== you)).map((seat) => conditionPrinted(state, q.playersWho, all, you, source, seat, undefined, lib));
+    return vs.includes(null) ? null : vs.filter((v) => v === true).length;
+  }
   if ('opponentsLife' in q) return lifeAmong(state, you, q);
   // "for each creature card exiled with ~" (CR 607.2a): the cards the source's linked ability exiled (linked.ts).
   if ('count' in q && q.count.linkedTo !== undefined) return linkedCount(state, lib, source, q.count);
@@ -438,6 +442,10 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
         const seat = state.turn.combat?.attackers.find((a) => a.id === source)?.defender;
         if (seat === undefined) return null;
         seats = [seat];
+      } else if (c.who === 'attachedController') {
+        const host = attached();
+        if (!host) return null;
+        seats = [host.controller];
       } else if (c.who === 'activePlayer') {
         seats = [state.turn.active];
       } else {

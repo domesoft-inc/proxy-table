@@ -195,4 +195,7 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   [/\b(costs \{X\} less to cast, where X is [^."]*?) as this ability resolves\b/g, '$1'],
   [/^(\w+(?: \w+)?), hexproof from activated and triggered abilities$/gm, "$1\n~ can't be the target of abilities your opponents control."],
   [/\bWhen you search your library this way, /g, 'When you do, '],
+  [/\b(If you do, return it) from your graveyard (to the battlefield)\b/g, '$1 $2'],
+  [/\b(target opponent exiles [^,."]* they control, then) they exile\b/g, '$1 exiles'],
+  [/\b(you may cast )cards (exiled with (?:~|this \w+))(?=\.)/g, '$1spells from among cards $2'],
 ];

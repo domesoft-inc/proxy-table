@@ -19,7 +19,7 @@ import { ahead, alt, end, lazy, lit, longest, many, map, number, opt, punct, rem
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
 import { besidesTypes, colorWord, keywordName, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
-import { anyMana } from './spending.js';
+import { ownAnyMana, anyMana } from './spending.js';
 import { asLongAs, asLongAsIt, asLongAsItIs, condition, unless, whileFirst } from './condition.js';
 import { cost, costPart } from './cost.js';
 import { granted, kwAbility } from './effect.js';
@@ -105,6 +105,7 @@ const forEachOwn: P<Quantity> = alt<P<Quantity>[]>(
   // "For each counter on it": of every kind together.
   map(seq(lit('for each counter on'), onEach), (): Quantity => ({ ofEach: 'counters', kind: '*' })),
   map(lit('for each of (its|their) colors'), (): Quantity => ({ ofEach: 'colors' })),
+  map(lit('for each point of bushido it has'), (): Quantity => ({ ofEach: 'bushido' })),
   // (The description takes "with the same name as that creature" along with it: here that creature is each one that gets the bonus.)
   map(seq(lit('for each other'), lazy(() => filterPhrase)), ([, { f: { sharesNameWith, ...f }, plural }]): Quantity | null =>
     (plural || sharesNameWith?.t !== 'it' || (f.zone ?? 'battlefield') !== 'battlefield' ? null : { ofEach: 'named', filter: f })),
@@ -348,7 +349,13 @@ const spellsYouCast: P<{ spells: ObjectFilter; who: 'you' | 'eachOpponent' }> = 
  * "Creatures with power less than ~'s power can't block creatures you control", "creatures your opponents
  * control without flying or reach can't block creatures with power 2 or less" (CR 509.1b): the blockers named first.
  */
+/** With a cost to block instead ("... unless you pay {1}", CR 509.1d) it is no restriction: combatRules.ts reads that. */
 const cantBlockThem: P<StaticRead> = (t, i, c) => {
+  const read = neverBlockThem(t, i, c);
+  return read && costsToBlock(t, read.i, c) ? null : read;
+};
+const costsToBlock: P<unknown> = alt<P<unknown>[]>(lit('unless you pay'), lit('unless their controller pays'));
+const neverBlockThem: P<StaticRead> = (t, i, c) => {
   // "~ can block only creatures with flying": it is kept from every other creature.
   const only = seq(lit('~ can block only creatures with'), keywordName)(t, i, c);
   if (only) return { v: { mods: [rule({ k: 'cantBeBlockedBy', affected: { filter: { types: ['creature'], not: { keyword: only.v[1] as KeywordId } } }, by: { nameIsSelf: true } })] }, i: only.i };
@@ -388,7 +395,7 @@ const ruleChange: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(lit('your devotion to each color and each combination of colors is increased by'), number), ([, n]) => ({ mods: [rule({ k: 'moreDevotion', n })] })),
   map(seq(lit('if you would flip a coin'), punct(','), lit('instead flip two coins and ignore one')), () => ({ mods: [rule({ k: 'twoCoins' })] })),
   map(seq(lit('the first time you flip one or more coins each turn'), punct(','), lit('those coins come up heads and you win those flips')), () => ({ mods: [rule({ k: 'firstCoinsWon' })] })),
-  map(anyMana, (m) => ({ mods: [rule({ k: 'anyMana', ...m })] })),
+  map(alt<P<Omit<Extract<RuleModIR, { k: 'anyMana' }>, 'k'>>[]>(ownAnyMana, anyMana), (m) => ({ mods: [rule({ k: 'anyMana', ...m })] })),
   map(seq(lit('each spell that would cost less than'), number, lit('mana to cast costs'), number, lit('mana to cast')), ([, n, , same]) => (n === same ? { mods: [rule({ k: 'leastCost', n })] } : null)),
   map(seq(lit('for each'), manaRun, lit('in a cost'), punct(','), lit('you may pay 2 life rather than pay that mana')), ([, m]) => (m.length === 1 && m[0]?.kind === 'color' ? { mods: [rule({ k: 'lifeForColor', color: m[0].c })] } : null)),
   map(seq(lit('while voting'), punct(','), alt(map(lit('you may vote an additional time'), () => true), map(lit('you get an additional vote'), () => false))), ([, , may]) => ({ mods: [rule({ k: 'extraVote', ...(may ? { may: true as const } : {}) })] })),
@@ -598,6 +605,11 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   // "~ has flash as long as you control a Merfolk" on an instant or sorcery card, which nothing in the layers looks at (CR 113.6).
   map(seq(lit('~ has flash'), lazy(() => asLongAs)), ([, cond]) => ({ mods: [rule({ k: 'flashIf', cond })] })),
   map(seq(lit('you may cast'), alt(lit('~'), lit('this spell')), lit('as though it had flash if it targets a commander')), () => ({ mods: [rule({ k: 'flashIfTargets', filter: { commander: true } })] })),
+  // "Spend only mana produced by creatures to cast ~" (CR 106.3, 106.6, 601.2h).
+  map(seq(lit('spend only mana produced by'), alt(map(lit('creatures'), () => 'creature' as const), map(lit('basic lands'), () => 'basicLand' as const), map(lit('treasures'), () => 'treasure' as const)), lit('to cast'), alt(lit('~'), lit('this spell'))),
+    ([, made]) => ({ mods: [rule({ k: 'paidWithManaOf', made })] })),
+  map(seq(lit("you can't spend mana to cast"), alt(lit('~'), lit('this spell'))), () => ({ mods: [rule({ k: 'paidWithManaOf', made: 'nothing' })] })),
+  map(seq(lit("~ can't have more than"), number, lazy(() => counterKind), lit('counters on it')), ([, n, kind]) => ({ mods: [rule({ k: 'counterCap', kind, n })] })),
   map(alt(lit("~ can't be copied"), lit("this spell can't be copied")), () => ({ mods: [rule({ k: 'cantBeCopied' })] })),
   map(seq(opt(seq(lit('as long as'), condition, punct(','))), alt(lit("you may activate loyalty abilities of ~ on any player's turn any time you could cast an instant"), lit('you may activate ~ loyalty abilities any time you could cast an instant'))),
     ([held]) => ({ mods: [rule({ k: 'loyaltyAnyTime' })], ...(held !== undefined ? { cond: held[1] } : {}) })),
@@ -632,7 +644,7 @@ const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : 
 const treasureSpent: P<Quantity> = map(lit('for each mana from a treasure spent to cast them'), () => ({ spent: 'any' as const, of: 'source' as const, from: { subtypes: ['Treasure'] } }));
 const onItself = alt(lit('counter on it'), lit('counter on ~'));
 /** What replace.ts can count for a permanent that is entering: also the mana its spell was cast with (CR 601.2h). */
-const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q !== 'number' && 'convokers' in q)
+const enterAmount = (q: Quantity): boolean => staticAmount(q) || (typeof q === 'object' && 'convokers' in q)
   // (Of the type chosen as it enters: text/enterChoice.ts countsOnce.)
   || (typeof q !== 'number' && 'count' in q && q.count.chosenType === true && (() => { const { chosenType: _chosen, ...rest } = q.count; return staticAmount({ ...q, count: rest }); })()) || (typeof q !== 'number' && 'total' in q && q.also !== undefined && [q.of, q.also].every((of) => enterAmount({ total: q.total, of }))) || (typeof q !== 'number' && 'total' in q && q.also === undefined && q.total !== 'counters' && (q.of.zone === undefined || q.of.zone === 'battlefield') && staticAmount({ count: q.of })) || (typeof q !== 'number' && ('spent' in q && q.of === 'source' || 'bound' in q && q.bound === 'timesPaid'));
 

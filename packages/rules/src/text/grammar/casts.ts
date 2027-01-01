@@ -200,7 +200,8 @@ export const castStatics: P<StaticRead>[] = [
   map(lit('play with the top card of your library revealed'), () => ({ mods: [rule({ k: 'revealTop', who: 'you' })] })),
   // Only a spell cast from where spells are cast from (the hand, CR 601.2a): the description takes a
   // "from your graveyard" with it as a zone of its own, and that permission is not this one.
-  map(seq(lit('once during each of your turns'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase, lit('by paying life equal to its mana value rather than paying its mana cost')), ([, , , , f]) => {
+  map(seq(lit('once during each of your turns'), opt(punct(',')), lit('you may cast'), alt(map(lit('a spell from your hand'), () => 'any' as const), map(seq(word('a', 'an'), filterPhrase), ([, x]) => x)), lit('by paying life equal to its mana value rather than paying its mana cost')), ([, , , f]) => {
+    if (f === 'any') return { mods: [rule({ k: 'castFrom', zone: 'hand', cards: {}, who: 'you', oncePerTurn: true, yourTurn: true, payLife: true })] };
     if (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined) return null;
     const { zone: _zone, ...cards } = f.f;
     return { mods: [rule({ k: 'castFrom', zone: 'hand', cards: sortFilter(cards), who: 'you', oncePerTurn: true, yourTurn: true, payLife: true })] };
@@ -275,6 +276,8 @@ export const castSpellRules: P<StaticRead>[] = [
   map(seq(lit('if ~ would be destroyed'), punct(','), lit('regenerate it')), () => ({ mods: [rule({ k: 'regeneratesItself' })] })),
   map(lit("spells and abilities your opponents control can't cause their controller to search their library"), () => ({ mods: [rule({ k: 'cantCauseSearch' })] })),
   map(seq(lit('if an opponent would search a library'), punct(','), lit('that player searches the top'), number, lit('cards of that library instead')), ([, , , n]) => ({ mods: [rule({ k: 'searchTop', n })] })),
+  map(seq(lit("players can't pay life to cast spells or"), opt(word('to')), lit('activate abilities'), opt(lit("that aren't mana abilities"))), ([, , , spared]) => ({ mods: [rule({ k: 'payBan', ...(spared !== undefined ? { notMana: true as const } : {}) })] })),
+  map(lit('you can cast spells only during your turn'), () => ({ mods: [rule({ k: 'playerCant', who: 'you', what: 'cast', during: 'othersTurns' })] })),
   map(seq(lit("players can't pay life or sacrifice"), lazy(() => filterPhrase), lit('to cast spells or activate abilities')), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') && f.f.controller === undefined ? { mods: [rule({ k: 'payBan', sacrifice: f.f })] } : null)),
   map(seq(lit("spells and abilities your opponents control can't cause you to discard cards"), opt(seq(lit('or sacrifice'), lazy(() => filterPhrase)))), ([, more]) => (more && Object.keys(withoutZone(more[1].f)).length > 0 ? null
     : { mods: [rule({ k: 'cantCauseDiscard' }), ...(more ? [rule({ k: 'cantCauseSacrifice', what: {} })] : [])] })),
@@ -320,6 +323,9 @@ export const castSpellRules: P<StaticRead>[] = [
     ({ mods: [rule({ k: 'altCost', cost: { parts: [] }, cond })] })),
   map(seq(lit('you may pay'), manaRun, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost")), word('if'), altCondition), ([, mana, , , , cond]) =>
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, cond })] })),
+  // "... Spend only mana produced by Treasures to cast it this way." (CR 106.6).
+  map(seq(lit('you may pay'), manaRun, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost")), punct('.'), lit('spend only mana produced by treasures to cast it this way')), ([, mana]) =>
+    ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [], madeOnly: 'treasure' } })] })),
   // (After the one with its condition last, of which this would read only the first half.)
   map(seq(opt(seq(word('if'), altCondition, punct(','))), lit('you may pay'), manaRun, lit('rather than pay'), alt(lit("this spell's mana cost"), lit("~ 's mana cost"))), ([when, , mana]) =>
     ({ mods: [rule({ k: 'altCost', cost: { mana, parts: [] }, ...(when ? { cond: when[1] } : {}) })] })),

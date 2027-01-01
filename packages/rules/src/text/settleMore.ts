@@ -217,7 +217,8 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
     if (own.includes('"t":"oneOf","of":{"t":"it"') && !around.found && !several && !(around.when !== undefined && KEEPS_TOGETHER.includes(around.when.ev) && around.when.oneOrMore && !around.when.or)) return byHand(step);
     // "Creatures you control attacking that player": the one player the event says was attacked.
     if (own.includes('"attackingThat"') && !(around.when?.ev === 'attacks' && around.when.defender && !around.when.oneOrMore && !around.when.or)) return byHand(step);
-    if (own.includes('"name":"' + SACRIFICED + '"') && !around.sacrificed) return byHand(step);
+    // (What an emblem or a token can do for itself was settled with its own cost.)
+    if (!around.sacrificed && own.includes('"name":"' + SACRIFICED + '"') && JSON.stringify(rec, (k, v: unknown) => ((NESTED as readonly string[]).includes(k) || k === 'modes' || k === 'abilities' ? undefined : v)).includes('"name":"' + SACRIFICED + '"')) return byHand(step);
     // "Tap target creature. ..., where X is the tapped creature's power": what the instruction before tapped.
     if (own.includes('"name":"' + TAPPED + '"')) {
       if (before?.op !== 'tap' || before.orUntap || before.what.t !== 'target' || before.what.req.max !== 1) return byHand(step);
@@ -261,7 +262,7 @@ const powersOnBoard = (rule: Rec): boolean => [rule.affected && (rule.affected a
   const n = isRec(f) && isRec(f.powerIs) ? f.powerIs.n : undefined;
   return n === undefined || typeof n === 'number' || (isRec(n) && (n.cards === 'hand' && n.of === 'you' || (isRec(n.count) && (n.count.zone ?? 'battlefield') === 'battlefield' && n.distinct === undefined && moreFields(n.count).size === 0)));
 });
-const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap', 'ignoresDefender', 'attacksAsHasty', 'cantActivate', 'crewBonus', 'winOnEmptyDraw', 'drawInOthers', 'attackLimit', 'combatLimit', 'damageByToughness', 'keepsDamage'];
+const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'cantBeBlockedBy', 'mustAttack', 'doesntUntap', 'ignoresDefender', 'attacksAsHasty', 'cantActivate', 'crewBonus', 'winOnEmptyDraw', 'drawInOthers', 'attackLimit', 'combatLimit', 'damageByToughness', 'keepsDamage'];
 /** "It connives" of an ability whose event was not about a permanent of its controller's: who draws and discards is then not "you" (CR 701.50a). */
 const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v, (k, x: unknown) => (k === 'abilities' || (isRec(x) && x.op === 'eachOne') ? undefined : x)));
 /** The size of the source, or of what it is attached to. */
@@ -374,7 +375,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
           const { targets, ...rest } = mod.rule;
           if (k === 'costChange' && targets !== undefined && !only(targets, 'colorCount', 'counters', 'damaged', 'wasDealtDamage', 'enteredThisTurn', 'anyOf', 'attached')) return null;
           // What a reduction counts is counted on the battlefield with the full matcher (playerRules.ts counted).
-          if (k === 'costChange' && rest.per !== undefined) { if (!only({ per: rest.per }, 'colorCount', 'anyOf', 'counters') || !only({ ...rest, per: undefined }, 'colorCount')) return null; continue; }
+          if (k === 'costChange' && rest.per !== undefined) { if (!only({ per: rest.per }, 'colorCount', 'anyOf', 'counters', 'attached') || !only({ ...rest, per: undefined }, 'colorCount')) return null; continue; }
           // So many more blocks for each of what is attached or lies there: counted with the full matcher as blocks are chosen (rules.ts blockLimit).
           if (k === 'extraBlocks' && only({ per: rest.per }, 'colorCount', 'anyOf', 'counters', 'attachedTo') && only({ affected: rest.affected })) continue;
           // The other creatures of a declaration are judged with the full matcher, beside the source (combat.ts loneAttacker).
@@ -384,7 +385,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
           // The spell is judged with what there is to compare it with (castWays.ts fits).
           if (k === 'altCostOf' && comparedOnBoard((mod.rule as Rec).spells)) { if (!only(mod, 'manaValueVs', 'colorCount')) return null; continue; }
           if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount', ...(/"trait":(?!\{"own":)/.test(JSON.stringify(rest)) ? [] : ['trait']), ...(k === 'castFrom' && comparedOnBoard(rest.cards) ? ['manaValueVs'] : []), ...(printedEither(rest.spells) || (k === 'castFrom' && printedEither(rest.cards)) ? ['anyOf'] : [])) : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached', 'trait'] : []), ...(BY_POWER.includes(String(k)) && powersOnBoard(mod.rule) ? ['powerIs'] : []), ...(OF_SOURCE.includes(String(k)) && comparedWith(mod.rule).every((r) => r.t === 'self') ? ['powerVs', 'sameNameAsSource'] : []))) return null;
-        } else if ((mod.fits !== undefined && !only({ filter: mod.fits }, 'attached', 'counters', 'colorCount', 'anyOf')) || !only({ affected: mod.affected }, ...(/"attachedTo":"your(?:Creature|Permanent)"/.test(JSON.stringify(mod.affected)) ? ['attachedTo'] : []), 'attached', 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...(/"trait":(?!\{"notYours":true\})/.test(String(mod.layer).startsWith('7') ? JSON.stringify(mod.affected).replace('"trait":{"makesMana":true}', '') : JSON.stringify(mod.affected)) ? [] : ['trait']), ...(comparedWith(mod.affected).every((r) => r.t === 'self') ? ['inCombatWith'] : []), 'attackingFoe') || !only({ modify: judgedAlone(mod.modify) }, 'attached', 'attachedTo', 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...((mod.modify as Rec).k === 'addActivatedOf' ? ['sameNameAsSource'] : []))) return null;
+        } else if ((mod.fits !== undefined && !only({ filter: mod.fits }, 'attached', 'counters', 'colorCount', 'anyOf')) || !only({ affected: mod.affected }, ...(/"attachedTo":"your(?:Creature|Permanent)"/.test(JSON.stringify(mod.affected)) ? ['attachedTo'] : []), 'attached', 'enteredThisTurn', 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...(/"trait":(?!\{"notYours":true\})/.test(String(mod.layer).startsWith('7') ? JSON.stringify(mod.affected).replace('"trait":{"makesMana":true}', '') : JSON.stringify(mod.affected)) ? [] : ['trait']), ...(comparedWith(mod.affected).every((r) => r.t === 'self') ? ['inCombatWith'] : []), 'attackingFoe') || !only({ modify: judgedAlone(mod.modify) }, 'attached', 'attachedTo', 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...((mod.modify as Rec).k === 'addActivatedOf' ? ['sameNameAsSource'] : []))) return null;
       }
       // "Two or more Equipment are attached to it", "it's blocking or blocked by a Goblin": counted by statics.ts, as attachments and combat stand.
       const near = /"attachedTo":"(?:self|host)"/.test(JSON.stringify(b.cond) ?? '') ? ['attachedTo'] : /"inCombatWith":\{"t":"(?:self|equipped)"\}/.test(JSON.stringify(b.cond) ?? '') ? ['inCombatWith'] : [];
@@ -446,7 +447,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
       if (rep?.event === 'damage' && rep.match) {
         const { source, ...rest } = rep.match;
         const { unless, ...other } = rep as { unless?: unknown };
-        return moreFields({ rep: { ...other, match: rest } }).size === 0 && only({ source }, 'counters', 'anyOf', 'inCombatWith') && comparedWith(source).every((r) => r.t === 'self') && only({ unless }, ...ASKED) ? body : null;
+        return moreFields({ rep: { ...other, match: rest } }).size === 0 && only({ source }, 'counters', 'anyOf', 'attached', 'inCombatWith') && comparedWith(source).every((r) => r.t === 'self') && only({ unless }, ...ASKED) ? body : null;
       }
       // The source of an ability that triggers again likewise (replace.ts extraTriggers).
       if (rep?.event === 'triggerFires' && rep.match) {
@@ -460,7 +461,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
       if (rep?.event === 'counters' || rep?.event === 'zoneChange' || rep?.event === 'enter') {
         const { what, ...match } = (rep.match ?? {}) as Rec;
         const { unless, ...other } = rep as { unless?: unknown };
-        if ((b.rep as { apply: Rec }).apply.k !== 'entersAsCopy' && moreFields(what).size > 0) return moreFields({ rep: { ...other, match } }).size === 0 && only({ what }, 'counters', 'anyOf') && only({ unless }, ...ASKED) ? body : null;
+        if ((b.rep as { apply: Rec }).apply.k !== 'entersAsCopy' && moreFields(what).size > 0) return moreFields({ rep: { ...other, match } }).size === 0 && only({ what }, 'counters', 'anyOf', 'attached') && only({ unless }, ...ASKED) ? body : null;
       }
       // "Enter as a copy of any creature card in your graveyard that was put there ...": the full matcher looks (enterCopy.ts).
       const copied = b.rep as { apply?: Rec } | undefined;

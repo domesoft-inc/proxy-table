@@ -54,6 +54,8 @@ export const player: P<PlayerRef> = remembered(alt<P<PlayerRef>[]>(
   // Of the card another ability of this one exiled (CR 607.2a; text/settleDesignations.ts keeps it to such abilities).
   map(alt(lit("the exiled card's owner"), lit("the exiled permanent's owner"), lit("the exiled creature's owner")), () => 'ownersOfExiled' as const),
   // The player an Aura is attached to (CR 303.4m), and the monarch (CR 726.1); text/settleDesignations.ts keeps them to where the engine knows who that is.
+  map(lit("enchanted (creature's|permanent's|land's|artifact's) controller"), () => 'hostController' as const),
+  map(lit("enchanted (creature's|permanent's|land's|artifact's) owner"), () => 'hostOwner' as const),
   map(lit('enchanted player'), () => 'enchantedPlayer' as const),
   map(lit('the monarch'), () => 'monarch' as const),
   map(lit('the promised opponent'), () => 'giftee' as const),
@@ -67,7 +69,7 @@ export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   playerToRight: 'the player to your right', playerToLeft: 'the player to your left',
   thatPlayer: 'that player', targetOpponent: 'target opponent',
   controllerOfSource: "that source's controller", opponentsWhoCouldNot: "each opponent who can't", eachOtherOpponent: 'each other opponent', eachButControllerOfIt: 'each player other than its controller', eachButOwnerOfIt: 'each player other than its owner', eachButThatPlayer: 'each player other than that player', sourceController: "~'s controller", sourceOwner: "~'s owner", chosenPlayer: 'the chosen player',
-  enchantedPlayer: 'enchanted player', monarch: 'the monarch', giftee: 'the promised opponent', thatOrController: "that player or that permanent's controller", thosePlayers: 'each of those players', attackingOpponent: 'each opponent attacking that player',
+  enchantedPlayer: 'enchanted player', hostController: "enchanted permanent's controller", hostOwner: "enchanted permanent's owner", monarch: 'the monarch', giftee: 'the promised opponent', thatOrController: "that player or that permanent's controller", thosePlayers: 'each of those players', attackingOpponent: 'each opponent attacking that player',
 };
 
 /** True for players named in the third person singular ("each opponent loses", "you lose"). */

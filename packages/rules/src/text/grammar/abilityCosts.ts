@@ -37,13 +37,17 @@ const some: P<number> = map(amount, (n) => (n === 'x' ? null : n));
 const abilityCostChange: P<{ mods: StaticIR[] }> = map(seq(
   alt<P<Partial<Change>>[]>(
     map(lit("abilities you activate that aren't mana abilities"), () => ({ notMana: true as const })),
+    map(seq(alt(lit("~ 's"), lit("this (artifact|equipment) 's")), lit('equip ability')), () => ({ sort: 'equip' as const, sources: 'self' as const })),
     map(lit("enchanted artifact's activated abilities"), () => ({ sources: 'holder' as const })),
     map(seq(sort, opt(activatedBy), opt(ofThese), opt(lazy(() => aimed))), ([s, who, sources, at]): Partial<Change> =>
       ({ ...(s === 'any' ? {} : { sort: s }), ...(sources !== undefined ? { sources } : {}), ...(who !== undefined ? { who } : {}), ...(at !== undefined ? { aimed: at } : {}) }))),
-  word('cost'), amount, word('less', 'more'), lit('to activate'),
+  word('cost', 'costs'), amount, word('less', 'more'), lit('to activate'), opt(map(seq(lit('if it targets'), word('a', 'an'), filterPhrase), ([, , f]) => (there(f, false) ? f.f : null))),
   opt(alt<P<Quantity>[]>(map(seq(punct(','), lit('where x is'), lazy(() => quantityPhrase)), ([, , q]) => q), forEach)),
   opt(lit("unless they're mana abilities")),
-  opt(seq(punct('.'), floorSaid))), ([of, , n, way, , q, spared, floor]) => {
+  opt(seq(punct('.'), floorSaid))), ([said, , n, way, , hit, q, spared, floor]) => {
+  // "~'s equip ability costs {2} less to activate if it targets a colorless creature" (CR 601.2f, 602.2b).
+  if (hit !== undefined && said.aimed !== undefined) return null;
+  const of: Partial<Change> = hit === undefined ? said : { ...said, aimed: hit };
   if ((n === 'x' || (n !== 1 && q !== undefined)) && !(n === 'x' && q !== undefined)) return null;
   const more = way === 'more';
   const notMana = spared !== undefined || of.notMana === true;

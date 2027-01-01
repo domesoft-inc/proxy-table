@@ -7,6 +7,7 @@
 // by resolved effects are in GameState.ruleEffects.
 import { readingGifts } from './spellKeywords.js';
 import { allChars, chars } from './characteristics.js';
+import { clone } from './clone.js';
 import type { Comparison, ConditionIR, CostIR, KeywordId, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { worksIn } from './ir.js';
 import { evasionAllows, minBlockers } from './keywords.js';
@@ -421,9 +422,12 @@ export function fewestBlockers(state: GameState, rb: RuleBoard, d: Derived): num
 }
 
 /** The players d must attack if able, by "attack you this turn if able" (or "that player"), and how many effects ask it for each: every one is a requirement of its own (CR 508.1d). */
-export function mustAttackPlayers(state: GameState, rb: RuleBoard, d: Derived): Map<Seat, number> {
-  const out = new Map<Seat, number>();
+export function mustAttackPlayers(state: GameState, rb: RuleBoard, d: Derived): Map<Seat | ObjId, number> {
+  const out = new Map<Seat | ObjId, number>();
   for (const e of combatRulesFor(state, rb, 'mustAttackYou', d)) {
+    if (e.rule.what === 'any') continue;
+    // "Attack ~ if able": a planeswalker of another player's.
+    if (e.rule.what === 'source') { if (e.attacked !== undefined) out.set(e.attacked, (out.get(e.attacked) ?? 0) + 1); continue; }
     const seat = e.whom ?? e.controller;
     if (seat !== d.controller) out.set(seat, (out.get(seat) ?? 0) + 1);
   }
@@ -435,27 +439,43 @@ export function mustAttackPlayers(state: GameState, rb: RuleBoard, d: Derived): 
   return out;
 }
 
+/** How many effects say that d attacks if able, whoever it attacks (CR 508.1d). */
+export const toldToAttack = (state: GameState, rb: RuleBoard, d: Derived): number =>
+  timesRuled(state, rb, 'mustAttack', d) + combatRulesFor(state, rb, 'mustAttackYou', d).filter((e) => e.rule.what === 'any').length;
+
 /** CR 510.1a: whether d assigns combat damage equal to its toughness rather than its power. */
 export function damageByToughness(state: GameState, rb: RuleBoard, d: Derived): boolean {
   return staticRulesOn(state, rb, 'damageByToughness', d).length > 0 || combatRulesOn(state, 'damageByToughness', d.id).length > 0;
 }
 
-/** Whether the engine pays a combat cost itself: mana only (the rest is left to the players, never charged wrongly). */
-export const payableByEngine = (cost: CostIR): boolean => cost.parts.length === 0 && !cost.tap && !cost.untap && !(cost.mana ?? []).some((s) => s.kind === 'x');
+/**
+ * A combat cost the engine pays itself (CR 508.1g, 509.1d): mana without {X}, a stated amount of life,
+ * and a stated number of permanents sacrificed, returned to hand or tapped.
+ */
+export const payableByEngine = (cost: CostIR): boolean => cost.parts.every((p) => (p.k === 'life' && typeof p.n === 'number')
+  || ((p.k === 'sacrifice' || p.k === 'returnToHand' || p.k === 'tapOther') && p.what.t === 'choose' && typeof p.n === 'number' && p.totalPower === undefined))
+  && !cost.tap && !cost.untap && !(cost.mana ?? []).some((s) => s.kind === 'x');
 
-/** Several costs as one (CR 508.1g, 509.1d): generic mana added up, every other symbol kept. null: nothing to pay. */
+/** Several costs as one (CR 508.1g, 509.1d): generic mana added up, every other symbol kept; life added up, and so are permanents of one description. null: nothing to pay. */
 export function totalOf(costs: readonly CostIR[]): CostIR | null {
   let generic = 0;
   const rest: NonNullable<CostIR['mana']> = [];
   for (const c of costs) for (const s of c.mana ?? []) { if (s.kind === 'generic') generic += s.n; else rest.push({ ...s }); }
-  if (generic === 0 && rest.length === 0) return null;
-  return { mana: [...(generic > 0 ? [{ kind: 'generic' as const, n: generic }] : []), ...rest], parts: [] };
+  const parts: CostIR['parts'] = [];
+  const sort = (p: CostIR['parts'][number]): string => JSON.stringify({ ...p, n: 0 });
+  for (const p of costs.flatMap((c) => c.parts)) {
+    const same = parts.find((o) => sort(o) === sort(p));
+    if (same && 'n' in same && 'n' in p && typeof same.n === 'number' && typeof p.n === 'number') same.n += p.n; else parts.push(clone(p));
+  }
+  if (generic === 0 && rest.length === 0 && parts.length === 0) return null;
+  if (generic === 0 && rest.length === 0) return { parts };
+  return { mana: [...(generic > 0 ? [{ kind: 'generic' as const, n: generic }] : []), ...rest], parts };
 }
 
 /** Whether a cost for attacking "you", or "you or planeswalkers you control", is one for attacking this target. */
 function aimedAt(rb: RuleBoard, defender: 'you' | 'yours' | 'walkers' | undefined, target: Target, you: Seat): boolean {
   if (defender === undefined) return true;
-  if ('player' in target) return target.player === you && defender !== 'walkers';
+  if ('player' in target) return defender !== 'walkers' && target.player === you;
   const at = rb.byId.get(target.obj);
   return defender !== 'you' && at !== undefined && at.controller === you && at.types.includes('planeswalker');
 }
@@ -481,10 +501,16 @@ function ofCounters(state: GameState, rule: { cost: CostIR; perCounters?: true |
   return { ...rule.cost, mana: (rule.cost.mana ?? []).map((s) => (s.kind === 'x' ? { kind: 'generic' as const, n } : s)) };
 }
 
-/** What its controller must pay for d to block (CR 509.1d); null when nothing. */
-export function blockCost(state: GameState, rb: RuleBoard, d: Derived): CostIR | null {
+/** What its controller must pay for d to block these attackers (CR 509.1d); null when nothing. */
+export function blockCost(state: GameState, rb: RuleBoard, d: Derived, attackers: readonly ObjId[]): CostIR | null {
   const costs: CostIR[] = [];
-  for (const m of staticRulesOn(state, rb, 'blockCost', d)) { const cost = ofCounters(state, m.rule, d); if (payableByEngine(cost)) costs.push(cost); }
+  for (const m of staticRulesOn(state, rb, 'blockCost', d)) {
+    const whom = m.rule.k === 'blockCost' ? m.rule.whom : undefined;
+    // "can't block creatures with power 3 or greater unless ...": only when one of those is blocked.
+    if (whom !== undefined && !attackers.some((id) => { const at = rb.byId.get(id); return at !== undefined && affects(state, { ...m.rule, affected: whom }, m.src, at, rb.all); })) continue;
+    const cost = ofCounters(state, m.rule, d);
+    if (payableByEngine(cost)) costs.push(cost);
+  }
   for (const e of combatRulesFor(state, rb, 'blockCost', d)) if (payableByEngine(e.rule.cost)) costs.push(e.rule.cost);
   return totalOf(costs);
 }

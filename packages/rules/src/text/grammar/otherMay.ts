@@ -24,6 +24,9 @@ export function toldTo(steps: readonly StepIR[], who: PlayerRef): StepIR[] | nul
       // Nothing in it may count what "you" have: that would now be the other player.
       if (JSON.stringify(s).includes('"you"', JSON.stringify(s).indexOf('"who":"you"') + 11)) return null;
       out.push({ ...s, who });
+    } else if (s.op === 'token' && who === 'thatPlayer' && s.under === undefined && typeof s.n === 'number' && !JSON.stringify(s).includes('"you"')) {
+      // "That player may create a tapped 2/2 black Zombie creature token" (CR 111.2).
+      out.push({ ...s, under: 'thatPlayer' });
     } else if ((s.op === 'discard' || s.op === 'playerSacrifices') && s.who === 'you' && s.whoRef === undefined && typeof s.n === 'number' && !JSON.stringify(s).includes('"controller"')) {
       // "... may discard a card", "... may sacrifice a land of their choice" (CR 701.9a, 701.21a).
       out.push({ ...s, who });
