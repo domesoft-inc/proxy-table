@@ -10,7 +10,7 @@ import { emit } from '../events.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { GameState, ObjId, Seat, Target } from '../state.js';
 import { matchesObjectFilter } from '../layers.js';
-import { counterStays, countersForbidden, manaTurnsColorless, rulesInForce } from '../playerRules.js';
+import { counterRoom, counterStays, countersForbidden, manaTurnsColorless, rulesInForce } from '../playerRules.js';
 import { countersOn, findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, players, playersMeant, playersOfRef, quantity, speakOf, whole } from './context.js';
@@ -60,6 +60,11 @@ export function loseMana(run: Run, step: StepOf<'loseMana'>): Out {
   return 'next';
 }
 
+/** Whether a counter of that kind can come off the object, and whether another can go there (CR 101.2, 614.17). */
+const mayLose = (run: Run, obj: ObjId, kind: string): boolean => !counterStays(run.state, run.lib, obj, kind);
+const mayGain = (run: Run, on: Target, kind: string): boolean => !countersForbidden(run.state, run.lib, on, kind, rulesInForce(run.state, run.lib))
+  && !('obj' in on && counterRoom(chars(run.state, run.lib, on.obj), kind, getObject(run.state, on.obj).counters[kind] ?? 0) <= 0);
+
 /** One more counter of each kind it has, or of one that the player chooses, on a permanent or a player (CR 122.1, 608.2d); with none there, nothing. */
 export function anotherCounter(run: Run, step: StepOf<'anotherCounter'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
@@ -67,17 +72,20 @@ export function anotherCounter(run: Run, step: StepOf<'anotherCounter'>, answers
   if (step.orRemove && !step.each) {
     // One question: which counter, and whether it comes off or gets another beside it.
     const kinds = obj === undefined ? [] : Object.entries(getObject(state, obj).counters).flatMap(([k, n]) => (n > 0 ? [k] : []));
-    if (obj === undefined || kinds.length === 0) return 'next';
-    if (!answers) {
+    if (obj === undefined) return 'next';
+    // What can't be done is no choice (CR 608.2d).
+    const ways = kinds.flatMap((kind) => [...(mayLose(run, obj, kind) ? [{ kind, off: true }] : []), ...(mayGain(run, { obj }, kind) ? [{ kind, off: false }] : [])]);
+    if (ways.length === 0) return 'next';
+    const usual = Math.max(0, ways.findIndex((w) => !w.off));
+    if (!answers && ways.length > 1) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing a counter to remove or add',
-        body: { k: 'modes', min: 1, max: 1, texts: kinds.flatMap((k) => ['Remove a ' + k + ' counter', 'Put another ' + k + ' counter on it']) }, default: { k: 'modes', modes: [1] },
+        body: { k: 'modes', min: 1, max: 1, texts: ways.map((w) => (w.off ? 'Remove a ' + w.kind + ' counter' : 'Put another ' + w.kind + ' counter on it')) }, default: { k: 'modes', modes: [usual] },
       }));
     }
-    const said = answers[0]?.k === 'modes' ? answers[0].modes[0] ?? 1 : 1;
-    const kind = kinds[Math.floor(said / 2)];
-    if (kind !== undefined && said % 2 === 0) { if (!counterStays(state, lib, obj, kind)) changeCounters(state, { obj }, kind, -1, run.you); }
-    else if (kind !== undefined && !countersForbidden(state, lib, { obj }, kind, rulesInForce(state, lib))) putCounters(state, lib, obj, kind, 1, run.you);
+    const way = ways[(answers?.[0]?.k === 'modes' ? answers[0].modes[0] : undefined) ?? usual];
+    if (way?.off) changeCounters(state, { obj }, way.kind, -1, run.you);
+    else if (way) putCounters(state, lib, obj, way.kind, 1, run.you);
     memo.them = [obj];
     return 'next';
   }
@@ -94,18 +102,21 @@ export function anotherCounter(run: Run, step: StepOf<'anotherCounter'>, answers
     }));
   }
   const a = answers?.[0];
-  if (step.each && step.orRemove && !answers) {
+  // Of each kind what can be done; where both can, the player says which (CR 608.2d).
+  const loses = obj === undefined || !step.orRemove ? [] : kinds.filter((kind) => mayLose(run, obj, kind));
+  const either = loses.filter((kind) => mayGain(run, on, kind));
+  if (step.each && either.length > 0 && !answers) {
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.obj.id, title: 'choosing what loses a counter',
-      body: { k: 'modes', min: 0, max: kinds.length, texts: kinds.map((k) => 'Remove a ' + k + ' counter instead of putting one more.') }, default: { k: 'modes', modes: [] },
+      body: { k: 'modes', min: 0, max: either.length, texts: either.map((k) => 'Remove a ' + k + ' counter instead of putting one more.') }, default: { k: 'modes', modes: [] },
     }));
   }
-  const off = new Set(step.orRemove && a?.k === 'modes' ? a.modes.map((i) => kinds[i]) : []);
+  const off = new Set([...loses.filter((kind) => !either.includes(kind)), ...(step.orRemove && a?.k === 'modes' ? a.modes.map((i) => either[i]) : [])]);
   const one = a?.k === 'chooseType' && kinds.includes(a.type) ? a.type : (kinds[0] as string);
   // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.
   const force = rulesInForce(state, lib);
   for (const kind of step.each ? kinds : [one]) {
-    if (off.has(kind) && 'obj' in on) { if (!counterStays(state, lib, on.obj, kind)) changeCounters(state, on, kind, -1, run.you); continue; }
+    if (off.has(kind)) { changeCounters(state, on, kind, -1, run.you); continue; }
     if (countersForbidden(state, lib, on, kind, force)) continue;
     if ('obj' in on) putCounters(state, lib, on.obj, kind, 1, run.you);
     else putPlayerCounters(state, lib, on.player, kind, 1, run.you);
