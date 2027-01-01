@@ -303,6 +303,7 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
     }
     // Face down is a status of permanents and spells, and the way of exiling face down (CR 406.3, 708).
     if (req.faceDown && (to === 'battlefield' || to === 'stack' || to === 'exile')) created.status.faceDown = true;
+    if (req.faceDown && req.downAs && to === 'battlefield') created.downAs = clone(req.downAs);
     if (req.faceDown && req.onlyFor && to === 'exile') created.onlyFor = [...req.onlyFor];
     if (req.putBy !== undefined && to === 'battlefield') created.putBy = req.putBy;
     // Casting fills the stack data (casting.ts); until then the object is a spell nobody has read.

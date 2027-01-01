@@ -23,8 +23,11 @@ suite('a copy of an exiled card that is cast', () => {
     for (const text of [
       'When Test Odd enters, copy it. You may cast the copy without paying its mana cost.',
       'When Test Odd enters, draw a card, then copy the exiled card. You may cast the copy without paying its mana cost.',
+      'When Test Odd enters, copy it. You may cast the copy.',
       'Whenever Test Odd attacks, exile up to one target instant or sorcery card from your graveyard and copy it twice. You may cast the copies without paying their mana costs.',
     ]) expect(readings(written('Test Odd', 'Creature \u{2014} Bird', '{1}', text, { pt: '1/1' }))).not.toContain('understood');
+    // For its mana cost, when nothing says otherwise (played in turnEventsPlay.test.ts).
+    expect(new Set(readings(written('Test Odd', 'Creature \u{2014} Bird', '{1}', 'Whenever Test Odd attacks, exile up to one target instant or sorcery card from your graveyard and copy it. You may cast the copy.', { pt: '1/1' })))).toStrictEqual(new Set(['understood']));
   });
 
   it('is a spell its controller cast; the card stays in exile and the copy is gone', () => {

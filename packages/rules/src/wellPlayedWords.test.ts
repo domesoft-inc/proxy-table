@@ -67,7 +67,7 @@ describe('+1/-1 or -1/+1', () => {
     for (const yes of [true, false]) {
       const t = playedWhole({ hands: [[cloak], []], battlefield: [[...lands(3), bear('Test Two', '{1}{R}')], []] });
       t.cast(0, 'Test Cloak', aimAt(['Test Two']));
-      t.activate(0, 'Test Cloak', 1, (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined));
+      t.activate(0, 'Test Cloak', 1, (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [yes ? 0 : 1] } : undefined));
       const d = chars(t.sc.state, t.sc.lib, t.sc.id('Test Two'));
       expect([d.power, d.toughness]).toEqual(yes ? [3, 1] : [1, 3]);
     }

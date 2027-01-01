@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
 import { basic, creature } from './testing/scenario.js';
-import { aimAt, both, playTable, say, written } from './testing/play.js';
+import { aimAt, both, playTable, say, written, option } from './testing/play.js';
 
 // Wordings of cards that are played a lot, each a small thing of its own.
 
@@ -53,7 +53,7 @@ describe('playing them', () => {
   it.each([[true, []], [false, ['Test Giant']]] as const)('one boost or the other: up %s', (up, left) => {
     const Shift = written('Test Shift', 'Instant', '{1}', 'Target creature gets +1/-3 or -3/+1 until end of turn.');
     const t = playTable({ hands: [[Shift]], battlefield: [[], [creature('Test Giant', '{3}', 3, 3)]] });
-    t.cast(0, 'Test Shift', both(aimAt(['Test Giant']), say(up)));
+    t.cast(0, 'Test Shift', both(aimAt(['Test Giant']), option(up ? 0 : 1)));
     expect(t.names(t.sc.state.zones.battlefield)).toStrictEqual(left);
   });
 

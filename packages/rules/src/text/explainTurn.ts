@@ -171,3 +171,15 @@ export function statCompareText(c: Extract<ConditionIR, { c: 'compare' }>, quant
   if (typeof a !== 'object' || !('stat' in a) || a.of.t !== 'it' || than === undefined) return null;
   return 'its ' + (a.stat === 'manaValue' ? 'mana value' : a.stat) + ' is ' + than + ' ' + quantityText(c.b);
 }
+
+/** What happened this turn, of an amount or a condition that counts events (ir.ts turnEvents): "you cycled a card". */
+export function turnEventsText(w: TriggerIR, filterText: (f: ObjectFilter, many?: boolean) => string): string {
+  switch (w.ev) {
+    case 'discards': return 'you cycled a card';
+    case 'countersPut': return 'you put a counter on ~';
+    case 'facesDilemma': return 'you faced a dilemma';
+    case 'leavesGraveyard': return 'a ' + filterText(w.filter ?? {}) + ' card left your graveyard';
+    case 'dealsDamage': return 'the permanent this is attached to dealt combat damage to a creature';
+    default: return 'that happened';
+  }
+}

@@ -480,9 +480,9 @@ const oneAndItsKin: P<Ref> = map(seq(alt(enchantedRef('creature'), map(lit('equi
 const itAndSelf: P<Ref> = map(seq(thatRef('creature', 'permanent', 'artifact', 'land'), lit('and ~'), ahead(alt(punct('.', ','), end))), ([it]): Ref => ({ t: 'several', of: [it, { t: 'self' }] }));
 export const objectRef: P<Ref> = (t, i, c) => itAndSelf(t, i, c) ?? selfAndAnother(t, i, c) ?? selfAndGroup(t, i, c) ?? oneAndItsKin(t, i, c) ?? oneRef(t, i, c);
 /** "The top creature card of your graveyard" (CR 404.3): of that kind, the one nearest the top. */
-const topOfYard: P<Ref> = map(seq(lit('the top'), filterPhrase, lit('of your graveyard')), ([, f]): Ref | null =>
+const topOfYard: P<Ref> = map(seq(lit('the top'), filterPhrase, lit('of'), alt(map(lit('your graveyard'), () => 'you' as const), map(lit("defending player's graveyard"), () => 'defendingPlayer' as const))), ([, f, , whose]): Ref | null =>
   (f.plural || (f.f.zone !== undefined && f.f.zone !== 'graveyard') || f.f.controller !== undefined || Object.keys(f.f).length === 0 ? null
-    : { t: 'each', filter: sortFilter({ ...f.f, zone: 'graveyard', controller: 'you', trait: { ...f.f.trait, topmost: { ...f.f, zone: 'graveyard' } } }) }));
+    : { t: 'each', filter: sortFilter({ ...f.f, zone: 'graveyard', controller: whose, trait: { ...f.f.trait, topmost: { ...f.f, zone: 'graveyard' } } }) }));
 
 /** The same where "~ and target creature" are two things said apart ("exchange control of ~ and target creature"). */
 export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(

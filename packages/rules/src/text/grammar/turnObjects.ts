@@ -47,7 +47,8 @@ const those: P<{ q: Turned; many: boolean }> = alt<P<{ q: Turned; many: boolean 
 );
 /** Plain creatures that died are in the count every ability can ask for (state.ts happened), also one that is always on. */
 const plainest = (q: Turned): Quantity => (q.turned === 'died' && q.who !== 'opponent' && JSON.stringify(q.filter) === '{"types":["creature"]}' ? { happened: 'creatureDied', who: q.who } : q);
-export const turnedAmount: P<Quantity> = map(seq(lit('the number of'), those), ([, r]) => (r.many ? plainest(r.q) : null));
+// (A kind of creature may have no plural of its own: "the number of Zubera that died this turn".)
+export const turnedAmount: P<Quantity> = map(seq(lit('the number of'), those), ([, r]) => (r.many || (r.q.filter.subtypes !== undefined && r.q.filter.types === undefined) ? plainest(r.q) : null));
 /** "the greatest mana value among instant and sorcery spells you've cast this turn" (CR 202.3): each as it was cast. */
 export const greatestCast: P<Quantity> = map(seq(opt(word('the')), word('greatest', 'highest'), lit('mana value among'), filterPhrase, alt(lit("you've cast"), lit('you have cast'), lit('you cast')), thisTurn), ([, , , f]) => {
   const { zone, ...rest } = f.f;

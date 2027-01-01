@@ -275,6 +275,11 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
       if (that === undefined) return MANUAL('Put it onto the battlefield under the control of the player the card speaks of.');
       over.controller = that;
     }
+    if (step.faceDown) {
+      // Nothing of the card itself counts as it enters, so an Aura needs nothing to enchant (CR 708.3).
+      memo.them = moveAll(run, ids, 'battlefield', 'effect', { ...over, faceDown: true, ...(step.faceDown === true ? {} : { downAs: step.faceDown }) });
+      return 'next';
+    }
     const only = step.countersIf;
     const first = ids[0];
     // What it will be there, with what the battlefield makes of it (CR 614.12), and not what it is in the graveyard.
