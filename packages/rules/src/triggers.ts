@@ -43,7 +43,7 @@ import type { TriggerOption } from './prompts.js';
 import type { Binding, Derived, GameState, ObjId, PendingTrigger, Seat, Target, TaskOf, ZoneName } from './state.js';
 import { ANNOUNCED_X, happened, howMany, MAX_BATTLEFIELD, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, tally, turnLog, yourNumber } from './state.js';
 import type { Share } from './swarm.js';
-import { addShares, doneForAll, forEach, loosenTargets, onlyThose, MAX_SWARM, MAX_SWARM_TRIGGERS, separate } from './swarm.js';
+import { addShares, doing, doneForAll, forEach, loosenTargets, OF_SUBJECT, onlyThose, MAX_SWARM, MAX_SWARM_TRIGGERS, separate } from './swarm.js';
 import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
 import {
@@ -967,17 +967,12 @@ export function stillAttacking(state: GameState, lib: CardLibrary, when: Trigger
 
 /** Done to the swarm itself, or to what the event is about: done once, it is done to all of them. */
 const OF_ITSELF = /"t":"(self|bound)"|"bound":/;
-const OF_SUBJECT = /"t":"(it|bound)"|"bound":/;
 /** Speaks of one of them at all, if only to read it: what it says as the ability resolves may have changed for one and not for another (CR 608.2h). */
 const READS_ITSELF = /"t":"(self|bound)"|"op":"damage"|"other":true|"once":true|"k":"resolved"|"unchosen/;   // ("Each other creature": other than that one of them. And what the turn counts for each by itself: "do this only once", "the second time this ability has resolved".)
 const READS_SUBJECT = /"t":"(it|bound)"/;
 const THAT_MUCH = /"bound":"amount"/;
 /** "Another creature" as "a creature": for one of a swarm every other one of it is another. */
 const anyOfThem = (when: TriggerIR): TriggerIR => { const { other: _other, ...filter } = when.filter ?? {}; return { ...when, filter }; };
-/** What instructions do, without what they only read: an amount ("equal to its power"), what deals the damage, what is copied. */
-const doing = (v: unknown): string => JSON.stringify(v, function (this: { op?: unknown }, k, x: unknown) {
-  return (k === 'n' && typeof x === 'object') || (k === 'from' && this.op === 'damage') || k === 'copyOf' || k === 'like' ? undefined : x;
-}) ?? '';
 
 /**
  * How often an ability triggers because the permanent that has it (has), or the one the event is about (about), stands for

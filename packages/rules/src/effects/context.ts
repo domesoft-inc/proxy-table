@@ -206,7 +206,8 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
 function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
   const { state, lib } = run;
   switch (ref.t) {
-    case 'self': return run.self !== null ? [run.self] : [];
+    // Of a swarm that was divided since (swarm.ts): each part is "this creature".
+    case 'self': return [...(run.self !== null ? [run.self] : []), ...Object.entries(run.st.bindings).flatMap(([name, b]) => (PART.test(name) && 'obj' in b && findObject(state, b.obj) ? [b.obj] : []))];
     case 'target': return legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : []));
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
@@ -512,6 +513,8 @@ export const SACRIFICED = 'sacrificed';
 export const TAPPED_FOR_COST = 'tappedForCost';
 /** The bindings of what "it" or "them" means beyond the first object: also1, also2, ... */
 const ALSO = /^also\d+$/;
+/** And of the source: self1, self2, ... */
+const PART = /^self\d+$/;
 
 /** Hands what "it" means now on to a later ability, all of it: "create two tokens. Sacrifice them at the beginning of the next end step" (CR 603.7c). */
 export function handOn(bindings: StackData['bindings'], them: readonly ObjId[]): void {

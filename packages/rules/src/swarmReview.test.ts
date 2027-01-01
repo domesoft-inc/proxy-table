@@ -185,6 +185,35 @@ describe('a swarm divided while a trigger speaks of all of it', () => {
   });
 });
 
+describe('a token leaves its swarm while a trigger that does something to all of it waits', () => {
+  const tap = '{0}: Tap all creatures you control.';
+  it.each([
+    ['once for all of them', 'Whenever one or more creatures you control become tapped, put a +1/+1 counter on each of them.'],
+    ['for each of them', 'Whenever a creature you control becomes tapped, put a +1/+1 counter on it.'],
+    ['from each of them', C + '"Whenever this creature becomes tapped, put a +1/+1 counter on it."'],
+    ['a bonus from each of them', C + '"Whenever this creature becomes tapped, it gets +1/+1 until end of turn."'],
+  ])('the others still have it done to them: %s', (_name, text) => {
+    for (const n of [6, 120]) {
+      const { sizes } = both([device(text, 'Bell'), device(tap), device('Sacrifice a creature: Add {C}.', 'Altar')], n, (t) => {
+        t.start('Device');
+        for (let i = 0; i < 500 && (t.sc.state.pending || t.sc.state.objects[t.sc.state.zones.stack.at(-1) ?? '']?.stack?.kind !== 'triggered'); i++) {
+          const ask = t.sc.state.pending?.prompts[0];
+          if (ask) t.d.act(ask.seat, { t: 'answer', prompt: ask.id, answer: ask.default });
+          else t.d.pass(t.sc.state.turn.priority!);
+        }
+        for (let i = 0; i < 2; i++) {
+          t.start('Altar');
+          // (With one swarm there is nothing to choose.)
+          const ask = t.sc.state.pending?.prompts[0];
+          if (ask) t.d.act(0, { t: 'answer', prompt: ask.id, answer: { k: 'chooseObjects', objs: [t.tokens()[0]!.id] } });
+        }
+        t.settle();
+      });
+      expect(sizes).toEqual({ 'Frog 2/2': n - 2 });
+    }
+  });
+});
+
 describe('a loop that is counted', () => {
   it('leaves only the one itself out of what "other" creatures did this turn', () => {
     // Two enter each round and one of them stays: what is remembered of the one that stays is that one only.

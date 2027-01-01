@@ -96,25 +96,36 @@ const locks = (e: ContinuousEffect, id: ObjId): boolean => 'locked' in e.affecte
 /** Whether an effect or a delayed trigger ("exile it at the beginning of the next end step") speaks of this very object. */
 export const spokenOf = (state: GameState, id: ObjId): boolean => state.delayed.some((d) => bound(d, id)) || state.effects.some((e) => locks(e, id)) || state.ruleEffects.some((r) => r.objs.includes(id));
 
+/** What instructions do, without what they only read: an amount ("equal to its power"), what deals the damage, what is copied. */
+export const doing = (v: unknown): string => JSON.stringify(v, function (this: { op?: unknown }, k, x: unknown) {
+  return (k === 'n' && typeof x === 'object') || (k === 'from' && this.op === 'damage') || k === 'copyOf' || k === 'like' ? undefined : x;
+}) ?? '';
+/** Does something to what the event was about ("it"). */
+export const OF_SUBJECT = /"t":"(it|bound)"|"bound":/;
+
+/** Names one more object of a family of bindings: also1, also2, ... */
+function nameNext(bindings: DelayedTrigger['bindings'], kind: string, to: ObjId): void {
+  let k = 1;
+  while (kind + String(k) in bindings) k += 1;
+  bindings[kind + String(k)] = { obj: to };
+}
+
 /**
- * Of a trigger that speaks of several ("put a counter on them": it with also1, also2, ...; those1, those2, ...), names the other
+ * Of a trigger that speaks of several ("put a counter on them": it with also1, also2, ...; those1, those2, ...; self1, self2, ...), names the other
  * among them, so that it still happens once. false: it speaks of this one alone, or of two in different parts.
+ * all: "it" alone is a whole swarm here.
  */
-function takeIn(bindings: DelayedTrigger['bindings'], from: ObjId, to: ObjId): boolean {
+function takeIn(bindings: DelayedTrigger['bindings'], from: ObjId, to: ObjId, all = false): boolean {
   const names = Object.entries(bindings).flatMap(([name, b]) => (b && 'obj' in b && b.obj === from ? [name] : []));
-  const family = (name: string): string | null => (/^those\d+$/.test(name) ? 'those' : /^also\d+$/.test(name) || (name === 'it' && 'also1' in bindings) ? 'also' : null);
+  const family = (name: string): string | null => (/^(those|self)\d+$/.test(name) ? name.replace(/\d+$/, '') : /^also\d+$/.test(name) || (name === 'it' && (all || 'also1' in bindings)) ? 'also' : null);
   const kinds = new Set(names.map(family));
   if (names.length === 0 || kinds.has(null)) return false;
-  for (const kind of kinds) {
-    let k = 1;
-    while (kind + String(k) in bindings) k += 1;
-    bindings[kind + String(k)] = { obj: to };
-  }
+  for (const kind of kinds) nameNext(bindings, kind as string, to);
   return true;
 }
 
-/** Everything that speaks of one object and lasts, for another just like it: an effect on that one alone is made again, one on several takes it in. */
-export function speakAlso(state: GameState, from: ObjId, to: ObjId): void {
+/** Everything that speaks of one object and lasts, for another just like it: an effect on that one alone is made again, one on several takes it in. whole: it was a swarm until now, and the other is the rest of it. */
+export function speakAlso(state: GameState, from: ObjId, to: ObjId, whole = false): void {
   for (const e of [...state.effects]) {
     if (!('locked' in e.affected) || !locks(e, from)) continue;
     if (e.affected.locked.length > 1) e.affected.locked.push(to);
@@ -123,13 +134,16 @@ export function speakAlso(state: GameState, from: ObjId, to: ObjId): void {
   // Goaded, "can't block this turn", "doesn't untap" (RuleEffect).
   for (const r of state.ruleEffects) if (r.objs.includes(from)) r.objs.push(to);
   // "Put a counter on them", on the stack or being carried out: the other is one of them. What names one alone goes on naming one.
-  for (const id of state.zones.stack) {
-    const st = findObject(state, id)?.stack;
-    if (st) takeIn(st.bindings, from, to);
+  // A trigger that does something to a swarm does it to each (triggers.ts): where one alone is meant, it was taken out before.
+  for (const t of [...state.pendingTriggers, ...state.zones.stack.flatMap((id) => findObject(state, id)?.stack ?? [])]) {
+    const { ability, bindings, source } = t;
+    takeIn(bindings, from, to, whole && ability?.kind === 'triggered' && OF_SUBJECT.test(doing(ability.effect)));
+    // (self1, self2, ...: with "this creature", effects/context.ts.)
+    if (whole && source === from && ability?.kind === 'triggered') nameNext(bindings, 'self', to);
   }
   for (const t of state.agenda) {
     const them = 'memo' in t ? (t.memo as { them?: unknown }).them : undefined;
-    if (Array.isArray(them) && them.length > 1 && them.includes(from) && !them.includes(to)) them.push(to);
+    if (Array.isArray(them) && (whole || them.length > 1) && them.includes(from) && !them.includes(to)) them.push(to);
   }
   for (const d of [...state.delayed]) {
     if (!bound(d, from)) continue;
@@ -150,7 +164,7 @@ export function separate(state: GameState, id: ObjId, n: number): ObjId | null {
   setMany(obj, n);
   state.objects[to] = other;
   state.zones.battlefield.splice(state.zones.battlefield.indexOf(id) + 1, 0, to);
-  speakAlso(state, id, to);
+  speakAlso(state, id, to, true);
   for (const part of [state.combatRules, state.shields, state.turn.log]) nameBeside(part, id, to, rest);
   divideDone(state, id, to, n);
   // "Once each turn" of a replacement effect (replace.ts): each of them had its own, and so many of those are used.
