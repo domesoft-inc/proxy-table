@@ -148,6 +148,12 @@ const eitherSize: P<StepIR[]> = map(seq(lit("~ 's base power and toughness becom
   return [{ op: 'modal', min: 1, max: 1, modes: [as(a), as(b)] }];
 });
 
+/** "Exile all artifacts, creatures, and lands from the battlefield, all cards from all graveyards, and all cards from all hands": one instruction, so all of them at once (CR 608.2c, 603.2c). */
+const everythingGoes: P<StepIR[]> = map(seq(lit('exile all'), filterPhrase, lit('from the battlefield , all cards from all graveyards , and all cards from all hands')), ([, f]): StepIR[] | null => {
+  const what = loose(f);
+  return !f.plural || !what ? null : [{ op: 'exile', what: { t: 'several', of: [{ t: 'each', filter: what }, { t: 'each', filter: { zone: 'graveyard' } }, { t: 'each', filter: { zone: 'hand' } }] } }];
+});
+
 /** "Defending player chooses a nonland card in your graveyard" (CR 608.2d): the card is "it" for what follows. */
 const theyPickMine: P<StepIR[]> = map(seq(lit('defending player chooses'), word('a', 'an'), filterPhrase), ([, , f]): StepIR[] | null =>
   (f.plural || f.f.zone !== 'graveyard' || f.f.controller !== 'you' ? null : [{ op: 'chooses', who: 'defendingPlayer', filter: f.f, n: 1, any: true }]));
@@ -183,6 +189,6 @@ const growsBy: P<StepIR[]> = map(seq(lit('discard any number of'), alt(filterPhr
   return !what ? null : [{ op: 'discard', who: 'you', n: 99, upTo: true, ...(Object.keys(what).length > 0 ? { filter: what } : {}), ...(on === IT ? { keepIt: true as const } : {}) }, { op: 'counters', kind, n: n === 1 ? { result: 'discarded' } : { times: n, of: { result: 'discarded' } }, on }];
 });
 
-export const tailFew: P<StepIR[]>[] = [topForLife, hurtUnless, marksOne, heldOne, fewBack, gathers, hurtsOwn, notYours, orThat, oneOfThree, someKind, tapsFor, strongest, counterTwin, likeMine, toYards, oneOfThem, sizeBecomes, eitherSize, theyPickMine, burnsOrGoes, ownerCasts, backIfHere, goWithMe, sizeOfMine];
+export const tailFew: P<StepIR[]>[] = [topForLife, hurtUnless, marksOne, heldOne, fewBack, gathers, hurtsOwn, notYours, orThat, oneOfThree, someKind, tapsFor, strongest, counterTwin, likeMine, toYards, oneOfThem, sizeBecomes, eitherSize, everythingGoes, theyPickMine, burnsOrGoes, ownerCasts, backIfHere, goWithMe, sizeOfMine];
 /** Those that run over a full stop (effect.ts acrossSentences). */
 export const fewAcross: P<StepIR[]> = alt<P<StepIR[]>[]>(buysIt, mustPay, youBuryOne, toLowest, growsBy, halfToStop, eitherAtRandom);

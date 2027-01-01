@@ -34,3 +34,12 @@ describe('"Starting with you, each player may put a permanent card ..." (CR 101.
     expect([t.sc.state.zones.battlefield.length, t.hand(0).length]).toStrictEqual([3, 0]);
   });
 });
+
+it('exiling the battlefield, graveyards and hands is one thing that happens (CR 603.2c)', () => {
+  const well = readCard('Well', 'Enchantment', '{1}', 'Whenever one or more cards are put into exile, you gain 1 life.');
+  const t = playedWhole({ battlefield: [[well, ant], [ant]], graveyards: [[ant], [ant]], libraries: [deck(), deck()],
+    hands: [[spell('Exile all artifacts, creatures, and lands from the battlefield, all cards from all graveyards, and all cards from all hands.'), ant], [ant]] });
+  const moved = t.cast(0, 'Test Spell').flatMap(({ e }) => (e.k === 'zone' && e.to === 'exile' ? [e.batch] : []));
+  expect([moved.length, new Set(moved).size]).toStrictEqual([6, 1]);
+  expect([t.life(0), t.names(t.sc.state.zones.battlefield), t.hand(1)]).toStrictEqual([41, ['Well'], []]);
+});
