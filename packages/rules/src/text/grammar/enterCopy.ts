@@ -15,7 +15,7 @@ import { staticAmount } from './staticMore.js';
 
 type AsCopy = Extract<ReplacementOutcome, { k: 'entersAsCopy' }>;
 type Counters = NonNullable<AsCopy['counters']>[number];
-type Except = { mods: Modification[] } | { name: true } | { counters: Counters } | { own: 'keepAbilities' | 'keepSize' };
+type Except = { mods: Modification[]; counters?: Counters } | { name: true } | { counters: Counters } | { own: 'keepAbilities' | 'keepSize' };
 
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters', 'additional'].includes(tk.w) && tk.n === undefined ? tk.w : null));
 const TYPES: readonly string[] = ['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'battle'];
@@ -33,6 +33,9 @@ const keywordLine: P<AbilityIR[]> = map(lazy(() => granted), (l) => ((l as Abili
 const one: P<Except> = alt<P<Except>[]>(
   map(alt(lit('its name is ~'), lit("it's named ~")), () => ({ name: true as const })),
   map(withCounters, (counters) => ({ counters })),
+  // "if it's a creature, it enters with two additional +1/+1 counters on it and has changeling": both only then (CR 707.9).
+  map(seq(lit("if it's"), word('a', 'an'), cardType, punct(','), withCounters, lit('and has'), keywordLine), ([, , ifType, , k, , abilities]): Except | null =>
+    (k.ifType || k.ifYours ? null : { counters: { ...k, ifType }, mods: [{ k: 'addAbilities' as const, ifType, abilities }] })),
   map(lit("it has ~ 's other abilities"), () => ({ own: 'keepAbilities' as const })),
   map(alt(lit("its power and toughness are equal to ~ 's power and toughness"), lit("it has ~ 's power and toughness")), () => ({ own: 'keepSize' as const })),
   // "it's a Vehicle artifact with crew 3 and it loses all other card types": with its card types go the subtypes of those (CR 205.1a).
@@ -44,7 +47,7 @@ const one: P<Except> = alt<P<Except>[]>(
   map(seq(lit('it has vanishing'), number, opt(lit("if that creature doesn't have vanishing"))), ([, n, unless]) => ({ mods: [{ k: 'addAbilities' as const, abilities: [keywordAbility('vanishing', { n })], ...(unless ? { unlessHas: 'vanishing' } : {}) }] })),
   map(alt<P<Modification[]>[]>(sizedAsWell, map(alt(exception, sizeException), (mod) => [mod])), (mods) => ({ mods })),
 );
-const exceptions = map(seq(opt(punct(',')), word('except'), many(one, alt(seq(punct(','), word('and')), word('and'), punct(',')), 1)), ([, , l]) => l);
+const exceptions = map(seq(opt(punct(',')), word('except'), many(one, alt(seq(punct(','), word('and')), seq(word('and'), punct(',')), word('and'), punct(',')), 1)), ([, , l]) => l);
 
 /** Permanents on the battlefield, or cards in graveyards everybody can see. */
 const model: P<ObjectFilter> = map(seq(word('any', 'a', 'an', 'another'), filterPhrase), ([w, f]) =>
@@ -56,7 +59,7 @@ const rule = (of: ObjectFilter, said: readonly Except[] | undefined, dur: boolea
   const own = (said ?? []).flatMap((x) => ('own' in x ? [x.own] : []));
   const list = said ?? [];
   const mods = list.flatMap((x) => ('mods' in x ? x.mods : []));
-  const counters = list.flatMap((x) => ('counters' in x ? [x.counters] : []));
+  const counters = list.flatMap((x) => ('counters' in x && x.counters ? [x.counters] : []));
   const names = list.filter((x) => 'name' in x).length;
   if (names > 1) return null;
   return [{ event: 'enter', match: { what: 'self' }, apply: {

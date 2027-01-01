@@ -1287,7 +1287,7 @@ export type Modification =
   | { k: 'setColors'; colors: Color[]; /** "Are the chosen color" (CR 614.12): that of the source, put in by statics.ts. */ chosenColor?: true;
       /** "All cards that aren't on the battlefield, spells, and permanents are colorless": every player's, of any kind (CR 105.3). */ elsewhere?: 'all' }                                              // 5
   | { k: 'addColors'; colors: Color[]; /** As of setColors. */ chosenColor?: true; elsewhere?: 'all' }                                              // 5
-  | { k: 'addAbilities'; /** Of a copy's exceptions: not where what it copies has this keyword (CR 707.9). */ unlessHas?: string; abilities: AbilityIR[] }                                    // 6
+  | { k: 'addAbilities'; /** Of a copy's exceptions: not where what it copies has this keyword (CR 707.9). */ unlessHas?: string; /** Of a copy's exceptions: only where what it copies is of this type (CR 707.9). */ ifType?: CardType; abilities: AbilityIR[] }                                    // 6
   | { k: 'noManaCost' }                                                              // 1: a copy's exception (CR 702.129a)
   /** barred: "can't have hexproof" (CR 113.11): nothing gives it to them later either. */
   | { k: 'removeAbilities'; which: 'all' | KeywordId[]; barred?: true; /** With all: "except mana abilities" (CR 605.1). */ exceptMana?: true }                                         // 6

@@ -6,6 +6,8 @@ import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.
 import { HELD } from './mostPlayed.js';
 import { counterKind } from './counterWords.js';
 import { objectRef, target } from './target.js';
+import { untilWhat } from './library.js';
+import { duration } from './duration.js';
 
 type Steps = StepIR[];
 const IT = { t: 'it' as const };
@@ -63,6 +65,18 @@ const freeOfKind: P<Steps> = map(seq(lit('exile the top card of your library'), 
   const { zone, ...only } = f.f;
   return !f.plural || zone !== 'stack' || only.controller !== undefined ? null : [{ op: 'impulse', who: 'you', n: 1, dur: 'untilEOT' }, { op: 'mayCast', what: IT, dur: 'untilEOT', free: true, only: sortFilter(only) }];
 });
+
+/** "Exile cards from the top of your library until you exile X permanent cards, where X is .... Put those permanent cards onto the battlefield" (CR 406.3). */
+const exilesUntilPuts: P<Steps> = map(seq(lit('exile cards from the top of your library until you exile'), lazy(() => untilWhat), dot, word('put'), alt(map(lit('those cards'), () => null), map(seq(word('those'), filterPhrase), ([, f]) => f)), lit('onto the battlefield')), ([, u, , , f]): Steps | null => {
+  if (u.n === undefined) return null;
+  if (f) { const { zone: _z, ...only } = f.f; if (!f.plural || JSON.stringify(sortFilter(only)) !== JSON.stringify(sortFilter(u.until))) return null; }
+  return [{ op: 'revealUntil', who: 'you', until: u.until, n: u.n, exiles: true, to: 'exile', rest: 'aside' }, { op: 'move', what: IT, to: 'battlefield' }];
+});
+
+/** "Each player exiles the top card of their library. Until your next end step, each player may play the card they exiled this way": each their own. */
+const eachOwnToPlay: P<Steps> = map(seq(lit('each player exiles the top card of their library'), dot, duration, comma, lit('each player may play the card they exiled this way')), ([, , dur]): Steps | null =>
+  (!['untilEOT', 'untilYourNextTurn', 'untilEndOfYourNextTurn', 'untilYourNextEndStep'].includes(dur) ? null
+    : [{ op: 'impulse', who: 'you', n: 1, of: { t: 'player', p: 'eachPlayer' }, dur: 'untilEOT', now: true }, { op: 'mayCast', what: IT, dur: dur as 'untilEOT', play: true, owners: true }]));
 
 /** "Look at that many cards from the top of your library. You may put one of them into your hand. Then put any number of land cards from among them onto the battlefield tapped and the rest into your graveyard": the cards left are looked at again where they lie. */
 const oneThenLands: P<Steps> = map(seq(alt(map(lit('look at that many cards from the top of your library'), (): Quantity => ({ bound: 'amount' })), map(seq(lit('look at the top'), number, lit('cards of your library')), ([, n]): Quantity => n)), dot,
@@ -124,4 +138,4 @@ export const sacrificesAndAttaches = (clause: P<Steps>): P<Steps> => {
   ]));
 };
 
-export const nextMost: P<Steps> = alt<P<Steps>[]>(theyPile, allButBottom, ownerDiscovers, bottomsToCast, theyPlay, nextDrawn, oneAtRandom, theirsToPlay, freeOfKind, putsOrElse, playWhile, oneThenLands, showsDown, showsForMana);
+export const nextMost: P<Steps> = alt<P<Steps>[]>(theyPile, allButBottom, ownerDiscovers, bottomsToCast, theyPlay, nextDrawn, oneAtRandom, theirsToPlay, freeOfKind, putsOrElse, playWhile, oneThenLands, exilesUntilPuts, eachOwnToPlay, showsDown, showsForMana);

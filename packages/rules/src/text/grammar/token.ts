@@ -3,6 +3,7 @@
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, TokenSpec } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
+import { ofGiver } from '../settleGiver.js';
 import type { CardType, Supertype } from '../../state.js';
 import type { P } from './kit.js';
 import { ahead, alt, lit, many, map, not, opt, punct, seq, tok, word } from './kit.js';
@@ -126,8 +127,23 @@ export const enchantAndMore: P<AbilityIR[]> = (t, i, c) => {
 /** "It's an Aura enchantment with ... and it loses all other abilities", of a card just put onto the battlefield. */
 export const madeAura: P<{ asAura: AbilityIR[]; keeps?: true }> = map(seq(lit("it's an aura enchantment with"), enchantAndMore, opt(seq(opt(punct(',')), lit('and it loses all other abilities')))), ([, asAura, loses]) => ({ asAura, ...(loses ? {} : { keeps: true as const }) }));
 
+/** 'named Ember with "Equipped creature has \'{T}, Sacrifice Ember: ...\'"': the token's own ability, and one it gives, name it as a card's do (settleGiver.ts). */
+const namesItself: P<{ name?: string; abilities?: AbilityIR[] }> = (t, i, c) => {
+  const named = tokenName(t, i, c);
+  if (!named) return null;
+  let q = named.i;
+  while (q < t.length && t[q]?.k !== 'quote' && !(t[q]?.k === 'punct' && (t[q] as { p?: string }).p === '.')) q += 1;
+  const quote = t[q];
+  if (quote?.k !== 'quote' || !new RegExp('\\b' + named.v + '\\b').test(quote.text)) return null;
+  const own = quote.text.replace(new RegExp('\\b' + named.v + '\\b', 'g'), '~');
+  const made = withAbilities(t.map((x, k) => (k === q ? { ...quote, text: own } : x)), named.i, c);
+  const meant = made?.v.map((a) => (a.kind === 'static' ? ofGiver(a, '"' + quote.text.replace(/~/g, 'this creature') + '"', named.v) : a));
+  return !made || !meant || meant.includes(null) ? null : { v: { name: named.v, abilities: meant as AbilityIR[] }, i: made.i };
+};
+
 /** The name and the abilities, said in either order: 'named Ember with flying', 'with trample named Buck'. */
 const nameAndAbilities: P<{ name?: string; abilities?: AbilityIR[] }> = alt(
+  namesItself,
   map(seq(tokenName, opt(withAbilities)), ([name, abilities]) => ({ name, ...(abilities ? { abilities } : {}) })),
   map(seq(withAbilities, opt(tokenName)), ([abilities, name]) => ({ abilities, ...(name !== undefined ? { name } : {}) })),
   map(lit(''), () => ({})),

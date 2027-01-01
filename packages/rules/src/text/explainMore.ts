@@ -100,6 +100,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.topmost) out.push('nearest the top of it');
   if (trait?.extreme) out.push('with the ' + (trait.extreme.least ? 'least ' : 'greatest ') + (trait.extreme.stat === 'manaValue' ? 'mana value' : trait.extreme.stat) + ' among ' + filterText(trait.extreme.among, true));
   if (trait?.madeBySource) out.push('created with ~');
+  if (trait?.controllerHitBy) out.push('controlled by a player who was dealt combat damage by ' + trait.controllerHitBy.n + ' or more ' + filterText(trait.controllerHitBy.turnEvents.filter ?? {}, true) + ' this turn');
   if (trait?.symbolsIn) out.push('with ' + trait.symbolsIn + ' or more colored mana symbols in its mana cost');
   if (trait?.cardIs) out.push('whose card is ' + (/^[aeiou]/.test(trait.cardIs) ? 'an ' : 'a ') + trait.cardIs + ' card');
   if (trait?.symbol) out.push('with one or more ' + COLOR_NAMES[trait.symbol] + ' mana symbols in its mana cost');

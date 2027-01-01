@@ -5,13 +5,14 @@ import { makePrompt } from '../agenda.js';
 import { castAsPart, castDuringResolution, castNowProblem, castParts, partPrompt, playLandNowProblem, putPlayedLand } from '../casting.js';
 import { grantCast, hiddenZone } from '../castWays.js';
 import { chars } from '../characteristics.js';
+import { isLaterWords, laterDuration } from '../later.js';
 import { asPrototyped } from '../prototype.js';
 import type { ObjectFilter } from '../ir.js';
 import { matchBody } from '../layers.js';
 import { manaValueOf, printedValues } from '../library.js';
 import type { Answer } from '../prompts.js';
-import type { Json, ObjId } from '../state.js';
-import { findObject, zoneList } from '../state.js';
+import type { Json, ObjId, Seat } from '../state.js';
+import { findObject, getObject, zoneList } from '../state.js';
 import { canSee } from '../view.js';
 import { lookingAt } from './choices.js';
 import { began as startsCasting, noteHere } from './results.js';
@@ -58,7 +59,10 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   // Elsewhere: where it goes and who may see it is not worked out here. By hand, never half done.
   if (others) return MANUAL("You may cast or play that card as the effect says: the game does this by itself only for your own cards.");
   const lasts = tiedDur(step.dur);
-  if (!lasts || !sourceOver(run, step.dur)) grantCast(state, mine, run.you, durationOf(run, step.dur), {
+  const time = isLaterWords(step.dur) ? laterDuration(state, run.you, step.dur) : durationOf(run, step.dur);
+  // "Each player may play the card they exiled this way": whose card it is may play it.
+  const takers: [Seat, ObjId[]][] = step.owners ? state.players.map((p): [Seat, ObjId[]] => [p.seat, mine.filter((id) => getObject(state, id).owner === p.seat)]).filter(([, l]) => l.length > 0) : [[run.you, mine]];
+  if (!lasts || !sourceOver(run, step.dur)) for (const [taker, cards] of takers) grantCast(state, cards, taker, time, {
     ...narrow(step), ...(step.whileYou ? { whileYou: step.whileYou } : {}), ...(step.eachType ? { eachType: [] } : {}), ...(step.payLife ? { payLife: true as const } : {}),
     ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.after ? { after: step.after } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(run.self !== null ? { source: run.self } : {}),
   }, lasts && run.self !== null ? { source: run.self, ...lasts } : undefined);

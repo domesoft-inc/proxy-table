@@ -12,6 +12,7 @@ import { ahead, alt, lazy, lit, many, map, not, number, opt, punct, seq, tok, wo
 import { counterKind } from './counterWords.js';
 import { chanceAmount } from './chanceWords.js';
 import { colorWord, keywordName } from './vocab.js';
+import { filterPhrase } from './filter.js';
 
 /** CR 700.6. */
 export const HISTORIC: ObjectFilter[] = [{ types: ['artifact'] }, { supertypes: ['legendary'] }, { subtypes: ['Saga'] }];
@@ -155,6 +156,9 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   // "With power X": the X announced (CR 107.3a).
   map(seq(lit('with power x'), not(word('or', 'plus', 'minus'))), (): Part => ({ powerIs: { cmp: '=', n: { x: true } } })),
   map(lit('the monarch controls'), (): Part => ({ trait: { monarchs: true } })),
+  // "Controlled by a player who was dealt combat damage by three or more Pirates this turn" (CR 510.2).
+  map(seq(lit('controlled by (a|an) (player|opponent) who was dealt combat damage by'), number, lit('or more'), lazy(() => filterPhrase), lit('this turn')), ([, n, , f]): Part | null =>
+    (!f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { trait: { controllerHitBy: { turnEvents: { ev: 'dealsDamage', filter: f.f, combat: true }, n } } })),
   map(lit("that (don't|doesn't) have a name"), (): Part => ({ trait: { nameless: true } })),
   map(alt(lit("you don't own"), lit("but don't own")), (): Part => ({ trait: { notYours: true } })),
   map(seq(lit('with one or more'), colorWord, lit('mana symbols in (its|their) mana (cost|costs)')), ([, c]): Part => ({ trait: { symbol: c } })),

@@ -458,3 +458,108 @@ it('any number of lands and legendary permanents small enough, among X cards (CR
   t.cast(0, 'Vow', (p, x) => { if (p.body.k === 'chooseObjects') expect(x.names(p.body.from).filter((n) => n === 'Giant' || n === 'Ape')).toEqual([]); return p.body.k === 'x' ? { k: 'x', x: 4 } : pick('L1', 'Hero')(p, x); });
   expect([countNamed(t, 'L1'), countNamed(t, 'Hero'), t.names(t.sc.state.zones.graveyard[0] ?? []).includes('Giant'), t.names(t.sc.state.zones.library[0] ?? [])]).toEqual([1, 1, true, ['Last']]);
 });
+
+it('a creature out of the hand of the player attacked, against them or their planeswalker, and back at the end (CR 508.4)', () => {
+  const text = "Whenever ~ attacks, look at defending player's hand. You may put a creature card from it onto the battlefield under your control tapped and attacking that player or a planeswalker they control. Return that creature to its owner's hand at the beginning of the next end step.";
+  const walker = placed(written('Ela', 'Legendary Planeswalker — Elf', '{0}', '', { loyalty: '9' }), { counters: { loyalty: 9 } });
+  for (const at of ['player', 'walker']) {
+    const t = playedWhole({ players: 3, battlefield: [[being('Lure', '1/1', text)], [walker], []], hands: [[], [being('Ape', '5/5')], []], libraries: [deck(4, 'A'), deck(4, 'B'), deck(4, 'C')] });
+    const offered: string[] = [];
+    fight(t, [['Lure', 1]], [], (p, x) => {
+      if (p.body.k !== 'chooseObjects' || !x.names(p.body.from).includes('Ape')) return undefined;
+      if (p.body.text.includes('attack')) { offered.push(p.body.text); return at === 'walker' ? pick('Ape')(p, x) : { k: 'chooseObjects', objs: [] }; }
+      return pick('Ape')(p, x);
+    });
+    expect([at, t.sc.state.players[1]?.life, countersOf(t, 'Ela', 'loyalty'), offered.length]).toEqual(at === 'player' ? [at, 40 - 6, 9, 1] : [at, 39, 4, 1]);
+    until(t, (s) => s.turn.active === 1);
+    expect(t.names(t.sc.state.zones.hand[1] ?? [])).toContain('Ape');
+  }
+});
+
+it('until so many cards turn up, as many as were sacrificed, or as a count says (CR 701.20a)', () => {
+  const field = (n: string) => thing(n, '', 'Land');
+  const dead = (n: string) => being(n, '1/1', '', 'Creature — Zombie');
+  const rise = spell('Sacrifice X Zombies, then reveal cards from the top of your library until you reveal a number of Zombie creature cards equal to the number of Zombies sacrificed this way. Put those cards onto the battlefield and the rest on the bottom of your library in a random order.', 'Rise', '{X}');
+  const t = playedWhole({ battlefield: [[dead('Old'), dead('Elder')], []], hands: [[rise], []], libraries: [[dead('Z1'), field('L1'), dead('Z2'), dead('Z3')], []], pools: ['CCC', ''] });
+  t.cast(0, 'Rise', (p) => (p.body.k === 'x' ? { k: 'x', x: 3 } : undefined));   // only two are there to sacrifice
+  expect([t.names(t.sc.state.zones.battlefield).sort(), t.names(t.sc.state.zones.library[0] ?? []).sort()]).toEqual([['Z1', 'Z2'], ['L1', 'Z3']]);
+
+  const south = spell('You gain 1 life. Then reveal cards from the top of your library until you reveal X land cards, where X is the number of creatures you control. Put those land cards onto the battlefield tapped and the rest on the bottom of your library in a random order.', 'South');
+  const u = playedWhole({ battlefield: [[being('Ape'), being('Bat')], []], hands: [[south], []], libraries: [[field('L1'), being('Cat'), field('L2'), field('L3')], []] });
+  u.cast(0, 'South');
+  expect([countNamed(u, 'L1'), countNamed(u, 'L2'), countNamed(u, 'L3'), u.sc.state.players[0]?.life]).toEqual([1, 1, 0, 41]);
+
+  const out = spell('Exile cards from the top of your library until you exile X permanent cards, where X is the number of creatures you control. Put those permanent cards onto the battlefield.', 'Out');
+  const v = playedWhole({ battlefield: [[being('Ape'), being('Bat')], []], hands: [[out], []], libraries: [[field('L1'), spell('You gain 1 life.', 'Nap'), being('Cat'), field('L3')], []] });
+  v.cast(0, 'Out');
+  expect([countNamed(v, 'L1'), countNamed(v, 'Cat'), v.names(v.sc.state.zones.exile), v.names(v.sc.state.zones.library[0] ?? [])]).toEqual([1, 1, ['Nap'], ['L3']]);
+});
+
+it('each player may play the card of their own that was exiled, until your next end step (CR 611.2a)', () => {
+  const text = 'At the beginning of your end step, each player exiles the top card of their library. Until your next end step, each player may play the card they exiled this way.';
+  const t = playedWhole({ battlefield: [[being('Chef', '2/2', text)], []], libraries: [deck(6, 'A'), deck(6, 'B')] });
+  const can = (seat: 0 | 1, name: string): boolean => legalActions(t.sc.state, t.sc.lib, seat).some((h) => JSON.stringify(h.action).includes('"' + t.sc.id(name) + '"'));
+  until(t, (s) => s.turn.active === 1 && s.turn.step === 'main1');
+  const [mine, theirs] = ['A', 'B'].map((x) => t.names(t.sc.state.zones.exile).find((n) => n.startsWith(x)) as string) as [string, string];
+  t.d.act(1, { t: 'pass' });
+  expect(can(0, theirs)).toBe(false);
+  until(t, (s) => s.turn.active === 1 && s.turn.step === 'main2');
+  expect([can(1, theirs), can(1, mine)]).toEqual([true, false]);
+  until(t, (s) => s.turn.active === 0 && s.turn.step === 'main1');
+  expect([can(0, mine), can(0, theirs)]).toEqual([true, false]);
+  until(t, (s) => s.turn.active === 1 && s.turn.step === 'main1');
+  expect(can(1, theirs)).toBe(false);
+});
+
+it('as many cards as what was sacrificed cost (CR 608.2h)', () => {
+  const text = "At the beginning of your end step, you may sacrifice a creature. If you do, look at the top X cards of your library, where X is that creature's mana value. You may put a creature card from among them onto the battlefield. Put the rest on the bottom of your library in a random order.";
+  const t = playedWhole({ battlefield: [[thing('Works', text, 'Enchantment'), being('Ape', '2/2', '', 'Creature — Ape', '{2}')], []], libraries: [[thing('Cup', ''), being('Big', '8/8'), being('Third', '9/9')], deck(4, 'B')] });
+  until(t, (s) => s.turn.active === 1, (p, x) => { if (p.body.k === 'yesNo') return { k: 'yesNo', yes: true }; if (p.body.k === 'chooseObjects' && x.names(p.body.from).includes('Big')) { expect(x.names(p.body.from)).not.toContain('Third'); return pick('Big')(p, x); } return undefined; });
+  expect([countNamed(t, 'Ape'), countNamed(t, 'Big'), countNamed(t, 'Third')]).toEqual([0, 1, 0]);
+});
+
+it('each may discard their hand for cards equal to the dearest commander of their own there (CR 903.3)', () => {
+  expect(auto('Each player may discard their hand and draw cards equal to the greatest mana value of a commander they own on the battlefield or in the command zone.', true)).toBe(true);
+  const t = playedWhole({ battlefield: [[], []], hands: [[spell('Each player may discard their hand and draw cards equal to the greatest mana value of a commander they own on the battlefield or in the command zone.'), being('Old')], [being('Aged')]],
+    libraries: [deck(6, 'A'), deck(6, 'B')], command: [[being('Lord', '4/4', '', 'Legendary Creature — Elf', '{3}')], [being('Duke', '4/4', '', 'Legendary Creature — Elf', '{5}')]] } as never);
+  for (const seat of [0, 1] as const) for (const c of Object.values(t.sc.state.cards)) if (c.owner === seat && ['Lord', 'Duke'].includes(t.sc.lib.defs[c.def]?.name ?? '')) c.commander = true;
+  t.cast(0, 'Test Spell', yes);
+  expect([t.sc.state.zones.hand[0]?.length, t.sc.state.zones.hand[1]?.length]).toEqual([3, 5]);
+});
+
+it('a token whose quoted ability names the token: that one is sacrificed and the creature deals the damage (CR 201.5a)', () => {
+  const text = "Whenever a land you control enters, create a colorless Equipment artifact token named Rock with \"Equipped creature has '{1}, {T}, Sacrifice Rock: This creature deals 2 damage to any target'\" and equip {1}.";
+  const t = playedWhole({ battlefield: [[being('Ogre', '2/2', text), being('Ape', '1/1', 'Lifelink')], []], hands: [[thing('L1', '', 'Land')], []] });
+  t.d.act(0, { t: 'playLand', obj: t.sc.id('L1'), face: 'front' } as never);
+  until(t, (s) => s.zones.battlefield.length === 4);
+  const rock = t.sc.id('Rock');
+  t.d.act(0, legalActions(t.sc.state, t.sc.lib, 0).find((h) => JSON.stringify(h.action).includes('"' + rock + '"'))?.action as never);
+  t.settle(aimAt(['Ape']));
+  const ape = t.sc.id('Ape');
+  const hint = legalActions(t.sc.state, t.sc.lib, 0).find((h) => h.action.t === 'activate' && h.action.obj === ape);
+  t.d.act(0, hint?.action as never);
+  t.settle(aimAt([1]));
+  expect([countNamed(t, 'Rock'), countNamed(t, 'Ape'), t.sc.state.players[1]?.life, t.sc.state.players[0]?.life]).toEqual([0, 1, 38, 42]);
+});
+
+it('a copy that has counters and a keyword only if it is a creature (CR 707.9)', () => {
+  const text = "Changeling\nYou may have ~ enter as a copy of a permanent you control, except it's legendary and snow in addition to its other types and, if it's a creature, it enters with two additional +1/+1 counters on it and has changeling.";
+  for (const kind of ['Ape', 'Cup']) {
+    const t = playedWhole({ battlefield: [[being('Ape', '3/3'), thing('Cup', '')], []], hands: [[being('Frost', '0/0', text)], []] });
+    const was = new Set(t.sc.state.zones.battlefield);
+    t.cast(0, 'Frost', (p, x) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : pick(kind)(p, x)));
+    const d = t.sc.state.zones.battlefield.filter((id) => !was.has(id)).map((id) => chars(t.sc.state, t.sc.lib, id))[0];
+    expect([d?.name, d?.supertypes.includes('legendary'), d?.power ?? null, d?.keywords.includes('changeling')]).toEqual([kind, true, kind === 'Ape' ? 5 : null, kind === 'Ape']);
+  }
+});
+
+it('a permanent of a player whom three different Pirates hit this turn (CR 510.2)', () => {
+  const text = 'At the beginning of your end step, gain control of target nonland permanent controlled by a player who was dealt combat damage by three or more Pirates this turn.';
+  const mate = (n: string, more = '') => being(n, '1/1', more, 'Creature — Pirate');
+  for (const third of [true, false]) {
+    const t = playedWhole({ players: 3, battlefield: [[mate('Cap', text), mate('Ann'), third ? mate('Bob') : mate('Bob', 'Double strike')], [thing('Cup', '')], [thing('Jar', '')]], libraries: [deck(4, 'A'), deck(4, 'B'), deck(4, 'C')] });
+    fight(t, third ? [['Cap', 1], ['Ann', 1], ['Bob', 1]] : [['Ann', 1], ['Bob', 1], ['Cap', 2]]);
+    until(t, (s) => s.turn.active === 1);   // (the one legal target is taken without asking)
+    expect([third, of(t, 'Cup').controller, of(t, 'Jar').controller]).toEqual([third, third ? 0 : 1, 2]);
+  }
+});

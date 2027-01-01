@@ -22,4 +22,5 @@ export const SAME_NEXT: readonly Pair[] = [
   [/\b(Whenever a mana ability of (~|this [a-z]+) resolves, put )a number of (\+1\/\+1 counters) on it equal to the amount of mana \2 produced\b/g, '$1that many $3 on $2'],
   // One condition on what may be done while the cards are there.
   [/\b(Look at the top [a-z]+ cards of your library and exile them face down\. )For as long as they remain exiled, you may play them (if you control [^.\n"]+)\./g, '$1You may play them for as long as they remain exiled $2.'],
+  [/\. Then reveal cards from the top of your library until you reveal\b/g, '. Reveal cards from the top of your library until you reveal'],
 ];

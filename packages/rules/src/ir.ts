@@ -698,7 +698,7 @@ export type StepIR =
    * CR 400.7). free: without paying its mana cost (CR 118.9). The controller's own cards, or any
    * player's card that lies face up in exile.
    */
-  | { op: 'mayCast'; /** As for impulse. */ payLife?: true; /** "You may play them if you control a Wizard": only while you control one of these. */ whileYou?: ObjectFilter; what: Ref; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent' | 'whileSource' | 'whileYouControlSource'; play?: true; free?: true;
+  | { op: 'mayCast'; /** "Each player may play the card they exiled this way": each card by its owner, for the time the one who says it has. */ owners?: true; /** As for impulse. */ payLife?: true; /** "You may play them if you control a Wizard": only while you control one of these. */ whileYou?: ObjectFilter; what: Ref; dur: 'untilEOT' | 'untilYourNextEndStep' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'permanent' | 'whileSource' | 'whileYouControlSource'; play?: true; free?: true;
       /** "and mana of any type can be spent to cast it", or ('color') "you may spend mana as though it were mana of any color" (CR 609.4b). */
       anyMana?: true | 'color';
       /** "If that spell would be put into a graveyard, ... instead" (CR 614.1a): exiled, or on the bottom of its owner's library. */
@@ -1277,6 +1277,8 @@ export type StepIR =
       attacking?: true;
       /** "attacking that player": with attacking, who it attacks. */
       attackingWho?: PlayerRef;
+      /** With attackingWho: "attacking that player or a planeswalker they control". */
+      orTheirs?: true;
       /** With attacking: what the creature returned to pay for the ability was attacking (ninjutsu, CR 702.49c). */
       asReturned?: true;
       /** What is moved is marked as put there by this ability's source. */
@@ -1818,6 +1820,8 @@ export interface Trait {
   notYours?: true;
   /** "With toughness greater than its power": two of the object's own numbers (CR 208). */
   own?: { stat: 'power' | 'toughness'; cmp: Comparison; than: 'power' | 'toughness' | 'basePower' };
+  /** "Controlled by a player who was dealt combat damage by three or more Pirates this turn" (CR 510.2): by n different ones of those the event describes, as they then were. */
+  controllerHitBy?: { turnEvents: TriggerIR; n: number };
   /** "Three or more colored mana symbols in its mana cost" (CR 107.4). */
   symbolsIn?: number;
   /** "If it's a creature card", of a face-down permanent: what the card itself is (CR 708.2). */
@@ -2247,7 +2251,7 @@ export type Quantity =
   /** "For each poison counter they have": the player the event or the instruction is about (CR 122.1f). */
   | { poisonOf: 'thatPlayer' }
   /** "the greatest mana value among your commanders", wherever they are (CR 903.3, 202.3). */
-  | { commandersValue: 'greatest'; /** "... of a commander you own on the battlefield or in the command zone": only those there. */ here?: true;
+  | { commandersValue: 'greatest'; /** "... a commander that player owns": of the player spoken of, in a resolving effect. */ of?: 'thatPlayer'; /** "... of a commander you own on the battlefield or in the command zone": only those there. */ here?: true;
       /** "The mana value of a commander ...", not the greatest: the one chosen as the effect resolves (CR 608.2d), after a chooseValue step with commanders. */ pick?: true }
   /** "the total mana value of those cards": of what the instruction before acted on (CR 202.3, 608.2c). */
   | { totalOf: Ref; sum: 'power' | 'toughness' | 'manaValue' | /** How many of them there are. */ 'number' }

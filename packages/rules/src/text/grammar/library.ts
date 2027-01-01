@@ -18,7 +18,7 @@ import { effectIf, ifCond } from './condition.js';
 import { bareSearch, filterPhrase, sortFilter } from './filter.js';
 import { LATER } from './filterMore.js';
 import { player } from './player.js';
-import { amount, count, equalTo, forEach, thatMany, whereX } from './quantity.js';
+import { amount, count, equalTo, forEach, quantityPhrase, thatMany, whereX } from './quantity.js';
 import { ANY_NUMBER, itRef } from './target.js';
 import { castTheirs } from './aside.js';
 import { untilLeaves } from './linked.js';
@@ -125,6 +125,8 @@ export const untilWhat: P<{ until: ObjectFilter; n?: Quantity }> = longest<P<{ u
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => { const until = cardOnly(f.f); return until === null || f.plural ? null : { until }; }),
   // "until you reveal a creature card for each wild vote": that many of them.
   map(seq(word('a', 'an'), filterPhrase, lazy(() => forEach)), ([, f, n]) => { const until = cardOnly(f.f); return until === null || f.plural ? null : { until, n }; }),
+  // "until you reveal a number of Zombie creature cards equal to the number of Zombies sacrificed this way".
+  map(seq(lit('a number of'), filterPhrase, lit('equal to'), lazy(() => quantityPhrase)), ([, f, , n]) => { const until = cardOnly(f.f); return until === null || !f.plural || !JSON.stringify(n).includes('"result"') ? null : { until, n }; }),
   map(seq(alt(thatMany, amount), filterPhrase, opt(whereX)), ([n, f, x]) => {
     const until = cardOnly(f.f);
     const isX = typeof n === 'object' && 'x' in n;
@@ -513,6 +515,9 @@ const shownHand: P<Steps> = map(
 
 /** What else is done with a card of a hand that is seen (CR 608.2d): put onto the battlefield under your control; exiled, where any card of the graveyard will do as well; or the next sentence speaks of it. */
 const shownThenMore: P<Steps> = alt<P<Steps>[]>(
+  // "... tapped and attacking that player or a planeswalker they control" (CR 508.4).
+  map(seq(looks, stop, opt(lit('you may')), word('put'), word('a', 'an'), filterPhrase, lit('from it onto the battlefield under your control tapped and attacking that player'), opt(lit('or a planeswalker they control'))), ([shown, , may, , , f, , walker]) =>
+    ofTheHand(shown, f, may !== undefined, [{ op: 'move', what: { t: 'it' }, to: 'battlefield', under: 'you', tapped: true, attacking: true, attackingWho: 'defendingPlayer', ...(walker ? { orTheirs: true as const } : {}) }])),
   map(seq(looks, stop, opt(lit('you may')), word('put'), word('a', 'an'), filterPhrase, lit('from it onto the battlefield under your control')), ([shown, , may, , , f]) =>
     ofTheHand(shown, f, may !== undefined, [{ op: 'move', what: { t: 'it' }, to: 'battlefield', under: 'you' }])),
   map(seq(looks, stop, opt(word('you')), word('choose'), word('a', 'an'), filterPhrase, lit('from it or a card from their graveyard'), stop, lit('exile that card')), ([shown, , , , , f]) =>
