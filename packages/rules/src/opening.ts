@@ -3,16 +3,17 @@
 // Once the mulligans are over and before the first turn (turn.ts, the 'beginGame' task), the starting
 // player and then the others in turn order choose which of these cards they use.
 //
-// Hidden information (CR 402.3): when anyone holds such a card, every player is asked, each in private,
-// so that nobody learns who held one and kept it to themselves.
+// Hidden information (CR 402.3): when any deck of the game has such a card, every player is asked, each in
+// private, whatever the hands hold: that a question comes or not says nothing of anybody's hand.
 import type { Color } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { choosesColor, dealHands } from './commander.js';
 import { emit } from './events.js';
 import { showInHand } from './hidden.js';
-import type { RuleModIR } from './ir.js';
+import type { AbilityIR, RuleModIR } from './ir.js';
 import type { CardLibrary } from './library.js';
+import { findDef } from './library.js';
 import type { AnswerOf } from './prompts.js';
 import { newId } from './rng.js';
 import type { GameState, ObjId, Seat, TaskOf } from './state.js';
@@ -29,7 +30,8 @@ type BeginTask = TaskOf<'beginGame'>;
  * stays through every zone; it is public, as the commander is (CR 103.2c).
  */
 export function commanderColors(state: GameState, lib: CardLibrary, t: TaskOf<'commanderColor'>): void {
-  if (t.card !== undefined) {
+  // (Without answers the question was dropped to be asked again, agenda.ts: the loop below asks it.)
+  if (t.card !== undefined && state.pending) {
     const { answers } = takeAnswers(state);
     const card = state.cards[t.card];
     const color = (answers[0] as AnswerOf<'chooseColor'> | undefined)?.color;
@@ -51,55 +53,67 @@ export function commanderColors(state: GameState, lib: CardLibrary, t: TaskOf<'c
   dealHands(state, lib);
 }
 
-/** What this card lets its owner do with it from their opening hand, or null. */
-function openingRule(state: GameState, lib: CardLibrary, id: ObjId): OpeningRule | null {
-  for (const { ir } of chars(state, lib, id).abilities) {
-    if (ir.kind === 'static') for (const m of ir.mods) if ('rule' in m && m.rule.k === 'openingHand') return m.rule;
-  }
+const ruleAmong = (abilities: readonly AbilityIR[]): OpeningRule | null => {
+  for (const ir of abilities) if (ir.kind === 'static') for (const m of ir.mods) if ('rule' in m && m.rule.k === 'openingHand') return m.rule;
   return null;
-}
+};
+
+/** What this card lets its owner do with it from their opening hand, or null. */
+const openingRule = (state: GameState, lib: CardLibrary, id: ObjId): OpeningRule | null => ruleAmong(chars(state, lib, id).abilities.map((a) => a.ir));
+
+/** Whether a player may use such a card: some only when they do not start (CR 103.6). */
+const mayUse = (state: GameState, r: OpeningRule | null, seat: Seat): boolean => r !== null && !(r.notFirst && state.turn.startingPlayer === seat);
 
 /** The cards of a seat's hand it may use so, in hand order. */
-const usable = (state: GameState, lib: CardLibrary, seat: Seat): ObjId[] => zoneList(state, 'hand', seat)
-  .filter((id) => { const r = openingRule(state, lib, id); return r !== null && !(r.notFirst && state.turn.startingPlayer === seat); });
+const usable = (state: GameState, lib: CardLibrary, seat: Seat): ObjId[] => zoneList(state, 'hand', seat).filter((id) => mayUse(state, openingRule(state, lib, id), seat));
 
-/** The questions before the first turn: true while one waits, false when the game can begin. */
+/** Whether any deck has such a card, in a hand or not: asked of the decks, so that the answer tells nobody what is in a hand. */
+const inSomeDeck = (state: GameState, lib: CardLibrary): boolean => Object.values(state.cards)
+  .some((c) => !c.commander && mayUse(state, ruleAmong(findDef(lib, c.def)?.faces[0]?.abilities ?? []), c.owner));
+
+/**
+ * The questions before the first turn: true while one waits, false when the game can begin. t.asked is whose
+ * question it is and t.exiling which of the two; with no answers there, that question is asked again (agenda.ts).
+ */
 export function openingActions(state: GameState, lib: CardLibrary, t: BeginTask): boolean {
-  const order = apnapOrder(state, state.turn.startingPlayer);
-  let at = t.stage;
-  if (at === 0 && !order.some((s) => usable(state, lib, s).length > 0)) return false;
-  if (at > 0) {
-    const { prompts, answers } = takeAnswers(state);
-    const seat = prompts[0]?.seat;
-    const chosen = (answers[0] as AnswerOf<'chooseObjects'> | undefined)?.objs ?? [];
-    if (seat !== undefined && t.exiling) for (const id of chosen) zones.moveObject(state, lib, makeMoveRequest(id, 'exile', 'effect'));
-    else if (seat !== undefined) {
-      const due = chosen.filter((id) => use(state, lib, seat, id)).length;
-      // "If you do, exile a card from your hand": a card for each that was put there, by the same player at once (CR 103.6a, 608.2c).
-      const hand = zoneList(state, 'hand', seat);
-      const n = Math.min(due, hand.length);
-      if (n > 0) {
-        ask(state, makePrompt(state, {
-          seat, title: 'taking actions with their opening hand', private: true,
-          body: { k: 'chooseObjects', from: [...hand], min: n, max: n, text: 'Exile ' + (n === 1 ? 'a card' : n + ' cards') + ' from your hand.' },
-          default: { k: 'chooseObjects', objs: hand.slice(0, n) },
-        }), { ...t, exiling: true });
-        return true;
-      }
-    }
-  }
-  delete t.exiling;
-  const seat = order[at];
-  if (seat === undefined) return false;
+  const { asked, exiling, ...rest } = t;
+  if (asked === undefined) return inSomeDeck(state, lib) && askNext(state, lib, rest, null);
+  if (!state.pending) return exiling === undefined ? askCards(state, lib, rest, asked) : askExile(state, lib, rest, asked, exiling);
+  const chosen = (takeAnswers(state).answers[0] as AnswerOf<'chooseObjects'> | undefined)?.objs ?? [];
+  if (exiling === undefined) return askExile(state, lib, rest, asked, chosen.filter((id) => use(state, lib, asked, id)).length);
+  for (const id of chosen) zones.moveObject(state, lib, makeMoveRequest(id, 'exile', 'effect'));
+  return askNext(state, lib, rest, asked);
+}
+
+/** Asks the player after this one in turn order, the first of them for null; false when there is none. */
+function askNext(state: GameState, lib: CardLibrary, t: BeginTask, after: Seat | null): boolean {
+  const place = (s: Seat): number => (s - state.turn.startingPlayer + state.seats) % state.seats;
+  const seat = apnapOrder(state, state.turn.startingPlayer).find((s) => after === null || place(s) > place(after));
+  return seat !== undefined && askCards(state, lib, t, seat);
+}
+
+function askCards(state: GameState, lib: CardLibrary, t: BeginTask, seat: Seat): boolean {
   const from = usable(state, lib, seat);
-  at += 1;
   ask(state, makePrompt(state, {
     seat, title: 'taking actions with their opening hand', private: true,
     body: { k: 'chooseObjects', from, min: 0, max: from.length, text: from.length === 0
       ? 'Before the first turn: no card of your opening hand has anything to do now.'
       : 'Before the first turn: choose the cards of your opening hand to use now: put onto the battlefield, or revealed, as each of them says.' },
     default: { k: 'chooseObjects', objs: [] },
-  }), { ...t, stage: at });
+  }), { ...t, asked: seat, stage: t.stage + 1 });
+  return true;
+}
+
+/** "If you do, exile a card from your hand": a card for each that was put there, by the same player at once (CR 103.6a, 608.2c); then the next player. */
+function askExile(state: GameState, lib: CardLibrary, t: BeginTask, seat: Seat, due: number): boolean {
+  const hand = zoneList(state, 'hand', seat);
+  const n = Math.min(due, hand.length);
+  if (n === 0) return askNext(state, lib, t, seat);
+  ask(state, makePrompt(state, {
+    seat, title: 'taking actions with their opening hand', private: true,
+    body: { k: 'chooseObjects', from: [...hand], min: n, max: n, text: 'Exile ' + (n === 1 ? 'a card' : n + ' cards') + ' from your hand.' },
+    default: { k: 'chooseObjects', objs: hand.slice(0, n) },
+  }), { ...t, asked: seat, exiling: due, stage: t.stage + 1 });
   return true;
 }
 

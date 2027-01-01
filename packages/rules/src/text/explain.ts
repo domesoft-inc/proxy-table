@@ -3024,7 +3024,7 @@ function costChangeText(r: Extract<RuleModIR, { k: 'costChange' }>, turn: boolea
   if (typeof per === 'object' && 'x' in per) return subject + ' {X}' + dir + ' to cast' + end;
   if (typeof per === 'object' && 'ofSpell' in per) return subject + ' ' + amount + dir + ' to cast for each ' + (per.ofSpell === 'named' ? 'card with its name in your graveyard' : per.ofSpell === 'exiledTypes' ? 'card type it shares with cards exiled with ~' : per.ofSpell === 'targets' ? filterText(per.filter) + ' it targets' : filterText(per.filter) + ' its caster controls');
   if (typeof per === 'object' && 'targets' in per) return subject + ' ' + amount + dir + ' to cast for each target' + (per.targets === 'all' ? '' : ' beyond the first');
-  if (typeof per === 'object' && 'happened' in per && per.happened === 'creatureAttacked') return subject + ' ' + amount + dir + ' to cast for each creature that attacked this turn';
+  if (typeof per === 'object' && 'happened' in per && per.happened === 'creatureAttacked') return subject + ' ' + amount + dir + ' to cast for each creature ' + (per.who === 'you' ? 'you attacked with' : 'that attacked') + ' this turn';
   if (typeof per === 'object' && 'happened' in per && per.happened === 'lifeGained') return subject + ' ' + amount + dir + ' to cast for each 1 life you gained this turn';
   if (typeof per === 'object' && 'happened' in per && per.happened === 'spell' && per.who === 'opponents') return subject + ' ' + amount + dir + ' to cast for each spell your opponents have cast this turn';
   if (typeof per === 'object' && 'happened' in per && per.happened === 'spell' && per.who === 'thatPlayer') return subject + ' ' + amount + dir + ' to cast for each other spell its caster has cast this turn';

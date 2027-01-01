@@ -6,7 +6,7 @@ import { scryBecomes } from './replace.js';
 import { sourceHere } from './linked.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
-import { namesIn, withinNames } from '../sameNames.js';
+import { isNamed, namesIn, withinNames } from '../sameNames.js';
 import { laterDuration } from '../later.js';
 import { holdsNow } from './flow.js';
 import type { ObjectFilter, StepIR } from '../ir.js';
@@ -478,7 +478,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   const limits = step.namesOf === undefined ? undefined : namesIn(run, step.namesOf);
   const seen = scr.lib ? new Set(searchedCards(state, lib, seat, seat)) : null;
   const fits = (): ObjId[] => searched.flatMap((zone) => allChars(state, lib, zone)
-    .filter((d) => d.owner === seat && (zone !== 'library' || seen === null || seen.has(d.id)) && d.name.toLowerCase() !== barred && (called === undefined || (called !== '' && d.name.toLowerCase() === called)) && (limits === undefined || limits[d.name.toLowerCase()] !== undefined) && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
+    .filter((d) => d.owner === seat && (zone !== 'library' || seen === null || seen.has(d.id)) && d.name.toLowerCase() !== barred && (called === undefined || (called !== '' && d.name.toLowerCase() === called)) && (limits === undefined || isNamed(limits, d.name)) && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
   /**
    * "that each have different names" (CR 201.2a): one card of each name. It counts how many can be
    * found; an answer with two cards of one name never gets here, answers.ts refuses it and the
