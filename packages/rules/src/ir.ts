@@ -1815,6 +1815,8 @@ export type Quantity =
   /** "The number of colors among permanents you control": each colour once (CR 105.2). */
   /** "The damage dealt to target opponent this turn": all of it, whatever dealt it (CR 120.3). */
   | { damageTaken: Ref }
+  /** "The amount of damage dealt to it this turn", of the ability's own permanent, also when it has left (CR 120.3, 608.2h). */
+  | { damageOn: Ref }
   | { colorsAmong: ObjectFilter; /** "... and spells you've cast this turn": theirs as well, as they were cast. */ cast?: true }
   /**
    * "for each of those cards that are still exiled": of the cards the instruction before the
@@ -1838,7 +1840,8 @@ export type Quantity =
    * your control this turn": the objects of a kind that did so this turn, as they were then
    * (turnFacts.ts keeps them); who: whose they were then.
    */
-  | { turned: 'died' | 'entered' | 'cast'; filter: ObjectFilter; who: 'you' | 'opponent' | 'anyone' | /** Only inside a condition about each of several players. */ 'thatPlayer';
+  /** left: left the battlefield for any zone; exiled, bounced: for exile, for a hand. */
+  | { turned: 'died' | 'entered' | 'cast' | 'left' | 'exiled' | 'bounced'; filter: ObjectFilter; who: 'you' | 'opponent' | 'anyone' | /** Only inside a condition about each of several players. */ 'thatPlayer';
       /** Instead of how many: the greatest mana value among them ("the greatest mana value among spells you've cast this turn"); 0 when there are none. */ greatest?: 'manaValue';
       /** With 'cast', "each other instant and sorcery spell you've cast this turn": all but the spell the ability is about; 'before': only those cast before it. */ butIt?: true | 'before' }
   /** How often it has attacked this turn (CR 508.1), said of each permanent a static ability affects; now: what statics.ts fills in for layers.ts, by object. */
@@ -1953,6 +1956,10 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
   | 'descended' | 'leftBattlefield'
   /** landPlayed: the lands the player has played this turn (CR 305.2), from the player's own count. */
   | 'landPlayed'
+  /** landFromExile, landFromElsewhere: the lands the player played from there, elsewhere being anywhere but a hand (CR 305.1). */
+  | 'landFromExile' | 'landFromElsewhere'
+  /** plusYouPut: +1/+1 counters the player put on creatures they controlled; plusOnYours: those put on permanents they controlled, by anyone (CR 122.6). */
+  | 'plusYouPut' | 'plusOnYours'
   /** playersAttacked: the players the player attacked with creatures. */
   | 'playersAttacked'
   /**
@@ -1998,6 +2005,12 @@ export type TurnFactIR =
   | { k: 'fought'; what: Ref }
   /** "~ dealt damage to it this turn", said of what an event was about, as it last was (CR 608.2h). */
   | { k: 'damagedIt'; by: Ref; what: Ref }
+  /** "~ dealt damage to another creature this turn" (CR 120.3): the thing dealt damage was a creature then. */
+  | { k: 'hitCreature'; by: Ref }
+  /** "~ attacked or blocked this turn" (CR 508.1, 509.1), whatever became of it since. */
+  | { k: 'attackedOrBlocked'; what: Ref }
+  /** "~ was dealt damage this turn" (CR 120.3). */
+  | { k: 'wasHurt'; what: Ref }
   /** "~ has been exerted this turn" (CR 701.43). */
   | { k: 'exerted'; what: Ref }
   /** "It enlisted a creature this combat" (CR 702.154). */
@@ -2049,7 +2062,7 @@ export type ConditionIR =
       /** For sacrificed: only permanents of this card type or subtype ("if you sacrificed two or more artifacts this turn", "a Food"). */
       of?: string }
   /** Something happened during the turn before this one, whoever's it was: "if a player cast two or more spells last turn" (one player did). n defaults to one or more; "no spells were cast" is the not of it. */
-  | { c: 'lastTurn'; what: 'spell' | 'lifeLost' | 'cardDrawn'; who: 'you' | 'opponent' | 'aPlayer'; n?: number }
+  | { c: 'lastTurn'; what: 'spell' | 'lifeLost' | 'cardDrawn' | /** Of creatures other than the source, "another creature entered under your control last turn". */ 'creatureEntered'; who: 'you' | 'opponent' | 'aPlayer'; n?: number }
   /** A fact of this turn about particular objects: "if ~ dealt combat damage to a player this turn" (turnFacts.ts). */
   | { c: 'turnFact'; fact: TurnFactIR }
   /** "if ~ attacked this turn"; of what the source is attached to: "if equipped creature didn't attack this turn". */

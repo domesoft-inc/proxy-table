@@ -14,7 +14,7 @@ import { amountSpent, forEachSpent } from './spent.js';
 import { exiledStat } from './namedTokens.js';
 import { asCastAmount } from './castRecord.js';
 import { forEachTurned, greatestCast, turnedAmount } from './turnObjects.js';
-import { turnFactAmount, wereDealt, wereDealtBy } from './turnFacts.js';
+import { forEachTurnFact, turnFactAmount, wereDealt, wereDealtBy } from './turnFacts.js';
 import { chanceAmount, forEachFlip } from './chanceWords.js';
 import { saidOfPlayer } from './otherPlayers.js';
 import { target } from './target.js';
@@ -284,6 +284,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), playersWho), ([, q]) => q),
   map(seq(lit("for each card you've drawn this turn"), not(word('this', 'last', 'with'))), () => ({ happened: 'cardDrawn' as const, who: 'you' as const })),
   lazy(() => forEachTurned),
+  lazy(() => forEachTurnFact),
   // Of each permanent a static ability changes (static.ts): "for each time it has attacked this turn" (CR 508.1).
   map(lit('for each time (it|they) (has|have) attacked this turn'), () => ({ timesAttacked: 'each' as const })),
   map(lit("for each opponent who can't"), () => ({ opponentsWhoCouldNot: true as const })),

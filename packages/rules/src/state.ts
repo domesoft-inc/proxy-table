@@ -990,6 +990,16 @@ export interface TurnLog {
   /** Those that died and those that entered this turn, as they were then, without their abilities (Quantity turned). */
   asDied?: Derived[];
   asEntered?: Derived[];
+  /** What left the battlefield for anywhere but a graveyard, and where it went, as it last was (CR 608.2h). */
+  asGone?: { to: ZoneName; d: Derived }[];
+  /** Damage dealt to a permanent whose own abilities ask how much it was (Quantity damageOn), by its id. */
+  taken?: Record<ObjId, number>;
+  /** The creatures a permanent whose own abilities ask dealt damage to (TurnFactIR hitCreature), by its id. */
+  hitCreatures?: Record<ObjId, ObjId[]>;
+  /** By who played them: the zones other than a hand that lands were played from (CR 305.1). */
+  landsFrom?: Record<Seat, ZoneName[]>;
+  /** +1/+1 counters put on creatures: who put them, who controlled the creature (CR 122.6). */
+  plusPut?: { by: Seat | null; on: Seat; creature: boolean; n: number }[];
   /** The same of the spells cast this turn (CR 601.2i). */
   asCast?: Derived[];
   /** Of a spell cast this turn from somewhere other than a hand, or with mana from a Treasure: which it was (CR 601.2a, 601.2h). */
@@ -1035,9 +1045,11 @@ export interface TurnLog {
   before?: LastTurn;
 }
 /** What can be asked of the turn before. */
-export type LastTurnThing = 'spell' | 'lifeLost' | 'cardDrawn';
+export type LastTurnThing = 'spell' | 'lifeLost' | 'cardDrawn' | 'creatureEntered';
 /** The part of a turn's log kept for one turn more. */
-export type LastTurn = Pick<TurnLog, 'spells' | 'lifeLost' | 'cardsDrawn'>;
+export type LastTurn = Pick<TurnLog, 'spells' | 'lifeLost' | 'cardsDrawn'> & { /** The creatures that entered, and under whose control. */ came?: { id: ObjId; seat: Seat }[] };
+/** The creatures that entered this turn, and under whose control (CR 603.6a). */
+const cameOf = (log: TurnLog): { id: ObjId; seat: Seat }[] => (log.asEntered ?? []).filter((d) => d.types.includes('creature')).map((d) => ({ id: d.id, seat: d.controller }));
 
 /** The log of the turn being played, started when asked for the first time in that turn. */
 export function turnLog(state: GameState): TurnLog {
@@ -1049,8 +1061,8 @@ export function turnLog(state: GameState): TurnLog {
     creaturesDied: zeros(), attackedWith: zeros(), attacked: [], damagedBy: {},
   };
   const before = lastTurnLog(state);
-  if (before && [before.spells, before.lifeLost, before.cardsDrawn ?? []].some((list) => list.some((n) => n > 0))) {
-    fresh.before = { spells: [...before.spells], lifeLost: [...before.lifeLost], ...(before.cardsDrawn ? { cardsDrawn: [...before.cardsDrawn] } : {}) };
+  if (before && (before.came !== undefined || [before.spells, before.lifeLost, before.cardsDrawn ?? []].some((list) => list.some((n) => n > 0)))) {
+    fresh.before = { spells: [...before.spells], lifeLost: [...before.lifeLost], ...(before.cardsDrawn ? { cardsDrawn: [...before.cardsDrawn] } : {}), ...(before.came ? { came: [...before.came] } : {}) };
   }
   state.turn.log = fresh;
   return fresh;
@@ -1061,7 +1073,9 @@ function lastTurnLog(state: GameState): LastTurn | null {
   const have = state.turn.log;
   if (!have) return null;
   if (have.turn === state.turn.number) return have.before ?? null;
-  return have.turn === state.turn.number - 1 ? have : null;
+  if (have.turn !== state.turn.number - 1) return null;
+  const came = cameOf(have);
+  return came.length > 0 ? { ...have, came } : have;
 }
 
 /** The same without starting one: what conditions read. */
@@ -1096,6 +1110,9 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
     const fits = (z: ZoneName): boolean => (what === 'spellFromHand' ? z === 'hand' : what === 'spellFromExile' ? z === 'exile' : z !== 'hand');
     return seats.reduce((n, s) => n + (log.castFrom?.[s] ?? []).filter(fits).length, 0);
   }
+  if (what === 'landFromExile' || what === 'landFromElsewhere') return seats.reduce((n, s) => n + (log.landsFrom?.[s] ?? []).filter((z) => what === 'landFromElsewhere' || z === 'exile').length, 0);
+  // plusYouPut: on creatures that player controls; plusOnYours: on any permanent of theirs, by anyone.
+  if (what === 'plusYouPut' || what === 'plusOnYours') return (log.plusPut ?? []).reduce((n, x) => n + (seats.includes(x.on) && (what === 'plusOnYours' || (x.creature && x.by === x.on)) ? x.n : 0), 0);
   if (what === 'creatureAttacked') return log.attacked.length;
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
@@ -1121,8 +1138,9 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
 }
 
 /** What happened during the turn before this one, for one player or the most among the players asked: "a player cast two or more spells last turn" is one of them. */
-export function happenedLastTurn(state: GameState, what: LastTurnThing, who: 'you' | 'opponent' | 'aPlayer', you: Seat): number {
+export function happenedLastTurn(state: GameState, what: LastTurnThing, who: 'you' | 'opponent' | 'aPlayer', you: Seat, butNot: ObjId | null = null): number {
   const log = lastTurnLog(state);
+  if (what === 'creatureEntered') return (log?.came ?? []).filter((x) => x.id !== butNot && (who === 'aPlayer' || (x.seat === you) === (who === 'you'))).length;
   const list = (what === 'spell' ? log?.spells : what === 'lifeLost' ? log?.lifeLost : log?.cardsDrawn) ?? [];
   return who === 'you' ? list[you] ?? 0 : Math.max(0, ...list.filter((_, s) => who === 'aPlayer' || s !== you));
 }

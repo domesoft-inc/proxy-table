@@ -258,7 +258,7 @@ const comparedOnBoard = (f: unknown): boolean => {
   const n = isRec(f) && isRec(f.manaValueVs) ? f.manaValueVs.n : undefined;
   return isRec(n) && (isRec(n.count) ? Object.keys(n).length === 1 : isRec(n.countersOn) && n.countersOn.t === 'self') && !/"t":"(?!self)|"bound"|"zone"/.test(JSON.stringify(n));
 };
-const WORDS = /topCard|commonColor|"quality":|"a":\{"stat":"(?:power|toughness)"|"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|powerIs|parity|manaValueAmong|manaValueYard|enteredThisTurn|diedThisTurn|dealtDamageTo|hasDealtDamage|powerVs|sameNameAsSource|notRef|sharesNameWith|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters|trait)"|"attackingThat"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
+const WORDS = /topCard|commonColor|"quality":|"a":\{"stat":"(?:power|toughness)"|"act":"connives"|"k":"(?:inCombat|attackedOrBlocked|wasHurt|hitCreature)"|"by":\{"t":"it"\}|"damageOn"|"(?:manaValueX|manaValueVs|powerIs|parity|manaValueAmong|manaValueYard|enteredThisTurn|diedThisTurn|dealtDamageTo|hasDealtDamage|powerVs|sameNameAsSource|notRef|sharesNameWith|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters|trait)"|"attackingThat"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
 
 /**
  * The ability with those fields settled; null when it has one the engine could not judge where it
@@ -300,6 +300,10 @@ function ownNumbers<T>(v: T): T {
   }
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ownNumbers(x)])) as T;
 }
+
+/** What a fact of the turn, or the damage dealt to "it", is about, where "it" can only be the source. amounts: only the damage. */
+const factsOfSelf = <T>(v: T, amounts = false): T => (v === undefined ? v : JSON.parse(JSON.stringify(v).split('"damageOn":{"t":"it"}').join('"damageOn":{"t":"self"}')
+  .replace(/"k":"(dealtDamage|attackedOrBlocked|wasHurt)","(by|what)":\{"t":"it"\}/g, (all, k: string, as: string) => (amounts ? all : '"k":"' + k + '","' + as + '":{"t":"self"}'))) as T);
 
 function settleFields<T extends { kind: string }>(read: T, text: string): T | null {
   const body = JSON.stringify(read).includes('"ofStat"') && !/\bthan (?:his|her) (?:power|toughness)\b/i.test(text) ? ownNumbers(read) : read;
@@ -366,7 +370,11 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
     }
     case 'triggered': {
       const first = b.when as TriggerIR;
-      const cond = b.ifCond as ConditionIR | undefined;
+      const mineOnly = [first, ...(first.or ?? [])].every((w) => w.filter?.nameIsSelf === true);
+      // "When ~ dies, if 4 or more damage was dealt to it", "if it dealt combat damage to a player": the source, with nothing else it could be.
+      const cond = mineOnly ? factsOfSelf(b.ifCond as ConditionIR | undefined) : b.ifCond as ConditionIR | undefined;
+      if (!mineOnly && /"(?:damageOn|by)":\{"t":"it"\}|"k":"(?:attackedOrBlocked|wasHurt)","what":\{"t":"it"\}/.test(JSON.stringify(cond ?? null))) return null;
+      if (!mineOnly && JSON.stringify(b.effect).includes('"damageOn":{"t":"it"}')) return null;
       // A list of events ("dies or is exiled"): what holds for the ability must hold for each of them.
       const events = [first, ...(first.or ?? [])];
       const mine = events.every((w) => w.filter?.nameIsSelf === true);
@@ -385,7 +393,7 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
       const ifCond = fought && cond.c === 'turnFact' && cond.fact.k === 'inCombat' ? { ...cond, fact: { ...cond.fact, what: { t: 'self' as const } } } : hasIt && cond ? itIsSelf(cond) : cond;
       if (!seenFromSource({ when, ifCond }) || moreFields({ when, ifCond }).has('notRef') || moreFields({ when: countsFromSource(when) ? null : when, ifCond }).has('manaValueVs') || moreFields({ when, ifCond }).has('powerIs') || moreFields({ when, ifCond }).has('parity') || offBattlefield({ when, ifCond })) return null;
       const gone = events.some((w) => w.ev === 'dies' || w.ev === 'leaves');
-      const said = b.effect as EffectIR;
+      const said = mineOnly ? factsOfSelf(b.effect as EffectIR, true) : b.effect as EffectIR;
       // "... destroy all creatures blocking or blocked by it", first thing after "When ~ dies": by ~.
       const effect = mine && gone && said.steps[0] ? { ...said, steps: [firstIsSelf(said.steps[0]), ...said.steps.slice(1)] } : said;
       return { ...b, when, ...(ifCond ? { ifCond } : {}), effect: { ...effect, steps: settleSteps(effect.steps, { ...(events.length === 1 ? { when } : {}), ...(ifCond ? { compared: comparedIn(ifCond) } : {}), sacrificed: false, gone }) } } as unknown as T;

@@ -740,6 +740,11 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (!d) return q.of.t === 'it' && run.memo.none === true && run.memo.them.length === 0 ? 0 : null;
     return q.stat === 'manaValue' ? d.manaValue : (q.stat === 'power' ? d.power : d.toughness) ?? 0;
   }
+  if ('damageOn' in q) {
+    syncTurnLog(run.state, run.lib);
+    const id = q.damageOn.t === 'self' ? run.st.source : derivedOf(run, q.damageOn)?.id;   // The id it had on the battlefield, also when it has left.
+    return id === undefined || id === null ? 0 : readTurnLog(run.state)?.taken?.[id] ?? 0;
+  }
   if ('damageTaken' in q) {
     syncTurnLog(run.state, run.lib);
     const seat = playersOfRef(run, q.damageTaken)[0];

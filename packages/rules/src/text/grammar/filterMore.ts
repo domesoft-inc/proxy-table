@@ -174,6 +174,9 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "that entered the battlefield this turn", "that didn't enter this turn" (CR 400.7).
   map(seq(lit('that entered'), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ enteredThisTurn: true })),
   map(seq(alt(lit("that didn't enter"), lit('that did not enter')), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ not: { enteredThisTurn: true } })),
+  // "each creature that attacked this turn", "creatures that player controls that didn't attack this turn" (CR 508.1).
+  map(lit('that attacked this turn'), (): Part => ({ attackedThisTurn: true })),
+  map(alt(lit("that didn't attack this turn"), lit('that did not attack this turn')), (): Part => ({ not: { attackedThisTurn: true } })),
   // "with no abilities", "with abilities" (CR 113.3).
   map(lit('with no abilities'), (): Part => ({ plain: true })),
   map(lit('with abilities'), (): Part => ({ not: { plain: true } })),

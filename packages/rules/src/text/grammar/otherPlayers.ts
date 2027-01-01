@@ -33,6 +33,8 @@ const compared: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('(controls|control) more'), counted), ([, f]) => ({ count: sortFilter({ ...f, controller: 'thatPlayer' }) })),
 );
 
+/** That so many of them entered under that player's control this turn. */
+const entered = (f: ObjectFilter, n: number): ConditionIR => ({ c: 'compare', a: { turned: 'entered', filter: withoutZone(f), who: 'thatPlayer' }, cmp: '>=', b: n });
 /**
  * What is said of one player of several, as a condition about 'thatPlayer': "(an opponent who) controls
  * more creatures than you", "has more cards in hand than you", "lost 4 or more life this turn".
@@ -56,5 +58,12 @@ export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('has', 'have'), number, orBeyond, lit('cards in hand')), ([, n, cmp]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp, b: n })),
   map(lit('(has|have) no cards in hand'), () => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: '<=' as const, b: 0 })),
   map(seq(word('has', 'have'), number, orBeyond, word('life')), ([, n, cmp]) => ({ c: 'compare' as const, a: { lifeOf: 'thatPlayer' as const }, cmp, b: n })),
+  map(seq(word('drew'), number, lit('or more cards this turn')), ([, n]) => ({ c: 'happened' as const, what: 'cardDrawn' as const, who: 'thatPlayer' as const, n: ['>=', n] as [Comparison, number] })),
+  map(lit('discarded a card this turn'), () => ({ c: 'happened' as const, what: 'cardDiscarded' as const, who: 'thatPlayer' as const })),
+  map(seq(word('had'), number, lit('or more'), filterPhrase, lit('enter'), opt(lit('the battlefield')), lit('under their control this turn')), ([, n, , f]) => (f.plural && f.f.controller === undefined ? entered(f.f, n) : null)),
+  // "If that player had another land enter under their control this turn", as a land enters: that one and another (CR 603.6a).
+  map(seq(lit('had another land enter'), opt(lit('the battlefield')), lit('under their control this turn')), () => entered({ types: ['land'] }, 2)),
+  map(seq(alt(lit("didn't cast"), lit('did not cast')), word('a', 'an'), filterPhrase, lit('this turn')), ([, , f]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null
+    : { c: 'compare' as const, a: { turned: 'cast' as const, filter: withoutZone(f.f), who: 'thatPlayer' as const }, cmp: '<=' as const, b: 0 })),
   map(seq(word('lost'), opt(seq(number, lit('or more'))), lit('life this turn')), ([, n]) => ({ c: 'happened' as const, what: 'lifeLost' as const, who: 'thatPlayer' as const, ...(n ? { n: ['>=', n[0]] as [Comparison, number] } : {}) })),
 );

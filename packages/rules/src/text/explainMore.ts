@@ -115,6 +115,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.attackingFoe) out.push('attacking one of your opponents');
   if (f.attackingThat) out.push('attacking that player');
   if (f.attackedThisTurn) out.push('that attacked this turn');
+  if (f.not?.attackedThisTurn) out.push("that didn't attack this turn");
   // "a token that's a Food or an artifact" (grammar/eachPlayer.ts).
   const nounOf = (g: ObjectFilter): string => (Object.keys(g).every((k) => k === 'subtypes' || k === 'types') ? [...(g.subtypes ?? []), ...(g.types ?? [])].join(' ') : '');
   if (JSON.stringify(f.anyOf) === JSON.stringify(NO_BASIC_LAND)) { out.push(many ? 'other than basic land cards' : 'other than a basic land card'); return out; }
