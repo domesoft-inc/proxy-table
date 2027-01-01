@@ -31,8 +31,6 @@ describe('reading', () => {
 
   it.each([
     "~ can't be blocked except by creatures.",
-    '~ must be blocked by a Wall if able.',
-    '~ must be blocked by two or more creatures if able.',
     "You may have ~ assign its combat damage divided as you choose among defending player and/or any number of creatures they control.",
     "~'s power is equal to the number of creatures you control and its toughness is equal to that number times 2.",
   ])('is not read: %s', (text) => expect(auto(text)).toBe(false));

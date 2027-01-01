@@ -39,7 +39,7 @@ export function staticAmount(q: Quantity): boolean {
   if (typeof q === 'number') return true;
   // The cards used to craft it (linked.ts linkedValues), whatever is asked of them.
   const of = 'colorsAmong' in q ? q.colorsAmong : 'total' in q && !q.also && q.total !== 'counters' ? q.of : undefined;
-  if (of?.linkedTo === 'crafted') return Object.keys(of).every((k) => k === 'linkedTo' || k === 'zone' || k === 'types' || k === 'subtypes');
+  if (of?.linkedTo === 'crafted' || (of?.linkedTo === 'exiled' && 'total' in q)) return Object.keys(of).every((k) => k === 'linkedTo' || k === 'zone' || k === 'types' || k === 'subtypes');
   if ('count' in q && q.count.linkedTo === 'exiled') return q.of === undefined && Object.keys(q.count).every((k) => k === 'linkedTo' || k === 'zone' || k === 'types' || k === 'subtypes');
   // Cards in exile are open to all but those face down, and those have no owner's word to count by (CR 406.3).
   if ('count' in q && q.count.zone === 'exile') return q.of === undefined && Object.keys(q.count).every((k) => k === 'zone' || (k === 'not' && JSON.stringify(q.count.not) === '{"owner":"you"}')) || (q.of === undefined && q.count.controller === 'you' && printed(q.count));

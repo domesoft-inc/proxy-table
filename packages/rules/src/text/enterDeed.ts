@@ -39,7 +39,7 @@ export function asWhenItEnters(whole: string): { text: string; modes: string[]; 
   if (forms) return { text: 'When ~ enters, choose one —', modes: forms, orTurnedUp };
   const told = said
     // What is given up for it is never the permanent itself, which is not there yet (CR 614.12).
-    .replace(/\b(sacrifice (?:any number of|all|an?)|return an?|exile an?) (?=(?:non[a-z]+ )?(?:permanents?|creatures?|lands?|artifacts?|enchantments?)\b)/g, '$1 other ').replace(/\ban? other /g, 'another ')
+    .replace(/\b(sacrifice (?:any number of|all|an?)|return an?|exile an?) (?=(?:non[a-z]+ )?(?:permanents?|creatures?|lands?|artifacts?|enchantments?)\b(?! cards?\b))/g, '$1 other ').replace(/\ban? other /g, 'another ')
     .replace(/(?<![\w~])(?:~|it) enters with (that many|an?|two|three|four|X) (\S+ counters?) on it\b/gi, 'put $1 $2 on ~')
     .replace(/(?<![\w~])(?:~|it) enters with a number of (\S+ counters) on it equal to\b/gi, 'put a number of $1 on ~ equal to')
     .replace(/(?<=\bIf you don't, )(?:~|it) enters tapped\b/gi, 'tap ~')

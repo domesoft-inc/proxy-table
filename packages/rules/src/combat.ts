@@ -36,7 +36,7 @@ import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
 import type { RuleBoard } from './rules.js';
 import { combatLimit,
-  affects, attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, hasRuleOfOwn, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBeBlocked, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
+  affects, attackCost, blockCost, blockedByThose, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, hasRuleOfOwn, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBeBlocked, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
   timesRuled, toldToAttack,
 } from './rules.js';
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
@@ -693,7 +693,7 @@ export const blockOptions: CombatModule['blockOptions'] = (state, lib, defender)
 // --- Blocking requirements (CR 509.1c) ---------------------------------------------------------
 
 /** One requirement: this creature blocks (attacker null), or blocks that attacker, if able; or, with blocker null, any creature blocks that attacker. */
-type BlockReq = { blocker: ObjId; attacker: ObjId | null } | { blocker: null; attacker: ObjId }
+type BlockReq = { blocker: ObjId; attacker: ObjId | null } | { blocker: null; attacker: ObjId; /** Only these count, and so many of them ("must be blocked by two or more creatures if able"). */ by?: { key: string; n: number; who: ObjId[] } }
 type Blocks = AnswerOf<'blockers'>['blocks'];
 
 /**
@@ -719,13 +719,21 @@ function blockRequirements(state: GameState, b: Board, rb: RuleBoard, options: r
     // "~ must be blocked if able": one requirement, whoever blocks it.
     for (const a of o.canBlock) {
       const ad = at(b, a);
-      if (ad && mustBeBlocked(state, rb, ad) && !reqs.some((r) => r.blocker === null && r.attacker === a)) reqs.push({ blocker: null, attacker: a });
+      if (ad && mustBeBlocked(state, rb, ad) && !reqs.some((r) => r.blocker === null && !r.by && r.attacker === a)) reqs.push({ blocker: null, attacker: a });
+      // "... by an Eldrazi if able", "... by two or more creatures if able": one requirement each.
+      for (const x of ad ? blockedByThose(state, rb, ad, d) : []) {
+        if (!x.fits) continue;
+        const was = reqs.find((r) => r.blocker === null && r.by?.key === x.key);
+        if (was && was.blocker === null) was.by?.who.push(o.id);
+        else reqs.push({ blocker: null, attacker: a, by: { key: x.key, n: x.n, who: [o.id] } });
+      }
     }
   }
   return reqs;
 }
 
 const obeys = (blocks: Blocks, r: BlockReq): boolean => {
+  if (r.blocker === null && r.by) return blocks.filter((k) => r.by?.who.includes(k.id) && k.attackers.includes(r.attacker)).length >= r.by.n;
   if (r.blocker === null) return blocks.some((k) => k.attackers.includes(r.attacker));
   const x = blocks.find((k) => k.id === r.blocker);
   return x !== undefined && (r.attacker === null ? x.attackers.length > 0 : x.attackers.includes(r.attacker));

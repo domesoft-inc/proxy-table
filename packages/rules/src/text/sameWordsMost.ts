@@ -36,6 +36,12 @@ export const SAME_MOST: readonly Pair[] = [
   // The first card drawn is shown, and each ability that looks at it is one of its own.
   [/^((?:You may reveal|Reveal) the first card you draw (?:each turn|on each of your turns)(?: as you draw it)?\.) (Whenever you reveal [^\n]*? this way, [^\n]*?)(?: (Whenever you reveal [^\n]* this way, [^\n]*))?$/gm, (_all: string, a: string, b: string, c?: string) => [a, b, ...(c ? [c] : [])].join('\n')],
   [/\b([A-Z][a-z]+) card or card with ([a-z]+)(?= from your graveyard)/g, (_all: string, kind: string, kw: string) => "card that's a" + (/^[AEIOU]/.test(kind) ? 'n ' : ' ') + kind + ' or has ' + kw],
+  // The card this permanent has exiled (CR 607.2a), in an ability that is always on: with none it is nothing.
+  [/^((?:[A-Z][A-Za-z' ]* — )?(?:~|This creature|Equipped creature|Enchanted creature)(?: has [a-z ,]+ and)? gets \+X\/\+[X0], where X is )(?:the )?(?:exiled (?:creature )?card's (power|toughness|mana value)|(power|toughness|mana value) of the exiled (?:creature )?card)\./gm, (_all: string, lead: string, a?: string, b?: string) => lead + 'the total ' + (a ?? b) + ' of cards exiled with ~.'],
+  [/^(~|This creature) gets \+X\/\+Y, where X is the exiled creature card's power and Y is its toughness\./gm, '$1 gets +X/+0, where X is the total power of cards exiled with ~.\n$1 gets +0/+X, where X is the total toughness of cards exiled with ~.'],
+  [/^(~)'s power is equal to the total power of the exiled cards and its toughness is equal to their total toughness\./gm, "$1's power is equal to the total power of cards exiled with ~.\n$1's toughness is equal to the total toughness of cards exiled with ~."],
+  [/^(~)'s power and toughness are each equal to the exiled card's mana value\./gm, "$1's power and toughness are each equal to the total mana value of cards exiled with ~."],
+  [/^~ must be blocked if able, and ~ must be blocked by two or more creatures if able\./gm, '~ must be blocked by two or more creatures if able.\n~ must be blocked if able.'],
   // What is done as it enters, with what it enters with (enterDeed.ts).
   [/^You may have (~|this land) enter tapped\. If you do, (you get [a-z]+ [a-z]+ counters\.)/gm, 'As $1 enters, you may tap $1. If you do, $2'],
   [/^As (~|this creature) enters, (you may reveal an? ([A-Z][a-z]+) card from your hand\. If you do) or if (you control an? \3), (\1 enters with [^.\n]*\.)/gm, "As $1 enters, if you don't control a $3, $2, $5\n$1 enters with a +1/+1 counter on it if $4."],

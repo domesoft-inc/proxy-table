@@ -386,6 +386,14 @@ export function mustBeBlocked(state: GameState, rb: RuleBoard, attacker: Derived
   return staticRulesOn(state, rb, 'mustBeBlocked', attacker).length > 0 || combatRulesFor(state, rb, 'mustBeBlocked', attacker).length > 0;
 }
 
+/** "Must be blocked by an Eldrazi if able", "by two or more creatures": for each such rule how many, and whether this blocker is one of those (CR 509.1c). */
+export function blockedByThose(state: GameState, rb: RuleBoard, attacker: Derived, blocker: Derived): { key: string; n: number; fits: boolean }[] {
+  return staticRulesOn(state, rb, 'mustBeBlockedBy', attacker).map((m, i) => ({
+    key: attacker.id + '/' + i, n: m.rule.n ?? 1,
+    fits: m.rule.by === undefined || matchesObjectFilter(state, m.rule.by, blocker, m.src.controller, m.src.id, { all: rb.all }),
+  }));
+}
+
 /** Whether this blocker, if it is able to block the attacker, must do so (CR 509.1c). */
 export function isLure(state: GameState, rb: RuleBoard, attacker: Derived, blocker: Derived): boolean {
   return staticRulesOn(state, rb, 'lure', attacker).some((m) => m.rule.by === undefined || matchesObjectFilter(state, m.rule.by, blocker, m.src.controller, m.src.id, { all: rb.all })) || combatRulesOn(state, 'lure', attacker.id).length > 0;

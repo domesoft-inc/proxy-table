@@ -2730,6 +2730,8 @@ export type RuleModIR =
       /** With byPower: compared with the power of the source of the rule, not of the creature they would block ("power less than ~'s power"). */
       ofSource?: true }
   /** "Enchanted creature can block only creatures with flying", "can't block creatures you control" (CR 509.1b): what the affected creatures can't block. */
+  /** "Must be blocked by an Eldrazi if able", "by two or more creatures": a requirement beside 'mustBeBlocked' (CR 509.1c). */
+  | { k: 'mustBeBlockedBy'; affected: { filter: ObjectFilter } | Ref; by?: ObjectFilter; n?: number }
   | { k: 'cantBlockThose'; affected: { filter: ObjectFilter } | Ref; attackers: ObjectFilter }
   /** "All creatures able to block ~ do so" (CR 509.1c): a blocking requirement on every creature that could block it. */
   | { k: 'lure'; affected: { filter: ObjectFilter } | Ref; /** "All Walls able to block ~ do so": only on these. */ by?: ObjectFilter }
