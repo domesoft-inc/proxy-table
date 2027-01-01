@@ -504,3 +504,18 @@ it('"whenever equipped creature attacks alone, it gets +1/+1 for each other crea
     lost(readCard('Test Oath', 'Enchantment', '{W}', 'Whenever you attack, until end of turn, target attacking creature gets +1/+1 for each other attacking creature and gains double strike.'), ['Test First', 'Test Second']),
   ]).toStrictEqual([4, 8]);
 });
+
+it('"exile it. If a card is exiled this way, create a token. It gains "when this token deals combat damage to a player, sacrifice it and return the exiled card"": that card comes back (CR 607.2a)', () => {
+  const baron = readCard('Test Baron', 'Creature — Vampire', '{B}', 'Whenever another nontoken Vampire you control dies, you may pay {1}. If you do, exile it. If a card is exiled this way, create a 1/1 black Bat creature token with flying. It gains "When this token deals combat damage to a player, sacrifice it and return the exiled card to the battlefield tapped."', '4/4');
+  const t = playedWhole({
+    libraries: libraries(), hands: [[readCard('Test End', 'Instant', '{B}', 'Destroy target creature.')], []],
+    battlefield: [[baron, readCard('Test Guest', 'Creature — Vampire', '{B}', '', '2/2'), basic('Swamp', 'Test Bog')], []],
+  });
+  const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
+  t.cast(0, 'Test End', (p) => (p.body.k === 'targets' ? aimAt(['Test Guest'])(p, t) : yes(p, t)));
+  expect(t.names(t.sc.state.zones.exile)).toStrictEqual(['Test Guest']);
+  const turn = t.sc.state.turn.number;
+  advance(t, (s) => s.turn.number > turn && s.turn.active === 0 && s.turn.step === 'main1');
+  fight(t, [['Bat', 1]]);
+  expect([t.life(1), t.names(t.sc.state.zones.battlefield).sort(), t.sc.find('Test Guest').status.tapped]).toStrictEqual([39, ['Test Baron', 'Test Bog', 'Test Guest'], true]);
+});

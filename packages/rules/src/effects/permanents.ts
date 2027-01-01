@@ -117,6 +117,9 @@ export function pump(run: Run, step: StepOf<'pump'>): Out {
   return 'next';
 }
 
+/** "The exiled card", as an ability given by the effect that exiled it says it. */
+const EXILED_HERE = '{"t":"result","of":"exiled"}';
+
 export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   // Permanents; and cards in a graveyard for the keywords that work there ("each creature card in
@@ -147,6 +150,13 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
     const { color } = chosenFor(state, run.self, run.st.sourceLki);
     abilities = abilities.flatMap((a) => (a.kind !== 'keyword' || !a.filter?.chosenColor ? [a] : color === undefined ? [] : [{ ...a, filter: { colors: [color] } }]));
   }
+  // "Exile it. ... create a token. It gains "when this token deals combat damage to a player, return the exiled card"": what this effect exiled, linked to the one that gets the ability (CR 607.2a), which knows nothing of this effect.
+  abilities = abilities.map((a) => {
+    const said = JSON.stringify(a);
+    if (!said.includes(EXILED_HERE) || said.includes('"op":"exile"')) return a;
+    for (const id of ids) noteLinks(state, id, 'exiled', objectsOf(run, { t: 'result', of: 'exiled' }));
+    return JSON.parse(said.replaceAll(EXILED_HERE, '{"t":"linked","key":"exiled"}')) as AbilityIR;
+  });
   addEffect(run, '6', ids, { k: 'addAbilities', abilities: clone(abilities) }, step.dur);
   memo.them = ids;
   return 'next';
