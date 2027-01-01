@@ -2,6 +2,8 @@
 // 603.3d). The controller chooses their own targets first, then which opponent it is where there are several, and that one chooses.
 import type { Seat, GameState, GameObject, Target } from './state.js';
 import { findObject, opponentsOf, sameTarget } from './state.js';
+import { controllerOf } from './characteristics.js';
+import type { CardLibrary } from './library.js';
 import type { TargetReq } from './ir.js';
 import type { Answer, Prompt } from './prompts.js';
 import { makePrompt } from './agenda.js';
@@ -19,14 +21,16 @@ function goTogether(second: TargetReq, first: readonly Target[], then: readonly 
 }
 
 /** What this opponent may choose from: what is legal, theirs where it says "they control", none of what the controller chose where the text says "another", and only what goes with it where one has to share something with the other (CR 115.3, 601.2c). */
-function openTo(state: GameState, seat: Seat, reqs: readonly TargetReq[], legal: readonly (readonly Target[])[], chosen: readonly (readonly Target[])[]): Target[][] {
+function openTo(state: GameState, lib: CardLibrary, seat: Seat, reqs: readonly TargetReq[], legal: readonly (readonly Target[])[], chosen: readonly (readonly Target[])[]): Target[][] {
+  // (Theirs is what they control now, also by an effect: CR 109.4, 613.1b.)
+  const controls = (x: Target): boolean => { const o = 'obj' in x ? findObject(state, x.obj) : undefined; return o !== undefined && controllerOf(state, lib, o) === seat; };
   return reqs.map((r, i) => {
     if (!theirs(r)) return [];
     const taken = reqs.flatMap((o, j) => (!theirs(o) && (j < i ? r.apart : o.apart) ? chosen[j] ?? [] : []));
     const next = reqs[i + 1];
     const goes = (x: Target): boolean => (!r.shareWithPrevious || theirs(reqs[i - 1] as TargetReq) || goTogether(r, chosen[i - 1] ?? [], [x]))
       && (!next?.shareWithPrevious || theirs(next) || (chosen[i + 1] ?? []).length === 0 || goTogether(next, [x], chosen[i + 1] ?? []));
-    return (legal[i] ?? []).filter((x) => goes(x) && (!r.ofPicker || ('obj' in x && findObject(state, x.obj)?.controller === seat)) && !taken.some((t) => sameTarget(t, x)));
+    return (legal[i] ?? []).filter((x) => goes(x) && (!r.ofPicker || controls(x)) && !taken.some((t) => sameTarget(t, x)));
   });
 }
 
@@ -50,7 +54,7 @@ const leavesSome = (reqs: readonly TargetReq[], legal: readonly (readonly Target
  * The next question about the targets of obj, or null when all are chosen (they are then in its stack data). 'none': nobody
  * can choose. Called again after each answer, which takeAim has noted.
  */
-export function nextAim(state: GameState, obj: GameObject, reqs: readonly TargetReq[], legal: readonly (readonly Target[])[], first: readonly Target[][]): Prompt | 'none' | null {
+export function nextAim(state: GameState, lib: CardLibrary, obj: GameObject, reqs: readonly TargetReq[], legal: readonly (readonly Target[])[], first: readonly Target[][]): Prompt | 'none' | null {
   const st = obj.stack;
   if (!st) return null;
   const ask = (seat: Seat, mine: (r: TargetReq) => boolean, offered: readonly (readonly Target[])[], suggested: readonly Target[][]): Prompt => makePrompt(state, {
@@ -63,7 +67,7 @@ export function nextAim(state: GameState, obj: GameObject, reqs: readonly Target
     st.targets = reqs.map(() => []);
   }
   if (st.picker === undefined) {
-    const able = opponentsOf(state, obj.controller).filter((seat) => firstTargets(only(reqs, theirs, st.targets), openTo(state, seat, reqs, legal, st.targets)) !== null);
+    const able = opponentsOf(state, obj.controller).filter((seat) => firstTargets(only(reqs, theirs, st.targets), openTo(state, lib, seat, reqs, legal, st.targets)) !== null);
     if (able.length === 0) return 'none';
     if (able.length > 1) {
       return makePrompt(state, {
@@ -75,7 +79,7 @@ export function nextAim(state: GameState, obj: GameObject, reqs: readonly Target
   }
   // (Answered with no target is answered too: "up to one target".)
   if (st.aimed) return null;
-  const open = openTo(state, st.picker, reqs, legal, st.targets);
+  const open = openTo(state, lib, st.picker, reqs, legal, st.targets);
   const suggested = firstTargets(only(reqs, theirs, st.targets), open);
   if (suggested === null) return 'none';
   // With one thing to choose there is nothing to ask.

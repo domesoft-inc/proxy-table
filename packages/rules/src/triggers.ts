@@ -2223,7 +2223,7 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   if (shared) {
     // "... of an opponent's choice": one question after the other (aims.ts).
     if (later()) return;
-    const asked = nextAim(state, obj, namedReqs(state, lib, obj, reqs), legal, first);
+    const asked = nextAim(state, lib, obj, namedReqs(state, lib, obj, reqs), legal, first);
     if (asked === 'none') zones.moveObject(state, lib, makeMoveRequest(obj.id, 'graveyard', 'effect'));
     else if (asked !== null) ask(state, asked, again('targets'));
     else {
