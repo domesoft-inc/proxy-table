@@ -61,7 +61,7 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   if (first) {
     if (answers) said.push(answers[0]?.k === 'yesNo' && answers[0].yes);
     // Who could only do nothing (no card to discard, no creature to sacrifice) cannot choose it and is not asked (CR 608.2d, 609.3).
-    for (let s = seats[said.length]; s !== undefined && speakingOf(run, s, () => doesNothing(run, first.body)); s = seats[said.length]) said.push(false);
+    for (let s = seats[said.length]; s !== undefined && speakingOf(run, s, () => doesNothing(run, first.body, (first.ifYouDo ?? first.whenYouDo) !== undefined)); s = seats[said.length]) said.push(false);
     const seat = seats[said.length];
     if (seat !== undefined) {
       memo.scr = said;

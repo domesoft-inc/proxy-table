@@ -3,7 +3,7 @@ import { allChars, chars } from '../characteristics.js';
 import type { EffectIR, Ref, StepIR } from '../ir.js';
 import { wholeHand } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';
-import { cantBeMadeToSacrifice, countersForbidden } from '../playerRules.js';
+import { cantBeMadeToSacrifice, countersForbidden, drawsAllowed, lifeLocked } from '../playerRules.js';
 import type { ObjId, Seat } from '../state.js';
 import { findObject, hasType, zoneList } from '../state.js';
 import { choiceAmong, forSacrifice, openAmount, openStat } from './choices.js';
@@ -19,8 +19,9 @@ const PERMANENTS: ReadonlySet<string> = new Set(['sacrifice', 'destroy', 'tap', 
  * True only when that is certain, and when everybody at the table can tell: a hand is known by its
  * size alone, so "put a land card from your hand" is still asked of a player who holds none.
  */
-export function doesNothing(run: Run, body: EffectIR): boolean {
+export function doesNothing(run: Run, body: EffectIR, offered = false): boolean {
   if (body.steps.length === 0) return false;
+  if (offered && tooFew(run, body)) return true;
   const blind = run.blind ?? null;
   // Set once an instruction before chose nothing: "it" is nothing then.
   let nothing = false;
@@ -36,6 +37,36 @@ export function doesNothing(run: Run, body: EffectIR): boolean {
   run.blind = blind;
   return idle && sure;
 }
+
+/**
+ * "You may sacrifice two creatures", "you may mill four cards" with fewer than that: it can't be chosen (CR 608.2d, 701.17b), though
+ * who is told to do it does as much as possible. offered: something follows from doing it ("if you do"). By what everybody can tell: how many cards of a kind a hand holds is not told by this.
+ */
+function tooFew(run: Run, body: EffectIR): boolean {
+  const s = body.steps[0];
+  if (s?.op === 'chooses') {
+    if (s.plus || s.kinds || s.aside || s.among || s.atMost || s.upTo || s.differentNames || s.filter.zone === 'library' || typeof s.n !== 'number') return false;
+    const seat = one(run, s);
+    if (seat === null) return false;
+    return (s.filter.zone === 'hand' ? zoneList(run.state, 'hand', seat) : choiceAmong(run, s, seat, body.steps[1])).length < s.n;
+  }
+  // Under "can't draw cards" a draw can't be chosen, out of an empty library it can (CR 121.3, 121.3a); life that can't change is no cost to pay (CR 119.7, 119.8).
+  if (body.steps.length === 1 && (s?.op === 'draw' || s?.op === 'gainLife' || s?.op === 'loseLife')) {
+    const seat = one(run, s);
+    return seat !== null && (s.op === 'draw' ? drawsAllowed(run.state, run.lib, seat, 1) === 0 : lifeLocked(run.state, run.lib, seat, s.op === 'gainLife' ? 'gain' : 'lose'));
+  }
+  if ((s?.op !== 'discard' && s?.op !== 'mill' && s?.op !== 'playerSacrifices') || typeof s.n !== 'number') return false;
+  const seat = one(run, s);
+  if (seat === null) return false;
+  if (s.op === 'playerSacrifices') return !s.all && !s.rest && !s.share && !s.greatest && s.elseDiscard === undefined && toGiveUp(run, s, seat) < s.n;
+  if (s.op === 'mill') return zoneList(run.state, 'library', seat).length < s.n;
+  if (s.upTo || s.all || s.what || s.unlessControls) return false;
+  return zoneList(run.state, 'hand', seat).length < s.n;
+}
+
+/** How many permanents this player controls that fit and can be sacrificed (CR 701.21a). */
+const toGiveUp = (run: Run, s: Extract<StepIR, { op: 'playerSacrifices' }>, seat: Seat): number =>
+  allChars(run.state, run.lib, 'battlefield').filter((d) => d.controller === seat && !cantBeMadeToSacrifice(run.state, run.lib, d.id) && matchesObjectFilter(run.state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).length;
 
 function choosesNothing(run: Run, s: Extract<StepIR, { op: 'chooses' }>, next: StepIR | undefined): boolean {
   if (s.plus || s.kinds || s.aside || (s.among && !forSacrifice(next)) || s.filter.zone === 'library') return false;
@@ -81,7 +112,7 @@ function idleStep(run: Run, s: StepIR, nothing: boolean): boolean {
   }
   if (s.op === 'playerSacrifices') {
     const seat = s.rest || s.elseDiscard !== undefined ? null : one(run, s);
-    return seat !== null && !allChars(state, lib, 'battlefield').some((d) => d.controller === seat && !cantBeMadeToSacrifice(state, lib, d.id) && matchesObjectFilter(state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)));
+    return seat !== null && toGiveUp(run, s, seat) === 0;
   }
   // The top of a library that holds no card (how many cards it holds is no secret, CR 400.2, 401.3).
   if (s.op === 'look' && s.zone === 'library' && s.reveal === true) {
