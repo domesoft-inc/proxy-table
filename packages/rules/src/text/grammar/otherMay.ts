@@ -24,6 +24,18 @@ export function toldTo(steps: readonly StepIR[], who: PlayerRef): StepIR[] | nul
       // Nothing in it may count what "you" have: that would now be the other player.
       if (JSON.stringify(s).includes('"you"', JSON.stringify(s).indexOf('"who":"you"') + 11)) return null;
       out.push({ ...s, who });
+    } else if (s.op === 'discard' && s.who === 'you' && s.whoRef === undefined && JSON.stringify(s.n) === '{"cards":"hand","of":"you"}' && who === 'thatPlayer') {
+      // "That player may discard their hand": all that player has.
+      out.push({ ...s, who, n: { cards: 'hand', of: who } });
+    } else if (s.op === 'revealUntil' && s.who === 'you' && s.whoRef === undefined && s.n === undefined && who === 'thatPlayer' && !/"(?:you|controller)"/.test(JSON.stringify({ ...s, who }))) {
+      out.push({ ...s, who });
+    } else if (s.op === 'chooses' && s.who === 'you' && who === 'thatPlayer' && s.n === 1 && s.any && s.filter.zone === 'graveyard' && s.filter.controller === 'you' && steps.length === 2 && steps[1]?.op === 'returnToHand' && steps[1].what.t === 'it') {
+      // "That player may return a creature card from their graveyard to their hand".
+      out.push({ ...s, who, filter: { ...s.filter, controller: 'thatPlayer' } }, steps[1]);
+      return out.includes(null) ? null : out as StepIR[];
+    } else if (s.op === 'damage' && typeof s.n === 'number' && s.to.t === 'player' && s.to.p === 'targetPlayer' && who === 'thatPlayer') {
+      // "That player may have ~ deal 1 damage to the second player".
+      out.push(s);
     } else if ((s.op === 'discard' || s.op === 'playerSacrifices') && s.who === 'you' && s.whoRef === undefined && typeof s.n === 'number' && !JSON.stringify(s).includes('"controller"')) {
       // "... may discard a card", "... may sacrifice a land of their choice" (CR 701.9a, 701.21a).
       out.push({ ...s, who });

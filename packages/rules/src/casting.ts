@@ -26,7 +26,7 @@ import { emit } from './events.js';
 import { randomModes } from './random.js';
 import type { Modal, ModeLists } from './modes.js';
 import { chosenSteps, modalsOf, modeLists, modesFor, nextList, onlyModes, settleModes } from './modes.js';
-import type { AbilityIR, AbilityOf, Comparison, Confidence, CostIR, CostPart, KeywordId, ObjectFilter, RuleModIR, StepIR, TargetReq } from './ir.js';
+import type { AbilityIR, AbilityOf, Comparison, Confidence, CostIR, CostPart, KeywordId, ObjectFilter, Quantity, RuleModIR, StepIR, TargetReq } from './ir.js';
 import { minConfidence, namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf, printedValues } from './library.js';
@@ -1694,6 +1694,13 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
     if (targetForbidden(state, lib, target, obj)) return false;   // CR 702.11d, 702.18: a player with hexproof or shroud
     if (req.what === 'object') return false;
     if (req.onTurn && target.player !== state.turn.active) return false;
+    if (req.beside) {
+      const by = spokenPlayer(state, obj, 'thatPlayer');
+      if (by === null || by === target.player) return false;
+      const of = (seat: Seat): number | null => amountOf(state, lib, (req.beside as { of: Quantity }).of, { controller: you, source: sourceOf(obj), lki: obj.stack?.sourceLki ?? null, lib, that: seat });
+      const [theirs, own] = [of(target.player), of(by)];
+      if (theirs === null || own === null || (req.beside.cmp === '>' ? theirs <= own : theirs >= own)) return false;
+    }
     const who = req.players ?? 'any';
     return who === 'any' || (who === 'you') === (target.player === you);
   }

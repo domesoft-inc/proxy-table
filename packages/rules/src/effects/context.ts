@@ -905,6 +905,7 @@ export const counterOf = (dur: unknown): string | undefined => (typeof dur === '
 export function durationOf(run: Run, dur: Duration): EffectDuration {
   if (isLaterWords(dur)) return laterDuration(run.state, run.you, dur);
   // "For as long as you control ~" and "... remains tapped" are stored as whileSource with a mark (tiedDur, addEffect).
+  if (dur === 'untilEndOfCombat') return { untilStep: 'endCombat', turn: run.state.turn.number };
   if (dur === 'untilSelfCast' || counterOf(dur) !== undefined) return 'permanent';
   const d = tiedDur(dur) ? 'whileSource' : dur as EffectDuration;
   return d === 'whileSource' && run.self === null ? 'untilEOT' : d;

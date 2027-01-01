@@ -3337,6 +3337,12 @@ export interface TargetReq {
    * ability is put on the stack (CR 601.2c, 603.3d). Whether it is legal is still judged for the ability's controller.
    */
   chosenBy?: 'thatPlayer' | 'defendingPlayer' | 'controllerOfIt';
+  /**
+   * "That player chooses target player who controls more creatures than they do and is their opponent": with chosenBy
+   * 'thatPlayer', an opponent of the one who chooses, of whom this amount (said of "that player") is more, or less, than it
+   * is of the one who chooses. Asked as the target is chosen and again as the ability resolves (CR 601.2c, 608.2b).
+   */
+  beside?: { of: Quantity; cmp: '>' | '<' };
   /** "target spell or ability": abilities on the stack too (CR 115.1, 113.1). */
   orAbility?: true;
   /** The phrase as written, for the prompt. */
@@ -3374,7 +3380,7 @@ export interface TokenSpec {
 }
 
 /** How long a one-shot effect's continuous part lasts (CR 611.2a); state.EffectDuration is the stored form. */
-export type Duration = 'untilEOT' | 'untilYourNextTurn' | 'whileSource' | 'permanent'
+export type Duration = 'untilEOT' | /** "Until end of combat", "this combat": through this turn's end of combat step (CR 511.3). */ 'untilEndOfCombat' | 'untilYourNextTurn' | 'whileSource' | 'permanent'
   /**
    * Until a moment of a later turn of the controller's (CR 611.2a-b): through their next turn (it
    * ends with that turn's "until end of turn" effects, CR 514.2), or until their next end step or

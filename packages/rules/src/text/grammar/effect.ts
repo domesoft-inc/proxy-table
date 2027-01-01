@@ -40,7 +40,7 @@ import { player } from './player.js';
 import { halfOfTheirs } from './halves.js';
 import { playerCounters } from './playerCounters.js';
 import { amount, count, energySymbol, equalTo, forEach, quantityPhrase, thatMany, whereX, withForEach, ptChange } from './quantity.js';
-import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, severalTargets, target, withExtreme } from './target.js';
+import { ANY_NUMBER, damageRecipient, eachRef, itRef, objectRef, severalTargets, target, withExtreme, phraseText } from './target.js';
 import { carriedSubject, discardsHand, given, playerSacrifices, search, shuffle } from './thirdPerson.js';
 import { amountOfTheirOwn, ofTheirOwn, xOfTheirOwn, inTurn, TOLD } from './inTurn.js';
 import { otherMay, toldTo } from './otherMay.js';
@@ -313,6 +313,7 @@ const create: P<Steps> = alt(
   // Any other instruction with its count said first.
   (t, i, c) => forEachFirst(clause)(t, i, c),
   lazy(() => aimAtTarget),
+  lazy(() => aimBeside),
   map(seq(opt(who), word('create', 'creates'), alt(tokenPhrase, poolToken)), ([p, , r]) => {
     const s: StepIR = { op: 'token', spec: r.spec, n: r.n, ...(p !== undefined && p !== 'you' ? { under: p } : {}), ...(r.tapped ? { tapped: true as const } : {}), ...(r.attacking ? { attacking: true as const } : {}),
       ...(r.attackingPlayer ? { attackingPlayer: true as const } : {}), ...(r.attackingWho ? { attackingWho: r.attackingWho } : {}), ...(r.attachTo ? { attachTo: r.attachTo } : {}) };
@@ -1119,6 +1120,20 @@ const lifeAsCreatures: P<Steps> = map(alt(lit("each player's life total becomes 
 const keepOneEach: P<Steps> = map(seq(lit('for each player'), punct(','), lit('choose a creature that player controls'), punct('.'), lit('each player sacrifices all creatures they control not chosen this way')), () => [{ op: 'keepOnly', who: 'eachPlayer', chooser: 'you', kinds: 'creature' }] as Steps);
 /** "Choose target creature." (CR 115.1): what follows speaks of it. */
 const aimAtTwo: P<Steps> = map(seq(opt(word('you')), word('choose'), severalTargets, ahead(alt(punct('.'), end))), ([, , what]) => (what.t === 'several' && what.of.length === 2 ? one({ op: 'aim', what }) : null));
+/** "That player chooses target player who controls more lands than they do and is their opponent" (CR 601.2c): who that is beside the one who chooses. */
+const howBeside: P<{ of: Quantity; cmp: '>' | '<' }> = alt(
+  map(seq(lit('who controls'), word('more', 'fewer'), filterPhrase, lit('than they do')), ([, m, f]) =>
+    (!f.plural || f.f.controller !== undefined || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { of: { count: sortFilter({ ...f.f, controller: 'thatPlayer' }) } as Quantity, cmp: m === 'more' ? '>' as const : '<' as const })),
+  map(seq(lit('who has'), word('more', 'fewer'), lit('cards in hand than they do')), ([, m]) => ({ of: { cards: 'hand', of: 'thatPlayer' } as Quantity, cmp: m === 'more' ? '>' as const : '<' as const })),
+  map(seq(lit('who has'), word('more', 'less'), lit('life than they do')), ([, m]) => ({ of: { lifeOf: 'thatPlayer' } as Quantity, cmp: m === 'more' ? '>' as const : '<' as const })),
+  map(seq(lit('whose graveyard has'), word('more', 'fewer'), word('creature', 'land'), lit('cards in it than their graveyard does')), ([, m, type]) =>
+    ({ of: { count: { types: [type as 'creature' | 'land'], controller: 'thatPlayer', zone: 'graveyard' } } as Quantity, cmp: m === 'more' ? '>' as const : '<' as const })),
+);
+const besideThem = seq(lit('that player chooses target player'), howBeside, lit('and is their opponent'), ahead(alt(punct('.'), end)));
+const aimBeside: P<Steps> = (t, i, c) => {
+  const r = besideThem(t, i, c);
+  return r && { v: one({ op: 'aim', what: { t: 'target', i: 0, req: { what: 'player', players: 'any', chosenBy: 'thatPlayer', beside: r.v[1], min: 1, max: 1, text: 'target opponent of theirs ' + phraseText(t, i + 5, r.i - 4) } } }), i: r.i };
+};
 const aimAtTarget: P<Steps> = map(seq(opt(word('you')), word('choose'), target, ahead(alt(punct('.'), end))), ([, , what]) => one({ op: 'aim', what }));
 
 /** "Look at the top three cards of your library. Put one of them into your hand, put one of them on the bottom of your library, and exile one of them. You may play the exiled card this turn." */
@@ -1696,7 +1711,10 @@ function chain(text: string, toks: readonly Token[], from: number, to: number, c
       // orders to "you" it cannot be told from theirs, so a sentence that names "you" is not read this way.
       const named = t.slice(theirs.i, to).some((tk) => tk.k === 'word' && tk.w === 'you');
       // ("... may have it deal damage ...": they decide, something else does it.)
-      const told = named ? null : toldTo(chain(text, toks, at(t, theirs.i, word('have'), c) ?? theirs.i, to, c), theirs.v);
+      const first = at(t, theirs.i, word('have'), c) ?? theirs.i;
+      // (As an order to "you", what is theirs is yours: "discard your hand", "return a creature card from your graveyard".)
+      const told = named ? null : toldTo(chain(text, toks, first, to, c), theirs.v)
+        ?? (theirs.v === 'thatPlayer' ? toldTo(chain(text, toks.map((tk, k) => (k < first || k >= to || tk.k !== 'word' ? tk : tk.w === 'their' ? { ...tk, w: 'your' } : tk.w === 'they' ? { ...tk, w: 'you' } : tk)), first, to, c), theirs.v) : null);
       if (told) { steps.push({ op: 'may', who: theirs.v, body: { steps: told } }); return steps; }
     }
     const may = at(t, i, alt(lit('you may have'), lit('you may'), word('may')), c);

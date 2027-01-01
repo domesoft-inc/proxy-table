@@ -158,3 +158,95 @@ it('a copy that attacks the player attacked', () => {
   fight(t, [['Test Elk', 1]], [], aimAt(['Test Elk']));
   expect(before - life(t, 1)).toBe(4);
 });
+
+it('once for each player attacked, about the creatures attacking that one', () => {
+  const t = playedWhole({ players: 3, battlefield: [[host("Whenever one or more creatures you control attack a player, creatures attacking that player get +2/+0 until end of turn."), elk('Elk One'), elk('Elk Two')], [], []], libraries: [wood('A'), wood('B'), wood('C')], turn: { active: 0, step: 'main1', priority: 0 } });
+  const before = [life(t, 1), life(t, 2)];
+  fight(t, [['Elk One', 1], ['Elk Two', 2]]);
+  expect([before[0]! - life(t, 1), before[1]! - life(t, 2)]).toEqual([4, 4]);
+});
+
+const VOWS = [
+  'who controls more creatures than they do and is their opponent. The first player may reveal cards from the top of their library until they reveal a creature card. If the first player does, that player puts that card onto the battlefield and all other cards revealed this way into their graveyard.',
+  'who controls more lands than they do and is their opponent. The first player may search their library for a basic land card, put that card onto the battlefield, then shuffle.',
+  'whose graveyard has fewer creature cards in it than their graveyard does and is their opponent. The first player may return a creature card from their graveyard to their hand.',
+  'who has more cards in hand than they do and is their opponent. The first player may discard their hand and draw three cards.',
+  'who has more life than they do and is their opponent. The first player may have ~ deal 1 damage to the second player.',
+].map((rest) => "At the beginning of each player's upkeep, that player chooses target player " + rest);
+
+it('what one player may do beside another who has more', () => {
+  for (const text of VOWS) expect([text, ...readings(host(text))]).toEqual([text, 'understood']);
+  for (const text of [
+    'At the beginning of your upkeep, that player chooses target player who has more life than they do and is their opponent. That player may draw a card.',
+    "At the beginning of each player's upkeep, that player may have ~ deal 1 damage to the second player.",
+  ]) expect([text, readings(host(text)).every((r) => r === 'understood')]).toEqual([text, false]);
+});
+
+it('the player of the upkeep chooses among those with more creatures, and nobody is asked when there is none', () => {
+  const t = playedWhole({ players: 3, battlefield: [[host(VOWS[0] as string), elk('Elk A'), elk('Elk B')], [], [elk('Elk C')]], libraries: [wood('A'), [elk('Deep Elk'), ...wood('B')], wood('C')], turn: { active: 0, step: 'end', priority: 0 } });
+  const offered: unknown[] = [];
+  upkeepOf(t, 1, (p) => { if (p.body.k === 'targets') { offered.push(p.seat, p.body.legal); return { k: 'targets', chosen: [[{ player: 2 }]] }; } return p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined; });
+  expect(offered).toEqual([1, [[{ player: 0 }, { player: 2 }]]]);
+  expect([t.sc.find('Deep Elk').zone, t.sc.find('Deep Elk').controller]).toEqual(['battlefield', 1]);
+  // Seat 0 has the most: no one to choose, so nothing happens in their own upkeep.
+  const asked = t.asked.length;
+  const u = playedWhole({ players: 2, battlefield: [[host(VOWS[0] as string), elk('Elk A')], []], libraries: [wood('A'), wood('B')], turn: { active: 1, step: 'end', priority: 1 } });
+  upkeepOf(u, 0, () => undefined);
+  expect([asked > 0, u.asked.filter((p) => p.body.k === 'targets').length]).toEqual([true, 0]);
+});
+
+it('damage to the one chosen, a hand for three cards, a creature card out of the graveyard', () => {
+  const end = { turn: { active: 0, step: 'end', priority: 0 } } as const;
+  const t = table([host(VOWS[4] as string)], [], [], { life: [20, 10], ...end });
+  upkeepOf(t, 1, both(say(true), aimAt([0])));
+  expect(life(t, 0)).toBe(19);
+  const u = table([host(VOWS[3] as string)], [], [], { hands: [[elk('Held 1'), elk('Held 2')], [elk('Held 3')]], ...end });
+  upkeepOf(u, 1, both(say(true), aimAt([0])));
+  expect([u.hand(1).length, ...where(u, 'Held 3')]).toEqual([4, 'graveyard']);   // (Three, and the card of the draw step.)
+  const v = table([host(VOWS[2] as string)], [], [], { graveyards: [[], [elk('Lost Elk')]], ...end });
+  upkeepOf(v, 1, both(say(true), aimAt([0]), pick('Lost Elk')));
+  expect([...where(v, 'Lost Elk'), v.sc.find('Lost Elk').owner]).toEqual(['hand', 1]);
+});
+
+it('until end of combat: gone by the second main phase, and a creature that cannot block meanwhile', () => {
+  const t = table([host('Whenever ~ attacks, it gets +2/+0 until end of combat.', '1/1'), host("Whenever ~ attacks, target creature can't block this combat.", '1/1', '{1}', 'Other Host')], [], [elk()]);
+  const before = life(t, 1);
+  const seen: (number | null)[] = [];
+  const blockers: string[][] = [];
+  fight(t, [['Test Host', 1], ['Other Host', 1]], [], (p, x) => { if (p.body.k === 'targets') return aimAt(['Test Elk'])(p, x); return undefined; });
+  blockers.push(...t.asked.flatMap((p) => (p.body.k === 'blockers' ? [p.body.options.filter((o) => o.canBlock.length > 0).map((o) => o.id)] : [])));
+  seen.push(...size(t, 'Test Host'));
+  expect([before - life(t, 1), seen, blockers.flat()]).toEqual([4, [1, 1], []]);
+});
+
+it('reads these as well', () => {
+  for (const text of [
+    'At the beginning of your upkeep, sacrifice ~ unless you pay {B} or {3}.',
+    'At the beginning of your upkeep, sacrifice ~ unless you pay {R}{R} or 2 life.',
+    'When ~ enters, return up to two lands you control to their owner\'s hand.',
+    'Whenever ~ attacks, defending player reveals the top card of their library. If it\'s a land card, that player puts it into their hand.',
+    'At the beginning of each player\'s draw step, that player exiles the top card of their library. If it\'s a land card, the player puts it onto the battlefield.',
+    'At the beginning of your upkeep, if ~ is the only creature card in your graveyard, you may return ~ to the battlefield.',
+    "Whenever you attack, if you've activated a loyalty ability this turn, untap target attacking creature.",
+    'At the beginning of your upkeep, choose flying, first strike, or trample. ~ gains that ability until your next upkeep.',
+    'At the beginning of your upkeep, count the number of permanents you control. Your life total becomes that number.',
+    'At the beginning of your upkeep, ~ deals 3 damage to you and attacks this turn if able.',
+    'Whenever ~ becomes tapped while it has a -1/-1 counter on it, remove a -1/-1 counter from it.',
+    "Whenever a nontoken permanent is put into a player's graveyard from the battlefield, that player loses 1 life.",
+    'Whenever you attack the player who has the initiative, create a Treasure token.',
+    'At the beginning of your upkeep, return target card with a cycling ability from your graveyard to your hand.',
+    "At the beginning of each opponent's draw step, that player draws an additional card for each growth counter on ~, then ~ deals damage to the player equal to the number of cards in their hand.",
+    'Until end of combat, target creature gets +1/+1.',
+  ]) { const r = readings(text.startsWith('Until') ? written('Test Charm', 'Instant', '{1}', text) : host(text, '2/2')); expect([text, ...r]).toEqual([text, ...r.map(() => 'understood')]); }
+});
+
+it('a land on top goes to the hand of the one it belongs to, and one of two costs keeps ~', () => {
+  const t = table([host("Whenever ~ attacks, defending player reveals the top card of their library. If it's a land card, that player puts it into their hand.", '2/2')]);
+  fight(t, [['Test Host', 1]]);
+  expect([t.hand(0).length, t.hand(1).length]).toEqual([0, 1]);
+  for (const yes of [true, false]) {
+    const u = table([host('At the beginning of your upkeep, sacrifice ~ unless you pay {R}{R} or 2 life.')], [], [], { turn: { active: 1, step: 'end', priority: 1 } });
+    upkeepOf(u, 0, say(yes));
+    expect(where(u, 'Test Host')).toEqual([yes ? 'battlefield' : 'graveyard']);
+  }
+});

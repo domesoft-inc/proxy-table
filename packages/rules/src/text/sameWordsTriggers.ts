@@ -126,4 +126,24 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/\b(target [a-z ]+) of that player's choice that one of your opponents controls\b/g, "$1 an opponent controls of that player's choice"],
   // Who "they" are after "that player may ...": that player (CR 608.2c).
   [/\b(that player may [^.\n]*\. If (?:they do|the player does|that player does|they don't|the player doesn't|that player doesn't)), they (draw|lose|gain|add|create|discard|mill)\b/g, (_all: string, before: string, verb: string) => before + ', that player ' + verb + 's'],
+  [/\bsacrifice ~ unless you pay ((?:\{[^}]*\})+|\d+ life) or ((?:\{[^}]*\})+|\d+ life)\./g, "you may pay $1 or pay $2. If you don't, sacrifice ~."],
+  [/\breturn up to (two|three) ([a-z]+ you control) to their owner's hand\b/g, 'choose up to $1 $2. Return them to their owner\'s hand'],
+  // What was revealed or exiled from the top of that player's library is theirs, so "their hand" is its owner's (CR 108.3, 400.3).
+  [/\b((?:that|defending) player reveals the top card of their library\. If it's an? [a-z]+ card), that player puts (?:it|that card) into their hand\b/g, "$1, return it to its owner's hand"],
+  [/\b(that player (?:exiles|reveals) the top card of their library\. If it's an? [a-z]+ card), (?:that|the) player puts (?:it|that card) onto the battlefield\./g, "$1, put it onto the battlefield under its owner's control."],
+  [/\bif (?:this card|~) is the only creature card in your graveyard, /g, "if there are no other creature cards in your graveyard, "],
+  // (Only planeswalkers have loyalty abilities, CR 606.1.)
+  [/\bif you've activated a loyalty ability this turn\b/g, "if you've activated a loyalty ability of a planeswalker this turn"],
+  [/\bchoose ((?:flying|first strike|trample|[a-z ]+), [a-z ]+, or [a-z0-9 ]+)\. (~|It) gains that ability (until (?:your next upkeep|your next turn|end of turn))/g, '$2 gains your choice of $1 $3'],
+  [/\b[Cc]ount the number of ([^.\n]*)\. Your life total becomes that number\b/g, 'your life total becomes the number of $1'],
+  [/, then ~ deals damage to the player equal to the number of cards in their hand\b/g, '. ~ deals damage to that player equal to the number of cards in their hand'],
+  [/(~ deals \d+ damage to you) and attacks this turn if able\b/g, '$1. ~ attacks this turn if able'],
+  [/\b(Whenever ~ becomes tapped) while it has (an? [^ ]+ counter on it), /g, '$1, if it has $2, '],
+  [/\b(Whenever a [a-z ]*permanent is put into a) player's (graveyard from the battlefield), that player (loses|gains|draws|mills|discards)\b/g, '$1 $2, its owner $3'],
+  [/\bWhenever you attack the player who has the initiative\b/g, 'Whenever one or more creatures you control attack the player who has the initiative'],
+  [/\btarget creature can't block this combat\b/g, "target creature can't block until end of combat"],
+  [/\b(cards?(?: [a-z ]+)?) with (?:an? )?(cycling|flashback|kicker|morph) abilit(?:y|ies)\b/g, '$1 with $2'],
+  [/\band put another ([^ ]+ counter) on (~|it)\b/g, 'and put a $1 on $2'],
+  // "The first player" is the one who chose.
+  [/\b(that player chooses target player who(?:se)? [^.\n]* and is their opponent\. )The first player\b/g, '$1That player'],
 ];
