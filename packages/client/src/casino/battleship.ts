@@ -343,10 +343,12 @@ const screen: DuelGameScreen = {
           stage.replaceChildren(seas);
         }
         const myTurn = table.phase === 'playing' && seaNow.turn === table.seat;
-        target.draw({ shots: seaNow.outgoing, sunk: seaNow.theirs, ...(table.phase === 'over' ? { ships: seaNow.theirs } : {}) }, myTurn);
+        // Once the game is over, `theirs` is the whole fleet, also what still floats.
+        const sunk = sunkShips(seaNow.theirs, seaNow.outgoing.map((shot) => shot.cell));
+        target.draw({ shots: seaNow.outgoing, sunk, ...(table.phase === 'over' ? { ships: seaNow.theirs } : {}) }, myTurn);
         const hits = seaNow.incoming.map((cell) => ({ cell, hit: holds(seaNow.mine, cell) }));
         own.draw({ ships: seaNow.mine, sunk: sunkShips(seaNow.mine, seaNow.incoming), shots: hits }, false);
-        foes.draw(seaNow.theirs);
+        foes.draw(sunk);
         const seen = `${table.match}:${seaNow.incoming.length}:${seaNow.outgoing.length}`;
         if (seen !== last && table.phase === 'playing') {
           last = seen;
