@@ -116,7 +116,7 @@ function settle(room: string, facts: GameFacts, final: boolean, gameId?: string)
     // Worked out from the bets themselves: the game's own pay lands in the purse about now too.
     const back = judged.reduce((sum, w) => {
       const hit = wagerWon(w, facts);
-      return sum + (hit === null ? w.amount : hit ? pays(w) : 0);
+      return sum + (hit === null || (hit && facts.byHand) ? w.amount : hit ? pays(w) : 0);
     }, 0);
     const net = back - judged.reduce((sum, w) => sum + w.amount, 0);
     if (gameId) {
@@ -124,10 +124,10 @@ function settle(room: string, facts: GameFacts, final: boolean, gameId?: string)
       outcomes.set(gameId, { net: (was?.net ?? 0) + net, judged: (was?.judged ?? 0) + judged.length, pending: left.length });
       for (const fn of [...watchers]) fn();
     }
-    const xp = wagerXp(judged.reduce((sum, w) => sum + (wagerWon(w, facts) ? pays(w) : 0), 0));
+    const xp = wagerXp(judged.reduce((sum, w) => sum + (wagerWon(w, facts) && !facts.byHand ? pays(w) : 0), 0));
     const now = profile();
     const up = `${now.level > level ? ` You reached level ${now.level}!` : ''}${!casino && hasCasino(now) ? ' The Casino is open.' : ''}`;
-    const note = !came.ok ? (came.reason ?? '') : !wasPlayed(facts.turns) ? `The game ended before one whole turn, so your wagers were called off. ${n(back)} Pizza Rolls came back.` : back > 0 ? `Your wagers paid ${n(back)} Pizza Rolls${xp ? ` and ${n(xp)} XP` : ''}!${up}` : 'No wager came in this time.';
+    const note = !came.ok ? (came.reason ?? '') : !wasPlayed(facts.turns) ? `The game ended before one whole turn, so your wagers were called off. ${n(back)} Pizza Rolls came back.` : facts.byHand && back > 0 ? `A fix decided this game, so winning wagers only give their stake back: ${n(back)} Pizza Rolls.` : back > 0 ? `Your wagers paid ${n(back)} Pizza Rolls${xp ? ` and ${n(xp)} XP` : ''}!${up}` : 'No wager came in this time.';
     const toast = make('div', 'wg-toast', note);
     toast.setAttribute('role', 'status');
     document.body.append(toast);
@@ -154,6 +154,7 @@ function judgeWatched(at: GameBets): void {
     }),
     advanced: at.names.map((_, seat) => rows.get(seat)?.advanced ?? null),
     names: at.names.map((name, seat) => rows.get(seat)?.name ?? name),
+    byHand: receipts.rows.some((r) => r.byHand),
   }, true, receipts.gameId);
 }
 
@@ -173,6 +174,7 @@ function judge(): void {
     }),
     advanced: result.table.map((_, seat) => rows.find((r) => r.seat === seat)?.advanced ?? null),
     names: result.table.map((p) => p.name),
+    byHand: result.table.some((p) => p.byHand),
   };
   const all = facts.stats.every(Boolean);
   clearTimeout(waiting);

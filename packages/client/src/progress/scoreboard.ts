@@ -1,7 +1,7 @@
 // The screen after a game: the verdict, the card of the match, the XP receipt tallying up and
 // everything that happened, over everything until closed.
 import './scoreboard.css';
-import { MANA, SCRATCH_THEMES, SCRATCH_TIERS, boardSize, manaTotal, type AdvancedStats, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer } from '@proxytable/shared';
+import { MANA, SCRATCH_THEMES, SCRATCH_TIERS, boardSize, manaTotal, type AdvancedStats, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer, type Unearned } from '@proxytable/shared';
 import { picture } from '../casino/pictures.js';
 import { advancedStats } from './advancedPanel.js';
 import { profile } from './profile.js';
@@ -257,6 +257,12 @@ function chipDrop(delay: number): HTMLElement {
   return drop('sb-chip-drop', make('i', 'sb-chip', '♠'), 'Casino Chip', 'The Casino is now open on the main screen', delay);
 }
 
+const UNEARNED: Record<Unearned, string> = {
+  byHand: 'A fix decided this game: no win, streak or bonus XP, only what you did in it.',
+  idle: 'You played nothing this game, so it gives no XP.',
+  short: 'The game ended before one whole turn, so it gives no XP.',
+};
+
 function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement {
   let row = 0;
   const delay = (): number => 500 + row * 120;
@@ -277,6 +283,7 @@ function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement 
     row += 1;
   };
   const p = r.placement;
+  if (r.unearned) root.append(make('p', 'sb-practice', UNEARNED[r.unearned]));
   const finish = r.draw ? 'Draw' : `Finished ${ordinal(p.place)}`;
   line(`${finish} of ${p.players} · table ×${p.table} · ${p.rounds} rounds ×${p.length.toFixed(1)}`, p.xp, (x) => `${n(x)} XP`);
   line('Match score (from the statistics below)', r.score, (x) => `+${n(x)} XP`);

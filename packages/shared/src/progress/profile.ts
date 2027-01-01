@@ -750,6 +750,7 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
         // What nobody can judge waits for more, and at the last gives the stake back.
         if (came === null) return action.final || !wasPlayed(action.facts.turns) ? w.amount : null;
         if (!came) return 0;
+        if (action.facts.byHand) return w.amount;
         paid += wagerPays(w);
         return wagerPays(w);
       });

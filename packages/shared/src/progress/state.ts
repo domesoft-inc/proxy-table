@@ -6,7 +6,7 @@ import { costOf } from './levels.js';
 import type { AdvancedStats } from './advanced.js';
 import { bonusesFor, type Bonus } from './bonus.js';
 import { wasPlayed } from './wagers.js';
-import { baseXpFor, factorsOf, placementOf, rollsFor, scoreOf, type Factor, type MatchStats, type Placement } from './stats.js';
+import { factorsOf, joinedIn, placementOf, scoreOf, type Factor, type MatchStats, type Placement, type Unearned } from './stats.js';
 
 export const BOARD_LEVEL = 2;
 export const REFRESHES = 3;
@@ -177,23 +177,31 @@ export interface Receipt {
   unlocks?: UnlockId[];
   /** Scratch cards dropped. */
   cards?: number;
+  /** Why it did not pay as usual. */
+  unearned?: Unearned;
 }
 
 /** Pays out a finished game: rolls, XP, streak, challenges and any levels. */
-export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, result: { won: boolean; draw?: boolean; players?: number; place?: number; advanced?: AdvancedStats }, random: () => number = Math.random): Receipt {
-  const won = result.won && !result.draw;
-  p.streak = won ? p.streak + 1 : 0;
+export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, result: { won: boolean; draw?: boolean; players?: number; place?: number; advanced?: AdvancedStats; unearned?: Unearned }, random: () => number = Math.random): Receipt {
+  const { unearned } = result;
+  const won = result.won && !result.draw && !unearned;
+  const nothing = unearned === 'idle' || unearned === 'short';
+  // A streak is neither fed nor broken by a game that was not decided by playing.
+  if (!unearned) p.streak = won ? p.streak + 1 : 0;
   p.games += 1;
-  const multiplier = Math.max(1, p.streak);
-  const at = { players: result.players ?? 2, place: won ? 1 : (result.place ?? result.players ?? 2) };
-  const baseXp = baseXpFor(stats, at);
+  const multiplier = unearned ? 1 : Math.max(1, p.streak);
+  const players = result.players ?? 2;
+  const earnedPlace = placementOf(stats, { players, place: won ? 1 : unearned ? players : (result.place ?? players) });
+  const placement = nothing ? { ...earnedPlace, xp: 0, rolls: 0 } : earnedPlace;
+  const score = nothing ? 0 : scoreOf(stats);
+  const baseXp = placement.xp + score;
   const matchXp = baseXp * multiplier;
-  const rolls = rollsFor(stats, at);
+  const rolls = placement.rolls + score;
 
   // Challenges move on first: replacements must not be credited with this same game.
   const done: { text: string; xp: number }[] = [];
   const finished: number[] = [];
-  p.board = p.board.map((c, slot) => {
+  if (!nothing) p.board = p.board.map((c, slot) => {
     const next = advance(c, stats, won);
     if (next.done) {
       finished.push(slot);
@@ -203,13 +211,13 @@ export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, r
   });
   for (const slot of finished) p.board[slot] = deal(slot, p.board, p.deck, random, p.level);
 
-  const bonuses = result.advanced && wasPlayed(stats.turns) ? bonusesFor(result.advanced, { won }) : [];
+  const bonuses = result.advanced && !unearned && wasPlayed(stats.turns) && joinedIn(stats) ? bonusesFor(result.advanced, { won }) : [];
   const earned = matchXp + done.reduce((n, c) => n + c.xp, 0) + bonuses.reduce((n, b) => n + b.xp, 0);
-  const welcomeXp = p.level === 0 ? Math.max(0, costOf(1) - p.xp - earned) : 0;
+  const welcomeXp = p.level === 0 && !nothing ? Math.max(0, costOf(1) - p.xp - earned) : 0;
   const levels = addXp(p, earned + welcomeXp, random);
   p.rolls += rolls;
   const unlocks = unlock(p);
-  return { ...(unlocks.length ? { unlocks } : {}), won, draw: !!result.draw, factors: factorsOf(stats), score: scoreOf(stats), rolls, placement: placementOf(stats, at), baseXp, streak: p.streak, multiplier, matchXp, challenges: done, ...(bonuses.length ? { bonuses } : {}), welcomeXp, totalXp: earned + welcomeXp, levels };
+  return { ...(unlocks.length ? { unlocks } : {}), won: result.won && !result.draw, draw: !!result.draw, factors: factorsOf(stats), score, rolls, placement, ...(unearned ? { unearned } : {}), baseXp, streak: p.streak, multiplier, matchXp, challenges: done, ...(bonuses.length ? { bonuses } : {}), welcomeXp, totalXp: earned + welcomeXp, levels };
 }
 
 /** Takes draft `index` and keeps one of its chests. */

@@ -63,6 +63,8 @@ export interface GameFacts {
   /** By seat as well, with everyone's names, which it speaks of people by. */
   advanced?: (AdvancedStats | null)[];
   names?: string[];
+  /** A fix decided the game: a winning bet gives its stake back and no more. */
+  byHand?: boolean;
 }
 
 /** The table as the odds see it. */

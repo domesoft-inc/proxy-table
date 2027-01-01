@@ -4,7 +4,7 @@ import { apply, eventsFor, setupEvents, viewFor, type EventDetail, type GameEven
 import { BRAWLER, CALM, Dice, randomMove } from '../../../rules/src/testing/player.js';
 import { combatDecks, newTable, playDecks } from '../../../rules/src/testing/table.js';
 import { countEvents, countView, finalStats, newCount } from './counter.js';
-import { finalTally, newTally, tallyEvents, tallyView, type Tally } from './tally.js';
+import { decidedByHand, finalTally, newTally, tallyEvents, tallyView, type Tally } from './tally.js';
 
 const NAMES = ['Ann', 'Bob', 'Cam'];
 
@@ -316,5 +316,29 @@ describe('whole random games', () => {
       expect(f.versus.reduce((n, v) => n + v.taken, 0)).toBeLessThanOrEqual(plain.damageTaken);
       expect(JSON.stringify(f)).not.toMatch(/NaN|null|Infinity/);
     });
+  });
+});
+
+describe('a game decided by a fix', () => {
+  const life = (seat: number, by: number, set: number) => ({ k: 'fix', seat: by, op: { op: 'life', seat, set } });
+  it('is told from play by half a life taken by hand', () => {
+    const g = new Table(3).next(0).does(life(0, 0, 0));
+    expect([0, 1, 2].map((s) => decidedByHand(g.t, s, [1], []))).toEqual([true, false, false]);
+    expect(decidedByHand(new Table(3).next(0).does(life(0, 0, 30)).t, 0, [1], [])).toBe(false);
+  });
+  it('forgives a slip that was put right', () => {
+    const g = new Table().next(0).does(life(0, 0, 4));
+    g.life[0] = 4;
+    g.look();
+    g.does(life(0, 0, 40));
+    expect(decidedByHand(g.t, 0, [1], [])).toBe(false);
+  });
+  it('takes the win from whoever did it to a computer player, not from who did it to a person', () => {
+    const g = new Table(3).next(0).does(life(2, 0, 0));
+    expect([decidedByHand(g.t, 0, [0], [2]), decidedByHand(g.t, 0, [0], [1]), decidedByHand(g.t, 1, [1], [2])]).toEqual([true, false, false]);
+  });
+  it('counts for everyone when somebody ends it by hand', () => {
+    const g = new Table().next(0).does({ k: 'fix', seat: 1, op: { op: 'endGame', winners: [1] } });
+    expect([0, 1].map((s) => decidedByHand(g.t, s, [1], []))).toEqual([true, true]);
   });
 });

@@ -39,6 +39,9 @@ const EACH = [
 
 const WINNING_BLOW = 25;
 
+/** What a player keeps by doing nothing: not paid to someone who gave the game up. */
+const KEPT_BY_WAITING: readonly string[] = ['neverLostCreature', 'noCombatDamage', 'endedAbove', 'quietStretch'];
+
 export interface Bonus {
   text: string;
   /** How many of them there were; absent for what either happened or did not. */
@@ -49,12 +52,16 @@ export interface Bonus {
 export function bonusesFor(stats: AdvancedStats, game: { won: boolean }): Bonus[] {
   const { values } = stats;
   const out: Bonus[] = [];
-  for (const [key, text, xp] of MOMENTS) if (values[key] === true) out.push({ text, xp });
+  const gaveUp = values.outHow === 'Conceded' || values.outHow === 'Left the game';
+  /** Whether it was put to the test: no creature to lose, or nobody who attacked, is no feat. */
+  const tested = (key: AdvancedKey): boolean =>
+    !(gaveUp && KEPT_BY_WAITING.includes(key)) && !(key === 'neverLostCreature' && values.mostCreatures === 0) && !(key === 'noCombatDamage' && !game.won && values.timesAttacked === 0);
+  for (const [key, text, xp] of MOMENTS) if (values[key] === true && tested(key)) out.push({ text, xp });
   if (game.won && values.winningBlow) out.push({ text: 'Landed the winning blow', xp: WINNING_BLOW });
   for (const [key, text, each, top] of EACH) {
     const had = values[key];
     const count = typeof had === 'number' && Number.isFinite(had) ? Math.floor(had) : 0;
-    if (count > 0) out.push({ text, count, xp: Math.min(count, top ?? Infinity) * each });
+    if (count > 0 && tested(key)) out.push({ text, count, xp: Math.min(count, top ?? Infinity) * each });
   }
   return out;
 }

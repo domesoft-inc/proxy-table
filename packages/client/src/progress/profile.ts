@@ -301,7 +301,8 @@ function pay(result: GameResultMsg): (p: Profile) => Receipt | null {
     // the server's place), taken up only here: never for a game that is not paid.
     if (result.deck) setDeck(p, result.deck);
     const receipt = finishGame(p, result.stats, result);
-    receipt.cards = dropCards(p, result.gameId, receipt.score, receipt.won, Math.random);
+    // Nothing for a game nobody played, and no winner's cards for one a fix decided.
+    receipt.cards = receipt.unearned && receipt.unearned !== 'byHand' ? 0 : dropCards(p, result.gameId, receipt.score, receipt.won && !receipt.unearned, Math.random);
     p.paidGames = [...p.paidGames, result.gameId].slice(-PAID_GAMES_KEPT);
     p.matches = [...p.matches, ...normalizeMatches([{
       id: result.gameId,

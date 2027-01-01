@@ -143,6 +143,10 @@ export interface Tally {
   lastHit: ({ seat: number; name: string; n: number; turn: number } | null)[];
   blow: Named | null;
   startingLife: number | null;
+  /** What fixes did: by the seat that made them, how much of each seat's whole life they took (or gave back). */
+  hands: number[][];
+  /** Someone ended the game with a fix. */
+  endedByHand: boolean;
 }
 
 export const newTally = (seats: number): Tally => ({
@@ -150,6 +154,7 @@ export const newTally = (seats: number): Tally => ({
   turn: 0, round: 0, active: -1, first: -1, step: '', turnAt: 0, heardAt: null, waiting: [], thinking: Array.from({ length: seats }, () => 0), extraSeen: 0,
   acts: 0, hurt: false, quiet: 0, stack: 0, leads: null, leader: null, monarch: null, batch: null, shown: [], out: [], firstBlood: null,
   lastHit: Array.from({ length: seats }, () => null), blow: null, startingLife: null,
+  hands: Array.from({ length: seats }, () => Array.from({ length: seats }, () => 0)), endedByHand: false,
 });
 
 const add = (c: Counts, key: AdvancedKey, n = 1): void => void (c[key] = (c[key] ?? 0) + n);
@@ -420,6 +425,28 @@ function stacked(t: Tally): void {
   most(t.table, 'tallestStack', t.stack);
 }
 
+/** Notes what a fix did to how the game ends. */
+function fixed(t: Tally, by: number, op: Extract<GameEvent['e'], { k: 'fix' }>['op']): void {
+  const took = (seat: number, share: number): void => {
+    const hand = t.hands[by];
+    if (hand?.[seat] !== undefined) hand[seat] += share;
+  };
+  if (op.op === 'endGame') t.endedByHand = true;
+  else if (op.op === 'life') took(op.seat, ((t.seats[op.seat]?.n.finalLife ?? op.set) - op.set) / (t.startingLife || 20));
+  else if (op.op === 'counters' && 'player' in op.on && op.kind === 'poison') took(op.on.player, op.delta / 10);
+  else if (op.op === 'commanderDamage' && op.set > 10) took(op.seat, op.set / 21);
+}
+
+/**
+ * Whether a fix, and not play, decided the game for a seat: somebody ended it by hand, or this seat took
+ * half a life or more by hand from itself and lost, or from a computer player and won. People see
+ * what is done to them and can put it right; a computer player cannot.
+ */
+export function decidedByHand(t: Tally, seat: number, winners: readonly number[], computers: readonly number[]): boolean {
+  const took = (from: number): boolean => (t.hands[seat]?.[from] ?? 0) >= 0.5;
+  return t.endedByHand || (winners.includes(seat) ? computers.some((c) => c !== seat && took(c)) : took(seat));
+}
+
 /**
  * `events` as a spectator is sent them; `details` gives the public note of a moment by its seq,
  * which is taken off what is sent. `byHand`: a correction with the fix tool, which is not play.
@@ -472,6 +499,7 @@ export function tallyEvents(t: Tally, events: readonly GameEvent[], byHand = fal
     }
     if (e.k === 'fix') {
       add(t.seats[e.seat]!.n, 'fixes');
+      fixed(t, e.seat, e.op);
       continue;
     }
     if (e.k === 'mulligan') {

@@ -47,10 +47,10 @@ describe('game results', () => {
 
     expect(results(ann)).toHaveLength(1);
     expect(results(bob)).toHaveLength(1);
-    expect(results(ann)[0]).toMatchObject({ won: true, draw: false, players: 2, place: 1, deck: { name: 'S0K000' } });
+    expect(results(ann)[0]).toMatchObject({ won: true, draw: false, players: 2, place: 1, unearned: 'short', deck: { name: 'S0K000' } });
     expect(results(bob)[0]).toMatchObject({ won: false, draw: false, players: 2, place: 2, deck: { name: 'S1K000' } });
     expect(results(ann)[0]!.gameId).toBe(results(bob)[0]!.gameId);
-    expect(Object.keys(results(ann)[0]!).sort()).toEqual(['advanced', 'deck', 'draw', 'gameId', 'mvp', 'place', 'players', 'seconds', 'stats', 't', 'table', 'won']);
+    expect(Object.keys(results(ann)[0]!).sort()).toEqual(['advanced', 'deck', 'draw', 'gameId', 'mvp', 'place', 'players', 'seconds', 'stats', 't', 'table', 'unearned', 'won']);
     // Commanders are public in the game itself; of the other seat's cards the result frames name nothing else.
     const sent = (c: TestClient) => c.frames.filter((f) => f.includes('"gameResult"')).join();
     const names = (c: TestClient) => [...new Set(sent(c).match(NAME_PATTERN))].sort();

@@ -5,7 +5,7 @@
 //
 // Card text stays in memory here for the room's lifetime: it is never written anywhere or logged.
 import type { CardRef, RulesCard, RulesCardReport, RulesSeatSummary, RulesServerMsg, Look, Print } from '@proxytable/shared';
-import { LIMITS, RULES_LIMITS, RULES_PROTOCOL_VERSION, profileOf, undoLine, type DeckProfile, type Mvp } from '@proxytable/shared';
+import { LIMITS, RULES_LIMITS, RULES_PROTOCOL_VERSION, profileOf, satOut, undoLine, wasPlayed, type DeckProfile, type Mvp, type Unearned } from '@proxytable/shared';
 import {
   apply,
   defaultAnswer,
@@ -34,7 +34,7 @@ import {
   type SeatView,
 } from '@proxytable/rules';
 import { countEvents, countView, finalStats, mvpOf, newCount, placeOf, type Count } from '../../profiles/counter.js';
-import { finalTally, newTally, tallyEvents, tallyView, type Tally } from '../../profiles/tally.js';
+import { decidedByHand, finalTally, newTally, tallyEvents, tallyView, type Tally } from '../../profiles/tally.js';
 import * as v from '../../validate.js';
 import { libraryOf } from '../lobby.js';
 import type { GameCount, RulesHost, RulesWaiting } from '../rulesApi.js';
@@ -588,6 +588,11 @@ export class RulesRoom implements RulesHost {
     const over = view.result;
     if (!over) return null;
     const advanced = finalTally(game.tally, this.g.seats.map((s) => s.name), over.winners, this.now());
+    // A computer player has no profile.
+    const computers = this.g.seats.flatMap((s, seat) => (s.playerId === undefined ? [seat] : []));
+    const byHand = this.g.seats.map((_, seat) => decidedByHand(game.tally, seat, over.winners, computers));
+    const stats = game.counts.map((count, seat) => finalStats(count, seat, view.turn.number, this.now()));
+    const unearned = (seat: number): Unearned | null => (!wasPlayed(stats[seat]!.turns) ? 'short' : satOut(stats[seat]!) ? 'idle' : byHand[seat] ? 'byHand' : null);
     return {
       table: this.g.seats.map((info, seat) => ({
         name: info.name,
@@ -595,16 +600,18 @@ export class RulesRoom implements RulesHost {
         deck: player(this.g, seat).deck?.commanders.map((c) => c.name).join(' & ') ?? '',
         life: view.players[seat]!.life,
         won: over.winners.includes(seat),
+        ...(byHand[seat] ? { byHand: true as const } : {}),
       })),
       seats: game.counts.map((count, seat) => ({
         seat,
-        stats: finalStats(count, seat, view.turn.number, this.now()),
+        stats: stats[seat]!,
         advanced: advanced[seat]!,
         mvp: printedMvp(mvpOf(count, seat, view.turn.number), player(this.g, seat).deck),
         won: over.winners.includes(seat),
         draw: over.draw,
         players: game.counts.length,
         place: placeOf(count, seat, game.counts.length, over),
+        ...(unearned(seat) ? { unearned: unearned(seat)! } : {}),
         deck: this.deckProfile(seat),
       })),
     };

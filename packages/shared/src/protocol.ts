@@ -4,7 +4,7 @@ import type { DeckEntry } from './deck.js';
 import type { Look } from './progress/catalog.js';
 import type { DeckProfile } from './progress/challenges.js';
 import type { Mvp } from './progress/mvp.js';
-import type { MatchStats } from './progress/stats.js';
+import type { MatchStats, Unearned } from './progress/stats.js';
 import type { AdvancedStats } from './progress/advanced.js';
 // Wire protocol between the Proxy Table client and server. Types and constants only, so it is
 // safe to import in the browser as well as in Node.
@@ -321,6 +321,8 @@ export interface ResultPlayer {
   deck: string;
   life: number;
   won: boolean;
+  /** A fix decided the game for them (progress/stats.ts Unearned). */
+  byHand?: true;
   /** The seat this message is for. */
   you: boolean;
 }
@@ -338,6 +340,8 @@ export interface ReceiptRow {
   stats?: MatchStats;
   advanced?: AdvancedStats;
   seconds?: number;
+  /** As in ResultPlayer. */
+  byHand?: true;
 }
 
 /**
@@ -372,6 +376,8 @@ export interface GameResultMsg {
   /** How many played, and where this seat finished (1 won). */
   players: number;
   place: number;
+  /** Why it does not pay as usual; absent when it does. */
+  unearned?: Unearned;
   deck: DeckProfile | null;
 }
 

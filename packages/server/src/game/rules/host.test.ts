@@ -458,6 +458,15 @@ describe('a finished rules game in its room', () => {
     expect(back.of('gameResult' as never)).toEqual([expect.objectContaining({ won: true, supersedes: first })]);
   });
 
+  it('says so to a player who set their own life to 0, and to nobody else', () => {
+    const { room, ann, bob } = started();
+    const say = (p: typeof ann, action: object) => act(room, p, { t: 'rules', action, v: lastView(p.got)!.v } as never);
+    for (const p of [ann, bob]) say(p, { t: 'answer', prompt: lastView(p.got)!.myPrompt!.id, answer: { k: 'mulligan', keep: true } });
+    say(ann, { t: 'fix', op: { op: 'life', seat: 0, set: 0 } });
+    const table = (p: typeof ann) => (p.of('gameResult' as never) as unknown as { won: boolean; table: { byHand?: true }[] }[]).map((r) => [r.won, r.table.map((x) => x.byHand ?? false)]);
+    expect([table(ann), table(bob)]).toEqual([[[false, [true, false]]], [[true, [true, false]]]]);
+  });
+
   it('replaces the result when a fix changes the verdict of a game that stays over', () => {
     const { room, ann, bob, end } = started();
     const results = (p: typeof ann) => p.of('gameResult' as never) as unknown as { gameId: string; won: boolean; supersedes?: string }[];
@@ -552,7 +561,7 @@ describe('a finished rules game in its room', () => {
       { name: 'Bob', deck: 'S1K000', life: 40, won: false },
     ];
     for (const [s, p] of [ann, bob].entries()) {
-      expect(p.of('gameResult' as never)).toEqual([expect.objectContaining({ seconds: 95, table: rows.map((r, i) => ({ ...r, you: i === s })) })]);
+      expect(p.of('gameResult' as never)).toEqual([expect.objectContaining({ seconds: 95, table: rows.map((r, i) => ({ ...r, byHand: true, you: i === s })) })]);
     }
   });
 });

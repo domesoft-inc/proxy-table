@@ -29,6 +29,26 @@ describe('bonus XP', () => {
   it('is not paid for a game that ended before one whole turn', () => {
     for (const turns of [0, 1]) expect(finishGame({ ...freshProgress(), rolls: 0, level: 5 }, { ...noStats(), turns }, { won: true, advanced: counted({ noCombatDamage: true }) }).bonuses).toBeUndefined();
   });
+  it('does not pay for what nobody put to the test, nor for waiting and giving up', () => {
+    const safe = { neverLostCreature: true, noCombatDamage: true, quietStretch: 12, endedAbove: true };
+    expect(total({ ...safe, mostCreatures: 0, timesAttacked: 0 })).toBe(220);
+    expect(total({ ...safe, mostCreatures: 3, timesAttacked: 2 })).toBe(6220);
+    expect(total({ ...safe, mostCreatures: 3, timesAttacked: 2, outHow: 'Conceded' })).toBe(0);
+  });
+  it('asks for playing on about half of your turns', () => {
+    const pay = (lands: number) => finishGame({ ...freshProgress(), rolls: 0, level: 5 }, { ...noStats(), turns: 12, ownTurns: 6, lands }, { won: false, advanced: counted({ drew20: true }) }).bonuses;
+    expect([pay(2), pay(3)?.length]).toEqual([undefined, 1]);
+  });
+  it('gives no win for a game a fix decided, and nothing at all for one nobody played', () => {
+    const p = { ...freshProgress(), rolls: 0, level: 5, streak: 3 };
+    const stats = { ...noStats(), turns: 10, ownTurns: 5, spells: 9 };
+    const advanced = counted({ noCombatDamage: true });
+    const byHand = finishGame(p, stats, { won: true, place: 1, advanced, unearned: 'byHand' });
+    expect(byHand).toMatchObject({ unearned: 'byHand', multiplier: 1, score: 9, placement: { place: 2 } });
+    expect([byHand.bonuses, p.streak]).toEqual([undefined, 3]);
+    for (const unearned of ['idle', 'short'] as const) expect(finishGame(p, stats, { won: true, advanced, unearned })).toMatchObject({ totalXp: 0, rolls: 0, challenges: [] });
+    expect([p.streak, p.rolls]).toEqual([3, byHand.rolls]);
+  });
   it('is added once: a streak does not multiply it', () => {
     const p = { ...freshProgress(), rolls: 0, level: 5, streak: 3 };
     const receipt = finishGame(p, { ...noStats(), turns: 2 }, { won: true, advanced: counted({ hitEveryone: true }) });

@@ -128,6 +128,12 @@ it('honors a one in a million parlay in full, with every chest its levels bring'
   expect(pickDraft(p, 0, p.drafts[0]![0]!)).toBe(true);
   expect([draftsWaiting(p), p.drafts.length, new Set(p.draftIds).size]).toEqual([waiting - 1, 500, 500]);
 });
+it('gives only the stake back on a winning bet when a fix decided the game, and a lost one stays lost', () => {
+  const bet = (id: number, seat: number) => ({ id, room: 'r', kind: 'winner' as const, seat, name: 'Ann', pick: 0, startingLife: 20, players: 2, amount: 100, times: 50 });
+  const p: Profile = { ...freshProfile(), level: 10, rolls: 0, wagers: [bet(1, 0), bet(2, 1)] };
+  applyAction(p, { k: 'wagerSettle', room: 'r', final: true, facts: { winner: 0, life: [20, 0], turns: 9, seconds: 60, stats: [null, null], byHand: true } }, 0, random);
+  expect([p.rolls, p.xp, p.wagers]).toEqual([100, 0, undefined]);
+});
 it('pays no more than a purse can count', () => {
   expect(wagerPays({ amount: 1e9, times: 1e20 })).toBe(Number.MAX_SAFE_INTEGER);
   expect([1.8, 5143.2, 3_200_000].map(sayTimes)).toEqual(['1.8×', '5,143×', '3.2M×']);

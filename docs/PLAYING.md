@@ -507,6 +507,13 @@ next game does it. A level that adds a challenge to your board says so there too
   desktop app saves them to the group's Google Drive after each game and keeps no copy on your computer
   once they are there. Without internet they wait and go up later.
 
+XP is for playing. A game that ends before one whole turn gives nothing, nor does one in which you never
+played a card, attacked or used an ability. If a **Fix…** decided it (someone ended the game by hand, you
+took half your own life or more that way and lost, or did it to a computer player and won), you are paid for
+last place and for what you did, with no win, streak or bonus XP, and winning bets only give their stake
+back. Bonus XP asks that you played on about half of your turns; conceding gives none for coming through
+unharmed.
+
 "Mana made" counts mana your cards produced. "Your longest turn" includes the time others spent
 answering during it. A free table has no end and no rules to count with, so it has no results screen.
 
