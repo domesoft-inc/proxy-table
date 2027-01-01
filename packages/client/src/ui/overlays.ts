@@ -307,7 +307,8 @@ export class Overlays {
       tile = { el, position: label, holder };
       this.lookTiles.set(iid, tile);
     }
-    setText(tile.position, `#${position + 1}`);
+    // By name, the place would tell the order the search does not show.
+    setText(tile.position, this.searching ? '' : `#${position + 1}`);
     setChildren(tile.holder, [ui.card('look', card, 'library')]);
     return tile.el;
   }

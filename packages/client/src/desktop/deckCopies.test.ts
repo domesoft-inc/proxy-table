@@ -46,6 +46,7 @@ describe('copies of decks', () => {
   });
   afterEach(async () => {
     await stopDeckCopies(store);
+    await settled();
     vi.unstubAllGlobals();
   });
 

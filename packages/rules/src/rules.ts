@@ -13,7 +13,7 @@ import { evasionAllows, minBlockers } from './keywords.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { CombatRuleEffect, Derived, GameState, ObjId, RuleEffect, Seat, Target, ZoneName } from './state.js';
-import { findObject, hasType, objectsIn, opponentsOf } from './state.js';
+import { findObject, hasType, howMany, objectsIn, opponentsOf } from './state.js';
 import { condition } from './triggers.js';
 import { emblemChars } from './emblems.js';
 
@@ -138,7 +138,7 @@ export function extraLandDrops(state: GameState, lib: CardLibrary, seat: Seat): 
   let n = 0;
   for (const m of ruleBoard(state, lib).mods) {
     if (m.rule.k !== 'extraLandDrops') continue;
-    if (playerMatches(m.rule.who, m.src.controller, seat)) n += m.rule.n;
+    if (playerMatches(m.rule.who, m.src.controller, seat)) n += m.rule.n * howMany(m.src);
   }
   return n;
 }

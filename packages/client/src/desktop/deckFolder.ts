@@ -30,13 +30,18 @@ interface Known {
   theirs?: boolean;
   /** The player gave the file its name: kept until the deck is renamed here. */
   named?: boolean;
-  /** The app's own file of a deck that has another one now: to be removed. */
+  /** The app's own file of a deck that is gone or has another one now: to be removed. */
   stale?: boolean;
+  /** What was about to be written there: still here when the app was closed in the middle of it. */
+  next?: string;
 }
 
 /** What is known of the files in Documents\Proxy Table Decks, where versions up to 0.1.23 kept copies unasked. */
 const FILES_KEY = 'mydecks:files';
 const textOf = (deck: StoredDeck): string => writeCod(storedToDeckList(deck));
+
+/** Whether a deck file is there to its end. */
+const whole = (text: string): boolean => /<\/cockatrice_deck\s*>|<cockatrice_deck\b[^>]*\/>/.test(text);
 
 export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FILES_KEY): { save(deck: StoredDeck): Promise<void>; remove(id: string): Promise<void>; scan(): Promise<void>; fill(): Promise<void>; close(): Promise<void> } {
   /** Set once the player chose another folder or none: what is still waiting is not done any more. */
@@ -83,8 +88,24 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FI
     await store.set(record, files);
   };
 
+  /** Finishes the record of files that were being written when the app was closed: they are its own, not the player's. */
+  const settle = async (files: Record<string, Known>): Promise<void> => {
+    for (const [file, about] of Object.entries(files)) {
+      if (about.next === undefined) continue;
+      const { next, ...before } = about;
+      const text = (await folder.exists(file)) ? await folder.read(file) : undefined;
+      // Written, or cut off in the middle of it (then it is written again).
+      if (text !== undefined && (text === next || !whole(text))) {
+        files[file] = { ...before, disk: text, made: text };
+        for (const [old, its] of Object.entries(files)) if (old !== file && its.id === about.id && !its.theirs) files[old] = { id: '', disk: its.disk, made: its.made, stale: true };
+      } else if (before.disk === '') delete files[file];
+      else files[file] = before;
+    }
+  };
+
   const save = async (deck: StoredDeck): Promise<void> => {
     const files = await known();
+    await settle(files);
     let old = Object.keys(files).find((file) => files[file]!.id === deck.id && !files[file]!.theirs);
     // Changed by hand while the deck changed here too: forgotten, so the next look reads it as a deck of its own.
     if (old !== undefined && (await folder.exists(old)) && (await folder.read(old)) !== files[old]!.disk) {
@@ -106,8 +127,9 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FI
     for (let n = 2; await taken(file); n++) file = numberedCodName(first, n);
     // Windows keeps the old capitals, so the old name stays the one to know it by.
     if (old !== undefined && same(old, file)) file = old;
-    await folder.write(file, made);
     const was = old === undefined ? undefined : files[old];
+    await store.set(record, { ...files, [file]: { ...(file === old ? was! : { id: deck.id, disk: '', made: '' }), next: made } });
+    await folder.write(file, made);
     if (old !== undefined) delete files[old];
     files[file] = { id: deck.id, disk: made, made, ...(named ? { named } : {}) };
     // Noted before the old file goes: where it can't (something holds it open), neither file is taken for a new deck.
@@ -118,21 +140,29 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FI
 
   const remove = async (id: string): Promise<void> => {
     const files = await known();
+    await settle(files).catch((error: unknown) => console.warn('Deck folder out of reach', error));
     for (const [file, about] of Object.entries(files)) {
       if (about.id !== id) continue;
-      const text = (await folder.exists(file)) ? await folder.read(file) : undefined;
-      if (text !== undefined && !about.theirs && text === about.disk) await folder.remove(file);
+      let text: string | undefined = about.disk;
+      try {
+        text = (await folder.exists(file)) ? await folder.read(file) : undefined;
+      } catch (error) {
+        console.warn('Deck file out of reach: ' + file, error);
+      }
       // A file that stays is remembered without a deck, so that the deck does not come back from it.
-      if (text !== undefined && (about.theirs || text !== about.disk)) files[file] = { id: '', disk: text, made: about.made, theirs: true };
-      else delete files[file];
+      if (text === undefined) delete files[file];
+      else if (about.theirs || text !== about.disk) files[file] = { id: '', disk: text, made: about.made, theirs: true };
+      else files[file] = { id: '', disk: text, made: about.made, stale: true };
     }
     await store.set(record, files);
+    if (Object.values(files).some((about) => about.stale)) await tidy(files);
   };
 
   const scan = async (): Promise<void> => {
     const decks = createMyDecks(store);
     const there = await folder.list();
     const files = await known();
+    await settle(files);
     // A file that is gone is forgotten, so that putting it back reads it again.
     for (const file of Object.keys(files)) if (!there.includes(file)) delete files[file];
     if (Object.values(files).some((about) => about.stale)) await tidy(files);
@@ -144,7 +174,7 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FI
         const about = files[file];
         if (about?.disk === text) continue;
         // Cut off in the middle, as a copy still under way is: it would read as a smaller deck.
-        if (!text.includes('</cockatrice_deck>')) throw new Error('The file is not complete.');
+        if (!whole(text)) throw new Error('The file is not complete.');
         const list = parseCod(text);
         if (list.entries.length === 0) continue;
         // An edit still waiting to be saved counts as a change made here.

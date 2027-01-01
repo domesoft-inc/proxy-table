@@ -101,7 +101,7 @@ function staticPreventions(state: GameState, board: readonly Derived[], hit: Hit
       }
       if (m.what === undefined && m.player === undefined && m.source === undefined && !m.theirSide && !m.toAttached) continue;
       const { n, countersOnIt } = ir.rep.apply;
-      if (n === 'all' || typeof n === 'number') out.push({ src: src.id, n, ...(countersOnIt !== undefined ? { countersOnIt } : {}),
+      if (n === 'all' || typeof n === 'number') out.push({ src: src.id, n: n === 'all' || m.what === 'self' || m.source === 'self' || countersOnIt !== undefined ? n : n * howMany(src), ...(countersOnIt !== undefined ? { countersOnIt } : {}),
         // "... and put that many counters on it", said of ~ or of what it is attached to; the others say "for each 1 damage prevented this way".
         ...(countersOnIt !== undefined && (m.toAttached || m.what === 'self') ? { thatMany: true as const } : {}) });
     }

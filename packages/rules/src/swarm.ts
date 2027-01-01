@@ -256,15 +256,28 @@ function idsSpokenOf(state: GameState): Set<string> {
   return found;
 }
 
+/** Nothing is being asked, cast, resolved or fought that could name one of the tokens. */
+const atRest = (state: GameState): boolean => state.stage === 'playing' && state.pending === null && state.casting === null && state.agenda.length === 0 && state.pendingTriggers.length === 0
+  && state.zones.stack.length === 0 && state.turn.combat === null && state.loops?.run === undefined;
+
+/** All that tells a token from another but its id, its time stamp and how many it stands for (gather). */
+function lookOf(state: GameState, o: GameObject, entered: ReadonlySet<ObjId>, counted: ReadonlyMap<ObjId, string>): string {
+  const { echoTurn, many: _many, ...rest } = o;   // (Of an earlier turn it says nothing any more.)
+  return JSON.stringify({ ...rest, id: '', timestamp: 0, controlSinceTurn: isSummoningSick(state, o) ? o.controlSinceTurn : 0 }) + entered.has(o.id) + (echoTurn === state.turn.number) + (counted.get(o.id) ?? '');
+}
+
+/** How many stay on their own beside a swarm of these, by whether they make mana. */
+const looseOf = (o: GameObject, mana: MakesMana): number => (mana(o.id) ? CROWD : LOOSE);
+export type MakesMana = (id: ObjId) => boolean;
+
 /**
  * Makes one swarm of tokens that came one by one, once more than CROWD are alike: a table with hundreds
  * of them stays as quick as any. LOOSE stay on their own. Alike is alike in everything but id, time stamp
  * and, past summoning sickness (CR 302.6), the turn it came; and nothing on the table may speak of one of
  * them. Only for a table at rest: a question, a spell or a combat may name any of them.
  */
-export function gather(state: GameState): void {
-  if (state.stage !== 'playing' || state.pending !== null || state.casting !== null || state.agenda.length > 0 || state.pendingTriggers.length > 0 || state.zones.stack.length > 0
-    || state.turn.combat !== null || state.loops?.run !== undefined || state.zones.battlefield.length <= CROWD) return;
+export function gather(state: GameState, mana: MakesMana = () => false): void {
+  if (!atRest(state) || state.zones.battlefield.length <= CROWD) return;
   const alone = state.zones.battlefield.map((id) => state.objects[id] as GameObject).filter((o) => o.many === undefined && canSwarm(o));
   if (alone.length <= CROWD) return;
   const named = idsSpokenOf(state);
@@ -281,13 +294,42 @@ export function gather(state: GameState): void {
   const gone = new Set<ObjId>();
   for (const same of alike.values()) {
     if (same.length <= CROWD) continue;
-    const [one, ...others] = same.slice(LOOSE);
+    const [one, ...others] = same.slice(looseOf(same[0] as GameObject, mana));
     if (!one) continue;
     setMany(one, 1 + others.length);
     for (const o of others) { delete state.objects[o.id]; gone.add(o.id); }
   }
   // (What the turn remembers of those that entered stays as it is: it counts the same, one by one.)
   if (gone.size > 0) state.zones.battlefield = state.zones.battlefield.filter((id) => !gone.has(id));
+}
+
+/**
+ * Keeps LOOSE of a swarm's tokens beside it, also once those there were are used up: a spell with several targets, convoke, crew
+ * and a payment take tokens that are on their own. Of those that make mana a whole CROWD, for the big payments. At rest only, as gather.
+ */
+export function topUp(state: GameState, mana: MakesMana): void {
+  if (!atRest(state)) return;
+  const swarms = state.zones.battlefield.map((id) => state.objects[id] as GameObject).filter((o) => o.many !== undefined)
+    .sort((a, b) => howMany(b) - howMany(a));   // (Out of the biggest: one a player divided off stays as they made it.)
+  if (swarms.length === 0) return;
+  const entered = new Set(state.turn.log?.entered ?? []);
+  const counted = countedOf(state);
+  const beside = new Map<string, number>();
+  for (const id of state.zones.battlefield) {
+    const o = state.objects[id] as GameObject;
+    if (o.kind === 'token' && o.many === undefined) { const key = lookOf(state, o, entered, counted); beside.set(key, (beside.get(key) ?? 0) + 1); }
+  }
+  for (const o of swarms) {
+    const key = lookOf(state, o, entered, counted);
+    const there = beside.get(key) ?? 0;
+    const room = MAX_BATTLEFIELD - state.zones.battlefield.length;
+    const more = Math.min(looseOf(o, mana) - there, room);
+    if (more <= 0) continue;
+    // The swarm keeps its id.
+    const part = howMany(o) > more ? separate(state, o.id, howMany(o) - more) : o.id;
+    if (part !== null) loosen(state, [part], more, CROWD);
+    beside.set(key, there + more);
+  }
 }
 
 /** So many of a swarm's tokens, one after the other, that each dealt n. */

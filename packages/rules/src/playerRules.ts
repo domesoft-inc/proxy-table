@@ -24,7 +24,7 @@ import { mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
 import { affects as affectedBy, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
-import { findObject, happened, hasKeyword, objectsIn, opponentsOf, readTurnLog, tally, MAX_POOL } from './state.js';
+import { findObject, happened, hasKeyword, objectsIn, opponentsOf, howMany, readTurnLog, tally, MAX_POOL } from './state.js';
 import { condition, matchesFilter } from './triggers.js';
 import * as zones from './zones.js';
 import { forEach } from './swarm.js';
@@ -32,7 +32,7 @@ import { forEach } from './swarm.js';
 type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
-export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null }
+export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null; /** Of a swarm (swarm.ts): how many have it. */ many?: number }
 
 const MINE: readonly string[] = ['playerCant', 'objectCant', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
 
@@ -40,7 +40,7 @@ const MINE: readonly string[] = ['playerCant', 'objectCant', 'lifeCantChange', '
 export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
   const out: InForce[] = [];
   for (const m of ruleBoard(state, lib).mods) {
-    if (MINE.includes(m.rule.k)) out.push({ rule: m.rule, controller: m.src.controller, source: m.src.id, name: m.src.name, seats: null });
+    if (MINE.includes(m.rule.k)) out.push({ rule: m.rule, controller: m.src.controller, source: m.src.id, name: m.src.name, seats: null, ...(howMany(m.src) > 1 ? { many: howMany(m.src) } : {}) });
   }
   // CR 113.6: a spell's ability that says it works on the stack ("as long as ~ is on the stack").
   for (const o of objectsIn(state, 'stack')) {
@@ -521,13 +521,13 @@ const symbolWords = (s: CostSymbol): string =>
  */
 export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived, caster: Seat, targets: number): CostChanges {
   const found: CostChanges = { add: [], reduce: [], notes: [] };
-  const take = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null, name: string): void => {
-    let times = 1;
+  const take = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null, name: string, many = 1): void => {
+    let times = many;
     if (rule.per !== undefined) {
       const n = counted(state, lib, rule.per, controller, source, targets);
       // An amount the engine cannot work out changes nothing, and says so: never a guess.
       if (n === null) { found.notes.push('A cost change of ' + name + ' could not be worked out: adjust the payment with a fix.'); return; }
-      times = Math.max(0, Math.floor(n));
+      times = Math.max(0, Math.floor(n)) * many;
     }
     if (times === 0) return;
     if (rule.life !== undefined) {
@@ -573,7 +573,7 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
       const before = castThisTurn(state, caster, rule.spells);
       if (before === null || before !== rule.nth - 1) continue;
     }
-    take(rule, f.controller, f.source, f.name);
+    take(rule, f.controller, f.source, f.name, rule.targetsSelf ? 1 : f.many);
   }
   // CR 113.6d: what the spell says of its own cost.
   for (const a of d.abilities) {

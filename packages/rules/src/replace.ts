@@ -22,7 +22,7 @@ import type { Prompt } from './prompts.js';
 import { applyFaceDown, matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, MoveRequest, ObjId, Seat, StatValue, Target, TokenDef } from './state.js';
-import { findObject, zoneList } from './state.js';
+import { findObject, howMany, zoneList } from './state.js';
 import { removeFromCombat } from './combat.js';
 import { emit } from './events.js';
 import { seatWord } from './turnOrder.js';
@@ -35,7 +35,7 @@ import { TIMES_PAID } from './copyKeywords.js';
 import type { EnterAsk } from './enterReveal.js';
 import { IMPENDING_TAG } from './keywordAbilities.js';
 import type { Share } from './swarm.js';
-import { evenly, forEach, sumOf } from './swarm.js';
+import { evenly, forEach, MAX_SWARM_TRIGGERS, sumOf } from './swarm.js';
 
 function amount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObject | null, you: Seat, self: ObjId): number {
   return Math.max(0, Math.floor(anyAmount(state, lib, q, obj, you, self)));
@@ -110,6 +110,22 @@ export function markUsed(state: GameState, c: Applicable): void {
 }
 
 /**
+ * What a replacement effect comes to when each of a swarm (swarm.ts) has it: each applies once (CR 614.5), which is one change of
+ * the amount as large as all of them one after the other. One about the permanent itself is its own only.
+ */
+function byAll(rep: ReplacementIR, src: Derived): ReplacementIR {
+  const many = howMany(src);
+  const a = rep.apply;
+  if (many === 1 || rep.match.what === 'self' || rep.match.source === 'self') return rep;
+  if (a.k === 'also' && typeof a.n === 'number') return { ...rep, apply: { ...a, n: a.n * many } };
+  if (a.k !== 'change' || (a.by !== undefined && typeof a.by !== 'number')) return rep;
+  const most = (n: number): number => Math.min(Number.MAX_SAFE_INTEGER, n);
+  const times = a.times ?? 1;
+  const all = most(times ** many);
+  return { ...rep, apply: { ...a, times: all, by: most((a.by ?? 0) * (times === 1 ? many : (all - 1) / (times - 1))) } };
+}
+
+/**
  * Every replacement effect in force that watches this kind of event: the replacement abilities of
  * permanents (CR 614.1, 113.6) and the effects resolved spells and abilities made (CR 611.2).
  * Whether one applies to a given event is the caller's to say.
@@ -123,7 +139,7 @@ export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEve
       const key = src.id + '#' + i;
       if (ir.rep.limit === 'oncePerTurn' && usedThisTurn(state, key)) return;
       if (excused(state, lib, ir.rep, src.controller, src.id)) return;
-      out.push({ key, source: src.id, src, controller: src.controller, name: src.name, rep: ir.rep, self: false });
+      out.push({ key, source: src.id, src, controller: src.controller, name: src.name, rep: event === 'triggerFires' ? ir.rep : byAll(ir.rep, src), self: false });
     });
   }
   for (const e of state.replacements) {
@@ -372,7 +388,7 @@ export function extraTriggers(state: GameState, lib: CardLibrary, source: Derive
     const s = c.rep.match.source;
     if (c.rep.apply.k !== 'change' || c.rep.apply.times === 0 || s === undefined) return false;
     return s === 'self' ? c.source === source.id : matchBody(state, s, source, c.controller, c.source);
-  }).length;
+  }).reduce((n, c) => n + (c.rep.match.source === 'self' ? 1 : Math.min(MAX_SWARM_TRIGGERS, howMany(c.src ?? {}))), 0);
 }
 
 /** "Creatures entering don't cause abilities to trigger": the ability of source does not trigger at all (CR 603.2g, 101.2). */
@@ -676,7 +692,8 @@ export function enteringChanges(
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
     else if (rep.apply.k === 'entersWithCounters') {
-      const n = amount(state, lib, rep.apply.n, from, controller, d.id);
+      // Each of a swarm (swarm.ts) adds its own.
+      const n = amount(state, lib, rep.apply.n, from, controller, d.id) * (src === null ? 1 : howMany(findObject(state, src)));
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
   };
@@ -752,7 +769,7 @@ export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: 
       if (matchBody(state, what, before, src.controller, src.id)) continue;
       if (apply.k === 'entersUntapped') out.untapped = true;
       if (apply.k === 'entersTapped' && ir.rep.unlessReveal === undefined && ir.rep.unlessPayLife === undefined) out.tapped = true;
-      else if (apply.k === 'entersWithCounters') out.counters.push({ kind: apply.kind, n: amount(without(state, [now.id, ...beside]), lib, apply.n, null, now.controller, now.id) });
+      else if (apply.k === 'entersWithCounters') out.counters.push({ kind: apply.kind, n: amount(without(state, [now.id, ...beside]), lib, apply.n, null, now.controller, now.id) * howMany(src) });
     }
   }
   // "Enters untapped" is applied last, as in enteringChanges (CR 616.1).

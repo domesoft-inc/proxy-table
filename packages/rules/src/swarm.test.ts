@@ -5,7 +5,7 @@ import { goOn } from './engine.js';
 import type { GameObject, Seat } from './state.js';
 import { howMany, stamp, tally } from './state.js';
 import { clone } from './clone.js';
-import { gather, separate, setMany } from './swarm.js';
+import { LOOSE, gather, separate, setMany } from './swarm.js';
 import { driver, everyoneStopsEverywhere } from './testing/harness.js';
 import { readCard } from './testing/play.js';
 import { basic, creature, expectInvariants, scenario, type CardSpec } from './testing/scenario.js';
@@ -101,7 +101,7 @@ describe('a swarm of tokens', () => {
     const t = table([mirror], 5000);
     t.use('Pond Mirror');
     expect(tally(t.frogs())).toBe(10_000);
-    expect(t.frogs().length).toBeLessThanOrEqual(102);
+    expect(t.frogs().length).toBeLessThanOrEqual(102 + LOOSE);
     expect(t.sc.state.turn.log!.tokensCreated![0]).toBe(5001);
     expectInvariants(t.sc.state, t.sc.lib);
   });
@@ -139,8 +139,9 @@ describe('a swarm of tokens', () => {
   });
 
   it('attacks as one for the power of all, and a blocker stops one of them', () => {
-    for (const [many, left] of [[BIG, null], [10, 40 - 9 * 2]] as const) {
-      const t = table([totem], many, [creature('Wall', '{1}', 0, 9)]);
+    for (const [many, left] of [[BIG - LOOSE, null], [10, 40 - 9 * 2]] as const) {
+      // (As many as LOOSE stay beside it, and do not attack here.)
+      const t = table([totem], many + LOOSE, [creature('Wall', '{1}', 0, 9)]);
       for (let i = 0; i < 20 && t.sc.state.pending?.prompts[0]?.body.k !== 'attackers'; i++) t.d.pass(t.sc.state.turn.priority!);
       const ask = t.sc.state.pending!.prompts[0]!;
       const id = t.swarm().id;
@@ -153,7 +154,7 @@ describe('a swarm of tokens', () => {
       expect(t.sc.state.turn.combat!.attackers.map((a) => [howMany(t.sc.state.objects[a.id]), a.blocked])).toEqual([[1, true], [many - 1, false]]);
       expectInvariants(t.sc.state, t.sc.lib);
       for (let i = 0; i < 20 && t.life(1) === 40 && t.sc.state.stage === 'playing'; i++) t.d.pass(t.sc.state.turn.priority!);
-      expect(t.life(1)).toBe(left ?? 40 - (BIG - 1) * 2);
+      expect(t.life(1)).toBe(left ?? 40 - (many - 1) * 2);
     }
   });
 
@@ -162,8 +163,9 @@ describe('a swarm of tokens', () => {
     const id = t.swarm().id;
     t.d.act(0, { t: 'fix', op: { op: 'pt', obj: id, mode: 'add', power: 3, toughness: 3, until: 'endOfTurn' } });
     t.d.act(0, { t: 'fix', op: { op: 'separate', obj: id, n: 500 } });
-    expect(t.frogs().map((o) => howMany(o))).toEqual([500, BIG - 500]);
-    expect(t.frogs().map((o) => chars(t.sc.state, t.sc.lib, o.id).power)).toEqual([4, 4]);
+    expect(t.frogs().map((o) => howMany(o)).sort((a, b) => b - a)).toEqual([BIG - 500 - LOOSE, 500, ...Array.from({ length: LOOSE }, () => 1)]);
+    expect(howMany(t.sc.state.objects[id])).toBe(500);
+    expect(new Set(t.frogs().map((o) => chars(t.sc.state, t.sc.lib, o.id).power))).toEqual(new Set([4]));
     expect(t.d.refuse(0, { t: 'fix', op: { op: 'separate', obj: id, n: 500 } })).toContain('1 to 499');
     expect(separate(t.sc.state, t.sc.id('Frog Kiln'), 1)).toBeNull();
     expectInvariants(t.sc.state, t.sc.lib);

@@ -604,3 +604,56 @@ describe('deck files that are in use', () => {
     off();
   });
 });
+
+describe('a deck file when the app is closed in the middle', () => {
+  /** A store that keeps copies, as the real one does, and can stop taking in the record of the files. */
+  function table() {
+    const at = folder();
+    const store = memoryStore();
+    const get = store.get.bind(store);
+    store.get = (async (k: string) => structuredClone(await get(k))) as typeof store.get;
+    return { at, store, decks: createMyDecks(store) };
+  }
+
+  it.each([['edited', false, false], ['renamed', true, false], ['edited, the file cut off', false, true], ['renamed, the file cut off', true, true]])('is still that deck’s only one: %s', async (_name, renamed, cut) => {
+    const { at, store, decks } = table();
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await deckFolder(at, store).save(deck);
+    const next = renamed ? { ...deck, name: 'Hearth' } : { ...deck, entries: [{ ...deck.entries[0]!, name: 'Island' }] };
+    await decks.save(next);
+    const set = store.set.bind(store);
+    const write = at.write;
+    at.write = async (name, text) => {
+      await write(name, cut ? text.slice(0, text.length / 2) : text);
+      store.set = async () => { throw new Error('closed'); };
+      if (cut) throw new Error('closed');
+    };
+    await deckFolder(at, store).save(next).catch(() => {});
+    store.set = set;
+    at.write = write;
+    const later = deckFolder(at, store);
+    await later.scan();
+    await later.fill();
+    await later.scan();
+    expect((await decks.list()).map((d) => d.name)).toEqual([next.name]);
+    expect([...at.files.keys()]).toEqual([next.name + '.cod']);
+    expect(at.files.get(next.name + '.cod')).toBe(writeCod(storedToDeckList(next)));
+  });
+
+  it('is removed later when the deck was deleted while something held it open', async () => {
+    const { at, store, decks } = table();
+    const deck = named('Harbor');
+    await decks.save(deck);
+    const copies = deckFolder(at, store);
+    await copies.save(deck);
+    const remove = at.remove;
+    at.remove = async () => { throw new Error('in use'); };
+    await decks.remove(deck.id);
+    await copies.remove(deck.id).catch(() => {});
+    at.remove = remove;
+    await copies.scan();
+    expect(at.files.size).toBe(0);
+    expect(await decks.list()).toEqual([]);
+  });
+});

@@ -969,7 +969,7 @@ export function stillAttacking(state: GameState, lib: CardLibrary, when: Trigger
 const OF_ITSELF = /"t":"(self|bound)"|"bound":/;
 const OF_SUBJECT = /"t":"(it|bound)"|"bound":/;
 /** Speaks of one of them at all, if only to read it: what it says as the ability resolves may have changed for one and not for another (CR 608.2h). */
-const READS_ITSELF = /"t":"(self|bound)"|"op":"damage"/;
+const READS_ITSELF = /"t":"(self|bound)"|"op":"damage"|"other":true/;   // ("Each other creature": other than that one of them.)
 const READS_SUBJECT = /"t":"(it|bound)"/;
 const THAT_MUCH = /"bound":"amount"/;
 /** What instructions do, without what they only read: an amount ("equal to its power"), what deals the damage, what is copied. */

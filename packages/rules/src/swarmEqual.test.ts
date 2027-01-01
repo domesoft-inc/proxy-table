@@ -11,6 +11,7 @@ import type { Answer, Prompt } from './prompts.js';
 import type { GameObject } from './state.js';
 import { howMany, MAX_POOL, stamp, tally } from './state.js';
 import { spellCostChanges } from './playerRules.js';
+import { extraLandDrops } from './rules.js';
 import { ABILITY_KEYWORDS, expandKeywords } from './builtin.js';
 import { canSwarm, divided, FOR_OTHERS, gather, separate, setMany } from './swarm.js';
 import { driver, everyoneStopsEverywhere } from './testing/harness.js';
@@ -665,5 +666,76 @@ describe('a cost in coloured mana for each of very many', () => {
     t.crowd(MAX_POOL + 1, true);
     const d = chars(t.sc.state, t.sc.lib, t.sc.id('Frog Kiln'));
     expect(spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0).add).toHaveLength(MAX_POOL + 1);
+  });
+});
+
+describe('an ability each of a stack was given', () => {
+  const given = (text: string): CardSpec => device('Creatures you control have "' + text + '"', 'Giver');
+  it.each([
+    ['Other creatures you control get +1/+1.', '{0}: You gain 1 life.'],
+    ['Whenever you gain life, put a +1/+1 counter on each other creature you control.', '{0}: You gain 1 life.'],
+    ['Whenever another creature dies, you gain 1 life.', '{0}: Sacrifice two creatures.'],
+    ['If you would gain life, you gain that much life plus 1 instead.', '{0}: You gain 1 life.'],
+    ['If you would gain life, you gain twice that much life instead.', '{0}: You gain 1 life.'],
+    ['If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.', '{0}: Put a +1/+1 counter on each creature you control.'],
+    ['If one or more tokens would be created under your control, twice that many of those tokens are created instead.', '{0}: Create a 1/1 green Frog creature token.'],
+    ['If a source you control would deal damage to a player, it deals that much damage plus 1 to that player instead.', '{0}: This artifact deals 1 damage to each opponent.'],
+    ['If a source would deal damage to you, prevent 1 of that damage.', '{0}: This artifact deals 9 damage to you.'],
+    ['Other creatures you control enter with an additional +1/+1 counter on them.', '{0}: Create a 1/1 green Frog creature token.'],
+    ['If a triggered ability of a permanent you control triggers, that ability triggers an additional time.', '{0}: You gain 1 life.'],
+  ])('counts once for each of them: %s', (text, doing) => {
+    const [one, other] = [true, false].map((swarm) => {
+      const t = table([kiln, given(text), device('Whenever you gain life, each opponent loses 1 life.', 'Well'), device(doing, 'Go')]);
+      t.crowd(5, swarm);
+      t.use('Go');
+      return t.sum();
+    });
+    expect(one).toEqual(other);
+  });
+
+  it('changes what a spell costs, and how many lands may be played, as often', () => {
+    for (const swarm of [true, false]) {
+      const t = table([kiln, given('Spells you cast cost {G} more to cast.'), device('Creatures you control have "You may play an additional land on each of your turns."', 'Path')]);
+      t.crowd(5, swarm);
+      const d = chars(t.sc.state, t.sc.lib, t.sc.id('Frog Kiln'));
+      expect(spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0).add).toHaveLength(5);
+      expect(extraLandDrops(t.sc.state, t.sc.lib, 0)).toBe(5);
+    }
+  });
+});
+
+describe('what takes several tokens one by one', () => {
+  const offered = (t: ReturnType<typeof table>, name: string): boolean => viewFor(t.sc.state, t.sc.lib, 0).myActions.some((h) => (h.action.t === 'activate' || h.action.t === 'cast') && h.obj === t.sc.id(name));
+  const spring = device('{0}: You gain 1 life.', 'Spring');
+
+  it('finds them beside a stack once an action is over', () => {
+    const t = table([kiln, spring, device('{0}: Destroy two target creatures.', 'Pit'), device('Creatures you control have "{T}: Add {G}."', 'Grove'), device('{20}: You gain 5 life.', 'Feast')]);
+    t.crowd(300, true);
+    t.use('Spring');
+    expect(offered(t, 'Pit')).toBe(true);
+    expect(offered(t, 'Feast')).toBe(true);
+    for (let i = 0; i < 15; i++) t.use('Pit');
+    expect(tally(t.frogs())).toBe(270);
+    expect(offered(t, 'Pit')).toBe(true);
+    t.use('Feast');
+    expect(t.frogs().filter((o) => o.status.tapped)).toHaveLength(20);
+    expectInvariants(t.sc.state, t.sc.lib);
+  });
+
+  it('never takes a whole stack for one that a fix took away during the choice', () => {
+    const pit = device('{0}: Choose two creatures you control. Destroy them.', 'Pit');
+    for (const swarm of [true, false]) {
+      const t = table([kiln, pit]);
+      t.crowd(40, swarm);
+      let asked = false;
+      t.use('Pit', (p) => {
+        if (p.body.k !== 'chooseObjects' || asked) return undefined;
+        asked = true;
+        t.d.act(0, { t: 'fix', op: { op: 'move', obj: p.body.from[0], to: 'hand', pos: 'top', controller: 0, tapped: false } } as never);
+        return undefined;
+      });
+      expect(asked).toBe(true);
+      expect(tally(t.frogs().filter((o) => o.zone === 'battlefield'))).toBe(37);
+    }
   });
 });

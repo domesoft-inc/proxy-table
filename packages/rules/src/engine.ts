@@ -22,9 +22,9 @@ import { acknowledge, begin as beginPassing, glimpse } from './passing.js';
 import type { Glimpse } from './passing.js';
 import * as priority from './priority.js';
 import { isAnswerShape } from './prompts.js';
-import type { GameState, Seat, StopPrefs } from './state.js';
+import type { GameState, ObjId, Seat, StopPrefs } from './state.js';
 import { defaultSettings, findObject, isPlaying, makeState, STEPS, task } from './state.js';
-import { gather, single, singleAll } from './swarm.js';
+import { gather, topUp, single, singleAll } from './swarm.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -101,7 +101,9 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v, seen) 
     if (action.t === 'fix') reaskStale(draft, lib);
 
     // A crowd of like tokens is kept as one from here on (swarm.ts).
-    gather(draft);
+    const makesMana = (id: ObjId): boolean => chars(draft, lib, id).abilities.some((a) => a.ir.kind === 'activated' && a.ir.mana);
+    gather(draft, makesMana);
+    topUp(draft, makesMana);
 
     const events = eventsSince(draft, seq0);
     let shown = false;

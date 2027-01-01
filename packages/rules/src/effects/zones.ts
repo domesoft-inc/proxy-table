@@ -25,7 +25,7 @@ import { moveNoted, resultLog, vanished } from './results.js';
 import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
 import { attach, turnOver } from './permanents.js';
 import { exileLinked } from './linked.js';
-import { readyToChoose, refill } from '../swarm.js';
+import { loosen, readyToChoose, refill, withParts } from '../swarm.js';
 
 export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   const { state, lib, memo } = run;
@@ -249,6 +249,8 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     // effect resolves (CR 608.2d); with fewer than asked for, as many as there are (CR 609.3).
     const n = whole(quantity(run, step.pick.n));
     if (n === null) return MANUAL('Choose which of them to move (the engine could not work out how many).');
+    // One out of a swarm is one of them (swarm.ts).
+    if (!answers && !step.pick.random) { const all = ids; ids = withParts(state, all, () => { loosen(state, all, n); }); }
     const max = Math.min(n, ids.length);
     const min = step.pick.upTo ? 0 : max;
     if (step.pick.random) {

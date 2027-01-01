@@ -28,7 +28,7 @@ import { chainText } from '../text/explain.js';
 import { namedWords } from '../ownWords.js';
 import { bareVerb } from '../text/explainBecome.js';
 import { holdsSecret } from '../hidden.js';
-import { loosen, MAX_SWARM_TRIGGERS, readyToChoose, refill, separate, shownOf, withParts } from '../swarm.js';
+import { loosen, MAX_SWARM_TRIGGERS, readyToChoose, refill, single, separate, shownOf, withParts } from '../swarm.js';
 
 /**
  * CR 700.2: modes are chosen as the spell is cast or the ability put on the stack, and are here as
@@ -588,7 +588,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     return 'next';
   }
   const byName = (ids: readonly ObjId[]): ObjId[] => firstOfEachName(ids, (id) => chars(state, lib, id).name);
-  const max = Math.min(left, step.differentNames ? byName(from).length : from.length);
+  const max = Math.min(left, step.differentNames ? byName(from).length : tally(from.map((id) => getObject(state, id))));
   const min = step.upTo ? 0 : max;
   // "With total mana value 4 or less": the sum is the limit (CR 608.2d); one the engine cannot work out is nobody's to guess.
   const most = step.atMost ? quantity(run, step.atMost.n) : null;
@@ -623,8 +623,9 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     }));
   }
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id));
-  if (chosen.length < min) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))];
-  if (step.differentNames) chosen = byName(chosen);
+  // (What a fix took away meanwhile is made up for, out of a swarm with no more than is missing.)
+  if (chosen.length < min) chosen = step.differentNames ? [...chosen, ...from.filter((id) => !chosen.includes(id))] : refill(state, chosen, min, from, []);
+  if (step.differentNames) { chosen = byName(chosen); for (const id of chosen) single(state, id); }
   if (limit && totalProblem(limit, limit.values, chosen) !== null) chosen = [];
   memo.them = [...lot, ...chosen.slice(0, answers || !step.upTo ? max : 0)];
   return 'next';
@@ -715,9 +716,9 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
     const lot = refill(state, held?.lot ?? [], held?.lotOf ?? 0, all, chosenOf(answers, 0));
     const from = all.filter((id) => !lot.includes(id));
     const asked = n - size(lot);
-    const least = step.upTo ? 0 : Math.min(asked, from.length);
+    const least = step.upTo ? 0 : Math.min(asked, size(from));
     let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, asked);
-    if (chosen.length < least) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, least);
+    if (chosen.length < least) chosen = refill(state, chosen, least, from, []);
     const limit = limitOf(from);
     if (limit && totalProblem(limit, limit.values, chosen) !== null) chosen = fitting(from, limit);
     picked.push([...lot, ...chosen]);
@@ -773,7 +774,9 @@ function choosesOfEachKind(run: Run, step: Extract<StepIR, { op: 'chooses' }>, k
     const asked = open.filter((x) => x.from.length > 1);
     done.push(open.map((x) => {
       const chosen = x.from.length > 1 ? chosenOf(answers, asked.indexOf(x))[0] : undefined;
-      return chosen !== undefined && x.from.includes(chosen) ? chosen : x.from[0] as ObjId;
+      const one = chosen !== undefined && x.from.includes(chosen) ? chosen : x.from[0] as ObjId;
+      single(state, one);
+      return one;
     }));
   }
   for (;;) {
