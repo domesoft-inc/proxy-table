@@ -26,8 +26,10 @@ let told = '';
 /** Counts a cost where a card's file does not say; its code comes when a room with a Bookie Zone is entered. */
 let manaValue: typeof import('../ui/deckEditor/castOdds.js').manaValueOf | undefined;
 const costs = async (): Promise<void> => void (manaValue ??= (await import('../ui/deckEditor/castOdds.js')).manaValueOf);
-/** Earlier games read from Drive, and how many games had been played by then. */
-let kept: { games: DriveGame[]; at: number } | null = null;
+/** Earlier games read from Drive, and the last game played by then. */
+let kept: { games: DriveGame[]; at: string } | null = null;
+/** By its id: the history holds so many games and no more, so their number stops changing. */
+const lastGame = (): string => profile().matches.at(-1)?.id ?? '';
 let reading = false;
 
 /** A game as the Drive script gives it back; written by this app, but years may lie between. */
@@ -93,7 +95,7 @@ function tell(): void {
   if (!send || !supported || !mine) return;
   if (!manaValue) return void costs().then(tell, () => {});
   const { index, deck } = mine;
-  const key = JSON.stringify([deck.name, deck.id, deck.cards, deck.commanders, profile().matches.length, kept?.games.length]);
+  const key = JSON.stringify([deck.name, deck.id, deck.cards, deck.commanders, lastGame(), kept?.at, kept?.games.length]);
   if (key === told) return;
   // Through the same check as any other player's, so that what is sent is what would be taken.
   const scout = normalizeScout({ deck: deckOf(index, deck), form: scoutForm(playedGames(deck, kept?.games ?? [], profile().matches)) });
@@ -103,7 +105,7 @@ function tell(): void {
 /** Reads the player's own games from Drive, once for each game played. Without them the odds lean on the history here. */
 function readDrive(): void {
   const player = isDesktopApp() ? myPlayerId() : undefined;
-  const at = profile().matches.length;
+  const at = lastGame();
   if (!player || reading || kept?.at === at) return;
   reading = true;
   void import('../desktop/statsUpload.js')
