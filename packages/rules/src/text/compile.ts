@@ -999,7 +999,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const handed = unsettled.kind === 'static' && !/\blife you (?:gained|lost)\b/i.test(span.text.replace(/"[^"]*"/g, '')) ? unsettled.mods.flatMap((m) => ('modify' in m && m.modify.k === 'addAbilities' ? m.modify.abilities : [])) : [];
   if (life !== undefined && !ofThatLife(unsettled) && !(handed.length > 0 && handed.every(ofThatLife))) return unread(span.text, span, 'which life was ' + life);
   // "Whenever you cast a spell ..., ~ deals that much damage": how much only an equal mana value or a count of targets says (triggers.ts castBindings).
-  if (unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.aimed && unsettled.when.filter?.manaValueVs?.cmp !== '='
+  if (unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.aimed && unsettled.when.filter?.manaValueVs?.cmp !== '=' && unsettled.when.filter?.trait?.symbol === undefined
     && /"(?:n|p|t)":\{"bound":"amount"\}/.test(JSON.stringify({ ...unsettled.effect.steps[0], body: null, ifYouDo: null, then: null, otherwise: null, cost: null }))) return unread(span.text, span, 'how much "that much" is');
   // "Those opponents", "each opponent dealt damage": of an event about several at once; "that player" of one is nobody in particular.
   if (/"bound":"players"|"thosePlayers"/.test(JSON.stringify(unsettled)) && !(unsettled.kind === 'triggered' && unsettled.when.more?.players && (unsettled.when.ev === 'dealsDamage' || (unsettled.when.whose === undefined && !JSON.stringify(unsettled).includes('"bound":"players"'))))) return unread(span.text, span, 'which players are meant');

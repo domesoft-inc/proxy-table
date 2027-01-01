@@ -6,10 +6,11 @@
 //    the instructions the rules give them, which the engine already carries out;
 //  - "... unless ~ attacked this turn": an instruction with its exception after it (CR 608.2c).
 import { learnSteps } from './outside.js';
+import type { Color, CostSymbol } from '@proxytable/shared';
 import type { CostIR, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR, TokenSpec } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, seq, word } from './kit.js';
+import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { cost, manaRun } from './cost.js';
 import { amount } from './quantity.js';
 
@@ -64,7 +65,14 @@ export function afterEither(l: StepIR, part: { then?: EffectIR; otherwise?: Effe
 }
 
 /** "You may sacrifice an artifact or discard a card", "you may forage": a sentence of its own. */
-export const mayEither: P<Pay> = map(seq(lit('you may'), eitherDeed), ([, two]) => eitherPay('you', two));
+export const mayEither: P<Pay> = alt(map(seq(lit('you may'), eitherDeed), ([, two]) => eitherPay('you', two)),
+  // "You may pay {G} or {U}", "{G}, {W}, or {U}": the first two of three single symbols are one hybrid symbol (CR 107.4e).
+  map(seq(lit('you may pay'), manaRun, opt(map(seq(punct(','), manaRun), ([, m]) => m)), opt(punct(',')), word('or'), manaRun), ([, a, b, comma, , z]): Pay | null => {
+    const color = (run: CostSymbol[]): Color | null => { const [s] = run; return run.length === 1 && s?.kind === 'color' ? s.c : null; };
+    const [x, y] = [color(a), b ? color(b) : null];
+    if ((b === undefined) !== (comma === undefined) || (b && (!x || !y))) return null;
+    return eitherPay('you', [{ mana: x && y ? [{ kind: 'hybrid', options: [x, y] }] : a, parts: [] }, { mana: z, parts: [] }]);
+  }));
 
 /** "unless they sacrifice a nonland permanent of their choice or discard a card"; who they are, the caller says. */
 export const unlessEither: P<{ you: boolean; named?: PlayerRef; two: readonly [CostIR, CostIR] }> = map(

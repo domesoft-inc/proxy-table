@@ -149,6 +149,13 @@ const burnsOrGoes: P<StepIR[]> = map(seq(target, lit('deals damage equal to its 
   (what.t !== 'target' || what.req.what !== 'object' || what.req.max !== 1 || what.req.min !== 1 ? null : [{ op: 'aim', what }, { op: 'may', who: 'controllerOfIt', body: { steps: [{ op: 'sacrifice', what: IT, byController: true }] },
     ifYouDont: { steps: [{ op: 'damage', n: { stat: 'manaValue', of: IT }, to: { t: 'player', p: 'controllerOfIt' }, from: IT }] } }]));
 
+/** "The exiled card's owner may cast that card without paying its mana cost" (CR 608.2g): they cast it, and control the spell. */
+const ownerCasts: P<StepIR[]> = map(lit("the exiled card's owner may cast that card without paying its mana cost"), (): StepIR[] => [{ op: 'castNow', what: { t: 'linked', key: 'exiled' }, by: 'ownersOfExiled', optional: true, free: true }]);
+
+/** "Return that card to the battlefield at the beginning of the next end step if ~ is still on the battlefield" (CR 603.7): asked then, not now. */
+const backIfHere: P<StepIR[]> = map(seq(lit('return that card to the battlefield at the beginning of the next end step if ~ is still on the battlefield')), (): StepIR[] =>
+  [{ op: 'delayed', when: { ev: 'step', step: 'end', whose: 'each' }, body: { steps: [{ op: 'if', cond: { c: 'is', what: ME, filter: { zone: 'battlefield' } }, then: { steps: [{ op: 'move', what: IT, to: 'battlefield' }] } }] } }]);
+
 /** "Discard any number of land cards". */
 const someKind: P<StepIR[]> = map(seq(lit('discard any number of'), filterPhrase), ([, f]): StepIR[] | null => {
   const what = f.plural ? card({ f: f.f }) : null;
@@ -160,6 +167,6 @@ const growsBy: P<StepIR[]> = map(seq(lit('discard any number of'), alt(filterPhr
   return !what ? null : [{ op: 'discard', who: 'you', n: 99, upTo: true, ...(Object.keys(what).length > 0 ? { filter: what } : {}) }, { op: 'counters', kind, n: n === 1 ? { result: 'discarded' } : { times: n, of: { result: 'discarded' } }, on: ME }];
 });
 
-export const tailFew: P<StepIR[]>[] = [topForLife, hurtUnless, marksOne, heldOne, fewBack, gathers, hurtsOwn, notYours, orThat, oneOfThree, someKind, tapsFor, strongest, counterTwin, likeMine, toYards, oneOfThem, sizeBecomes, eitherSize, theyPickMine, burnsOrGoes];
+export const tailFew: P<StepIR[]>[] = [topForLife, hurtUnless, marksOne, heldOne, fewBack, gathers, hurtsOwn, notYours, orThat, oneOfThree, someKind, tapsFor, strongest, counterTwin, likeMine, toYards, oneOfThem, sizeBecomes, eitherSize, theyPickMine, burnsOrGoes, ownerCasts, backIfHere];
 /** Those that run over a full stop (effect.ts acrossSentences). */
 export const fewAcross: P<StepIR[]> = alt<P<StepIR[]>[]>(buysIt, mustPay, youBuryOne, toLowest, growsBy, halfToStop, eitherAtRandom);

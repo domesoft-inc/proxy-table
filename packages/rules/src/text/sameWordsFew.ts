@@ -70,6 +70,12 @@ export const SAME_FEW: readonly Pair[] = [
   [/^(Whenever you roll a )1 or 2,/gm, '$12 or less,'],
   [/\b(that player reveals the top card of their library\. If it's an? [^.\n]+ card, )the player (may put it onto the battlefield)\b/g, '$1that player $2'],
   [/\b([Ii]t|~) deals damage equal to its power divided as you choose among (any number of targets)\b/g, '$1 deals X damage divided as you choose among $2, where X is its power'],
+  [/\bEach of them gets (\+X\/\+X) and gains (?=[a-z ]+ until end of turn, where X is)/g, 'Those creatures get $1 and gain '],
+  [/^(Whenever an? [^,.\n]* an opponent controls (?:dies|is put into a graveyard), [^.\n]* unless )that (?:opponent|player) pays\b/gm, '$1its controller pays'],
+  [/^(When ~ is put into your graveyard from the battlefield, (?:you may )?)shuffle (?:it|~) into your library\b/gm, "$1shuffle ~ into its owner's library"],
+  [/^(When you cycle this card, )shuffle it into your library from your graveyard\b/gm, "$1shuffle ~ into its owner's library"],
+  [/^(Whenever [^.\n]*, if this card is in your graveyard, you may put )this card (on top of your library\.)/gm, '$1~ from your graveyard $2'],
+  [/\b(target player reveals their hand) and (discards all cards with )that spell's mana value\b/g, "$1, then $2mana value equal to that spell's mana value"],
   // What is not done is said first, and then what comes of it (CR 118.12a).
   [/\bthat player may exile a card from their graveyard\. If that player doesn't, creatures that player controls can't attack you this turn(?=\.)/g, "creatures that player controls can't attack you this turn unless that player exiles a card from their graveyard"],
   [/\btarget opponent may exile a card from their graveyard\. If that player doesn't, (you may draw a card|draw a card)(?=\.)/g, '$1 unless target opponent exiles a card from their graveyard'],

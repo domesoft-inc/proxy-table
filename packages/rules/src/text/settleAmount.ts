@@ -12,7 +12,9 @@ import type { AbilityBody } from './templates/table.js';
 export function carriesAmount(w: TriggerIR): boolean {
   return ['dealsDamage', 'dealtDamage', 'gainsLife', 'losesLife', 'countersPut', 'counterRemoved', 'getsCounters', 'paysLife', 'prevented', 'dealtExcess', 'discovers'].includes(w.ev) || (w.ev === 'attacks' && w.oneOrMore === true) || w.aimed === true
     // "A spell with mana value equal to the number of doom counters on ~": the number both are (triggers.ts).
-    || (w.ev === 'cast' && w.filter?.manaValueVs?.cmp === '=');
+    || (w.ev === 'cast' && w.filter?.manaValueVs?.cmp === '=')
+    // "A noncreature spell with one or more blue mana symbols in its mana cost": how many of them it has (triggers.ts).
+    || (w.ev === 'cast' && w.filter?.trait?.symbol !== undefined);
 }
 
 /** A delayed trigger's own event (CR 603.7): the same, but for attackers, which only a printed trigger counts. */

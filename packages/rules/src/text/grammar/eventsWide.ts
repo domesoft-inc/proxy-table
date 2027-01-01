@@ -212,7 +212,9 @@ const plainGroup = (p: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
   const r = p(t, i, c);
   // ("That many" of cards that moved together is known: ir.ts countsMoved.)
   const many = (k: number): boolean => { const [a, b] = [t[k], t[k + 1]]; return r !== null && countsMoved(r.v) && a?.k === 'word' && a.w === 'that' && b?.k === 'word' && (b.w === 'many' || b.w === 'much'); };
-  return r && r.v.oneOrMore && t.some((tk, k) => k >= r.i && tk.k === 'word' && OF_THE_GROUP.includes(tk.w) && !many(k)) ? null : r;
+  return r && r.v.oneOrMore && t.some((tk, k) => k >= r.i && tk.k === 'word' && OF_THE_GROUP.includes(tk.w) && !many(k)
+    // "You may have ~ deal 1 damage to itself": the source.
+    && !(tk.w === 'itself' && lit('damage to itself')(t, k - 2, c) !== null && t.slice(Math.max(r.i, k - 5), k).some((x) => x.k === 'self'))) ? null : r;
 };
 
 /** Every event of this file; triggerEvents.ts takes the longest of all it knows. */

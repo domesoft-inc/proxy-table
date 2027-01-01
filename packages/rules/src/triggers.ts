@@ -207,6 +207,9 @@ function castBindings(fact: { ev: TriggerIR['ev']; subject?: Derived | null; aim
   if (ir.when.aimed) out.amount = { n: fact.aimedAt ?? 0 };
   // "With mana value equal to the number of ... , ~ deals that much damage": the number the two share.
   if (ir.when.filter?.manaValueVs?.cmp === '=' && reads.has('amount')) out.amount = { n: fact.subject?.manaValue ?? 0 };
+  // "With one or more blue mana symbols in its mana cost, create that many": how many of them (CR 202.1).
+  const symbol = fact.ev === 'cast' ? ir.when.filter?.trait?.symbol : undefined;
+  if (symbol !== undefined && reads.has('amount')) out.amount = { n: (fact.subject?.manaCost ?? []).filter((s) => JSON.stringify(s).includes('"' + symbol + '"')).length };
   // Storm (CR 702.40a): the spells cast before it this turn, fixed as it triggers; copies are not cast and never counted.
   if (fact.ev === 'cast' && fact.before !== undefined && reads.has('castBefore')) out.castBefore = { n: fact.before };
   if (fact.ev === 'cast' && fact.nth !== undefined && reads.has('castNth')) out.castNth = { n: fact.nth };
@@ -1918,7 +1921,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
                 // "Whenever one or more Dragons you control attack, draw that many cards": how many of them were
                 // declared, fixed as it triggers whatever becomes of them (CR 508.1, 603.2c).
                 ...(when.oneOrMore && fact.ev === 'attacks' ? { amount: { n: declaredTogether(when, fact, ctx) } } : {}),
-                ...castBindings({ ...fact, ...(atOnce ? { bindings: atOnce } : {}), ...(paid === undefined ? {} : { paid }), ...(when.causedBy && fact.by !== undefined ? { bindings: { ...fact.bindings, player: { player: fact.by } } } : {}), ...(when.opposing && fact.opposing ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}) }, ir),
+                ...castBindings({ ...fact, ...(atOnce ? { bindings: atOnce } : {}), ...(paid === undefined ? {} : { paid }), ...(when.causedBy && fact.by !== undefined ? { bindings: { ...fact.bindings, player: { player: fact.by } } } : {}), ...(when.opposing && fact.opposing && !when.oneOrMore ? { bindings: { ...fact.bindings, it: { obj: fact.opposing.id } } } : {}) }, ir),
                 // "That much", "the damage dealt" by one or more: what they dealt that player together.
                 ...(when.oneOrMore && when.ev === 'dealsDamage' && when.whose !== undefined ? { amount: { n: dealtTogether(when, fact, ctx) } } : {}),
                 ...(when.more?.players ? playersOf(when, fact, e, ctx) : {}),
