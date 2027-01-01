@@ -188,4 +188,11 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   [/(\bfor each (\S+) counter on (?:~|this \w+)\. )If it had (\w+ or more) \2 counters on it, /g, '$1If ~ has $3 $2 counters on it, '],
   [/\b(All damage that would be dealt) this turn (to you and permanents you control) (is dealt to )the chosen permanent instead\b/g, '$1 $2 this turn $3that permanent instead'],
   [/(\bSacrifice )one or more ((?:artifact|creature|land|permanent)s: [^"]*\.)(?= \(|$|\n)/gm, "$1X $2 X can't be 0."],
+  // The same permission, given by the cards themselves (CR 611.2c).
+  [/\beach (\w+) card in your graveyard gains "You may play (?:~|this card) from your graveyard\."/g, 'you may play $1 lands and cast $1 spells from your graveyard.'],
+  [/(\. )Then (target opponent faces a villainous choice)\b/g, (_m: string, a: string, b: string) => a + b.charAt(0).toUpperCase() + b.slice(1)],
+  // What an effect of an ability works out is worked out as it resolves (CR 608.2h).
+  [/\b(costs \{X\} less to cast, where X is [^."]*?) as this ability resolves\b/g, '$1'],
+  [/^(\w+(?: \w+)?), hexproof from activated and triggered abilities$/gm, "$1\n~ can't be the target of abilities your opponents control."],
+  [/\bWhen you search your library this way, /g, 'When you do, '],
 ];

@@ -108,3 +108,60 @@ it('what blocks the equipped creature; what the enchantment had on it as it left
   t.activate(0, 'Isle', 0);
   expect([t.hand(0).length, t.life(0)]).toEqual([7, 45]);
 });
+
+it('life paid for each card in hand (CR 119.4)', () => {
+  const t = playedWhole({ hands: [[being('A'), being('B'), being('C')], []], battlefield: [[thing('Glove', 'Equipped creature gets +1/+1.\nEquip—Pay 1 life for each card in your hand.', 'Artifact — Equipment'), being('Ox')], []] });
+  t.activate(0, 'Glove', of(t, 'Glove').abilities.findIndex((a) => a.ir.kind === 'activated'), aimAt(['Ox']));
+  expect([t.life(0), of(t, 'Ox').power]).toEqual([37, 3]);
+});
+
+it('legendary cards may be played from the graveyard, as they say themselves', () => {
+  const t = playedWhole({ battlefield: [[thing('Shrine', '{0}: Until end of turn, each legendary card in your graveyard gains "You may play this card from your graveyard."')], []], graveyards: [[being('Hero', '3/3', '', 'Legendary Creature — Bear'), being('Grunt')], []] });
+  const cast = (name: string) => t.d.refuse(0, { t: 'cast', obj: t.sc.id(name), face: 'front' });
+  expect(cast('Hero')).toBeTruthy();
+  t.activate(0, 'Shrine', 0);
+  expect(cast('Grunt')).toBeTruthy();
+  t.cast(0, 'Hero');
+  expect(t.sc.find('Hero').zone).toBe('battlefield');
+});
+
+it('what the countered spell was aimed at (CR 608.2h)', () => {
+  const text = 'Counter target spell. If that spell targets a creature you control, instead counter that spell, then you gain 5 life.';
+  const play = (at: 'Ox' | 'Elk') => {
+    const t = playedWhole({ hands: [[spell(text, '{U}', 'No', 'Instant')], [spell('Target creature gets +1/+1 until end of turn.', '{G}', 'Grow', 'Instant')]], battlefield: [[being('Ox')], [being('Elk')]] });
+    t.d.act(0, { t: 'pass' });
+    t.put(1, 'Grow', aimAt([at]));
+    t.d.act(1, { t: 'pass' });
+    t.cast(0, 'No');
+    return [t.life(0), of(t, at).power];
+  };
+  expect([play('Ox'), play('Elk')]).toEqual([[45, 2], [40, 2]]);
+});
+
+it('the next spell costs as much less as was so when the ability resolved (CR 608.2h)', () => {
+  const t = playedWhole({ pools: ['G', ''], hands: [[spell('You gain 1 life.', '{2}{G}', 'Song')], []], battlefield: [[being('Ox'), thing('Roil', '{0}: The next instant or sorcery spell you cast this turn costs {X} less to cast, where X is the number of Bears you control as this ability resolves.'), being('Elk')], []] });
+  t.activate(0, 'Roil', 0);
+  t.cast(0, 'Song');
+  expect(t.life(0)).toBe(41);
+});
+
+it('all but this and the chosen creature, which the card remembers (CR 607.2d)', () => {
+  const t = playedWhole({ hands: [[being('Rival', '5/5', 'When this creature enters, choose a creature an opponent controls. Until end of turn, creatures other than Rival and the chosen creature get -2/-2.\nWhen the chosen creature leaves the battlefield, you gain 7 life.'), spell('Destroy target creature.', '{B}', 'Doom')], []],
+    battlefield: [[being('Ox')], [being('Elk'), being('Hog')]] });
+  t.cast(0, 'Rival', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [t.sc.id('Elk')] } : undefined));
+  expect([t.names(t.sc.state.zones.battlefield).sort(), of(t, 'Rival').power, of(t, 'Elk').power]).toEqual([['Elk', 'Rival'], 5, 2]);
+  t.cast(0, 'Doom', aimAt(['Elk']));
+  expect(t.life(0)).toBe(47);
+});
+
+it('an ability for having searched, an opponent who picks for you, and a hexproof from abilities', () => {
+  const t = playedWhole({ hands: [[spell('Search your library for a basic land card, put it onto the battlefield tapped, then shuffle. When you search your library this way, put a +1/+1 counter on target creature you control.'), spell('Reveal the top two cards of your library. An opponent chooses one of them. Put that card into your hand and the other into your graveyard.', '{U}', 'Ask')], []],
+    libraries: [[being('Low'), being('High'), readCard('Wood', 'Basic Land — Forest', '', '')], []], battlefield: [[being('Ox'), being('Drake', '1/1', 'Flying, hexproof from activated and triggered abilities')], [thing('Ping', '{0}: This artifact deals 1 damage to target creature.')]] });
+  const seats: number[] = [];
+  t.cast(0, 'Ask', (p) => { if (p.body.k === 'chooseObjects' && p.body.min > 0) { seats.push(p.seat); return { k: 'chooseObjects', objs: p.body.from.slice(0, 1) }; } return undefined; });
+  expect([seats, t.hand(0).length, t.sc.state.zones.graveyard[0]!.length]).toEqual([[1], 2, 2]);
+  t.cast(0, 'Test Spell', aimAt(['Ox']));
+  expect(t.sc.find('Ox').counters['+1/+1']).toBe(1);
+  t.d.act(0, { t: 'pass' });
+  expect(() => t.activate(1, 'Ping', 0, aimAt(['Drake']))).toThrow();
+});

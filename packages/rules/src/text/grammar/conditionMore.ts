@@ -4,6 +4,7 @@ import type { ConditionIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
+import { filterPhrase } from './filter.js';
 
 /**
  * "you have more life than each opponent", "you have less life than an opponent" (CR 119.1): your
@@ -35,6 +36,8 @@ export const kindCounterOnIt: P<ConditionIR> = map(
 
 /** "it has a counter on it", "that creature had counters on it": one or more counters, whatever their kind. */
 export const anyCounterOnIt: P<ConditionIR> = alt(
+  // "If that spell targets a creature you control": what the spell just spoken of targets, or targeted as it left the stack (CR 608.2h).
+  map(seq(alt(lit('that spell'), word('it')), word('targets', 'targeted'), word('a', 'an'), filterPhrase), ([, , , f]): ConditionIR | null => (f.plural || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : { c: 'spellTargets', what: { t: 'it' }, filter: f.f })),
   // "If it had no counters on it": of any kind.
   map(lit('it (has|had) no counters on it'), (): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'it' }, kind: '*' }, cmp: '=', b: 0 })),
   map(

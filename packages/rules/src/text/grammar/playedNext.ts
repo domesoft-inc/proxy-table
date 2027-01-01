@@ -27,5 +27,8 @@ const playerAdds: P<Steps> = map(seq(lit('choose a player'), punct('.'), lit('th
 /** "Put up to three lore counters on it" (CR 107.1c): how many is said as it is done. */
 const upToCounters: P<Steps> = map(seq(lit('put up to'), number, counterWord, word('counters'), word('on'), lazy(() => objectRef)), ([, max, kind, , , on]) =>
   (on.t !== 'it' && on.t !== 'self' ? null : [{ op: 'chooseValue', of: 'number', min: 0, max }, { op: 'counters', on, kind, n: { bound: CHOSEN_VALUE } }]));
+/** "Reveal the top two cards of your library. An opponent chooses one of them. Put that card into your hand and the other into your graveyard" (CR 608.2d): of an opponent you pick. */
+const opponentPicks: P<Steps> = map(seq(lit('reveal the top'), number, lit('cards of your library'), punct('.'), alt(lit('an opponent chooses one of them'), lit('an opponent chooses one of those cards')), punct('.'), lit('put that card into your'), word('hand', 'graveyard'), lit('and the'), word('other', 'others', 'rest'), lit('into your'), word('hand', 'graveyard')),
+  ([, n, , , , , , one, , , , other]) => (one === other ? null : [{ op: 'look', who: 'you', zone: 'library', n, reveal: true }, { op: 'choosePlayer', from: 'opponent' }, { op: 'piles', who: 'thatPlayer', pick: { n: 1 }, one: one as 'hand', other: other as 'graveyard' }]));
 export const nextClauses: P<Steps>[] = [upToCounters];
-export const nextAcross: P<Steps> = alt(downAs, copiesMany, pilesToBottom, playerAdds);
+export const nextAcross: P<Steps> = alt(downAs, copiesMany, pilesToBottom, opponentPicks, playerAdds);

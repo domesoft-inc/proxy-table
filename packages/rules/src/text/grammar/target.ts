@@ -380,6 +380,9 @@ const bareEach: P<Ref> = map(filterPhrase, (f) => (f.plural ? { t: 'each' as con
  */
 const othersThanTarget: P<Ref> = map(seq(opt(word('each', 'all')), filterPhrase, lit('other than'), target), ([, f, , not]) =>
   (f.plural ? { t: 'each' as const, filter: sortFilter({ ...f.f, notRef: not }) } : null));
+/** "creatures other than ~ and the chosen creature", said once it is chosen: neither of the two. */
+const othersThanBoth: P<Ref> = map(seq(opt(word('each', 'all')), filterPhrase, lit('and the chosen creature')), ([, f]) =>
+  (f.f.other ? { t: 'each' as const, filter: sortFilter({ ...f.f, other: true, notRef: { t: 'it' } }) } : null));
 
 /** "one of them", "one of those cards": the controller picks which as the instruction runs (CR 608.2d). */
 const oneOfThem: P<Ref> = alt<P<Ref>[]>(
@@ -480,6 +483,7 @@ export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
   target,
   // "each of up to three target creatures": every one of the targets (CR 115.1).
   map(seq(lit('each of'), target), ([, r]) => r),
+  othersThanBoth,
   othersThanTarget,
   eachOfTarget,
   oneOfThem,

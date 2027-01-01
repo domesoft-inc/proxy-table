@@ -151,6 +151,18 @@ export function linkFace(read: readonly AbilityIR[]): AbilityIR[] {
     // CR 607.2a: nothing read on this card exiles, so "the exiled card" would name nothing.
     if (!provided) out = out.map((a) => (usesExiled(a) ? unread(a, 'speaks of cards this card exiled, and nothing read on it exiles') : a));
   }
+  // The one creature or planeswalker an ability has its controller choose, with more said after it, is "the chosen creature" all the same (CR 607.2d).
+  if (out.some(usesChosen) && !out.some((a) => /"op":"link"/.test(JSON.stringify(a)))) {
+    const choosing = out.filter((a) => JSON.stringify(a).includes('"op":"chooses"'));
+    const [one] = choosing;
+    if (choosing.length === 1 && one && (one.kind === 'activated' || one.kind === 'triggered')) {
+      const at = one.effect.steps.findIndex((s) => s.op === 'chooses' && s.n === 1 && s.who === 'you' && !s.among && (s.filter.zone ?? 'battlefield') === 'battlefield');
+      if (at >= 0 && JSON.stringify(one).split('"op":"chooses"').length === 2) {
+        const steps = [...one.effect.steps.slice(0, at + 1), { op: 'link' as const, what: { t: 'it' as const }, as: 'chosen' as const }, ...one.effect.steps.slice(at + 1)];
+        out = out.map((a) => (a === one ? { ...one, effect: { ...one.effect, steps } } : a));
+      }
+    }
+  }
   if (out.some(usesChosen) && !out.some((a) => /"op":"link"/.test(JSON.stringify(a)))) {
     out = out.map((a) => (usesChosen(a) ? unread(a, 'speaks of a chosen creature, and nothing read on this card chooses one') : a));
   }
