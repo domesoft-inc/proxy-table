@@ -487,6 +487,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
     case 'theirTurn': return that === undefined ? null : state.turn.active === that;
     case 'dayNight': return (state.dayNight ?? 'neither') === c.is;
     case 'completedDungeon': return hasCompleted(state, you, c.name);
+    case 'haveLost': return state.players.filter((_p, s) => !isPlaying(state, s as Seat)).length >= c.n;
     case 'designated': return c.as === 'enduringStory' ? hasStory(state, you) : c.as === 'initiative' ? initiativeOf(state) === you : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === you : hasBlessing(state, you);   // CR 726.1, 702.131c
     // CR 712.4a is asked by triggers only (compile.ts settleOwnWords).
     case 'ownAll': case 'manual': return null;

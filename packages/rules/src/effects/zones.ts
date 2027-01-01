@@ -346,7 +346,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   const who = step.attackingWho === undefined ? undefined : players(run, step.attackingWho)[0];
   const whom = who === undefined ? undefined : { player: who };
   if (step.to === 'battlefield' && step.attacking && !(step.asReturned && !run.st.paid.attacked)) enterAttacking(run, moved, step.asReturned ? run.st.paid.attacked : whom);
-  if (step.to === 'battlefield' && step.attacking && !step.asReturned && !whom) chooseAttacked(run, moved);
+  if (step.to === 'battlefield' && step.attacking && !step.asReturned && (!whom || step.orTheirs)) chooseAttacked(run, moved, whom?.player);
   if (step.flipped) for (const id of moved) turnUpsideDown(run, id);
   // CR 702.167c: what was exiled to pay for the craft ability is what it was crafted with.
   if (step.transformed && step.what.t === 'self' && moved[0] !== undefined) {

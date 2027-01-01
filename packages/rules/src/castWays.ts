@@ -25,7 +25,7 @@ import { giftsIn, giftsToCard, giftsToSpell, isYardWay, lentToCard } from './spe
 import type { CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { couldMutate } from './casting.js';
-import { chars } from './characteristics.js';
+import { allChars, chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { everyCreatureType, shareCreatureType } from './creatureTypes.js';
 import { SNEAK_TAG, UNBLOCKED_BACK } from './dash.js';
@@ -136,24 +136,25 @@ function attackedWithSuch(state: GameState, seat: Seat, asked: { with: ObjectFil
 }
 
 /** The effects in force that let seat play this very object (RuleEffect 'mayPlay'). */
-function grants(state: GameState, seat: Seat, id: ObjId): RuleEffect[] {
+function grants(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId): RuleEffect[] {
   return state.ruleEffects.filter((e) => e.rule === 'mayPlay' && e.controller === seat && (e.objs.includes(id) || (e.cast?.linked === true && linkedIds(state, e.cast.source ?? null, 'exiled').includes(id)))
     && (!e.cast?.laterTurn || state.turn.number > e.createdTurn)
     && (!e.cast?.ownTurn || state.turn.active === seat)
     && (!e.cast?.asSorcery || sorceryNow(state, seat, id))
     && (!e.cast?.attackTurns || attackedWithSuch(state, seat, e.cast.attackTurns, e.cast.source ?? null))
+    && (!e.cast?.whileYou || allChars(state, lib, 'battlefield').some((d) => d.controller === seat && matchBody(state, e.cast?.whileYou as ObjectFilter, d, seat, e.cast?.source ?? null)))
     && (!e.cast?.commanderTurns || (readTurnLog(state)?.commanderAttacked?.includes(seat) ?? false)));
 }
 
 /** Those of them that speak of this card as what it is about to be played as ("red spells from among them"). */
-const grantsFor = (state: GameState, seat: Seat, obj: GameObject, d: Derived): RuleEffect[] =>
-  grants(state, seat, obj.id).filter((e) => (!e.cast?.eachType || typesLeft(e, d).length > 0) && (!e.cast?.only || fits(state, e.cast.only, d, seat, e.cast.source ?? obj.id)));
+const grantsFor = (state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived): RuleEffect[] =>
+  grants(state, lib, seat, obj.id).filter((e) => (!e.cast?.eachType || typesLeft(e, d).length > 0) && (!e.cast?.only || fits(state, e.cast.only, d, seat, e.cast.source ?? obj.id)));
 
 /** "A spell of each nonland card type": those of this card no spell was cast as yet (CR 205.2a). */
 const typesLeft = (e: RuleEffect, d: Derived): string[] => (d.types.includes('land') ? [] : d.types.filter((t) => !e.cast?.eachType?.includes(t)));
 
 /** Whether seat may have to do with casting this card at all: its own, or one an effect lets it cast that lies in exile or in any graveyard, for all to see (CR 601.2a, 611.2). */
-export const mayBeCastBy = (state: GameState, seat: Seat, obj: GameObject, lib: CardLibrary): boolean => obj.owner === seat || (obj.zone === 'graveyard' && (grants(state, seat, obj.id).length > 0 || anyYards(state, lib, seat))) || (obj.zone === 'exile' && (grants(state, seat, obj.id).length > 0 || counterRules(state, lib, seat, obj).length > 0));
+export const mayBeCastBy = (state: GameState, seat: Seat, obj: GameObject, lib: CardLibrary): boolean => obj.owner === seat || (obj.zone === 'graveyard' && (grants(state, lib, seat, obj.id).length > 0 || anyYards(state, lib, seat))) || (obj.zone === 'exile' && (grants(state, lib, seat, obj.id).length > 0 || counterRules(state, lib, seat, obj).length > 0));
 
 /** Whether something in force lets seat cast cards of some kind from any graveyard. */
 const anyYards = (state: GameState, lib: CardLibrary, seat: Seat): boolean => leaves(state, seat).some((e) => e.rule.anyYard === true)
@@ -506,7 +507,7 @@ export function castWays(state: GameState, lib: CardLibrary, seat: Seat, obj: Ga
     else if (foretoldBefore(state, obj, seat)) for (const a of abilities) if (a.kind === 'keyword' && a.kw === 'foretell' && a.cost) out.push(altWay('foretell', a.cost, {}));
     for (const r of ownZoneRules(state, lib, obj, abilities)) perms.push({ via: obj.id, ...(r.instead ? { instead: r.instead } : {}), ...(r.extra ? { extra: r.extra } : {}), ...(r.using ? { using: r.using } : {}), ...onward(r) });
     for (const s of staticsFor(state, lib, seat, obj, d)) perms.push(said(s));
-    for (const e of grantsFor(state, seat, obj, d)) {
+    for (const e of grantsFor(state, lib, seat, obj, d)) {
       if (e.cast?.frontOnly && d.face === 'back') continue;   // CR 716.3d
       if (e.cast?.backOnly && d.face !== 'back') continue;   // CR 716.3a
       const p: Permission = e.cast?.uses === undefined ? {} : { once: true, key: usesOf(e.id) };
@@ -654,7 +655,7 @@ export function zonePermits(state: GameState, lib: CardLibrary, seat: Seat, obj:
   // CR 401.2, 401.5: of a library only the top card, and only for a player who may see it: a card
   // this player may not see is refused the same way whatever it is, so the refusal says nothing of it.
   if (obj.zone === 'library' && (topCard(state, seat) !== obj.id || !seesHidden(state, lib, seat, obj))) return false;
-  if (grants(state, seat, obj.id).length > 0) return true;
+  if (grants(state, lib, seat, obj.id).length > 0) return true;
   const d = chars(state, lib, obj.id);
   const abilities = d.abilities.map((a) => a.ir);
   if (obj.zone === 'graveyard' && yardKeyword(state, obj, [...abilities, ...grantedYardKeywords(state, lib, obj)])) return true;
@@ -672,7 +673,7 @@ export function mayPlayLandFrom(state: GameState, lib: CardLibrary, seat: Seat, 
   if (obj.kind !== 'card' || !mayBeCastBy(state, seat, obj, lib)) return false;
   // "You may play that card": an opponent's land exiled under it too (CR 305.1).
   if (obj.zone === 'hand') return true;
-  const given = grantsFor(state, seat, obj, d);
+  const given = grantsFor(state, lib, seat, obj, d);
   if (given.some((e) => !e.cast?.spellsOnly)) return true;
   // CR 702.187c: a land with mayhem, on the turn it was discarded.
   if (obj.zone === 'graveyard' && obj.owner === seat && d.abilities.some(({ ir }) => ir.kind === 'keyword' && ir.kw === 'mayhem' && yardCost(state, obj, ir, []) !== null)) return true;
@@ -685,7 +686,7 @@ export function mayPlayLandFrom(state: GameState, lib: CardLibrary, seat: Seat, 
  * for one a turn, when nothing else allows it; null when something does. One that asks and gives nothing comes first.
  */
 export function landPermission(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived): CastWay | null {
-  const given = obj.zone === 'hand' ? [] : grantsFor(state, seat, obj, d).filter((e) => !e.cast?.spellsOnly);
+  const given = obj.zone === 'hand' ? [] : grantsFor(state, lib, seat, obj, d).filter((e) => !e.cast?.spellsOnly);
   if (obj.zone === 'hand' || given.some((e) => e.cast?.uses === undefined)) return null;
   const all = staticsFor(state, lib, seat, obj, d).filter((s) => s.rule.play === true || (s.rule.cards.types ?? []).includes('land'));
   if (all.some((s) => !s.rule.oncePerTurn && !s.rule.eachType)) return null;
@@ -724,19 +725,19 @@ export function castableElsewhere(state: GameState, lib: CardLibrary, seat: Seat
   const mods = nowhere(state) ? [] : ruleBoard(state, lib).mods.filter((m): m is typeof m & { rule: CastFrom } => m.rule.k === 'castFrom' && playerMatches(m.rule.who, m.src.controller, seat) && inForceNow(state, m.rule, m.src.controller, permissionKey(m.src, m.rule)));
   const yard = mods.some((m) => m.rule.zone === 'graveyard') || leaves(state, seat).some((e) => e.rule.zone === 'graveyard');
   for (const o of objectsIn(state, 'graveyard', seat)) {
-    if (yard || grants(state, seat, o.id).length > 0 || grantedYardKeywords(state, lib, o).length > 0) { out.push(o); continue; }
+    if (yard || grants(state, lib, seat, o.id).length > 0 || grantedYardKeywords(state, lib, o).length > 0) { out.push(o); continue; }
     const abilities = chars(state, lib, o.id).abilities.map((a) => a.ir);
     if (yardKeyword(state, o, abilities) || ownZoneRule(state, lib, o, abilities)) out.push(o);
   }
   const anyone = anyYards(state, lib, seat);
   // Another player's card in a graveyard, when an effect lets seat cast that very card (CR 601.2a).
-  for (const other of livingSeats(state)) if (other !== seat) for (const o of objectsIn(state, 'graveyard', other)) if (grants(state, seat, o.id).length > 0 || anyone) out.push(o);
+  for (const other of livingSeats(state)) if (other !== seat) for (const o of objectsIn(state, 'graveyard', other)) if (grants(state, lib, seat, o.id).length > 0 || anyone) out.push(o);
   const exiled = mods.some((m) => m.rule.zone === 'exile');
-  for (const o of objectsIn(state, 'exile')) if ((o.owner === seat && (exiled || ownZoneRule(state, lib, o, chars(state, lib, o.id).abilities.map((a) => a.ir)))) || foretoldBefore(state, o, seat) || grants(state, seat, o.id).length > 0 || counterRules(state, lib, seat, o).length > 0) out.push(o);
+  for (const o of objectsIn(state, 'exile')) if ((o.owner === seat && (exiled || ownZoneRule(state, lib, o, chars(state, lib, o.id).abilities.map((a) => a.ir)))) || foretoldBefore(state, o, seat) || grants(state, lib, seat, o.id).length > 0 || counterRules(state, lib, seat, o).length > 0) out.push(o);
   const top = topCard(state, seat);
   const topObj = top === null ? undefined : findObject(state, top);
   // CR 401.2: never a card of the library that seat may not see, not even as an offer.
-  if (topObj && (mods.some((m) => m.rule.zone === 'library') || grants(state, seat, topObj.id).length > 0) && seesHidden(state, lib, seat, topObj)) out.push(topObj);
+  if (topObj && (mods.some((m) => m.rule.zone === 'library') || grants(state, lib, seat, topObj.id).length > 0) && seesHidden(state, lib, seat, topObj)) out.push(topObj);
   return out;
 }
 

@@ -4,6 +4,7 @@ import type { DownAs } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, many, number, opt, punct, seq, tok, word } from './kit.js';
 import { CHOSEN_VALUE } from './chanceWords.js';
+import { nextMost } from './mostNext.js';
 import { mostAcross, mostClauses } from './mostPlayed.js';
 import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
@@ -48,4 +49,4 @@ const laidDown: P<Steps> = map(seq(word('return', 'put'), inYard, alt(lit('to th
   alt(map(lit('your control'), () => 'you' as const), map(alt(lit("its owner's control"), lit("their owners' control"), lit("their owner's control")), () => 'owner' as const)), opt(laidAs)),
   ([, what, , under, as]) => (!['it', 'self', 'top', 'result'].includes(what.t) ? null : [{ op: 'move', what, to: 'battlefield', under, faceDown: as ?? true }]));
 export const nextClauses: P<Steps>[] = [upToCounters, laidDown, ...mostClauses];
-export const nextAcross: P<Steps> = alt(mostAcross, downAs, copiesMany, pilesToBottom, opponentPicks, playerAdds);
+export const nextAcross: P<Steps> = alt(mostAcross, lazy(() => nextMost), downAs, copiesMany, pilesToBottom, opponentPicks, playerAdds);

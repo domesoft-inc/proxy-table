@@ -2,7 +2,7 @@
 // control ~, ... goaded" (CR 701.15, 611.2b).
 import type { StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { lit, map, opt, seq, word } from './kit.js';
+import { alt, lit, map, opt, seq, word } from './kit.js';
 import { objectRef } from './target.js';
 
 type Steps = StepIR[];
@@ -24,8 +24,8 @@ export const commanderBack: P<Steps> = map(seq(word('return', 'put'), objectRef,
   (what.t === 'it' ? [{ op: 'move', what, to: 'command' }] : null));
 
 /** "~ and that creature are goaded for as long as you control ~". The other one first: "that creature" is what was spoken of before. */
-export const goadedWhile: P<Steps> = map(seq(objectRef, opt(seq(word('and'), objectRef)), word('is', 'are'), lit('goaded for as long as you control ~')), ([a, more]) => {
+export const goadedWhile: P<Steps> = map(seq(objectRef, opt(seq(word('and'), objectRef)), word('is', 'are'), lit('goaded for as long as'), alt(map(lit('you control ~'), () => 'whileYouControlSource' as const), map(lit('~ remains on the battlefield'), () => 'whileSource' as const))), ([a, more, , , dur]) => {
   const all = more ? [a, more[1]] : [a];
   if (all.filter((r) => r.t !== 'self').length > 1) return null;
-  return all.sort((x, y) => Number(x.t === 'self') - Number(y.t === 'self')).map((what): StepIR => ({ op: 'goad', what, dur: 'whileYouControlSource' }));
+  return all.sort((x, y) => Number(x.t === 'self') - Number(y.t === 'self')).map((what): StepIR => ({ op: 'goad', what, dur }));
 });

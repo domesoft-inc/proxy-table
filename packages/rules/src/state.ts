@@ -952,6 +952,7 @@ export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: str
 export type ExtraTurnRider = Pick<DelayedTrigger, 'controller' | 'source' | 'effect' | 'bindings' | 'confidence' | 'text'> & { skips?: Pick<SkipEffect, 'what' | 'by'> };
 
 /** Where a spell was cast from, and whether mana from a Treasure was spent on it (spellKeywords.ts). */
+/** artifact: mana from an artifact was spent on it; asked of the spell on the stack, and not kept in the turn's log. */
 export interface CastHow { from: ZoneName | null; treasure?: true; artifact?: true }
 
 /**
@@ -1306,7 +1307,7 @@ export type Modification =
   | { k: 'setColors'; colors: Color[]; /** "Are the chosen color" (CR 614.12): that of the source, put in by statics.ts. */ chosenColor?: true;
       /** "All cards that aren't on the battlefield, spells, and permanents are colorless": every player's, of any kind (CR 105.3). */ elsewhere?: 'all' }                                              // 5
   | { k: 'addColors'; colors: Color[]; /** As of setColors. */ chosenColor?: true; elsewhere?: 'all' }                                              // 5
-  | { k: 'addAbilities'; /** Of a copy's exceptions: not where what it copies has this keyword (CR 707.9). */ unlessHas?: string; abilities: AbilityIR[] }                                    // 6
+  | { k: 'addAbilities'; /** Of a copy's exceptions: not where what it copies has this keyword (CR 707.9). */ unlessHas?: string; /** Of a copy's exceptions: only where what it copies is of this type (CR 707.9). */ ifType?: CardType; abilities: AbilityIR[] }                                    // 6
   | { k: 'noManaCost' }                                                              // 1: a copy's exception (CR 702.129a)
   /** barred: "can't have hexproof" (CR 113.11): nothing gives it to them later either. */
   | { k: 'removeAbilities'; which: 'all' | KeywordId[]; barred?: true; /** With all: "except mana abilities" (CR 605.1). */ exceptMana?: true }                                         // 6
@@ -1442,7 +1443,7 @@ export interface RuleEffect {
     /** One spell of each nonland card type: those a spell was cast as already. */
     eachType?: string[];
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
-    untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true; /** Only on turns the player attacked with so many of these. */ attackTurns?: { with: ObjectFilter; n: number };
+    untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true; /** Only while the player controls one of these. */ whileYou?: ObjectFilter; /** Only on turns the player attacked with so many of these. */ attackTurns?: { with: ObjectFilter; n: number };
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;
     /** As an Adventure, and no other way (CR 716.3a). */ backOnly?: true;
     /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */

@@ -147,6 +147,21 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
   if (like && !(lib && you !== undefined && d.colors.length > 0 && allChars(state, lib, 'battlefield').some((o) => o.id !== d.id && o.colors.some((c) => d.colors.includes(c)) && matchesFilter(state, like, o, { controller: you, source: null })))) return false;
   const named = t.sharesName;
   if (named && !(lib && you !== undefined && d.name !== '' && allChars(state, lib, named.zone ?? 'battlefield').some((o) => o.id !== d.id && o.name === d.name && matchesFilter(state, named, o, { controller: you, source: source ?? null })))) return false;
+  if (t.controllerHitBy) {
+    // (The turn's log keeps these facts where a card asks for them: triggers.ts noteTimed.)
+    const by = new Set<ObjId>();
+    const { filter } = t.controllerHitBy.turnEvents;
+    for (const f of (readTurnLog(state)?.timed ?? []) as { ev?: string; combat?: boolean; player?: Seat | null; subject?: Derived | null }[]) {
+      if (f.ev === 'dealsDamage' && f.combat && f.player === d.controller && f.subject && (!filter || matchesFilter(state, filter, f.subject, { controller: you ?? d.controller, source: source ?? null }))) by.add(f.subject.id);
+    }
+    if (by.size < t.controllerHitBy.n) return false;
+  }
+  if (t.symbolsIn !== undefined && d.manaCost.filter((s) => /"[WUBRG]"/.test(JSON.stringify(s))).length < t.symbolsIn) return false;
+  if (t.cardIs) {
+    const o = state.objects[d.id];
+    const def = o?.card ? lib?.defs[state.cards[o.card]?.def ?? ''] : undefined;
+    if (!o || !def || !faceOf(def, o.face).types.includes(t.cardIs)) return false;
+  }
   const symbol = t.symbol;
   return symbol === undefined || d.manaCost.some((s) => JSON.stringify(s).includes('"' + symbol + '"'));
 }

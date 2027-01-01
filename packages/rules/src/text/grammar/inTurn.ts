@@ -65,6 +65,8 @@ const thatPlayer = (at: number): Token[] => lex('that player').map((tk) => ({ ..
 /** "Creatures they control", "cards in their hand", "the life they lost this turn", as said of "that player". */
 const OWN_WORDS: readonly (readonly [P<unknown>, string])[] = [
   [lit('they control'), 'that player controls'],
+  [lit('they own in exile'), 'that player owns in exile'],
+  [lit('a commander they own'), 'a commander that player owns'],
   [lit('in their hand'), "in that player's hand"],
   [lit('in their graveyard'), "in that player's graveyard"],
   [lit("they've cast this turn"), 'that player has cast this turn'],
@@ -165,7 +167,8 @@ export function xOfTheirOwn(steps: readonly StepIR[]): StepIR[] | null {
 export function inTurn(toks: readonly Token[], i: number, c: ParseCtx, read: (toks: readonly Token[]) => StepIR[] | null): StepIR[] | null {
   const from = toks[i]?.from ?? 0;
   const make = (w: Who, may: boolean, body: readonly Token[]): StepIR[] | null => {
-    const steps = read(body);
+    const own = may ? ofTheirOwn(body, 2, c) : null;
+    const steps = read(body) ?? (own ? read(own) : null);
     // Nothing in it is targeted or announced: those are chosen once for the whole effect (CR 601.2c).
     if (!steps || steps.length === 0 || /"t":"target"|"op":"(modal|eachDoes)"/.test(JSON.stringify(steps))) return null;
     return [{ op: 'eachDoes', who: w.who, ...(w.cond ? { cond: w.cond } : {}), ...(w.did === undefined ? {} : { did: w.did }), ...(w.act ? { act: w.act } : {}), body: { steps: may ? [{ op: 'may', who: 'thatPlayer', body: { steps } }] : steps } }];

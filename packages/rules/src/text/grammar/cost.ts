@@ -271,7 +271,9 @@ export function buildCost(pieces: readonly Piece[]): CostIR {
     else parts.push(p.part, ...(p.also ? [p.also] : []), ...(p.more ?? []));
   }
   const out: CostIR = { parts };
-  const ordered: CostIR = { ...(sawMana ? { mana } : {}), ...(tap ? { tap: true as const } : {}), ...(untap ? { untap: true as const } : {}), parts: out.parts };
+  const ordered: CostIR = { ...(sawMana ? { mana } : {}), ...(tap ? { tap: true as const } : {}), ...(untap ? { untap: true as const } : {}),
+    // What {T} taps is tapped once: it is none of the others (CR 118.3).
+    parts: tap ? out.parts.map((part) => (part.k === 'tapOther' && part.what.t === 'choose' && !part.what.filter.other ? { ...part, besides: true as const } : part)) : out.parts };
   if (waterbend.length > 0) ordered.waterbend = waterbend;
   return ordered;
 }

@@ -198,6 +198,7 @@ function openTargets(state: GameState, lib: CardLibrary, b: Board, rb: RuleBoard
   const open = targets.filter((t) => {
     if (asked.length > 0 && shut(defenderFor(state, lib, t))) return false;
     if ('player' in t) return !kept.players.has(t.player);
+    if (kept.objs.has(t.obj)) return false;
     const pw = at(b, t.obj);
     if (pw && rb.mods.some((m) => m.rule.k === 'cantBeAttacked' && m.src.id === pw.id)) return false;
     return !(pw && hasType(pw, 'planeswalker') && kept.planeswalkers.has(pw.controller));
@@ -249,14 +250,14 @@ function mustAttack(state: GameState, b: Board, rb: RuleBoard, options: readonly
   return others.length > 0 ? others : all.slice(0, 1);
 }
 
-function eachMustAttack(state: GameState, b: Board, rb: RuleBoard, options: readonly AttackOption[]): ObjId[] {
+function eachMustAttack(state: GameState, b: Board, rb: RuleBoard, options: readonly AttackOption[], beside = false): ObjId[] {
   return options.filter((o) => {
     const d = at(b, o.id);
     if (d === undefined) return false;
     // "Attack you this turn if able" asks nothing of a creature that cannot attack that player for nothing.
     const wanted = mustAttackPlayers(state, rb, d);
     const reachesThem = o.targets.some((t, i) => wanted.has(aim(t)) && (o.costs?.[i] ?? null) === null);
-    if (toldToAttack(state, rb, d) === 0 && !reachesThem) return false;
+    if (toldToAttack(state, rb, d) === 0 && !reachesThem && !beside) return false;
     if (o.costs && o.costs.every((c) => c !== null)) return false;
     // One that may only attack beside another is left to the players: the log says when it stays home.
     return !staticRulesOn(state, rb, 'cantAttackUnless', d).some((m) => alsoAttacking(m.rule.cond) !== null);
@@ -433,8 +434,20 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
     const missing = most.find((m) => !seen.has(m.id)) ?? body.must.map((id) => ({ id })).find((m) => !seen.has(m.id));
     return nameOf(b, missing?.id ?? '') + ' attacks this combat if able.';
   }
+  // "If a creature an opponent controls attacks, all creatures that opponent controls attack if able": one requirement more on each, once one attacks (CR 508.1d).
+  if (seen.size > 0 && solo0(state, b, rb, seen) === undefined && attacksTogether(state, rb)) {
+    const all = eachMustAttack(state, b, rb, now, true).filter((id) => solo0(state, b, rb, [id]) === undefined);
+    const more = (id: ObjId): number => 1 + requirementsOn(state, b, rb, now.find((o) => o.id === id));
+    const sum = (attacks: readonly { id: ObjId }[]): number => attacks.reduce((n, a) => n + (all.includes(a.id) ? more(a.id) : 0), 0);
+    const whole = mostForced(rb, now, all, more);
+    if (sum(answer.attacks) < sum(whole)) return nameOf(b, whole.find((m) => !seen.has(m.id))?.id ?? '') + ' attacks as well if able: all creatures attack when one of them does.';
+  }
   return shortOf(state, lib, state.turn.active, attackTotal(state, lib, answer.attacks), answer.attacks.map((a) => a.id), 'attack');
 }
+/** One of these that may only attack alone (CR 506.5). */
+const solo0 = (state: GameState, b: Board, rb: RuleBoard, ids: Iterable<ObjId>): ObjId | undefined => [...ids].find((id) => { const d = at(b, id); return d !== undefined && staticRulesOn(state, rb, 'attacksAlone', d).length > 0; });
+/** Whether the active player's creatures attack all together or not at all. */
+const attacksTogether = (state: GameState, rb: RuleBoard): boolean => rb.mods.some((m) => m.rule.k === 'attackTogether' && m.src.controller !== state.turn.active);
 
 function askAttackers(state: GameState, lib: CardLibrary, task: TaskOf<'declareAttackers'>): void {
   const combat = ensureCombat(state);
@@ -457,7 +470,7 @@ function askAttackers(state: GameState, lib: CardLibrary, task: TaskOf<'declareA
   const prompt = makePrompt(state, {
     seat: state.turn.active,
     title: 'declaring attackers',
-    body: { k: 'attackers', options, must },
+    body: { k: 'attackers', options, must, ...(attacksTogether(state, rb) ? { together: true as const } : {}) },
     default: { k: 'attackers', attacks: forced },
   });
   ask(state, prompt, { k: 'declareAttackers', stage: task.stage + 1, memo: {} });

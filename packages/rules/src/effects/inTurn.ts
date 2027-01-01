@@ -101,7 +101,10 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   }
   // "Starting with you" is one after the other; else what they do is done by all of them at the same time (CR 101.4, 608.2e-f).
   const together = step.order === undefined && !ONE_BY_ONE.test(JSON.stringify(step.body));
-  const held = together && (first !== null || doneAs(step.body.steps[0]) === undefined) ? heldBack(step.body.steps) : null;
+  // (Whether a player who may put a card onto the battlefield did it is seen from the card, which then cannot wait for the others: it is
+  // of one moment with theirs all the same.)
+  const puts = first !== null && first.body.steps.length === 2 && first.body.steps[0]?.op === 'chooses' && first.body.steps[1]?.op === 'move';
+  const held = together && !puts && (first !== null || doneAs(step.body.steps[0]) === undefined) ? heldBack(step.body.steps) : null;
   const body = held ?? step.body.steps;
   const lead0 = body[0];
   const out: QStep[] = [start, ...(together ? [{ op: '_loop' as const, at: 'start' as const }] : [])];

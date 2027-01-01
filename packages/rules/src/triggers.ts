@@ -63,6 +63,7 @@ import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
 import { beganNumber, crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, plain, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
 import { castTypes, kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { dungeonTriggers, hasCompleted, initiativeOf } from './dungeons.js';
+import { radTriggers } from './rads.js';
 import { speedTriggers } from './speed.js';
 
 /** Whether that ability of it is a ward ability (CR 702.21a). */
@@ -570,6 +571,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     case 'theirTurn': return ctx.that === undefined ? null : state.turn.active === ctx.that;
     case 'dayNight': return (state.dayNight ?? 'neither') === c.is;
     case 'completedDungeon': return hasCompleted(state, ctx.controller, c.name);
+    case 'haveLost': return state.players.filter((_p, s) => !isPlaying(state, s as Seat)).length >= c.n;
     case 'designated': return c.as === 'enduringStory' ? hasStory(state, ctx.controller) : c.as === 'initiative' ? initiativeOf(state) === ctx.controller : c.as === 'noMonarch' ? monarchOf(state) === null : c.as === 'monarch' ? monarchOf(state) === ctx.controller : hasBlessing(state, ctx.controller);
     case 'manual': return null;
   }
@@ -634,6 +636,8 @@ interface Fact {
   /** For a die: what it showed, and how many sides it has; for a clash: whether that player won. For damage: TriggerMore amount. */
   result?: number;
   sides?: number;
+  /** Crewing: how many creatures were tapped for it. */
+  crewers?: number;
   natural?: number;
   won?: boolean;
   total?: number;
@@ -1029,7 +1033,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // The player who activated it, which need not be who gets the mana (CR 602.2, 106.12).
       const who = b.by ?? b.seat;
       const by = { ...base, subject, player: who, bindings: { player: { player: who }, ...(subject ? { it: { obj: b.source } } : {}) } };
-      return [...(b.activated ? [{ ...by, ev: 'activates' as const, activated: 'mana' as const, tapCost: b.tapped === true }] : []), ...(b.tapped && b.added.length > 0 ? [{ ...by, ev: 'tapsForMana' as const }] : [])];   // CR 106.12a: it has to produce some.
+      return [...(b.activated ? [{ ...by, ev: 'activates' as const, activated: 'mana' as const, tapCost: b.tapped === true }, { ...by, ev: 'manaResolves' as const, bindings: { ...by.bindings, amount: { n: b.added.length } } }] : []), ...(b.tapped && b.added.length > 0 ? [{ ...by, ev: 'tapsForMana' as const }] : [])];   // CR 106.12a: it has to produce some.
     }
     case 'prevented':
       // A shield that is used up prevented damage (CR 615.13): only the delayed trigger made for that shield listens (when.objs).
@@ -1081,7 +1085,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     }
     case 'crewed': {
       const f = objFact('crewed', b.obj);
-      return f ? [f] : [];
+      return f ? [{ ...f, ...(b.n === undefined ? {} : { crewers: b.n }) }] : [];
     }
     case 'foretold':
       return [{ ...base, ev: 'foretells', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
@@ -1284,7 +1288,8 @@ export function eventsThisTurn(state: GameState, lib: CardLibrary, when: Trigger
 /** How many events of this turn before the fact's own the ability would have triggered for, whether or not it was there yet (CR 603.2h). */
 function earlierThisTurn(state: GameState, lib: CardLibrary, when: TriggerIR, fact: Fact, ctx: Ctx): number {
   if (fact.seq === undefined) return 0;
-  const { time: _time, ...rest } = when.more ?? {};
+  // ("For the first time each turn, if it was crewed by exactly two": the first time whoever crewed it.)
+  const { time: _time, crewers: _crewers, ...rest } = when.more ?? {};
   const bare: TriggerIR = { ...when, more: rest };
   const seen = new Set<number>();
   // (One event counts once, whichever of its facts fit.)
@@ -1441,6 +1446,8 @@ function plainMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, l
       : when.defender === 'enchantedOrTheirs' ? [player, walker].some((seat) => seat !== null && eventPlayerIs(state, 'enchanted', seat, ctx.source, ctx.lki))
       : (player !== null && player !== you) || (walker !== null && walker !== you);
     if (!fits) return false;
+    const { defenderHas } = when;
+    if (defenderHas && (player === null || !lib || !compare(characteristics.allChars(state, lib, 'battlefield').filter((d) => d.controller === player && matchesFilter(state, { ...defenderHas.filter, controller: 'any' }, d, { controller: you, source: ctx.source })).length, ...defenderHas.n))) return false;
     if (when.defenderIs && (player === null || !(when.defenderIs === 'moreLife' ? (state.players[player]?.life ?? 0) > (state.players[you]?.life ?? 0) : playerIs(state, player, when.defenderIs)))) return false;
   }
   if (when.hurtHas !== undefined) {
@@ -2053,6 +2060,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
     }
     // The monarch's own two abilities (CR 726.2): once for the event, whatever it says of the permanents and players in it.
     for (const t of monarchTriggers(state, e, find)) add(t);
+    // The active player's rad counters (CR 729.1).
+    for (const t of radTriggers(state, e)) add(t);
     // The active player's speed (CR 702.179d).
     for (const t of speedTriggers(state, e)) add(t);
     // The rooms of dungeons and the initiative (CR 309.4c, 727.2); a room's once more for each "triggers an additional time" (CR 603.2d).

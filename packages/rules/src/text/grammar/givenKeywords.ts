@@ -100,9 +100,6 @@ const kindCycling: P<Given & { kind: string }> = map(seq(tok((tk) => (tk.k === '
   (c.parts.length > 0 ? null : { kind, ability: keywordAbility('cycling', { cost: c, arg: kind }) }));
 
 export const givenStatics: P<StaticRead>[] = [
-  // "Each spell you cast has split second if mana from an artifact was spent to cast it" (CR 106.4, 702.61).
-  map(seq(spellsCast, has, ofSpells, lit('if mana from an artifact was spent to cast it')), ([s, , g]): StaticRead | null =>
-    (s.nth !== undefined || s.manaFrom !== undefined ? null : { mods: [{ rule: { k: 'spellsHave', ...s, manaFrom: 'artifact', ...given(g) } }] })),
   // "Each Sliver card in each player's hand has slivercycling {3}".
   map(seq(opt(word('each')), filterPhrase, lit("in each player's hand"), has, alt(said(IN_HAND), kindCycling), over), ([each, f, , , g]): StaticRead | null =>
     (f.plural === (each !== undefined) || f.f.zone !== undefined || f.f.controller !== undefined || ('kind' in g && g.kind !== f.f.subtypes?.[0]?.toLowerCase()) ? null : { mods: [{ rule: { k: 'cardsHave', zone: 'hand', cards: bare(f.f), ...given(g), everyone: true } }] })),
@@ -116,6 +113,9 @@ export const givenStatics: P<StaticRead>[] = [
   map(seq(lit('the first'), filterPhrase, lit('you cast during each of your turns'), opt(seq(lit('with mana value'), number, lit('or greater'))), has, ofSpells, over), ([, f, , mv, , g]): StaticRead | null =>
     (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined || (mv !== undefined && f.f.manaValue !== undefined) ? null
       : { mods: [{ rule: { k: 'spellsHave', spells: sortFilter({ ...bare(f.f), ...(mv !== undefined ? { manaValue: ['>=', mv[1]] as ['>=', number] } : {}) }), nth: 1, ...given(g) } }], cond: { c: 'yourTurn' } })),
+  // "Each spell you cast has split second if mana from an artifact was spent to cast it" (CR 106.4, 601.2h, 702.61).
+  map(seq(spellsCast, has, ofSpells, lit('if mana from an artifact was spent to cast (it|them)'), over), ([s, , g]): StaticRead | null =>
+    (s.nth !== undefined || s.manaFrom !== undefined ? null : { mods: [{ rule: { k: 'spellsHave', ...s, manaFrom: 'artifact', ...given(g) } }] })),
   map(seq(opt(lazy(() => whileFirst)), spellsCast, has, ofSpells, opt(lazy(() => asLongAs)), over), ([first, s, , g, last]) => {
     const cond = first ?? last;
     return first && last ? null : ({ mods: [{ rule: { k: 'spellsHave', ...s, ...given(g) } }], ...(cond ? { cond } : {}) });
@@ -130,8 +130,8 @@ export const givenStatics: P<StaticRead>[] = [
 ];
 
 /** "The next instant or sorcery spell you cast this turn has storm": counted from the spells cast before it (effects/gameEnd.ts). */
-export const nextSpellHas: P<StepIR[]> = map(seq(lit('the next'), filterPhrase, alt(lit('you cast this turn has'), lit('you cast this turn gains')), ofSpells), ([, f, , g]) =>
-  (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : [{ op: 'playerRule', who: 'you', rule: { k: 'spellsHave', spells: bare(f.f), next: true, ...given(g) }, dur: 'untilEOT' }]));
+export const nextSpellHas: P<StepIR[]> = map(seq(lit('the next'), filterPhrase, alt(map(lit('you cast this turn (has|gains)'), () => 'you' as const), map(lit('that player casts this turn (has|gains)'), () => 'thatPlayer' as const)), ofSpells), ([, f, who, g]) =>
+  (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : [{ op: 'playerRule', who, rule: { k: 'spellsHave', spells: bare(f.f), next: true, ...given(g) }, dur: 'untilEOT' }]));
 
 /** "The next noncreature spell you cast this turn has affinity for artifacts" (CR 702.41a): it costs {1} less for each. */
 export const nextAffinity: P<StepIR[]> = map(seq(lit('the next'), filterPhrase, lit('you cast this turn has affinity for'), filterPhrase), ([, f, , per]) =>

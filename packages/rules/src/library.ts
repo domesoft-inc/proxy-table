@@ -502,7 +502,7 @@ export function libraryFacts(lib: CardLibrary): LibraryFacts {
       if (words.includes('"k":"tapBonus"')) found.tapBonus = true;
       if (words.includes('"k":"tapMade"')) found.tapMade = true;
       if (words.includes('"inYard":true')) found.inYard = true;
-      if (words.includes('"elsewhere":')) found.elsewhere = true;
+      if (words.includes('"elsewhere":') || (words.includes('"zone":"stack"') && words.includes('"k":"addTypes"'))) found.elsewhere = true;
       if (words.includes('"diedThisTurn":"drawn"')) found.drawnCards = true;
       if (words.includes('"unpaid":true')) found.unpaid = true;
       if (words.includes('"ev":"prevented","whose"')) found.heedsPrevented = true;

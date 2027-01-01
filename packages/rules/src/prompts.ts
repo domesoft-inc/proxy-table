@@ -71,7 +71,7 @@ export type PromptBody =
   /** CR 603.3b: order the triggers you control that are going on the stack; the first answered goes on first (resolves last). */
   | { k: 'orderTriggers'; items: TriggerOption[] }
   /** CR 508.1: declare attackers. must lists creatures required to attack if able (508.1d). */
-  | { k: 'attackers'; options: AttackOption[]; must: ObjId[] }
+  | { k: 'attackers'; options: AttackOption[]; must: ObjId[]; /** When one attacks, all that can must. */ together?: true }
   /** CR 509.1: declare blockers, for one defending player (802.4). */
   | { k: 'blockers'; options: BlockOption[];
       /** Attackers one creature alone can't block, and how many it takes (menace, "except by three or more creatures", CR 509.1b). */

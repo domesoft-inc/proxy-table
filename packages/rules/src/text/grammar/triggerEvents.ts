@@ -197,6 +197,8 @@ const activateEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     ({ ev: 'rolls' as const, whose: w, ...(result ? { result } : {}) })),
   // "An opponent taps an artifact for mana" (CR 106.12). One that adds mana is a mana ability itself (CR 605.1b; RuleModIR tapBonus).
   map(seq(whoseWord, word('tap', 'taps'), onePermanent, lit('for mana'), not(seq(punct(','), alt(word('add'), lit('you add'), lit('that player adds'))))), ([w, , f]) => ({ ev: 'tapsForMana' as const, whose: w, filter: f })),
+  // CR 605.3b: mana abilities resolve as they are activated.
+  map(lit('a mana ability of ~ resolves'), () => ({ ev: 'manaResolves' as const, filter: { nameIsSelf: true as const } })),
   map(seq(whoseWord, word('activate', 'activates'), lit('an ability')), ([w]) => ({ ev: 'activates' as const, whose: w })),
 );
 

@@ -245,6 +245,7 @@ export function orderPrompt(state: GameState, ask: OrderAsk, about: ObjId | null
 /** Whether the effect speaks of this player: "you", "an opponent", "enchanted creature's controller". */
 function seatFits(state: GameState, lib: CardLibrary, c: Applicable, seat: Seat): boolean {
   const m = c.rep.match;
+  if (m.drawer !== undefined) return seat === m.drawer;
   if (m.attachedController) {
     const to = c.src?.attachedTo;
     return to !== null && to !== undefined && 'obj' in to && findObject(state, to.obj) !== undefined && chars(state, lib, to.obj).controller === seat;

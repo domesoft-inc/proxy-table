@@ -28,7 +28,7 @@ import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
 import { apnapOrder, partOf, phaseOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, nextSeat, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
-import { castsOfThis, commanderCasts, devotion } from '../statics.js';
+import { castsOfThis, commanderCasts, devotion, greatestCommander } from '../statics.js';
 import { castTypes } from '../kinds.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
 import { beganNumber } from '../turnFacts.js';
@@ -937,6 +937,8 @@ export function quantity(run: Run, q: Quantity): number | null {
     return what === 'number' ? all.length : all.reduce((sum, id) => sum + (statFor(chars(run.state, run.lib, id), what) ?? 0), 0);
   }
   if ('commandersValue' in q && q.pick) { const chosen = run.st.bindings.chosenValue; if (chosen && 'n' in chosen) return chosen.n; }
+  if ('commandersValue' in q && q.of) { const whose = players(run, q.of)[0]; return whose === undefined ? 0 : greatestCommander(run.state, run.lib, whose, q.here); }
+  if ('playersWho' in q) syncTurnLog(run.state, run.lib);
   if ('startingLife' in q || 'playersWho' in q || 'playerCounters' in q || 'commandersValue' in q || 'yours' in q) return amountAround(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki });
   // The fewest cards in any one hand (CR 402.1), as the fewest permanents any one player controls.
   if ('mostOfOpponent' in q && q.fewest && q.mostOfOpponent.zone === 'hand') return Math.min(...[run.you, ...opponentsOf(run.state, run.you)].map((seat) => run.state.zones.hand[seat]?.length ?? 0));

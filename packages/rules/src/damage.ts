@@ -29,7 +29,7 @@ import type { DamageRedirect, Derived, GameObject, GameState, ObjId, PreventionS
 import { tokensAtOnce } from './zones.js';
 import { commanderKeys } from './merged.js';
 import { chosenFor } from './chosen.js';
-import { countersOn, findObject, hasType, isPlaying, turnLog } from './state.js';
+import { apnapOrder, countersOn, findObject, hasType, isPlaying, turnLog } from './state.js';
 
 /** n damage from src (as it is, or last was) to a permanent or a player. */
 export interface Hit { src: Derived; to: Target; n: number;
@@ -57,7 +57,7 @@ function prevented(state: GameState, lib: CardLibrary, board: readonly Derived[]
 }
 
 /** The static abilities that prevent damage of this hit (CR 604.2, 615.1), and whose they are. */
-interface Prevents { src: ObjId; you: Seat; n: number | 'all'; but?: number; countersOnIt?: string; thatMany?: true; takes?: { kind: string; n: 'one' | 'thatMany' }; gain?: true; then?: EffectIR; ofPrevented?: true; each?: true; name: string }
+interface Prevents { src: ObjId; you: Seat; n: number | 'all'; but?: number; countersOnIt?: string; thatMany?: true; takes?: { kind: string; n: 'one' | 'thatMany'; rads?: true }; gain?: true; then?: EffectIR; ofPrevented?: true; each?: true; name: string }
 function staticPreventions(state: GameState, lib: CardLibrary, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): Prevents[] {
   const out: Prevents[] = [];
   for (const src of [...board, ...emblemChars(state, lib)]) {
@@ -436,7 +436,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
    * effect (it can be applied to several at a time, CR 615.13), so "remove a counter" is
    * done once. (Only an effect that prevents a stated amount applies to each source's damage apart, CR 615.10.)
    */
-  const taken = new Map<string, { obj: ObjId; kind: string; n: number }>();
+  const taken = new Map<string, { obj: ObjId; kind: string; n: number; rads?: { by: Seat; src: ObjId } }>();
   const gained = new Map<Seat, number>();
   /** What effects do for the damage they prevented or took the place of, once the rest of it is dealt (CR 615.5, 614.6): one application for all the damage dealt at once, or for that of each source where the effect speaks of "a source". */
   const does = new Map<string, AtOnce>();
@@ -470,7 +470,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       const stopped = hit.unpreventable ? whole : whole - Math.max(0, n) - byShields;
       if (p.takes && target && stopped > 0) {
         const key = p.src + p.takes.kind + p.takes.n;
-        const t = taken.get(key) ?? { obj: target.id, kind: p.takes.kind, n: 0 };
+        const t = taken.get(key) ?? { obj: target.id, kind: p.takes.kind, n: 0, ...(p.takes.rads ? { rads: { by: p.you, src: p.src } } : {}) };
         t.n = p.takes.n === 'one' ? 1 : t.n + stopped;
         taken.set(key, t);
       }
@@ -580,6 +580,8 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (countersOn(obj, t.kind) > off) obj.counters[t.kind] = countersOn(obj, t.kind) - off;
     else delete obj.counters[t.kind];
     emit(state, 'public', { k: 'counters', on: { obj: obj.id }, kind: t.kind, delta: -off });
+    // As many as were really removed, in turn order (CR 101.4).
+    if (t.rads) for (const seat of apnapOrder(state)) putPlayerCounters(state, lib, seat, 'rad', off, t.rads.by, t.rads.src);
   }
   for (const [seat, n] of gained) gainLife(state, lib, seat, n);
   for (const a of does.values()) runAtOnce(state, lib, a);

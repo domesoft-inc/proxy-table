@@ -6,6 +6,8 @@ import { findObject } from './state.js';
 
 /** What this file asks of the event (triggers.ts Fact). */
 export interface MoreFact {
+  /** Crewing: how many creatures were tapped for it. */
+  crewers?: number;
   /** For a cast: how many spells were cast this turn before it, by anybody. */
   before?: number;
   ev: TriggerIR['ev'];
@@ -91,6 +93,7 @@ export function moreMatches(state: GameState, when: TriggerIR, fact: MoreFact, e
   if (m.blockers && !holds((state.turn.combat?.blockers ?? []).filter((x) => fact.subject !== null && x.blocking.includes(fact.subject.id)).length, m.blockers[0], m.blockers[1])) return false;
   if (m.blocking && !holds((state.turn.combat?.blockers ?? []).find((x) => x.id === fact.subject?.id)?.blocking.length ?? 0, m.blocking[0], m.blocking[1])) return false;
   if (m.givenUpOrDestroyed && !fact.sacrificed && !fact.destroyed) return false;
+  if (m.crewers && !holds(fact.crewers ?? 0, m.crewers[0], m.crewers[1])) return false;
   if (m.withOthers) {
     const [cmp, n, f] = m.withOthers;
     const others = (state.turn.combat?.attackers ?? []).filter((a) => a.id !== fact.subject?.id && findObject(state, a.id) !== undefined && env.matches(f, env.chars(a.id))).length;

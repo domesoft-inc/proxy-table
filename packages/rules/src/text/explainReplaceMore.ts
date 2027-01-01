@@ -30,6 +30,7 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
   }
   if (r.event === 'lose' && a.k === 'instead') return 'If you would lose the game, instead ' + a.effect.steps.map((s) => low(effect({ steps: [s] }))).join(' and ');
   if (r.event === 'draw' && a.k === 'instead') {
+    if (m.drawer !== undefined) return 'The next time that player would draw a card this turn, instead ' + low(effect(a.effect));
     const whom = m.player === 'you' ? 'you' : m.player === 'eachOpponent' ? 'an opponent' : 'a player';
     const first = a.effect.steps[0];
     const event = 'If ' + whom + ' would draw a card' + (m.notStepDraw ? ' except the first one they draw in each of their draw steps' : '') + ', ';

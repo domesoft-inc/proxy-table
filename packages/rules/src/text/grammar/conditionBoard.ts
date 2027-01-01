@@ -58,6 +58,7 @@ const deed: P<Happening> = alt<P<Happening>[]>(
   map(seq(word('attack'), opt(lit('with a creature'))), () => 'attack'), map(lit('lose life'), () => 'lifeLost'), map(lit('gain life'), () => 'lifeGained'), map(lit('play a land'), () => 'landPlayed'),
 );
 const inTheTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(seq(number, lit('or more players have lost the game')), ([n]) => ({ c: 'haveLost' as const, n })),
   map(seq(word('you'), didnt, deed, thisTurn), ([, , what]) => not(did(what, 'you'))),
   map(seq(lit('no creatures died'), thisTurn), () => not(did('creatureDied', 'anyone'))),
   map(seq(lit('you gained and lost life'), thisTurn), () => ({ c: 'all' as const, conds: [did('lifeGained', 'you'), did('lifeLost', 'you')] })),
