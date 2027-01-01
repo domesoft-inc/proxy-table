@@ -18,6 +18,7 @@ import { ask, dropPending, makePrompt, openPrompts, pushTask, pushTasks, takeAns
 import { nextAim, opponentAims, takeAim } from './aims.js';
 import { chars, controlledBy, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
+import { showInHand } from './hidden.js';
 import { tax as commanderTax } from './commander.js';
 import type { ActionHint, CastingModule, Outcome, Refusal } from './contracts.js';
 import * as costs from './costs.js';
@@ -1095,7 +1096,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         if (source && source.zone === 'hand' && st.ability?.kind === 'activated' && st.ability.shown) {
           emit(state, 'public', { k: 'reveal', to: 'all', objs: [source.id] });
           // CR 702.57b: a forecast card lies open until a step that is no upkeep begins.
-          if (st.ability.during?.join() === 'upkeep' && source.revealedTo !== 'all') { source.shownFor = 'upkeep'; source.revealedTo = 'all'; }
+          if (st.ability.during?.join() === 'upkeep') showInHand(state, source.id, 'all', 'upkeep');
         }
         const activated = emit(state, 'public', { k: 'activate', obj: obj.id, controller: seat });
         manaSpentTriggers(state, lib, obj, seat, activated.seq);

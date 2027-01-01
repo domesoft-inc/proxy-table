@@ -7,7 +7,6 @@ import { chosenFor } from './chosen.js';
 import type { CardLibrary } from './library.js';
 import { type PayTarget, maySpend, restrictionWith } from './mana.js';
 import { ruleBoard } from './rules.js';
-import { type Unit, exactlyPays } from './payment.js';
 import type { GameState, Seat } from './state.js';
 
 /** The colors whose symbols a rule lets this player pay with life. */
@@ -45,15 +44,36 @@ function spentAs(state: GameState, lib: CardLibrary, seat: Seat, symbols: readon
   });
 }
 
-/** The symbols as this player's mana may pay them now, for what is paid for (null: a cost of nothing on the stack). */
-export function asPaid(state: GameState, lib: CardLibrary, seat: Seat, target: PayTarget | null, printed: readonly CostSymbol[]): readonly CostSymbol[] {
-  if (printed.every((s) => s.kind === 'generic' || s.kind === 'x')) return printed;
-  return manaFor(state, lib, seat, target, lifeInstead(state, lib, seat, printed));
+/** More Phyrexian symbols than this in one cost are not told apart: 2 to that power ways are tried. */
+const MAX_TOLD_APART = 8;
+
+/**
+ * For how many Phyrexian symbols life was paid (CR 702.150a), of lives symbols of any kind that were paid for with life. A rule may
+ * let other symbols be paid with life too, and which were is not asked: as few Phyrexian ones as the mana spent allows, since that
+ * is never worse for the payer. pays: whether what was spent, and life for that many symbols, pays exactly these.
+ */
+export function phyrexianPaid(state: GameState, lib: CardLibrary, seat: Seat, target: PayTarget | null, printed: readonly CostSymbol[], lives: number, pays: (symbols: readonly CostSymbol[], lives: number) => boolean): number {
+  if (lifeColors(state, lib, seat).length === 0) return lives;
+  const own = printed.flatMap((s) => (s.kind === 'phyrexian' ? [s] : []));
+  const most = Math.min(lives, own.length);
+  if (own.length > MAX_TOLD_APART) return most;
+  const others = asPaid(state, lib, seat, target, printed.filter((s) => s.kind !== 'phyrexian'));
+  // One paid with mana after all: the rule is not about it, so no life is offered for it a second time.
+  const withMana = own.map((s): CostSymbol => (s.options ? { kind: 'hybrid', options: s.options } : s.c === undefined ? { kind: 'generic', n: 1 } : { kind: 'color', c: s.c }));
+  const taken = Array.from({ length: 2 ** own.length }, (_x, bits) => own.map((_s, i) => (bits >> i) % 2 === 1));
+  for (let n = 0; n < most; n++) {
+    for (const t of taken) {
+      if (t.filter(Boolean).length !== n) continue;
+      if (pays([...others, ...asPaid(state, lib, seat, target, withMana.filter((_s, i) => !t[i]), true)], lives - n)) return n;
+    }
+  }
+  return most;
 }
 
-/** The symbols with every other mana a rule lets pay for them (CR 609.4b). */
-function manaFor(state: GameState, lib: CardLibrary, seat: Seat, target: PayTarget | null, asked: readonly CostSymbol[]): readonly CostSymbol[] {
-  const symbols = spentAs(state, lib, seat, asked);
+/** The symbols as this player's mana may pay them now, for what is paid for (null: a cost of nothing on the stack). manaOnly: with no life in place of a color. */
+export function asPaid(state: GameState, lib: CardLibrary, seat: Seat, target: PayTarget | null, printed: readonly CostSymbol[], manaOnly = false): readonly CostSymbol[] {
+  if (printed.every((s) => s.kind === 'generic' || s.kind === 'x')) return printed;
+  const symbols = spentAs(state, lib, seat, manaOnly ? printed : lifeInstead(state, lib, seat, printed));
   let color = false;
   for (const { rule, src } of ruleBoard(state, lib).mods) {
     if (rule.k !== 'anyMana' || (rule.who === 'you' && src.controller !== seat)) continue;
@@ -63,34 +83,4 @@ function manaFor(state: GameState, lib: CardLibrary, seat: Seat, target: PayTarg
     color = true;
   }
   return color ? payableWith({ cost: 'normal', label: '', anyMana: true, anyColor: true }, symbols) : symbols;
-}
-
-/** A Phyrexian symbol with its life left out: the mana it asks for (CR 107.4f). */
-const manaOnly = (s: CostSymbol): CostSymbol =>
-  (s.kind !== 'phyrexian' ? s : s.options ? { kind: 'hybrid', options: s.options } : s.c === undefined ? { kind: 'generic', n: 1 } : { kind: 'color', c: s.c });
-
-/** Every way to take n of these. */
-function* taking<T>(of: readonly T[], n: number, from = 0): Generator<T[]> {
-  if (n === 0) { yield []; return; }
-  for (let i = from; i <= of.length - n; i++) for (const rest of taking(of, n - 1, i + 1)) yield [of[i] as T, ...rest];
-}
-
-/**
- * How many Phyrexian symbols of the cost were paid with life (CR 702.150a), where byLife symbols were and this mana paid for the
- * rest. A rule may have let other symbols take life too: of the ways that come to the same payment, the one with the fewest
- * Phyrexian symbols counts, which is what a player who may choose would say.
- */
-export function phyrexianByLife(state: GameState, lib: CardLibrary, seat: Seat, target: PayTarget | null, printed: readonly CostSymbol[], x: number, units: readonly Unit[], byLife: number): number {
-  const own = printed.flatMap((s, i) => (s.kind === 'phyrexian' ? [i] : []));
-  const payable = lifeInstead(state, lib, seat, printed);
-  const ruled = printed.flatMap((s, i) => (s.kind !== 'phyrexian' && payable[i]?.kind === 'phyrexian' ? [i] : []));
-  const most = Math.min(byLife, own.length);
-  if (ruled.length === 0) return most;
-  for (let n = Math.max(0, byLife - ruled.length); n < most; n++) {
-    for (const p of taking(own, n)) for (const r of taking(ruled, byLife - n)) {
-      const rest = printed.filter((_s, i) => !p.includes(i) && !r.includes(i)).map(manaOnly);
-      if (exactlyPays(manaFor(state, lib, seat, target, rest), x, units, 0)) return n;
-    }
-  }
-  return most;
 }

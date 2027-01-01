@@ -89,7 +89,7 @@ export interface ManaAbilityInfo {
   whenSpent?: ManaSpentIR;
   oncePerTurn: boolean;
   /** For each option, the permanents that produce the units at its end that are not the ability's own ("is tapped for mana"), in order. */
-  bonusFrom?: { source: ObjId | null; snow: boolean; artifact: boolean }[][];
+  bonusFrom?: ({ source: ObjId | null; snow: boolean } & MadeBy)[][];
   /** What the ability does besides adding mana, carried out with it (CR 605.3b; manaRider.ts). */
   rider?: StepIR[];
   /** The life that takes from the ability's controller, as far as can be told before it happens. */
@@ -173,8 +173,11 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (ir.zone !== undefined && ir.zone !== 'battlefield') bad('it works from another zone');
   // "{1}, {T}: Add {U}{B}": paid with mana already in the pool, never planned by a payment (CR 605.3a, 118.3).
   if ((ir.cost.mana?.length ?? 0) > 0) {
-    if (ir.cost.mana?.every((s) => s.kind === 'generic' || s.kind === 'color' || s.kind === 'hybrid')) info.mana = reducedActivation(state, lib, d.controller, d.id, ir).mana ?? [];   // CR 601.2f, 602.2b
-    else bad('its cost has mana the engine does not pay here');
+    if (ir.cost.mana?.every((s) => s.kind === 'generic' || s.kind === 'color' || s.kind === 'hybrid')) {
+      // CR 601.2f, 602.2b. One that came to nothing costs no mana, so a payment may plan it as any other.
+      const mana = reducedActivation(state, lib, d.controller, d.id, ir).mana ?? [];
+      if (mana.some((s) => s.kind !== 'generic' || s.n > 0)) info.mana = mana;
+    } else bad('its cost has mana the engine does not pay here');
   }
   if (ir.asInstant) bad('it can be activated only as an instant');
   if (ir.who !== undefined) bad('other players may activate it');
@@ -259,6 +262,8 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (riders.size > 1) bad('only part of its mana does something when it is spent');
   info.options = options;
   if (info.tap && libraryFacts(lib).tapMade) {
+    // An effect may ask how much it is ("two or more mana"): applied once X is known (runTask), where it leaves no choice.
+    if (info.x?.made && tappedFor(state, lib, d, Array.from({ length: 100 }, () => 'C' as const), [], field).length > 1) bad('what it produces is something else, or more');
     const probe = info.x?.made ? tappedFor(state, lib, d, ['C'], [], field) : [];
     if (probe.length > 1 || (probe[0] && probe[0].made.join() !== 'C')) bad('what it produces is something else, or more');   // effects/mana.ts does it
     const ways = new Map(options.flatMap((o, k) => tappedFor(state, lib, d, o, info.given[k], field)).map((w) => [w.made.join(',') + '/' + w.given.join(','), w]));
@@ -303,7 +308,7 @@ function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: Man
     if (rule.of !== undefined && !d.subtypes.includes(rule.of)) continue;
     const often = rule.each === undefined ? 1 : amountNow(state, lib, d, field ?? allChars(state, lib, 'battlefield'), { count: rule.each }) ?? 0;
     if (often === 0) continue;
-    const producer = { source, snow: src?.supertypes.includes('snow') === true, artifact: src?.types.includes('artifact') === true };
+    const producer = { source, snow: src?.supertypes.includes('snow') === true, ...(src ? madeBy(src) : {}) };
     const next = new Map<string, { made: ManaType[]; given: number[]; from: NonNullable<ManaAbilityInfo['bonusFrom']>[number] }>();
     info.options.forEach((o, k) => {
       if (o.length === 0) return;
@@ -551,7 +556,7 @@ function poolFor(state: GameState, lib: CardLibrary, seat: Seat, cost: readonly 
   const many = (t: ManaType): number => (t === 'C' ? 99 : pool.filter((u) => u.type === t).length);
   const free = pool.map((u, i) => ({ u, i })).filter((x) => maySpend(x.u, { kind: 'ability', d })).sort((a, b) => Number(a.u.restriction === null) - Number(b.u.restriction === null) || many(b.u.type) - many(a.u.type) || a.i - b.i);
   // Life only where a rule lets a symbol be paid with it, and the mana is not there (CR 119.4).
-  for (const req of requirementsOf(asPaid(state, lib, seat, { kind: 'ability', d }, cost), 0)) {
+  for (const req of requirementsOf(asPaid(state, lib, seat, { kind: 'ability', d }, cost), 0, free.some((x) => x.u.restriction?.k === 'notGeneric'))) {
     if (req.life > 0 && (req.life + taken > playerOf(state, seat).life || lifeLocked(state, lib, seat, 'lose', 'payment') || lifeBarred(state, lib, true))) continue;
     const used = assignUnits(req, free.map((x) => x.u));
     if (used !== null) return { units: used.map((k) => (free[k] as { i: number }).i), life: req.life };
@@ -589,7 +594,7 @@ export function unitsOf(d: Derived, info: ManaAbilityInfo, option: number): Mana
   const from = madeBy(d);
   const added = (type: ManaType, i: number): ManaUnit => {
     const by = info.bonusFrom?.[option]?.[i - own];
-    return { type, snow: by?.snow ?? false, source: by?.source ?? d.id, restriction: null, ...(by?.artifact ? { artifact: true as const } : {}) };
+    return { type, snow: false, ...by, source: by?.source ?? d.id, restriction: null };
   };
   return made.map((type, i) => (i >= own ? added(type, i) : {
     type, snow, source: d.id, ...from, restriction: info.restriction === null ? null : clone(info.restriction), ...(info.keep ? { keep: info.keep } : {}),
@@ -777,6 +782,7 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
       return;
     }
     produce = options.flatMap((o, j) => Array.from({ length: picked[j] ?? 0 }, () => o).flat());
+    if (info.tap) produce = tappedFor(state, lib, d, produce)[0]?.made ?? produce;
   } else if (!made) {
     // The amount does not depend on X ("Remove X counters: Add {C}"): the one thing it adds.
     produce = (info.options[0] ?? []).slice(0, (info.options[0]?.length ?? 0) - (info.bonusFrom?.[0]?.length ?? 0));

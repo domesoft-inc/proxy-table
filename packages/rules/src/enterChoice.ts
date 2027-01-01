@@ -74,7 +74,7 @@ function settle(state: GameState, lib: CardLibrary, d: Derived, more: Chosen, be
   const obj = findObject(state, d.id);
   if (obj && late.tapped) obj.status.tapped = true;
   if (obj && late.untapped) obj.status.tapped = false;
-  for (const c of late.counters) putCounters(state, lib, d.id, c.kind, c.n);
+  for (const c of late.counters) putCounters(state, lib, d.id, c.kind, c.n, undefined, 0, undefined, false, true);
 }
 
 /** The types a player is offered: those everyone can see, and one to fall back on. */

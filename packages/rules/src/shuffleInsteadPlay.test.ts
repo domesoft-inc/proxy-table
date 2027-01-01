@@ -2,6 +2,7 @@
 // (replace.ts, zones.ts): played with invented cards (CR 614.1a, 616.1, 701.24).
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
+import { describe as say } from './log.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 import { playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
@@ -48,15 +49,22 @@ describe('play', () => {
     expect(t.sc.state.zones.graveyard[0]!.length).toBe(4);   // three cards and the spell
     expect([t.sc.state.zones.library[0]!.length, shuffles(t) - before]).toEqual([all - 3, 1]);
   });
+  it('is shown to everyone as it is milled, and hidden again in the library (CR 701.20a)', () => {
+    const t = playTable({ hands: [[mill], []], libraries: [[giant, ...filler(6)], []] });
+    const shown = t.cast(0, 'Test Grind').filter((e) => e.e.k === 'reveal');
+    expect(shown.map((e) => e.was?.shown)).toStrictEqual([[t.sc.card('Test Giant').def]]);
+    expect(say(t.sc.state, t.sc.lib, shown[0]!, ['Ada', 'Ben'])).toContain('Test Giant');
+    expect(t.sc.find('Test Giant').revealedTo).toStrictEqual([]);
+  });
   it('its owner chooses when another effect would exile it (CR 616.1)', () => {
     const veil = readCard('Test Veil', 'Enchantment', '{W}', 'If a card or token would be put into a graveyard from anywhere, exile it instead.');
-    for (const [say, zone] of [['shuffled', 'library'], ['exiled', 'exile']] as const) {
+    for (const [way, zone] of [['shuffled', 'library'], ['exiled', 'exile']] as const) {
       const t = playTable({ hands: [[kill], []], battlefield: [[veil], [giant]], libraries: [[], filler(3)] });
       const asked: number[] = [];
       t.cast(0, 'Test Kill', (p) => {
         if (p.body.k !== 'replacement') return at(t, 'Test Giant')(p, t);
         asked.push(p.seat);
-        return { k: 'replacement', choice: p.body.options.findIndex((o) => o.includes(say)) };
+        return { k: 'replacement', choice: p.body.options.findIndex((o) => o.includes(way)) };
       });
       t.settle();
       expect([asked, t.sc.find('Test Giant').zone]).toEqual([[1], zone]);

@@ -30,20 +30,23 @@ export function secretly(run: Run, step: StepOf<'secretly'>, answers: Answer[] |
       : { body: { k: 'chooseNumber' as const, min, max, text: 'Choose a number in secret.' + then }, default: { k: 'chooseNumber' as const, n: min } }),
   });
   if (step.aloud && options) {
-    // One after the other in turn order, each answer told before the next is asked (CR 101.4).
-    const done = (memo.scr as { said: number } | null)?.said ?? 0;
+    // One after the other in turn order, each answer told before the next is asked (CR 101.4). Who was asked is kept
+    // and not counted: whoever leaves meanwhile chooses nothing, and no answer becomes another player's (CR 800.4a).
+    const had = memo.scr as { told: Seat[]; now: Seat } | null;
     if (!answers) for (const k of Object.keys(run.st.bindings)) if (k.startsWith(SAID)) delete run.st.bindings[k];
-    const last = seats[done];
-    if (answers && last !== undefined) {
-      const a = answers[0];
-      const n = Math.max(0, a?.k === 'chooseType' ? options.indexOf(a.type) : 0);
-      run.st.bindings[SAID + last] = { n };
-      emit(state, 'public', { k: 'choice', seat: last, text: options[n] as string });
+    const told = had ? [...had.told] : [];
+    if (answers && had) {
+      told.push(had.now);
+      if (seats.includes(had.now)) {
+        const a = answers[0];
+        const n = Math.max(0, a?.k === 'chooseType' ? options.indexOf(a.type) : 0);
+        run.st.bindings[SAID + had.now] = { n };
+        emit(state, 'public', { k: 'choice', seat: had.now, text: options[n] as string });
+      }
     }
-    const at = answers ? done + 1 : done;
-    const seat = seats[at];
+    const seat = seats.find((s) => !told.includes(s));
     if (seat === undefined) { memo.scr = null; return 'next'; }
-    memo.scr = { said: at };
+    memo.scr = { told, now: seat };
     return askFor(run, makePrompt(state, { seat, for: run.obj.id, title: 'choosing one of two', body: { k: 'chooseType', options: [...options], free: false, text: 'Choose ' + orList(options) + '.' + then }, default: { k: 'chooseType', type: options[0] as string } }));
   }
   if (!answers) {

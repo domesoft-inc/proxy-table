@@ -180,13 +180,13 @@ function poolFits(state: GameState, rule: CastFrom, src: ObjId, seat: Seat, obj:
 export function payableWith(way: CastWay | null | undefined, mana: readonly CostSymbol[]): CostSymbol[] {
   if (!way?.anyMana) return [...mana];
   let generic = 0;
-  // Of those, the symbols of a type: they stay what they are for mana that can't be spent on generic costs.
+  // How many of them are not generic: mana that pays for nothing generic still pays those.
   let typed = 0;
   const rest: CostSymbol[] = [];
   for (const s of mana) {
     if (s.kind === 'generic') { generic += s.n; typed += s.typed ?? 0; }
     else if (s.kind === 'color' || (s.kind === 'colorless' && !way.anyColor)) { generic += 1; typed += 1; }
-    else if (s.kind === 'hybrid') { const n = Math.min(...s.options.map((o) => (typeof o === 'number' ? o : 1))); generic += n; if (s.options.some((o) => typeof o !== 'number')) typed += n; }
+    else if (s.kind === 'hybrid') { generic += Math.min(...s.options.map((o) => (typeof o === 'number' ? o : 1))); if (s.options.some((o) => typeof o !== 'number')) typed += 1; }
     // One mana of any type, or still 2 life (CR 107.4f).
     else if (s.kind === 'phyrexian') {
       const amounts = (s.options ?? []).filter((o) => typeof o === 'number');

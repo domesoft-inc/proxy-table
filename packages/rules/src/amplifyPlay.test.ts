@@ -8,14 +8,15 @@ describe('cards revealed as it enters', () => {
   const growing = being('Alpha', 'Beast', 'Amplify 2 (As this creature enters, put two +1/+1 counters on it for each Beast card you reveal in your hand.)');
   it('two counters for each one shown, of its kind only', () => {
     const t = playTable({ hands: [[growing, being('Ox'), being('Elk'), being('Newt', 'Newt')], []] });
-    t.cast(0, 'Test Alpha', (p) => {
+    const events = t.cast(0, 'Test Alpha', (p) => {
       if (p.body.k !== 'chooseObjects') return undefined;
       expect([p.private, t.names(p.body.from).sort()]).toEqual([true, ['Test Elk', 'Test Ox']]);
       return { k: 'chooseObjects', objs: p.body.from.slice(0, 1) };
     });
     expect(countersOf(t, 'Test Alpha')).toBe(2);
-    // The one shown is seen by all, the other is not spoken of.
-    expect(t.sc.state.zones.hand[0]!.filter((id) => t.sc.state.objects[id]!.revealedTo === 'all')).toHaveLength(1);
+    // The one shown is named to all, and the other is not spoken of; neither stays revealed (CR 701.20a).
+    expect(events.flatMap((e) => (e.e.k === 'reveal' ? [e.was?.shown?.length, typeof e.was?.shown?.[0]] : []))).toEqual([1, 'string']);
+    expect(t.sc.state.zones.hand[0]!.filter((id) => t.sc.state.objects[id]!.revealedTo === 'all')).toHaveLength(0);
   });
   it('is asked whatever the hand holds, and never with an empty one', () => {
     for (const [hand, asks] of [[[being('Newt', 'Newt')], 1], [[], 0]] as const) {

@@ -90,7 +90,9 @@ export type QStep = StepIR
   /** These creatures, put there attacking, may attack one of the others instead (CR 508.4, effects/attackWhat.ts). */
   | { op: '_attackWhat'; ids: ObjId[]; others: Target[] }
   /** These players shuffle their libraries: the shuffle of "shuffles it into their library", put off until a move that waits on a choice is done (effects/shuffleInto.ts). */
-  | { op: '_shuffleLibraries'; seats: Seat[] };
+  | { op: '_shuffleLibraries'; seats: Seat[] }
+  /** What counters really came to lie on these permanents, which had so many, once the order of the effects on their number is settled (CR 616.1, effects/counters.ts). */
+  | { op: '_gotCounters'; kind: string; had: { id: ObjId; n: number }[] };
 
 export interface Memo {
   /** The last number worked out about "it", for a later instruction that means the same number (Quantity, again). */
@@ -414,7 +416,11 @@ export function goneHost(run: Run, step: object): ObjId | null {
   const s = step as { what?: unknown; on?: unknown; to?: unknown };
   const ref = [s.what, s.on, s.to].find((r): r is Ref => typeof r === 'object' && r !== null && ((r as Ref).t === 'enchanted' || (r as Ref).t === 'equipped'));
   if (!ref || objectsOf(run, ref).length > 0) return null;
-  // It fell off as what it was on left ('attach' with nothing to be on), or both left together.
+  return lastHost(run);
+}
+
+/** What the source of this ability was attached to and has left the battlefield: it fell off as that left ('attach' with nothing to be on), or both left together. Null for none. */
+function lastHost(run: Run): ObjId | null {
   const was = run.st.source ?? run.self;
   const off = was === null ? undefined : [...run.state.events].reverse().find((e) => e.e.k === 'attach' && e.e.obj === was)?.e;
   const lki = run.st.sourceLki?.attachedTo ?? null;
@@ -565,7 +571,12 @@ export function players(run: Run, who: PlayerRef, whoRef?: Ref): Seat[] {
       const src = run.self === null || run.self === undefined ? undefined : findObject(state, run.self);
       const to = src && src.zone === 'battlefield' ? src.attachedTo : run.st.sourceLki?.attachedTo;
       const host = to && 'obj' in to ? findObject(state, to.obj) : undefined;
-      if (!host) return [];
+      if (!host) {
+        // It has left as well, and is another object by now: who last controlled or owned it (CR 608.2h).
+        const gone = lastHost(run);
+        const was = gone === null ? null : leftAs(state, gone);
+        return was ? alive([who === 'hostOwner' ? was.owner : was.controller]) : [];
+      }
       return alive([who === 'hostOwner' ? host.owner : host.zone === 'battlefield' ? controllerOf(state, run.lib, host) : leftAs(state, host.id)?.controller ?? host.owner]);
     }
     case 'enchantedPlayer': { const seat = enchantedPlayer(state, run.self ?? run.st.source, run.st.sourceLki); return seat === null ? [] : [seat]; }
@@ -1048,9 +1059,12 @@ export function momentOf(run: Run, kind: string): number | undefined {
   return batches === undefined ? undefined : (batches[kind] ??= run.state.eventSeq);
 }
 
-export function moveAll(run: Run, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}): ObjId[] {
+/** What is done as a permanent enters is no event that permanent sees (CR 603.6d, 614.12; enterDeed.ts): also where a move waits for an answer. */
+export const asItEnters = (run: Run): Partial<MoveRequest> => (run.st.asEnters === undefined ? {} : { asEnters: run.st.asEnters });
+
+export function moveAll(run: Run, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}, own: (id: ObjId) => Partial<MoveRequest> = () => ({})): ObjId[] {
   if (cause === 'discard') over = { by: run.you, ...over };
-  const reqs = ids.filter((id) => findObject(run.state, id) !== undefined).map((id) => { const goes = goesTo(run.state, run.lib, id, to); return makeMoveRequest(id, goes, cause, goes === to ? over : {}); });
+  const reqs = ids.filter((id) => findObject(run.state, id) !== undefined).map((id) => { const goes = goesTo(run.state, run.lib, id, to); return makeMoveRequest(id, goes, cause, { ...(goes === to ? { ...over, ...own(id) } : {}), ...asItEnters(run) }); });
   if (reqs.length === 0) return [];
   return zones.moveObjects(run.state, run.lib, reqs, momentOf(run, cause + to)).flatMap((r) => (r.k === 'moved' && r.obj !== null ? [r.obj, ...(r.also ?? [])] : []));
 }

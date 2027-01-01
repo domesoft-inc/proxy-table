@@ -59,21 +59,21 @@ export const PHYREXIAN_LIFE = 2;
 const TYPE_IX: Readonly<Record<ManaType, number>> = { W: 0, U: 1, B: 2, R: 3, G: 4, C: 5 };
 const SNOW = 6;
 const GEN = 7;
-/** A symbol of a type that mana of any type may pay (CR 609.4b): a generic slot that mana "that can't be spent to pay generic mana costs" fills too. */
+const DIMS = 8;
+/** One mana of any type for a symbol that is not generic (CR 609.4b): told from generic mana only beside mana that pays for none of that. */
 const ANY = 8;
-const DIMS = 9;
 
-/** One way to pay a whole cost: slots per mana type (0-5), snow (6), generic (7), a symbol any type pays (8), and the life. */
+/** One way to pay a whole cost: slots per mana type (0-5), snow (6), generic (7), any type (8, where there are such), and the life. */
 export interface Requirement { need: number[]; life: number }
 
-type Way = { slot: number | null; size: number; life: number; /** Of the size, for the slots of ANY. */ any?: number };
+type Way = { slot: number | null; size: number; life: number };
 
 function waysOf(symbol: CostSymbol, x: number): Way[] {
   const typed = (t: ManaType): Way => ({ slot: TYPE_IX[t], size: 1, life: 0 });
   const generic = (n: number): Way => ({ slot: GEN, size: n, life: 0 });
   const options = (list: readonly (ManaType | number)[]): Way[] => list.map((o) => (typeof o === 'number' ? generic(o) : typed(o)));
   switch (symbol.kind) {
-    case 'generic': return [{ ...generic(symbol.n), any: Math.min(symbol.typed ?? 0, symbol.n) }];
+    case 'generic': return [generic(symbol.n)];
     case 'color': return [typed(symbol.c)];
     case 'colorless': return [typed('C')];
     case 'snow': return [{ slot: SNOW, size: 1, life: 0 }];
@@ -88,18 +88,21 @@ function waysOf(symbol: CostSymbol, x: number): Way[] {
 
 /**
  * Every distinct way to pay the symbols (CR 107.4e-f), cheapest in life first. Ways that differ
- * only in life keep the cheaper one.
+ * only in life keep the cheaper one. apart: generic mana and what any type of mana may pay are not the same.
  */
-export function requirementsOf(symbols: readonly CostSymbol[], x: number): Requirement[] {
-  let ways = new Map<string, Requirement>([['', { need: new Array<number>(DIMS).fill(0), life: 0 }]]);
+export function requirementsOf(symbols: readonly CostSymbol[], x: number, apart = false): Requirement[] {
+  const first = new Array<number>(DIMS).fill(0);
+  const typed = (s: CostSymbol): number => (apart && s.kind === 'generic' ? Math.min(s.typed ?? 0, s.n) : 0);
+  const any = symbols.reduce((n, s) => n + typed(s), 0);
+  if (any > 0) first[ANY] = any;
+  let ways = new Map<string, Requirement>([[first.join(','), { need: first, life: 0 }]]);
   for (const symbol of symbols) {
-    const options = waysOf(symbol, x);
+    const options = waysOf(symbol.kind === 'generic' ? { kind: 'generic', n: symbol.n - typed(symbol) } : symbol, x);
     const next = new Map<string, Requirement>();
     for (const way of ways.values()) {
       for (const o of options) {
         const need = way.need.slice();
-        if (o.slot !== null) need[o.slot] = (need[o.slot] ?? 0) + o.size - (o.any ?? 0);
-        if (o.any) need[ANY] = (need[ANY] ?? 0) + o.any;
+        if (o.slot !== null) need[o.slot] = (need[o.slot] ?? 0) + o.size;
         const life = way.life + o.life;
         const key = need.join(',');
         const known = next.get(key);
@@ -122,28 +125,33 @@ export function requirementsOf(symbols: readonly CostSymbol[], x: number): Requi
 export interface Unit { type: ManaType; snow: boolean; /** Mana that "can't be spent to pay generic mana costs" fills no generic slot. */ restriction?: ManaUnit['restriction'] }
 const notGeneric = (u: { restriction?: ManaUnit['restriction'] }): boolean => u.restriction?.k === 'notGeneric';
 
+type Slot = 'snow' | 'any' | 'generic' | number;
+
 /**
  * Whether the units can pay the requirement, and which ones do: the indexes of a smallest set
  * that pays it, preferring earlier units. Typed and snow slots are matched first (augmenting
- * paths), then generic slots take the earliest units left. null when they cannot.
+ * paths), then generic slots take the earliest units left; beside mana that pays for nothing generic
+ * they are matched as the others are. null when they cannot.
  */
 export function assignUnits(req: Requirement, units: readonly Unit[]): number[] | null {
-  const picky = units.some(notGeneric);
-  const slots: ('snow' | 'any' | number)[] = [];
+  const slots: Slot[] = [];
   for (let t = 0; t < 6; t++) for (let k = 0; k < (req.need[t] ?? 0); k++) slots.push(t);
   for (let k = 0; k < (req.need[SNOW] ?? 0); k++) slots.push('snow');
-  // Where all mana pays for anything generic, a symbol any type pays is that.
-  if (picky) for (let k = 0; k < (req.need[ANY] ?? 0); k++) slots.push('any');
-  const generic = (req.need[GEN] ?? 0) + (picky ? 0 : req.need[ANY] ?? 0);
+  for (let k = 0; k < (req.need[ANY] ?? 0); k++) slots.push('any');
+  const generic = req.need[GEN] ?? 0;
   if (slots.length + generic > units.length) return null;
-  const fits = (slot: 'snow' | 'any' | number, u: Unit): boolean => (slot === 'any' ? true : slot === 'snow' ? u.snow : TYPE_IX[u.type] === slot);
+  const fits = (slot: Slot, u: Unit): boolean => (slot === 'snow' ? u.snow : slot === 'any' ? true : slot === 'generic' ? !notGeneric(u) : TYPE_IX[u.type] === slot);
   const owner = new Array<number>(units.length).fill(-1);
   // What can pay for nothing generic goes first to what asks for its type.
   const order = units.map((_, i) => i);
-  if (picky) order.sort((a, b) => Number(notGeneric(units[b] as Unit)) - Number(notGeneric(units[a] as Unit)) || a - b);
+  let spare = generic;
+  if (units.some(notGeneric)) {
+    for (; spare > 0; spare--) slots.push('generic');
+    order.sort((a, b) => Number(notGeneric(units[b] as Unit)) - Number(notGeneric(units[a] as Unit)) || a - b);
+  }
   const tryFor = (slot: number, seen: boolean[]): boolean => {
     for (const u of order) {
-      if (seen[u] || !fits(slots[slot] as 'snow' | 'any' | number, units[u] as Unit)) continue;
+      if (seen[u] || !fits(slots[slot] as Slot, units[u] as Unit)) continue;
       seen[u] = true;
       const other = owner[u] as number;
       if (other === -1 || tryFor(other, seen)) { owner[u] = slot; return true; }
@@ -152,17 +160,16 @@ export function assignUnits(req: Requirement, units: readonly Unit[]): number[] 
   };
   for (let s = 0; s < slots.length; s++) if (!tryFor(s, new Array<boolean>(units.length).fill(false))) return null;
   const used: number[] = [];
-  let spare = generic;
   for (let u = 0; u < units.length; u++) {
     if (owner[u] !== -1) used.push(u);
-    else if (spare > 0 && !notGeneric(units[u] as Unit)) { used.push(u); spare--; }
+    else if (spare > 0) { used.push(u); spare--; }
   }
   return spare === 0 ? used : null;
 }
 
 /** Whether exactly these units pay exactly this cost, with this much life (a manual payment, CR 118.3). */
 export function exactlyPays(symbols: readonly CostSymbol[], x: number, units: readonly Unit[], life: number): boolean {
-  for (const req of requirementsOf(symbols, x)) {
+  for (const req of requirementsOf(symbols, x, units.some(notGeneric))) {
     if (req.life !== life) continue;
     const total = req.need.reduce((a, b) => a + b, 0);
     if (total !== units.length) continue;
@@ -232,9 +239,7 @@ function search(srcs: readonly Src[], req: Requirement, room: number, life: numb
   const picks: Pick[] = [];
   const rem = req.need.slice();
   // Beside mana that pays for nothing generic, the rest may be needed for that though its own type is asked for too.
-  const anyTyped = srcs.some((s) => s.modes.some((m) => m.typed));
-  // Without any, a symbol that mana of any type pays is as good as a generic one.
-  if (!anyTyped) { rem[GEN] = (rem[GEN] as number) + (rem[ANY] as number); rem[ANY] = 0; }
+  const anyTyped = srcs.some(paysTyped);
   const total = (): number => rem.reduce((a, b) => a + b, 0);
   let paid = 0;
   let hurt = 0;
@@ -251,8 +256,8 @@ function search(srcs: readonly Src[], req: Requirement, room: number, life: numb
     const tries: number[] = [];
     if ((rem[t] as number) > 0) tries.push(t);
     if (snow && (rem[SNOW] as number) > 0) tries.push(SNOW);
+    if ((rem[ANY] ?? 0) > 0) tries.push(ANY);
     if (((rem[t] as number) === 0 || anyTyped) && (rem[GEN] as number) > 0 && !typed) tries.push(GEN);
-    if ((rem[ANY] as number) > 0) tries.push(ANY);
     if (tries.length === 0) return place(i, mi, unitIx + 1, units, snow, used, lifeLeft, typed);
     for (const slot of tries) {
       rem[slot] = (rem[slot] as number) - 1;
@@ -365,6 +370,9 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
   return srcs;
 }
 
+/** Whether some of its mana pays for nothing generic. */
+const paysTyped = (s: Src): boolean => s.modes.some((m) => m.typed);
+
 const modeOf = (srcs: readonly Src[], p: Pick): Mode => (srcs[p.src] as Src).modes[p.mode] as Mode;
 
 /**
@@ -416,9 +424,9 @@ function plan(
   const target = extra.target ?? payTargetOf(state, lib, opts.forObj);
   const symbols = asPaid(state, lib, seat, target, printed);
   // Where no life may be paid for spells and abilities, a Phyrexian symbol takes its mana (CR 107.4f, 601.2h).
-  const every = requirementsOf(symbols, x);
-  const reqs = !extra.free && every.some((r) => r.life > 0) && lifeBarred(state, lib) ? every.filter((r) => r.life === 0) : every;
   const all = buildSources(state, lib, seat, target, extra);
+  const every = requirementsOf(symbols, x, all.some(paysTyped));
+  const reqs = !extra.free && every.some((r) => r.life > 0) && lifeBarred(state, lib) ? every.filter((r) => r.life === 0) : every;
   const pool = playerOf(state, seat).pool;
   const poolOrder = all.filter((s) => s.pool >= 0).map((s) => s.pool);
 
@@ -464,6 +472,8 @@ type Found = { picks: Pick[]; srcs: Src[]; req: Requirement; /** Pay exactly thi
  * and takes no more than the one found. null when none has more colors.
  */
 function moreColors(found: Found, life: number): Found | null {
+  // Asked for as a color, generic mana would be paid with what may not pay it.
+  if (found.srcs.some(paysTyped)) return null;
   const cost = (picks: readonly Pick[]): { taps: number; toll: number; dear: number } => ({
     taps: picks.filter((p) => (found.srcs[p.src] as Src).obj !== null).length,
     toll: picks.reduce((n, p) => n + modeOf(found.srcs, p).toll, 0),
@@ -471,14 +481,12 @@ function moreColors(found: Found, life: number): Found | null {
   });
   const most = cost(found.picks);
   const free = [0, 1, 2, 3, 4].filter((c) => found.req.need[c] === 0);
-  const typed = found.req.need[ANY] ?? 0;
-  const generic = (found.req.need[GEN] ?? 0) + typed;
+  const generic = found.req.need[GEN] ?? 0;
   const sets = Array.from({ length: 1 << free.length }, (_, bits) => free.filter((_c, k) => (bits >> k) & 1)).filter((s) => s.length > 0 && s.length <= generic).sort((a, b) => b.length - a.length);
   for (const set of sets) {
     const need = found.req.need.slice();
     for (const c of set) need[c] = 1;
-    need[ANY] = Math.min(typed, generic - set.length);
-    need[GEN] = generic - set.length - (need[ANY] as number);
+    need[GEN] = generic - set.length;
     const req: Requirement = { need, life: found.req.life };
     const budget = { nodes: 0, overflow: false };
     const picks = leastToll(found.srcs, req, life - req.life, new Set(), budget);
@@ -496,7 +504,7 @@ function finish(
 ): PaymentPlan {
   const srcs = found.srcs;
   let picks = found.picks;
-  const reqs = found.exact ? [found.req] : requirementsOf(symbols, x).filter((r) => r.life <= found.req.life);
+  const reqs = found.exact ? [found.req] : requirementsOf(symbols, x, srcs.some(paysTyped)).filter((r) => r.life <= found.req.life);
   /** The units available if exactly these permanents are tapped: the spendable pool, then what each tap makes. ix is the index in the pool as it will be after the taps. */
   const build = (list: readonly Pick[]): { taps: PaymentPlan['taps']; cands: { u: Unit; ix: number }[] } => {
     const cands = poolOrder.map((ix) => ({ u: unitOf(pool[ix] as ManaUnit), ix }));

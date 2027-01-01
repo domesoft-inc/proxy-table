@@ -16,7 +16,10 @@ export function lifeTask(state: GameState, lib: CardLibrary, spell: ObjId): Task
   return { k: 'custom', module: 'casting', name: 'lifeForLess', stage: 0, memo: { obj: spell } };
 }
 
-/** Stage 0 asks, stage 1 notes for which of them the life is paid. No is always possible, and is the default. */
+/** An offer as the player is told of it. */
+const said = (o: { source: ObjId; life: number; less: string }): string => o.source + '/' + o.life + '/' + o.less;
+
+/** Stage 0 asks, stage 1 notes for which of them the life is paid. No is always possible, and is the default. memo.offered: what was offered, place by place; what is no longer so as the answer comes (a fix) is asked again. */
 export function runLife(state: GameState, lib: CardLibrary, t: Task): void {
   const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
   const obj = findObject(state, id);
@@ -28,8 +31,9 @@ export function runLife(state: GameState, lib: CardLibrary, t: Task): void {
   const offers = spellCostChanges(state, lib, chars(state, lib, id), obj.controller, 0).offers ?? [];
   if (t.stage >= 1) {
     const answer = takeAnswers(state).answers[0];
-    st.lifeFor = answer?.k === 'modes' ? [...new Set(answer.modes)].flatMap((i) => (offers[i] ? [offers[i].source] : [])) : [];
-    return;
+    const offered = Array.isArray(t.memo.offered) ? t.memo.offered : [];
+    const chosen = answer?.k === 'modes' ? [...new Set(answer.modes)].map((i) => offers.find((o) => said(o) === offered[i])?.source) : [];
+    if (!chosen.includes(undefined)) { st.lifeFor = chosen as ObjId[]; return; }
   }
   if (offers.length === 0) { st.lifeFor = []; return; }
   const name = chars(state, lib, id).name;
@@ -37,5 +41,5 @@ export function runLife(state: GameState, lib: CardLibrary, t: Task): void {
     seat: obj.controller, for: id, title: 'deciding whether to pay life for less mana',
     body: { k: 'modes', min: 0, max: offers.length, texts: offers.map((o) => 'Pay ' + o.life + ' life: ' + name + ' costs ' + o.less + ' less (' + o.name + ')') },
     default: { k: 'modes', modes: [] },
-  }), { ...t, stage: 1 });
+  }), { ...t, stage: 1, memo: { ...t.memo, offered: offers.map(said) } });
 }

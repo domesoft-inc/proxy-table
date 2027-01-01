@@ -12,6 +12,7 @@ import { ruleBoard } from '../rules.js';
 import type { Ref } from '../ir.js';
 import type { Answer } from '../prompts.js';
 import type { GameObject, GameState, Json, ObjId, Seat, Target } from '../state.js';
+import { apartProblem } from '../targetChoice.js';
 import { apnapOrder, cardOf, findObject, makeMoveRequest, zoneList } from '../state.js';
 import { emit } from '../events.js';
 import * as zones from '../zones.js';
@@ -72,7 +73,8 @@ function changeTo(run: Run, step: StepOf<'changeTarget'>, to: Ref, answers: Answ
   const places = reqs.flatMap((req, i) => {
     const now = st.targets[i] ?? [];
     return now.length === 0 || has(now) || !has(targetCandidates(state, lib, spell, { ...req, min: now.length, max: now.length })) ? [] : now.map((was, k) => ({ i, k, was }));
-  });
+    // Together with the targets that stay it has to be a legal choice: "another target" is another one (CR 115.7e).
+  }).filter(({ i, k }) => apartProblem(reqs, reqs.map((_r, j) => (st.targets[j] ?? []).map((t, n) => (j === i && n === k ? it : t)))) === null);
   const [first] = places;
   if (!first) return 'next';
   const a = answers?.[0];

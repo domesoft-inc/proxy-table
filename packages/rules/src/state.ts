@@ -283,6 +283,9 @@ export interface ObjectStatus { tapped: boolean; faceDown: boolean; phasedOut: b
 /** A phased-out permanent (CR 702.26): who controlled it when it phased out, and the permanent it phased out along with, if it was attached to one that did (CR 702.26g). held: it stays so until what holds it says otherwise, not until an untap step. */
 export interface PhasedOut { id: ObjId; seat: Seat; with?: ObjId; held?: true; /** It can't phase in until the end of this player's next turn; begun: that turn has begun, so what untaps after it may come back. */ after?: { seat: Seat; begun?: true } }
 
+/** What a card of a hand is shown for (GameObject.shownFor). */
+export type ShownFor = 'miracle' | 'upkeep' | 'now' | { stack: ObjId };
+
 /** An object in a zone (CR 109.1). Everything in every zone is one of these. */
 export interface GameObject {
   id: ObjId;
@@ -358,8 +361,8 @@ export interface GameObject {
   revealedTo: Seat[] | 'all';
   /** In exile, foretold: the foretell cost another card gave it, which it keeps (CR 702.143a, 702.143d); its own is on the card. */
   foretoldFor?: CostIR;
-  /** In a hand, shown to everyone for a while (hidden.ts hideShown): for its miracle, until that ability has left the stack (CR 702.94b); for its forecast, until a step that is no upkeep begins (CR 702.57b); to pay for a spell or ability, while that is on the stack; by an effect ('now'), until it has resolved (CR 701.20a). Absent otherwise. */
-  shownFor?: 'miracle' | 'upkeep' | 'now' | { stack: ObjId };
+  /** In a hand, shown to everyone for a while, until each of these is over (hidden.ts hideShown): for its miracle, until that ability has left the stack (CR 702.94b); for its forecast, until a step that is no upkeep begins (CR 702.57b); to pay for a spell or ability, while that is on the stack; by an effect ('now'), until it has resolved (CR 701.20a). Absent otherwise. */
+  shownFor?: ShownFor[];
   /** With shownFor: the seats that knew the card before it was shown, and go on knowing it. */
   shownBefore?: Seat[];
   /** Turned face down by an effect that says what else it is then ("it's a 2/2 Cyberman artifact creature", CR 708.2a). */
@@ -547,6 +550,8 @@ export interface StackData {
   /** A mana ability carrying out what it says: it is never on the stack for the players, and its controller has priority again after it (CR 605.3b; manaRider.ts). */
   /** 'part': what a replacement or prevention effect does instead or besides; whatever it was a part of goes on after it (atOnce.ts). */
   atOnce?: true | 'part';
+  /** What this does is part of this permanent's entering, which does not see it (CR 603.6d, 614.12; enterDeed.ts). */
+  asEnters?: ObjId;
   /** The effects on draws that do not apply to what this draws (CR 614.5; atOnce.ts). */
   without?: string[];
   /** Decides at resolution: automatic, confirm the reading first, or resolve by hand. */

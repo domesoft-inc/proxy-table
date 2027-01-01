@@ -28,7 +28,8 @@ import type { FilterEnv } from './filterMore.js';
 import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
 import { chosenFor, chosenOf } from './chosen.js';
 import { linkedValues } from './linked.js';
-import { creatureTypesOf, shareCreatureType } from './creatureTypes.js';
+import { creatureTypesOf, everyCreatureType, shareCreatureType } from './creatureTypes.js';
+import { expandKeywords } from './builtin.js';
 import { applyBestow } from './bestow.js';
 import { givenPartWorks } from './effects/automatic.js';
 import { keywordCounterAbilities } from './keywordCounters.js';
@@ -226,10 +227,14 @@ function readsOf(f: ObjectFilter): number {
   if (f.colorCount) m |= COLORS;
   if (f.powerVs) m |= POWER | TOUGHNESS;
   if (f.sameNameAsSource) m |= NAME;
+  if (f.loneName || f.unlikeYourAuras) m |= NAME | CONTROLLER;
+  if (f.kinOf) m |= f.kinOf.reduce((n, g) => n | readsOf(g), TYPES | SUBTYPES);
   for (const g of f.anyOf ?? []) m |= readsOf(g);
   if (f.not) m |= readsOf(f.not);
   return m;
 }
+/** Whether a filter compares a permanent with the others there: "that doesn't have the same name as another permanent you control". */
+const asksOthers = (f: ObjectFilter): boolean => f.loneName === true || f.unlikeYourAuras === true || f.kinOf !== undefined || (f.anyOf ?? []).some(asksOthers) || (f.not !== undefined && asksOthers(f.not));
 const readsAffected = (a: ContinuousEffect['affected']): number => ('filter' in a ? readsOf(a.filter) | (a.fits ? readsOf(a.fits) : 0) : 0);
 
 /** "For each other creature that shares a creature type with it", "for each Equipment attached to it": counted anew for each permanent (Quantity ofEach). */
@@ -298,12 +303,12 @@ interface Plan {
 
 /** "Has all activated abilities of ...": it depends on every effect that gives or takes abilities (CR 613.8a), so it waits for them. */
 const waitsForAll = (m: Modification): boolean => m.k === 'addActivatedOf';
-/** What such an effect gives now: the activated abilities of the permanents it names, as the layer has left them. */
+/** What such an effect gives now: the activated abilities of the permanents it names, as the layer has left them, and those its keywords stand for (crew, level up: made for good only after the layers, builtin.ts). */
 function activatedNow(pass: Pass, e: ContinuousEffect, d: Derived): Modification {
   const m = e.modify;
   if (m.k !== 'addActivatedOf' || m.of === 'topCard') return m;
   const of = m.of;
-  const theirs = pass.bf.filter((x) => x.id !== d.id && matchesObjectFilter(pass.state, of, x, e.controller, e.source, pass.env)).flatMap((x) => x.abilities.map((a) => a.ir));
+  const theirs = pass.bf.filter((x) => x.id !== d.id && matchesObjectFilter(pass.state, of, x, e.controller, e.source, pass.env)).flatMap((x) => { const whole = { ...x }; expandKeywords(whole); return whole.abilities.map((a) => a.ir); });
   return { k: 'addAbilities', abilities: theirs.filter((a) => a.kind === 'activated' && (m.only === undefined || a.loyalty !== undefined || a.loyaltyX !== undefined) && !(m.except === 'mana' && a.mana) && !(m.except === 'loyalty' && (a.loyalty !== undefined || a.loyaltyX !== undefined))) };
 }
 
@@ -381,7 +386,7 @@ function planEffects(state: GameState, lib: CardLibrary, derived: readonly Conti
     list.push({ e: shown, reads: readsAffected(e.affected), writes: writesOf(e.modify), from });
     if (e.modify.k === 'addAbilities' && e.modify.abilities.some(changesCharacteristics)) grants = true;
     if (removesAll(e.modify)) removes = true;
-    if (waitsForAll(e.modify) || asksQuality(e.modify) || asksBoard(e.modify)) gathers = true;
+    if (waitsForAll(e.modify) || asksQuality(e.modify) || asksBoard(e.modify) || ('filter' in e.affected && asksOthers(e.affected.filter)) || (e.affected.fits && asksOthers(e.affected.fits))) gathers = true;
     if (from !== null && from.first >= LAYER_6) statics = true;
   }
   const parts = new Map<string, Prepared[]>();
@@ -419,7 +424,7 @@ function number_(q: Quantity, d: Derived): number {
   if ('ofEach' in q && q.ofEach === 'bushido') return d.abilities.reduce((n, a) => n + (a.ir.kind === 'keyword' && a.ir.kw === 'bushido' ? a.ir.n ?? 0 : 0), 0);
   if ('ofEach' in q && q.ofEach === 'symbols') return d.manaCost.filter((s) => ('c' in s && s.c === q.color) || ('options' in s && s.options?.includes(q.color))).length;
   if ('ofEach' in q && q.ofEach === 'manaValue') return d.manaValue;
-  if ('ofEach' in q && q.ofEach === 'creatureTypes') return Math.min(q.max, d.everyCreatureType || d.keywords.includes('changeling') ? q.max : creatureTypesOf(d).length);
+  if ('ofEach' in q && q.ofEach === 'creatureTypes') return Math.min(q.max, everyCreatureType(d) ? q.max : creatureTypesOf(d).length);
   if ('times' in q) return q.times * number_(q.of, d);
   d.partial = true;
   return 0;
@@ -812,6 +817,9 @@ function runLayers(
 function applyGranted(state: GameState, lib: CardLibrary, bf: Derived[], plan: Plan): Prepared[] {
   const out: Prepared[] = [];
   const given: ContinuousEffect[] = [];
+  const isAbout = ({ affected, controller, source }: ContinuousEffect, d: Derived): boolean =>
+    (!affected.fits || matchesObjectFilter(state, affected.fits, d, controller, source, { lib, board: bf }))
+    && ('locked' in affected ? affected.locked.includes(d.id) : matchesObjectFilter(state, affected.filter, d, controller, source, { lib, board: bf }));
   for (const d of bf) {
     for (let i = 0; i < d.abilities.length; i++) {
       const a = d.abilities[i] as DerivedAbility;
@@ -832,7 +840,7 @@ function applyGranted(state: GameState, lib: CardLibrary, bf: Derived[], plan: P
     for (const d of bf) {
       if (!e.affected.locked.includes(d.id)) continue;
       // An effect that takes such a keyword away, or everything from the creature it is attached to: which of the two came last is not worked out here.
-      if ((plan.lists[LAYER_6] ?? []).some((p) => p.e.modify.k === 'removeAbilities' && (p.e.modify.which === 'all' ? d.id !== e.source : p.e.modify.which.some((k) => kws.includes(k))) && ('locked' in p.e.affected ? p.e.affected.locked.includes(d.id) : p.e.modify.which === 'all'))) { d.partial = true; continue; }
+      if ((plan.lists[LAYER_6] ?? []).some((p) => p.e.modify.k === 'removeAbilities' && (p.e.modify.which === 'all' ? d.id !== e.source : p.e.modify.which.some((k) => kws.includes(k))) && isAbout(p.e, d))) { d.partial = true; continue; }
       applyMod(e, d, new Set());
     }
   }

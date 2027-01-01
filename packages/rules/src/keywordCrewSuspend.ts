@@ -50,7 +50,7 @@ export function crewAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   return made;
 }
 
-/** CR 702.171a: "Tap any number of other untapped creatures you control with total power N or greater: This permanent becomes saddled until end of turn. Activate only as a sorcery." */
+/** Saddle (CR 702.171a): paid as crew is, by tapping others of enough power between them, but at sorcery speed, and what it gives is the "saddled" mark for the turn. */
 export function saddleAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   if (!whole(a.n)) return NONE;
   const key = 'saddle' + a.n;

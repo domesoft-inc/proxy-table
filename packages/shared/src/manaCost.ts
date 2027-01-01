@@ -7,8 +7,7 @@
 export type Color = 'W' | 'U' | 'B' | 'R' | 'G';
 
 export type CostSymbol =
-  /** typed: so many of the n are colored or colorless symbols that any mana may pay for now (CR 609.4b), for the engine: mana that can't pay generic costs pays those. */
-  | { kind: 'generic'; n: number; typed?: number }
+  | { kind: 'generic'; n: number; /** In a cost that mana of any type may pay (CR 609.4b): how many of them were not generic. */ typed?: number }
   | { kind: 'color'; c: Color }
   | { kind: 'colorless' }
   /** A hybrid symbol: pay any one option. A number is the generic option of `{2/W}`. */

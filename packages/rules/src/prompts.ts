@@ -95,6 +95,8 @@ export type PromptBody =
       totalPower?: number;
       /** With totalPower: for teamwork (CR 702.194a), not to crew. */
       team?: true;
+      /** With totalPower: to saddle a Mount (CR 702.171a), not to crew. */
+      saddle?: true;
       /** "may put two": as many as there may be, or none (CR 608.2d, 609.3). */
       allOrNone?: true;
       /** "that each have different names" (CR 201.2a): an answer with two cards of one name is refused (answers.ts). */
