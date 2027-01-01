@@ -1448,7 +1448,8 @@ export type Ref =
   /** "target artifact and target enchantment": each its own target (CR 115.1), all acted on at once (CR 608.2c). One object may be both (CR 115.3). */
   | { t: 'several'; of: Ref[] }
   /** noun: of "that creature's controller", only while the text is read (text/settleThat.ts). */
-  | { t: 'player'; p: PlayerRef; noun?: 'creature' | 'permanent' | 'artifact' | 'land' | 'enchantment' | 'planeswalker' | 'spell' }
+  /** of: with 'controllerOfIt', the one target meant when something else was spoken of since (CR 608.2c, 608.2h). */
+  | { t: 'player'; p: PlayerRef; of?: Extract<Ref, { t: 'target' }>; noun?: 'creature' | 'permanent' | 'artifact' | 'land' | 'enchantment' | 'planeswalker' | 'spell' }
   /** What an earlier instruction of this effect did something to, where it is now: "the creatures sacrificed this way" (CR 608.2c). yours: only cards you own. */
   /** card: "a creature card put into a graveyard this way": judged by what the card is there, not by what the permanent was (CR 608.2c, 109.2). */
   /** yours 'not': "that other players own". */

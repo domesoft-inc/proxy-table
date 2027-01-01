@@ -391,7 +391,13 @@ export function playersOfRef(run: Run, ref: Ref): Seat[] {
       if (!b && ref.name === 'player') return players(run, 'thatPlayer');
       return b && 'player' in b && isPlaying(run.state, b.player) ? [b.player] : [];
     }
-    case 'player': return players(run, ref.p);
+    case 'player': {
+      const of = ref.of ? announcedTargets(run, ref.of.i)[0] : undefined;
+      if (!of || !('obj' in of)) return ref.of ? [] : players(run, ref.p);
+      const there = findObject(run.state, of.obj);
+      const seat = there?.zone === 'battlefield' ? controllerOf(run.state, run.lib, there) : leftAs(run.state, of.obj)?.controller;
+      return seat === undefined ? [] : [seat];
+    }
     // "For each creature its controller controls": the controller of what is spoken of, as it is or last was (CR 608.2h).
     case 'it': { const d = derivedOf(run, ref); return d && isPlaying(run.state, d.controller) ? [d.controller] : []; }
     case 'attackedBySelf': { const to = attackedBy(run); return to && 'player' in to ? [to.player] : []; }

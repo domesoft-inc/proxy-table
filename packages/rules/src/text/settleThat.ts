@@ -68,6 +68,8 @@ function became(a: Ante, s: Extract<StepIR, { op: 'become' }>): Ante {
 function touchedAs(s: StepIR): Ante | 'same' {
   if (NO_OBJECT.has(s.op) || PLAYERS_ONLY.has(s.op)) return 'same';
   if (s.op === 'token') return { ref: null, kinds: new Set(['token', 'permanent', 'creature', 'artifact', 'enchantment', 'land']) };
+  // Cards milled, discarded or chosen in a hand or a graveyard: no permanent, so no "that creature".
+  if (s.op === 'mill' || s.op === 'discard' || (s.op === 'chooses' && s.filter.zone !== undefined && s.filter.zone !== 'battlefield' && s.filter.zone !== 'stack')) return { ref: null, kinds: new Set(['card']) };
   const rec = s as unknown as Rec;
   const acted = s.op === 'damage' ? s.to : s.op === 'counters' ? s.on : rec.what;
   if (typeof acted !== 'object' || acted === null || typeof (acted as Rec).t !== 'string') return UNKNOWN;
@@ -231,7 +233,9 @@ export function settleThat(said: Body): Settled {
     if (rec.t === 'it' && typeof rec.noun === 'string') return resolve(rec.noun as ThatNoun, st, later, rec.each === true);
     // "That creature's controller": the engine knows the controller of "it" only.
     if (rec.t === 'player' && typeof rec.noun === 'string') {
-      if (resolve(rec.noun as ThatNoun, st, later, false).t !== 'it') unclear ??= 'whose controller "that ' + rec.noun + "'s controller\" means";
+      const whose = resolve(rec.noun as ThatNoun, st, later, false);
+      if (whose.t === 'target' && whose.req.max === 1 && rec.p === 'controllerOfIt') return { t: 'player', p: rec.p, of: whose };
+      if (whose.t !== 'it') unclear ??= 'whose controller "that ' + rec.noun + "'s controller\" means";
       return { t: 'player', p: rec.p };
     }
     // "For each land you control, create a token that's a copy of it": "it" is each of them only when
@@ -253,15 +257,18 @@ export function settleThat(said: Body): Settled {
   const runEffect = (e: EffectIR, st: State, later: boolean): EffectIR => ({ ...e, steps: e.steps.map((s) => runStep(s, st, later)) });
 
   /** branch: what a branch of the instruction starts from (st, or what was known before all of them), or null when it always runs. */
+  let done: { cur: Ante | null } | null = null;
   const runNested = (x: unknown, st: State, later: boolean, branch: State | null, key?: string): unknown => {
     if (typeof x !== 'object' || x === null || isAbility(x)) return x;
     if (isEffect(x)) {
       const apart = key !== undefined && LATER.has(key);
       if (!branch && !apart) return runEffect(x, st, later);
       // A branch, or what happens later: it starts from what is known there and leaves "it" unknown when it changed it.
-      const from = branch !== null && !apart ? branch : st;
+      // "You may discard a card. If you do, ...": after what was done.
+      const from = key === 'ifYouDo' && branch !== null && done ? { ...branch, cur: done.cur } : branch !== null && !apart ? branch : st;
       const inner: State = { cur: from.cur, seen: [...from.seen], any: from.any };
       const out = runEffect(x, inner, later || apart);
+      if (key === 'body') done = { cur: inner.cur };
       if (!apart) {
         st.any ||= inner.any;
         for (const a of inner.seen) if (!st.seen.includes(a)) st.seen.push(a);
@@ -300,6 +307,8 @@ export function settleThat(said: Body): Settled {
     const out = runNested(own_, inner, later || apart, !BRANCHES.has(s.op) ? null : oneOnly(s) ? { ...inner, seen: [...inner.seen] } : inner) as StepIR;
     if (quiet) st.any = false;
     const t = touched(out);
+    // A card chosen and put onto the battlefield is a permanent by then, of what kind the words do not say.
+    if (t === 'same' && out.op === 'move' && out.to === 'battlefield' && st.cur?.kinds?.size === 1 && st.cur.kinds.has('card')) st.cur = UNKNOWN;
     // "It becomes ...": the thing spoken of stays, what it can be called changes.
     if (t === 'same' && out.op === 'become' && out.what.t === 'it' && st.cur !== null && !st.cur.unknown && !st.cur.self) {
       const next = became(st.cur, out);

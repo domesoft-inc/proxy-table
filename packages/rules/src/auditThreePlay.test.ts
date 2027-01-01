@@ -167,3 +167,36 @@ describe('"attach it to target creature you control. That creature ..." is said 
     expect(t.names(t.sc.state.zones.graveyard[1] ?? [])).toStrictEqual(['Test Foe']);
   });
 });
+
+describe('"that creature" after cards were milled, discarded or exiled from a graveyard is not one of those cards (CR 608.2c)', () => {
+  const agree: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
+  const both = (aim: Chooser): Chooser => (p, t) => agree(p, t) ?? aim(p, t);
+  it('a target after a mill', () => {
+    const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Silt', 'Sorcery', '{B}', 'Choose target creature. Mill four cards, then that creature gets -1/-1 until end of turn for each land card in your graveyard.'), readCard('Test Frost', 'Instant', '{U}', "Tap target creature. Its controller mills two cards. That creature doesn't untap during its controller's next untap step.")], []], battlefield: [[], [bear('Test Foe', '6/6')]] });
+    t.cast(0, 'Test Silt', aimAt(['Test Foe']));
+    expect(of(t, 'Test Foe').power).toBe(2);
+    t.cast(0, 'Test Frost', aimAt(['Test Foe']));
+    advance(t, (s) => s.turn.active === 1 && s.turn.step === 'main1');
+    expect(t.sc.find('Test Foe').status.tapped).toBe(true);
+  });
+  it('the creature that entered, after a discard', () => {
+    const t = playedWhole({ libraries: libraries(), hands: [[bear('Test Cub'), bear('Test Spare')], []], battlefield: [[readCard('Test Countess', 'Creature — Vampire', '{B}', 'Whenever another creature you control enters, you may discard a card. If you do, put a +1/+1 counter on that creature, it gains haste until end of turn, and it becomes a Vampire in addition to its other types.', '3/3')], []] });
+    t.cast(0, 'Test Cub', agree);
+    expect([of(t, 'Test Cub').power, of(t, 'Test Cub').keywords, [...of(t, 'Test Cub').subtypes].sort()]).toStrictEqual([3, ['haste'], ['Bear', 'Vampire']]);
+  });
+  it('the creature that died, after the permanent that brings it back was sacrificed', () => {
+    const t = playedWhole({ libraries: libraries(), hands: [[kill()], []], battlefield: [[bear('Test Cub'), readCard('Test Renewal', 'Enchantment', '{W}', 'Whenever a creature is put into your graveyard from the battlefield, you may sacrifice this enchantment. If you do, return that card to the battlefield.')], []] });
+    t.cast(0, 'Test Doom', both(aimAt(['Test Cub'])));
+    expect(t.names(t.sc.state.zones.battlefield)).toStrictEqual(['Test Cub']);
+  });
+  it.each(['2/2', '9/9'])('the controller of the target, after a card was exiled: a %s creature', (pt) => {
+    const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Spat', 'Sorcery', '{R}', "Test Spat deals 6 damage to target creature. You may exile a card from your graveyard. If you do, Test Spat also deals 2 damage to that creature's controller.")], []], battlefield: [[], [bear('Test Foe', pt)]], graveyards: [[bear('Test Old')], []] });
+    t.cast(0, 'Test Spat', both(aimAt(['Test Foe'])));
+    expect([t.life(0), t.life(1)]).toStrictEqual([40, 38]);
+  });
+  it('"those cards" are still the cards milled', () => {
+    const t = playedWhole({ libraries: [[bear('Test A'), bear('Test B'), bear('Test C'), ...woods()], woods()], hands: [[readCard('Test Hulk', 'Creature — Construct', '{4}', "When this creature enters, target opponent may have you draw three cards. If the player doesn't, you mill three cards, then this creature deals damage to that player equal to the total mana value of those cards.", '6/6')], []] });
+    t.cast(0, 'Test Hulk', (p, at) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: false } : aimAt([1])(p, at)));
+    expect([t.life(0), t.life(1)]).toStrictEqual([40, 37]);
+  });
+});
