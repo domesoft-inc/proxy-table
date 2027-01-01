@@ -573,6 +573,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       // "Target opponent gains control of target creature": the player first, as the words go.
       case 'control': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop({ ...w, what: ref(s.what) }); }
       case 'exchangeLife': { const w = who(s); return { ...w, with: 'both' in w.with ? w.with : 'stat' in w.with ? { ...w.with, of: ref(w.with.of) } : who(w.with) }; }
+      case 'mirror': return { ...s, what: ref(s.what) };
       case 'tradeWithYard': { const out = ref(s.out); return { ...s, out, in: ref(s.in) }; }
       case 'exchangeControl': { const a = ref(s.a); return s.b === undefined ? { ...s, a } : { ...s, a, b: ref(s.b) }; }
       case 'shareKeywords': case 'pump': case 'grant': case 'move': case 'become': return { ...s, what: ref(s.what) };
@@ -597,7 +598,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'piles': { const w = s.who === undefined ? s : { ...s, ...who({ who: s.who, whoRef: s.whoRef }) }; return drop(w.of ? { ...w, of: ref(w.of) } : w); }
       case 'searchTheirs': return s.sameName ? { ...who(s), sameName: ref(s.sameName) } : who(s);
       case 'extraTurn': return drop({ ...who(s), atEndStep: later(s.atEndStep) });
-      case 'extraPhase': return s.untap ? { ...s, untap: ref(s.untap) } : s;
+      case 'extraPhase': return { ...s, ...(s.untap ? { untap: ref(s.untap) } : {}), ...(s.sent ? { sent: ref(s.sent) } : {}) };
       case 'shuffleInto': { const by = s.by ? ref(s.by) : undefined; return { ...s, ...(by ? { by } : {}), what: ref(s.what) }; }
       case 'removeFromCombat': case 'reselect': case 'suspend': case 'gainSuspend': case 'ownerTucks': case 'explore': return { ...s, what: ref(s.what) };
       case 'redirect': return { ...s, ...(s.next?.what ? { next: { ...s.next, what: ref(s.next.what) } } : {}), to: ref(s.to) };

@@ -1078,7 +1078,8 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           // CR 702.57b: a forecast card lies open until a step that is no upkeep begins.
           if (st.ability.during?.join() === 'upkeep' && source.revealedTo !== 'all') { source.shownFor = 'upkeep'; source.revealedTo = 'all'; }
         }
-        emit(state, 'public', { k: 'activate', obj: obj.id, controller: seat });
+        const activated = emit(state, 'public', { k: 'activate', obj: obj.id, controller: seat });
+        manaSpentTriggers(state, lib, obj, seat, activated.seq);
       }
       const nested = state.casting?.obj === obj.id && state.casting.nested === true;
       if (state.casting?.obj === obj.id) endCast(state, 'finished');

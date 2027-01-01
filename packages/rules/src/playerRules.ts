@@ -424,7 +424,18 @@ export function cantBeMadeToSacrifice(state: GameState, lib: CardLibrary, id: Ob
   const by = findObject(state, state.zones.stack[state.zones.stack.length - 1] ?? '')?.controller;
   if (by === undefined || findObject(state, id)?.zone !== 'battlefield') return false;
   const d = chars(state, lib, id);
-  return by !== d.controller && rulesInForce(state, lib).some((f) => f.rule.k === 'cantCauseSacrifice' && f.controller === d.controller && matchesObjectFilter(state, f.rule.what, d, f.controller, f.source));
+  return (by !== d.controller && rulesInForce(state, lib).some((f) => f.rule.k === 'cantCauseSacrifice' && !f.rule.yourTriggers && f.controller === d.controller && matchesObjectFilter(state, f.rule.what, d, f.controller, f.source)))
+    || keptFromOwnTriggers(state, lib, id);
+}
+
+/** "Triggered abilities you control can't cause you to sacrifice or exile creature tokens you control" (CR 101.2), said of the ability that resolves now. */
+export function keptFromOwnTriggers(state: GameState, lib: CardLibrary, id: ObjId): boolean {
+  const top = findObject(state, state.zones.stack[state.zones.stack.length - 1] ?? '');
+  if (top?.stack?.kind !== 'triggered' || top.stack.atOnce !== undefined || findObject(state, id)?.zone !== 'battlefield') return false;
+  const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'cantCauseSacrifice' && f.rule.yourTriggers && f.controller === top.controller);
+  if (force.length === 0) return false;
+  const d = chars(state, lib, id);
+  return d.controller === top.controller && force.some((f) => f.rule.k === 'cantCauseSacrifice' && matchesObjectFilter(state, f.rule.what, d, f.controller, f.source));
 }
 
 /** "Spells and abilities your opponents control can't cause you to discard cards" (CR 101.2), of what this player controls and is carried out now. */
@@ -506,14 +517,16 @@ export function targetForbidden(state: GameState, lib: CardLibrary, target: Targ
   return false;
 }
 
-/** Whether a source is what a player has protection from: a card type, any opponent's (CR 702.16k), the card name chosen for what gives it. No filter: everything is asked by isProtected. */
+/** Whether a source is what a player has protection from: a card type, one player's or any opponent's (CR 702.16k), the card name chosen for what gives it. No filter: everything is asked by isProtected. */
 function qualityFits(f: ObjectFilter | undefined, src: Derived | null, you: Seat, chosen: Chosen): boolean {
+  if (f?.ofSeat !== undefined) return src?.controller === f.ofSeat;
   if (!f || !src || !(f.types || f.controller === 'opponent' || f.chosenName)) return false;
   return (f.types === undefined || f.types.some((type) => src.types.includes(type))) && (f.controller !== 'opponent' || src.controller !== you) && chosenFits({ ...(f.chosenName ? { chosenName: true as const } : {}) }, src, chosen);
 }
 
-/** Whether the player has protection from everything, by an effect that gave it for a time (CR 702.16j). */
-export const isProtected = (state: GameState, seat: Seat): boolean => (state.playerRules ?? []).some((e) => e.rule.k === 'playerCant' && e.rule.what === 'protected' && e.seats.includes(seat));
+/** Whether the player has protection from everything, by an effect that gave it for a time (CR 702.16j), or from what src is ("from that player", CR 702.16k). */
+export const isProtected = (state: GameState, seat: Seat, src: Derived | null = null): boolean =>
+  (state.playerRules ?? []).some((e) => e.rule.k === 'playerCant' && e.rule.what === 'protected' && e.seats.includes(seat) && (e.rule.filter === undefined || qualityFits(e.rule.filter, src, e.controller, {})));
 
 /**
  * Whether an ability on the battlefield gives the player protection from what the source is (CR 702.16e). An ability with

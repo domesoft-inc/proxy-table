@@ -89,7 +89,8 @@ export function wideSearchText(s: Extract<StepIR, { op: 'search' }>, w: Words): 
   if (s.to === 'library') end = reveal + ', then shuffle and put ' + (many ? 'those cards' : 'that card') + (s.at === 2 ? ' third from the top' : ' on top');
   else if (s.to === 'exile') end = reveal + ', exile ' + it + (s.faceDown ? ' face down' : '');
   else if (s.split && s.split[0]) end = reveal + ', put ' + (s.split[0].n === 1 ? 'one' : w.amountText(s.split[0].n)) + ' of them ' + place(s.split[0].to, s.split[0].tapped) + (typeof s.n === 'number' && s.n > s.split[0].n + 1 ? ' and the rest ' : ' and the other ') + place(s.to, s.tapped);
-  else end = reveal + ', put ' + it + ' ' + place(s.to, s.tapped) + (s.counters ? ' with an additional +1/+1 counter on it' : '');
+  else end = reveal + ', put ' + it + ' ' + place(s.to, s.tapped) + (s.counters ? ' with ' + (s.counters['+1/+1'] ? 'an additional +1/+1' : 'a ' + Object.keys(s.counters)[0]) + ' counter on it' : '');
+  if (s.who === 'controllerOfIt') return 'its controller searches ' + where.replace('your', 'their') + ' for ' + what + end.replace(/, put /, ', puts ').replace(/\byour\b/g, 'their');
   return 'search ' + where + ' for ' + what + end;
 }
 

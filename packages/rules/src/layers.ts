@@ -520,6 +520,9 @@ const PT_COUNTER = /^([+-]\d+)\/([+-]\d+)$/;
  */
 export const applyLayers: LayersModule['applyLayers'] = (state, lib, base) => applyLayersAmong(state, lib, base, null);
 
+/** The keywords of a spell that say something about the damage it deals (CR 702.2, 702.15, 702.80, 702.90). */
+const ON_DAMAGE: readonly KeywordId[] = ['lifelink', 'deathtouch', 'infect', 'wither'];
+
 /**
  * applyLayers for a base that does not hold the whole battlefield (chars of one object). rest
  * gives the starting Derived of the other permanents; it is asked only when the answer for one
@@ -533,8 +536,13 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
     if (d.zone === 'battlefield') bf.push(d);
     else if (d.zone === 'stack') {
       if (d.faceDown) applyFaceDown(d);
-      // "Target spell becomes white" (CR 105.3, 613.1e): of all effects only those that were made for this very spell, and only its color.
-      for (const e of state.effects) if (e.layer === '5' && 'locked' in e.affected && e.affected.locked.includes(d.id)) {
+      // "Target spell becomes white" (CR 105.3, 613.1e), "that spell gains lifelink" (CR 613.1f): of all effects only those that were made
+      // for this very spell, and only its color and the keywords about the damage it deals (the others are read where they matter: spellEffects.ts).
+      for (const e of state.effects) if ((e.layer === '5' || e.layer === '6') && 'locked' in e.affected && e.affected.locked.includes(d.id)) {
+        if (e.modify.k === 'addAbilities') {
+          const given = e.modify.abilities.filter((a) => a.kind === 'keyword' && ON_DAMAGE.includes(a.kw));
+          if (given.length > 0) { d.abilities = [...d.abilities, ...given.map((ir): DerivedAbility => ({ ir, origin: { k: 'effect', effect: e.id } }))]; d.keywords = keywordsOf(d.abilities); }
+        }
         if (e.modify.k === 'setColors') d.colors = sortColors(e.modify.colors);
         else if (e.modify.k === 'addColors') d.colors = sortColors([...d.colors, ...e.modify.colors]);
       }

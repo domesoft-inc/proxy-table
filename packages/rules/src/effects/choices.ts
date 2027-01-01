@@ -388,7 +388,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const none = (step.must && doesNothing(run, step.body)) || lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
     || (objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)))));
   if (step.must) {
-    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'control' || (lone?.op === 'exile' && lone.what.t === 'target') ? { ifThem: true as const } : {}) }] : [];
+    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'dig' || lone?.op === 'control' || (lone?.op === 'exile' && lone.what.t === 'target') ? { ifThem: true as const } : {}) }] : [];
     // "Sacrifice it. When you do": only when it really was sacrificed.
     const [choice, act] = step.body.steps;
     const last = lone ?? (step.body.steps.length === 2 && choice?.op === 'chooses' ? act : undefined);
@@ -474,7 +474,7 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
     run.st.bindings.player = { player: chosen };
     // "The last chosen player" in another ability of the same permanent (CR 607.2d).
     const from = run.self === null ? undefined : state.objects[run.self];
-    if (from?.zone === 'battlefield' && JSON.stringify(chars(state, run.lib, from.id).abilities.map((a) => a.ir)).includes('"attackingChosen"')) writeChosen(from, { ...keptChoice(from), player: chosen });
+    if (from?.zone === 'battlefield' && (step.kept || JSON.stringify(chars(state, run.lib, from.id).abilities.map((a) => a.ir)).includes('"attackingChosen"'))) writeChosen(from, { ...keptChoice(from), player: chosen });
     emit(state, 'public', { k: 'chosen', seat: run.you, player: chosen });
   }
   return 'next';

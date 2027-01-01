@@ -249,7 +249,7 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
       if (!isRec(e) || !Array.isArray(e.steps)) continue;
       const after = k === 'ifYouDo' && step.op === 'may' && oneSacrifice(step.body);
       // A delayed trigger has an event of its own (CR 603.7).
-      next[k] = { ...e, steps: settleSteps(e.steps as StepIR[], step.op === 'delayed' ? { sacrificed: false, ...(step.when.of === undefined ? { when: step.when } : {}) } : k === 'whenYouDo' ? { sacrificed: step.op === 'may' && oneSacrifice(step.body) } : { ...around, sacrificed: around.sacrificed || after, ...(k === 'then' && step.op === 'if' ? { compared: comparedIn(step.cond) } : {}) }) };
+      next[k] = { ...e, steps: settleSteps(e.steps as StepIR[], step.op === 'delayed' ? { sacrificed: false, ...(step.when.of === undefined ? { when: step.when } : {}) } : k === 'whenYouDo' ? { sacrificed: step.op === 'may' && oneSacrifice(step.body), ...(step.op === 'may' && step.must && step.body.steps.length === 1 && step.body.steps[0]?.op === 'dig' ? { found: true } : {}) } : { ...around, sacrificed: around.sacrificed || after, ...(k === 'then' && step.op === 'if' ? { compared: comparedIn(step.cond) } : {}) }) };
     }
     if (Array.isArray(next.modes)) next.modes = (next.modes as EffectIR[]).map((m) => ({ ...m, steps: settleSteps(m.steps, around) }));
     return next as unknown as StepIR;

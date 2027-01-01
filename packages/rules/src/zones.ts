@@ -47,7 +47,7 @@ import type { CardLibrary } from './library.js';
 import { printedName, printedValues } from './library.js';
 import { canSee } from './view.js';
 import { afterMove } from './linked.js';
-import { drawsAllowed, enterForbidden, lifeLocked } from './playerRules.js';
+import { drawsAllowed, enterForbidden, keptFromOwnTriggers, lifeLocked } from './playerRules.js';
 import { becomeDayNight, entersAtNight } from './dayNight.js';
 import { PROTOTYPED } from './prototype.js';
 import { enterPayers, enterPrice, exiledInstead, pricePrompt } from './enterInstead.js';
@@ -306,6 +306,8 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
     if (req.faceDown && req.downAs && to === 'battlefield') created.downAs = clone(req.downAs);
     if (req.faceDown && req.onlyFor && to === 'exile') created.onlyFor = [...req.onlyFor];
     if (req.putBy !== undefined && to === 'battlefield') created.putBy = req.putBy;
+    // What is done as it enters may ask for the X of the spell it was (CR 107.3m; enterDeed.ts).
+    if (to === 'battlefield' && from === 'stack' && typeof old.stack?.x === 'number') created.announcedX = old.stack.x;
     // Casting fills the stack data (casting.ts); until then the object is a spell nobody has read.
     if (to === 'stack') created.stack = makeStackData({ kind: 'spell', text: '', confidence: 'none', castFrom: from });
     // What lasts until this card is cast from exile still pays for it: it ends as the spell becomes cast (casting.ts, CR 601.2i).
@@ -643,19 +645,24 @@ function runLoyalty(state: GameState, lib: CardLibrary, t: Task): void {
   }), { ...t, stage: 1 });
 }
 
+/** "Triggered abilities you control can't cause you to ... exile creature tokens you control" (CR 101.2): it stays. */
+const staysPut = (state: GameState, lib: CardLibrary, r: MoveRequest): boolean => r.to === 'exile' && r.cause === 'effect' && keptFromOwnTriggers(state, lib, r.obj);
+
 export const moveObject: ZonesModule['moveObject'] = (state, lib, request) =>
-  moveOne(state, lib, request, null, new Set([request.obj]), null, null);
+  (staysPut(state, lib, request) ? { k: 'gone' } : moveOne(state, lib, request, null, new Set([request.obj]), null, null));
 
 export const moveObjects: ZonesModule['moveObjects'] = (state, lib, requests, moment) => {
   // CR 704.3, 800.4a: simultaneous moves see every object as it was before any of them moved.
   const lkis = requests.map((r) => (findObject(state, r.obj) ? lastKnown(state, lib, r.obj) : null));
-  const batch = new Set(requests.map((r) => r.obj));
+  const stay = requests.map((r) => staysPut(state, lib, r));
+  const batch = new Set(requests.flatMap((r, i) => (stay[i] ? [] : [r.obj])));
   const queueAt = { index: -1 };
   // What leaves together is replaced together (CR 614.4): "exile it instead" of one of them still speaks of the others.
   const there = requests.length > 1 ? leavingEffects(state, lib, batch) : [];
   // One batch number for the whole call (events.ts): the seq its first event gets.
   const batchNo = moment ?? state.eventSeq;
   return requests.map((req, i) => {
+    if (stay[i]) return { k: 'gone' };
     // Deferred commanders queue in request order beneath whatever waits for answers.
     if (queueAt.index < 0 && state.pending) queueAt.index = state.agenda.length - 1;
     const result = moveOne(state, lib, there.length > 0 && req.to !== 'battlefield' ? { ...req, wereThere: there } : req, lkis[i] ?? null, batch, null, state.pending ? queueAt : null, batchNo);

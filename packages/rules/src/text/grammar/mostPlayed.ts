@@ -5,6 +5,7 @@ import { counterKind } from './counterWords.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { laterAcross } from './laterPlayed.js';
 import { quantityPhrase } from './quantity.js';
 import { objectRef } from './target.js';
 import { subtype } from './vocab.js';
@@ -117,8 +118,13 @@ const fewBlockers: P<Steps> = map(seq(alt(map(lit('each opponent'), () => 'eachO
 const anotherPlayerHit: P<Steps> = map(seq(lit('choose another target player'), punct('.'), lit('~ deals'), alt(map(seq(lit('damage equal to'), quantityPhrase), ([, q]) => q), map(seq(number, word('damage')), ([n]): Quantity => n)), lit('to'), alt(lit('the chosen player'), lit('that player'))), ([, , , n]) =>
   [{ op: 'damage', n, to: { t: 'target', i: 0, req: { what: 'player', players: 'any', notOfEvent: true, min: 1, max: 1, text: 'another target player' } } }]);
 
+/** "For each opponent who does, you gain protection from that player until your next turn" (CR 702.16k): an opponent did when a creature of theirs got the counters. */
+const protectedFromEach: P<Steps> = map(seq(lit('for each opponent who does'), punct(','), lit('you gain protection from that player until your next turn')), (): Steps =>
+  [{ op: 'if', cond: { c: 'is', what: { t: 'it' }, filter: { types: ['creature'], controller: 'opponent' } }, then: { steps: [{ op: 'playerRule', who: 'you', rule: { k: 'playerCant', who: 'you', what: 'protected', filter: { controller: 'thatPlayer' } }, dur: 'untilYourNextTurn' }] } }]);
+
 /** "Goad each creature that had counters put on it this way"; "If a player does, creatures that player controls can't attack you or planeswalkers you control until your next turn": done for each player in turn, after "each player may put counters on a creature they control". */
 export const afterTheirCounters: P<Steps> = alt<P<Steps>[]>(
+  protectedFromEach,
   map(alt(lit('goad each creature that had counters put on it this way'), lit('goad each of those creatures')), (): Steps => [{ op: 'goad', what: { t: 'it' } }]),
   map(seq(lit('if a player does'), punct(','), lit("creatures that player controls can't attack you or planeswalkers you control until your next turn")), (): Steps =>
     [{ op: 'if', cond: { c: 'is', what: { t: 'it' }, filter: { types: ['creature'] } }, then: { steps: [{ op: 'combatRule', what: { t: 'each', filter: { types: ['creature'], controller: 'thatPlayer' } }, rule: { k: 'cantAttackYou', walkers: true }, dur: 'untilYourNextTurn' }] } }]),
@@ -221,4 +227,4 @@ const ontoAnother: P<Steps> = map(seq(lit('attach ~ to another'), alt(lit('one o
 /** "For each opponent, you may cast up to one target instant or sorcery card from that player's graveyard without paying its mana cost" (CR 115.1, 608.2g). */
 const castOfEach: P<Steps> = map(seq(lit('for each opponent'), punct(','), lit('you may cast up to one target'), filterPhrase, lit('without paying its mana cost'), opt(seq(punct('.'), lit('if a spell cast this way would be put into a graveyard'), punct(','), lit('exile it instead')))), ([, , , f, , exile]): Steps | null =>
   (f.plural || f.f.zone !== 'graveyard' || f.f.controller !== 'thatPlayer' ? null : [{ op: 'castNow', what: { t: 'target', i: 0, req: { what: 'object', filter: { ...f.f, controller: 'opponent' }, min: 0, max: 1, onePer: 'opponent', text: 'up to one target ' + (f.f.types ?? ['card']).join(' or ') + (f.f.types ? ' card' : '') + " from that player's graveyard (for each opponent)" } }, any: true, optional: true, free: true, ...(exile ? { exile: true as const } : {}) }]));
-export const mostAcross: P<Steps> = alt(looksThenGivesUp, pushLuck, searchedAndWeighed, exiledForNow, castOfEach, returnsDown, fromEachLibrary, castFromHand,millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);
+export const mostAcross: P<Steps> = alt(laterAcross, looksThenGivesUp, pushLuck, searchedAndWeighed, exiledForNow, castOfEach, returnsDown, fromEachLibrary, castFromHand,millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);

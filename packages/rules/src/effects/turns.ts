@@ -70,6 +70,7 @@ export function extraPhase(run: Run, step: StepOf<'extraPhase'>): Out {
     return MANUAL('The game does not add a phase after the ending phase by itself: ' + describe({ steps: [step] }) + '. Use "Go to a step" to play it.');
   }
   const untap = step.untap ? objectsOf(run, step.untap).filter((id) => getObject(state, id).zone === 'battlefield') : [];
+  const sent = step.sent ? objectsOf(run, step.sent).filter((id) => getObject(state, id).zone === 'battlefield') : [];
   const mains = step.after ? mainsUntilSecond(state) : 0;
   if (mains === null) return MANUAL('The game cannot tell which main phase is the second one after an extra phase: ' + describe({ steps: [step] }) + '. Use "Go to a step" to play it.');
   const body: EffectIR | null = step.untapEach ? { steps: [{ op: 'untap', what: { t: 'each', filter: clone(step.untapEach) } }] } : null;
@@ -79,7 +80,7 @@ export function extraPhase(run: Run, step: StepOf<'extraPhase'>): Out {
   if (many <= 0) return 'next';
   const list = Array.from({ length: Math.min(many, MOST_PHASES) }, () => step.phases).flat().filter((p) => p !== 'end');
   const phases: ExtraPhase[] = list.map((phase, i) => ({ phase, ...(step.onlyAttack && phase === 'combat' ? { onlyAttack: { filter: clone(step.onlyAttack), controller: run.you } } : {}), ...(i === 0 && untap.length > 0 ? { untap } : {}),
-    ...(i === 0 && begins ? { begins } : {}), ...(mains > 0 ? { mains } : {}) }));
+    ...(sent.length > 0 && phase === 'combat' ? { sent: { objs: sent, controller: run.you } } : {}), ...(i === 0 && begins ? { begins } : {}), ...(mains > 0 ? { mains } : {}) }));
   addExtraPhases(state, phases);
   if (step.untap) memo.them = untap;
   emit(state, 'public', { k: 'note', text: (step.after ? 'After the second main phase there is ' : 'After this phase there is ') + phaseWords(phases) + ' (' + sourceName(run) + ').' });
