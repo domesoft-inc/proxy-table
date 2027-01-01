@@ -15,7 +15,7 @@ import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from '
 import { counted, saidOfPlayer } from './otherPlayers.js';
 import { condition, effectCondition, effectIf, unless } from './condition.js';
 import { behold } from './behold.js';
-import { commanderBack, commanderIn, commandersIn, goadedWhile } from './commandZone.js';
+import { commanderBack, commanderIn, commandersIn, goadedWhile, selfFromCommand } from './commandZone.js';
 import { actionClauses } from './keywordDeeds.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { cost, manaRun, manaSymbol } from './cost.js';
@@ -1289,6 +1289,8 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "Double the power and toughness of each creature you control until end of turn", "double target creature's power ..." (CR 701.10b).
   map(seq(word('double'), lit('the'), alt(map(lit('power and toughness'), () => 'both' as const), map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const)), word('of'), objectRef, duration), ([, , double, , what, dur]) =>
     one({ op: 'pump', what, p: 0, t: 0, dur, double })),
+  map(lit('double the amount of each type of unspent mana you have'), () => one({ op: 'doubleMana' })),
+  map(lit('double the number of each kind of counter you have'), () => one({ op: 'doubleCounters', on: { t: 'player', p: 'you' } })),
   map(seq(lit('double the number of each kind of counter on'), objectRef), ([, on]) => one({ op: 'doubleCounters', on })),
   map(seq(lit('double the number of'), counterKind, lit('counters on'), onWhat), ([, kind, , on]) => one({ op: 'doubleCounters', on, kind })),
   // Support N (CR 701.41a).
@@ -1312,7 +1314,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "Sacrifice one of them": of those the event was about (CR 608.2d).
   map(lit('sacrifice one of them'), (): Steps => [{ op: 'chooses', who: 'you', filter: {}, n: 1, among: true }, { op: 'sacrifice', what: { t: 'it' } }]),
   counterMoves,
-  commanderIn, commandersIn, commanderBack, goadedWhile,
+  selfFromCommand, commanderIn, commandersIn, commanderBack, goadedWhile,
   ...copyClauses,   // "copy that spell", a token copy "except ..." (copies.ts)
   ...eachWhoseClauses,   // "destroy each nonland permanent with mana value X whose controller was dealt combat damage by ~ this turn" (eachWhose.ts)
   ...laterClauses,

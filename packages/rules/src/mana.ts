@@ -425,7 +425,7 @@ export function isOfSort(ir: AbilityOf<'activated'>, sort: AbilitySort | 'turnUp
     case 'exhaust': return ir.exhaust === true;
     case 'powerUp': return ir.powerUp === true;
     case 'loyalty': return ir.loyalty !== undefined;
-    case 'ninjutsu': return ir.shown === true && /^(?:commander )?ninjutsu\b/i.test(ir.span.text);
+    case 'ninjutsu': return (ir.shown === true || ir.zone === 'command') && /^(?:commander )?ninjutsu\b/i.test(ir.span.text);
   }
 }
 

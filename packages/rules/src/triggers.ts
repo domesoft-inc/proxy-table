@@ -57,7 +57,7 @@ import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { paidForInstance, wasGifted, paidExtra, wasKicked } from './kicker.js';
 import { crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
-import { kindsAmong, partySize } from './kinds.js';
+import { kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { dungeonTriggers, hasCompleted, initiativeOf } from './dungeons.js';
 import { speedTriggers } from './speed.js';
 
@@ -318,7 +318,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('devotion' in q) return devotion(state, lib, ctx.controller, q.devotion, undefined, q.also);
   if ('kindsAmong' in q) return kindsAmong(q.kind, characteristics.countedChars(state, lib, q.kindsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.kindsAmong, d, ctx, lib)));
   if ('party' in q) return partySize(characteristics.allChars(state, lib, 'battlefield').filter((d) => d.controller === ctx.controller && d.types.includes('creature')));
-  if ('cardTypesIn' in q) return new Set(characteristics.allChars(state, lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === ctx.controller) === (q.cardTypesIn === 'you')).flatMap((d) => d.types)).size;
+  if ('cardTypesIn' in q) return new Set(characteristics.allChars(state, lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === ctx.controller) === (q.cardTypesIn === 'you')).flatMap((d) => d.types).filter((k) => !q.permanent || PERMANENT_TYPES.includes(k))).size;
   if ('commanderColors' in q) return commanderColors(state, lib, ctx.controller);
   if ('commanderCasts' in q) return q.commanderCasts === 'targetPlayer' ? null : q.commanderCasts === 'it' ? castsOfThis(state, ctx.it?.id) : commanderCasts(state, ctx.controller);
   if ('countersOn' in q) {

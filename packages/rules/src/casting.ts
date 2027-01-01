@@ -1987,7 +1987,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
     // Also of cards in the seat's graveyard that work from there (CR 113.6), and of other players'
     // permanents that say any player, or any opponent, may activate them (CR 602.2): activateProblem tells.
     const others = objectsIn(state, 'battlefield').filter((o) => controllerOf(state, lib, o) !== seat);
-    for (const perm of [...controlledBy(state, lib, seat), ...objectsIn(state, 'hand', seat), ...objectsIn(state, 'graveyard', seat), ...others]) {
+    for (const perm of [...controlledBy(state, lib, seat), ...objectsIn(state, 'hand', seat), ...objectsIn(state, 'graveyard', seat), ...objectsIn(state, 'command', seat), ...others]) {
       const d = chars(state, lib, perm.id);
       d.abilities.forEach((a, i) => {
         if (a.ir.kind !== 'activated' || (a.ir.mana && !slowMana(state, lib, d, i))) return;

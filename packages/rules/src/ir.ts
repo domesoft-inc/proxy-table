@@ -513,6 +513,8 @@ export type StepIR =
       elseDiscard?: number }
   /** "Double the number of +1/+1 counters on it"; no kind: of every kind (CR 701.10e). */
   | { op: 'doubleCounters'; on: Ref; kind?: string }
+  /** "Double the amount of each type of unspent mana you have" (CR 701.10f): as much again of each type, free to be spent on anything. */
+  | { op: 'doubleMana' }
   /** "Choose a counter on ... . Put another counter of that kind on it"; each: "for each kind of counter on ..., another counter of that kind" (CR 122.1, 608.2d). */
   | { op: 'anotherCounter'; on: Ref; each?: true }
   /** "Move a counter from A onto B" (CR 122.5): one of the kind, or of a kind the controller picks; all: every counter of it. */
@@ -1598,6 +1600,12 @@ export interface Trait {
   adventure?: true;
   /** "That has an activated ability with {T} in its cost" (CR 602.1a). */
   taps?: true;
+  /** "With mana cost {0} or {1}" (CR 202.1): exactly one of these; what has no mana cost has none of them (CR 202.1b). */
+  manaCosts?: CostSymbol[][];
+  /** "With a mana ability" (CR 605.1). */
+  makesMana?: true;
+  /** "That shares a color with a legendary creature you control": with any permanent that fits (CR 105.2). */
+  sharesColor?: ObjectFilter;
   /** "With base power and toughness 1/1" (CR 208.4b). */
   base?: [number, number];
 }
@@ -1801,7 +1809,7 @@ export type Quantity =
   /** "A number of poison counters equal to the difference": how many the targeted player is short of n. */
   | { poisonShortOf: number }
   /** "The number of card types among cards in your graveyard" (CR 205.2a): your own, your opponents', or every graveyard. */
-  | { cardTypesIn: 'you' | 'opponents' | 'all' }
+  | { cardTypesIn: 'you' | 'opponents' | 'all'; /** "Permanent types" (CR 110.4): none but those. */ permanent?: true }
   /** "Lands with different names": how many names there are among the permanents that match. */
   | { distinctNames: ObjectFilter }
   /** "The greatest number of creatures you control that have a creature type in common" (CR 205.3m): how many there are of the commonest type. */

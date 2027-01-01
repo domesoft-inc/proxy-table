@@ -121,6 +121,7 @@ const keywordList = many(keywordName, alt(seq(punct(','), word('and'), punct('/'
 export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(twoColors, ([, , a, , b]): Part => ({ trait: { colorsAll: [a, b] } })),
   map(lit('that (has|have) an activated ability with {T} in its cost'), (): Part => ({ trait: { taps: true } })),
+  map(lit('with a mana ability'), (): Part => ({ trait: { makesMana: true } })),
   map(lit('that (has|have) an adventure'), (): Part => ({ trait: { adventure: true } })),
   map(alt(lit("you don't own"), lit("but don't own")), (): Part => ({ trait: { notYours: true } })),
   map(seq(lit('with one or more'), colorWord, lit('mana symbols in (its|their) mana (cost|costs)')), ([, c]): Part => ({ trait: { symbol: c } })),

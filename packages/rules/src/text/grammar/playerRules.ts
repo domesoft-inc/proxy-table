@@ -471,6 +471,8 @@ const costStep = (s: Omit<Subject, 'who'> & { who: PlayerRef }, ch: Pick<Change,
 const PROTECTED: PlayerRuleIR = { k: 'playerCant', who: 'you', what: 'protected' };
 const LIFE_FIXED: PlayerRuleIR = { k: 'lifeCantChange', who: 'you' };
 const shielded: P<StepIR[]>[] = [
+  map(seq(player, lit("can't lose life"), duration), ([who, , dur]) => (dur === 'permanent' ? null : [ruleStep(who, { k: 'lifeCantChange', who, only: 'lose' }, dur)])),
+  map(seq(lit("players can't lose life"), duration), ([, dur]) => (dur === 'permanent' ? null : [ruleStep('eachPlayer', { k: 'lifeCantChange', who: 'eachPlayer', only: 'lose' }, dur)])),
   // "Until that player's next turn, they gain protection from everything and their life total can't change".
   map(seq(lit("until that player's next turn"), punct(','), alt(lit('they gain'), lit('that player gains')), lit('protection from everything'), opt(seq(word('and'), alt(lit('their'), lit("that player's")), lit("life total can't change")))),
     ([, , , , life]) => [ruleStep('thatPlayer', PROTECTED, 'untilTheirNextTurn'), ...(life ? [ruleStep('thatPlayer', LIFE_FIXED, 'untilTheirNextTurn')] : [])]),

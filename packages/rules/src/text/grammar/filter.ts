@@ -5,7 +5,8 @@
 // "target", "each", "two") belongs to the caller. A phrase the ObjectFilter cannot say exactly
 // (two card types at once, "artifact creature"; alternatives across fields, "creature or Vehicle")
 // is refused rather than read loosely.
-import type { Color } from '@proxytable/shared';
+import type { Color, CostSymbol } from '@proxytable/shared';
+import { parseManaCost } from '@proxytable/shared';
 import type { Comparison, KeywordId, ObjectFilter } from '../../ir.js';
 import type { CardType, Supertype, ZoneName } from '../../state.js';
 import { counterKind } from './counterWords.js';
@@ -292,9 +293,14 @@ const youOwn: P<Suffix> = (t, i, c) => {
   return ownedByYou(t, i, c);
 };
 
+/** One mana symbol of a cost (CR 107.4). */
+const oneSymbol: P<CostSymbol> = tok((tk) => { const read = tk.k === 'sym' && tk.s !== 'T' && tk.s !== 'Q' ? parseManaCost('{' + tk.s + '}') : null; return read === null || read.length > 1 ? null : read[0] ?? { kind: 'generic', n: 0 }; });
+
 const suffix: P<Suffix> = alt<P<Suffix>[]>(
   // First: "with flash or haste" before "with flash".
   traitSuffix,
+  map(seq(lit('with mana cost'), oneSymbol, opt(seq(word('or'), oneSymbol))), ([, a, b]): Suffix => ({ trait: { manaCosts: b ? [[a], [b[1]]] : [[a]] } })),
+  map(seq(lit('that (shares|share) a color with'), word('a', 'an'), lazy(() => filterPhrase)), ([, , g]): Suffix | null => (g.plural || (g.f.zone ?? 'battlefield') !== 'battlefield' || g.f.controller !== 'you' ? null : { trait: { sharesColor: g.f } })),
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), thatIs), ([, s]) => s),
   // "each creature that isn't an Insect, Rat, or Squirrel".
   map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), subtype), ([, s]) => s.subtype), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),

@@ -349,3 +349,77 @@ describe('for a while, and for others', () => {
     expect([t.sc.find('Rock').zone, t.life(0)]).toEqual(['graveyard', 42]);
   });
 });
+
+describe('abilities that work from the command zone (CR 113.6m, 702.49d)', () => {
+  const lord = (text: string): CardSpec => ({ ...readCard('Shade', 'Legendary Creature — Bear', '{2}{U}{B}', text, '2/2'), commander: true });
+  it('commander ninjutsu: for an unblocked attacker, tapped and attacking', () => {
+    const t = playedWhole({ battlefield: [[being('Bear A'), basic('Island'), basic('Swamp')], []], command: [[lord('Commander ninjutsu {U}{B}')], []] });
+    const ability = chars(t.sc.state, t.sc.lib, t.sc.id('Shade')).abilities.findIndex((a) => a.ir.kind === 'activated' && a.ir.zone === 'command');
+    attackWith(t, 'Bear A');
+    t.d.run((s) => s.turn.step === 'declareBlockers' && s.turn.priority === 0 && s.pending === null);
+    t.activate(0, 'Shade', ability, (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [t.sc.id('Bear A')] } : undefined));
+    expect([t.sc.find('Shade').zone, t.sc.find('Shade').status.tapped, t.sc.find('Bear A').zone]).toEqual(['battlefield', true, 'hand']);
+    t.d.run((s) => s.turn.step === 'main2');
+    expect(t.life(1)).toBe(38);
+  });
+  it('puts itself onto the battlefield, which is no cast', () => {
+    const t = playedWhole({ command: [[lord('{1}{G}{W}{U}: Put Shade onto the battlefield from the command zone.')], []] });
+    t.activate(0, 'Shade', 0);
+    expect(t.sc.find('Shade').zone).toBe('battlefield');
+    expect(activateProblem(t.sc.state, t.sc.lib, 0, t.sc.id('Shade'), 0)).toBe('That ability cannot be activated from there.');
+  });
+});
+
+describe('cards looked for and counted by rarer marks', () => {
+  const find = (what: string, library: CardSpec[], battlefield: CardSpec[] = []): string[] => {
+    const t = playedWhole({ hands: [[spell('Search your library for ' + what + ', reveal it, put it into your hand, then shuffle.')], []], libraries: [library, []], battlefield: [battlefield, []] });
+    t.cast(0, 'Test Spell', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined));
+    return t.sc.state.zones.hand[0]!.map((id) => chars(t.sc.state, t.sc.lib, id).name);
+  };
+  const costs = (name: string, cost: string, text = '', type = 'Artifact') => readCard(name, type, cost, text);
+  it('with one of these mana costs; a land has none', () => {
+    const what = 'an artifact card with mana cost {0} or {1}';
+    expect(find(what, [costs('Two', '{2}'), costs('Land', '', '', 'Artifact Land')])).toEqual([]);
+    expect(find(what, [costs('Two', '{2}'), costs('Green', '{G}'), costs('One', '{1}')])).toEqual(['One']);
+    expect(find(what, [costs('None', '{0}')])).toEqual(['None']);
+  });
+  it('with a mana ability, or a basic land; sharing a color with a legendary creature of yours', () => {
+    expect(find('an artifact card with a mana ability or a basic land card', [costs('Dull', '{1}'), costs('Rock', '{2}', '{T}: Add {C}.')])).toEqual(['Rock']);
+    expect(find('an artifact card with a mana ability or a basic land card', [costs('Dull', '{1}'), basic('Forest')])).toEqual(['Forest']);
+    const queen = being('Queen', '2/2', '', 'Legendary Creature — Bear');
+    const cards = [readCard('Blue', 'Sorcery', '{U}', ''), readCard('Green', 'Sorcery', '{G}', '')];
+    expect([find('a card that shares a color with a legendary creature you control', cards, [queen]), find('a card that shares a color with a legendary creature you control', cards)]).toEqual([['Green'], []]);
+  });
+  it('four or more permanent types in the graveyard', () => {
+    const gate = thing('Gate', '{1}: You gain 1 life. Activate only if there are two or more permanent types among cards in your graveyard.');
+    const may = (yard: CardSpec[]): boolean => { const t = playedWhole({ battlefield: [[gate], []], graveyards: [yard, []] } as never); return activateProblem(t.sc.state, t.sc.lib, 0, t.sc.id('Gate'), 0) === null; };
+    expect([may([spell('You gain 1 life.'), thing('Rock', '')]), may([being('Cub'), thing('Rock', '')])]).toEqual([false, true]);
+  });
+  it('a creature card of each graveyard; a creature card of one\'s own that died', () => {
+    const t = playedWhole({ hands: [[spell("For each player, choose a creature card in that player's graveyard. Put those cards onto the battlefield under your control.")], []], graveyards: [[being('Mine')], [being('Theirs'), being('Other')]] } as never);
+    t.cast(0, 'Test Spell', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined));
+    expect(t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id).controller)).toEqual([0, 0]);
+    const u = playedWhole({ hands: [[spell('Destroy all creatures. Return a creature card put into your graveyard this way to the battlefield under your control.')], []], battlefield: [[being('Bear A')], [being('Bear B')]] });
+    u.cast(0, 'Test Spell');
+    expect([u.sc.find('Bear A').zone, u.sc.find('Bear B').zone]).toEqual(['battlefield', 'graveyard']);
+  });
+  it('twice the unspent mana, twice the counters one has, and no life lost this turn', () => {
+    const t = playedWhole({ battlefield: [[thing('Cube', '{T}: Double the amount of each type of unspent mana you have.'), thing('Amp', '{T}: Double the number of each kind of counter you have.'), thing('Hush', "{T}: Players can't lose life this turn."), thing('Hurt', '{T}: Each player loses 2 life.')], []], pools: ['GGU', ''] });
+    t.sc.state.players[0]!.counters = { energy: 3 };
+    const before = t.sc.state.players[0]!.pool.length;
+    t.activate(0, 'Cube', 0);
+    expect(t.sc.state.players[0]!.pool.length).toBe(2 * before);
+    t.activate(0, 'Amp', 0);
+    expect(t.sc.state.players[0]!.counters).toEqual({ energy: 6 });
+    t.activate(0, 'Hush', 0);
+    t.activate(0, 'Hurt', 0);
+    expect([t.life(0), t.life(1)]).toEqual([40, 40]);
+  });
+  it('three copies of one card, cast one after the other; colorless mana spent', () => {
+    const t = playedWhole({ hands: [[spell('Exile target instant or sorcery card from a graveyard. Copy that card three times. You may cast the copies without paying their mana costs.')], []], graveyards: [[readCard('Gift', 'Sorcery', '{5}', 'You gain 3 life.')], []] } as never);
+    t.cast(0, 'Test Spell', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : aimAt(['Gift'])(p, t)));
+    expect([t.life(0), t.sc.find('Gift', { zone: 'exile' }).zone]).toEqual([49, 'exile']);
+    expect(auto('If at least three colorless mana was spent to cast this spell, draw a card.', true)).toBe(true);
+    expect(auto('Exile the top three cards of your library. Until the end of your next turn, you may play those cards. If this spell was cast from a graveyard, you may play cards this way without paying their mana costs.', true)).toBe(true);
+  });
+});

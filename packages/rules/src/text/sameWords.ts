@@ -208,6 +208,14 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/(\b[Ll]ook at the top [^.]*\. Exile one of (?:them|those cards)(?: face down)? and put the (?:rest|other) [^.]*\. You may (?:play|cast) )the exiled card\b(?=[^.]*(?:this turn|for as long as))/g, '$1that card'],
   [/\b(Whenever (?:~|this creature) attacks, you win the game if )there are (\w+ or more counters) on it or\b/g, '$1there are $2 on ~ or'],
   [/\b(if you control no permanents other than (?:~|this \w+) and )have no cards in hand,/g, '$1you have no cards in hand,'],
+  // "Each with" says the same of several targets as "with" (CR 601.2c).
+  [/(\btargets? [^.]*?\bcards?) each (with mana value (?:\d+|X) or less\b)/g, '$1 $2'],
+  // Copies of one card, cast one after the other (CR 707.12).
+  [/\bCopy that card three times\. You may cast the copies without paying their mana costs\./g, 'Copy that card. You may cast the copy without paying its mana cost. Copy that card. You may cast the copy without paying its mana cost. Copy that card. You may cast the copy without paying its mana cost.'],
+  // Said of the cards after the leave to play them, when it is known already (CR 608.2c).
+  [/\b(Exile the top \w+ cards of your library\. )(Until the end of your next turn, you may play those cards)\. If this spell was cast from a graveyard, you may play cards this way without paying their mana costs\./g, '$1If this spell was cast from a graveyard, until the end of your next turn, you may play those cards without paying their mana costs. Otherwise, until the end of your next turn, you may play those cards.'],
+  // Two bans in one sentence, each with its time.
+  [/^(.*?)Players can't lose life this turn and players can't lose the game or win the game this turn\./gm, "$1Players can't lose life this turn. Players can't lose the game or win the game this turn."],
   // What is turned down can't be turned up: the condition says nothing more (CR 708.8).
   [/^As long as enchanted creature is face down, it can't be turned face up\./gm, "Enchanted creature can't be turned face up."],
   [/\bwould deal combat damage to one of your opponents, it deals (double|triple) that damage to that player instead\b/g, 'would deal combat damage to an opponent, it deals $1 that damage instead'],

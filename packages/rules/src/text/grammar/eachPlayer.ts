@@ -134,6 +134,11 @@ const fromYards: P<Steps> = alt<P<Steps>[]>(
       const { controller, ...what } = f.f;
       return f.plural || (what.zone !== undefined && what.zone !== 'battlefield') || (said === undefined && controller !== 'thatPlayer') || (said !== undefined && controller !== undefined) ? null : [{ op: 'chooses', who, filter: sortFilter(what), n: 1, by: 'you' as const }];
     }),
+  // "For each player, choose a creature or planeswalker card in that player's graveyard."
+  map(seq(word('for'), alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), punct(','), opt(word('you')), word('choose'), word('a', 'an'), filterPhrase), ([, who, , , , , f]): Steps | null => {
+    const { controller, zone, ...what } = f.f;
+    return f.plural || zone !== 'graveyard' || controller !== 'thatPlayer' ? null : [{ op: 'chooses', who, filter: sortFilter({ ...what, zone }), n: 1, by: 'you' as const }];
+  }),
   map(seq(word('exile'), word('a', 'an'), filterPhrase, opt(lit('at random')), word('from'), alt(map(alt(lit('each graveyard'), lit("each player's graveyard")), () => 'eachPlayer' as const), map(lit("each opponent's graveyard"), () => 'eachOpponent' as const))), ([, , f, random, , who]): Steps | null =>
     (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null
       : [{ op: 'chooses', who, filter: sortFilter({ ...f.f, zone: 'graveyard' }), n: 1, ...(random !== undefined ? { random: true as const } : { by: 'you' as const }) }, { op: 'exile', what: { t: 'it' } }])),

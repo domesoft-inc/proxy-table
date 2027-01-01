@@ -29,7 +29,7 @@ import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Lo
 import { paidExtra, wasKicked } from './kicker.js';
 import { LAYERS, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, lifeAmong, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, yourNumber } from './state.js';
 import { isPrime, turnFact, turnedObjects } from './turnFacts.js';
-import { kindsAmong, partySize } from './kinds.js';
+import { kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { hasBlessing, hasStory } from './blessing.js';
 import { emblemIds } from './emblems.js';
 import { commanderColors } from './commander.js';
@@ -294,7 +294,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
     const types = new Set<string>();
     for (const o of objectsIn(state, 'graveyard')) {
       if (q.cardTypesIn !== 'all' && (o.owner === you) !== (q.cardTypesIn === 'you')) continue;
-      for (const t of printedValues(state, lib, o)?.types ?? []) types.add(t);
+      for (const t of printedValues(state, lib, o)?.types ?? []) if (!q.permanent || PERMANENT_TYPES.includes(t)) types.add(t);
     }
     return types.size;
   }

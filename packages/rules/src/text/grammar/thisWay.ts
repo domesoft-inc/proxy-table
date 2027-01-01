@@ -242,8 +242,12 @@ const nounOrCard: P<{ f?: ObjectFilter; plural: boolean; card: boolean }> = (tok
   return r && { v: { ...r.v, card: toks.slice(i, r.i).some((t) => t.k === 'word' && /^cards?$/.test(t.w)) }, i: r.i };
 };
 const LEFT_FIELD: ReadonlySet<ResultOf> = new Set(['died', 'destroyed', 'sacrificed', 'exiled']);
-const picked: P<{ ref: Extract<Ref, { t: 'result' }>; pick: Pick | null }> = map(seq(pick, nounOrCard, done, THIS_WAY, opt(alt(lit('from your graveyard'), lit('from (a|their|its) graveyard'), lit("from (its|their) owner's graveyard")))),
-  ([p, n, of, , from]) => ({ ref: { t: 'result' as const, of, ...(n.f ? { only: n.f } : {}), ...(from === 'from your graveyard' ? { yours: true as const } : {}), ...(n.card && n.f && LEFT_FIELD.has(of) ? { card: true as const } : {}) }, pick: p }));
+const picked: P<{ ref: Extract<Ref, { t: 'result' }>; pick: Pick | null }> = alt<P<{ ref: Extract<Ref, { t: 'result' }>; pick: Pick | null }>[]>(
+  // "A creature card put into your graveyard this way": one you own (CR 404.1).
+  map(seq(pick, nounOrCard, lit('put into your graveyard'), THIS_WAY), ([p, n]) =>
+    (!n.card ? null : { ref: { t: 'result' as const, of: 'died' as const, ...(n.f ? { only: n.f } : {}), yours: true as const, ...(n.f ? { card: true as const } : {}) }, pick: p })),
+  map(seq(pick, nounOrCard, done, THIS_WAY, opt(alt(lit('from your graveyard'), lit('from (a|their|its) graveyard'), lit("from (its|their) owner's graveyard")))),
+  ([p, n, of, , from]) => ({ ref: { t: 'result' as const, of, ...(n.f ? { only: n.f } : {}), ...(from === 'from your graveyard' ? { yours: true as const } : {}), ...(n.card && n.f && LEFT_FIELD.has(of) ? { card: true as const } : {}) }, pick: p })));
 type How = Pick_<Move, 'tapped' | 'under'>;
 type Pick_<T, K extends keyof T> = { [P2 in K]?: T[P2] };
 const how: P<How> = alt<P<How>[]>(

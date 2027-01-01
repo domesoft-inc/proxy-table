@@ -5,6 +5,7 @@ import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { dividedShares } from '../division.js';
+import { addMana } from '../mana.js';
 import { emit } from '../events.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { GameState, ObjId, Seat, Target } from '../state.js';
@@ -26,12 +27,26 @@ export function doubleCounters(run: Run, step: StepOf<'doubleCounters'>): Out {
   const ids = objectsOf(run, step.on).filter((id) => findObject(state, id)?.zone === 'battlefield');
   // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.
   const force = rulesInForce(state, run.lib);
+  // "Each kind of counter you have" (CR 122.1, 701.10e).
+  if (step.on.t === 'player') for (const seat of playersMeant(run, step.on)) {
+    const p = state.players[seat];
+    for (const [kind, n] of Object.entries(p ? { ...(p.poison > 0 ? { poison: p.poison } : {}), ...p.counters } : {})) {
+      if (n > 0 && (step.kind === undefined || step.kind === kind) && !countersForbidden(state, run.lib, { player: seat }, kind, force)) putPlayerCounters(state, run.lib, seat, kind, n, run.you);
+    }
+  }
   for (const id of ids) {
     for (const [kind, n] of Object.entries(getObject(state, id).counters)) {
       if (n > 0 && (step.kind === undefined || step.kind === kind) && !countersForbidden(state, run.lib, { obj: id }, kind, force)) putCounters(state, run.lib, id, kind, n, run.you);
     }
   }
   memo.them = ids;
+  return 'next';
+}
+
+/** As much mana again of each type in your pool (CR 701.10f); nothing that the first was kept for or given clings to it. */
+export function doubleMana(run: Run): Out {
+  const pool = run.state.players[run.you]?.pool ?? [];
+  addMana(run.state, run.you, pool.map((u) => ({ type: u.type, snow: false, source: run.self, restriction: null })));
   return 'next';
 }
 

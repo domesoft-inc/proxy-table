@@ -1334,6 +1334,8 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   if (/\bexile ~ from your graveyard\b/i.test(text.slice(0, toks[colon]?.from ?? 0))) body.zone = 'graveyard';
   // "Put this card from your hand onto the battlefield": it works from hand (CR 113.6).
   if (/\bput (?:~|this card) from your hand onto the battlefield\b/i.test(outsideQuotes(text))) body.zone = 'hand';
+  // "Put ~ onto the battlefield from the command zone": there, and nowhere else (CR 113.6m).
+  if (/\bput ~ onto the battlefield from the command zone\b/i.test(outsideQuotes(text))) { if (mana || body.zone !== undefined) return null; body.zone = 'command'; }
   if (eff.inYard) {
     if (body.zone !== undefined && body.zone !== 'graveyard') return null;
     body.zone = 'graveyard';

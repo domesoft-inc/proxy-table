@@ -9,6 +9,9 @@ export interface OfKind extends Typed { manaValue: number; power?: number | null
 
 const BASIC = ['plains', 'island', 'swamp', 'mountain', 'forest'];
 
+/** The card types a permanent can have (CR 110.4). */
+export const PERMANENT_TYPES: readonly string[] = ['artifact', 'battle', 'creature', 'enchantment', 'land', 'planeswalker'];
+
 /** How many creature types there are (CR 205.3m), which is what something with changeling has (CR 702.73a). */
 export const CREATURE_TYPES = 367;
 

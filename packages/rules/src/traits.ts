@@ -1,11 +1,14 @@
 // The rarer things a description asks of an object (ir.ts Trait), judged for every matcher at once
 // (filterMore.ts): kicked, of two colours at once, owned by another player, its own
 // numbers against each other, a coloured symbol in its mana cost.
+import { allChars } from './characteristics.js';
 import type { Trait } from './ir.js';
+import type { CostSymbol } from '@proxytable/shared';
 import { wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
 import { faceOf } from './library.js';
 import type { Derived, GameState, Seat } from './state.js';
+import { matchesFilter } from './triggers.js';
 
 /** Whether d has every trait asked for; you is whose description it is. */
 export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | undefined, lib?: CardLibrary): boolean {
@@ -22,6 +25,16 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
   // Its name is that of an adventurer card's own half: also a copy's (CR 707.2), and never a face-down permanent's (708.2).
   if (t.adventure && !(lib && d.name && Object.values(lib.defs).some((def) => def.two === 'adventure' && faceOf(def, 'front').name === d.name))) return false;
   if (t.taps && !d.abilities.some((a) => a.ir.kind === 'activated' && a.ir.cost.tap === true)) return false;
+  if (t.manaCosts) {
+    const plain = (c: readonly CostSymbol[]): string => JSON.stringify(c.filter((s) => !(s.kind === 'generic' && s.n === 0)));
+    // (A token has no mana cost unless it copies one: none has it written as {0}, CR 202.1b.)
+    const o = state.objects[d.id];
+    const def = o?.card ? lib?.defs[state.cards[o.card]?.def ?? ''] : undefined;
+    if ((plain(d.manaCost) === '[]' && (!o || !def || faceOf(def, o.face).noManaCost)) || !t.manaCosts.some((c) => plain(c) === plain(d.manaCost))) return false;
+  }
+  if (t.makesMana && !d.abilities.some((a) => (a.ir.kind === 'activated' || a.ir.kind === 'triggered') && 'mana' in a.ir && a.ir.mana === true)) return false;
+  const like = t.sharesColor;
+  if (like && !(lib && you !== undefined && d.colors.length > 0 && allChars(state, lib, 'battlefield').some((o) => o.id !== d.id && o.colors.some((c) => d.colors.includes(c)) && matchesFilter(state, like, o, { controller: you, source: null })))) return false;
   const symbol = t.symbol;
   return symbol === undefined || d.manaCost.some((s) => JSON.stringify(s).includes('"' + symbol + '"'));
 }
