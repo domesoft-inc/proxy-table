@@ -7,6 +7,10 @@ const says = (type: string, text: string): string => written('Test It', type, '{
 
 describe('explanations say the whole line', () => {
   it.each([
+    ['the next main phase only', 'Creature — Bear', 'Whenever this creature attacks, add {R} at the beginning of your next main phase this turn.', 'Whenever ~ attacks, at the beginning of your next main phase this turn, add {R}.'],
+    ['creatures sacrificed for each card', 'Creature — Bear', 'When this creature enters, discard your hand. Each opponent sacrifices X creatures of their choice, where X is the number of cards discarded this way.', 'When ~ enters, discard your hand. Each opponent sacrifices 1 creature for each card discarded this way.'],
+    ['a life total that is counted', 'Enchantment', 'At the beginning of your upkeep, your life total becomes the number of permanents you control.', 'At the beginning of your upkeep, your life total becomes the number of permanents you control.'],
+    ['others than the one that gets it', 'Artifact', 'Each legendary creature you control gets +1/+1 for each other legendary creature you control.', 'Each legendary creature you control gets +X/+X, where X is the number of other legendary creatures you control.'],
     ['a number that is counted is X', 'Creature — Bear', 'When this creature enters, bolster X, where X is the number of lands you control.', 'When ~ enters, bolster X, where X is the number of lands you control.'],
     ['a number of targets that is counted', 'Sorcery', 'Return up to X target cards from your graveyard to your hand, where X is the number of opponents who have three or more poison counters.', 'Return up to X target cards from your graveyard to your hand, where X is the number of opponents who have 3 or more poison counters.'],
     ['what a spell targets', 'Creature — Bear', 'Heroic — Whenever you cast a spell that targets this creature, draw a card.', 'Whenever you cast a spell that targets ~, draw a card.'],

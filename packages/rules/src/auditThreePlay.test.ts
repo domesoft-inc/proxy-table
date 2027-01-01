@@ -477,3 +477,30 @@ it('"exile this card from your graveyard: it deals 3 damage to target player and
   t.activate(0, 'Test Soul', 0, aimAt([1], ['Test Cub']));
   expect([t.life(1), t.sc.find('Test Cub').damage]).toStrictEqual([37, 3]);
 });
+
+it('"each legendary creature you control gets +1/+1 for each other legendary creature you control": none counts itself, whatever the source is (CR 611.3a)', () => {
+  const noble = (name: string): CardSpec => readCard(name, 'Legendary Creature — Elf', '{G}', '', '1/1');
+  const t = playedWhole({
+    libraries: libraries(),
+    battlefield: [[noble('Test Queen'), noble('Test King'), bear('Test Host'), readCard('Test Stage', 'Artifact', '{5}', 'Each legendary creature you control gets +1/+1 for each other legendary creature you control.'),
+      readCard('Test Pride', 'Enchantment — Aura', '{W}', 'Enchant creature\nEnchanted creature gets +1/+1 for each +1/+1 counter on other creatures you control.'),
+      readCard('Test Crowd', 'Enchantment — Aura', '{W}', 'Enchant creature\nEnchanted creature gets +0/+2 for each other creature you control.')], []],
+  });
+  for (const aura of ['Test Pride', 'Test Crowd']) t.sc.find(aura).attachedTo = { obj: t.sc.id('Test Host') };
+  t.sc.find('Test Host').counters = { '+1/+1': 1 };
+  t.sc.find('Test Queen').counters = { '+1/+1': 3 };
+  expect(['Test Queen', 'Test King', 'Test Host'].map((n) => [of(t, n).power, of(t, n).toughness])).toStrictEqual([[5, 5], [2, 2], [6, 10]]);
+});
+
+it('"whenever equipped creature attacks alone, it gets +1/+1 for each other creature you control", "target attacking creature gets +1/+1 for each other attacking creature": other than that creature (CR 608.2h)', () => {
+  const lost = (card: CardSpec, by: string[], worn = false): number => {
+    const t = playedWhole({ libraries: libraries(), battlefield: [[bear('Test First'), bear('Test Second'), bear('Test Third'), card], []] });
+    if (worn) t.sc.find(card.card.name).attachedTo = { obj: t.sc.id('Test First') };
+    fight(t, by.map((n): [string, 1] => [n, 1]), [], aimAt(['Test First']));
+    return 40 - t.life(1);
+  };
+  expect([
+    lost(readCard('Test Sigil', 'Artifact — Equipment', '{2}', 'Whenever equipped creature attacks alone, it gets +1/+1 until end of turn for each other creature you control.\nEquip {1}'), ['Test First'], true),
+    lost(readCard('Test Oath', 'Enchantment', '{W}', 'Whenever you attack, until end of turn, target attacking creature gets +1/+1 for each other attacking creature and gains double strike.'), ['Test First', 'Test Second']),
+  ]).toStrictEqual([4, 8]);
+});

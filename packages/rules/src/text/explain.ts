@@ -513,7 +513,7 @@ function perCastWord(q: Quantity): boolean {
 const eachOwnText = (q: Extract<Quantity, { ofEach: unknown }>, many: boolean): string => (q.ofEach === 'counters' ? (q.kind === '*' ? '' : q.kind + ' ') + (many ? 'counters' : 'counter') + ' on it'
   : q.ofEach === 'bushido' ? (many ? 'points' : 'point') + ' of bushido it has' : q.ofEach === 'colors' ? (many ? 'its colors' : 'of its colors') : q.ofEach === 'manaValue' ? 'mana in its mana value'
   : q.ofEach === 'creatureTypes' ? (many ? 'its creature types' : 'of its creature types') + ', to a maximum of ' + q.max
-  : q.ofEach === 'attached' ? filterText(q.filter, many) + ' attached to it' : q.ofEach === 'kin' ? 'other ' + filterText(q.filter, many) + ' that ' + (many ? 'share' : 'shares') + ' a creature type with it' : 'other ' + filterText(q.filter, many) + ' with the same name as it');
+  : q.ofEach === 'attached' ? filterText(q.filter, many) + ' attached to it' : q.ofEach === 'others' ? (q.counters === undefined ? '' : q.counters + (many ? ' counters on ' : ' counter on ')) + 'other ' + filterText(q.filter, many || q.counters !== undefined) : q.ofEach === 'kin' ? 'other ' + filterText(q.filter, many) + ' that ' + (many ? 'share' : 'shares') + ' a creature type with it' : 'other ' + filterText(q.filter, many) + ' with the same name as it');
 
 /** What follows the amount: " for each Soldier you control", " equal to ~'s power". */
 function amountTail(q: Quantity): string {
@@ -1041,7 +1041,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       : 'for each player, choose a creature that player controls. Each player sacrifices all creatures they control not chosen this way');
     case 'setLife': {
       const them = s.who === 'you' ? 'your' : (s.whoRef?.t === 'target' ? s.whoRef.req.text : PLAYER_WORDS[s.who]) + "'s";
-      return one(them + ' life total becomes ' + (equalTo(s.n) ?? amountText(s.n)));
+      return one(them + ' life total becomes ' + (equalTo(s.n) ?? (isNum(s.n) || !('count' in s.n) ? amountText(s.n) : quantityText(s.n))));
     }
     case 'lifeToCreatures': return one("each player's life total becomes the number of creatures they control");
     case 'friendOrFoe': return one('for each player, choose friend or foe');
@@ -1342,6 +1342,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.watch === 'shield') return one('when damage is prevented this way, ' + chainText(s.body.steps));
       if (s.watch === 'damaged' && s.dur === 'untilEOT') return one('if a ' + (s.when.filter?.types ? 'creature' : 'permanent') + (s.when.filter?.controller === 'you' ? ' you control' : '') + ' dealt damage this way dies this turn, ' + chainText(s.body.steps));
       if (s.watch === 'damaged') return one('if ' + (s.when.filter ? article(filterText(s.when.filter)) + (s.when.ev === 'dies' ? ' dies' : ' was destroyed') : s.when.ev === 'dies' ? 'it dies' : 'it is destroyed') + ' this way, ' + chainText(s.body.steps));
+      if (s.once && s.when.ev === 'step' && s.when.step === 'main1' && s.when.or) return one('at the beginning of your next main phase this turn, ' + chainText(s.body.steps));
       if (s.once) return one(triggerText(s.when).replace(/^When(?:ever)? you cast /, 'when you next cast ') + ' this turn, ' + chainText(s.body.steps));
       if (s.dur === 'untilYourNextTurn') return one('until your next turn, ' + triggerText(s.when).replace(/^W/, 'w') + ', ' + chainText(s.body.steps));
       if (s.dur === 'untilEndOfYourNextTurn') return one('until the end of your next turn, ' + triggerText(s.when).replace(/^W/, 'w') + ', ' + chainText(s.body.steps));
@@ -1492,7 +1493,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' choose ' : ' chooses ') + (unlimited && s.atMost ? 'any number of ' + filterText(s.filter, true) + ' with total ' + (s.atMost.stat === 'manaValue' ? 'mana value' : s.atMost.stat) + ' ' + amountText(s.atMost.n) + ' or less' : s.upTo ? 'up to ' + countText(s.n) + ' ' + filterText(s.filter, s.n !== 1) : s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true)) + (s.greatest ? ' with the greatest ' + (s.greatest === 'manaValue' ? 'mana value' : s.greatest) + ' among those' : '') + (s.who === 'you' ? ' you control' : ' they control'));
     }
     case 'playerSacrifices': if (s.rest) return one(who(s.who, 'sacrifice', 'sacrifices') + (Object.keys(s.filter).length === 0 ? ' the rest' : ' all other ' + filterText(s.filter, true) + (s.who === 'you' ? ' you control' : ' they control')));
-      return one((s.whoRef?.t === 'target' && s.whoRef.req.max > 1 ? s.whoRef.req.text + ' each sacrifice' : who(s.who, 'sacrifice', 'sacrifices')) + ' ' + (s.share ? 'one in ' + s.share.of + ' of the ' + filterText(s.filter, true) + ' they control, rounded ' + (s.share.up ? 'up' : 'down') : s.all ? 'all ' + filterText(s.filter, true) + (s.who === 'you' ? ' you control' : ' they control') : s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, true))
+      return one((s.whoRef?.t === 'target' && s.whoRef.req.max > 1 ? s.whoRef.req.text + ' each sacrifice' : who(s.who, 'sacrifice', 'sacrifices')) + ' ' + (s.share ? 'one in ' + s.share.of + ' of the ' + filterText(s.filter, true) + ' they control, rounded ' + (s.share.up ? 'up' : 'down') : s.all ? 'all ' + filterText(s.filter, true) + (s.who === 'you' ? ' you control' : ' they control') : s.n === 1 ? aFilter(s.filter) : amountText(s.n) + ' ' + filterText(s.filter, amountText(s.n) !== '1') + (amountText(s.n) === '1' ? amountTail(s.n) : ''))
       + (s.greatest ? ' with the greatest ' + (s.greatest === 'manaValue' ? 'mana value' : s.greatest) + ' among ' + (s.greatestOf ? (s.greatestOf.types ? 'creatures and planeswalkers' : 'permanents') : 'those') + ' they control' : '')
       + (s.elseDiscard ? ". Each player who can't discards " + (s.elseDiscard === 1 ? 'a card' : s.elseDiscard + ' cards') : ''));
     case 'spreadCounters': return one('move any number of ' + s.kind + ' counters from ' + refText(s.from) + ' onto ' + filterText(s.onto, true));

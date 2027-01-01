@@ -2015,6 +2015,8 @@ export type Quantity =
   | { ofEach: 'named'; filter: ObjectFilter; now?: Record<string, number> }
   /** "+1/+1 for each other creature that shares a creature type with it", "+2/+0 for each Equipment attached to it": counted by layers.ts, as the permanents are in that layer. */
   | { ofEach: 'kin' | 'attached'; filter: ObjectFilter }
+  /** "Each legendary creature you control gets +1/+1 for each other legendary creature you control": other than the one that gets it, of a source that is none of them. counters: how many of these they have. */
+  | { ofEach: 'others'; filter: ObjectFilter; counters?: string }
   /** "Where X is its mana value"; "for each of its creature types, to a maximum of 10". */
   | { ofEach: 'manaValue' } | { ofEach: 'creatureTypes'; max: number }
   /**

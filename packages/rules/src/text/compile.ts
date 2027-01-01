@@ -1002,7 +1002,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   if (unsettled.kind === 'triggered' && unsettled.when.more?.players && unsettled.when.ev === 'dealsDamage' && JSON.stringify(unsettled.effect).includes('"thatPlayer"')) return unread(span.text, span, 'which of the players is meant');
   if (JSON.stringify(unsettled).includes('"bound":"castMana"') && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
   const turned = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
-  const body = turned === null ? null : otherThanEntered(turned);
+  const body = turned === null ? null : otherThanAffected(otherThanEntered(turned));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
   const own = settleOwnWords(body);
@@ -1481,6 +1481,54 @@ function otherThanEntered(body: AbilityBody): AbilityBody {
     return Object.fromEntries(Object.entries(counted).map(([k, v]) => [k, walk(v)]));
   };
   return JSON.stringify(body).includes('"other":true') ? walk(body) as AbilityBody : body;
+}
+
+/**
+ * "Whenever equipped creature attacks alone, it gets +1/+1 until end of turn for each other creature you control", "target attacking creature
+ * gets +1/+1 for each other attacking creature": other than the one that gets it, not than the source (CR 608.2h). attached: inside such a trigger.
+ */
+function otherThanPumped(x: unknown, attached: boolean): unknown {
+  if (typeof x !== 'object' || x === null) return x;
+  if (Array.isArray(x)) return x.map((v) => otherThanPumped(v, attached));
+  const r = x as Record<string, unknown>;
+  const on = (r.when as { subject?: unknown } | undefined)?.subject === 'attached' || (attached && r.when === undefined);
+  const what = r.what as Ref | undefined;
+  if (r.op === 'pump' && what && (what.t === 'target' ? what.req.max === 1 : what.t === 'it' && on)) {
+    const but = (q: unknown): unknown => {
+      if (typeof q !== 'object' || q === null) return q;
+      const n = q as { of?: unknown; times?: number; count?: ObjectFilter };
+      if (n.times !== undefined) return { ...n, of: but(n.of) };
+      if (!n.count?.other || n.count.notRef || !(n.count.types ?? []).includes('creature')) return q;
+      const { other: _other, ...rest } = n.count;
+      return { ...n, count: sortFilter({ ...rest, notRef: what }) };
+    };
+    return { ...r, p: but(r.p), t: but(r.t) };
+  }
+  return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, otherThanPumped(v, on)]));
+}
+
+/**
+ * "Each legendary creature you control gets +1/+1 for each other legendary creature you control", "enchanted creature gets +1/+1 for each other
+ * creature you control": other than the one that gets it, not than the source, which is none of them (CR 611.3a). What the source is itself
+ * ("for each other enchantment", of an Aura) stays other than the source.
+ */
+function otherThanAffected(given: AbilityBody): AbilityBody {
+  const body = JSON.stringify(given).includes('"op":"pump"') ? otherThanPumped(given, false) as AbilityBody : given;
+  if (body.kind !== 'static') return body;
+  const one = (q: Quantity, kin: ObjectFilter): Quantity => {
+    if (typeof q !== 'object') return q;
+    if ('times' in q) return { ...q, of: one(q.of, kin) };
+    const f = 'count' in q && Object.keys(q).length === 1 ? q.count : 'countersAmong' in q ? q.countersAmong : undefined;
+    if (!f || !f.other || (f.zone ?? 'battlefield') !== 'battlefield') return q;
+    const { other: _other, ...rest } = f;
+    const within = [...(f.types ?? []), ...(f.subtypes ?? [])].every((t) => [...(kin.types ?? []), ...(kin.subtypes ?? [])].some((k) => k === t));
+    return !within ? q : { ofEach: 'others', filter: rest, ...('countersAmong' in q ? { counters: q.kind } : {}) };
+  };
+  return { ...body, mods: body.mods.map((m) => {
+    if (!('modify' in m) || m.modify.k !== 'addPT') return m;
+    const kin = 'filter' in m.affected ? m.affected.filter : m.affected.t === 'enchanted' || m.affected.t === 'equipped' ? { types: ['creature' as const] } : undefined;
+    return kin === undefined ? m : { ...m, modify: { ...m.modify, power: one(m.modify.power, kin), toughness: one(m.modify.toughness, kin) } };
+  }) };
 }
 
 const triggerHead = map(seq(alt(groupTrigger, thisWayTrigger(trigger), trigger, stateTrigger), opt(lit("during a turn that isn't theirs")), opt(duringTurn), opt(firstTapped), opt(punct(',')), opt(alt(seq(ifCond, opt(punct(',')), map(seq(), () => false)), seq(eventIf, opt(punct(',')), map(seq(), () => true))))), ([heard, notTheirs, during, first, comma, said]) => {

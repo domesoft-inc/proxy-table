@@ -233,14 +233,16 @@ function readsOf(f: ObjectFilter): number {
 const readsAffected = (a: ContinuousEffect['affected']): number => ('filter' in a ? readsOf(a.filter) | (a.fits ? readsOf(a.fits) : 0) : 0);
 
 /** "For each other creature that shares a creature type with it", "for each Equipment attached to it": counted anew for each permanent (Quantity ofEach). */
-const countsBoard = (q: Quantity): boolean => typeof q === 'object' && ('ofEach' in q ? q.ofEach === 'kin' || q.ofEach === 'attached' : 'times' in q && countsBoard(q.of));
+const countsBoard = (q: Quantity): boolean => typeof q === 'object' && ('ofEach' in q ? q.ofEach === 'kin' || q.ofEach === 'attached' || q.ofEach === 'others' : 'times' in q && countsBoard(q.of));
 const asksBoard = (m: Modification): m is Extract<Modification, { k: 'addPT' }> => m.k === 'addPT' && (countsBoard(m.power) || countsBoard(m.toughness));
 function boardCount(pass: Pass, e: ContinuousEffect, d: Derived, q: Quantity): Quantity {
   if (typeof q !== 'object') return q;
   if ('times' in q) return countsBoard(q) ? { ...q, of: boardCount(pass, e, d, q.of) } : q;
-  if (!('ofEach' in q) || (q.ofEach !== 'kin' && q.ofEach !== 'attached')) return q;
-  const mine = q.ofEach === 'kin' ? (x: Derived) => x.id !== d.id && shareCreatureType(x, d) : (x: Derived) => x.attachedTo !== null && 'obj' in x.attachedTo && x.attachedTo.obj === d.id;
-  return pass.bf.filter((x) => mine(x) && matchesObjectFilter(pass.state, q.filter, x, e.controller, e.source, pass.env)).length;
+  if (!('ofEach' in q) || (q.ofEach !== 'kin' && q.ofEach !== 'attached' && q.ofEach !== 'others')) return q;
+  const mine = q.ofEach === 'kin' ? (x: Derived) => x.id !== d.id && shareCreatureType(x, d) : q.ofEach === 'others' ? (x: Derived) => x.id !== d.id : (x: Derived) => x.attachedTo !== null && 'obj' in x.attachedTo && x.attachedTo.obj === d.id;
+  const found = pass.bf.filter((x) => mine(x) && matchesObjectFilter(pass.state, q.filter, x, e.controller, e.source, pass.env));
+  const kind = q.ofEach === 'others' ? q.counters : undefined;
+  return kind === undefined ? found.length : found.reduce((n, x) => n + (pass.state.objects[x.id]?.counters[kind] ?? 0), 0);
 }
 
 /** The characteristics a modification changes. */
