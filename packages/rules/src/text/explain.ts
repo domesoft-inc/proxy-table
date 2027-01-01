@@ -19,7 +19,7 @@ import { KEYWORDS } from '../keywords.js';
 import { keywordActionWords } from './grammar/keywordsMore.js';
 import { endureWords, secondOffer } from './grammar/offers.js';
 import { eitherWord, moreAdjectives, moreSuffixes } from './explainMore.js';
-import { saidText, secretCondition, chanceCondition, chanceEach, chanceQuantity, chanceStep } from './explainChance.js';
+import { choiceNamed, saidText, secretCondition, chanceCondition, chanceEach, chanceQuantity, chanceStep } from './explainChance.js';
 import { ROLLED_OTHER } from './grammar/chanceWords.js';
 import { castAsideText, pilesText, putRestText, takeAsideText } from './explainAside.js';
 import { chosenVerbText, lookText, revealUntilText, wideChoiceText, wideSearchText } from './explainLibrary.js';
@@ -3026,7 +3026,9 @@ export function explainAbility(a: AbilityIR): string {
   exiledCards = false;
   try {
     // ("An indestructible counter", "Mercenaries", whichever sentence says it.)
-    return wellSaid(plainNumbers(abilityText(a))).replace(/\b(a|A) (?=[aeiou][a-z]* counter\b)/g, '$1n ').replace(/\b(Mercenar|All|[Ss]orcer)ys\b/g, '$1ies');
+    const plain = plainNumbers(abilityText(a));
+    const options = / chooses ([a-z]+) or ([a-z]+), then those choices are revealed/.exec(plain);
+    return wellSaid(options ? choiceNamed(plain, options.slice(1)) : plain).replace(/\b(a|A) (?=[aeiou][a-z]* counter\b)/g, '$1n ').replace(/\b(Mercenar|All|[Ss]orcer)ys\b/g, '$1ies');
   } finally {
     exiledCards = outer;
   }

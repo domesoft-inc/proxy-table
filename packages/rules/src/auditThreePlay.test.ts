@@ -432,3 +432,15 @@ it('"{X}: put X +1/+1 counters on ~. Then you may have the base power and toughn
   t.activate(0, 'Test Racer', 0, (p) => (p.body.k === 'x' ? { k: 'x', x: 3 } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
   expect(['Test Racer', 'Test Second'].map((n) => [of(t, n).power, of(t, n).toughness])).toStrictEqual([[4, 6], [4, 4]]);
 });
+
+it('"each opponent chooses fame or fortune. For each player who chose fame, gain control of a creature that player controls": you choose which (CR 608.2d)', () => {
+  const words = 'Each opponent chooses fame or fortune. For each player who chose fame, gain control of a creature that player controls until end of turn. Untap those creatures and they gain haste until end of turn. For each player who chose fortune, you draw a card and create a Treasure token.';
+  const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Spotlight', 'Sorcery', '{R}', words)], []], battlefield: [[], [bear('Test First'), bear('Test Second')]] });
+  const asked: [string, number][] = [];
+  t.cast(0, 'Test Spotlight', (p) => {
+    if (p.body.k === 'pay') return undefined;
+    asked.push([p.body.k, p.seat]);
+    return p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [t.sc.id('Test Second')] } : undefined;
+  });
+  expect([asked, of(t, 'Test Second').controller]).toStrictEqual([[['chooseType', 1], ['chooseObjects', 0]], 0]);
+});
