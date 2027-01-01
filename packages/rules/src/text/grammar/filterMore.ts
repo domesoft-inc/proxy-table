@@ -129,6 +129,7 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('cast from'), alt(map(lit('a graveyard'), () => 'graveyard' as const), map(word('exile'), () => 'exile' as const))), ([, castFrom]): Part => ({ trait: { castFrom } })),
   map(lit('that targets a player'), (): Part => ({ trait: { targetsPlayer: true } })),
   map(seq(alt(word("that's"), lit('that is')), word('the'), alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3)), lit('spell cast this turn')), ([, , nthCast]): Part => ({ trait: { nthCast } })),
+  map(lit('the monarch controls'), (): Part => ({ trait: { monarchs: true } })),
   map(lit("that (don't|doesn't) have a name"), (): Part => ({ trait: { nameless: true } })),
   map(alt(lit("you don't own"), lit("but don't own")), (): Part => ({ trait: { notYours: true } })),
   map(seq(lit('with one or more'), colorWord, lit('mana symbols in (its|their) mana (cost|costs)')), ([, c]): Part => ({ trait: { symbol: c } })),

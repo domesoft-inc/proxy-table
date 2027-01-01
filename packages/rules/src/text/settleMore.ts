@@ -32,7 +32,7 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (x === undefined) continue;
-    if (k === 'trait' && isRec(x)) out.add(x.colorsAll || x.adventure || x.transformed || x.nameless ? 'traitSeen' : 'trait');
+    if (k === 'trait' && isRec(x)) out.add(x.colorsAll || x.adventure || x.transformed || x.nameless || x.monarchs ? 'traitSeen' : 'trait');
     if (k === 'powerVs' || k === 'notRef' || k === 'sharesTypeWith' || k === 'kinOf' || k === 'sharesNameWith' || k === 'inCombatWith' || k === 'attached' || k === 'attachedTo' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'powerIs' || k === 'parity' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'manaValueYard' || k === 'sameNameAsSource' || k === 'dealtDamageTo' || k === 'hasDealtDamage') out.add(k);
     else if (k === 'counters' && isRec(x) && typeof x.kind === 'string' && (x.n === undefined || Array.isArray(x.n))) out.add(k);
     moreFields(x, out);
@@ -368,6 +368,8 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
           if (k === 'costChange' && targets !== undefined && !only(targets, 'colorCount', 'counters', 'damaged', 'wasDealtDamage', 'enteredThisTurn', 'anyOf', 'attached')) return null;
           // What a reduction counts is counted on the battlefield with the full matcher (playerRules.ts counted).
           if (k === 'costChange' && rest.per !== undefined) { if (!only({ per: rest.per }, 'colorCount', 'anyOf', 'counters') || !only({ ...rest, per: undefined }, 'colorCount')) return null; continue; }
+          // So many more blocks for each of what is attached or lies there: counted with the full matcher as blocks are chosen (rules.ts blockLimit).
+          if (k === 'extraBlocks' && only({ per: rest.per }, 'colorCount', 'anyOf', 'counters', 'attachedTo') && only({ affected: rest.affected })) continue;
           // What is given up is chosen on the battlefield, and the turn's log knows it (costs.ts).
           if (k === 'additionalCost' && only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', 'hasDealtDamage', 'enteredThisTurn')) continue;
           if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount', ...(k === 'castFrom' && comparedOnBoard(rest.cards) ? ['manaValueVs'] : []), ...(printedEither(rest.spells) || (k === 'castFrom' && printedEither(rest.cards)) ? ['anyOf'] : [])) : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', 'traitSeen', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached', 'trait'] : []), ...(BY_POWER.includes(String(k)) && powersOnBoard(mod.rule) ? ['powerIs'] : []), ...(OF_SOURCE.includes(String(k)) && comparedWith(mod.rule).every((r) => r.t === 'self') ? ['powerVs', 'sameNameAsSource'] : []))) return null;

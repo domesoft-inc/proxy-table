@@ -49,6 +49,7 @@ import { becomeCopyClauses, copyIfFound, foundOne } from './becomeCopy.js';
 import { amass, choiceOfToken, severalTokens, eitherToken, empowerJace, poolToken, tokenPhrase } from './token.js';
 import { ifYouDid, joinTokenFollowers, tokenHaving } from './namedTokens.js';
 import { zoneMoves } from './zoneMove.js';
+import { tailClauses } from './tailConditions.js';
 import { moreClauses } from './others.js';
 import { controlClauses } from './control.js';
 import { gainsByItsCost, gainsInYard, nextAffinity, nextSpellHas } from './givenKeywords.js';
@@ -1290,6 +1291,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   map(seq(objectRef, lit('becomes tapped')), ([what]) => one({ op: 'tap', what })),
   becomesTreasure, zoneMoves, flipOver, sacrificedByIts, sacrifice, fight, control, toOwners, search, shuffle, attach, goad, phasesOut, putSelfIn, handLines, strips, unattachAll, exileTargetOr, playerSacrifices, oneShotRule, playerCounters, poison, poisonLines, transform, choices,
   ...moreClauses,
+  ...tailClauses,
   ...controlClauses,
   ...castClauses,
   behold,

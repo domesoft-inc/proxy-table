@@ -16,7 +16,7 @@ import type { CardLibrary } from '../library.js';
 import { getDef, hasBack } from '../library.js';
 import { matchesObjectFilter } from '../layers.js';
 import { holdPhased, phaseOut } from '../phasing.js';
-import { controlForbidden, heldOn } from '../playerRules.js';
+import { controlForbidden, heldOn, objectCant } from '../playerRules.js';
 import { canUnattach, unattach } from '../unattach.js';
 import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
@@ -366,7 +366,7 @@ function attachToPlayer(state: GameState, lib: CardLibrary, id: ObjId, seat: Sea
 
 /** CR 701.27: turns a two-faced permanent over, unless only day and night can (CR 702.145b). */
 export function turnOver(run: Run, id: ObjId): void {
-  if (!boundToDay(run.state, run.lib, id)) showOtherFace(run.state, run.lib, id);
+  if (!objectCant(run.state, run.lib, id, 'transform') && !boundToDay(run.state, run.lib, id)) showOtherFace(run.state, run.lib, id);
 }
 
 /** Whether the rules let this Aura, Equipment or Fortification go on that permanent: protection (CR 702.16c-d), an Equipment on a noncreature (CR 301.5c), what an Aura enchants (CR 303.4j). */

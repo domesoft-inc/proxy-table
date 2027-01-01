@@ -58,6 +58,8 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.notYours) out.push(f.controller === 'you' ? "but don't own" : "you don't own");
   if (trait?.fought) out.push('that ' + (trait.fought.as === 'blocker' ? 'blocked' : (many ? 'blocked or were' : 'blocked or was') + ' blocked') + (trait.fought.by ? ' by a ' + filterText(trait.fought.by) : '') + ' this turn');
   if (trait?.most) out.push('with the ' + (trait.most.least ? 'least ' : 'greatest ') + (trait.most.stat === 'manaValue' ? 'mana value' : trait.most.stat) + ' among creatures on the battlefield');
+  if (trait?.colorWith) out.push((many ? 'that share a color with ' : 'that shares a color with ') + (/^[aeiou]/.test(filterText(trait.colorWith)) ? 'an ' : 'a ') + filterText(trait.colorWith));
+  if (trait?.monarchs) out.push('the monarch controls');
   if (trait?.castFrom) out.push('cast from ' + (trait.castFrom === 'exile' ? 'exile' : 'a graveyard'));
   if (trait?.targetsPlayer) out.push('that targets a player');
   if (trait?.nthCast !== undefined) out.push("that's the " + (['first', 'second', 'third', 'fourth'][trait.nthCast - 1] ?? trait.nthCast + 'th') + ' spell cast this turn');

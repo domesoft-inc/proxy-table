@@ -434,7 +434,7 @@ function whoText(c: ConditionIR, many: boolean): string {
   if (c.c === 'compare' && typeof c.a === 'object' && 'turned' in c.a && c.a.turned === 'cast' && c.cmp === '<=' && c.b === 0) return "who didn't cast " + article(filterText({ ...c.a.filter, zone: 'stack' })) + ' this turn';
   if (c.c === 'compare' && typeof c.a === 'object' && 'turned' in c.a && c.a.turned === 'entered' && typeof c.b === 'number') return 'who had ' + c.b + ' or more ' + filterText(c.a.filter, true) + ' enter under their control this turn';
   if (c.c === 'happened' && c.what === 'lifeLost') return 'who lost ' + (c.n ? c.n[1] + ' or more ' : '') + 'life this turn';
-  if (c.c === 'compare' && typeof c.a === 'object' && typeof c.b === 'object' && 'othersMost' in c.b) return 'who ' + ('count' in c.a ? (many ? 'control' : 'controls') : has) + ' more ' + heldText(c.a) + ' than each other player';
+  if (c.c === 'compare' && typeof c.a === 'object' && typeof c.b === 'object' && 'othersMost' in c.b) return 'who ' + ('count' in c.a ? (many ? 'control' : 'controls') : has) + (c.cmp === '>=' ? ' at least as many ' : ' more ') + heldText(c.a) + (c.cmp === '>=' ? ' as' : ' than') + ' each other player';
   if (c.c === 'compare' && typeof c.a === 'object' && typeof c.b === 'object' && (c.cmp === '<' || c.cmp === '>')) {
     // Written of "you": "you control fewer creatures than that player".
     const more = c.cmp === '<' ? 'more ' : 'fewer ';
@@ -2253,7 +2253,7 @@ export function conditionText(c: ConditionIR): string {
       if (typeof c.a === 'object' && 'result' in c.a && c.a.result === 'drew' && c.a.filter?.controller === 'you' && ((c.cmp === '=' && c.b === 0) || (c.cmp === '>=' && c.b === 1))) return c.b === 0 ? "you didn't draw a card this way" : 'you drew a card this way';
       if (typeof c.a === 'object' && 'result' in c.a && c.cmp === '>=' && c.b === 1) return c.a.result === 'excess' ? 'excess damage was dealt this way' : quantityText(c.a) + ' is 1 or more';
       if (typeof c.a === 'object' && 'bound' in c.a && c.a.bound === 'amount' && typeof c.b === 'number') return 'you gained ' + LIFE_IS[c.cmp](c.b);
-      if (typeof c.a === 'object' && 'lifeOf' in c.a && typeof c.b === 'number') return 'you have ' + LIFE_IS[c.cmp](c.b);
+      if (typeof c.a === 'object' && 'lifeOf' in c.a && typeof c.b === 'number') return (c.a.lifeOf === 'you' ? 'you have ' : PLAYER_WORDS[c.a.lifeOf] + ' has ') + LIFE_IS[c.cmp](c.b);
       if (typeof c.a === 'object' && 'countersOn' in c.a && c.cmp === '=' && c.b === 0) return (c.a.countersOn.t === 'self' ? '~' : 'it') + ' has no ' + (c.a.kind === '*' ? '' : c.a.kind + ' ') + 'counters on it';
       if (typeof c.a === 'object' && 'countersOn' in c.a && typeof c.b === 'number') return (c.a.countersOn.t === 'self' ? '~' : 'it') + ' has ' + (c.cmp === '<' ? 'fewer than ' + c.b + ' ' : c.cmp === '=' ? 'exactly ' + c.b + ' ' : c.b + (c.cmp === '<=' ? ' or fewer ' : ' or more ')) + (c.a.kind === '*' ? '' : c.a.kind + ' ') + (c.cmp === '=' && c.b === 1 ? 'counter' : 'counters') + ' on it';
       if (typeof c.a === 'object' && 'cards' in c.a && typeof c.b === 'number') {
@@ -2418,7 +2418,7 @@ function changeText(m: StaticIR, many: boolean): string {
       case 'mustBlock': return many ? 'block each combat if able' : 'blocks each combat if able';
       case 'keepsDamage': return "don't lose damage during cleanup steps".replace("don't", many ? "don't" : "doesn't");
       case 'cantActivate': return (many ? "can't have their activated abilities activated" : "can't have its activated abilities activated") + (r.exceptMana ? " unless they're mana abilities" : '');
-      case 'crewBonus': return (many ? 'crew as though their power were ' : 'crews as though its power were ') + r.n + ' greater';
+      case 'crewBonus': return r.toughness ? (many ? 'crew using their toughness rather than their power' : 'crews using its toughness rather than its power') : (many ? 'crew as though their power were ' : 'crews as though its power were ') + r.n + ' greater';
       case 'winOnEmptyDraw': return 'if you would draw a card from an empty library, you win the game instead';
       case 'drawInOthers': return "you draw a card during each opponent's draw step";
       case 'noLegendRule': return "aren't subject to the legend rule";
@@ -2435,7 +2435,7 @@ function changeText(m: StaticIR, many: boolean): string {
       case 'mayExert': return 'may be exerted as it attacks';
       case 'blocksTapped': return 'can block as though ' + (many ? 'they' : 'it') + ' were untapped';
       case 'staysExiled': return "can't be put into the command zone from exile";
-      case 'extraBlocks': return r.n === null ? 'can block any number of creatures' : 'can block an additional ' + (r.n === 1 ? 'creature' : (NUMBER_NAMES[r.n] ?? r.n) + ' creatures') + ' each combat';
+      case 'extraBlocks': return r.n === null ? 'can block any number of creatures' : 'can block an additional ' + (r.n === 1 ? 'creature' : (NUMBER_NAMES[r.n] ?? r.n) + ' creatures') + ' each combat' + (r.per === undefined ? '' : ' for each of ' + quantityText(r.per));
       case 'cantAttackUnless': return "can't attack unless " + (r.cond.c === 'controls' ? article(filterText({ ...r.cond.filter, attacking: undefined } as ObjectFilter)) + ' is also attacking' : conditionText(r.cond));
       case 'attackCost': case 'blockCost': {
         const paid = ' unless ' + (many ? 'their' : 'its') + ' controller pays ' + costText(r.cost) + (many ? ' for each of those creatures' : '');
@@ -2467,6 +2467,8 @@ function changeText(m: StaticIR, many: boolean): string {
   if (m.modify.k === 'addTypes' && m.modify.chosen) return (many ? 'are' : 'is') + ' the chosen type in addition to ' + (many ? 'their' : 'its') + ' other types' + sameElsewhere(m.modify);
   if (m.modify.k === 'setTypes' && m.modify.chosen) return (many ? 'are' : 'is') + ' the chosen type' + sameElsewhere(m.modify);
   if (m.modify.k === 'addTypes' && m.modify.elsewhere) return 'are ' + list([...m.modify.types.map((t) => t + 's'), ...m.modify.subtypes.map(plural)], 'and') + ' in addition to their other types' + sameElsewhere(m.modify);
+  if (m.modify.k === 'addTypes' && m.modify.types.length + m.modify.subtypes.length === 0 && m.modify.supertypes.length > 0) return (many ? 'are ' : 'is ') + m.modify.supertypes.join(' ');
+  if (m.modify.k === 'removeTypes' && m.modify.types.length + m.modify.subtypes.length === 0) return (many ? "aren't " : "isn't ") + m.modify.supertypes.join(' ');
   if (m.modify.k === 'addTypes' && m.modify.types.length === 0) {
     const words = [...m.modify.supertypes, ...m.modify.types.map((t) => t.charAt(0).toUpperCase() + t.slice(1)), ...m.modify.subtypes].join(' ');
     return (many ? 'are ' : 'is ' + (/^[AEIOU]/.test(words) ? 'an ' : 'a ')) + words + (many ? 's' : '') + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
@@ -2543,7 +2545,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'extraLandDrops': if (r.who === 'eachPlayer') return 'Each player may play ' + (r.n === 1 ? 'an additional land' : (NUMBER_NAMES[r.n] ?? r.n) + ' additional lands') + ' on each of their turns'; return r.n === 1 ? 'You may play an additional land on each of your turns' : 'You may play ' + (NUMBER_NAMES[r.n] ?? r.n) + ' additional lands on each of your turns';
     case 'untapLimit': return "Players can't untap more than " + (NUMBER_NAMES[r.n] ?? r.n) + ' ' + filterText(r.filter, r.n !== 1) + ' during their untap steps';
     case 'activatesHasty': return 'You may activate abilities of ' + filterText(r.affected.filter, true) + ' as though those creatures had haste';
-    case 'maxHandSize': if (r.by !== undefined) return (r.who === 'you' ? 'Your' : r.who === 'eachPlayer' ? "Each player's" : "Each opponent's") + ' maximum hand size is ' + (r.by < 0 ? 'reduced' : 'increased') + ' by ' + Math.abs(r.by); if (r.who === 'eachPlayer') return r.n === null ? 'Players have no maximum hand size' : "Each player's maximum hand size is " + r.n; return r.n === null ? 'You have no maximum hand size' : 'Your maximum hand size is ' + r.n;
+    case 'maxHandSize': if (r.by !== undefined) return (r.who === 'you' ? 'Your' : r.who === 'eachPlayer' ? "Each player's" : "Each opponent's") + ' maximum hand size is ' + (r.by < 0 ? 'reduced' : 'increased') + ' by ' + Math.abs(r.by); if (r.who === 'eachPlayer') return r.n === null ? 'Players have no maximum hand size' : "Each player's maximum hand size is " + quantityText(r.n); return r.n === null ? 'You have no maximum hand size' : (r.who === 'chosenPlayer' ? "The chosen player's" : 'Your') + ' maximum hand size is ' + quantityText(r.n);
     case 'skip': return skipRuleText(r);
     case 'costChange': return costChangeText(r, false);
     case 'playerCant': if (r.what === 'ignoreHexproof') return hexproofSeen(r).replace(/^[a-z]/, (ch) => ch.toUpperCase()); if (r.overLands) return "Each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls"; return GROUP_WORDS[r.who as 'you'] === undefined ? PLAYER_WORDS[r.who] + ' ' + playerCantText(r, true) : GROUP_WORDS[r.who as 'you'] + ' ' + playerCantText(r, false);
@@ -2723,6 +2725,9 @@ function objectCantText(r: Extract<RuleModIR, { k: 'objectCant' }>): string {
     case 'enter': return "can't enter the battlefield from " + (r.from ?? []).map((z) => ({ library: 'libraries', hand: 'hands', graveyard: 'graveyards' } as Record<string, string>)[z] ?? z).join(' or ');
     case 'becomeUnattached': return "can't become unattached unless equipped creature leaves the battlefield";
     case 'getCounters': return r.counterKind === undefined ? "can't have counters put on them" : "can't get " + r.counterKind + ' counters';
+    case 'transform': return "can't transform";
+    case 'beTurnedUp': return "can't be turned face up";
+    case 'beEquipped': return "can't be equipped";
     case 'beCountered': return "can't be countered";
     case 'beTargeted': {
       const theirs = r.by?.who !== 'anyone';

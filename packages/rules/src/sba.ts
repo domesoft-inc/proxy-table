@@ -24,7 +24,7 @@ import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { Leaving } from './multiplayer.js';
 import { eliminatePlayers } from './multiplayer.js';
-import { cantLose, cantLoseToLife, cantWin, conditionHolds, heldOn, isProtected, protectedByStatic } from './playerRules.js';
+import { cantLose, cantLoseToLife, cantWin, conditionHolds, heldOn, isProtected, objectCant, protectedByStatic } from './playerRules.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
 import type { RuleBoard } from './rules.js';
 import { hasRuleOfOwn, protectedFrom, ruleBoard } from './rules.js';
@@ -133,6 +133,7 @@ export function mayEnchant(state: GameState, lib: CardLibrary, aura: Derived, ho
 
 /** "~ can be attached only to a legendary creature" (CR 301.5c, 701.3a): what such an Equipment may be attached to. */
 export function attachesOnly(state: GameState, lib: CardLibrary, d: Derived, host: Derived): boolean {
+  if (d.subtypes.includes('Equipment') && objectCant(state, lib, host.id, 'beEquipped')) return false;
   return d.abilities.every((a) => a.ir.kind !== 'static' || a.ir.mods.every((m) => !('rule' in m) || m.rule.k !== 'attachOnly' || matchBody(state, m.rule.to, host, d.controller, d.id, { lib })));
 }
 

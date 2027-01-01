@@ -8,10 +8,12 @@ import { faceOf } from './library.js';
 import type { Derived, GameState, Seat } from './state.js';
 import { readTurnLog } from './state.js';
 import { allChars, chars } from './characteristics.js';
+import { monarchOf } from './monarch.js';
 
 /** Whether d has every trait asked for; you is whose description it is. */
 export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | undefined, lib?: CardLibrary, again?: (g: ObjectFilter, other: Derived) => boolean, all?: readonly Derived[]): boolean {
   if (t.transformed && !(d.zone === 'battlefield' && state.objects[d.id]?.face === 'back')) return false;
+  if (t.monarchs && monarchOf(state) !== d.controller) return false;
   if (t.nameless && d.name !== '') return false;
   if (t.fought && !hasFought(state, t.fought, d, lib, again)) return false;
   if (t.most) {
@@ -21,6 +23,11 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     const board = all ?? (lib ? allChars(state, lib, 'battlefield') : null);
     if (board === null || mine === null || d.zone !== 'battlefield') return false;
     if (board.some((x) => { const v = x[stat]; return x.types.includes('creature') && v !== null && (least ? v < mine : v > mine); })) return false;
+  }
+  if (t.colorWith) {
+    const other = t.colorWith;
+    const board = all ?? (lib ? allChars(state, lib, 'battlefield') : []);
+    if (!again || !board.some((x) => x.id !== d.id && x.colors.some((c) => d.colors.includes(c)) && again(other, x))) return false;
   }
   const spell = state.objects[d.id]?.stack;
   if (t.castFrom && !(spell?.kind === 'spell' && spell.castFrom === t.castFrom)) return false;

@@ -1,0 +1,42 @@
+// More texts that say what the reader knows in other words (sameWords.ts says when they are used), of wordings one to five cards print.
+type Pair = readonly [RegExp, string | ((...found: string[]) => string)];
+
+/** Lists of a gift and its own condition: "has A as long as ..., B as long as ..., and C as long as ...", each on a line of its own (CR 611.3a). */
+function eachOfList(line: string, who: string, list: string): string {
+  const parts = list.split(/,? and (?=(?:has |gets |"|[a-z ]+ (?:as long as|if) you control))|, (?=(?:has |gets |"|[a-z ]+ (?:as long as|if) you control))/);
+  if (parts.length < 3 || !parts.every((p) => /^(?:(?:has|gets) )?[^,]+ (?:as long as|if) you control an? [A-Z][a-z]+$/.test(p))) return line;
+  return parts.map((p) => who + ' ' + (/^(?:has|gets) /.test(p) ? '' : 'has ') + p.replace(/ if (?=you control)/, ' as long as ') + '.').join('\n');
+}
+
+export const SAME_TAIL: readonly Pair[] = [
+  [/^(~|This creature|Equipped creature|[A-Z][a-z]+) ((?:has|gets) [^\n.]* (?:as long as|if) you control [^\n.]*, [^\n.]* (?:as long as|if) you control [^\n.]*)\.$/gm, eachOfList],
+  // "Creatures you control gain protection from white if you control a Plains, from blue if you control an Island, ..." (CR 702.16g).
+  [/\b(?:Until end of turn, )creatures you control gain (protection from [a-z]+ if you control an? [A-Z][a-z]+(?:,(?: and)? from [a-z]+ if you control an? [A-Z][a-z]+)+)\./g, (_all: string, list: string) =>
+    list.split(/,(?: and)? /).map((p) => { const m = /from ([a-z]+) if (you control an? [A-Z][a-z]+)$/.exec(p) as RegExpExecArray; return 'If ' + m[2] + ', creatures you control gain protection from ' + m[1] + ' until end of turn.'; }).join(' ')],
+  // What lands become, its color said by itself (CR 205.1b, 105.3).
+  [/^(All [A-Z][a-z]+|[A-Z][a-z]+ you control) are (\d+\/\d+) (white|blue|black|red|green) ((?:[A-Z][a-z]+ )?)creatures that are still lands\./gm, '$1 are $2 $4creatures that are still lands.\n$1 are $3.'],
+  [/^Each creature you control is the chosen type in addition to its other types\./gm, 'Creatures you control are the chosen type in addition to their other types.'],
+  // Whose cards they are, said of the cards.
+  [/\b([Tt]arget (?:player|opponent)) exiles all ((?:[a-z]+ )?cards(?: with flashback)?) from their graveyard\./g, (_all: string, who: string, what: string) => 'Exile all ' + what + ' from ' + who.toLowerCase() + "'s graveyard."],
+  [/\b([Tt]arget player) untaps all ((?:basic )?[a-z]+) they control\./g, (_all: string, who: string, what: string) => 'Untap all ' + what + ' ' + who.toLowerCase() + ' controls.'],
+  // What is chosen, with its quality last ("a creature of their choice with flying", CR 701.21a).
+  [/\b(sacrifices a creature) of their choice (with (?:flying|mana value \d+ or less|power \d+ or less))(?=\.)/g, '$1 $2'],
+  [/\b(sacrifice)(s?) a land of their choice for each (card in your hand)\./g, '$1$2 X lands, where X is the number of cards in your hand.'],
+  [/^(This spell|~) costs (\{\d+\}) less to cast during your end step\./gm, "$1 costs $2 less to cast if it's your end step."],
+  // The number said first, and the sum of several numbers (CR 107.1b).
+  [/\bSacrifice any number of lands, then add that much \{C\}\./g, 'Sacrifice any number of lands. Add {C} for each land sacrificed this way.'],
+  [/^(~|This spell) deals damage to target creature equal to the number of (.+?) that creature's controller controls\./gm, '$1 deals damage to target creature equal to the number of $2 its controller controls.'],
+  // An escape "instead" (CR 702.138c).
+  [/^(~|This creature|[A-Z][a-z]+) enters with (\w+) \+1\/\+1 counters on it\. It escapes with (\w+) \+1\/\+1 counters on it instead\./gm, '$1 enters with $2 +1/+1 counters on it unless it escaped.\n~ escapes with $3 +1/+1 counters on it.'],
+  [/\bReturn target exiled card with flashback you own to your hand\./g, 'Return target card with flashback you own from exile to your hand.'],
+  [/\bTarget creature (gets [+-]\d+\/[+-]\d+) and gains your choice of ([a-z ]+ or [a-z ]+) until end of turn\./g, 'Target creature $1 until end of turn. It gains your choice of $2 until end of turn.'],
+  [/\bAttacking creatures you control get (\+\d\/\+\d) until end of turn for each other attacking creature\./g, 'Attacking creatures you control get +X/+0 until end of turn, where X is the number of attacking creatures minus 1.'],
+  [/\bReturn a creature card from your graveyard to the battlefield, then return another creature card from your graveyard to your hand\./g, 'Return a creature card from your graveyard to the battlefield. Return a creature card from your graveyard to your hand.'],
+  [/\bCount the number of cards in your library\. Your life total becomes that number\./g, 'Your life total becomes equal to the number of cards in your library.'],
+  [/\bReturn all artifacts target player owns to their hand\./g, "Return all artifacts target player owns to their owner's hand."],
+  [/\bEach opponent who has (three) or more poison counters loses (\d+) life\./g, 'Each opponent with $1 or more poison counters loses $2 life.'],
+  [/\bReturn (one or two|up to \w+) target creature cards each with (mana value \d+ or less) from\b/g, 'Return $1 target creature cards with $2 from'],
+  [/^Creature spells can't be cast\./gm, "Players can't cast creature spells."],
+  [/^Equipment named (Sword of ~), and (Helm of ~) have /gm, 'Equipment named $1 and Equipment named $2 have '],
+  [/^If (target (?:player|opponent)) has ((?:exactly )?\d+ life|more cards in hand than you), /gm, 'Choose $1. If that player has $2, '],
+];

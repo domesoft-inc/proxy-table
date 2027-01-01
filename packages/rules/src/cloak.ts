@@ -6,6 +6,7 @@
 // Turning it face up is a special action (CR 116.2b): it is offered and paid like suspend's
 // (suspend.ts, casting.ts), and nothing waits on the stack. Who sees which card it is stays with
 // view.ts: its controller may look (CR 708.5), so only they see that it can be turned up.
+import { objectCant } from './playerRules.js';
 import type { Out, Run, StepOf } from './effects/context.js';
 import { MANUAL, askFor, chosenOf, moveAll, objectsOf, players, quantity, showTo, topOf, whole } from './effects/context.js';
 import { began, noteHere } from './effects/results.js';
@@ -137,7 +138,7 @@ export function cloakAbilities(state: GameState, lib: CardLibrary, d: Derived, l
 
 /** CR 708.8: turned face up it is the same permanent, now with its own characteristics; it did not enter. */
 export function turnUp(state: GameState, lib: CardLibrary, obj: GameObject, mega = false, x: number | null = null): void {
-  if (obj.zone !== 'battlefield' || !obj.status.faceDown) return;
+  if (obj.zone !== 'battlefield' || !obj.status.faceDown || objectCant(state, lib, obj.id, 'beTurnedUp')) return;
   // CR 701.40g, 701.58g: an instant or sorcery card is shown and stays as it is.
   // CR 731.2g: so does a merged permanent with such a card anywhere in it.
   const card = [obj, ...(obj.pile ?? []).map((p) => partAlone(obj, p))].map((o) => printedValues(state, lib, o)).find((v) => v?.types.some((k) => k === 'instant' || k === 'sorcery')) ?? printedValues(state, lib, obj);

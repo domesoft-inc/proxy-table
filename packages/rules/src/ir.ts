@@ -1611,7 +1611,11 @@ export interface Trait {
   targetsPlayer?: true;
   /** "The second spell cast this turn", by anyone (CR 601.2i): said of a spell. */
   nthCast?: number;
-  /** "Snow and Zombie creatures", "with a name": none here has an empty name. */
+  /** "It shares a color with a creature you control" (CR 105.2): with one of those there. */
+  colorWith?: ObjectFilter;
+  /** "Creatures the monarch controls" (CR 726.1). */
+  monarchs?: true;
+  /** "That don't have a name" (CR 201.2). */
   nameless?: true;
 }
 
@@ -2493,7 +2497,7 @@ export type RuleModIR =
   /** "Its activated abilities can't be activated" (CR 602.5). exceptMana: "unless they're mana abilities". */
   | { k: 'cantActivate'; affected: { filter: ObjectFilter } | Ref; exceptMana?: true }
   /** "~ crews Vehicles as though its power were N greater" (CR 702.122a): counted when its power is added up. */
-  | { k: 'crewBonus'; affected: { filter: ObjectFilter } | Ref; n: number }
+  | { k: 'crewBonus'; affected: { filter: ObjectFilter } | Ref; n: number; /** "Using its toughness rather than its power", and n says nothing. */ toughness?: true }
   | { k: 'cantAttack' | 'cantBlock' | 'cantBeBlocked' | 'mustAttack' | 'mustBlock' | 'doesntUntap'
       /** mustBeBlocked: "~ must be blocked if able", by any one creature (CR 509.1c). cantBlockAlone: another of its controller's creatures blocks too (CR 509.1b, 506.5). */
       | 'mustBeBlocked' | 'cantBlockAlone'
@@ -2535,7 +2539,7 @@ export type RuleModIR =
   /** "All creatures able to block ~ do so" (CR 509.1c): a blocking requirement on every creature that could block it. */
   | { k: 'lure'; affected: { filter: ObjectFilter } | Ref; /** "All Walls able to block ~ do so": only on these. */ by?: ObjectFilter }
   /** "can block an additional creature each combat" (n more), "can block any number of creatures" (n null), CR 509.1a. */
-  | { k: 'extraBlocks'; affected: { filter: ObjectFilter } | Ref; n: number | null }
+  | { k: 'extraBlocks'; affected: { filter: ObjectFilter } | Ref; n: number | null; /** So many more for each of these. */ per?: Quantity }
   /** "can't be blocked by more than one creature" (CR 509.1b): at most n creatures block it. */
   | { k: 'maxBlockers'; affected: { filter: ObjectFilter } | Ref; n: number }
   /** "can't be blocked except by three or more creatures" (CR 509.1b): menace with another number. */
@@ -2659,7 +2663,8 @@ export type RuleModIR =
    * they are). becomeUnattached: an Equipment stays on what it is attached to while that is on the
    * battlefield (CR 101.2 before 701.3 and 704.5n).
    */
-  | { k: 'objectCant'; affected: { filter: ObjectFilter } | Ref; what: 'beSacrificed' | 'getCounters' | 'beTargeted' | 'beCountered' | 'enter' | 'becomeUnattached';
+  | { k: 'objectCant'; affected: { filter: ObjectFilter } | Ref; what: 'beSacrificed' | 'getCounters' | 'beTargeted' | 'beCountered' | 'enter' | 'becomeUnattached'
+      /** transform: CR 701.27. beTurnedUp: by nobody and nothing (CR 708.7). beEquipped: no Equipment goes on it or stays on it (CR 301.5c, 704.5n). */ | 'transform' | 'beTurnedUp' | 'beEquipped';
       from?: ZoneName[]; counterKind?: string; by?: { spells?: ObjectFilter; who: 'opponents' | 'anyone';
         /** "Hexproof from that color" (CR 702.11e): only a spell or ability whose source has one of these. */
         colors?: Color[];
@@ -2700,7 +2705,7 @@ export type RuleModIR =
   | { k: 'untapLimit'; filter: ObjectFilter; n: number }
   /** "You may activate abilities of creatures you control as though those creatures had haste" (CR 302.6). */
   | { k: 'activatesHasty'; affected: { filter: ObjectFilter } }
-  | { k: 'maxHandSize'; who: PlayerRef; n: number | null; /** "Is reduced by seven": so many more or fewer, and n says nothing. */ by?: number }                              // CR 402.2; null is no maximum
+  | { k: 'maxHandSize'; who: PlayerRef; n: Quantity | null; /** "Is reduced by seven": so many more or fewer, and n says nothing. */ by?: number }                              // CR 402.2; null is no maximum
   /** "Skip your draw step", "players skip their untap steps" (CR 500.11, 614.10): each such step or phase of those players does not happen. */
   /** extraTurn: "if an opponent would begin an extra turn, that player skips that turn instead" (CR 614.10, 500.7). */
   | { k: 'skip'; who: PlayerRef; what: Exclude<SkipWhat, 'turn'> | 'extraTurn' }
