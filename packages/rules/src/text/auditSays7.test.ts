@@ -40,6 +40,8 @@ describe('explanations say the whole line', () => {
     ['a choice by its name', 'Sorcery', 'Each opponent chooses fame or fortune. For each player who chose fame, gain control of a creature that player controls until end of turn. Untap those creatures and they gain haste until end of turn. For each player who chose fortune, you draw a card and create a Treasure token.', 'For each opponent who chose fame, '],
     ['others than the one that entered', 'Land', 'Whenever a Mountain you control enters, if you control at least five other Mountains, this land deals 3 damage to any target.', 'if you control 5 or more other Mountains, '],
     ['others that entered', 'Creature — Human', 'Whenever a Zombie you control enters, put a +1/+1 counter on it for each other Zombie that entered the battlefield under your control this turn.', 'for each other Zombie that entered under your control this turn.'],
+    ['enchanted or an enchantment', 'Creature — Bear', "This creature can't be blocked by enchanted creatures or enchantment creatures.", "~ can't be blocked by creatures that are enchanted or enchantments."],
+    ['how many there are of a kind', 'Creature — Goblin', "This creature's power is equal to the number of other Rats on the battlefield.", "~'s power is equal to the number of other Rats on the battlefield."],
     ['until an upkeep', 'Artifact', '{3}, {T}: Exile the top card of your library. Until the beginning of your next upkeep, you may play that card.', '{3}, {T}: Exile the top card of your library, you may play it until the beginning of your next upkeep.'],
   ])('%s', (_what, type, text, words) => expect(says(type, text)).toContain(words));
   it('a copy with half its size', () => {

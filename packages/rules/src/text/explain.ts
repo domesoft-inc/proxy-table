@@ -3019,6 +3019,10 @@ function onlyIfText(c: ConditionIR): string {
 /** One ability in canonical card English. What it exiles says nothing about the ability it is quoted in, nor about the next one. */
 /** What two parts of a sentence say badly together, each of them right alone. */
 const wellSaid = (said: string): string => said
+  .replace(/^[a-z]/, (c) => c.toUpperCase())
+  // "Enchanted creatures or enchantment creatures": the second kind has no words of its own there.
+  .replace(/\b(that's|that are) (enchanted|equipped) or (?=[ .,])/g, (_all, be: string, how: string) => be + ' ' + how + ' or ' + (be === 'that are' ? (how === 'enchanted' ? 'enchantments' : 'Equipment') : how === 'enchanted' ? 'an enchantment' : 'an Equipment'))
+  .replace(/\b(number of (?:other )?(?:[A-Z][a-z]+s|Elves)) permanents\b/g, '$1 on the battlefield').replace(/\bpermanent permanent\b/g, 'permanent')
   .replace(/\bsuspected suspected\b/g, 'suspected').replace(/\byou may may\b/g, 'you may').replace(/\byou you\b/g, 'you').replace(/\ban (?=Unicorn)/g, 'a ')
   .replace(/\b([Cc])reate 1 (\d+\/\d+ [^.,"]*?creature token)s\b/g, '$1reate a $2')
   .replace(/\bup to 1 creatures\b/g, 'up to one creature')
