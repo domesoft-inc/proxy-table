@@ -21,6 +21,18 @@ describe('what a seat did', () => {
     expect(finalStats(count, 0, 1)).toMatchObject({ damage: 7, combatDamage: 5, biggestHit: 5, damageTaken: 3, soaked: 1, creature: 1, spells: 1 });
   });
 
+  it('takes the biggest hit of a stack of tokens from one of them, not from all together', () => {
+    const swing = (src: string) => ev({ k: 'damage', src, to: { player: 1 }, n: 2_000_000_001, combat: true, shares: [[1, 1], [2, 1_000_000_000]] });
+    const count = withBear();
+    countEvents(count, 0, [swing('b1')]);
+    expect(finalStats(count, 0, 1)).toMatchObject({ damage: 2_000_000_001, biggestHit: 2 });
+    // Also where the source is only seen afterwards.
+    const late = newCount();
+    countEvents(late, 0, [step(1), swing('t1')]);
+    late.things.t1 = { card: 't1', owner: 0, controller: 0 };
+    expect(finalStats(late, 0, 1)).toMatchObject({ damage: 2_000_000_001, biggestHit: 2 });
+  });
+
   it('counts other players’ creatures dying apart from its own', () => {
     const count = withBear();
     countEvents(count, 0, [move('e1', 'e2', 'battlefield', 'graveyard', 'c9', 1, ['creature'], 'Ogre', 'destroy'), move('b1', 'g1', 'battlefield', 'graveyard', 'c1', 0, ['creature'], 'Bear', 'destroy')]);
