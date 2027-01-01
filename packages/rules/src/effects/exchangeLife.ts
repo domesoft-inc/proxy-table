@@ -18,7 +18,8 @@ export function exchangeLife(run: Run, step: StepOf<'exchangeLife'>, answers: An
   const nothing = (why: string): Out => { emit(state, 'public', { k: 'note', text: 'Nothing is exchanged: ' + why + '.' }); return 'next'; };
   const one = players(run, step.who, step.whoRef).filter((s) => isPlaying(state, s));
   const a = one[0];
-  if (one.length !== 1 || a === undefined) return nothing('the player is not there');
+  const both = 'both' in step.with;
+  if (one.length !== (both ? 2 : 1) || a === undefined) return nothing('the player is not there');
   const life = (seat: Seat): number => state.players[seat]?.life ?? 0;
   const changes: { seat: Seat; by: number }[] = [];
   let set: (() => void) | null = null;
@@ -31,7 +32,7 @@ export function exchangeLife(run: Run, step: StepOf<'exchangeLife'>, answers: An
     changes.push({ seat: a, by: value - was });
     set = () => addEffect(run, '7b', [d.id], { k: 'setPT', power: stat === 'power' ? was : null, toughness: stat === 'toughness' ? was : null }, 'permanent');
   } else {
-    const b = players(run, step.with.who, step.with.whoRef).filter((s) => isPlaying(state, s))[0];
+    const b = 'both' in step.with ? one[1] : players(run, step.with.who, step.with.whoRef).filter((s) => isPlaying(state, s))[0];
     if (b === undefined || b === a) return nothing('the players are not both there');
     changes.push({ seat: a, by: life(b) - life(a) }, { seat: b, by: life(a) - life(b) });
   }

@@ -264,6 +264,7 @@ const keepsOthers = map(opt(lit('in addition to its other types')), (x) => x !==
 /** "becomes the color of your choice", "becomes an Island", "becomes the basic land type of your choice" (CR 105.3, 205.1a, 305.7, 608.2d). The land types only of what is a land (ofLand). */
 const ofChoice: P<BecomeMod[]> = map(seq(word('become', 'becomes'), alt<P<BecomeMod>[]>(
   map(lit('the color of your choice'), (): BecomeMod => ({ layer: '5', modify: { k: 'setColors', colors: [] }, choice: { k: 'color' } })),
+  map(lit('the color or colors of your choice'), (): BecomeMod => ({ layer: '5', modify: { k: 'setColors', colors: [] }, choice: { k: 'color', some: true } })),
   map(lit('the creature type of your choice'), (): BecomeMod => ({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true }, choice: { k: 'creatureType' } })),
   map(seq(lit('the basic land type of your choice'), keepsOthers), ([, also]) => landTypeMod(null, undefined, also)),
   map(seq(basicLandType, word('or'), basicLandType), ([a, , b]) => landTypeMod(null, [a, b], false)),

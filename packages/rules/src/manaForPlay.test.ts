@@ -110,7 +110,7 @@ describe('when an ability may be activated', () => {
 describe('near misses stay with the players', () => {
   it.each([
     "{T}: Add {C}. Spend this mana only to cast spells with watermarks.",
-    "{T}: Add {C}. Spend this mana only to cast creature spells or to pay a disturb cost.",
+    "{T}: Add {C}. Spend this mana only to cast creature spells or to pay cumulative upkeep costs.",
     "{T}: Add {C}. This mana can't be spent to pay generic mana costs.",
     '{T}: Add {C}{C}. If any of that mana is spent on a creature spell, it enters with an additional +1/+1 counter on it.',
     '{T}: Add {C}. If that mana is spent on a creature spell, draw a card.',

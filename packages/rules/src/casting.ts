@@ -1836,7 +1836,9 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     const parts = partsOfWay(at, lib, seat, way, info, asCast);
     // CR 702.51a: untapped creatures may pay part of a spell with convoke.
     const help = [...helpers(at, lib, seat, helpWords(at, lib, seat, asCast), card.id, way?.tag), ...assistPayers(state, lib, seat, asCast, 0)];
-    return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts, ...(own.waterbend.length > 0 ? { waterbend: own.waterbend } : {}) }, card.id, face === card.face ? card.id : null, null));
+    return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts, ...(own.waterbend.length > 0 ? { waterbend: own.waterbend } : {}) }, card.id, face === card.face ? card.id : null, null,
+      // The other face is paid for as the spell it would be (CR 712.8c).
+      face === card.face ? undefined : { kind: 'spell', d: asCast, from: card.zone, disturb: card.zone === 'graveyard' && disturbCost(at, lib, card) !== null }));
   });
 }
 
@@ -1968,7 +1970,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
       d.abilities.forEach((a, i) => {
         if (a.ir.kind !== 'activated' || (a.ir.mana && !slowMana(state, lib, d, i))) return;
         if (activateProblem(state, lib, seat, perm.id, i) !== null) return;
-        if (!costs.canPayAbility(state, lib, seat, a.ir.special ? costs.freed(withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin)) : withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin), d, isEquip(a.ir))) return;
+        if (!costs.canPayAbility(state, lib, seat, a.ir.special ? costs.freed(withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin)) : withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin), d, a.ir)) return;
         // The ability as it would be on the stack: an object of its own, whose source is the permanent (CR 113.7a).
         const asAbility: GameObject = {
           ...perm, id: '', controller: seat,

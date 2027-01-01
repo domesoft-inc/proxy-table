@@ -16,11 +16,15 @@ const go = (text: string, opts: Parameters<typeof playedWhole>[0], choose?: Choo
 
 it.each([
   'Draw a card, then repeat this process.',
-  'Flip a coin. If you win the flip, repeat this process. Draw a card.',
   'Draw a card. If you control a Forest, repeat this process. Create a 1/1 red Goblin creature token for each card drawn this way.',
 ])('stays by hand: %s', (text) => expect(readings(spell(text))).not.toEqual(['understood']));
 
 describe('repeat this process', () => {
+  it('what comes after it is done once, when the rounds are over', () => {
+    let rounds = 0;
+    const t = go('You may pay 1 life. If you do, repeat this process. Draw a card.', {}, (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: rounds++ < 3 } : undefined));
+    expect([t.life(0), t.hand(0).length]).toEqual([37, 1]);
+  });
   it('lands from the hand for as long as there are any and they are wanted', () => {
     const text = 'You may put a land card from your hand onto the battlefield tapped. If you do, draw a card and repeat this process.';
     const top = [basic('Island', 'Test Top 1'), creature('Test Top 2', '{9}', 1, 1), basic('Island', 'Test Top 3')];

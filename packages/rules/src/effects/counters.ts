@@ -34,6 +34,35 @@ export function doubleCounters(run: Run, step: StepOf<'doubleCounters'>): Out {
   return 'next';
 }
 
+/** One more counter of each kind it has, or of one that the player chooses, on a permanent or a player (CR 122.1, 608.2d); with none there, nothing. */
+export function anotherCounter(run: Run, step: StepOf<'anotherCounter'>, answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  const obj = objectsOf(run, step.on).find((id) => findObject(state, id)?.zone === 'battlefield');
+  const seat = obj === undefined ? playersMeant(run, step.on)[0] : undefined;
+  const p = seat === undefined ? undefined : state.players[seat];
+  const held: Record<string, number> = obj !== undefined ? getObject(state, obj).counters : p ? { ...(p.poison > 0 ? { poison: p.poison } : {}), ...p.counters } : {};
+  const kinds = Object.keys(held).filter((k) => (held[k] ?? 0) > 0);
+  const on: Target | null = obj !== undefined ? { obj } : seat !== undefined ? { player: seat } : null;
+  if (!on || kinds.length === 0) return 'next';
+  if (!step.each && kinds.length > 1 && !answers) {
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: 'choosing a kind of counter',
+      body: { k: 'chooseType', options: kinds, free: false, text: 'Choose the kind of counter to put one more of.' }, default: { k: 'chooseType', type: kinds[0] as string },
+    }));
+  }
+  const a = answers?.[0];
+  const one = a?.k === 'chooseType' && kinds.includes(a.type) ? a.type : (kinds[0] as string);
+  // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.
+  const force = rulesInForce(state, lib);
+  for (const kind of step.each ? kinds : [one]) {
+    if (countersForbidden(state, lib, on, kind, force)) continue;
+    if ('obj' in on) putCounters(state, lib, on.obj, kind, 1, run.you);
+    else putPlayerCounters(state, lib, on.player, kind, 1, run.you);
+  }
+  if (obj !== undefined) memo.them = [obj];
+  return 'next';
+}
+
 /** CR 122.5: a counter is moved only if it can be taken off the one and put onto the other, two different objects; otherwise nothing happens. */
 /**
  * "Move any number of +1/+1 counters from ~ onto other creatures" (CR 122.5, 608.2d): one division

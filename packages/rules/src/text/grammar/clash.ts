@@ -43,11 +43,27 @@ const REPEATS = alt(map(seq(lit('repeat the following process'), number, word('t
   map(lit('you may repeat this process any number of times'), (): StepIR => ({ op: 'may', who: 'you', body: { steps: [{ op: 'again' }] } })));
 /** A sentence that says how often the process is carried out. */
 export const repeats: P<StepIR> = REPEATS;
-/** "If you do, draw a card and repeat this process": only under an "if", and as the last thing said; anything else stays by hand. */
-export const repeatIt: P<StepIR[]> = map(seq(lit('repeat this process'), ahead(alt(punct('.'), end))), () => [{ op: 'again' }]);
-const again = (s: StepIR | undefined): boolean => JSON.stringify(s ?? null).includes('"op":"again"');
-const wrapped = (steps: StepIR[]): StepIR[] => (!steps.some(again) ? steps
-  : steps.some((s) => s.op === 'again') || steps.slice(0, -1).some(again) ? [{ op: 'manual', text: 'Repeat the process.' }] : [{ op: 'process', body: { steps } }]);
+const wrapped = (steps: StepIR[]): StepIR[] => (times(steps) === 0 ? steps : runs(steps) ? [{ op: 'process', body: { steps } }] : [{ op: 'manual', text: 'Repeat the process.' }]);
+
+const times = (v: unknown): number => JSON.stringify(v).split('"op":"again"').length - 1;
+/** Inside which instructions the process may be told to go on, and under which of their parts: none of an ability made on the way. */
+const WITHIN: Readonly<Record<string, readonly string[]>> = { if: ['then', 'otherwise'], may: ['body', 'ifYouDo', 'ifYouDont'], pay: ['then', 'otherwise'], flip: ['win', 'lose'] };
+function found(s: StepIR): Extract<StepIR, { op: 'again' }> | null {
+  if (s.op === 'again') return s;
+  for (const k of WITHIN[s.op] ?? []) for (const x of (s as unknown as Record<string, { steps?: StepIR[] } | undefined>)[k]?.steps ?? []) { const f = found(x); if (f) return f; }
+  return null;
+}
+/**
+ * Whether "repeat this process" is said so that the engine can do it: once, with a process before it, with something that
+ * ends it, and with nothing after it that speaks of what all the rounds did.
+ */
+function runs(steps: readonly StepIR[]): boolean {
+  const at = steps.findIndex((s) => times(s) > 0);
+  const own = steps[at];
+  const it = own && times(steps) === 1 && !steps.some((s) => s.op === 'modal') ? found(own) : null;
+  if (!own || !it || (it.once ? at === 0 : own.op === 'again')) return false;
+  return !/"t":"(?:it|result|aside)"|"result"|"bound"/.test(JSON.stringify(steps.slice(at + 1)));
+}
 
 /** "Choose odd or even. Return each creature with power of the chosen quality ...": the quality is said only there. */
 export const oddOrEven = (clause: P<StepIR[]>): P<StepIR[]> => map(seq(opt(seq(word('then'), opt(punct(',')))), lit('choose odd or even'), punct('.'), clause), ([, , , then]): StepIR[] | null =>

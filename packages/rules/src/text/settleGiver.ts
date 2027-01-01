@@ -57,8 +57,27 @@ function sacrificed(a: Extract<AbilityIR, { kind: 'triggered' }>, said: string):
   return { ...a, effect: { ...a.effect, steps: [{ ...may, body: { steps: [{ ...body, what: GIVER }] } }, ...a.effect.steps.slice(1)] } };
 }
 
+const MAKES = /\bcreates?\b[^"]*\btokens?\b[^"]*"/i;
+const COUNTERS_ON_SELF = '{"countersOn":{"t":"self"}';
+/**
+ * "Create a token with 'This token's power and toughness are each equal to the number of slime counters on Ember Rod'": the
+ * counters of the permanent that made it, which the token's ability names (CR 201.5a). Nothing else a token says of its maker is carried out.
+ */
+function ofMaker(a: AbilityIR, raw: string, name: string): AbilityIR | null {
+  if ((a.kind !== 'triggered' && a.kind !== 'activated' && a.kind !== 'spell') || !MAKES.test(raw)) return a;
+  // An explanation (explain.ts) writes "~" for the token in its own ability.
+  if (raw.includes('~')) return a;
+  const said = namedIn(raw, name);
+  // ("Each Garruk you control" is a description, "named Sound the Call" a name.)
+  if (said === null || !/≈/.test(said.replace(/\bnamed ≈|\b(?:each|another|other) ≈/gi, ''))) return a;
+  if (!/^this (?:token|creature)'s power and toughness are each equal to the number of [\w+/-]+ counters on ≈\.$/i.test(said)) return null;
+  return JSON.parse(JSON.stringify(a).split(COUNTERS_ON_SELF).join('{"countersOn":{"t":"giver"}')) as AbilityIR;
+}
+
 /** An ability line of a card as it is meant, null when what a given ability says of the card by its name is not carried out. */
 export function ofGiver(a: AbilityIR, raw: string, name: string): AbilityIR | null {
+  const made = ofMaker(a, raw, name);
+  if (made !== a) return made;
   if (a.kind !== 'static' || !a.mods.some((m) => 'modify' in m && m.modify.k === 'addAbilities')) return a;
   const said = namedIn(raw, name);
   if (said === null) return a;
