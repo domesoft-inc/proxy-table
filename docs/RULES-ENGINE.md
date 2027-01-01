@@ -362,7 +362,7 @@ type PromptBody =
   | { k: 'yesNo'; text: string }                                              // "you may"
   | { k: 'chooseObjects'; from: ObjId[]; min: number; max: number; text: string }   // discard, sacrifice, search
   | { k: 'choosePlayer' | 'chooseColor' | 'chooseNumber' | 'chooseType'; options: unknown[] }
-  | { k: 'outside'; filter: ObjectFilter; max: number; text: string; taken: string[]; identity: Color[]; exile?: ObjId[] }   // 400.11b
+  | { k: 'outside'; filter: ObjectFilter; max: number; text: string; identity: Color[]; exile?: ObjId[] }   // 400.11b
   | { k: 'legend'; objs: ObjId[] }                                            // 704.5j
   | { k: 'confirmReading'; obj: ObjId; explained: string }                    // partly understood: apply or by hand
   | { k: 'resolveByHand'; obj: ObjId; text: string };                         // the manual fallback (§2.6)
@@ -1460,13 +1460,15 @@ and "a card at random" from a zone other than a hand or your own graveyard are b
 - A move sent to a seat does not carry the key of the physical card, except for a commander leaving the command zone
   (`view.eventsFor`): the key is the same in every zone, and would let a card be followed through a hand.
 - Cards from outside the game (CR 400.11, 903.11; `outside.ts`, `effects/outside.ts`, `text/grammar/outside.ts`).
-  The group plays no sideboards, so its ruling (issue #213) is that any card of the player's own card files may be
-  chosen. The engine cannot know those files: it asks an `outside` question with the filter, the names that may not
-  come and the colors of the commander; the client searches the files on the player's computer, and the host adds the
-  definition of the card picked to the library before it applies the answer. The engine then refuses a token, another
-  player's card, one that does not fit the filter (`outsideFits`, by what is printed: a filter that asks anything else
-  is not read) and one with the name of a card the player started with or owns in the game (CR 903.11a). A card
-  outside the commander's colors is not refused: the client leaves those out until asked. Only the player asked
+  The group's house rule (issue #213) is wider than CR 903.11a on purpose: any card of the player's own card files
+  may be chosen, also one outside the colors of their commander and one with the name of a card in their deck or
+  already brought in. What stays is CR 400.11b: it is a new card of the game, never an object that is in it. The
+  engine cannot know those files: it asks an `outside` question with the filter and the colors of the commander; the
+  client searches the files on the player's computer, and the host adds the definition of the card picked to the
+  library before it applies the answer (a name the library has already is read as it was). The engine then refuses a
+  token, another player's card, and one that does not fit the filter (`outsideFits`, by what is printed: a filter that
+  asks anything else is not read). The client leaves out the cards outside the commander's colors until asked, and the
+  deck editor tells of the house rule for a deck that has such an effect, found by its step. Only the player asked
   sees the question; the others are told that a card came, and which one only if it is revealed. None may always be
   chosen, also where the text does not say "may", as nobody else can check what a player owns; that is the default.
   The computer player brings none in; it does take a card of its own from exile.
