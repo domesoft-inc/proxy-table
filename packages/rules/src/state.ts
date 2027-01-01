@@ -976,6 +976,8 @@ export interface TurnLog {
   sacrificed?: Record<string, number>[];
   /** Damage dealt to players (CR 120.3): [the seat that controlled the source][the seat dealt it]. */
   damageToPlayers?: number[][];
+  /** All damage each source dealt this turn, by who controlled it as it did (CR 120.7): one source's own total. */
+  bySource?: Record<ObjId, Record<Seat, number>>;
   /** Damage that was no combat damage dealt to each player, whoever's source it was (CR 120.3). */
   noncombatTaken?: number[];
   /** For each object that dealt damage to players this turn, those players; and the same for combat damage only (CR 510.2). */

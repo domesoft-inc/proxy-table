@@ -118,6 +118,7 @@ export function turnFactText(fact: TurnFactIR, refText: (r: Ref) => string, aFil
     case 'fought': return name(fact.what) + ' attacked or blocked this combat';
     case 'damagedIt': return name(fact.by) + ' dealt damage to ' + name(fact.what) + ' this turn';
     case 'enlisted': return name(fact.what) + ' enlisted a creature this combat';
+    case 'sourceDealt': return 'a source you controlled dealt ' + fact.n + ' or more damage this turn';
     case 'hitCreature': return name(fact.by) + ' dealt damage to another creature this turn';
     case 'attackedOrBlocked': return name(fact.what) + ' attacked or blocked this turn';
     case 'wasHurt': return name(fact.what) + ' was dealt damage this turn';

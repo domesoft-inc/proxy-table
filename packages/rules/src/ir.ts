@@ -2013,6 +2013,8 @@ export type TurnFactIR =
   | { k: 'damagedIt'; by: Ref; what: Ref }
   /** "~ dealt damage to another creature this turn" (CR 120.3): the thing dealt damage was a creature then. */
   | { k: 'hitCreature'; by: Ref }
+  /** "a source you controlled dealt 5 or more damage this turn": one source, all it dealt in the turn added up (CR 120.7, 608.2i). */
+  | { k: 'sourceDealt'; n: number }
   /** "~ attacked or blocked this turn" (CR 508.1, 509.1), whatever became of it since. */
   | { k: 'attackedOrBlocked'; what: Ref }
   /** "~ was dealt damage this turn" (CR 120.3). */
