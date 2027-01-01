@@ -933,7 +933,9 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
 
 /** What asks the turn's log only at one moment: "if an opponent cast a blue spell this turn, you may pay {R} rather than ...", counters something enters with. */
 function turnedAsItHappens(ir: AbilityIR): boolean {
-  if (ir.kind === 'static') return ir.cond === undefined && ir.mods.length > 0 && ir.mods.every((m) => 'rule' in m && m.rule.k === 'altCost' && turnedIsPrinted(m.rule.cond));
+  if (ir.kind === 'static') return ir.cond === undefined && ir.mods.length > 0 && (ir.mods.every((m) => 'rule' in m && m.rule.k === 'altCost' && turnedIsPrinted(m.rule.cond))
+    // A size by what entered this turn (grammar/staticMore.ts staticAmount keeps it to the types they had).
+    || ir.mods.every((m) => 'modify' in m && m.modify.k === 'addPT' && !JSON.stringify(m.affected).includes('"turned":')));
   if (ir.kind !== 'replacement' || ir.rep.event !== 'enter' || ir.rep.apply.k !== 'entersWithCounters') return false;
   const { apply, ...rest } = ir.rep;
   return !JSON.stringify(rest).includes('"turned":') && turnedIsPrinted({ c: 'compare', a: apply.n, cmp: '>=', b: 0 });

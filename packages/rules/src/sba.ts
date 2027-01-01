@@ -310,7 +310,13 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   const pairs = state.zones.battlefield.flatMap((id) => { const o = findObject(state, id); return o?.paired ? [o] : []; });
   const ended = pairs.filter((o) => { const d = characteristics.chars(state, lib, o.id); return d.controller !== o.paired?.seat || !d.types.includes('creature') || partnerOf(state, o.id) === null; });
   for (const o of ended) { const mate = findObject(state, o.paired?.with ?? ''); if (mate?.paired?.with === o.id) delete mate.paired; delete o.paired; }
-  const found = findSBAs(state, lib);
+  let found = findSBAs(state, lib);
+  // Nor does a creature die whose size counts what has just entered ("+X/+X, where X is the number of creatures that entered this turn").
+  if (found.moves.some((m) => m.rule === '704.5f' || m.rule === '704.5g') && eventsSince(state, state.triggerCursor).some((e) => e.e.k === 'zone' && e.e.to === 'battlefield')
+    && characteristics.allChars(state, lib, 'battlefield').some((d) => d.abilities.some((x) => x.ir.kind === 'static' && JSON.stringify(x.ir.mods).includes('"turned":')))) {
+    syncTurnLog(state, lib);
+    found = findSBAs(state, lib);
+  }
   // What stands in for destruction by damage: a regeneration shield, an Aura with umbra armor (CR 701.19a, 702.89a).
   const destroyed = found.moves.filter((m) => m.rule === '704.5g' || m.rule === '704.5h');
   let saved = false;
