@@ -133,7 +133,9 @@ describe('G46: "target spell or creature with flying"', () => {
   });
   it('what may be said of either is left to the players', () => {
     expect(target("target spell or creature that isn't legendary")).toBe('none');
-    expect(target('target spell or nonland permanent an opponent controls')).toBe('none');
+  });
+  it('who controls it, said last, is asked of the spell too', () => {
+    expect(target('target spell or nonland permanent an opponent controls')).toStrictEqual([{ controller: 'opponent', zone: 'stack' }, { not: { types: ['land'] }, controller: 'opponent' }]);
   });
 });
 

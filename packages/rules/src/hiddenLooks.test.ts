@@ -159,7 +159,8 @@ const CASES: Case[] = [
     }, cast('Test Expose', aimAt([1]))),
     allowed: { 'Hid Ant': 'all', 'Hid Bee': 'all', 'Hid Cat': [2] },
     without: { 'Hid Ant': [0, 1, 2], 'Hid Bee': 'all', 'Hid Cat': [2] },
-    after: { 'Hid Ant': 'all', 'Hid Bee': 'all', 'Hid Cat': [2] },
+    // Shown while it resolves; then the hand is its owner's alone again (CR 701.20a).
+    after: { 'Hid Ant': [1], 'Hid Bee': [1], 'Hid Cat': [2] },
   },
   {
     what: 'reveal the top card of your library, which stays there',
@@ -211,7 +212,7 @@ const CASES: Case[] = [
     }, cast('Test Seek', pick('Hid Grove'))),
     allowed: { 'Hid Ant': [0], 'Hid Grove': 'all', 'Hid Cat': [0] },
     without: { 'Hid Ant': [0], 'Hid Grove': [0, 1, 2], 'Hid Cat': [0] },
-    after: { 'Hid Ant': [], 'Hid Grove': 'all', 'Hid Cat': [] },
+    after: { 'Hid Ant': [], 'Hid Grove': [0], 'Hid Cat': [] },
   },
   {
     what: 'search your library for two cards, one into your hand and the other onto the battlefield, unrevealed',

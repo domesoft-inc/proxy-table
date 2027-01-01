@@ -109,5 +109,6 @@ it('"if X is 5 or more" is the X that was announced (CR 107.3a)', () => {
     return [t.sc.state.zones.battlefield.filter((id) => chars(t.sc.state, t.sc.lib, id).subtypes.includes('Soldier')).length, t.sc.find('Foe').zone];
   };
   expect([play(4), play(5)]).toStrictEqual([[4, 'battlefield'], [5, 'graveyard']]);
-  expect(automatic('Draw X cards, where X is the number of lands you control. If X is 5 or more, draw a card.')).toBe(false);
+  // An X said only by "where X is" is that amount (laterXPlay.test.ts plays it).
+  expect(automatic('Draw X cards, where X is the number of lands you control. If X is 5 or more, draw a card.')).toBe(true);
 });

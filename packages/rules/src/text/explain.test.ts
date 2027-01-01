@@ -99,3 +99,21 @@ describe('explain: IR back to English, and back again', () => {
     }
   });
 });
+
+describe('small words of the explanation', () => {
+  it('"an indestructible counter", "Mercenaries", "exile them" of several tokens', () => {
+    const says = (text: string, spell = false): string => compileText(text, { isSpell: spell }).map(explainAbility).join(' ');
+    expect(says('Whenever you gain life, put an indestructible counter on target creature.')).toContain('an indestructible counter');
+    expect(says("Creatures you control but don't own are Mercenaries in addition to their other types.")).toContain('are Mercenaries');
+    expect(says('Create two 3/1 red Elemental creature tokens with haste. Exile them at the beginning of the next end step.', true)).toContain('Exile them at the beginning');
+  });
+  it('kinds side by side that are more than a type, "loses all creature types", and {X} in a target', () => {
+    const says = (text: string, spell = false): string => compileText(text, { isSpell: spell }).map(explainAbility).join(' ');
+    expect(says('You may cast colorless spells and artifact spells as though they had flash.')).toContain('colorless spells and artifact spells as though they had flash');
+    expect(says('Search your library for up to two basic land cards and/or Gate cards, put them onto the battlefield tapped, then shuffle.', true)).toContain('up to 2 basic land or Gate cards');
+    expect(says('{T}: Target creature loses all creature types until end of turn.')).toContain('loses all creature types until end of turn');
+    expect(says('Counter target spell with {X} in its mana cost.', true)).toContain('with {X} in its mana cost');
+    expect(says('You may cast this spell as though it had flash if you pay {2} more to cast it.')).toContain('as though it had flash if you pay {2} more to cast it');
+    expect(says('Whenever this enchantment enters, until end of turn, this enchantment becomes a legendary 6/6 God creature with menace.')).toContain('legendary');
+  });
+});

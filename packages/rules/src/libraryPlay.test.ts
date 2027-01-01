@@ -125,9 +125,13 @@ describe('hands', () => {
   it('"target opponent reveals their hand": every card of it, to everyone', () => {
     const expose = understood(written('Test Expose', 'Sorcery', '{B}', 'Target opponent reveals their hand.'));
     const t = playTable({ players: 3, hands: [[expose], [bear('Test Ant'), bear('Test Bee')], [bear('Test Cat')]] });
-    t.cast(0, 'Test Expose', aimAt([1]));
-    expect(t.sc.find('Test Ant').revealedTo).toBe('all');
-    expect(t.sc.find('Test Bee').revealedTo).toBe('all');
+    const [ant, bee] = [t.sc.id('Test Ant'), t.sc.id('Test Bee')];
+    const open: string[] = [];
+    const events = t.cast(0, 'Test Expose', both(aimAt([1]), (p) => { if (p.title === 'revealing cards') open.push(String(t.sc.find('Test Ant').revealedTo), String(t.sc.find('Test Bee').revealedTo)); return undefined; }));
+    expect(events.flatMap((e) => (e.e.k === 'reveal' ? [[e.e.to, e.e.objs]] : []))).toStrictEqual([['all', [ant, bee]]]);
+    // While it resolves, and no longer (CR 701.20a).
+    expect(open).toStrictEqual(['all', 'all']);
+    expect([t.sc.find('Test Ant').revealedTo, t.sc.find('Test Bee').revealedTo]).toStrictEqual([[], []]);
     expect(t.sc.find('Test Cat').revealedTo).toStrictEqual([]);
   });
 
@@ -264,7 +268,8 @@ describe('searches', () => {
     const events = t.settle((p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) } : undefined));
     expect(asked(t, 'chooseObjects')[0]).toMatchObject({ private: true, body: { min: 0, max: 3 } });
     expect(zone(t, 'hand', 0)).toStrictEqual(['Test Pack', 'Test Pack', 'Test Pack']);
-    for (const id of t.hand(0)) expect(t.sc.state.objects[id]?.revealedTo).toBe('all');
+    expect(events.flatMap((e) => (e.e.k === 'reveal' && e.e.to === 'all' ? e.e.objs : []))).toStrictEqual(expect.arrayContaining(t.hand(0)));
+    for (const id of t.hand(0)) expect(t.sc.state.objects[id]?.revealedTo).toStrictEqual([]);
     expect(events.filter((e) => e.e.k === 'shuffle')).toHaveLength(1);
     expect(library(t, 0).sort()).toStrictEqual(['Test Ant', 'Test Bee']);
   });
@@ -274,7 +279,8 @@ describe('searches', () => {
     const t = playTable({ hands: [[seek], []], libraries: [[bear('Test Ant'), basic('Forest'), bear('Test Bee')], []] });
     const events = t.cast(0, 'Test Seek', pick('Forest'));
     expect(zone(t, 'hand', 0)).toStrictEqual(['Forest']);
-    expect(t.sc.find('Forest').revealedTo).toBe('all');
+    expect(events.flatMap((e) => (e.e.k === 'reveal' && e.e.to === 'all' ? e.e.objs : []))).toStrictEqual([t.sc.id('Forest')]);
+    expect(t.sc.find('Forest').revealedTo).toStrictEqual([]);
     expect(events.filter((e) => e.e.k === 'shuffle')).toHaveLength(1);
   });
 

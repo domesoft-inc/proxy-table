@@ -13,10 +13,10 @@ const murder = () => written('Test Murder', 'Instant', '{1}{B}', 'Destroy target
 const library = () => [basic('Forest', 'Top 1'), basic('Forest', 'Top 2'), basic('Forest', 'Top 3')];
 
 describe('class 1: nothing of a line runs around its unread part', () => {
-  const MOURNER = 'When this creature dies, draw a card if it was blocking. Otherwise, each opponent loses 1 life.';
+  const MOURNER = 'When this creature dies, draw a card if it was frobnicated. Otherwise, each opponent loses 1 life.';
   const mourner = () => written('Test Mourner', 'Creature — Spirit', '{1}{B}', MOURNER, { pt: '1/1' });
 
-  it('"draw a card if it was blocking. Otherwise, each opponent loses 1 life": the life is not taken', () => {
+  it('"draw a card if it was frobnicated. Otherwise, each opponent loses 1 life": the life is not taken', () => {
     expect(readings(mourner())).toStrictEqual(['none']);
     const t = playTable({ players: 2, hands: [[murder()], []], battlefield: [[mourner()], []], libraries: [library(), []] });
     const events = t.cast(0, 'Test Murder', aimAt(['Test Mourner']));
@@ -153,7 +153,7 @@ describe('class 3: a linked sentence is no ability of its own', () => {
   });
 
   it('a pump with a rider: the cost is paid and the line is shown whole', () => {
-    const TEXT = '{R}: This creature gets +1/+0 until end of turn. When its power becomes 3 this way, it deals 3 damage to any target.';
+    const TEXT = '{R}: This creature gets +1/+0 until end of turn. When its toughness becomes 3 this way, it deals 3 damage to any target.';
     const whelp = written('Test Whelp', 'Creature — Lizard', '{1}{R}', TEXT, { pt: '2/2' });
     const t = playTable({ players: 2, battlefield: [[whelp], []] });
     t.activate(0, 'Test Whelp', 0);

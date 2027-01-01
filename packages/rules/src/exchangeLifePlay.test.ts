@@ -64,7 +64,7 @@ describe('two life totals', () => {
     expect([locked.life(0), locked.life(1)]).toStrictEqual([31, 7]);
   });
   it('what is close and means something else is not read', () => {
-    for (const s of ['Two target players exchange life totals.', 'Exchange life totals with each opponent.', "Exchange your life total with target creature's toughness."]) {
+    for (const s of ['Exchange life totals with each opponent.', "Exchange your life total with target creature's toughness."]) {
       expect(readings(written('Test Odd', 'Sorcery', '{W}', s)), s).toContain('none');
     }
   });

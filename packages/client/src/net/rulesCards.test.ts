@@ -23,6 +23,7 @@ describe('tokens a text creates by name', () => {
   it('are sent although the card has no link to them', () => {
     expect(names('Create a Spirit token\nattached to target creature.')).toEqual(['Spirit']);
     expect(names('When it enters, create two tapped Spirit tokens.')).toEqual(['Spirit']);
+    expect(names('Create ten Spirit tokens.')).toEqual(['Spirit']);
     const maker = { ...byName.get('Beacon Keeper')!, name: 'Loose Maker', text: 'Create a Spirit token.', related: [] };
     const all = new Map([...byName, ['Loose Maker', maker]]);
     const { cards } = deckCardData({ commanders: [], cards: [ref('Loose Maker')] }, { byName: all, findCard: (r) => all.get(r.name) });
@@ -32,8 +33,11 @@ describe('tokens a text creates by name', () => {
     const both = new Map([...byName, ['Beacon Keeper Token', { ...byName.get('Spirit')!, name: 'Beacon Keeper Token' }]]);
     expect(namedTokens('Create a Beacon Keeper token.', both).map((c) => c.name)).toEqual(['Beacon Keeper Token']);
   });
-  it('are only tokens this database has', () => {
-    expect(names('Create a Beacon Keeper token. Create an Unheard Of token. Sacrifice a token.')).toEqual([]);
+  it('are what the card of that name is where there is no such token (CR 111.11)', () => {
+    expect(names('Create a Beacon Keeper token.')).toEqual(['Beacon Keeper']);
+  });
+  it('are only what this database has', () => {
+    expect(names('Create an Unheard Of token. Sacrifice a token.')).toEqual([]);
   });
 });
 

@@ -136,6 +136,9 @@ function runSession(seed: number, looks = false, leak?: (game: Game) => void): F
   };
 
   const learn = (): void => {
+    // A card of a hand is shown for a moment only (CR 701.20a): what it was, the event of it says.
+    const now = engine(room.game);
+    for (const ev of now?.state.events ?? []) if (ev.e.k === 'reveal' && ev.e.to === 'all') for (const def of ev.was?.shown ?? []) for (const v of viewers) if (def !== null) seen.get(v)!.add(now!.lib.defs[def]!.name);
     const e = engine(room.game);
     if (!e) return;
     for (const obj of Object.values(e.state.objects)) {
