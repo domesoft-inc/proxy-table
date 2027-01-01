@@ -14,7 +14,6 @@ import { allChars, chars } from './characteristics.js';
 import { castBy, castFromZone, enteredFrom } from './castRecord.js';
 import { chosenFor } from './chosen.js';
 import { twoSided } from './cloak.js';
-import { enchantedPlayer } from './enchantPlayer.js';
 import { attackingPlayer, monarchOf } from './monarch.js';
 import { matchesFilter } from './triggers.js';
 
@@ -22,7 +21,7 @@ import { matchesFilter } from './triggers.js';
 export const hasAdventure = (lib: CardLibrary, name: string): boolean => name !== '' && Object.values(lib.defs).some((def) => def.two === 'adventure' && faceOf(def, 'front').name === name);
 
 /** Whether d has every trait asked for; you is whose description it is. */
-export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | undefined, lib?: CardLibrary, again?: (g: ObjectFilter, other: Derived) => boolean, all?: readonly Derived[], source?: ObjId | null): boolean {
+export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | undefined, lib?: CardLibrary, again?: (g: ObjectFilter, other: Derived) => boolean, all?: readonly Derived[], source?: ObjId | null, enchanted: Seat | null = null): boolean {
   if (t.twoFaces && !(lib && state.objects[d.id] && twoSided(state, lib, state.objects[d.id] as GameObject))) return false;
   if (t.transformed && !(d.zone === 'battlefield' && state.objects[d.id]?.face === 'back')) return false;
   if (t.activeHeld && !(d.zone === 'battlefield' && d.controller === state.turn.active && (state.objects[d.id]?.controlSinceTurn ?? state.turn.number) < state.turn.number)) return false;
@@ -50,9 +49,8 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     if (!on || !('obj' in on) || on.obj !== d.id) return false;
   }
   if (t.attackingHost) {
-    const on = enchantedPlayer(state, source ?? null);
     const at = state.turn.combat?.attackers.find((a) => a.id === d.id)?.target;
-    if (on === null || !at || !('player' in at) || at.player !== on) return false;
+    if (enchanted === null || !at || !('player' in at) || at.player !== enchanted) return false;
   }
   if (t.only) {
     const f = t.only;

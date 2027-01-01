@@ -1,9 +1,11 @@
 // A marble course, different every time: a stack of contraptions picked and laid out at random.
 // Only shapes here; marbleSim.ts moves marbles through them.
+import { closeGaps } from './marbleGaps.js';
+import { FORGED, FORK_HEIGHT, layFork } from './marbleForge.js';
+import { HUNDRED, SQUEEZE, TUMBLERS } from './marbleHundred.js';
+import { MORE, type Contraption, type Tools } from './marbleMore.js';
 
 /** On for the first `on` seconds of every `period`. */
-import { MORE } from './marbleMore.js';
-
 export interface Beat { period: number; on: number; phase: number }
 
 export interface Disc {
@@ -48,6 +50,26 @@ export interface Bar {
   struck: number;
 }
 
+/** Part of a ring: a curved ramp, a bowl, or a drum with cuts in it. */
+export interface Arc {
+  /** The middle of the ring. */
+  x: number;
+  y: number;
+  r: number;
+  /** The angle its own middle stands at (0 is right, a quarter turn is the bottom), and how far it goes each way. */
+  at: number;
+  half: number;
+  kind: 'curve' | 'drum' | 'spring';
+  /** Turning, in radians a second. */
+  spin: number;
+  slide?: { reach: number; rate: number; phase: number };
+  /** Rocking back and forth about the middle of the ring. */
+  flap?: { reach: number; rate: number; phase: number };
+  bob?: { reach: number; rate: number; phase: number };
+  blink?: { period: number; open: number; phase: number };
+  struck: number;
+}
+
 export type Zone =
   /** A blast of air over a box. */
   | { kind: 'fan'; x: number; y: number; w: number; h: number; fx: number; fy: number; beat?: Beat }
@@ -64,31 +86,33 @@ export type Zone =
   /** Pulls marbles to its middle, in pulses so that none is held for good. */
   | { kind: 'magnet'; x: number; y: number; r: number; beat: Beat }
   /** Catches a marble and fires it out along its swinging barrel. */
-  | { kind: 'cannon'; x: number; y: number; r: number; phase: number; struck: number }
-  /** Whatever touches the mouth comes out at (tx, ty). */
-  | { kind: 'portal'; x: number; y: number; r: number; tx: number; ty: number; struck: number };
+  | { kind: 'cannon'; x: number; y: number; r: number; phase: number; struck: number };
 
 const OWN = [
-  'pegs', 'ramps', 'windmills', 'bumpers', 'hammers', 'belts', 'springs', 'portals', 'fans', 'vortex', 'sliders',
+  'pegs', 'ramps', 'windmills', 'bumpers', 'hammers', 'belts', 'springs', 'fans', 'vortex', 'sliders',
   'gears', 'funnel', 'flippers', 'seesaws', 'bumpercars', 'orbits', 'roulette', 'pistons', 'boosters', 'repulsors',
   'goo', 'moon', 'cannons', 'trampolines', 'giantwheel', 'trapdoors', 'diamonds', 'sawblades', 'pachinko',
 ] as const;
 type Own = (typeof OWN)[number];
-type More = keyof typeof MORE;
-export const SECTIONS: readonly (Own | More)[] = [...OWN, ...(Object.keys(MORE) as More[])];
-export type Section = (typeof SECTIONS)[number];
+/** A section's name in the list: one of the hand-built, one of the forged thousand, or a fork. */
+export type Section = string;
+/** Those of marbleMore.ts, marbleHundred.ts and marbleForge.ts. */
+export const EXTRA: Readonly<Record<string, Contraption>> = { ...MORE, ...HUNDRED, ...FORGED };
+export const FORK = 'fork';
+export const SECTIONS: readonly Section[] = [...OWN, ...Object.keys(EXTRA)];
 
 export interface Course {
   width: number;
   finish: number;
   discs: Disc[];
   bars: Bar[];
+  arcs: Arc[];
   zones: Zone[];
   /** What is where, from the top. */
   sections: { kind: Section; y: number; height: number }[];
 }
 
-const HEIGHTS: Record<Own, number> = { pegs: 260, ramps: 420, windmills: 320, bumpers: 300, hammers: 290, belts: 380, springs: 340, portals: 360, fans: 320, vortex: 340, sliders: 340,
+const HEIGHTS: Record<Own, number> = { pegs: 260, ramps: 420, windmills: 320, bumpers: 300, hammers: 290, belts: 380, springs: 340, fans: 320, vortex: 340, sliders: 340,
   gears: 320, funnel: 360, flippers: 320, seesaws: 380, bumpercars: 320, orbits: 340, roulette: 360, pistons: 380, boosters: 340, repulsors: 320,
   goo: 280, moon: 320, cannons: 340, trampolines: 320, giantwheel: 440, trapdoors: 360, diamonds: 320, sawblades: 340, pachinko: 300 };
 
@@ -103,7 +127,7 @@ function lay(course: Course, kind: Section, left: number, wide: number, y: numbe
   const mid = left + wide / 2;
   const side = sign();
   /** A ramp off one wall of the strip, falling away from it. */
-  const shelf = (from: number, at: number, long: number, slope: number, what: Bar['kind'] = 'ramp', more: Partial<Bar> = {}): void =>
+  const shelf: Tools['shelf'] = (from, at, long, slope, what = 'ramp', more = {}) =>
     bar(what, from < 0 ? left + long / 2 : left + wide - long / 2, at, long / 2, from < 0 ? slope : -slope, more);
 
   /** A little two-bladed wheel to liven up an open stretch. */
@@ -116,10 +140,11 @@ function lay(course: Course, kind: Section, left: number, wide: number, y: numbe
   /** A barrel's angle when the barrel is at rest, so no two swing together. */
   const any = (): number => between(0, 6);
 
-  if (kind in MORE) {
-    MORE[kind as More].lay({ course, left, wide, y, mid, side, between, sign, any, disc, bar, shelf, wheel });
-    return;
-  }
+  const arc: Tools['arc'] = (x, at, r, middle, half, more = {}) =>
+    void course.arcs.push({ x, y: at, r, at: middle, half, kind: 'curve', spin: 0, struck: -9, ...more });
+  const tools: Tools = { course, left, wide, y, mid, side, between, sign, any, disc, bar, arc, shelf, wheel };
+  if (kind === FORK) return layFork(tools, random);
+  if (Object.hasOwn(EXTRA, kind)) return EXTRA[kind]!.lay(tools);
   switch (kind as Own) {
     case 'pegs':
       for (let row = 0; row < 4; row++) {
@@ -162,16 +187,6 @@ function lay(course: Course, kind: Section, left: number, wide: number, y: numbe
       bar('spring', mid - side * wide * 0.12, y + 190, 60, -side * 0.3);
       bar('spring', mid + side * wide * 0.26, y + 280, 55, side * 0.34);
       break;
-    case 'portals': {
-      shelf(side, y + 90, wide * 0.55, 0.3);
-      const mouth = side < 0 ? left + wide * 0.78 : left + wide * 0.22;
-      // Mostly onward; now and then back up to go round again.
-      const back = random() < 0.3;
-      course.zones.push({ kind: 'portal', x: mouth, y: y + 200, r: 34, tx: side < 0 ? left + wide * 0.2 : left + wide * 0.8, ty: back ? y + 20 : y + 340, struck: -9 });
-      shelf(-side, y + 300, wide * 0.4, 0.3);
-      wheel(mid - side * wide * 0.25, y + 100, 40);
-      break;
-    }
     case 'fans': {
       const blow = sign();
       course.zones.push({ kind: 'fan', x: left + 20, y: y + 40, w: wide - 40, h: 90, fx: blow * 900, fy: 0 });
@@ -298,24 +313,50 @@ function lay(course: Course, kind: Section, left: number, wide: number, y: numbe
 /** A course `width` across with its finish line at `finish`: every section drawn anew. */
 /** `only`: a course of just these, for a test. */
 export function makeCourse(width: number, finish: number, random: () => number, only: readonly Section[] = SECTIONS): Course {
-  const course: Course = { width, finish, discs: [], bars: [], zones: [], sections: [] };
+  const course: Course = { width, finish, discs: [], bars: [], arcs: [], zones: [], sections: [] };
   const units = Math.max(1, Math.round(width / 600));
   const unit = width / units;
-  // A shuffled bag, refilled when empty, so a course shows as many different things as it can.
-  let bag: Section[] = [];
-  for (let y = 110; y < finish - 140; ) {
-    if (!bag.length) {
-      bag = [...only];
-      for (let i = bag.length - 1; i > 0; i--) {
-        const j = Math.floor(random() * (i + 1));
-        [bag[i], bag[j]] = [bag[j]!, bag[i]!];
-      }
+  const shuffled = (kinds: readonly Section[]): Section[] => {
+    const bag = [...kinds];
+    for (let i = bag.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [bag[i], bag[j]] = [bag[j]!, bag[i]!];
     }
-    const kind = bag.pop()!;
-    const height = kind in MORE ? MORE[kind as More].height : HEIGHTS[kind as Own];
-    for (let u = 0; u < units; u++) lay(course, kind, u * unit, unit, y, random);
+    return bag;
+  };
+  // Shuffled bags, each refilled when empty, so a course shows as many different things as it can.
+  // A real one draws mostly from those built by hand: there are ten times as many forged.
+  const real = only === SECTIONS;
+  const bags = (real ? [[Object.keys(HUNDRED), 0.62], [[...OWN, ...Object.keys(MORE)], 0.85], [Object.keys(FORGED), 1]] as const : [[only, 1]] as const)
+    .map(([kinds, upTo]) => ({ kinds, upTo, bag: [] as Section[] }));
+  const draw = (): Section => {
+    const roll = random();
+    const from = bags.find((b) => roll < b.upTo) ?? bags[0]!;
+    if (!from.bag.length) from.bag = shuffled(from.kinds);
+    return from.bag.pop()!;
+  };
+  const tall = (kind: Section): number => {
+    if (kind === FORK) return FORK_HEIGHT;
+    const height = EXTRA[kind]?.height ?? HEIGHTS[kind as Own];
+    return typeof height === 'number' ? height : height(kind === SQUEEZE ? width : unit);
+  };
+  // In every real course the turning circles hold the field up once, and once it all goes through one funnel.
+  const first = random() < 0.5;
+  const sure = real ? [{ kind: first ? SQUEEZE : TUMBLERS, from: 0.14 + random() * 0.14 }, { kind: first ? TUMBLERS : SQUEEZE, from: 0.5 + random() * 0.14 }] : [];
+  for (let y = 110; y < finish - 140; ) {
+    let kind: Section;
+    if (sure.length && y >= sure[0]!.from * finish) kind = sure.shift()!.kind;
+    // Every fourth section or so the course splits. Not in a course made for a test.
+    else if (real && course.sections.length % 4 === 2 && y + FORK_HEIGHT < finish - 140 && course.sections.at(-1)!.kind !== FORK) kind = FORK;
+    else do kind = draw(); while (real && (kind === SQUEEZE || kind === TUMBLERS));
+    // Never so long that no room is left for what every course has.
+    if (sure.length && y + tall(kind) + sure.reduce((sum, s) => sum + tall(s.kind), 0) > finish) kind = sure.shift()!.kind;
+    const height = tall(kind);
+    if (kind === SQUEEZE) lay(course, kind, 0, width, y, random);
+    else for (let u = 0; u < units; u++) lay(course, kind, u * unit, unit, y, random);
     course.sections.push({ kind, y, height });
     y += height;
   }
+  closeGaps(course, random);
   return course;
 }

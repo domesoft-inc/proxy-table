@@ -26,7 +26,7 @@ import type { GameEvent } from './events.js';
 import { emit } from './events.js';
 import type { AbilityIR, AbilityOf, ConditionIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { applyFaceDown, matchBody, matchesObjectFilter } from './layers.js';
-import { kindOnStack, mostOfOpponent, statFor } from './filterMore.js';
+import { countersOf, kindOnStack, mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
 import { affects as affectedBy, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
@@ -610,7 +610,7 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
   if ('colorsAmong' in q) return new Set(countedChars(state, lib, q.colorsAmong.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.colorsAmong, d, ctx)).flatMap((d) => d.colors)).size;
   if ('countersOn' in q) {
     const src = q.countersOn.t === 'self' && source !== null ? findObject(state, source) : undefined;
-    return src ? src.counters[q.kind] ?? 0 : null;
+    return src ? countersOf(src.counters, q.kind) : null;
   }
   if ('turnEvents' in q) return null;
   if ('happened' in q) return (q.who === 'thatPlayer' || q.who === 'enchantedPlayer') ? null : happened(state, q.happened, q.who, controller);
