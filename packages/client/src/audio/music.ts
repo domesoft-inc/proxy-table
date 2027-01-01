@@ -3,7 +3,7 @@
 // Here: the menu, the lobby, and the three songs built the same way. songs/ has the instruments and
 // the songs that each build in their own way.
 
-import { MUSIC_RATE, type Loop, type Samples, hz, voice, Tape, pluck, soften, pad, flute, bass, drum, snare, crash, reed, choir, chime, forget, keys, vibes, type OwnSong } from './songs/synth.js';
+import { MUSIC_RATE, type Loop, type Samples, voice, Tape, pluck, soften, pad, flute, bass, drum, snare, crash, reed, choir, chime, forget, keys, vibes, type OwnSong } from './songs/synth.js';
 import type { SongId } from './songList.js';
 import { ball } from './songs/ball.js';
 import { casino } from './songs/casino.js';

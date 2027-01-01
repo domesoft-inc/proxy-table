@@ -5,7 +5,7 @@ import { easeOut } from '../fx.js';
 import { retier, tierOf } from '../rarity.js';
 import type { AimCosmetic, CosmeticInfo } from '../types.js';
 import { HOOPS } from './hoops.js';
-import { cracks, guide, pop, puffs, seg, stream, trail, type Move, type Paint } from './kit.js';
+import { cracks, guide, pop, puffs, seg, trail, type Move, type Paint } from './kit.js';
 import { MAGIC } from './magic.js';
 import { attack } from './pack.js';
 import { SCROLLS } from './scrolls.js';

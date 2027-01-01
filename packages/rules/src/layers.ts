@@ -406,6 +406,8 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
       d.toughness = p;
       break;
     }
+    // statics.ts writes these as the changes they come to; none reaches this place.
+    case 'addLinkedActivated': case 'asLastExiled': break;
   }
 }
 
