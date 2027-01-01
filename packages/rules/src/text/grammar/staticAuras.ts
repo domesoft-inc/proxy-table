@@ -70,4 +70,8 @@ const secondAura: P<StaticRead> = map(seq(lit('as long as another aura is attach
   ({ mods: [given(abilities)], cond: atLeast({ subtypes: ['Aura'], attachedTo: 'host', other: true }, 1) }));
 const atLeast = (f: ObjectFilter, n: number): ConditionIR => ({ c: 'compare', a: { count: f }, cmp: '>=', b: n });
 
-export const auraStatics: P<StaticRead>[] = [byTheirHand, protectsAll, overItsToughness, attackTheirs, noCasting, monarchs, attackersHave, namedCostMore, madeArtifact, onlyEnchantment, secondAura];
+/** "You may reveal the first card you draw each turn as you draw it", "reveal the first card you draw on each of your turns". */
+const firstDraw: P<StaticRead> = map(seq(opt(lit('you may')), lit('reveal the first card you draw'), alt(map(lit('each turn'), () => false), map(lit('on each of your turns'), () => true)), opt(lit('as you draw it'))), ([may, , yours]) =>
+  ({ mods: [rule({ k: 'revealsFirstDraw', ...(yours ? { yourTurn: true as const } : {}), ...(may === undefined ? {} : { may: true as const }) })] }));
+
+export const auraStatics: P<StaticRead>[] = [firstDraw, byTheirHand, protectsAll, overItsToughness, attackTheirs, noCasting, monarchs, attackersHave, namedCostMore, madeArtifact, onlyEnchantment, secondAura];

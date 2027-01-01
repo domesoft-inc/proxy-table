@@ -1019,8 +1019,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'dayNight':
       // CR 732.1a: from one to the other; the first day or night of the game is no such change.
       return b.is !== null && b.was !== null ? [{ ...base, ev: 'dayNight', subject: null, player: null, dayNight: b.is, bindings: {} }] : [];
-    case 'plotted': case 'madness': case 'miracle': case 'spellBuried': {
-      const f = objFact(b.k === 'plotted' ? 'becomesPlotted' : b.k, b.obj);
+    case 'plotted': case 'madness': case 'miracle': case 'spellBuried': case 'shownDrawn': {
+      const f = objFact(b.k === 'plotted' ? 'becomesPlotted' : b.k === 'shownDrawn' ? 'revealsDrawn' : b.k, b.obj);
       return f ? [f] : [];
     }
     case 'unlocked': {
@@ -1486,6 +1486,8 @@ function drewFirst(events: readonly GameEvent[], e: GameEvent, state: GameState)
 function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => number): boolean {
   // From a graveyard: only what happened after the card got there (it sees no leaving it was part of, CR 603.10a).
   if (c.zone === 'stack') return e.e.k === 'cast' && e.e.obj === c.d.id;
+  // "Whenever you reveal a land card this way": by what this permanent says itself.
+  if (e.e.k === 'shownDrawn') return e.e.by.includes(c.d.id);
   if (c.zone === 'hand') return e.e.k === 'miracle' && e.e.obj === c.d.id;
   // Cycled or discarded: the card sees the discard that put it where it is (CR 702.29c); collect keeps that to its own.
   if (c.zone !== undefined) return c.entered < e.seq || (fact.ev === 'discards' && c.entered === e.seq) || buriedNow(c, e, fact);

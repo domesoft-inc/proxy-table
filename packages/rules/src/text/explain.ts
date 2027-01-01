@@ -1645,7 +1645,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.any && s.what.t === 'each' && s.what.filter.zone === 'hand' && s.free) return one('you may cast any number of ' + (s.only ? filterText(s.only, false) + ' ' : '') + 'spells from your hand without paying their mana costs');
       if (s.whose) return one('you may cast ' + (s.only ? article(filterText(s.only)).replace(/( cards?)?$/, ' card') : 'a card') + ' that player milled this way' + (s.free ? ' without paying its mana cost' : ''));
       if (s.copy && s.any) return one('copy the exiled cards. ' + (s.optional ? 'You may cast any number of the copies' : 'Cast the copies if able') + ' without paying their mana costs');
-      if (s.copy) return one((s.random ? 'choose one of the exiled cards at random and copy it' : 'copy the exiled card') + '. You may cast the copy ' + (s.instead ? 'by paying ' + costText(s.instead) + ' rather than paying its mana cost' : 'without paying its mana cost'));
+      if (s.copy) return one((s.random ? 'choose one of the exiled cards at random and copy it' : s.what.t === 'it' ? 'copy that card' : 'copy the exiled card') + '. You may cast the copy ' + (s.instead ? 'by paying ' + costText(s.instead) + ' rather than paying its mana cost' : s.free ? 'without paying its mana cost' : 'for its mana cost' + (s.less ? ', ' + costText({ mana: s.less, parts: [] }) + ' less' : '')));
       if (s.optional && next?.op === 'putRest' && next.hits && next.to === 'hand') { const said = stepWords(s).text; return { text: said + ". If you don't, put it into your hand", used: 2 }; }
       return one((s.by ? (s.byRef?.t === 'target' ? s.byRef.req.text : PLAYER_WORDS[s.by]) + ' may ' : s.optional ? 'you may ' : '') + (s.play ? 'play ' : 'cast ') + (s.what.t === 'aside' ? castAsideText(s, filterText) : s.what.t === 'each' && s.what.filter.zone === 'hand' && s.what.filter.controller === 'you' ? oneFromHand({ ...s.what.filter, ...s.only }).replace(/your hand$/, s.by && s.by !== 'you' ? 'their hand' : 'your hand') : s.what.t === 'linked' && s.what.all && s.only ? article(filterText({ ...s.only, zone: 'stack' })) + ' from among cards exiled with ~' : s.what.t === 'result' && (s.any || s.only) ? (s.any ? 'any number of ' + filterText({ ...s.only, zone: 'stack' }, true) : article(filterText({ ...s.only, zone: 'stack' }))) + ' from among the cards ' + (RESULT_WORDS[s.what.of] ?? s.what.of) + ' this way' : s.what.t === 'each' && s.what.filter.zone === 'graveyard' && s.what.filter.controller === 'you' ? (s.only ? oneFromYard({ ...s.what.filter, ...s.only }) : cardsOf(s.what.filter, 1, false) + ' from your graveyard') : s.what.t === 'self' ? '~ from your graveyard' : refText(s.what)) + (s.transformed ? ' transformed' : '') + (s.free ? ((s.any && s.what.t === 'result') || (s.what.t === 'aside' && (s.any || (s.max ?? 1) > 1)) ? ' without paying their mana costs' : ' without paying its mana cost') : '') + (s.anyMana ? ', and mana of any type can be spent to cast it' : '') + (s.what.t === 'it' && s.only?.manaValueIs ? ' if its mana value is ' + s.only.manaValueIs : '') + (s.mv ? " if that spell's mana value is " + (typeof s.mv.n === 'number' ? s.mv.n + ' or less' : (s.mv.cmp === '<' ? 'less than ' : s.mv.cmp === '=' ? 'the same as ' : 'less than or equal to ') + (JSON.stringify(s.mv.n) === '{"stat":"manaValue","of":{"t":"bound","name":"it"}}' ? 'that of the first spell' : quantityText(s.mv.n))) : '') + (s.exile ? '. If that spell would be put into a graveyard, exile it instead' : ''));
     case 'putRest': return one(putRestText(s) + (s.notCast ? " if it wasn't cast this way" : ''));
@@ -2063,6 +2063,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'explores': case 'connives': case 'mutates': return 'Whenever ' + subject + ' ' + w.ev;
     case 'exploits': return 'Whenever ' + subject + ' exploits a creature';
     case 'dayNight': return 'Whenever ' + (w.becomes === undefined ? 'day becomes night or night becomes day' : w.becomes === 'day' ? 'night becomes day' : 'day becomes night');
+    case 'revealsDrawn': return 'Whenever you reveal ' + subject + ' this way';
     case 'miracle': return 'When ' + subject + ' is revealed for its miracle';
     case 'spellBuried': return 'When ~ is put into a graveyard after resolving';
     case 'madness': return 'When ' + subject + ' is exiled by its madness';
@@ -2749,6 +2750,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'extraDie': return 'If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll';
     case 'assist': return 'Assist: another player can pay up to {' + (r.n === 'x' ? 'X' : r.n) + "} of ~'s cost";
     case 'castOnlyIf': return 'Cast ~ only ' + [...(r.during ? ['during ' + duringText(r.during)] : []), ...(r.cond ? [onlyIfText(r.cond)] : [])].join(' and only ');
+    case 'revealsFirstDraw': return (r.may ? 'You may reveal' : 'Reveal') + ' the first card you draw ' + (r.yourTurn ? 'on each of your turns' : 'each turn') + ' as you draw it';
     case 'winOnEmptyDraw': return (r.who === 'you' ? 'If you would draw a card while your library has no cards in it, you win' : 'If a player would draw a card while their library has no cards in it, that player wins') + ' the game instead';
     default: return r.k;
   }
@@ -2863,6 +2865,7 @@ function costChangeText(r: Extract<RuleModIR, { k: 'costChange' }>, turn: boolea
   if (typeof per === 'object' && 'happened' in per && per.happened === 'lifeLost' && per.who === 'opponents') return subject + ' ' + amount + dir + ' to cast for each 1 life your opponents have lost this turn';
   if (typeof per === 'object' && 'countersOn' in per) return subject + ' ' + amount + dir + ' to cast for each ' + per.kind + ' counter on ' + (per.countersOn.t === 'self' ? '~' : 'it');
   if (typeof per === 'object' && 'count' in per) return subject + ' ' + amount + dir + ' to cast for each ' + filterText(per.count);
+  if (r.delta.some((s) => s.kind !== 'generic')) return subject + ' ' + amount + dir + ' to cast for each of ' + quantityText(per);
   // "{2} less for each" of something: twice as much as there are.
   const each = r.delta.length === 1 && r.delta[0]?.kind === 'generic' ? r.delta[0].n : 1;
   return subject + ' X' + dir + ' to cast, where X is ' + (each === 1 ? '' : each === 2 ? 'twice ' : each + ' times ') + quantityText(per);

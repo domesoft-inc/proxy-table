@@ -33,6 +33,9 @@ export const SAME_MOST: readonly Pair[] = [
   // "Enchant Forest": what it is on is called by the same word, a land.
   [/\b([Ee])nchanted (?:Plains|Island|Swamp|Mountain|Forest) (?=has|is|gets|becomes)/g, '$1nchanted land '],
   [/(It's an Aura enchantment with enchant [^"\n]*"[^"\n]*?)\.(['’]?)" (?:~|[A-Z][^.\n"]*) loses all other abilities\./g, '$1$2," and it loses all other abilities.'],
+  // The first card drawn is shown, and each ability that looks at it is one of its own.
+  [/^((?:You may reveal|Reveal) the first card you draw (?:each turn|on each of your turns)(?: as you draw it)?\.) (Whenever you reveal [^\n]*? this way, [^\n]*?)(?: (Whenever you reveal [^\n]* this way, [^\n]*))?$/gm, (_all: string, a: string, b: string, c?: string) => [a, b, ...(c ? [c] : [])].join('\n')],
+  [/\b([A-Z][a-z]+) card or card with ([a-z]+)(?= from your graveyard)/g, (_all: string, kind: string, kw: string) => "card that's a" + (/^[AEIOU]/.test(kind) ? 'n ' : ' ') + kind + ' or has ' + kw],
   // What is done as it enters, with what it enters with (enterDeed.ts).
   [/^You may have (~|this land) enter tapped\. If you do, (you get [a-z]+ [a-z]+ counters\.)/gm, 'As $1 enters, you may tap $1. If you do, $2'],
   [/^As (~|this creature) enters, (you may reveal an? ([A-Z][a-z]+) card from your hand\. If you do) or if (you control an? \3), (\1 enters with [^.\n]*\.)/gm, "As $1 enters, if you don't control a $3, $2, $5\n$1 enters with a +1/+1 counter on it if $4."],

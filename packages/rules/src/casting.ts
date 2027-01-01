@@ -687,7 +687,7 @@ export function partPrompt(state: GameState, lib: CardLibrary, seat: Seat, id: O
  * the caller has asked.
  */
 export function castDuringResolution(
-  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; anyMana?: boolean; exile?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean; fits?: (spell: Derived) => boolean; /** A copy of the card is cast, not the card (CR 707.12). */ copy?: boolean; /** Paid in place of its mana cost (CR 118.9); as: the keyword it is the cost of, or that lets it be cast for nothing. */ instead?: CostIR; as?: string },
+  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; anyMana?: boolean; exile?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean; fits?: (spell: Derived) => boolean; /** A copy of the card is cast, not the card (CR 707.12). */ copy?: boolean; /** Paid in place of its mana cost (CR 118.9); as: the keyword it is the cost of, or that lets it be cast for nothing. */ instead?: CostIR; as?: string; /** What its mana cost is less (CR 601.2f). */ less?: CostSymbol[] },
   resume: (spell: ObjId) => Task, declined: Task,
 ): Refusal | { ok: true; spell: ObjId } {
   const problem = castNowProblem(state, lib, seat, id, { ...opts, free: opts.free === true || opts.instead !== undefined });
@@ -736,6 +736,7 @@ export function castDuringResolution(
   if (opts.instead) said.way = { cost: 'alt', alt: clone(opts.instead), tag: opts.as ?? 'alternative', label: 'for ' + costText(opts.instead) + ' rather than its mana cost', ...(via !== undefined ? { via } : {}) };
   else if (opts.free) said.way = { cost: 'free', ...(opts.as ? { tag: opts.as } : {}), label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
   else if (via !== undefined || opts.exile || opts.anyMana) said.way = { cost: 'normal', label: opts.anyMana ? 'mana of any type can be spent' : '', ...(via !== undefined ? { via } : {}), ...(opts.anyMana ? { anyMana: true as const } : {}) };
+  if (opts.less) said.way = { ...(said.way ?? { cost: 'normal', label: '' }), less: clone(opts.less) };
   if (opts.exile && said.way) said.way.exile = true;
   state.casting = { obj: spell.id, seat, checkpoint, nested: true };
   pushTask(state, resume(spell.id));

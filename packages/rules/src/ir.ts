@@ -676,6 +676,8 @@ export type StepIR =
        * its place (CR 707.12); the card stays there, and one that is not cast is never made (CR 707.12a, 704.5e).
        */
       copy?: true;
+      /** "That copy costs {2} less to cast" (CR 601.2f). */
+      less?: CostSymbol[];
       /** "By paying {3} rather than paying its mana cost" (CR 118.9). as: the keyword whose cost it is. */
       instead?: CostIR; as?: 'madness' | 'suspend';
       /** "Choose one of them at random": the seeded generator picks which of them is meant, before anything is asked. */
@@ -2430,7 +2432,7 @@ export interface TriggerIR {
   /** transforms only: the permanent turned to its back face. */
   toBack?: true;
   ev: 'enters' | 'dies' | 'leaves' | 'attacks' | 'blocks' | 'dealsDamage' | 'dealtDamage' | 'cast' | 'step'
-    | 'becomesTarget' | 'draws' | 'proliferates' | 'collectsEvidence' | 'scries' | 'bends' | 'foretells' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'dayNight' | 'madness' | 'miracle' | /** An instant or sorcery with haunt was put into its owner's graveyard as it resolved (CR 702.55a). */ 'spellBuried' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp' | /** A spell merged with it by mutate (CR 702.140d). */ 'mutates'
+    | 'becomesTarget' | 'draws' | /** "Whenever you reveal a land card this way": with its own 'revealsFirstDraw'. */ 'revealsDrawn' | 'proliferates' | 'collectsEvidence' | 'scries' | 'bends' | 'foretells' | 'gainsLife' | 'mills' | 'tapped' | 'becomesBlocked' | 'untapped' | 'unattached' | 'transforms' | 'becomesMonstrous' | 'becomesPlotted' | 'dayNight' | 'madness' | 'miracle' | /** An instant or sorcery with haunt was put into its owner's graveyard as it resolved (CR 702.55a). */ 'spellBuried' | 'explores' | 'connives' | 'exploits' | 'turnedFaceUp' | /** A spell merged with it by mutate (CR 702.140d). */ 'mutates'
     /** "Whenever you exert a creature", and the "When you do" linked to "You may exert ~ as it attacks" (CR 701.43d, 607.2h). */
     | 'exerted' | 'chapterResolved' | 'crewed' | 'attackTriggers' | 'unlocks'
     /** "Whenever ~ enlists a creature" (CR 702.154); the creature tapped for it is the binding 'enlisted'. */
@@ -2899,6 +2901,8 @@ export type RuleModIR =
       damageOnly?: true }
   /** "If you would draw a card while your library has no cards in it, you win the game instead" (CR 104.2b). */
   | { k: 'winOnEmptyDraw'; who: PlayerRef }
+  /** "Reveal the first card you draw each turn" (firstDraw in miracle.ts): as it is drawn; may: only if they wish. */
+  | { k: 'revealsFirstDraw'; yourTurn?: true; may?: true }
   /** "You draw a card during each opponent's draw step" (CR 504.1): a draw of its own, not a trigger. */
   | { k: 'drawInOthers' }
   /** "No more than one creature can attack ~ each combat" (CR 508.1c). */

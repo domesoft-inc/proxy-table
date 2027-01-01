@@ -346,7 +346,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     case 'acted': return e.act === 'dealtExcess' ? null : e.act === 'enlists' ? capital(obj(e.obj)) + ' enlists ' + obj(e.tapped) + '.' : capital(obj(e.obj)) + ' ' + (e.act === 'exerted' ? 'is exerted' : e.act === 'turnedFaceUp' ? 'is turned face up' : e.act === 'becomesRenowned' ? 'becomes renowned' : e.act) + '.';
     case 'did': return e.act === 'searches' ? who(e.seat) + ' searches their library.' : null;
     case 'miracle': return capital(obj(e.obj)) + ' is revealed for its miracle.';
-    case 'spellBuried': return null;
+    case 'spellBuried': case 'shownDrawn': return null;
     case 'madness': return capital(obj(e.obj)) + ' is exiled by its madness.';
     case 'venture': return who(e.seat) + ' ventures into ' + DUNGEONS[e.dungeon][e.room]?.name + ' (' + e.dungeon + ').';
     case 'dungeonDone': return who(e.seat) + ' completes ' + e.dungeon + '.';
