@@ -111,10 +111,25 @@ export function settleThatMany(read: AbilityBody): AbilityBody {
   // "if ... you control a prime number of lands, ... put that many +1/+1 counters on it": as many as there are of what the condition counted.
   const prime = body.kind === 'triggered' ? (body.ifCond?.c === 'all' ? body.ifCond.conds : [body.ifCond]).find((c) => c?.c === 'prime') : undefined;
   if (prime?.c === 'prime') return { ...body, effect: JSON.parse(JSON.stringify(body.effect).split(MANY).join(JSON.stringify(prime.of))) as EffectIR } as AbilityBody;
+  // "Whenever you roll a 1 or 2, put that many +1/+1 counters on ~": the number rolled (CR 706.2).
+  if (body.kind === 'triggered' && body.when.ev === 'rolls' && !body.when.or && !body.when.oneOrMore && !/"op":"(?:roll|chooseValue|delayed)"/.test(JSON.stringify(body.effect))) return { ...body, effect: JSON.parse(JSON.stringify(body.effect).split(MANY).join('{"bound":"rolled"}')) as EffectIR };
   const fix = (e: EffectIR): EffectIR => {
     let made = false;
+    /** The number the instruction just before was carried out with, while the next ones still say "that many". */
+    let kept: Quantity | null = null;
+    const PLAIN = ['search', 'draw', 'gainLife', 'token', 'damage', 'counters', 'loseLife'];
     return { steps: e.steps.map((s, i): StepIR => {
       if (s.op === 'roll' || s.op === 'chooseValue') made = made || s.op === 'roll' || s.of === 'number';
+      // "You may discard any number of cards. If you do, draw that many cards"; "... Put that many +1/+1 counters on ~ and draw that many cards"; "remove all charge counters from ~ and create that many tokens".
+      const last = e.steps[i - 1];
+      const chosen = (x: StepIR | undefined): boolean => x?.op === 'discard' && x.upTo === true;
+      if (!made && s.op === 'may' && s.body.steps.length === 1 && chosen(s.body.steps[0]) && s.ifYouDo && s.ifYouDo.steps.every((x) => PLAIN.includes(x.op))) return { ...s, ifYouDo: JSON.parse(JSON.stringify(s.ifYouDo).split(MANY).join(JSON.stringify({ result: 'discarded' }))) as EffectIR };
+      kept = last?.op === 'may' && !last.ifYouDo && !last.ifYouDont && !last.whenYouDo && last.body.steps.length === 1 && chosen(last.body.steps[0]) ? { result: 'discarded' }
+        : last?.op === 'counters' && last.remove === true && last.all === true ? { result: 'countersRemoved' } : chosen(last) ? { result: 'discarded' } : kept;
+      if (!made && kept !== null) {
+        if (PLAIN.includes(s.op) && ownWords(s).includes(MANY)) return JSON.parse(JSON.stringify(s).split(MANY).join(JSON.stringify(kept))) as StepIR;
+        kept = null;
+      }
       // "You may remove any number of counters from among creatures you control. If you do, put that many ...": as many as came off.
       if (!made && s.op === 'may' && s.body.steps.length === 1 && s.body.steps[0]?.op === 'takeCounters' && s.ifYouDo) return { ...s, ifYouDo: JSON.parse(JSON.stringify(s.ifYouDo).split(MANY).join(JSON.stringify({ result: 'countersRemoved' }))) as EffectIR };
       const before = e.steps[i - 1];

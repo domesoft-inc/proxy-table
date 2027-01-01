@@ -6,7 +6,7 @@ import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { ahead, alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { attachedSubject, groupSubject, kindOf, knownEvent, opposingEvent, subject, whoseWord } from './trigger.js';
+import { attachedSubject, groupSubject, kindOf, knownEvent, subject, whoseWord } from './trigger.js';
 import { ORDINAL_WORDS } from './vocab.js';
 
 const SELF: ObjectFilter = { nameIsSelf: true };
@@ -125,7 +125,7 @@ const seldom: P<TriggerIR> = alt<P<TriggerIR>[]>(
 );
 
 /** Every event of this file that is about one description. */
-export const eventsRare: P<TriggerIR> = alt<P<TriggerIR>[]>(deed, inTheirTurn, controlling, map(seq(lit('damage that would be dealt to'), alt(map(word('you'), () => 'your' as const), map(lit('an opponent'), () => 'opponent' as const)), lit('is prevented')), ([, w]): TriggerIR => ({ ev: 'prevented', whose: w })), spellOfTurn, creatureDeed, attackPlayer, opposingEvent(manyOpposed), anyPlayers, manyOpponents, seldom, ownMove, gone);
+export const eventsRare: P<TriggerIR> = alt<P<TriggerIR>[]>(deed, inTheirTurn, controlling, map(seq(lit('damage that would be dealt to'), alt(map(word('you'), () => 'your' as const), map(lit('an opponent'), () => 'opponent' as const)), lit('is prevented')), ([, w]): TriggerIR => ({ ev: 'prevented', whose: w })), spellOfTurn, creatureDeed, attackPlayer, manyOpposed, anyPlayers, manyOpponents, seldom, ownMove, gone);
 
 /** The words an event of either description may be about. */
 const EITHER_EVENTS: readonly TriggerIR['ev'][] = ['enters', 'dies', 'leaves', 'attacks', 'blocks', 'dealsDamage', 'tapped', 'untapped', 'becomesTarget', 'transforms', 'sacrificed'];

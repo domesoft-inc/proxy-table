@@ -41,7 +41,7 @@ export function lastTurnText(c: Extract<ConditionIR, { c: 'lastTurn' }>): string
   const n = c.n === undefined ? null : c.n + ' or more ';
   if (c.what === 'creatureEntered') return 'you had ' + (n === null ? 'another creature' : n + 'other creatures') + ' enter under your control last turn';
   return (c.who === 'you' ? 'you' : c.who === 'opponent' ? 'an opponent' : 'a player')
-    + (c.what === 'lifeLost' ? ' lost ' + (n ?? '') + 'life' : c.what === 'spell' ? ' cast ' + (n === null ? 'a spell' : n + 'spells') : ' drew ' + (n === null ? 'a card' : n + 'cards')) + ' last turn';
+    + (c.what === 'noncombatDamage' ? ' was dealt ' + (n ?? '') + 'noncombat damage' : c.what === 'lifeLost' ? ' lost ' + (n ?? '') + 'life' : c.what === 'spell' ? ' cast ' + (n === null ? 'a spell' : n + 'spells') : ' drew ' + (n === null ? 'a card' : n + 'cards')) + ' last turn';
 }
 
 const CAST_FROM = { spellFromHand: 'from your hand', spellFromExile: 'from exile', spellFromElsewhere: 'from anywhere other than your hand' } as const;

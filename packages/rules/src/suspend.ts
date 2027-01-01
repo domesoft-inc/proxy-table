@@ -103,7 +103,7 @@ export function finishSpecial(state: GameState, lib: CardLibrary, obj: GameObjec
   if (state.casting?.obj === obj.id) endCast(state, 'finished');
   if (special.k === 'turnUp') {
     // The players may have given it to somebody else meanwhile: then it is no longer this player's to turn up.
-    if (card && controllerOf(state, lib, card) === seat) turnUp(state, lib, card, special.mega, st.x);
+    if (card && controllerOf(state, lib, card) === seat) turnUp(state, lib, card, special.mega, st.x, seat);
   } else if (special.k === 'foretell') {
     if (card && card.zone === 'hand') foretell(state, lib, card, seat);
   } else if (special.k === 'plot') {

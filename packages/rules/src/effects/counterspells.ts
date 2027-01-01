@@ -256,7 +256,7 @@ function counterOne(run: Run, step: Extract<StepIR, { op: 'counter' }>, id: ObjI
   }));
   const low = step.to === 'bottom' || (step.to === 'either' && answers?.[0]?.k === 'modes' && answers[0].modes[0] === 1);
   removeFromStack(state, lib, id, 'countered', !sent ? 'graveyard' : step.exiles ? 'exile' : step.to === 'bottom' || step.to === 'either' ? 'library' : step.to ?? 'graveyard',
-    { ...(low ? { pos: 'bottom' as const } : {}), ...(step.to === 'battlefield' ? { controller: run.you } : {}) });
+    { by: run.you, ...(low ? { pos: 'bottom' as const } : {}), ...(step.to === 'battlefield' ? { controller: run.you } : {}) });
   // Countered also while the owner of a commander is still asked where it goes (CR 701.6a, 903.9b).
   noteCountered(run, id, lki, target.card);
   const now = step.exiles && target.card !== null ? state.cards[target.card]?.obj : undefined;
@@ -335,6 +335,13 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     return step.then?.steps ?? 'next';
   };
   let cost = step.cost;
+  if (step.ownMana) {
+    const source = run.self === null ? undefined : findObject(state, run.self);
+    const mana = source ? chars(state, run.lib, source.id).manaCost : null;
+    if (!mana) return step.otherwise?.steps ?? 'next';
+    // (X is 0 but on the stack, CR 107.3g.)
+    cost = withX({ ...cost, mana: [...mana, ...(cost.mana ?? [])] }, 0);
+  }
   if (step.x !== undefined) {
     // "pay {X}, where X is ...": worked out as the payment is offered (CR 107.3c, 608.2h).
     const x = whole(quantity(run, step.x));
@@ -353,7 +360,9 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }
   if (cost.parts.some((p) => (p.k === 'energy' || (p.k === 'life' && step.x === undefined && run.st.x === null)) && typeof p.n === 'object' && 'x' in p.n)) return payChosen(run, step, cost, seats[0], answers);
-  if (cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && !('x' in p.n))) {
+  // "Any player may pay half their life": another amount for each of them, worked out as that one is asked.
+  const byLife = step.who === 'eachPlayer' || step.who === 'eachOpponent' ? cost.parts.find((p) => p.k === 'life' && JSON.stringify(p.n).includes('{"lifeOf":"thatPlayer"}')) : undefined;
+  if (!byLife && cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && !('x' in p.n))) {
     const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && !('x' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
     if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or not (the engine could not work out how much).');
     cost = { ...cost, parts: parts as CostIR['parts'] };
@@ -380,6 +389,11 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   let done = typeof memo.scr === 'number' ? memo.scr : 0;
   for (;;) {
     const seat = seats[done];
+    if (byLife && seat !== undefined) {
+      const n = whole(quantity({ ...run, st: { ...run.st, bindings: { ...run.st.bindings, player: { player: seat } } } }, (byLife as Extract<typeof byLife, { k: 'life' }>).n));
+      if (n === null) return MANUAL('Offer the payment (the engine could not work out how much life).');
+      cost = { ...cost, parts: cost.parts.map((p) => (p.k === 'life' ? { ...p, n } : p)) };
+    }
     if (seat === undefined && !step.otherwise) nothingToSpeakOf(run, step.then);
     if (seat === undefined) return step.otherwise ? (seats.length === 1 && seats[0] !== undefined ? ofThem(run, step.who, seats[0], step.otherwise.steps) : step.otherwise.steps) : 'next';
     if (answers) {
@@ -453,6 +467,7 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
   if (seat === undefined || !payable(least)) return refusal();
   const life = cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object');
   const most = step.most === undefined ? null : whole(quantity(run, step.most));
+  if (most !== null && most < least) return refusal();
   let max = least;
   while (max < Math.min(most ?? Infinity, times?.max ?? (life ? 9999 : 99)) && payable(max + 1)) max += 1;
   const a = answers?.[0];

@@ -197,7 +197,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   }
   const without = step.elseDiscard === undefined ? [] : seats.filter((seat) => options(seat).length === 0);
   // Told before the creature goes, so that one that exploits itself still sees it (CR 702.110b).
-  if (step.exploits && all.length > 0 && run.self !== null && findObject(state, run.self)?.zone === 'battlefield') noteActed(state, run.self, 'exploits');
+  if (step.exploits && all.length > 0 && run.self !== null && findObject(state, run.self)?.zone === 'battlefield') noteActed(state, run.self, 'exploits', { given: all[0] as ObjId });
   const gone = moveNoted(run, 'sacrificed', all, 'graveyard', 'sacrifice');
   if (!step.rest) memo.them = [...gone, ...vanished(run)];
   if (without.length === 0) return 'next';

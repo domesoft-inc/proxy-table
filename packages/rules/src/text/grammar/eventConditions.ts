@@ -70,6 +70,8 @@ export const eventIf: P<ConditionIR> = map(seq(word('if'), about), ([, c]) => c)
 /** "If one or more of them entered from a graveyard or was cast from a graveyard", "if two or more of those creatures are attacking you ...": which of them count for a "one or more" event, as parts of the event itself. */
 export const groupIf: P<Partial<TriggerIR>> = map(seq(word('if'), alt<P<Partial<TriggerIR>>[]>(
   map(lit('one or more of them entered from a graveyard or was cast from a graveyard'), () => ({ ev: 'enters', from: ['graveyard'], orCast: true })),
+  map(lit('they entered or were cast from a graveyard'), () => ({ ev: 'enters', from: ['graveyard'], orCast: true })),
+  map(lit('one or more of them entered from exile or was cast from exile'), () => ({ ev: 'enters', from: ['exile'], orCast: true })),
   map(seq(number, lit('or more of those creatures are attacking you and'), punct('/'), lit('or planeswalkers you control')), ([n]) => ({ ev: 'attacks', defender: 'youOrYours', attackers: ['>=', n], recheck: true })),
 )), ([, w]) => w);
 /** The event with those parts, or null when it is no such event or says something of the kind already. */

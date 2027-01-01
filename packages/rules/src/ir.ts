@@ -587,6 +587,8 @@ export type StepIR =
       joined?: true;
       /** "Where X is less than or equal to the amount of life you gained", "X can't be greater than ...": the X chosen is at most this (CR 107.3f). */
       most?: Quantity;
+      /** "Pay its mana cost": the mana cost of the source as the payment is offered, over and above cost; without one it cannot be paid (CR 118.6, 202.1b). */
+      ownMana?: true;
       /** "pay one or more {E}": the X of cost is at least this, or nothing is paid. */
       least?: 1;
       /** "pay any amount of {R}": the {X} of cost is that much mana of this color; the amount paid is "that much" in what follows. */
@@ -1065,7 +1067,7 @@ export type StepIR =
    * n: "flip a coin three times", that many flips. The flips won are the 'flipsWon' binding
    * ("for each flip you won") for the rest of the effect.
    */
-  | { op: 'flip'; win?: EffectIR; lose?: EffectIR; n?: Quantity; /** "until you lose a flip": how many were won is counted (CR 705). */ untilLost?: true; /** "... or choose to stop flipping". */ stop?: true; /** "If you lose a flip, ~ has no effect": then none counts as won. */ wasted?: true }
+  | { op: 'flip'; /** Who flips and wins or loses (CR 705.1), the controller unless said. */ who?: PlayerRef; win?: EffectIR; lose?: EffectIR; n?: Quantity; /** "until you lose a flip": how many were won is counted (CR 705). */ untilLost?: true; /** "... or choose to stop flipping". */ stop?: true; /** "If you lose a flip, ~ has no effect": then none counts as won. */ wasted?: true }
   /**
    * "Roll a d20" (CR 706.1): the controller rolls one die with that many sides. The result is the
    * 'rolled' binding ("the result") for the rest of the effect; a results table (CR 706.3) is read
@@ -1630,7 +1632,7 @@ export type DoneByEach = 'discarded' | 'sacrificed';
 /** Of a search: only cards that have the name one of these has (CR 201.2); each: "for each of those permanents, a card with the same name as that permanent", so no more of a name than there are of them. */
 export interface NamesOf { of: Ref; each?: true }
 
-export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 'exiled' | 'milled' | 'returned' | 'tapped' | 'untapped' | 'died'
+export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 'exiled' | 'milled' | 'returned' | 'tapped' | 'untapped' | 'goaded' | 'died'
   /** Cast by "you may cast that card" while the effect resolves (StepIR castNow, CR 608.2g). */
   | 'cast'
   /** Chosen or revealed by behold (CR 701.4a). */
@@ -1658,7 +1660,7 @@ export type PileFate = 'hand' | 'graveyard' | 'library' | 'exile' | 'battlefield
 /** A marker on a permanent with no rules meaning of its own (CR 702.112b). */
 /** Keyword actions a trigger watches a permanent do (CR 701.44, 701.50). */
 /** ... or that it was turned face up (CR 708.8). */
-export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'trains' | 'becomesRenowned' | 'dealtExcess';
+export type KeywordAct = 'explores' | 'connives' | 'exploits' | 'exerted' | 'enlists' | 'turnedFaceUp' | 'mutates' | 'fights' | 'evolves' | 'trains' | 'becomesRenowned' | 'dealtExcess' | 'saddled';
 /** What "Gift ..." can promise besides a card (CR 702.174d-i): the words after "gift", and how it is said. */
 export const GIFTS = { 'a food': 'a Food', 'a treasure': 'a Treasure', 'a tapped fish': 'a tapped Fish', 'an octopus': 'an Octopus', 'an extra turn': 'an extra turn' } as const;
 
@@ -1762,6 +1764,8 @@ export interface Trait {
   on?: 'creature' | 'land' | 'permanent';
   /** "A kicked spell" (CR 702.33d): said of a spell on the stack. */
   kicked?: true;
+  /** "A foretold card" (CR 702.143a): said of a card in exile. */
+  foretold?: true;
   /** "That's both red and white": every one of these colours (CR 105.2). */
   colorsAll?: Color[];
   /** "You don't own" (CR 108.3): another player's, whoever controls it. */
@@ -1790,12 +1794,16 @@ export interface Trait {
   attackingHost?: true;
   /** "That wasn't cast" (CR 707.10): a copy put on the stack. */
   uncast?: true;
+  /** A double-faced card, token or permanent (CR 712.1): a flip card, a split card or an adventurer is none. */
+  twoFaces?: true;
   /** "Target loyalty ability" (CR 606.1): said of an ability on the stack. */
   loyalty?: true;
   /** Said of a creature: its controller did this at least once this turn ("each opponent who cast a spell this turn can't attack with creatures"). */
   controllerDid?: 'spell' | 'attack';
   /** "With a mana ability" (CR 605.1). */
   makesMana?: true;
+  /** "With doctor's companion" (CR 702.124m): a rule of its deck, printed on it. */
+  companion?: true;
   /** "With an activated ability", or with one "that isn't a mana ability" (CR 602.1, 605.1a). */
   activates?: 'any' | 'notMana';
   /** "That shares a color with a legendary creature you control": with any permanent that fits (CR 105.2). */
@@ -2377,7 +2385,7 @@ export type ConditionIR =
       /** For sacrificed: only permanents of this card type or subtype ("if you sacrificed two or more artifacts this turn", "a Food"). */
       of?: string }
   /** Something happened during the turn before this one, whoever's it was: "if a player cast two or more spells last turn" (one player did). n defaults to one or more; "no spells were cast" is the not of it. */
-  | { c: 'lastTurn'; what: 'spell' | 'lifeLost' | 'cardDrawn' | /** Of creatures other than the source, "another creature entered under your control last turn". */ 'creatureEntered'; who: 'you' | 'opponent' | 'aPlayer'; n?: number }
+  | { c: 'lastTurn'; what: 'spell' | 'lifeLost' | 'cardDrawn' | /** Dealt damage that was no combat damage (CR 120.2b). */ 'noncombatDamage' | /** Of creatures other than the source, "another creature entered under your control last turn". */ 'creatureEntered'; who: 'you' | 'opponent' | 'aPlayer'; n?: number }
   /** A fact of this turn about particular objects: "if ~ dealt combat damage to a player this turn" (turnFacts.ts). */
   | { c: 'turnFact'; fact: TurnFactIR }
   /** "if ~ attacked this turn"; of what the source is attached to: "if equipped creature didn't attack this turn". */
@@ -2478,7 +2486,7 @@ export type ConditionIR =
   /** "You controlled a Dragon as you cast ~" (CR 601.2i, 608.2h): noted as it became cast, whatever is controlled later. */
   | { c: 'castHow'; controlled: ObjectFilter }
   /** Inside forPlayer, of that player; else of "you": has the most life or is tied for it, or is the monarch. */
-  | { c: 'playerIs'; as: 'mostLife' | 'monarch' | 'initiative' }
+  | { c: 'playerIs'; as: 'mostLife' | 'monarch' | 'initiative' | /** "That player attacked you during their last turn": the last one they finished. */ 'attackedYouLast' }
   /** "It's attacking the player with the most life or tied for most life": the source attacks that player, not something they control (CR 506.2, 508.5). */
   | { c: 'attackingPlayer'; as: 'mostLife' | 'monarch' | 'initiative' }
   /** "A player's life total is less than or equal to half their starting life total". */
@@ -2552,9 +2560,24 @@ export interface TriggerMore {
   givenUpOrDestroyed?: true;
   /** For countersPut: "on one or more creatures": once for all of them. */
   together?: true;
+  /** For dealsDamage: "deals combat damage to its owner" (CR 108.3). */
+  toOwner?: true;
+  /** For cast and activates: among its targets is an opponent, any player, or a permanent that fits ("a spell that targets an opponent or a creature an opponent controls", CR 115.1). */
+  aims?: { opponent?: true; player?: true; filter?: ObjectFilter };
+  /** For activates: "without {T} in its activation cost" (CR 602.1a). */
+  noTap?: true;
+  /** For exploits: what was sacrificed for it (CR 702.110b). */
+  exploited?: ObjectFilter;
+  /** For becomesTarget: of any player as well ("a player or permanent becomes the target"). */
+  anyPlayer?: true;
+  /** With time: only the events about the same player count, or about the same object ("the first time counters have been put on that creature this turn"). */
+  timeOf?: 'player' | 'object';
   /** Which time this turn it is: "for the first time each turn", "your third die each turn", "other than your first spell each turn" (CR 603.2h). */
   time?: [Comparison, number];
 }
+
+/** The names of the amounts an ability that triggers on an exploit asks of the creature given up, as it was (CR 608.2h). */
+export const EXPLOITED_STAT = { power: 'exploitedPower', toughness: 'exploitedToughness' } as const;
 
 /** What other cards call an activated ability by: boast (CR 702.142), outlast (CR 702.107), embalm or eternalize (CR 702.128, 702.129). */
 export type KeywordAbilityName = 'boast' | 'outlast' | 'embalm';
@@ -2635,6 +2658,8 @@ export interface TriggerIR {
     /** discovers, manifestsDread: CR 701.57, 701.62. dealtExcess: a permanent was dealt excess damage (CR 120.10), once however many sources dealt it. putIntoLibrary: a card reached a library from another zone. */
     /** finishVoting: all votes of one vote are in (CR 701.38). */
     | 'finishVoting'
+    /** spellCountered: whose is the player who controlled the spell, more.byYou whose spell or ability countered it (CR 701.6a). solvesCase: CR 720.3a. saddled: CR 702.171b. */
+    | 'spellCountered' | 'solvesCase' | 'saddled'
     | 'discovers' | 'manifestsDread' | 'dealtExcess' | 'putIntoLibrary';
   level?: number;
   /** For scries: only a scry, or only a surveil ("whenever you scry", CR 701.22, 701.25). */

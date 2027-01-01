@@ -90,7 +90,7 @@ const stackItem: P<ObjectFilter> = alt(loyaltyItem, map(seq(alt(
 
 /** "from an artifact source", "from a colorless source", "from another legendary source that's not a commander" (CR 113.7). */
 const fromSource: P<NonNullable<ObjectFilter['fromSource']>> = map(seq(word('from'), alt(map(word('a', 'an'), () => false), map(word('another'), () => true)), alt<P<NonNullable<ObjectFilter['fromSource']>>[]>(
-  map(word('artifact', 'creature', 'enchantment', 'planeswalker', 'land'), (w) => ({ types: [w as CardType] })),
+  map(seq(word('artifact', 'creature', 'enchantment', 'planeswalker', 'land'), opt(map(seq(word('or'), word('artifact', 'creature', 'enchantment', 'planeswalker', 'land')), ([, w]) => w))), ([w, or]) => (or ? { anyOf: [{ types: [w as CardType] }, { types: [or as CardType] }] } : { types: [w as CardType] })),
   map(word('noncreature'), () => ({ not: { types: ['creature' as const] } })),
   map(word('colorless'), () => ({ colorless: true as const })),
   map(word('legendary'), () => ({ supertypes: ['legendary' as const] })),
