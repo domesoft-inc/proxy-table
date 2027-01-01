@@ -4,12 +4,14 @@ import { chars, controllerOf } from '../characteristics.js';
 import { giveControl, mayTake, type ControlChange } from '../control.js';
 import { copiableValuesOf } from '../copyValues.js';
 import type { Answer } from '../prompts.js';
-import { newId } from '../rng.js';
+import { newId, nextInt } from '../rng.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
 import { putCounters } from '../replaceTasks.js';
 import type { ObjId, Seat } from '../state.js';
 import { apnapOrder, COLORS, countersOn, findObject, getObject, isPlaying, nextSeat } from '../state.js';
 import { rollDice } from './chance.js';
+import { emit } from '../events.js';
+import { ruleBoard } from '../rules.js';
 import type { Out, Run, StepOf } from './context.js';
 import { askFor, chosenOf, lastSeen, MANUAL, movedTo, moveAll, objectsOf, players, quantity } from './context.js';
 import { shareCreatureType } from '../creatureTypes.js';
@@ -109,6 +111,31 @@ export function exileUnlike(run: Run, step: StepOf<'exileUnlike'>): Out {
 export function backAfterwards(run: Run, step: StepOf<'backAfterwards'>): Out {
   for (const id of objectsOf(run, step.what)) { const spell = findObject(run.state, id); if (spell?.zone === 'stack' && spell.stack?.kind === 'spell') spell.stack.backTo = run.you; }
   return 'next';
+}
+
+/** One coin for each of them, in front of everyone; those with tails are destroyed together. */
+export function flipEach(run: Run, step: StepOf<'flipEach'>): Out {
+  const { state, lib, memo } = run;
+  const ids = objectsOf(run, { t: 'each', filter: step.filter });
+  if (ids.length === 0) return 'next';
+  // "If you would flip a coin, instead flip two coins and ignore one" would ask for every one of them.
+  if (ruleBoard(state, lib).mods.some((m) => m.src.controller === run.you && m.rule.k === 'twoCoins')) return MANUAL('Flip two coins for each of them, ignore one of the two, and destroy those left with tails.');
+  const tails = ids.filter(() => nextInt(state, 2) === 0);
+  const names = (of: readonly ObjId[]): string => of.map((id) => chars(state, lib, id).name).join(', ') || 'none';
+  emit(state, 'public', { k: 'note', text: 'A coin for each. Heads: ' + names(ids.filter((id) => !tails.includes(id))) + '. Tails: ' + names(tails) + '.' });
+  memo.them = tails;
+  return tails.length === 0 ? 'next' : [{ op: 'destroy', what: { t: 'it' } }];
+}
+
+export function randomCounter(run: Run, step: StepOf<'randomCounter'>): Out {
+  const { state } = run;
+  const self = run.self === null ? undefined : findObject(state, run.self);
+  if (!self || self.zone !== 'battlefield') return 'next';
+  const left = step.kinds.filter((k) => (self.counters[k] ?? 0) === 0);
+  const kind = left[left.length === 0 ? 0 : nextInt(state, left.length)];
+  if (kind === undefined) return 'next';
+  emit(state, 'public', { k: 'note', text: 'Chosen at random: ' + kind + '.' });
+  return [{ op: 'counters', kind, n: 1, on: { t: 'self' } }];
 }
 
 /** The player the instruction before was about, or a planeswalker of theirs: whose ability it is chooses (CR 608.2d). */

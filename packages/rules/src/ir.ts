@@ -552,6 +552,10 @@ export type StepIR =
   | { op: 'exileUnlike'; also: ObjectFilter[] }
   /** "Exile that card instead of putting it into your graveyard as it resolves. If you do, return it to your hand at the beginning of the next end step" (CR 614.1a, 603.7): marks the spell; stack.ts does the rest. */
   | { op: 'backAfterwards'; what: Ref }
+  /** "Flip a coin for each creature that isn't a Demon. Destroy each creature whose coin comes up tails" (CR 705.1): nobody wins or loses these; all are destroyed at once. */
+  | { op: 'flipEach'; filter: ObjectFilter }
+  /** "Choose a kind of counter at random that ~ doesn't have on it from among ... . Put a counter of that kind on ~" (CR 122.1). */
+  | { op: 'randomCounter'; kinds: string[] }
   /** "~ deals N damage to that player or a planeswalker that player controls": which one is chosen as this is carried out (CR 608.2d). */
   | { op: 'orWalker'; n: Quantity }
   /** "Create a token that's a copy of one of those permanents": of those the spell of the event targets and the filter takes in. */

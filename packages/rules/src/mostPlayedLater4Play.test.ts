@@ -163,3 +163,71 @@ it('as many dice as were paid for, and a counter for each spot (CR 706.2)', () =
   const n = t.sc.find('Hydra').counters['+1/+1'] ?? 0;
   expect(n >= 3 && n <= 18).toBe(true);
 });
+
+it('a planeswalker called by the first word of its name gets the counter (CR 201.5)', () => {
+  const t = playedWhole({ battlefield: [[readCard('Orrin Wrathful', 'Legendary Planeswalker — Orrin', '{4}', 'Whenever you gain life, put a loyalty counter on Orrin.', undefined)], []], hands: [[spell('You gain 3 life.', 'Balm')], []] });
+  t.sc.find('Orrin Wrathful').counters.loyalty = 2;
+  t.cast(0, 'Balm');
+  expect(t.sc.find('Orrin Wrathful').counters.loyalty).toBe(3);
+});
+
+it('all but one counter comes off, one life for each (CR 122.1)', () => {
+  const text = 'At the beginning of your upkeep, double the number of +1/+1 counters on ~ if its power is 16 or less. Otherwise, remove all but one +1/+1 counter from it, then you gain 1 life for each +1/+1 counter removed this way.';
+  byHand(false, text.replace('all but one +1/+1 counter', 'all but two +1/+1 counters'));
+  for (const [had, now, life] of [[14, 28, 40], [15, 1, 54]] as const) {
+    const t = playedWhole({ battlefield: [[], [being('Gran', '2/2', text)]], libraries: [deck(4, 'A'), deck(4, 'B')] });
+    t.sc.find('Gran').counters['+1/+1'] = had;
+    until(t, (s) => s.turn.active === 1 && s.turn.step === 'main1');
+    expect([t.sc.find('Gran').counters['+1/+1'], t.sc.state.players[1]?.life]).toEqual([now, life]);
+  }
+});
+
+it('the land that is found comes with a stun counter', () => {
+  const text = 'When ~ enters, destroy target nonbasic land an opponent controls. Its controller searches their library for a basic land card, puts it onto the battlefield tapped with a stun counter on it, then shuffles.';
+  byHand(false, text.replace('with a stun counter on it', 'with two stun counters on it'));
+  const plain = readCard('Meadow', 'Basic Land — Forest', '', '');
+  const t = playedWhole({ battlefield: [[], [readCard('Keep', 'Land', '', '{T}: Add {C}.')]], hands: [[being('Wyrm', '4/4', text)], []], libraries: [[], [being('A'), plain, being('B')]] });
+  t.cast(0, 'Wyrm', (p, x) => (p.body.k === 'chooseObjects' ? pick('Meadow')(p, x) : aimAt(['Keep'])(p, x)));
+  const land = t.sc.find('Meadow');
+  expect([t.sc.find('Keep').zone, land.zone, land.controller, land.status.tapped, land.counters.stun]).toEqual(['graveyard', 'battlefield', 1, true, 1]);
+});
+
+it('a power that becomes a number this way does its damage once (CR 603.12)', () => {
+  const text = '{R}: ~ gets +1/+0 until end of turn. When its power becomes 20 this way, it deals 20 damage to any target.';
+  byHand(false, text.replace('this way, ', ', '));
+  const t = playedWhole({ battlefield: [[being('Blaze', '18/6', text)], []] });
+  const life = [];
+  for (let i = 0; i < 3; i++) { t.activate(0, 'Blaze', 0, aimAt([1])); life.push(t.sc.state.players[1]?.life); }
+  expect([life, of(t, 'Blaze').power]).toEqual([[40, 20, 20], 21]);
+});
+
+it('a counter of a kind at random that is not there yet, until all are', () => {
+  const text = "At the beginning of combat on your turn, choose a kind of counter at random that ~ doesn't have on it from among flying, first strike, and +1/+1. Put a counter of that kind on ~.";
+  byHand(false, text.replace('at random ', ''));
+  const t = playedWhole({ battlefield: [[being('Crystal', '3/3', text)], []], libraries: [deck(4, 'A'), deck(4, 'B')] });
+  t.sc.find('Crystal').counters.flying = 1;
+  const kinds = (): number[] => ['flying', 'first strike', '+1/+1'].map((k) => t.sc.find('Crystal').counters[k] ?? 0);
+  until(t, (s) => s.turn.step === 'main2');
+  expect([kinds()[0], kinds().reduce((a, b) => a + b)]).toEqual([1, 2]);
+  for (let i = 0; i < 2; i++) { until(t, (s) => s.turn.active === 1 && s.turn.step === 'main2'); until(t, (s) => s.turn.active === 0 && s.turn.step === 'main2'); }
+  expect(kinds()).toEqual([1, 1, 1]);
+});
+
+it('a coin for each creature, and those with tails are destroyed together (CR 705.1)', () => {
+  const text = "When ~ enters, flip a coin for each creature that isn't a Demon, Devil, or Imp. Destroy each creature whose coin comes up tails.";
+  byHand(false, text.replace('whose coin comes up tails', "whose coin comes up heads or doesn't"));
+  const t = playedWhole({ battlefield: [deck(8, 'O'), [...deck(8, 'E'), being('Imp', '1/1', '', 'Creature — Imp')]], hands: [[being('Star', '6/6', text, 'Legendary Creature — Demon')], []] });
+  t.cast(0, 'Star');
+  const left = t.sc.state.zones.battlefield.map((id) => of(t, t.names([id])[0] as string).name);
+  expect([left.includes('Star'), left.includes('Imp'), left.length > 2 && left.length < 18]).toEqual([true, true, true]);
+});
+
+it('the life lost falls on the opponents once it is saddled (CR 702.171b)', () => {
+  const text = "Whenever ~ attacks, reveal the top card of your library and put it into your hand. You lose life equal to that card's mana value if ~ isn't saddled. Otherwise, each opponent loses that much life.\nSaddle 1";
+  for (const saddle of [false, true]) {
+    const t = playedWhole({ battlefield: [[being('Bronco', '0/2', text, 'Creature — Horse Mount'), being('Rider')], []], libraries: [[being('Top', '3/3', '', 'Creature — Ox', '{3}'), ...deck(3, 'A')], deck(4, 'B')] });
+    if (saddle) t.sc.find('Bronco').designations = ['saddled'];
+    until(t, (s) => s.turn.step === 'main2', (p) => (p.body.k === 'attackers' ? { k: 'attackers', attacks: [{ id: t.sc.id('Bronco'), target: { player: 1 } }] } : undefined));
+    expect([t.sc.find('Top').zone, t.sc.state.players.map((p) => p.life)]).toEqual(['hand', saddle ? [40, 37] : [37, 40]]);
+  }
+});

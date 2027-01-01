@@ -1717,6 +1717,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'noteMana': return one('note the type of mana spent to pay this activation cost');
     case 'copyEvery': return one((s.of === 'spells' ? 'copy all spells you control' : 'copy all other activated and triggered abilities you control') + '. You may choose new targets for the copies');
     case 'exileUnlike': return one('exile all creatures except those that share a creature type with a creature that convoked this spell' + s.also.map((f) => ', and all ' + filterText(f, true)).join(''));
+    case 'flipEach': return one('flip a coin for each ' + filterText(s.filter) + '. Destroy each of them whose coin comes up tails');
+    case 'randomCounter': return one("choose a kind of counter at random that ~ doesn't have on it from among " + s.kinds.slice(0, -1).join(', ') + ', and ' + s.kinds.at(-1) + '. Put a counter of that kind on ~');
     case 'orWalker': return one('~ deals ' + (equalTo(s.n) ? 'damage ' + equalTo(s.n) : amountText(s.n) + ' damage') + ' to that player or a planeswalker that player controls');
     case 'backAfterwards': return one("exile it instead of putting it into your graveyard as it resolves. If you do, return it to your hand at the beginning of the next end step");
     case 'copyOfTargeted': return one("create a token that's a copy of one of those permanents");

@@ -369,7 +369,9 @@ export function replaceSelf(s: string, names: SelfNames): string {
       return '~';
     });
   }
-  if (names.typed !== undefined && out.includes(names.typed)) out = out.replace(ACTS, (hit: string, before: string, word: string) => (word === names.typed ? before + '~' : hit));
+  if (names.typed !== undefined && out.includes(names.typed)) out = out.replace(ACTS, (hit: string, before: string, word: string) => (word === names.typed ? before + '~' : hit))
+    // "Put a loyalty counter on Orrin.": no permanent is meant by a type alone.
+    .replace(/(?<=\bcounters? on )(\p{Lu}[\p{L}'-]+)(?=[.,;])/gu, (word: string) => (word === names.typed ? '~' : word));
   if (/this\s/i.test(out)) for (const rx of THIS_OBJECT) out = out.replace(rx, '~');
   // What is left of a longer name next to "~" ("~ Vader", "Darth ~", "~, Child of ~") goes too.
   if (names.words.length > 0) out = absorbNameWords(out, names.words);

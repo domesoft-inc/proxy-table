@@ -75,6 +75,23 @@ const orWalker: P<Steps> = map(seq(lit('choose an opponent at random'), punct('.
 const opponentPicksOne: P<Steps> = map(seq(lit('reveal the top two cards of your library'), punct('.'), lit('an opponent chooses one of them'), punct('.'), lit('put that card into your hand and exile the other with a'), counterKind, lit('counter on it')),
   ([, , , , , kind]): Steps => [{ op: 'look', who: 'you', zone: 'library', n: 2, reveal: true }, { op: 'choosePlayer', from: 'opponent' },
     { op: 'piles', who: 'thatPlayer', pick: { n: 1 }, one: 'hand', other: 'exile', others: 'aside' }, { op: 'counters', kind, n: 1, on: { t: 'aside' } }]);
+/** "Flip a coin for each creature that isn't a Demon, Devil, or Imp. Destroy each creature whose coin comes up tails" (CR 705.1). */
+const flipEach: P<Steps> = map(seq(lit('flip a coin for each'), lazy(() => filterPhrase), punct('.'), lit('destroy each'), word('creature', 'permanent'), lit('whose coin comes up tails')),
+  ([, f, , , kind]) => (f.plural || !here(f.f) || (kind === 'creature') !== (f.f.types?.join() === 'creature') ? null : [{ op: 'flipEach', filter: f.f }]));
+/** "Choose a kind of counter at random that ~ doesn't have on it from among flying, ... and +1/+1. Put a counter of that kind on ~". */
+const listedKind: P<string> = alt(map(lit('first strike'), () => 'first strike'), map(lit('double strike'), () => 'double strike'), counterKind);
+const randomCounter: P<Steps> = map(seq(lit("choose a kind of counter at random that ~ doesn't have on it from among"), listedKind, many(map(seq(punct(','), opt(word('and')), listedKind), ([, , k]) => k)), punct('.'), lit('put a counter of that kind on ~')),
+  ([, a, more]): Steps | null => (more.length === 0 ? null : [{ op: 'randomCounter', kinds: [a, ...more] }]));
+/** "Remove all but one +1/+1 counter from it": of itself. */
+export const allButOne: P<Steps> = map(seq(lit('remove all but one'), counterKind, lit('counter from'), alt(lit('~'), lit('it'))), ([, kind]): Steps =>
+  [{ op: 'if', cond: { c: 'compare', a: { countersOn: { t: 'self' }, kind }, cmp: '>=', b: 2 }, then: { steps: [{ op: 'counters', kind, n: { minus: [{ countersOn: { t: 'self' }, kind }, 1] }, on: { t: 'self' }, remove: true }] } }]);
+/** "{R}: ~ gets +1/+0 until end of turn. When its power becomes 20 this way, it deals 20 damage to any target" (CR 603.12). */
+const powerBecomes: P<Steps> = map(seq(lit('~ gets +1/+0 until end of turn'), punct('.'), lit('when its power becomes'), number, lit('this way'), punct(','), lit('it deals'), number, lit('damage to'), target),
+  ([, , , n, , , , dealt, , to]): Steps => [{ op: 'pump', what: { t: 'self' }, p: 1, t: 0, dur: 'untilEOT' }, { op: 'if', cond: { c: 'compare', a: { stat: 'power', of: { t: 'self' } }, cmp: '=', b: n },
+    then: { steps: [{ op: 'may', who: 'you', must: true, body: { steps: [] }, whenYouDo: { steps: [{ op: 'damage', n: dealt, to }] } }] } }]);
+/** "Its controller searches their library for a basic land card, puts it onto the battlefield tapped with a stun counter on it, then shuffles". */
+const theirsStunned: P<Steps> = map(seq(lit('its controller searches their library for a'), lazy(() => filterPhrase), punct(','), lit('puts it onto the battlefield tapped with a'), counterKind, lit('counter on it'), punct(','), lit('then shuffles')),
+  ([, f, , , kind]) => (f.plural || f.f.controller !== undefined || !here(f.f) ? null : [{ op: 'search', who: 'controllerOfIt', filter: f.f, to: 'battlefield', n: 1, tapped: true, counters: { [kind]: 1 } }, { op: 'shuffle', who: 'controllerOfIt' }]));
 /** As sameWordsPlayed.ts writes it: the new targets in the same sentence. */
 export const copiesAll: P<Steps> = map(seq(lit('copy all spells you control'), punct(','), lit('then copy all other activated and triggered abilities you control with new targets as you choose')), (): Steps => [{ op: 'copyEvery', of: 'spells' }, { op: 'copyEvery', of: 'abilities' }]);
 const unlike: P<Steps> = map(seq(lit('exile all creatures except those that share a creature type with a creature that convoked'), alt(lit('this spell'), lit('~')), punct(','), lit('all artifacts'), punct(','), lit('and all enchantments')), (): Steps =>
@@ -114,4 +131,4 @@ export const becomesNamed = (granted: P<AbilityIR[]>): P<Steps> => map(seq(opt(l
 export const chosenBecome = (granted: P<AbilityIR[]>): P<Steps> => map(seq(lit('for as long as ~ remains on the battlefield'), punct(','), lit('the chosen permanents become'), subtype, word('artifacts'), word('with'), granted, lit('and lose all other abilities')),
   ([, , , kind, , , abilities]) => (!['Treasure', 'Clue', 'Food'].includes(kind.subtype) ? null : [{ op: 'become', what: IT, dur: 'whileSource', mods: [artifactOf(kind.subtype, false), ...layer6(abilities)] }]));
 
-export const laterAcross: P<Steps> = alt(entersMirrored, passAround, castSome, rollOff, perColor, summed, counterUpOrDown, temptedCopies, swapped, backAfterwards, counterAndSource, orWalker, opponentPicksOne, ifStrongest, copyOfTargeted, unlike, ownAndLesser, chosenForGood);
+export const laterAcross: P<Steps> = alt(entersMirrored, passAround, castSome, rollOff, perColor, summed, counterUpOrDown, temptedCopies, swapped, backAfterwards, flipEach, randomCounter, powerBecomes, theirsStunned, counterAndSource, orWalker, opponentPicksOne, ifStrongest, copyOfTargeted, unlike, ownAndLesser, chosenForGood);

@@ -41,6 +41,7 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   [/\bIt's a (Treasure|Clue|Food) artifact with "([^"]*?),?" and it loses all other card types\./g, (_all: string, kind: string, text: string) => 'It becomes a ' + kind + ' artifact with "' + text.replace(/\.?$/, '.') + '" and loses all other card types.'],
 
   [/\b([Pp]ut a card you own) (with an? \S+ counter on it) from exile into your hand\./g, '$1 in exile $2 into your hand.'],
+  [/\bYou lose life equal to that card's mana value if (this creature|~) isn't saddled\. Otherwise, each opponent loses that much life\./g, "If $1 isn't saddled, you lose life equal to that card's mana value. Otherwise, each opponent loses life equal to that card's mana value."],
   // What several dice show together is the result spoken of.
   [/\b([Rr]oll (?:X|two|three|four|five) (?:d\d+|[a-z]+-sided dice))(\. (?:It|~) enters with a number of \S+ counters on it equal to|\. Put a number of \S+ counters on ~ equal to) the total of those results\./g, '$1 and total the results$2 the result.'],
   // No target: chosen as this is carried out (CR 608.2d).
