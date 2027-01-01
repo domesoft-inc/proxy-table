@@ -24,7 +24,7 @@ function saysX(effect: AbilityOf<'triggered'>['effect']): boolean {
   if (asked) return true;
   const text = JSON.stringify(effect, (k, v: unknown) => (k === 'abilities' || k === 'ability' ? undefined
     : typeof v === 'object' && v !== null && (v as { op?: unknown }).op === 'delayed' && ofSpell((v as { when: TriggerIR }).when) ? undefined : v));
-  return /\{"x":true\}|"manaValueX"/.test(text) && !text.includes('"kind":"x"') && !/"k":"(?:energy|life)","n":\{"x":true\}/.test(text);
+  return /\{"x":true\}|"manaValueX"/.test(text) && !text.includes('"kind":"x"') && !asksForX(effect) && !/"k":"(?:energy|life)","n":\{"x":true\}/.test(text);
 }
 
 /** An X in a triggered ability that nothing defines, whatever else the card says. */

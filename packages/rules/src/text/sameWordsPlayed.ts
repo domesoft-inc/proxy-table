@@ -188,7 +188,7 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
     return verb + ' all ' + (kinds.length === 2 ? kinds.join(' and ') : kinds.slice(0, -1).join(', ') + ', and ' + z) + '.';
   }],
   // X stands for the same power in the sentence after (CR 107.3m would have it once for the whole ability).
-  [/\b(Sacrifice a creature\. When you do, [^.\n]+?) deals X damage to ([^.\n]*), where X is that creature's power\. If the sacrificed creature was (an? [A-Z][a-z]+), draw X cards\./g, "$1 deals damage equal to that creature's power to $2. If $3 was sacrificed this way, draw cards equal to the sacrificed creature's power."],
+  [/\b(Sacrifice a creature\. When you do, [^.\n]+?) deals X damage to ([^.\n]*), where X is that creature's power\. If the sacrificed creature was (an? [A-Z][a-z]+), draw X cards\./g, "$1 deals damage equal to that creature's power to $2. If that creature was $3, draw cards equal to its power."],
   // "Twice {X}" is {X}{X} (CR 107.3).
   [/\bpays twice \{X\}/g, 'pays {X}{X}'],
   [/\bExile up to twice X target\b/g, 'Exile up to X plus X target'],

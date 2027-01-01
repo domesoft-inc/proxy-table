@@ -88,8 +88,9 @@ describe('left to the players where the engine could not judge them', () => {
     expect(manual(one('When ~ enters, each other opponent loses 1 life.'))).toHaveLength(1);
   });
 
-  it('"one of them" outside a mill of several cards', () => {
-    expect(manual(one('Whenever one or more creatures you control die, return one of them to your hand.'))).toHaveLength(1);
+  it('"one of them" of what an event was about is chosen, and nothing where there is no such event', () => {
+    expect(isAutomatic(one('Whenever one or more creatures you control die, return one of them to your hand.'))).toBe(true);
+    expect(manual(one('Whenever a creature you control dies, return one of them to your hand.'))).toHaveLength(1);
   });
 
   it('what another creature was in combat with, once it has left the battlefield (CR 506.4); of the source the turn log knows', () => {

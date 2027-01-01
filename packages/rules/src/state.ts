@@ -1095,9 +1095,9 @@ export interface TurnLog {
   before?: LastTurn;
 }
 /** What can be asked of the turn before. */
-export type LastTurnThing = 'spell' | 'lifeLost' | 'cardDrawn' | 'creatureEntered';
+export type LastTurnThing = 'spell' | 'lifeLost' | 'cardDrawn' | 'creatureEntered' | 'noncombatDamage';
 /** The part of a turn's log kept for one turn more. */
-export type LastTurn = Pick<TurnLog, 'spells' | 'lifeLost' | 'cardsDrawn'> & { /** The creatures that entered, and under whose control. */ came?: { id: ObjId; seat: Seat }[] };
+export type LastTurn = Pick<TurnLog, 'spells' | 'lifeLost' | 'cardsDrawn' | 'noncombatTaken'> & { /** The creatures that entered, and under whose control. */ came?: { id: ObjId; seat: Seat }[] };
 /** The creatures that entered this turn, and under whose control (CR 603.6a). */
 const cameOf = (log: TurnLog): { id: ObjId; seat: Seat }[] => (log.asEntered ?? []).filter((d) => d.types.includes('creature')).map((d) => ({ id: d.id, seat: d.controller }));
 
@@ -1111,8 +1111,8 @@ export function turnLog(state: GameState): TurnLog {
     creaturesDied: zeros(), attackedWith: zeros(), attacked: [], damagedBy: {},
   };
   const before = lastTurnLog(state);
-  if (before && (before.came !== undefined || [before.spells, before.lifeLost, before.cardsDrawn ?? []].some((list) => list.some((n) => n > 0)))) {
-    fresh.before = { spells: [...before.spells], lifeLost: [...before.lifeLost], ...(before.cardsDrawn ? { cardsDrawn: [...before.cardsDrawn] } : {}), ...(before.came ? { came: [...before.came] } : {}) };
+  if (before && (before.came !== undefined || [before.spells, before.lifeLost, before.cardsDrawn ?? [], before.noncombatTaken ?? []].some((list) => list.some((n) => n > 0)))) {
+    fresh.before = { spells: [...before.spells], lifeLost: [...before.lifeLost], ...(before.cardsDrawn ? { cardsDrawn: [...before.cardsDrawn] } : {}), ...(before.noncombatTaken ? { noncombatTaken: [...before.noncombatTaken] } : {}), ...(before.came ? { came: [...before.came] } : {}) };
   }
   state.turn.log = fresh;
   return fresh;
@@ -1197,7 +1197,7 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
 export function happenedLastTurn(state: GameState, what: LastTurnThing, who: 'you' | 'opponent' | 'aPlayer', you: Seat, butNot: ObjId | null = null): number {
   const log = lastTurnLog(state);
   if (what === 'creatureEntered') return (log?.came ?? []).filter((x) => x.id !== butNot && (who === 'aPlayer' || (x.seat === you) === (who === 'you'))).length;
-  const list = (what === 'spell' ? log?.spells : what === 'lifeLost' ? log?.lifeLost : log?.cardsDrawn) ?? [];
+  const list = (what === 'spell' ? log?.spells : what === 'lifeLost' ? log?.lifeLost : what === 'noncombatDamage' ? log?.noncombatTaken : log?.cardsDrawn) ?? [];
   return who === 'you' ? list[you] ?? 0 : Math.max(0, ...list.filter((_, s) => who === 'aPlayer' || s !== you));
 }
 

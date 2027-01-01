@@ -20,12 +20,14 @@ export interface MoreFact {
   sacrificed?: true;
   destroyed?: true;
   sides?: number;
+  player: number | null;
+  tapCost?: boolean;
+  exploited?: Derived | null;
   natural?: number;
   won?: boolean;
   /** For tapped: tapped as it was declared as an attacker (CR 508.1f). */
   declared?: true;
-  /** The player it is about; and for a land that entered: whether it was played. */
-  player?: Seat | null;
+  /** For a land that entered: whether it was played. */
   played?: boolean;
   /** Damage: all that one source dealt, or one permanent was dealt, at that moment (CR 510.2). */
   total?: number;
@@ -35,6 +37,7 @@ export interface MoreEnv {
   chars: (id: ObjId) => Derived;
   matches: (f: ObjectFilter, d: Derived) => boolean;
   source: ObjId | null;
+  you: Seat | null;
   /** How many events of this turn before this one the ability would have triggered for. */
   earlier: () => number;
 }
@@ -51,9 +54,21 @@ export function moreMatches(state: GameState, when: TriggerIR, fact: MoreFact, e
     const n = when.whose === undefined && !when.victim ? fact.total ?? one?.n : one?.n;
     if (n === undefined || !holds(n, m.amount[0], m.amount[1])) return false;
   }
+  // Of an ability activated, the ability itself; the subject is its source.
+  const aimed = (): Target[] => { const by = fact.ev === 'activates' ? (fact.bindings.setOff as { obj?: ObjId } | undefined)?.obj : fact.subject?.id; return by === undefined ? [] : findObject(state, by)?.stack?.targets.flat() ?? []; };
+  if (m.aims) {
+    const { opponent, player, filter } = m.aims;
+    if (!aimed().some((t) => ('player' in t ? player || (opponent && t.player !== env.you) : filter && findObject(state, t.obj)?.zone === 'battlefield' && env.matches(filter, env.chars(t.obj))))) return false;
+  }
+  if (m.toOwner && (fact.player === null || fact.player !== fact.subject?.owner)) return false;
+  if (m.noTap) {
+    const cost = findObject(state, (fact.bindings.setOff as { obj?: ObjId } | undefined)?.obj ?? '')?.stack?.ability;
+    if (cost?.kind === 'activated' ? cost.cost.tap : fact.tapCost !== false) return false;
+  }
+  if (m.exploited && !(fact.exploited && env.matches(m.exploited, fact.exploited))) return false;
   if (m.targetsOnly) {
     // CR 115.1: every target it has is that one object.
-    const at = fact.subject ? findObject(state, fact.subject.id)?.stack?.targets.flat() ?? [] : [];
+    const at = aimed();
     const [first] = at;
     if (!first || !('obj' in first) || !at.every((t) => sameTarget(t, first))) return false;
     if (findObject(state, first.obj)?.zone !== 'battlefield' || !env.matches(m.targetsOnly, env.chars(first.obj))) return false;

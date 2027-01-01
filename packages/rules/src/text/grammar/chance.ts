@@ -213,6 +213,7 @@ const times: P<Quantity> = alt<P<Quantity>[]>(map(word('twice'), () => 2 as Quan
 /** "flip a coin three times", "flip two coins": each flip is its own (CR 705). */
 const flips: P<Steps> = alt<P<Steps>[]>(
   map(seq(opt(word('you')), lit('flip a coin until you lose a flip'), opt(lit('or choose to stop flipping'))), ([, , stop]): Steps => [{ op: 'flip', untilLost: true, ...(stop ? { stop: true as const } : {}) }]),
+  map(seq(alt(lit('that player'), word('they')), lit('flips a coin')), (): Steps => [{ op: 'flip', who: 'thatPlayer' }]),
   map(seq(opt(word('you')), lit('flip a coin'), times), ([, , n]): Steps => [{ op: 'flip', n }]),
   map(seq(opt(word('you')), word('flip'), amount, word('coins')), ([, , n]): Steps | null => (n === 1 ? null : [{ op: 'flip', n }])),
 );

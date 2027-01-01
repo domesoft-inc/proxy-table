@@ -5,6 +5,7 @@ import { alt, lazy, lit, map, opt, seq, word } from './kit.js';
 import { colorWord } from './vocab.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { withoutZone } from './otherPlayers.js';
+import { fewConditions } from './conditionFew.js';
 import { tailConditions } from './tailConditions.js';
 
 /** "The top card of your library is an artifact or creature card", "... is black". */
@@ -29,4 +30,4 @@ const oneOfEachInYard: P<ConditionIR> = map(seq(lit('there is'), word('a', 'an')
   return { c: 'all' as const, conds: [some(a.f), some(b.f)] };
 });
 
-export const rareConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(oneOfEachInYard, topCard, commonColor, someAttacking, lazy(() => tailConditions));
+export const rareConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(oneOfEachInYard, topCard, commonColor, someAttacking, lazy(() => tailConditions), lazy(() => fewConditions));
