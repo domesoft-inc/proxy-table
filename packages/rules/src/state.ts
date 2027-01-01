@@ -209,6 +209,8 @@ export interface Derived {
   leftAttacking?: true;
   /** The same of a blocking creature (CR 509.1g). */
   leftBlocking?: true;
+  /** For a token: what made it, as GameObject.madeBy. */
+  madeBy?: ObjId;
   /** How many times it has mutated (GameObject.mutated). */
   mutated?: number;
   /** What it devoured (GameObject.devoured). */

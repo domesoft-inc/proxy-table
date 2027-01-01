@@ -183,7 +183,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   }
   // The source may have left: it is still the one that made them (CR 113.7a, 608.2h).
   if (f.trait?.madeBySource) {
-    const made = state.objects[d.id]?.madeBy;
+    const made = state.objects[d.id]?.madeBy ?? d.madeBy;
     if (made === undefined || made !== (source ?? env?.look?.({ t: 'self' })?.id)) return false;
   }
   if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib, again, env?.all ?? env?.board, source)) return false;
