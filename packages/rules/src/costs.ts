@@ -28,12 +28,12 @@ import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './
 import { ruleBoard } from './rules.js';
 import type { CostChanges } from './playerRules.js';
 import { cantBeSacrificed, counted, countersForbidden, lifeBarred, lifeLocked, objectCant, sacrificeBarred, spellCostChanges } from './playerRules.js';
-import { millForCost, putCounters } from './replaceTasks.js';
+import { gainLife, millForCost, putCounters } from './replaceTasks.js';
 import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { Answer, PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { emptyPaid, partOf, findObject, getObject, makeMoveRequest, playerOf, readTurnLog, turnLog, zoneList } from './state.js';
+import { emptyPaid, partOf, findObject, getObject, makeMoveRequest, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from './state.js';
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
@@ -617,7 +617,7 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
   const fit = ids.filter((id) => usable(state, lib, seat, part, source, id, (part.what as { filter: ObjectFilter }).filter));
   // "Two that share a card type": what has nothing to go with is no choice at all.
   if (part.alike && typeof part.n === 'number') return alikeOnes(state, lib, fit, part.n, part.alike).able;
-  return part.top ? fit.slice(-1) : fit;
+  return part.top ? fit.slice(-(typeof part.n === 'number' ? Math.max(1, part.n) : 1)) : fit;
 }
 
 /** Different objects for every part that has to be chosen for, or null when there are not enough of them: one permanent never pays for two parts (CR 118.3). Kuhn's matching, over a handful of candidates. */
@@ -743,6 +743,7 @@ function checkParts(
     const n = quantity(part.n, x, { state, lib, seat });
     if (n === null) return refuse('The engine cannot work out how much this costs. Pay it by hand.');
     if (part.k === 'life') { life += n; continue; }
+    if (part.k === 'givesLife') { if (!givenLife(state, lib, seat, part)) return refuse('A player who would gain life for this cost cannot.'); continue; }
     if (part.k === 'energy') {
       energy += n;
       if (energy > energyOf(state, seat)) return refuse(NO_ENERGY);
@@ -896,6 +897,12 @@ function sourceOf(state: GameState, id: ObjId | null): ObjId | null {
   return obj?.stack?.kind !== undefined && obj.stack.kind !== 'spell' ? obj.stack.source : null;
 }
 
+/** The players whose gain of life is the cost (CR 119.7: where one of them can't gain life it can't be paid), or null. */
+function givenLife(state: GameState, lib: CardLibrary, seat: Seat, part: Extract<CostPart, { k: 'givesLife' }>): Seat[] | null {
+  const who = typeof part.who === 'object' ? [part.who.seat] : opponentsOf(state, seat).slice(0, part.who === 'others' ? undefined : 1);
+  return who.length === 0 || who.some((s) => state.players[s]?.status !== 'playing' || lifeLocked(state, lib, s, 'gain')) ? null : who;
+}
+
 function lifeOfParts(cost: CostIR, x: number | null, who: { state: GameState; lib: CardLibrary; seat: Seat }): number {
   return cost.parts.reduce((n, p) => n + (p.k === 'life' ? quantity(p.n, x, who) ?? 0 : 0), 0);
 }
@@ -953,6 +960,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   for (const i of spend) pool.splice(i, 1);
   paid.mana = units.map((u) => clone(u));
   paid.life = pay(state, seat, lifeTotal);
+  for (const p of cost.parts) if (p.k === 'givesLife') for (const s of givenLife(state, lib, seat, p) ?? []) gainLife(state, lib, s, quantity(p.n, x, { state, lib, seat }) ?? 0);
   payEnergy(state, seat, parts.energy);
   if (checked.life > 0) { const n = checked.life / PHYREXIAN_LIFE - lifeSymbols(state, lib, seat, symbols); if (n > 0) paid.phyrexian = n; }
   if (cost.tap && sourceObj) { sourceObj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: sourceObj.id }); paid.tapped.push(sourceObj.id); }
@@ -1067,6 +1075,7 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     const n = quantity(part.n, x ?? 0, { state, lib, seat });
     if (n === null) return false;
     if (part.k === 'life') life += n;
+    else if (part.k === 'givesLife') { if (!givenLife(state, lib, seat, part)) return false; }
     else if (part.k === 'energy') {
       energy += n;
       if (energy > energyOf(state, seat)) return false;

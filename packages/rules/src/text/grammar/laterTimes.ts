@@ -126,6 +126,8 @@ export function inferZone<T extends { kind: string }>(body: T): T {
   // "Exile ~ from your graveyard:" is paid from there, so the ability works from there (CR 113.6m).
   const paidFrom = b.cost?.parts.find((p) => p.k === 'exile' && p.from !== undefined);
   if (b.kind === 'activated' && b.zone === undefined && paidFrom?.k === 'exile') return b.cost?.tap || b.cost?.untap ? body : { ...body, zone: paidFrom.from };
+  // "Put this card from exile onto the battlefield tapped": as said, it works from there (CR 113.6m).
+  if (b.kind === 'activated' && b.zone === undefined && !b.cost?.tap && !b.cost?.untap && b.effect?.steps.some((s) => s.op === 'move' && s.from === 'exile' && s.what.t === 'self')) return { ...body, zone: 'exile' };
   if (b.zone !== undefined || !returnsItself(b.effect)) return body;
   if (b.kind === 'activated') return b.cost?.tap || b.cost?.untap ? body : { ...body, zone: 'graveyard' };
   if (b.kind !== 'triggered' || !b.when) return body;

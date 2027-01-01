@@ -137,6 +137,9 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('cast from'), alt(map(lit('a graveyard'), () => 'graveyard' as const), map(word('exile'), () => 'exile' as const))), ([, castFrom]): Part => ({ trait: { castFrom } })),
   map(lit('that targets a player'), (): Part => ({ trait: { targetsPlayer: true } })),
   map(seq(alt(word("that's"), lit('that is')), word('the'), alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3)), lit('spell cast this turn')), ([, , nthCast]): Part => ({ trait: { nthCast } })),
+  map(lit("that attacked during (its|their) controller's last turn"), (): Part => ({ trait: { attackedLastTurn: true } })),
+  map(lit('attacking the (last|) chosen player'), (): Part => ({ trait: { attackingChosen: true } })),
+  map(lit('that (share|shares) a color with (equipped|enchanted) creature'), (): Part => ({ trait: { colorOfHost: true } })),
   map(lit('the monarch controls'), (): Part => ({ trait: { monarchs: true } })),
   map(lit("that (don't|doesn't) have a name"), (): Part => ({ trait: { nameless: true } })),
   map(alt(lit("you don't own"), lit("but don't own")), (): Part => ({ trait: { notYours: true } })),
@@ -163,7 +166,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
     (Object.keys(g.f).join() === 'subtypes' && g.f.subtypes?.length === 1 && !g.plural ? { attached: 'equipped', attachedKind: g.f.subtypes[0] as string } : null)),
   // "attached to it", "that are attached to ~", "that's attached to a creature" (CR 301.5, 303.4).
   map(seq(opt(alt(word("that's"), lit('that is'), lit('that are'))), lit('attached to'), alt<P<NonNullable<ObjectFilter['attachedTo']>>[]>(
-    map(lit('~'), () => 'self' as const), map(word('it'), () => 'it' as const), map(lit('that creature'), () => 'that' as const), map(word('you'), () => 'you' as const), map(lit('a creature'), () => 'creature' as const), map(word('creatures'), () => 'creature' as const),
+    map(lit('~'), () => 'self' as const), map(word('it'), () => 'it' as const), map(lit('that creature'), () => 'that' as const), map(word('you'), () => 'you' as const), map(lit('a creature'), () => 'creature' as const), map(word('creatures'), () => 'creature' as const), map(lit('a land'), () => 'land' as const), map(word('lands'), () => 'land' as const), map(lit('a permanent'), () => 'permanent' as const), map(word('permanents'), () => 'permanent' as const),
   )), ([, , attachedTo]): Part => ({ attachedTo })),
   // "of the chosen type", "of the chosen color", "with the chosen name": chosen as the source entered (CR 614.12; text/enterChoice.ts).
   map(seq(lit('of the chosen'), opt(word('creature')), word('type', 'types')), (): Part => ({ chosenType: true })),

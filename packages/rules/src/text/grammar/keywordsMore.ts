@@ -237,6 +237,7 @@ const POPULATE: StepIR = {
 const populate: P<Steps> = alt<P<Steps>[]>(
   // "Populate. The token enters tapped and attacking" (CR 508.4), as sameWords.ts joins it.
   map(lit('populate tapped and attacking'), (): Steps => [{ ...POPULATE, tapped: true, attacking: true } as StepIR]),
+  map(seq(word('populate'), amount, word('times')), ([, times]): Steps => [{ op: 'process', body: { steps: [POPULATE] }, times }]),
   map(word('populate'), (): Steps => [POPULATE]),
 );
 

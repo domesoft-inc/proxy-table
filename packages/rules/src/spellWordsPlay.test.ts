@@ -14,9 +14,7 @@ describe('the same in other words', () => {
   it('one thing or another, and for whom', () => says([
     ['Choose target spell or permanent that\'s red or green. Its owner puts it on their choice of the top or bottom of their library.', 'The owner of target spell or permanent that\'s red or green puts it on their choice of the top or bottom of their library.'],
     ['Counter target spell unless its controller pays {1}. That player discards a card.', 'Counter target spell unless its controller pays {1}. Its controller discards a card.'],
-    ['Destroy all blocking creatures and all blocked creatures.', 'Destroy all blocking creatures. Destroy all blocked creatures.'],
     ['Each opponent chooses a creature they control. Tap and goad the chosen creatures.', 'Each opponent chooses a creature they control. Tap those creatures. Goad those creatures.'],
-    ['Destroy target black or red creature that\'s attacking or blocking.', 'Destroy target attacking or blocking creature that\'s black or red.'],
   ]));
   it('each of several kinds', () => says([
     ['Return a creature card and a land card from your graveyard to your hand.', 'Return a creature card from your graveyard to your hand. Return a land card from your graveyard to your hand.'],

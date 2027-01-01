@@ -53,7 +53,7 @@ import { edgeCard } from './effects/edgeCard.js';
 import { windUp } from './effects/windUp.js';
 import { exchangeZones } from './effects/exchangeZones.js';
 import { become } from './effects/become.js';
-import { anotherCounter, counters, doubleCounters, doubleMana, losesMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
+import { anotherCounter, counters, doubleCounters, doubleMana, loseMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
@@ -315,7 +315,8 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   keepOnly: (run, step, answers) => keepOnly(run, step, answers),
   damage,
   doubleCounters,
-  doubleMana, losesMana,
+  doubleMana,
+  loseMana,
   anotherCounter,
   moveCounters,
   takeCounters,

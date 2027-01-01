@@ -61,6 +61,9 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.fought) out.push('that ' + (trait.fought.as === 'blocker' ? 'blocked' : (many ? 'blocked or were' : 'blocked or was') + ' blocked') + (trait.fought.by ? ' by a ' + filterText(trait.fought.by) : '') + ' this turn');
   if (trait?.most) out.push('with the ' + (trait.most.least ? 'least ' : 'greatest ') + (trait.most.stat === 'manaValue' ? 'mana value' : trait.most.stat) + ' among creatures on the battlefield');
   if (trait?.colorWith) out.push((many ? 'that share a color with ' : 'that shares a color with ') + (/^[aeiou]/.test(filterText(trait.colorWith)) ? 'an ' : 'a ') + filterText(trait.colorWith));
+  if (trait?.attackedLastTurn) out.push("that attacked during " + (many ? "their controller's" : "its controller's") + ' last turn');
+  if (trait?.attackingChosen) out.push('attacking the last chosen player');
+  if (trait?.colorOfHost) out.push((many ? 'that share' : 'that shares') + ' a color with what ~ is attached to');
   if (trait?.monarchs) out.push('the monarch controls');
   if (trait?.castFrom) out.push('cast from ' + (trait.castFrom === 'exile' ? 'exile' : 'a graveyard'));
   if (trait?.targetsPlayer) out.push('that targets a player');
@@ -81,7 +84,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.attachedKind) out.push('with ' + (/^[AEIOU]/.test(f.attachedKind) ? 'an ' : 'a ') + f.attachedKind + ' attached to ' + (many ? 'them' : 'it'));
   else if (f.attachedOther) out.push('with another Aura attached to it');
   else if (f.attached) out.push((many ? 'that are ' : "that's ") + f.attached + (f.attachedBy ? ' by an Aura you control' : ''));
-  if (f.attachedTo) out.push('attached to ' + (f.attachedTo === 'self' ? '~' : f.attachedTo === 'you' ? 'you' : f.attachedTo === 'it' || f.attachedTo === 'host' || f.attachedTo === 'that' ? 'it' : many ? 'creatures' : 'a creature'));
+  if (f.attachedTo) out.push('attached to ' + (f.attachedTo === 'self' ? '~' : f.attachedTo === 'you' ? 'you' : f.attachedTo === 'it' || f.attachedTo === 'host' || f.attachedTo === 'that' ? 'it' : many ? f.attachedTo + 's' : 'a ' + f.attachedTo));
   if (f.counters) out.push(countersText(f.counters));
   if (f.plain) out.push('with no abilities');
   if (f.not?.plain) out.push('with abilities');

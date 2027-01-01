@@ -3,6 +3,7 @@
 // more with these words, and that reading is taken when it understands more. So nothing here can
 // change what a card already reads as.
 import type { Card } from '@proxytable/shared';
+import { SAME_RARE } from './sameWordsRare.js';
 import { PLAYED_WORDS } from './sameWordsPlayed.js';
 import { SAME_SPELLS } from './sameWordsSpells.js';
 import { SAME_TAIL } from './sameWordsTail.js';
@@ -507,7 +508,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\bFor each creature sacrificed this way, you add ((?:\{[WUBRGC]\})+)\./g, 'Add $1 for each creature sacrificed this way.'],
   [/\beach player on your team may discard a card, then each player who discarded a card this way draws a card\./g, 'you may discard a card. If you do, draw a card.'],
   // Creature types whose plural is the same word, as what a sentence is about: permanents of that type (CR 109.2).
-  [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai|Fish|Nephilim|Kor|Myr|Aetherborn|Kavu|Dauthi|Soltari|Thalakos|Ferengi|Graveborn|Bison|Sheep|Squid|Metathran|Elk|Starfish|Jellyfish|Spawn|Gith|Aurochs|Astartes|Custodes)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
+  [/(^|, |\b[Oo]ther )(Merfolk|Treefolk|Moonfolk|Eldrazi|Kithkin|Samurai|Fish|Nephilim|Kor|Myr|Aetherborn|Kavu|Dauthi|Soltari|Thalakos|Ferengi|Graveborn|Bison|Sheep|Squid|Metathran|Elk|Starfish|Jellyfish|Spacecraft|Spawn|Gith|Aurochs|Astartes|Custodes)( you control)? (?=(?:get|have|gain|are|can't|enter) )/gm, '$1$2 permanents$3 '],
   // A static ability with its condition after "if" (CR 611.3a).
   [/^(This (?:creature|land|artifact|enchantment)|~) (doesn't untap during your untap step|can't be blocked) if (?=[^,.]*\.?$)/gm, '$1 $2 as long as '],
   // The mana in the cost of each of those abilities.
@@ -816,5 +817,5 @@ export function selfSaid(card: Pick<Card, 'name' | 'text'>): string {
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */
 export function inKnownWords(card: Card): string {
   const text = writtenOut(paidModeKeywords(card.text), card);
-  return [...SAME_AS, ...SAME_TAIL, ...SAME_AS_TOO, ...SAME_SPELLS].reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), sameForEach(text));
+  return [...SAME_AS, ...SAME_TAIL, ...SAME_AS_TOO, ...SAME_RARE, ...SAME_SPELLS].reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), sameForEach(text));
 }

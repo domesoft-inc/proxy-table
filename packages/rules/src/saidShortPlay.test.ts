@@ -13,8 +13,10 @@ describe('of your choice', () => {
     t.cast(0, 'Test Cull', (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: 'Elk' } : undefined));
     expect(t.names(t.sc.state.zones.battlefield)).toEqual(['Test Ox']);
   });
-  it('is not read of a target, which is chosen before', () => {
-    expect(readings(written('Test Odd', 'Sorcery', '{B}', 'Return up to three target creature cards of the creature type of your choice from your graveyard to your hand.'))).toEqual(['none']);
+  it('of targets, which are chosen before, is asked of the targets: they share a type', () => {
+    const t = readCard('Test Odd', 'Sorcery', '{B}', 'Return up to three target creature cards of the creature type of your choice from your graveyard to your hand.');
+    expect(JSON.stringify(t.extra)).toContain('"share":"creatureType"');
+    expect(JSON.stringify(t.extra)).not.toContain('chooseWord');
   });
 });
 

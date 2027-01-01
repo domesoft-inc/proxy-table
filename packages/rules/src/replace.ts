@@ -850,7 +850,7 @@ export function enteringChanges(
   }
   // "Lands you control enter tapped this turn", made by a spell or ability (effects/replace.ts).
   for (const e of state.replacements) {
-    if (e.event === 'enter' && (e.apply.k === 'entersTapped' || (e.apply.k === 'entersWithCounters' && typeof e.apply.n === 'number')) && typeof e.match.what === 'object' && matchBody(state, e.match.what, as, e.controller, null)) applyOne({ event: 'enter', match: e.match, apply: e.apply }, null, e.controller);
+    if (e.event === 'enter' && (e.apply.k === 'entersTapped' || e.apply.k === 'entersWithCounters') && typeof e.match.what === 'object' && matchBody(state, e.match.what, as, e.controller, null)) applyOne({ event: 'enter', match: e.match, apply: e.apply }, null, e.controller);
   }
   // "If one or more +1/+1 counters would be put on a creature you control, twice that many ...":
   // the counters it enters with are put on it too (CR 122.6a). One such effect is applied here;
@@ -1066,6 +1066,13 @@ export function useRegeneration(state: GameState, id: ObjId): boolean {
   if (!obj || !shield || shield.turn !== state.turn.number || shield.n < 1 || shield.cant) return false;
   if (shield.n === 1) delete obj.regeneration;
   else shield.n -= 1;
+  return regenerateNow(state, id);
+}
+
+/** Tapped, out of combat and healed instead of destroyed (CR 701.19a-b). */
+export function regenerateNow(state: GameState, id: ObjId): boolean {
+  const obj = findObject(state, id);
+  if (!obj) return false;
   if (!obj.status.tapped) {
     obj.status.tapped = true;
     emit(state, 'public', { k: 'tap', obj: id });

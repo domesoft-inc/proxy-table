@@ -28,6 +28,8 @@ export interface FilterEnv {
   lib?: CardLibrary;
   /** The same from computed characteristics, when the caller has every permanent at hand. */
   all?: readonly Derived[];
+  /** While the layers are being worked out: every permanent as it is so far (layers.ts); asking for its final values would begin the layers again. */
+  board?: readonly Derived[];
   /** What a reference names right now, or as it last was (CR 608.2h); null when nothing. Absent: only "~" is known, by its id. */
   look?: (ref: Ref) => Derived | null;
   /** Every object a reference names, when it can be several ("all other creatures" after two were created). */
@@ -113,9 +115,10 @@ function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter
   if (to === 'that') return env?.look?.({ t: 'it' })?.id === host || (env?.named?.({ t: 'it' }) ?? []).includes(host);
   if (to === 'host') { const on = source === null ? null : state.objects[source]?.attachedTo; return on !== null && on !== undefined && 'obj' in on && on.obj === host; }
   const known = env?.all?.find((x) => x.id === host);
-  if (known) return known.types.includes('creature');
+  if (to === 'permanent') return (known?.zone ?? state.objects[host]?.zone) === 'battlefield';
+  if (known) return known.types.includes(to);
   const o = state.objects[host];
-  return o !== undefined && env?.lib !== undefined && chars(state, env.lib, o.id).types.includes('creature');
+  return o !== undefined && env?.lib !== undefined && chars(state, env.lib, o.id).types.includes(to);
 }
 
 /** Whether an Equipment (or an Aura) is attached to the permanent (CR 301.5, 303.4), by the attachment's subtypes. */
@@ -172,7 +175,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const made = state.objects[d.id]?.madeBy;
     if (made === undefined || made !== (source ?? env?.look?.({ t: 'self' })?.id)) return false;
   }
-  if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib, again, env?.all)) return false;
+  if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib, again, env?.all ?? env?.board, source)) return false;
   if (f.damaged && !(d.zone === 'battlefield' && d.damage > 0)) return false;
   // CR 702.112b: a designation is the permanent's own, not part of what is computed.
   if (f.designation && !(state.objects[d.id]?.designations ?? []).includes(f.designation)) return false;

@@ -1054,7 +1054,7 @@ a spectator sees
      | Bog plays Mountain.
      events 2/2/2/2/2, seq 651; views 893836b494fa824c e82f196bd9106031 b13c5368d217d70f 3525f061b9d609e4 255711c7417c5cef
 
-==== after 200 accepted actions: state 0c66fe56187c4c89 ====
+==== after 200 accepted actions: state d1dcc786824b95ff ====
 Ash sees
   turn 14 (Bog), main1, priority Bog; waiting on Bog has priority
   stack (top first): -
@@ -1356,7 +1356,7 @@ a spectator sees
      | Bog casts Slag Chief 1 from the command zone: “trample”
      events 8/8/8/8/8, seq 810; views 0b10a7900556f1d5 2e7698a4ffad135f 8493de19989cd3e5 a0a3a48fd2a344ae 3665e69f19e59c03
 
-==== after 250 accepted actions: state 2391cdbda7792af9 ====
+==== after 250 accepted actions: state 2ca93518753ddd6d ====
 Ash sees
   turn 18 (Bog), main1, priority Bog; waiting on Bog has priority
   stack (top first): Bog: Slag Chief 1 "trample"
@@ -1637,4 +1637,4 @@ a spectator sees
      | Dawn adds {B} (black) from Swamp.
      events 2/2/2/2/2, seq 928; views 87e9dda63b9d958f 4ad1f461ed99db23 33a3c1ed329e1d16 c0f052e649c349b4 46af19dc2ea960d4
 
-final state 4dbcd04d8f9417bf, v 298, turn 20
+final state 0994b73a7cbc3734, v 298, turn 20

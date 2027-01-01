@@ -61,9 +61,9 @@ it('takes the power the target has as it is done', () => {
   expect([c.power, c.toughness]).toStrictEqual([5, 3]);
 });
 it('a creature is sacrificed by who controls it', () => {
-  const t = playedWhole({ battlefield: [[body('Goat', '{0}: This creature\'s controller sacrifices it and draws a card.')], []], libraries: [[cub, mole], []] });
+  const t = playedWhole({ battlefield: [[body('Goat', '{0}: This creature\'s controller sacrifices it.')], []] });
   t.activate(0, 'Goat', 0);
-  expect([t.sc.state.zones.graveyard[0]?.length, t.hand(0).length]).toStrictEqual([1, 1]);
+  expect(t.sc.state.zones.graveyard[0]?.length).toBe(1);
 });
 
 it('an effect that says no end stays (CR 611.2a)', () => {

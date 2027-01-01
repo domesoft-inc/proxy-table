@@ -19,10 +19,10 @@ import { allChars, chars, countedChars } from './characteristics.js';
 import { chosenFits, chosenFor, chosenOf } from './chosen.js';
 import type { Chosen } from './chosen.js';
 import { clone } from './clone.js';
-import { sorceryNow } from './costs.js';
+import { countedSort, sorceryNow } from './costs.js';
 import type { GameEvent } from './events.js';
 import { emit } from './events.js';
-import type { AbilityIR, ConditionIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
+import type { AbilityIR, AbilityOf, ConditionIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { applyFaceDown, matchBody, matchesObjectFilter } from './layers.js';
 import { kindOnStack, mostOfOpponent, statFor } from './filterMore.js';
 import type { CardLibrary } from './library.js';
@@ -37,7 +37,7 @@ type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
 export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null }
 
-const MINE: readonly string[] = ['loyaltyTwice', 'loyaltyAgain', 'loyaltyAnyTime', 'playerCant', 'objectCant', 'payBan', 'cantCauseSacrifice', 'searchTop', 'cantCauseSearch', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
+const MINE: readonly string[] = ['loyaltyTwice', 'loyaltyAgain', 'loyaltyAnyTime', 'playerCant', 'objectCant', 'payBan', 'cantCauseSacrifice', 'cantCauseDiscard', 'searchTop', 'cantCauseSearch', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana'];
 
 /** Every rule of this file's kinds in force right now. */
 export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
@@ -70,6 +70,7 @@ function names(f: InForce, who: string, seat: Seat, state?: GameState): boolean 
   if (f.seats !== null) return f.seats.includes(seat);
   if (who === 'you') return f.controller === seat;
   if (who === 'eachOpponent') return f.controller !== seat;
+  if (who === 'defendingPlayer') return state?.turn.combat?.attackers.find((a) => a.id === f.source)?.defender === seat;   // CR 508.5
   if (who === 'enchantedPlayer') return state !== undefined && enchantedPlayer(state, f.source) === seat;
   return who === 'eachPlayer';
 }
@@ -197,16 +198,17 @@ function someCardForbids(lib: CardLibrary): boolean {
 }
 
 /** Why a rule stops the seat from activating an ability of this source, or null. mana: it is a mana ability, which is an activated ability too (CR 602.5, 605.1a). */
-export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat, source: Derived, mana = false, loyalty = false): string | null {
+export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat, source: Derived, mana = false, loyalty = false, ir?: AbilityOf<'activated'>): string | null {
   // CR 701.35a: a detained permanent's activated abilities can't be activated (a rule a resolved effect made, state.ruleEffects).
   const split = mana ? null : splitSecond(state, lib);
   if (split !== null) return split;
   const board = someCardForbids(lib) ? ruleBoard(state, lib) : null;
-  if (board?.mods.some((m) => m.rule.k === 'cantActivate' && !(mana && m.rule.exceptMana) && affectedBy(state, m.rule, m.src, source, board.all))) return 'Something says the activated abilities of ' + source.name + " can't be activated.";
+  if (board?.mods.some((m) => m.rule.k === 'cantActivate' && !(mana && m.rule.exceptMana) && !(m.rule.tapping && ir && ir.cost.tap !== true) && affectedBy(state, m.rule, m.src, source, board.all))) return 'Something says the activated abilities of ' + source.name + " can't be activated.";
   if (state.ruleEffects.some((e) => e.rule === 'cantActivate' && e.objs.includes(source.id))) return 'The activated abilities of ' + source.name + " can't be activated for now.";
   for (const { f, rule } of cants(state, lib, seat, 'activate')) {
     if (mana && rule.exceptMana) continue;
     if (rule.loyalty && !loyalty) continue;   // CR 606.1
+    if (rule.cycling && !(ir && countedSort(ir) === 'cycling')) continue;   // CR 702.29a
     if (rule.from && !rule.from.includes(source.zone)) continue;
     if (fits(state, rule.filter, source, f)) return says(f) + ' says you can\'t activate that.';
   }
@@ -398,6 +400,10 @@ export function cantBeMadeToSacrifice(state: GameState, lib: CardLibrary, id: Ob
   const d = chars(state, lib, id);
   return by !== d.controller && rulesInForce(state, lib).some((f) => f.rule.k === 'cantCauseSacrifice' && f.controller === d.controller && matchesObjectFilter(state, f.rule.what, d, f.controller, f.source));
 }
+
+/** "Spells and abilities your opponents control can't cause you to discard cards" (CR 101.2), of what this player controls and is carried out now. */
+export const keepsTheirHand = (state: GameState, lib: CardLibrary, seat: Seat, by: Seat): boolean =>
+  seat !== by && rulesInForce(state, lib).some((f) => f.rule.k === 'cantCauseDiscard' && f.controller === seat);
 
 /** Whether a rule says this object can't be put onto the battlefield under that player's control from the zone it is in (CR 614.17a). */
 export function enterForbidden(state: GameState, lib: CardLibrary, obj: GameObject, under: Seat, faceDown = false): boolean {

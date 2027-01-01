@@ -24,6 +24,11 @@ describe('attached to that creature', () => {
     t.cast(0, 'Test Slag', at(t, 'Test Ox'));
     expect(zones(t, 'Test Ox', 'Test Sword', 'Test Shield', 'Test Boots')).toStrictEqual(['battlefield', 'graveyard', 'graveyard', 'battlefield']);
   });
+  it('the creature and what is on it go at once', () => {
+    const t = board(readCard('Test Strip', 'Instant', '{1}', 'Destroy target creature and all Equipment attached to that creature.'));
+    t.cast(0, 'Test Strip', at(t, 'Test Ox'));
+    expect(zones(t, 'Test Ox', 'Test Sword', 'Test Shield', 'Test Boots')).toStrictEqual(['graveyard', 'graveyard', 'graveyard', 'battlefield']);
+  });
   it('the creature alone is the target', () => {
     const t = board(readCard('Test Strip', 'Instant', '{1}', 'Destroy all Auras and Equipment attached to target creature.'));
     t.cast(0, 'Test Strip', at(t, 'Test Cow'));

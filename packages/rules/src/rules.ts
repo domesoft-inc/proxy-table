@@ -156,7 +156,7 @@ const effectSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) 
 const staticSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (m: RuleBoard['mods'][number]): boolean => ( m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 
 /** Whether a static ability under the same control as d says this of it ("... you control"). */
-export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'cantTurnUp' | 'blocksTapped' | 'untapsWithOthers' | 'activatesHasty' | 'noLegendRule' | 'cantBlockAlone' | 'asUnblocked', d: Derived): boolean {
+export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'blocksTapped' | 'untapsWithOthers' | 'activatesHasty' | 'noLegendRule' | 'cantBlockAlone' | 'asUnblocked', d: Derived): boolean {
   return rb.mods.some((m) => m.rule.k === k && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 }
 
@@ -276,6 +276,11 @@ export function untargetable(state: GameState, d: Derived, by: Seat, from: Deriv
 
 const LANDWALK: Partial<Record<string, string>> = { forestwalk: 'Forest', islandwalk: 'Island', swampwalk: 'Swamp', mountainwalk: 'Mountain', plainswalk: 'Plains' };
 
+/** CR 702.14a: landwalk of lands that are also something else, or of a supertype. */
+const LANDWALK_OF: readonly (readonly [KeywordId, (d: Derived) => boolean])[] = [
+  ['artifactLandwalk', (d) => hasType(d, 'artifact')], ['legendaryLandwalk', (d) => d.supertypes.includes('legendary')], ['snowLandwalk', (d) => d.supertypes.includes('snow')],
+];
+
 /** The keywords of both as this block is judged: "can be blocked as though they didn't have islandwalk", "can block Dragons as though it had reach" (CR 609.4). */
 function asThough(state: GameState, rb: RuleBoard, attacker: Derived, blocker: Derived): { ak: readonly KeywordId[]; bk: readonly KeywordId[] } {
   let ak: readonly KeywordId[] = attacker.keywords;
@@ -298,6 +303,7 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   if (ak.includes('intimidate') && !artifact && !blocker.colors.some((c) => attacker.colors.includes(c))) return false;
   // CR 702.14c: landwalk, by what the defending player controls.
   if (ak.some((k) => LANDWALK[k] !== undefined && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && d.subtypes.includes(LANDWALK[k] as string)))) return false;
+  for (const [k, fits] of LANDWALK_OF) if (ak.includes(k) && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && fits(d))) return false;
   if (ak.includes('nonbasicLandwalk') && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && !d.supertypes.includes('basic'))) return false;
   // CR 702.118b: skulk.
   if (ak.includes('skulk') && (blocker.power ?? 0) > (attacker.power ?? 0)) return false;
@@ -473,6 +479,6 @@ function ofCounters(state: GameState, rule: { cost: CostIR; perCounters?: true |
 export function blockCost(state: GameState, rb: RuleBoard, d: Derived): CostIR | null {
   const costs: CostIR[] = [];
   for (const m of staticRulesOn(state, rb, 'blockCost', d)) { const cost = ofCounters(state, m.rule, d); if (payableByEngine(cost)) costs.push(cost); }
-  for (const e of combatRulesOn(state, 'blockCost', d.id)) if (payableByEngine(e.rule.cost)) costs.push(e.rule.cost);
+  for (const e of combatRulesFor(state, rb, 'blockCost', d)) if (payableByEngine(e.rule.cost)) costs.push(e.rule.cost);
   return totalOf(costs);
 }

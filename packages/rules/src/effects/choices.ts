@@ -7,6 +7,7 @@ import { modalsOf, modesFor, modesSettled, settleModes } from '../modes.js';
 import { randomModes } from '../random.js';
 import type { Derived } from '../state.js';
 import { allChars, chars } from '../characteristics.js';
+import { chosenOf as keptChoice, writeChosen } from '../chosen.js';
 import { emit } from '../events.js';
 import type { EffectIR, ObjectFilter, PlayerRef, Quantity, StepIR, TotalStat } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
@@ -438,6 +439,9 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
   delete run.memo.nobody;
   if (chosen === undefined) { delete run.st.bindings.player; run.memo.nobody = true; } else {
     run.st.bindings.player = { player: chosen };
+    // "The last chosen player" in another ability of the same permanent (CR 607.2d).
+    const from = run.self === null ? undefined : state.objects[run.self];
+    if (from?.zone === 'battlefield' && JSON.stringify(chars(state, run.lib, from.id).abilities.map((a) => a.ir)).includes('"attackingChosen"')) writeChosen(from, { ...keptChoice(from), player: chosen });
     emit(state, 'public', { k: 'chosen', seat: run.you, player: chosen });
   }
   return 'next';

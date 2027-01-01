@@ -4,7 +4,7 @@ import type { Quantity } from '../../ir.js';
 import type { AbilityOf, CostIR, KeywordId, KeywordQuality, ObjectFilter } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, many, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, map, many, not, number, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { PLAIN_KEYWORDS, colorWord, keywordName } from './vocab.js';
@@ -24,6 +24,7 @@ const protectionQuality: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(colorWord, (color): ObjectFilter => ({ colors: [color] })),
   map(word('multicolored', 'monocolored'), (w): ObjectFilter => ({ colorCount: w === 'multicolored' ? ['>=', 2] : ['=', 1] })),   // CR 105.2
   map(word('ring-bearers'), (): ObjectFilter => ({ designation: 'ringBearer' })),   // Anybody's (CR 701.54a).
+  map(seq(word('snow'), not(alt(filterPhrase, word('permanents', 'creatures', 'lands')))), (): ObjectFilter => ({ supertypes: ['snow'] })),   // CR 205.4
   // Chosen as the permanent that gives it entered (CR 614.12, 607.2d; statics.ts chosenQuality).
   map(lit('the chosen (color|colour)'), (): ObjectFilter => ({ chosenColor: true })),
   map(alt(lit('each color'), lit('all colors')), (): ObjectFilter => ({ colors: ['W', 'U', 'B', 'R', 'G'] })),

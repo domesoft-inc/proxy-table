@@ -206,7 +206,7 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
 // The parts of a sentence
 // ---------------------------------------------------------------------------------------------
 
-const losesAll: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all abilities')), () => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: 'all' as const } }]);
+const losesAll: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all abilities'), opt(lit('except mana abilities'))), ([, , mana]) => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: 'all' as const, ...(mana ? { exceptMana: true as const } : {}) } }]);
 /** Any keyword can be lost, also one that says more: every protection, every ward (CR 613.1f). */
 const lostKeywords: P<KeywordId[]> = map(many(keywordName, alt(seq(punct(','), word('and')), punct(','), word('and')), 1), (ks) => (ks.every((k) => PLAIN_KEYWORDS.has(k) || k === 'protection' || k === 'ward') ? ks : null));
 const losesKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lostKeywords), ([, ks]) => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ks } }]);
@@ -281,6 +281,7 @@ const keepsOthers = map(opt(lit('in addition to its other types')), (x) => x !==
 const ofChoice: P<BecomeMod[]> = map(seq(word('become', 'becomes'), alt<P<BecomeMod>[]>(
   map(lit('the color of your choice'), (): BecomeMod => ({ layer: '5', modify: { k: 'setColors', colors: [] }, choice: { k: 'color' } })),
   map(lit('the color or colors of your choice'), (): BecomeMod => ({ layer: '5', modify: { k: 'setColors', colors: [] }, choice: { k: 'color', some: true } })),
+  map(seq(colorWord, lit('in addition to its other colors')), ([color]): BecomeMod => ({ layer: '5', modify: { k: 'addColors', colors: [color] } })),
   map(lit('the creature type of your choice in addition to its other types'), (): BecomeMod => ({ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [] }, choice: { k: 'creatureType' } })),
   map(lit('the creature type of your choice'), (): BecomeMod => ({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true }, choice: { k: 'creatureType' } })),
   map(seq(lit('the basic land type of your choice'), keepsOthers), ([, also]) => landTypeMod(null, undefined, also)),
@@ -291,7 +292,8 @@ const ofChoice: P<BecomeMod[]> = map(seq(word('become', 'becomes'), alt<P<Become
 function fitsChoice(what: Ref, mods: readonly BecomeMod[]): boolean {
   const f = what.t === 'target' ? what.req.filter : what.t === 'each' ? what.filter : undefined;
   const lands = mods.some((m) => m.choice?.k === 'landType' || (m.modify.k === 'setTypes' && m.modify.landTypes));
-  if (!lands) return !mods.some((m) => m.choice) || f?.zone === undefined || f.zone === 'battlefield' || (f.zone === 'stack' && mods.every((m) => m.choice?.k === 'color'));   // CR 105.3
+  // (A colour is given to a spell as well, CR 105.3.)
+  if (!lands) return mods.every((m) => !m.choice || m.choice.k === 'color') ||  f?.zone === undefined || f.zone === 'battlefield';
   // "That land becomes a Swamp": it says what it speaks of.
   if (what.t === 'it' && what.noun === 'land') return true;
   return f !== undefined && ((f.types?.join() === 'land') || (f.types === undefined && f.subtypes !== undefined && f.subtypes.every((s) => LAND_SUBTYPES.has(s.toLowerCase()))));
@@ -342,6 +344,8 @@ const possessive: P<Ref> = (t, i, c) => {
 /** "switch target creature's power and toughness until end of turn" (CR 613.4d). */
 const switchPT: P<Steps> = map(seq(word('switch'), possessive, lit('power and toughness'), opt(duration)), ([, what, , dur]) =>
   [become(what, [{ layer: '7d', modify: { k: 'switchPT' } }], dur)]);
+/** "Switch the power and toughness of each of up to two target creatures until end of turn." */
+const switchEach: P<Steps> = map(seq(lit('switch the power and toughness of'), objectRef, opt(duration)), ([, what, dur]) => [become(what, [{ layer: '7d', modify: { k: 'switchPT' } }], dur)]);
 
 /**
  * "..., but it is a black Zombie in addition to its other colors and types": said of what the
@@ -409,7 +413,7 @@ export function settleBecome<T extends { kind: string }>(body: T | null): T | nu
   return steps === null ? body : ({ ...body, effect: { ...b.effect, steps } } as T);
 }
 
-export const becomeClauses: P<Steps>[] = [said(false), pumpAnd, switchPT, butItIs, itsA, hasAndIs, theyreAlso, itsGoaded];
+export const becomeClauses: P<Steps>[] = [said(false), pumpAnd, switchPT, switchEach, butItIs, itsA, hasAndIs, theyreAlso, itsGoaded];
 
 /** "~ becomes a 2/2 red and white Clown creature until end of turn. It's still a land.": two sentences, one instruction. */
 /** "Choose a creature type other than Wall. Target creature becomes that type until end of turn." (CR 205.3m, 608.2d): the choice is part of the change. */

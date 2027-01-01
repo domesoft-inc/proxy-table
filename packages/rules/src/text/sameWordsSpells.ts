@@ -14,8 +14,6 @@ export const SAME_SPELLS: readonly Pair[] = [
   [/^(Counter target spell unless its controller pays (?:\{[^}\n]+\})+\.) That player (?=discards|loses|mills)/gm, '$1 Its controller '],
   [/^Create (\w+) ([^.\n"]*? creature tokens)\. If this spell's (\w+) cost was paid, they enter tapped and attacking\./gm, "If this spell's $3 cost was paid, create $1 $2 that are tapped and attacking. Otherwise, create $1 $2."],
   [/^(Creatures you control get \+\d+\/\+\d+ until end of turn\. [A-Z][a-z]+ you control get) an additional (\+\d+\/\+\d+ and gain )/gm, '$1 $2'],
-  [/^(Destroy all|Tap all|Untap all) (blocking|attacking) creatures and all (blocked|blocking|attacking) creatures\./gm, '$1 $2 creatures. $1 $3 creatures.'],
-  [/\btarget (white|blue|black|red|green) or (white|blue|black|red|green) creature that's attacking or blocking\b/g, "target attacking or blocking creature that's $1 or $2"],
   [/\bdeals damage equal to that (\w+)'s mana value to the \1's controller\./g, 'deals damage equal to its mana value to its controller.'],
   [/\b(deals damage to that \w+'s controller equal to the number of [a-z ]*?cards in) that player's graveyard\./g, '$1 their graveyard.'],
   [/\bTap and goad the chosen creatures\./g, 'Tap those creatures. Goad those creatures.'],

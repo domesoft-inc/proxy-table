@@ -45,6 +45,10 @@ export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('has', 'have'), number, lit('or more poison counters')), ([, n]) => ({ c: 'compare' as const, a: { poison: 'thatPlayer' as const }, cmp: '>=' as const, b: n })),
   // "has more life than each other player": more than any of them, so a tie is not enough (CR 107.1).
   map(seq(compared, lit('than each other player')), ([a]) => ({ c: 'compare' as const, a, cmp: '>' as const, b: { othersMost: a } })),
+  // "Has at least two more cards in hand than you do", "has at least two fewer creature cards in their graveyard than you do".
+  map(seq(lit('has at least'), number, lit('more cards in hand than you do')), ([, n]) => ({ c: 'compare' as const, a: { minus: [{ cards: 'hand' as const, of: 'thatPlayer' as const }, { cards: 'hand' as const, of: 'you' as const }] as [Quantity, Quantity] }, cmp: '>=' as const, b: n })),
+  map(seq(lit('has at least'), number, word('fewer'), filterPhrase, lit('in their graveyard than you do')), ([, n, , f]) => (!f.plural || f.f.controller !== undefined || f.f.zone !== undefined && f.f.zone !== 'battlefield' ? null
+    : { c: 'compare' as const, a: { minus: [{ count: sortFilter({ ...f.f, zone: 'graveyard' as const, controller: 'you' as const }) }, { count: sortFilter({ ...f.f, zone: 'graveyard' as const, controller: 'thatPlayer' as const }) }] as [Quantity, Quantity] }, cmp: '>=' as const, b: n })),
   map(seq(word('controls', 'control'), moreFewer, counted, lit('than you'), opt(word('do'))), ([, cmp, f]) => (versus('thatPlayer', f, cmp === '>' ? '<' : '>') as Extract<ConditionIR, { c: 'forPlayer' }>).cond),
   map(seq(word('controls', 'control'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null : { c: 'controls' as const, filter: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' }) })),
   map(seq(alt(lit("doesn't control"), lit("don't control")), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null
@@ -68,6 +72,7 @@ export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('has', 'have'), moreFewer, lit('life than you'), opt(word('do'))), ([, cmp]) =>
     ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: cmp === '>' ? '<' as const : '>' as const, b: { lifeOf: 'thatPlayer' as const } })),
   map(seq(word('has', 'have'), number, orBeyond, lit('cards in hand')), ([, n, cmp]) => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp, b: n })),
+  map(seq(word('has', 'have'), number, orBeyond, lit('poison counters')), ([, n, cmp]) => ({ c: 'compare' as const, a: { poisonOf: 'thatPlayer' as const }, cmp, b: n })),
   map(lit('(has|have) no cards in hand'), () => ({ c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: '<=' as const, b: 0 })),
   map(seq(word('has', 'have'), number, orBeyond, word('life')), ([, n, cmp]) => ({ c: 'compare' as const, a: { lifeOf: 'thatPlayer' as const }, cmp, b: n })),
   map(seq(word('drew'), number, lit('or more cards this turn')), ([, n]) => ({ c: 'happened' as const, what: 'cardDrawn' as const, who: 'thatPlayer' as const, n: ['>=', n] as [Comparison, number] })),
