@@ -21,6 +21,8 @@ const BEAT_MS = { jarvis: 350, veronica: 750 } as const;
 const readMs = (text: string): number => 1_200 + text.length * 60;
 /** A voice this much later than it was due does not come any more: the words are shown by themselves. */
 const LATE_MS = 1_000;
+/** In the middle of a line there is more patience: cutting it short is worse than a pause. */
+const PAUSE_MS = 3_000;
 
 /** The sound of each line, in pieces, still being made. */
 export type Made = Promise<Float32Array | null>[][];
@@ -51,10 +53,11 @@ export async function perform(lines: readonly BoothLine[], made: Made, leadMs: n
       continue;
     }
     await stage.play(start);
-    for (const next of rest) {
-      const pcm = await next;
+    const words = pieces(line.who, line.text).slice(1);
+    for (const [j, next] of rest.entries()) {
+      const pcm = await Promise.race([next, stage.wait(PAUSE_MS).then(() => null)]);
       if (!going()) break;
-      if (pcm) await stage.play(pcm);
+      await (pcm ? stage.play(pcm) : stage.wait(readMs(words[j] ?? '')));
     }
   }
   stage.show(null);
@@ -174,6 +177,8 @@ registerTableFeature(({ root }) => {
   });
   let voices: Voices | null = null;
   let gone = false;
+  /** Goes up when the booth closes: what was waiting to be said then stays unsaid, even if it opens again. */
+  let round = 0;
   let last: Promise<void> = Promise.resolve();
   const going = (): boolean => !gone && options?.on === true;
   const stop = (): void => {
@@ -183,7 +188,9 @@ registerTableFeature(({ root }) => {
     voices = null;
   };
   const closed = (): void => {
-    if (!going()) stop();
+    if (going()) return;
+    round++;
+    stop();
   };
   watching.add(closed);
   const stage: Stage = {
@@ -200,10 +207,10 @@ registerTableFeature(({ root }) => {
   const off = onServerMessage((m) => {
     if (m.t !== 'booth' || !going()) return;
     if (voicesWanted()) voices ??= createVoices();
-    const { lines, leadMs } = m, came = performance.now();
+    const { lines, leadMs } = m, came = performance.now(), mine = round;
     const made = voiced(lines, voicesWanted() && voices ? voices.say : null);
     // It begins when the one before is over, even if this computer took longer over that than the server thought.
-    last = last.then(() => perform(lines, made, Math.max(0, leadMs - (performance.now() - came)), stage, going)).catch(() => stage.show(null));
+    last = last.then(() => perform(lines, made, Math.max(0, leadMs - (performance.now() - came)), stage, () => going() && round === mine)).catch(() => stage.show(null));
   });
   return {
     destroy() {

@@ -94,6 +94,23 @@ describe('who did it', () => {
     b.feed([hit('a0', 1, true)], table());
     expect(exits(b, [ev({ k: 'lost', seat: 1, why: 'drewFromEmpty' })], [1])).toMatchObject([{ kind: 'outAlone' }]);
   });
+  it('credits poison to whoever gave it', () => {
+    const end = (source?: string) => { const b = new Booth(4); return exits(b, [hit('a0', 1, true), ev({ k: 'counters', on: { player: 1 }, kind: 'poison', delta: 10 }, source), ev({ k: 'lost', seat: 1, why: 'poison' })], [1])[0]; };
+    expect(end('a3')).toMatchObject({ kind: 'out', a: 3 });
+    expect(end()).toMatchObject({ kind: 'outAlone' });
+  });
+  it('counts the casts of a commander by its tax, so one taken back does not count', () => {
+    const b = new Booth(4);
+    const cast = (tax: number) => {
+      const view = table() as unknown as { players: object[] };
+      view.players[0] = { ...view.players[0], commanderTax: { k1: tax } };
+      const moved = ev({ k: 'zone', from: 'command', to: 'stack', old: 'x', new: 'y', card: 'k1', seat: 0, cause: 'cast', lki: { name: 'Zz Elder', controller: 0, types: [], manaValue: 3, commander: true, kind: 'card', faceDown: false } });
+      return b.feed([moved, ev({ k: 'cast', obj: 'y', controller: 0 })], view as unknown as SeatView)[0];
+    };
+    expect(cast(2)).toMatchObject({ kind: 'commander' });
+    expect(cast(2)).toMatchObject({ kind: 'commander' });
+    expect(cast(4)).toMatchObject({ kind: 'commanderAgain', n: 2 });
+  });
   it('knows a board wipe by damage, and one without a source, from a big fight', () => {
     const all: [string, Seat][] = [['b0', 0], ['b1', 1], ['b2', 2], ['b3', 3]];
     const wipes = (events: GameEvent[]) => new Booth(4).feed(events, table()).filter((m) => m.kind === 'wipe');

@@ -7,7 +7,7 @@
 // say them: play never waits for the booth.
 import type { SeatView } from '../contracts.js';
 import type { GameEvent } from '../events.js';
-import type { ObjId, Seat } from '../state.js';
+import type { CardKey, ObjId, Seat } from '../state.js';
 import { CALLS, ROASTS, type Voice } from './lines.js';
 
 export type Kind =
@@ -25,7 +25,7 @@ export interface Moment {
 export interface Line { voice: Voice; text: string; moment: Moment }
 export interface BoothOptions { dice(): number; names: readonly string[]; clean?: boolean }
 
-interface Thing { name: string; controller: Seat; types: readonly string[]; mv: number; commander: boolean; token: boolean }
+interface Thing { name: string; controller: Seat; types: readonly string[]; mv: number; commander: boolean; token: boolean; card?: CardKey | null }
 /** Something that left the table. `fought`: in combat, so nobody's doing in particular. */
 interface Gone { thing: Thing; by: Thing | null; fought: boolean }
 const HOW_MANY = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
@@ -50,6 +50,7 @@ export class Booth {
   private leader: Seat | null = null;
   private turn = 0;
   private lastKiller = new Map<Seat, Seat>();
+  private lastPoisoner = new Map<Seat, Seat>();
   private alive = 0;
 
   constructor(private readonly players: number) {}
@@ -88,7 +89,7 @@ export class Booth {
       switch (e.k) {
         case 'zone': {
           const l = e.lki;
-          const thing: Thing = { name: l.faceDown ? '' : l.name, controller: l.controller, types: l.types, mv: l.manaValue, commander: l.commander, token: l.kind === 'token' };
+          const thing: Thing = { name: l.faceDown ? '' : l.name, controller: l.controller, types: l.types, mv: l.manaValue, commander: l.commander, token: l.kind === 'token', card: e.card };
           if (e.new !== null && !l.faceDown && l.name !== '' && l.kind !== 'ability') this.things.set(e.new, { ...thing, controller: e.from === 'battlefield' ? e.seat : thing.controller });
           if (e.from === 'battlefield' && e.to !== 'battlefield' && e.cause !== 'sacrifice' && e.cause !== 'fix' && view.players[l.controller]?.status === 'playing') {
             // What dies of damage dies by the rules, with no source of its own: the damage has one.
@@ -107,7 +108,9 @@ export class Booth {
           if (!name) break;
           const c = spoken(name, t?.commander ?? false);
           if (t?.commander) {
-            const key = e.controller + name, n = (this.casts.get(key) ?? 0) + 1;
+            // The commander tax knows better than any count of ours: it goes back down when a cast is taken back.
+            const key = e.controller + name, tax = t.card ? view.players.map((p) => p.commanderTax?.[t.card!]).find((x) => x !== undefined) : undefined;
+            const n = tax !== undefined ? Math.max(1, tax / 2) : (this.casts.get(key) ?? 0) + 1;
             this.casts.set(key, n);
             say(n === 1 ? { kind: 'commander', heat: 6, a: e.controller, c, key: e.obj } : { kind: 'commanderAgain', heat: n > 2 ? 6 : 4, a: e.controller, c, n, key: e.obj });
           } else if (name === 'Sol Ring') {
@@ -129,8 +132,11 @@ export class Booth {
         case 'created': made.set(e.controller, (made.get(e.controller) ?? 0) + 1); break;
         case 'draw': if (e.n >= 3) say({ kind: 'draw', heat: Math.min(6, e.n), a: e.seat, n: e.n }); break;
         case 'life':
-          if (e.delta < 0 && e.cause !== 'damage') this.blame(e.seat, e.cause === 'loss' && ev.source ? this.things.get(ev.source)?.controller : undefined);
+          if (e.delta < 0 && e.cause !== 'damage') this.blame(this.lastKiller, e.seat, e.cause === 'loss' && ev.source ? this.things.get(ev.source)?.controller : undefined);
           if (e.cause === 'loss' && e.delta < 0 && ev.source) (drained.get(ev.source) ?? drained.set(ev.source, new Set()).get(ev.source)!).add(e.seat);
+          break;
+        case 'counters':
+          if ('player' in e.on && e.kind === 'poison' && e.delta > 0) this.blame(this.lastPoisoner, e.on.player, ev.source ? this.things.get(ev.source)?.controller : undefined);
           break;
         case 'block': {
           const b = this.things.get(e.obj), a = this.things.get(e.attacker);
@@ -141,7 +147,7 @@ export class Booth {
         case 'damage': {
           if ('obj' in e.to) { hurt.set(e.to.obj, { by: this.things.get(e.src) ?? null, combat: e.combat }); break; }
           if (!('player' in e.to)) break;
-          this.blame(e.to.player, this.things.get(e.src)?.controller);
+          this.blame(this.lastKiller, e.to.player, this.things.get(e.src)?.controller);
           if (!e.combat) break;
           const a = this.things.get(e.src)?.controller, v = e.to.player;
           if (a === undefined) break;
@@ -158,7 +164,7 @@ export class Booth {
         case 'left': {
           this.combat.clear();
           this.alive -= 1;
-          const a = e.why === 'life' || e.why === 'commanderDamage' ? this.lastKiller.get(e.seat) : undefined;
+          const a = e.why === 'poison' ? this.lastPoisoner.get(e.seat) : e.why === 'life' || e.why === 'commanderDamage' ? this.lastKiller.get(e.seat) : undefined;
           if (this.alive > 1) say({ kind: a === undefined ? 'outAlone' : 'out', heat: 10, v: e.seat, n: this.alive, ...(a === undefined ? {} : { a }) });
           if (this.alive === 2) {
             const [x, y] = view.players.filter((p) => p.status === 'playing');
@@ -179,10 +185,10 @@ export class Booth {
     return out;
   }
 
-  /** Who made a player lose life last; nobody, when it was the player's own doing or cannot be told. */
-  private blame(victim: Seat, by: Seat | undefined): void {
-    if (by === undefined || by === victim) this.lastKiller.delete(victim);
-    else this.lastKiller.set(victim, by);
+  /** Who hurt (or poisoned) a player last; nobody, when it was the player's own doing or cannot be told. */
+  private blame(last: Map<Seat, Seat>, victim: Seat, by: Seat | undefined): void {
+    if (by === undefined || by === victim) last.delete(victim);
+    else last.set(victim, by);
   }
 
   private graves(gone: Gone[], say: (m: Omit<Moment, 'turn'>) => void): void {
