@@ -61,6 +61,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.notYours) out.push(f.controller === 'you' ? "but don't own" : "you don't own");
   if (trait?.fought) out.push('that ' + (trait.fought.as === 'blocker' ? 'blocked' : (many ? 'blocked or were' : 'blocked or was') + ' blocked') + (trait.fought.by ? ' by a ' + filterText(trait.fought.by) : '') + ' this turn');
   if (trait?.most) out.push('with the ' + (trait.most.least ? 'least ' : 'greatest ') + (trait.most.stat === 'manaValue' ? 'mana value' : trait.most.stat) + ' among creatures on the battlefield');
+  if (trait?.nameWith) out.push((many ? 'with the same name as another ' : 'with the same name as a ') + (trait.nameWith.zone === 'hand' ? 'card in that hand' : 'permanent'));
   if (trait?.colorWith) out.push((many ? 'that share a color with ' : 'that shares a color with ') + (/^[aeiou]/.test(filterText(trait.colorWith)) ? 'an ' : 'a ') + filterText(trait.colorWith));
   if (trait?.attackedLastTurn) out.push("that attacked during " + (many ? "their controller's" : "its controller's") + ' last turn');
   if (trait?.attackingChosen) out.push('attacking the last chosen player');

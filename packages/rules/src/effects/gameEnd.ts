@@ -10,6 +10,7 @@
 // is already over.
 import type { CostSymbol } from '@proxytable/shared';
 import { makePrompt } from '../agenda.js';
+import { asksChosen, chosenFor, pinChosen } from '../chosen.js';
 import { clone } from '../clone.js';
 import { emit } from '../events.js';
 import type { CardLibrary } from '../library.js';
@@ -18,7 +19,7 @@ import { cantLose, cantWin, castThisTurn } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { EffectDuration, GameState, Seat } from '../state.js';
-import { isPlaying } from '../state.js';
+import { isPlaying, stamp } from '../state.js';
 import { refuseState } from '../stateTriggers.js';
 import { syncTurnLog } from '../triggers.js';
 import type { Out, Run, StepOf } from './context.js';
@@ -112,7 +113,9 @@ export function playerRule(run: Run, step: StepOf<'playerRule'>): Out {
     if (n <= 0) return 'next';
     rule = { k: 'extraLandDrops', who: rule.who, n };
   }
-  const made = { rule, controller: run.you, source: run.self, sourceName: sourceDerived(run)?.name ?? '', createdTurn: state.turn.number };
+  // What a spell chose is written into the rule: the spell is gone when the rule is asked (CR 608.2d, 611.2c).
+  if (rule.k === 'playerCant' && rule.filter && asksChosen(rule.filter)) rule = pinChosen(rule, chosenFor(state, run.self, run.st.sourceLki));
+  const made = { rule, controller: run.you, source: run.self, sourceName: sourceDerived(run)?.name ?? '', createdTurn: state.turn.number, ...(rule.k === 'maxHandSize' ? { at: stamp(state) } : {}) };
   const push = (to: typeof seats, duration: EffectDuration, thatTurnOnly?: true): void => {
     list.push({ ...clone(made), id: newId(state, 'u', (id) => list.some((e) => e.id === id)), seats: [...to], duration, ...(thatTurnOnly ? { thatTurnOnly } : {}) });
   };

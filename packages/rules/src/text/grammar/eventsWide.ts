@@ -198,6 +198,7 @@ const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, lit('(lose|loses) the game')), ([w]) => ({ ev: 'losesGame' as const, whose: w })),
   map(seq(whoseWord, lit('(clash|clashes)'), opt(lit('and (win|wins)'))), ([w, , won]) => ({ ev: 'clashes' as const, whose: w, ...(won === undefined ? {} : { more: { won: true as const } }) })),
   map(seq(whoseWord, lit('(roll|rolls) one or more dice')), ([w]) => ({ ev: 'rolls' as const, whose: w, oneOrMore: true as const })),
+  map(seq(whoseWord, lit('(roll|rolls) a natural'), number), ([w, , n]) => ({ ev: 'rolls' as const, whose: w, result: ['=', n] as [Comparison, number], more: { natural: true as const } })),
   map(seq(whoseWord, lit("(roll|rolls) a die's highest natural result")), ([w]) => ({ ev: 'rolls' as const, whose: w, more: { highest: true as const } })),
   map(seq(whoseWord, lit('(roll|rolls) (your|their)'), ordinal, word('die'), everyTurn), ([w, , n]) => ({ ev: 'rolls' as const, whose: w, more: { time: ['=', n] as [Comparison, number] } })),
   map(lit('you gain or lose life'), () => ({ ev: 'gainsLife' as const, whose: 'your' as const, or: [{ ev: 'losesLife' as const, whose: 'your' as const }] })),

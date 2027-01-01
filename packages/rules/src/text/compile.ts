@@ -473,7 +473,9 @@ function numberEffect(effect: EffectIR): EffectIR {
   const given: Extract<Ref, { t: 'target' }>[] = [];
   const numbered = (r: Extract<Ref, { t: 'target' }>): Ref => { const g = { ...r, req: sharing(apart(r.req)), i: next++ }; given.push(g); before.push(g.req); return g; };
   // ("Target creature and all Auras attached to it": one target, and what is attached to it.)
-  const ref = (r: Ref): Ref => (r.t === 'several' && r.of.some((x) => x.t === 'each' && x.on) ? { ...r, of: r.of.map(ref) } : r.t === 'several' && aimed && r.of.some((x) => x.t === 'target' && x.i === SAME_AIM) ? { ...r, of: r.of.map(ref) } : r.t === 'each' && r.on ? { ...r, on: ref(r.on) } : r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : numberOthers(r, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }));
+  // ("Each other creature" than the one aimed at: that one, not a target more.)
+  const butAimed = (r: Ref): Ref | null => (r.t === 'each' && aimed && r.filter.notRef?.t === 'target' && r.filter.notRef.i === SAME_AIM ? { ...r, filter: { ...r.filter, notRef: aimed } } : null);
+  const ref = (r: Ref): Ref => butAimed(r) ?? (r.t === 'several' && r.of.some((x) => x.t === 'each' && x.on) ? { ...r, of: r.of.map(ref) } : r.t === 'several' && aimed && r.of.some((x) => x.t === 'target' && x.i === SAME_AIM) ? { ...r, of: r.of.map(ref) } : r.t === 'each' && r.on ? { ...r, on: ref(r.on) } : r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : numberOthers(r, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }));
   const steps = (e: EffectIR): EffectIR => ({ steps: e.steps.map(step) });
   const opt = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : steps(e));
   // "Target player draws ...", "target opponent discards ...": the player is a target like any
@@ -1024,6 +1026,8 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const loneShare = (v: unknown): boolean => v !== null && typeof v === 'object'
     && (((v as { t?: unknown }).t === 'target' && (v as { i?: unknown }).i === 0 && (v as { req?: TargetReq }).req?.shareWithPrevious === true) || Object.values(v).some(loneShare));
   if (loneShare(numbered)) return unread(span.text, span, '"shares a card type with it" is read only after another target');
+  // "Up to X target cards ..., where X is the number of permanents target opponent controls": how many there may be hangs on a target not chosen yet (CR 601.2c).
+  if (countsOnTarget(numbered)) return unread(span.text, span, 'how many targets there are hangs on another target');
   if (numbered.kind === 'triggered' && strayLki(numbered.effect.steps)) return unread(span.text, span, 'what "it was" speaks of');
   const draft = { ...numbered, conf: 'understood', span } as AbilityIR;
   const conf = confidenceOf(draft);
@@ -1038,6 +1042,10 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const out = { ...numbered, conf, span } as AbilityIR;
   return why.length > 0 ? { ...out, why: why.join('; ') } : out;
 }
+
+/** Whether how many targets there may be is itself told by a target. */
+const countsOnTarget = (v: unknown): boolean => v !== null && typeof v === 'object'
+  && (((v as { t?: unknown }).t === 'target' && /"t":"target"/.test(JSON.stringify((v as { req?: TargetReq }).req?.upTo ?? null))) || Object.values(v).some(countsOnTarget));
 
 /** What asks the turn's log only at one moment: "if an opponent cast a blue spell this turn, you may pay {R} rather than ...", counters something enters with. */
 function turnedAsItHappens(ir: AbilityIR): boolean {

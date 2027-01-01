@@ -70,6 +70,10 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
     const board = all ?? (lib ? allChars(state, lib, 'battlefield') : []);
     if (!again || !board.some((x) => x.id !== d.id && x.colors.some((c) => d.colors.includes(c)) && again(other, x))) return false;
   }
+  if (t.nameWith) {
+    const like = t.nameWith;
+    if (!again || !lib || d.name === '' || !allChars(state, lib, like.zone ?? 'battlefield').some((x) => x.id !== d.id && x.name === d.name && again(like, x))) return false;
+  }
   const spell = state.objects[d.id]?.stack;
   if (t.castFrom && !(spell?.kind === 'spell' && spell.castFrom === t.castFrom)) return false;
   if (t.oneTarget && new Set((spell?.targets ?? []).flat().map((x) => ('obj' in x ? x.obj : x.player))).size !== 1) return false;

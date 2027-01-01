@@ -26,6 +26,7 @@ export function lookText(s: Extract<StepIR, { op: 'look' }>, w: Words): string {
     if (s.reveal) return s.who === 'you' ? 'reveal your hand' : PLAYER_WORDS[s.who] + ' reveals their hand';
     return 'look at ' + (POSSESSIVE[s.who] ?? 'your') + ' hand';
   }
+  if (s.by === 'targetOpponent') return 'target opponent looks at the top ' + w.amountText(s.n) + ' cards of your library and puts them back in any order';
   const top = s.n === 1 ? 'the top card of ' : 'the top ' + w.amountText(s.n) + ' cards of ';
   if (s.reveal) return (s.who === 'you' ? 'reveal ' + top + 'your library' : PLAYER_WORDS[s.who] + ' reveals ' + top + 'their library') + back;
   return 'look at ' + top + (s.by === 'you' ? POSSESSIVE[s.who] ?? 'your' : 'your') + ' library' + back;
@@ -58,6 +59,7 @@ const eitherCard = (f: ObjectFilter): boolean => Object.keys(f).join() === 'anyO
 const kinds = (f: ObjectFilter): boolean => Object.keys(f).join() === 'anyOf' && (f.anyOf?.length ?? 0) > 2 && f.anyOf?.some((g) => Object.keys(g).join() === 'supertypes') === true;
 
 export function wideSearchText(s: Extract<StepIR, { op: 'search' }>, w: Words): string | null {
+  if (s.exileRest) return 'search your library and graveyard for ' + String(s.n) + ' cards and exile the rest, then put the cards found on top of your library in any order';
   if (s.to === 'library' && s.who !== 'you') {
     const two = s.whoRef?.t === 'target' && s.whoRef.req.max === 2;
     return (two ? 'two target players each search' : PLAYER_WORDS[s.who] + ' searches') + ' their library for ' + w.article((w.filterText(s.filter, false).replace(/ ?card$/, '') + ' card').trim()) + ', then ' + (two ? 'shuffle and put' : 'shuffles and puts') + ' that card on top';
@@ -67,7 +69,7 @@ export function wideSearchText(s: Extract<StepIR, { op: 'search' }>, w: Words): 
   // The name goes after the noun: "cards named ~".
   const { name, ...unnamed } = s.filter;
   const kind = Object.keys(unnamed).length === 0 ? '' : w.filterText(unnamed, false).replace(/ ?card$/, '');
-  const noun = (kind === '' ? '' : kind + ' ') + (many ? 'cards' : 'card') + (name === undefined ? '' : ' named ' + name) + (s.notSelfName ? ' not named ~' : '') + (s.differentNames ? ' that each have different names' : '') + (s.shareLandType ? ' that share a land type' : '') + (s.atMost ? ' with total ' + (s.atMost.stat === 'manaValue' ? 'mana value' : s.atMost.stat) + ' ' + s.atMost.n + ' or less' : '') + (s.sameName && w.refText ? ' with the same name as ' + w.refText(s.sameName) : '');
+  const noun = (kind === '' ? '' : kind + ' ') + (many ? 'cards' : 'card') + (name === undefined ? '' : ' named ' + name) + (s.notSelfName ? ' not named ~' : '') + (s.namesOf ? ' with the same name as ' + (w.refText?.(s.namesOf.of) ?? 'those') + (s.namesOf.each ? ', one for each of those' : '') : '') + (s.differentNames ? ' that each have different names' : '') + (s.shareLandType ? ' that share a land type' : '') + (s.atMost ? ' with total ' + (s.atMost.stat === 'manaValue' ? 'mana value' : s.atMost.stat) + ' ' + s.atMost.n + ' or less' : '') + (s.sameName && w.refText ? ' with the same name as ' + w.refText(s.sameName) : '');
   // "A basic land card or a card named ...": descriptions side by side, one of them a name.
   const either = !many && Object.keys(s.filter).join() === 'anyOf' && (eitherCard(s.filter) || kinds(s.filter) || s.filter.anyOf?.some((f) => f.name !== undefined)) ? s.filter.anyOf ?? null : null;
   const each = s.oneOf?.map((f) => w.article(w.filterText(f, false).replace(/( card)?$/, ' card')));

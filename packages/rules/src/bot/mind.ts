@@ -4,6 +4,7 @@
 //
 // decide() is pure except for the memory it is handed, which is plain JSON the caller keeps for it
 // (what it tried this turn, what was refused). Chance comes from the caller's dice.
+import { withinNames } from '../sameNames.js';
 import type { Action } from '../actions.js';
 import type { ActionHint, ObjectView, SeatView } from '../contracts.js';
 import type { Answer, Prompt } from '../prompts.js';
@@ -836,7 +837,7 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   const ranked = [...b.from].sort((x, y) => (giving && !theirs ? worth(x) - worth(y) : worth(y) - worth(x)));
   // "that each have different names" (CR 201.2a): the best card of each name, or the answer is refused.
   const named = new Set<string>();
-  const order = !b.differentNames ? ranked : ranked.filter((id) => {
+  const order = b.perName ? withinNames(ranked, b.perName, (id) => find(t, id)?.def?.name ?? '') : !b.differentNames ? ranked : ranked.filter((id) => {
     const called = find(t, id)?.def?.name.toLowerCase();
     if (called === undefined) return false;
     if (b.differentNames !== true) {

@@ -23,6 +23,7 @@ export interface MoreFact {
   player: number | null;
   tapCost?: boolean;
   exploited?: Derived | null;
+  natural?: number;
   won?: boolean;
   /** For tapped: tapped as it was declared as an attacker (CR 508.1f). */
   declared?: true;
@@ -100,7 +101,7 @@ export function moreMatches(state: GameState, when: TriggerIR, fact: MoreFact, e
     const mine = (state.turn.combat?.attackers ?? []).flatMap((a) => { const d = findObject(state, a.id) ? env.chars(a.id) : null; return d && d.controller === who ? [d.power ?? 0] : []; });
     if (!holds(mine.reduce((a, b) => a + b, 0), m.totalPower[0], m.totalPower[1])) return false;
   }
-  if (m.highest && fact.result !== fact.sides) return false;
+  if (m.highest && fact.natural !== fact.sides) return false;
   if (m.won && !fact.won) return false;
   if (m.spellOfTurn !== undefined && fact.before !== m.spellOfTurn - 1) return false;
   if (m.time) {

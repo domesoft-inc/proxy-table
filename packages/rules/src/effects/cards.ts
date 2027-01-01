@@ -5,6 +5,7 @@ import { amountPlan, markUsed, millEffects, orderPrompt, surveilsMore } from '..
 import { scryBecomes } from './replace.js';
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
+import { namesIn, withinNames } from '../sameNames.js';
 import { laterDuration } from '../later.js';
 import { holdsNow } from './flow.js';
 import type { ObjectFilter, StepIR } from '../ir.js';
@@ -379,7 +380,7 @@ function foundFor(s: Extract<StepIR, { op: 'search' }>): string {
  * library for three cards", CR 701.23d); none where a quality is stated, which nobody else can check (CR 701.23b).
  */
 function mustFind(s: Extract<StepIR, { op: 'search' }>, max: number): number {
-  return Object.keys(s.filter).length === 0 && !s.upTo && !s.anyNumber && !s.oneOf && !s.sameName && !s.notSelfName && !s.differentNames && !s.shareLandType ? max : 0;
+  return Object.keys(s.filter).length === 0 && !s.upTo && !s.anyNumber && !s.oneOf && !s.sameName && !s.namesOf && !s.notSelfName && !s.differentNames && !s.shareLandType ? max : 0;
 }
 
 export function search(run: Run, step: Extract<StepIR, { op: 'search' }>, answers: Answer[] | null): Out {
@@ -440,7 +441,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   }
   if (scr.lib === undefined) {
     if (!where.includes('library')) scr.lib = false;
-    else if (other.length === 0) scr.lib = true;
+    else if (other.length === 0 || step.exileRest) scr.lib = true;
     else if (answers && scr.found === undefined) {
       const a = answers[0];
       scr.lib = a?.k === 'yesNo' && a.yes;
@@ -463,9 +464,10 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   if (step.notSelfName && barred === undefined) return MANUAL('Search for the cards with another name than this one (the engine no longer knows that name).');
   // "With the same name as that card" (CR 201.2, 608.2h): a thing with no name shares none.
   const called = step.sameName === undefined ? undefined : (typeof scr.name === 'string' ? scr.name : (scr.name = derivedOf(run, step.sameName)?.name.toLowerCase() ?? ''));
+  const limits = step.namesOf === undefined ? undefined : namesIn(run, step.namesOf);
   const seen = scr.lib ? new Set(searchedCards(state, lib, seat, seat)) : null;
   const fits = (): ObjId[] => searched.flatMap((zone) => allChars(state, lib, zone)
-    .filter((d) => d.owner === seat && (zone !== 'library' || seen === null || seen.has(d.id)) && d.name.toLowerCase() !== barred && (called === undefined || (called !== '' && d.name.toLowerCase() === called)) && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
+    .filter((d) => d.owner === seat && (zone !== 'library' || seen === null || seen.has(d.id)) && d.name.toLowerCase() !== barred && (called === undefined || (called !== '' && d.name.toLowerCase() === called)) && (limits === undefined || limits[d.name.toLowerCase()] !== undefined) && matchBody(state, { ...wanted, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
   /**
    * "that each have different names" (CR 201.2a): one card of each name. It counts how many can be
    * found; an answer with two cards of one name never gets here, answers.ts refuses it and the
@@ -478,6 +480,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
       return oneForEach(run, ids, kinds, seat);
     }
     if (step.shareLandType) return withSharedType(state, lib, ids);
+    if (limits && step.namesOf?.each) return withinNames(ids, limits, (id) => chars(state, lib, id).name);
     if (!step.differentNames) return ids;
     const seen = new Set<string>();
     return ids.filter((id) => { const name = chars(state, lib, id).name.toLowerCase(); if (seen.has(name)) return false; seen.add(name); return true; });
@@ -500,7 +503,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
       const must = mustFind(step, max);
       return askFor(run, makePrompt(state, {
         seat, title: scr.lib ? 'searching their library' : 'searching', private: true,
-        body: { k: 'chooseObjects', from, min: must, max, ...(step.atMost ? { atMost: { ...step.atMost, values: statsOf(run, from, step.atMost.stat) } } : {}), text: 'Choose ' + (step.anyNumber ? 'any number' : must > 0 ? String(must) : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + foundFor(step) + (step.atMost ? ' with total ' + (step.atMost.stat === 'manaValue' ? 'mana value' : step.atMost.stat) + ' ' + step.atMost.n + ' or less' : '') + (step.differentNames ? ', each with a different name.' : step.shareLandType ? ' that share a land type.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.shareLandType ? { shareLandType: true as const } : {}) },
+        body: { k: 'chooseObjects', from, min: must, max, ...(step.atMost ? { atMost: { ...step.atMost, values: statsOf(run, from, step.atMost.stat) } } : {}), ...(limits && step.namesOf?.each ? { perName: limits } : {}), text: 'Choose ' + (step.anyNumber ? 'any number' : must > 0 ? String(must) : 'up to ' + n) + ' of these' + (other.length === 0 ? ' from your library' : '') + foundFor(step) + (step.atMost ? ' with total ' + (step.atMost.stat === 'manaValue' ? 'mana value' : step.atMost.stat) + ' ' + step.atMost.n + ' or less' : '') + (step.differentNames ? ', each with a different name.' : step.shareLandType ? ' that share a land type.' : '.'), ...(step.differentNames ? { differentNames: true as const } : {}), ...(step.shareLandType ? { shareLandType: true as const } : {}) },
         default: { k: 'chooseObjects', objs: from.slice(0, must) },
       }));
     }
@@ -544,6 +547,13 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   if (step.to === 'library') {
     // "Search, then shuffle and put that card on top" (CR 701.23, 701.24): the card goes back
     // after the shuffle. A shuffle gives every card a new id, so the card is followed by its key.
+    if (step.exileRest) {
+      // (Nothing is left to shuffle: what was not found is exiled, all at once.)
+      moveAll(run, [...other, 'library' as const].flatMap((zone) => state.zones[zone][seat] ?? []).filter((id) => !rest.includes(id)), 'exile', 'effect');
+      memo.them = tuck(run, rest, 'top');
+      showTo(state, memo.them, [seat]);
+      return 'next';
+    }
     const keys = rest.map((id) => getObject(state, id).card).filter((k): k is NonNullable<typeof k> => k !== null);
     if (searchedIt()) shuffles();
     const now = keys.map((k) => state.cards[k]?.obj).filter((id): id is ObjId => typeof id === 'string' && findObject(state, id) !== undefined);

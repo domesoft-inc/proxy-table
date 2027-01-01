@@ -151,8 +151,15 @@ const lostByThem: P<Quantity> = alt<P<Quantity>[]>(
 );
 const lastKind: P<string> = (t, i, c) => { const r = counterKind(t, i, c); return r && r.v !== 'counter' ? r : null; };
 
+const two = (f: ObjectFilter): Quantity => ({ minus: [{ count: { ...f, controller: 'you', zone: 'exile' } }, { times: -1, of: { count: { ...f, controller: 'you', zone: 'graveyard' } } }] });
+/** "The number of cards you own in exile and in your graveyard that are instant cards, are sorcery cards, and/or have an Adventure" (CR 715.2). */
+const ownedInBoth: P<Quantity> = alt<P<Quantity>[]>(
+  map(seq(lit('the number of cards you own in exile and in your graveyard that are instant cards , are sorcery cards ,'), word('and'), punct('/'), lit('or have an adventure')), () => two({ anyOf: [{ types: ['instant', 'sorcery'] }, { trait: { adventure: true } }] })),
+  map(seq(lit('the total number of cards you own in exile and in your graveyard that are'), filterPhrase, lit('or are named ~')), ([, f]) => (f.plural ? two({ anyOf: [f.f, { namedAsSelf: true }] }) : null)),
+);
 /** Amounts written "the number of ...", "the total number of ...". */
 export const countAmount: P<Quantity> = alt<P<Quantity>[]>(
+  ownedInBoth,
   map(alt(lit("the total number of cards in all players' hands"), lit("the number of cards in all players' hands")), () => ({ count: { zone: 'hand' as const } })),
   // Each such symbol among the costs of your permanents is what devotion counts (CR 700.5).
   // "The total life lost by your opponents this turn", "the damage dealt to your opponents this turn" (CR 119.3, 120.3).

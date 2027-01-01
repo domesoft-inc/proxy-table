@@ -286,6 +286,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(alt(seq(lit('with an'), word('even', 'odd'), lit('mana value')), seq(word('with'), word('even', 'odd'), lit('mana values'))), ([, is]): Part => ({ manaValueIs: is as 'odd' | 'even' })),
   // "with greater power than its own", "with higher toughness than it": the same stat of both.
   map(seq(word('with'), more, stat, word('than'), other), ([, cmp, s, , of]): Part => ({ powerVs: versus(s, cmp, of, s) })),
+  map(seq(word('with'), more, lit('mana value than that creature')), ([, cmp]): Part => ({ manaValueVs: { cmp, n: { stat: 'manaValue', of: { t: 'it' } } } })),
 );
 
 /** "That were put there from the battlefield this turn", "... from anywhere this turn" after the graveyard they lie in (CR 400.7). */
