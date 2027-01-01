@@ -598,7 +598,7 @@ function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart
   // What the source itself exiled may be anybody's card (CR 607.2a).
   if (part.opponents) return obj.owner !== seat && !obj.status.faceDown;
   if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat && !(part.what.t === 'host' && part.k === 'tapOther') : obj.owner !== seat && part.alike !== 'yard' && !(obj.zone === 'exile' && filter?.linkedTo === 'exiled')) return false;
-  if (part.k === 'tapOther' && obj.status.tapped) return false;
+  if (part.k === 'tapOther' && (obj.status.tapped || (part.besides && id === source))) return false;
   // "Can't crew Vehicles": not tapped for it, which says nothing of saddling a Mount or of teamwork (CR 702.122a, 702.171a).
   if (part.k === 'tapOther' && part.totalPower !== undefined && !part.team && !part.saddle && objectCant(state, lib, id, 'crewVehicles')) return false;
   // No creature is unblocked before blockers are declared (CR 509.1h, 702.49a).
@@ -1035,7 +1035,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     const into = part.k === 'sacrifice' ? paid.sacrificed : part.k === 'discard' ? paid.discarded : part.k === 'exile' ? paid.exiled : paid.returned;
     if (part.k !== 'toGraveyard' && part.k !== 'toLibrary') into.push(...objs);
   }
-  const gone = moves.length > 0 ? moveObjects(state, lib, moves) : [];
+  const gone = moves.length > 0 ? moveObjects(state, lib, moves, choices.moment) : [];
   const held = parts.objects.flatMap((o) => (o.part.linked ? o.objs : []));
   const linked = gone.flatMap((m) => (m.k === 'moved' && held.includes(m.old) && m.to === 'exile' && m.obj !== null ? [m.obj] : []));
   if (linked.length > 0) paid.linked = linked;

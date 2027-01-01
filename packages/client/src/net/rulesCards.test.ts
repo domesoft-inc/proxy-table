@@ -23,6 +23,7 @@ describe('tokens a text creates by name', () => {
   it('are sent although the card has no link to them', () => {
     expect(names('Create a Spirit token\nattached to target creature.')).toEqual(['Spirit']);
     expect(names('When it enters, create two tapped Spirit tokens.')).toEqual(['Spirit']);
+    expect(names('Create ten Spirit tokens.')).toEqual(['Spirit']);
     const maker = { ...byName.get('Beacon Keeper')!, name: 'Loose Maker', text: 'Create a Spirit token.', related: [] };
     const all = new Map([...byName, ['Loose Maker', maker]]);
     const { cards } = deckCardData({ commanders: [], cards: [ref('Loose Maker')] }, { byName: all, findCard: (r) => all.get(r.name) });

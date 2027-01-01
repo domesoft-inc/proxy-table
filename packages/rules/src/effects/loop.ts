@@ -53,6 +53,9 @@ export function heldBack(steps: readonly StepIR[]): StepIR[] | null {
   const walk = (list: readonly StepIR[]): { steps: StepIR[]; held: boolean } => {
     let held = false;
     const out = list.map((s): StepIR => {
+      // "For each opponent who does, return a creature card from your graveyard": one player chooses again and again from the same
+      // things, so what was chosen first has to be gone before the next choice.
+      if (s.op === 'chooses' && s.who === 'you' && !OF_ONE.test(JSON.stringify(s.filter))) able = false;
       if (held || grouped(s)) { held = true; return { ...s, ...{ held: k++ } }; }
       const was = k;
       const one: Record<string, unknown> = { ...s };
@@ -118,7 +121,9 @@ export function atOnce(run: Run, step: StepOf<'_atOnce'>): Out {
   const as = (h: Held): QStep => ({ op: '_as', bindings: h.bindings, them: h.them });
   if (one.op === 'damage') {
     const noted: QStep[] = memo.turnsFrom === undefined ? [] : [{ op: '_inTurn', at: 'done' }];
-    return [{ op: '_gather', on: true }, ...now.flatMap((h): QStep[] => [as(h), h.step, ...noted]), { op: '_gather', on: false }, { op: '_atOnce', bindings: step.bindings }];
+    // "2 damage to that player and each creature that player controls": both halves are one event for all of them, dealt with the second.
+    const half = one.withNext === true && memo.held.some((h) => h.k === k + 1 && h.step.op === 'damage');
+    return [{ op: '_gather', on: true }, ...now.flatMap((h): QStep[] => [as(h), h.step, ...noted]), ...(half ? [] : [{ op: '_gather' as const, on: false }]), { op: '_atOnce', bindings: step.bindings }];
   }
   if (one.op === 'gainLife' || one.op === 'loseLife') {
     // One event for each player, of all that it comes to (CR 119.3, 119.9).

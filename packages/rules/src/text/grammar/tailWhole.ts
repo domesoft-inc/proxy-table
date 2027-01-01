@@ -40,7 +40,7 @@ const ownKinds: P<Steps> = map(seq(lit('reveal the cards in your library'), dot,
 /** "Starting with the next opponent in turn order, each opponent chooses a different nonland card from among them. Put the chosen cards into your hand and the rest on the bottom of your library in a random order." */
 const eachPicks: P<Steps> = map(seq(top('reveal'), dot, lit('starting with the next opponent in turn order , each opponent chooses a different'), filterPhrase, lit('from among them'), dot, lit('put the chosen cards into your hand and the rest on the bottom of your library in a random order')), ([n, , , f]): Steps | null => {
   const filter = f.plural ? null : cardOnly(f.f);
-  return filter === null ? null : [turnedUp(n), { op: 'eachDoes', who: 'eachOpponent', body: { steps: [{ op: 'chooses', who: 'thatPlayer', filter, n: 1, aside: true }, { op: 'move', what: IT, to: 'hand' }] } }, { op: 'putRest', to: 'bottomRandom' }];
+  return filter === null ? null : [turnedUp(n), { op: 'eachDoes', who: 'eachOpponent', order: 'youLast', body: { steps: [{ op: 'chooses', who: 'thatPlayer', filter, n: 1, aside: true }, { op: 'move', what: IT, to: 'hand' }] } }, { op: 'putRest', to: 'bottomRandom' }];
 });
 /** "An opponent exiles a nonland card from among them, then you put the rest into your hand. That opponent may cast the exiled card without paying its mana cost" (CR 608.2g). */
 const foeCasts: P<Steps> = map(seq(top('reveal'), dot, lit('an opponent exiles'), kindOfCard, lit('from among them , then you put the rest into your hand'), dot, lit('that opponent may cast the exiled card without paying its mana cost')), ([n, , , filter]): Steps =>

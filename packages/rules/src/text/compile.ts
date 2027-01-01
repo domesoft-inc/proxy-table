@@ -1951,7 +1951,8 @@ function temptingOffer(text: string, c: ParseCtx): StepIR[] | null {
   const made = effectBody(m[1] + '.', lex(m[1] + '.'), c).steps;
   const token = made.length === 1 && made[0]?.op === 'token' ? made[0] : null;
   if (!token || token.under !== undefined) return null;
-  return [token, { op: 'pay', who: 'eachOpponent', cost: { parts: [] }, each: true, then: { steps: [{ ...token, under: 'thatPlayer' }, token] } }];
+  // Theirs are made at one time, and then yours for all of them (CR 608.2c, 608.2f).
+  return [token, { op: 'eachDoes', who: 'eachOpponent', body: { steps: [{ op: 'may', who: 'thatPlayer', body: { steps: [{ ...token, under: 'thatPlayer' }] } }] } }, { op: 'eachDoes', who: 'eachOpponent', did: true, body: { steps: [token] } }];
 }
 
 /** What a permanent tapped for mana can be told by as its mana is worked out (mana.ts matchesFilter). */

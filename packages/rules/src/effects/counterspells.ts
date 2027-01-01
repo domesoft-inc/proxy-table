@@ -24,7 +24,7 @@ import { findObject, getObject, isPlaying, readTurnLog, turnLog, zoneList } from
 import { holdsSecret } from '../hidden.js';
 import { comesOfIt, nothingToSpeakOf } from './choices.js';
 import type { Out, QStep, Run } from './context.js';
-import { MANUAL, addRule, askFor, describe, objectsOf, players, quantity, showTo, topOf, whole, ofThem } from './context.js';
+import { MANUAL, addRule, askFor, describe, momentOf, objectsOf, players, quantity, showTo, topOf, whole, ofThem } from './context.js';
 import { began, noteCountered } from './results.js';
 
 // --- counterspells and payments --------------------------------------------------------------
@@ -103,7 +103,8 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked
   });
   // A card discarded for an opponent's "unless you discard a card" counts as discarded because of their spell or ability:
   // it is what their effect asked for, no cost of one's own. (Decision pending, see the questions issue.)
-  return costs.payCost(state, lib, seat, cost, source, { plan, x: null, chosen, by: run.you }, null).ok;
+  const moment = momentOf(run, 'paid');
+  return costs.payCost(state, lib, seat, cost, source, { plan, x: null, chosen, by: run.you, ...(moment === undefined ? {} : { moment }) }, null).ok;
 }
 
 /** The first part of a cost with more things to pay it with than it takes: which ones is the payer's choice (CR 601.2b, 118.3). */
@@ -118,6 +119,11 @@ function toPick(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): { par
   }
   return null;
 }
+
+const pickPrompt = (run: Run, seat: Seat, cost: CostIR, which: NonNullable<ReturnType<typeof toPick>>): Prompt => makePrompt(run.state, {
+  seat, for: run.obj.id, title: 'choosing what to pay with', private: which.part.k === 'discard' || costs.fromHand(run.state, which.from),
+  ...(which.evidence ?? { body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(cost) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) } }),
+});
 
 /** The question of a payment that this player cannot make and nobody else can tell so: the same to the others, and one answer only (hidden.ts). */
 const cannotPay = (run: Run, seat: Seat, cost: CostIR, source: ObjId | null, about: ObjId, more = ''): Prompt | null => (!costs.secretlyShort(run.state, run.lib, seat, cost, source) ? null : makePrompt(run.state, {
@@ -414,10 +420,7 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
       const which = a && a.k === 'yesNo' && a.yes ? toPick(run, seat, cost, run.self) : null;
       if (which) {
         memo.scr = done;
-        return askFor(run, makePrompt(state, {
-          seat, for: run.obj.id, title: 'choosing what to pay with', private: which.part.k === 'discard' || costs.fromHand(run.state, which.from),
-          ...(which.evidence ?? { body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(cost) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) } }),
-        }));
+        return askFor(run, pickPrompt(run, seat, cost, which));
       }
       // "You may remove three quest counters from among permanents you control": from which, once that is agreed.
       const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, run.lib, seat, cost, run.self, run.obj.id) : null;
@@ -514,11 +517,15 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
  */
 function payEach(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, seats: Seat[], answers: Answer[] | null): Out {
   const { state, memo } = run;
-  const said: boolean[] = Array.isArray(memo.scr) ? [...(memo.scr as boolean[])] : [];
+  // No; yes; yes, with these (which of several things to pay with is the payer's own choice, CR 601.2b).
+  const said: (boolean | ObjId[])[] = Array.isArray(memo.scr) ? [...(memo.scr as (boolean | ObjId[])[])] : [];
   const free = isFree(cost);
   if (answers) {
     const a = answers[0];
-    said.push(a !== undefined && a.k === 'yesNo' && a.yes);
+    const payer = seats[said.length];
+    const which = !free && payer !== undefined && a?.k === 'yesNo' && a.yes ? toPick(run, payer, cost, run.self) : null;
+    if (which && payer !== undefined) return askFor(run, pickPrompt(run, payer, cost, which));
+    said.push(a?.k === 'chooseObjects' ? a.objs.length > 0 && [...a.objs] : a?.k === 'yesNo' && a.yes);
   }
   for (;;) {
     const seat = seats[said.length];
@@ -538,17 +545,26 @@ function payEach(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, s
     }));
   }
   // Everyone has chosen: the payments, then what follows for each player in the same order.
-  const paid = seats.map((seat, k) => said[k] === true && (free || payNow(run, seat, cost, run.self)));
+  // (Cards discarded and permanents sacrificed for it all go at the same time, CR 608.2f.)
+  memo.batches = {};
+  const paid = seats.map((seat, k) => { const how = said[k] ?? false; return how !== false && (free || payNow(run, seat, cost, run.self, how === true ? undefined : how)); });
+  delete memo.batches;
   memo.accepted = seats.filter((_s, k) => paid[k]);
   const before = run.st.bindings.player ?? null;
   const out: QStep[] = [];
+  // "Each opponent sacrifices a permanent unless they pay {1}": those who did not all choose, and then give it up together (CR 101.4).
+  const lone = step.otherwise?.steps.length === 1 ? step.otherwise.steps[0] : undefined;
+  const unpaid = seats.filter((_s, k) => !paid[k]);
+  const all = lone?.op === 'playerSacrifices' && lone.who === 'thatPlayer' && unpaid.length > 1 ? lone : null;
+  if (all) out.push({ op: '_sacrificeTogether', seats: unpaid, step: clone(all) });
   seats.forEach((seat, k) => {
+    if (all && !paid[k]) return;
     const steps = (paid[k] ? step.then : step.otherwise)?.steps ?? [];
     if (steps.length > 0) out.push({ op: '_player', binding: { player: seat } }, ...clone(steps));
   });
   if (out.length === 0) return 'next';
   out.push({ op: '_player', binding: before });
-  return out;
+  return [{ op: '_loop', at: 'start' }, ...out, { op: '_loop', at: 'end' }];
 }
 
 /**

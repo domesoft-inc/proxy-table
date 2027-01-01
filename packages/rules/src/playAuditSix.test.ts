@@ -50,7 +50,7 @@ describe('the player an instruction goes on about', () => {
 
 describe('what happens at one time', () => {
   const COUNTS = readCard('Test Census', 'Enchantment', '{1}{W}', 'Whenever one or more creatures enter, put a charge counter on this enchantment.');
-  const GREETS = readCard('Test Herald', 'Enchantment', '{1}{W}', 'Whenever one or more artifacts you control enter, Test Herald deals that much damage to each opponent.');
+  const GREETS = readCard('Test Herald', 'Enchantment', '{1}{W}', 'Whenever one or more artifacts you control enter, each opponent loses that much life and you draw a card.');
   const counters = (t: ReturnType<typeof playedWhole>) => t.sc.find('Test Census').counters.charge ?? 0;
   it.each([
     ['Create a 1/1 white Soldier creature token. Draw a card. Create a 1/1 white Soldier creature token.', 2],
@@ -67,7 +67,7 @@ describe('what happens at one time', () => {
   it('the number of each time is its own', () => {
     const t = playedWhole({ battlefield: [[GREETS], []], hands: [[readCard('Test Muster', 'Sorcery', '{W}', 'Create two Treasure tokens. Draw a card. Create a Treasure token.')], []], libraries: [wood(5), wood(5)] });
     t.cast(0, 'Test Muster');
-    expect(t.life(1)).toBe(37);
+    expect([t.life(1), t.hand(0).length]).toStrictEqual([37, 3]); // 2 and 1, each with its card, and the spell's own card
   });
   it('pay X life, of a spell with an X in its cost: what it was cast with (CR 107.3i)', () => {
     const t = playedWhole({ battlefield: [[bear('Test Ox')], [bear('Test Elk'), bear('Test Cow')]], hands: [[readCard('Test Toll', 'Sorcery', '{X}{B}', "For each creature, its controller sacrifices it unless they pay X life.")], []], pools: ['BBB', ''], libraries: [wood(5), wood(5)] });
@@ -100,6 +100,8 @@ describe('what happens at one time', () => {
     ['Whenever a player discards one or more cards, you gain 1 life.', 'Each player discards two cards.', 43],
     ['Whenever one or more players discard one or more cards, you gain 1 life.', 'Each player discards two cards.', 41],
     ['Whenever a player mills one or more lands, you gain that much life.', 'Each player mills two cards.', 46],
+    ['Whenever a player mills one or more lands, you gain 1 life.', 'Each player mills two cards.', 43],
+    ["Whenever one or more cards are put into an opponent's graveyard from anywhere, you gain 1 life.", 'Each player mills two cards.', 42],
     ['Whenever one or more land cards are milled, you gain 1 life.', 'Each player mills two cards.', 41],
     ["Whenever one or more cards are put into an opponent's graveyard from anywhere, you gain that much life.", 'Each player mills two cards.', 44],
     ['Whenever an opponent sacrifices one or more creatures, you gain 1 life.', 'Each player sacrifices a creature.', 42],

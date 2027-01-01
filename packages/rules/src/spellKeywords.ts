@@ -141,11 +141,15 @@ export function givenAbilities(state: GameState, lib: CardLibrary, d: Derived, c
     if (d.zone !== 'stack' || findObject(state, d.id)?.stack?.kind !== 'spell') return;
     given.push(...lentToCard(state, d.id).filter((a) => a.kind === 'keyword' && a.kw === 'sunburst'), ...giftsToSpell(state, lib, d, d.controller, gifts));
     for (const e of staticEffects(state, lib)) {
-      if (e.modify.k !== 'addAbilities' || !('filter' in e.affected) || e.affected.filter.zone !== 'stack') continue;
+      if (e.modify.k !== 'addAbilities' || !('filter' in e.affected)) continue;
+      // "Noble creatures you control and Lesson spells you control": what it says of spells is one of its parts.
+      const { filter } = e.affected;
+      const ofSpells = filter.zone === 'stack' ? [filter] : (filter.anyOf ?? []).filter((f) => f.zone === 'stack');
+      if (ofSpells.length === 0) continue;
       // Only while the permanent still has the ability that says it (CR 611.3a).
       const from = staticInfo(e)?.index ?? null;
       if (e.source !== null && from !== null && findObject(state, e.source)?.zone === 'battlefield' && !charsOf(e.source).abilities.some((a) => a.origin.k === 'printed' && a.origin.index === from)) continue;
-      if (matchesObjectFilter(state, e.affected.filter, d, e.controller, e.source, { lib })) given.push(...e.modify.abilities);
+      if (ofSpells.some((f) => matchesObjectFilter(state, f, d, e.controller, e.source, { lib }))) given.push(...e.modify.abilities);
     }
   }
   for (const ir of given) {
