@@ -55,6 +55,27 @@ export function watchCardSize(target?: StyleTarget | null): () => void {
   return onPref(CARD_SIZE_PREF, apply);
 }
 
+/**
+ * Calls back when the screen's scale (devicePixelRatio) changes: the window moved to another monitor,
+ * or the page was zoomed. A query names one scale, so a new one is made after each change. Returns
+ * the function that stops it.
+ */
+export function watchScreenScale(changed: () => void): () => void {
+  let query: MediaQueryList | undefined;
+  const stop = (): void => query?.removeEventListener?.('change', onChange);
+  const watch = (): void => {
+    query = typeof matchMedia === 'function' ? matchMedia(`(resolution: ${globalThis.devicePixelRatio || 1}dppx)`) : undefined;
+    query?.addEventListener?.('change', onChange);
+  };
+  const onChange = (): void => {
+    stop();
+    watch();
+    changed();
+  };
+  watch();
+  return stop;
+}
+
 registerSettingsSection({
   id: 'card-size',
   title: 'Card size',

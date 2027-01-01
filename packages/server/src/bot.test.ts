@@ -50,15 +50,15 @@ class Person implements Peer {
 
 const cards = (tag: string, reset = true) => ({ t: 'rulesCards' as const, cards: rulesCards(tag), reset });
 
-function table(seed = 1): { reg: RoomRegistry; clock: ManualClock; room: Room; ann: Person } {
-  const { reg, clock } = rulesRegistry(seed);
+function table(seed = 1, flavor?: () => number): { reg: RoomRegistry; clock: ManualClock; room: Room; ann: Person } {
+  const { reg, clock } = rulesRegistry(seed, flavor);
   const room = reg.create('RULE', 'rules')!;
   return { reg, clock, room, ann: new Person(room, 'Ann') };
 }
 
 /** Ann with a deck, a computer player with its own, and the game started. */
-function started(seed = 1, level = 'steady', open = true): ReturnType<typeof table> {
-  const t = table(seed);
+function started(seed = 1, level = 'steady', open = true, flavor?: () => number): ReturnType<typeof table> {
+  const t = table(seed, flavor);
   t.ann.do(cards('S0'));
   t.ann.do(rulesDeck('S0'));
   expect(t.ann.bot({ op: 'add', level })).toBeNull();
@@ -499,6 +499,28 @@ describe('a computer player who leaves', () => {
     const bot = new BotSeat({ level: 'steady', timers: clock, rng: () => 0.5, chatter: () => 0.1, act: (m) => sent.push(m), giveUp: () => undefined, company: () => true });
     return { bot, clock, sent };
   }
+});
+
+describe('the end of a game with a computer player', () => {
+  it('is told without a level or a receipt for it, and with nothing dealt or drawn on its behalf', () => {
+    let draws = 0;
+    // Just under 1 is the top of every draw. The count stands in for time: a challenge takes several.
+    const { ann } = started(1, 'steady', true, () => {
+      draws += 1;
+      if (draws > 20_000) throw new Error('The end of the game is taking for ever.');
+      return 0.999999;
+    });
+    const before = draws;
+    ann.do({ t: 'rules', action: { t: 'fix', op: { op: 'endGame', winners: [1] } }, v: ann.view.v } as never);
+    expect(draws - before).toBeLessThan(100);
+    const { rows } = ann.of('tableReceipts').at(-1)!;
+    expect(rows).toEqual([
+      { seat: 0, name: 'Ann', level: 0, won: false, stats: expect.any(Object), advanced: expect.any(Object), seconds: expect.any(Number), byHand: true },
+      { seat: 1, name: BOT_NAME, bot: true, won: true, stats: expect.any(Object), advanced: expect.any(Object), seconds: expect.any(Number), byHand: true },
+    ]);
+    expect(rows[1]).not.toHaveProperty('level');
+    expect(rows[1]).not.toHaveProperty('receipt');
+  });
 });
 
 describe('the personality of a computer player', () => {

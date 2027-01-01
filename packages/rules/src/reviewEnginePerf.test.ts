@@ -8,6 +8,7 @@ import type { GameState } from './state.js';
 import { playableActions } from './casting.js';
 import { ruleBoard, withOneBoard } from './rules.js';
 import { bindingsRead } from './triggers.js';
+import { eventsFor, viewFor } from './view.js';
 import type { EffectIR } from './ir.js';
 import { playTable, written } from './testing/play.js';
 import { describe, expect, it } from 'vitest';
@@ -142,5 +143,34 @@ describe('what a player is offered', () => {
     expect(kept).toStrictEqual([apart, apart]);
     // A board given by the caller is the caller's.
     expect(withOneBoard(t.sc.state, t.sc.lib, () => [ruleBoard(t.sc.state, t.sc.lib).all.length > 0, ruleBoard(t.sc.state, t.sc.lib, []).all.length])).toStrictEqual([true, 0]);
+  });
+});
+
+describe('showing the table', () => {
+  const guards = (n: number) => Array.from({ length: n }, (_, i) => written('Test Guard ' + i, 'Creature — Soldier', '{1}', '', { pt: '2/2' }));
+  const captain = () => written('Test Captain', 'Creature — Soldier', '{1}', 'Other creatures you control get +1/+1.', { pt: '2/2' });
+  const table = (n: number) => playTable({ battlefield: [[captain(), ...guards(n)], guards(n)] }).sc;
+
+  it('works the board out once for a view, however many permanents are on it', () => {
+    const lookups = (n: number): number => {
+      const sc = table(n);
+      const counted = countingLookups(sc.state);
+      expect(viewFor(counted.state, sc.lib, null).battlefield).toHaveLength(2 * n + 1);
+      return counted.lookups();
+    };
+    // Four times the permanents: about four times the work, not sixteen.
+    expect(lookups(40)).toBeLessThan(lookups(10) * 6);
+  });
+
+  it('works the board out once for all the seats that are shown the same state', () => {
+    const sc = table(20);
+    const seats = [0, 1, null];
+    const show = (state: GameState) => seats.map((seat) => [viewFor(state, sc.lib, seat), eventsFor(state, sc.lib, seat, state.events)]);
+    const apart = countingLookups(sc.state);
+    const together = countingLookups(sc.state);
+    const alone = show(apart.state);
+    // Sharing changes the work and never what a seat is shown.
+    expect(withOneBoard(together.state, sc.lib, () => show(together.state))).toStrictEqual(alone);
+    expect(together.lookups()).toBeLessThan(apart.lookups());
   });
 });

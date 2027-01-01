@@ -9,7 +9,7 @@ import { ChatTab } from './chatTab.js';
 import { DeckPicker } from './deckPicker.js';
 import { h, setChildren, setText } from './dom.js';
 import { brand, heading } from './lobbyKit.js';
-import { heldDeckNotice, KIND_LABEL, roomLink, seatRows, shareHint, startState, watchingText, type DeckSelection, type SeatRow } from './lobbyModel.js';
+import { heldDeckNotice, KIND_LABEL, mayVote, roomLink, seatRows, shareHint, startState, watchingText, type DeckSelection, type SeatRow } from './lobbyModel.js';
 import { createRoomSettings } from './roomSettings.js';
 import { settingsButton } from './settingsDialog.js';
 import type { RoomInfo, RulesRoomState } from '../net/roomClient.js';
@@ -263,8 +263,8 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
         // A vote, not a button for one player: the game starts when the last one is in.
         const haveOwn = view.players.find((p) => p.seat === view.seat)?.hasDeck === true;
         setText(start, voted ? 'Not ready after all' : 'Ready up');
-        start.disabled = !connected || !haveOwn;
-        start.title = haveOwn ? 'The game starts when everyone is ready' : 'Choose a deck first';
+        start.disabled = !connected || !haveOwn || !mayVote(view, voted);
+        start.title = !haveOwn ? 'Choose a deck first' : mayVote(view, voted) ? 'The game starts when everyone is ready' : state.text;
         start.classList.toggle('primary', !voted);
         const missing = rows.filter((row) => !votes!.includes(row.seat)).map((row) => (row.you ? 'you' : row.name));
         if (state.canStart) setText(startText, `The game starts when everyone is ready. Waiting for ${missing.join(', ')}.`.replace(/\.\./g, '.') + offline);

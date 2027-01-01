@@ -33,9 +33,14 @@ export type { Chosen } from './chosen.js';
  * legalActions(state, lib, seat): what a seat can do now.
  * defaultAnswer(state, lib, seat): the action that moves the game on for a seat it waits for.
  * waitingOn(state): who the game is waiting for.
- * All five are implemented in engine.ts by Stage 1 item B.
+ * takesLate(state, seat, action, from): whether apply takes it from an older table, given what was seen there (glimpse).
+ * All are implemented in engine.ts.
  */
-export { apply, defaultAnswer, legalActions, newGame, setupEvents, waitingOn } from './engine.js';
+export { apply, defaultAnswer, legalActions, newGame, setupEvents, takesLate, waitingOn } from './engine.js';
+
+/** glimpse(state): what a "pass until" pressed on this version needs to know of it, should it arrive late. passing.ts. */
+export { glimpse } from './passing.js';
+export type { Glimpse } from './passing.js';
 
 /** viewFor(state, lib, seat): everything a seat may see. Implemented in view.ts by Stage 1 item A. */
 export { canSee, knownSource, viewFor } from './view.js';
@@ -45,6 +50,12 @@ export { canSee, knownSource, viewFor } from './view.js';
  * hidden from that seat blanked. Send these, never the raw events of apply. view.ts.
  */
 export { eventsFor } from './view.js';
+
+/**
+ * withOneBoard(state, lib, answer): runs answer, in which every viewFor and eventsFor of this state shares
+ * one working-out of the board. answer must not change the state. rules.ts.
+ */
+export { withOneBoard } from './rules.js';
 /** isAutomatic(ability): whether the engine carries out the whole ability with nothing left to resolve by hand. effects.ts. */
 export { isAutomatic } from './effects.js';
 

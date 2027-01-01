@@ -16,25 +16,33 @@
 import { ask, isWaiting, makePrompt, takeAnswers } from './agenda.js';
 import { allChars, chars } from './characteristics.js';
 import type { AnswerChecker, CombatModule } from './contracts.js';
-import { payCost, planDeclarationPayment } from './costs.js';
-import type { ConditionIR, CostIR } from './ir.js';
+import { payCost, planDeclarationPayment, planTakes } from './costs.js';
+import type { ConditionIR, CostIR, TriggerIR } from './ir.js';
 import { matchBody } from './layers.js';
 import { condition } from './triggers.js';
 import { dealDamage, shieldPick, shieldQuestion } from './damage.js';
 import { emit } from './events.js';
+import type { Enlisted } from './enlist.js';
+import { enlist, nextEnlist } from './enlist.js';
+import { ENLIST_TITLE } from './promptTitles.js';
+import { exert } from './exert.js';
+import { namedWords } from './ownWords.js';
+import { effectText } from './text/explain.js';
 import {
-  cantAttack, damageSteps, hasDeathtouch, hasTrample, ignoresSummoningSickness, minBlockers, tapsToAttack,
+  cantAttack, damageSteps, hasDeathtouch, hasTrample, ignoresSummoningSickness, tapsToAttack,
 } from './keywords.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
 import type { RuleBoard } from './rules.js';
 import {
-  attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, goadedBy, hasRule, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
+  attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
+  timesRuled,
 } from './rules.js';
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
+import { skipsAttack } from './passing.js';
 import type { CombatAttacker, CombatState, Derived, GameState, Json, ObjId, Seat, Target, TaskOf } from './state.js';
 import {
-  apnapOrder, countersOn, findObject, getObject, hasType, isCommander, isPlaying, isSummoningSick, makeCombat, opponentsOf, sameTarget,
+  apnapOrder, attackersLastTurn, countersOn, findObject, getObject, hasType, isCommander, isPlaying, isSummoningSick, makeCombat, opponentsOf, playerOf, sameTarget,
 } from './state.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -112,14 +120,12 @@ function liveTarget(state: GameState, b: Board, attacker: CombatAttacker): Targe
 // Declare attackers (CR 508.1, 802.3)
 // ---------------------------------------------------------------------------------------------
 
-export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
-  const active = state.turn.active;
-  if (!isPlaying(state, active)) return [];
-  const b = board(state, lib);
+/** What the active player's creatures may attack: CR 802.2, 508.1b: every opponent, and every planeswalker an opponent controls. */
+export function attackable(state: GameState, lib: CardLibrary, b = board(state, lib)): Target[] {
   const ids = state.zones.battlefield;
-  // CR 802.2, 508.1b: every opponent, and every planeswalker an opponent controls.
   const targets: Target[] = [];
-  for (const seat of opponentsOf(state, active)) {
+  const opponents = opponentsOf(state, state.turn.active);
+  for (const seat of opponents) {
     targets.push({ player: seat });
     for (const id of ids) {
       const d = at(b, id);
@@ -127,12 +133,20 @@ export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
     }
   }
   // CR 310.5, 310.9b: every battle an opponent protects, the attacking player's own Sieges included.
-  const opponents = opponentsOf(state, active);
   for (const id of ids) {
     const d = at(b, id);
     const protector = findObject(state, id)?.protector;
     if (d && hasType(d, 'battle') && protector !== undefined && opponents.includes(protector)) targets.push({ obj: id });
   }
+  return targets;
+}
+
+export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
+  const active = state.turn.active;
+  if (!isPlaying(state, active)) return [];
+  const b = board(state, lib);
+  const ids = state.zones.battlefield;
+  const targets = attackable(state, lib, b);
   if (targets.length === 0) return [];
   const already = new Set(state.turn.combat?.attackers.map((a) => a.id) ?? []);
   const rb = ruleBoard(state, lib, Object.values(b));
@@ -140,12 +154,16 @@ export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
   for (const id of ids) {
     const d = at(b, id);
     if (!d || d.controller !== active || !isCombatCreature(d) || d.tapped || already.has(id)) continue;
-    if (cantAttack(d.keywords) || hasRule(state, rb, 'cantAttack', d)) continue;                 // CR 702.3b, 508.1c
+    if (hasRule(state, rb, 'cantAttack', d)) continue;                 // CR 508.1c
+    // CR 702.3b: with defender it attacks nobody, or only the players a rule lets it attack all the same.
+    const held = cantAttack(d.keywords) && !hasRule(state, rb, 'ignoresDefender', d);
+    const freed = held ? staticRulesOn(state, rb, 'ignoresDefender', d).flatMap((m) => (m.rule.defender === 'attackedYou' ? attackersLastTurn(state, m.src.controller) : [])) : [];
+    if (held && freed.length === 0) continue;
     if (isSummoningSick(state, getObject(state, id)) && !ignoresSummoningSickness(d.keywords)) continue;   // CR 302.6, 702.10b
     // CR 508.1c: "can't attack unless <a state of the game>". What speaks of the declaration itself is checked with it.
     if (staticRulesOn(state, rb, 'cantAttackUnless', d).some((m) => alsoAttacking(m.rule.cond) === null
       && condition(state, lib, m.rule.cond, { controller: m.src.controller, source: m.src.id }) === false)) continue;
-    const open = openTargets(state, b, rb, d, targets);
+    const open = openTargets(state, b, rb, d, held ? targets.filter((t) => 'player' in t && freed.includes(t.player)) : targets);
     if (open.length === 0) continue;
     // CR 508.1g: what attacking each of them would cost.
     const costs = open.map((t) => attackCost(state, rb, d, t));
@@ -166,6 +184,7 @@ function openTargets(state: GameState, b: Board, rb: RuleBoard, d: Derived, targ
   const open = targets.filter((t) => {
     if ('player' in t) return !kept.players.has(t.player);
     const pw = at(b, t.obj);
+    if (pw && rb.mods.some((m) => m.rule.k === 'cantBeAttacked' && m.src.id === pw.id)) return false;
     return !(pw && hasType(pw, 'planeswalker') && kept.planeswalkers.has(pw.controller));
   });
   const goaders = goadedBy(state, rb, d);
@@ -220,10 +239,12 @@ function mustAttack(state: GameState, b: Board, rb: RuleBoard, options: readonly
   }).map((o) => o.id);
 }
 
-/** The first target an attacker may attack for nothing, else its first. */
-function freeTarget(o: AttackOption): Target | undefined {
-  const i = o.costs ? o.costs.findIndex((c) => c === null) : 0;
-  return o.targets[i < 0 ? 0 : i];
+/** How many requirements to attack a creature obeys by attacking (CR 508.1d): each effect that says so is one. */
+function requirementsOn(state: GameState, b: Board, rb: RuleBoard, option: AttackOption | undefined): number {
+  const d = option && at(b, option.id);
+  if (!option || !d) return 0;
+  const wanted = mustAttackPlayers(state, rb, d);
+  return timesRuled(state, rb, 'mustAttack', d) + Math.max(0, ...option.targets.map((t) => ('player' in t ? wanted.get(t.player) ?? 0 : 0)));
 }
 
 /** What a whole attack declaration costs the active player (CR 508.1g): locked in as it is declared. */
@@ -263,10 +284,44 @@ function askDeclarationCost(state: GameState, lib: CardLibrary, seat: Seat, cost
   const plan = planDeclarationPayment(state, lib, seat, cost, exclude);
   const prompt = makePrompt(state, {
     seat, title: declaring === 'attack' ? 'paying to attack' : 'paying to block',
-    body: { k: 'pay', cost, plan, declaring },
+    body: { k: 'pay', cost, plan, declaring, ...planTakes(state, lib, plan) },
     default: plan ? { k: 'pay', plan } : { k: 'pay', plan: null, back: true },
   });
   ask(state, prompt, back);
+}
+
+/**
+ * As many of the creatures that must attack as can at once under "no more than N creatures can
+ * attack ~", with what each attacks (CR 508.1c, 508.1d). One already placed is moved to another
+ * of its targets when that makes room, so the count is the greatest there is. Those with the most
+ * requirements (weight) are placed first, so that the most requirements are obeyed.
+ */
+export function mostForced(rb: ReturnType<typeof ruleBoard>, options: readonly AttackOption[], must: readonly ObjId[], weight: (id: ObjId) => number = () => 1): AnswerOf<'attackers'>['attacks'] {
+  const limit = (t: Target): number => ('obj' in t ? Math.min(Infinity, ...rb.mods.flatMap((m) => (m.rule.k === 'attackLimit' && m.src.id === t.obj ? [m.rule.n] : []))) : Infinity);
+  const placed = new Map<ObjId, Target>();
+  // A target that costs nothing to attack comes first; one that costs is only asked for when nothing is free (CR 508.1d).
+  const open = (id: ObjId): Target[] => {
+    const o = options.find((x) => x.id === id);
+    if (!o) return [];
+    const free = o.targets.filter((_t, i) => !o.costs || o.costs[i] === null);
+    return free.length > 0 ? free : o.targets;
+  };
+  const place = (id: ObjId, tried: Set<string>): boolean => {
+    for (const t of open(id)) {
+      const key = JSON.stringify(t);
+      if (tried.has(key)) continue;
+      tried.add(key);
+      const there = [...placed].filter(([, at]) => sameTarget(at, t)).map(([who]) => who);
+      if (there.length < limit(t) || there.some((who) => place(who, tried))) {
+        placed.set(id, t);
+        return true;
+      }
+    }
+    return false;
+  };
+  const by = new Map(must.map((id) => [id, weight(id)]));
+  for (const id of [...must].sort((x, y) => (by.get(y) ?? 0) - (by.get(x) ?? 0))) place(id, new Set());
+  return must.flatMap((id) => { const t = placed.get(id); return t ? [{ id, target: { ...t } }] : []; });
 }
 
 /** Why an attack declaration is illegal, or null (CR 508.1a-d). */
@@ -288,8 +343,21 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
   const rb = ruleBoard(state, lib, Object.values(b));
   const lone = loneAttacker(state, b, rb, [...seen]);
   if (lone !== null) return nameOf(b, lone) + " can't attack unless the creature its rule speaks of attacks with it.";   // CR 508.1c
-  for (const id of body.must) {
-    if (now.some((o) => o.id === id) && !seen.has(id)) return nameOf(b, id) + ' attacks this combat if able.';   // CR 508.1d
+  // "No more than N creatures can attack ~" (CR 508.1c).
+  for (const m of rb.mods) {
+    if (m.rule.k !== 'attackLimit') continue;
+    const limit = m.rule.n;
+    if (answer.attacks.filter((a) => 'obj' in a.target && a.target.obj === m.src.id).length > limit) return 'No more than ' + limit + ' can attack ' + m.src.name + ' each combat.';
+  }
+  // CR 508.1d: as many requirements as the limits allow (CR 508.1c): a creature is excused only when
+  // everything it could attack is already full of others that had to attack.
+  const weights = new Map(body.must.map((id) => [id, Math.max(1, requirementsOn(state, b, rb, now.find((o) => o.id === id)))]));
+  const weight = (id: ObjId): number => weights.get(id) ?? 0;
+  const obeyed = (attacks: readonly { id: ObjId }[]): number => attacks.reduce((n, a) => n + weight(a.id), 0);
+  const most = mostForced(rb, now, body.must, weight);
+  if (obeyed(answer.attacks) < obeyed(most)) {
+    const missing = most.find((m) => !seen.has(m.id)) ?? body.must.map((id) => ({ id })).find((m) => !seen.has(m.id));
+    return nameOf(b, missing?.id ?? '') + ' attacks this combat if able.';
   }
   return null;
 }
@@ -306,11 +374,17 @@ function askAttackers(state: GameState, lib: CardLibrary, task: TaskOf<'declareA
   const b = board(state, lib);
   const rb = ruleBoard(state, lib, Object.values(b));
   const must: ObjId[] = mustAttack(state, b, rb, options);
+  const forced = mostForced(rb, options, must, (id) => requirementsOn(state, b, rb, options.find((o) => o.id === id)));
+  // "Pass to end of turn": no attack, unless one must be made and there is something to choose.
+  if (must.length === 0 && skipsAttack(state)) {
+    declareThese(state, lib, [], [], {});
+    return;
+  }
   const prompt = makePrompt(state, {
     seat: state.turn.active,
     title: 'declaring attackers',
     body: { k: 'attackers', options, must },
-    default: { k: 'attackers', attacks: must.flatMap((id) => { const o = options.find((x) => x.id === id); const to = o ? freeTarget(o) : undefined; return to ? [{ id, target: { ...to } }] : []; }) },
+    default: { k: 'attackers', attacks: forced },
   });
   ask(state, prompt, { k: 'declareAttackers', stage: task.stage + 1, memo: {} });
 }
@@ -318,6 +392,28 @@ function askAttackers(state: GameState, lib: CardLibrary, task: TaskOf<'declareA
 /** The attack declaration a task is holding while its cost is asked for (the task memo, plain JSON). */
 const heldAttacks = (memo: Record<string, Json>): AnswerOf<'attackers'>['attacks'] | null =>
   (Array.isArray(memo.attacks) ? (memo.attacks as unknown as AnswerOf<'attackers'>['attacks']) : null);
+
+/** Which of these attackers their controller may exert as they attack (CR 508.1g, 701.43d). */
+function mayExert(state: GameState, lib: CardLibrary, attacks: AnswerOf<'attackers'>['attacks']): ObjId[] {
+  const b = board(state, lib);
+  const rb = ruleBoard(state, lib, Object.values(b));
+  return attacks.map(({ id }) => id).filter((id) => { const d = at(b, id); return d !== undefined && staticRulesOn(state, rb, 'mayExert', d).length > 0; });
+}
+
+/** What exerting gives, for the question (CR 701.43d, 607.2h): the ability linked to it, of each attacker that has one; two of a name with the same words once. */
+function exertGains(state: GameState, lib: CardLibrary, ids: readonly ObjId[]): string {
+  const said = ids.flatMap((id) => {
+    const d = chars(state, lib, id);
+    return d.abilities.flatMap(({ ir }) => (ir.kind === 'triggered' && ir.when.ev === 'exerted' && ir.when.filter?.nameIsSelf === true
+      ? [' ' + d.name + ': when you do, ' + namedWords(effectText(ir.effect).replace(/^[A-Z]/, (x) => x.toLowerCase()), d.name).replace(/\.*$/, '.')] : []));
+  });
+  return [...new Set(said)].join('');
+}
+
+/** The attackers to exert, held with the declaration; null while that was not asked. */
+const heldExerts = (memo: Record<string, Json>): ObjId[] | null => (Array.isArray(memo.exert) ? (memo.exert as ObjId[]) : null);
+/** What the attackers enlist, as far as that was asked. */
+const heldEnlisted = (memo: Record<string, Json>): Enlisted => (memo.enlist ?? {}) as Enlisted;
 
 /** Whether a held declaration is still one the player could make (the board may have been fixed since). */
 function stillLegal(state: GameState, lib: CardLibrary, attacks: AnswerOf<'attackers'>['attacks']): boolean {
@@ -332,6 +428,7 @@ function stillLegal(state: GameState, lib: CardLibrary, attacks: AnswerOf<'attac
  * 508.1g) is held in the memo while the pay prompt is up (back at 2), and run at 1 with a held
  * declaration the cost is asked again. 2 takes the payment: paid, the creatures attack (CR
  * 508.1i-k); taken back or no longer payable, the declaration is not made and is asked again.
+ * Attackers that may be exerted, then each one with enlist, are asked about before the cost (back at 2 as well), CR 508.1g.
  */
 export const declareAttackers: CombatModule['declareAttackers'] = (state, lib, task) => {
   if (task.stage === 0) {
@@ -340,30 +437,58 @@ export const declareAttackers: CombatModule['declareAttackers'] = (state, lib, t
   }
   const again = (): void => askAttackers(state, lib, { ...task, stage: 0, memo: {} });
   /** Asks for the cost of a held declaration, or declares it when it costs nothing (any more). */
-  const costOrDeclare = (attacks: AnswerOf<'attackers'>['attacks']): void => {
+  const costOrDeclare = (attacks: AnswerOf<'attackers'>['attacks'], exerted: ObjId[] | null, enlisted: Enlisted): void => {
+    const able = exerted === null ? mayExert(state, lib, attacks) : [];
+    if (able.length > 0) {
+      ask(state, makePrompt(state, {
+        seat: state.turn.active, title: 'choosing which attackers to exert',
+        body: { k: 'chooseObjects', from: able, min: 0, max: able.length, text: "Exert which of these attackers? Each one doesn't untap during your next untap step." + exertGains(state, lib, able) },
+        default: { k: 'chooseObjects', objs: [] },
+      }), { k: 'declareAttackers', stage: 2, memo: { attacks: attacks as unknown as Json } });
+      return;
+    }
+    const chosen = exerted ?? [];
+    const next = nextEnlist(state, lib, attacks.map(({ id }) => id), enlisted);
+    if (next !== null) {
+      const name = at(board(state, lib), next.by)?.name ?? 'the attacker';
+      ask(state, makePrompt(state, {
+        seat: state.turn.active, title: ENLIST_TITLE,
+        body: { k: 'chooseObjects', from: next.from, min: 0, max: 1, text: 'Tap a creature to enlist with ' + name + "? Its power is added to the attacker's." },
+        default: { k: 'chooseObjects', objs: [] },
+      }), { k: 'declareAttackers', stage: 2, memo: { attacks: attacks as unknown as Json, exert: chosen, enlist: enlisted, asking: next.by } });
+      return;
+    }
     const cost = attackTotal(state, lib, attacks);
-    if (cost === null) { declareThese(state, lib, attacks); return; }
+    if (cost === null) { declareThese(state, lib, attacks, chosen, enlisted); return; }
     // CR 508.1f comes before the payment: an attacker that taps to attack is no mana source for it.
     const b0 = board(state, lib);
-    const exclude = attacks.filter(({ id }) => tapsToAttack(at(b0, id)?.keywords ?? [])).map(({ id }) => id);
-    askDeclarationCost(state, lib, state.turn.active, cost, 'attack', exclude, { k: 'declareAttackers', stage: 2, memo: { attacks: attacks as unknown as Json, exclude } });
+    const exclude = [...attacks.filter(({ id }) => tapsToAttack(at(b0, id)?.keywords ?? [])).map(({ id }) => id), ...Object.values(enlisted).filter((id) => id !== null)];
+    askDeclarationCost(state, lib, state.turn.active, cost, 'attack', exclude, { k: 'declareAttackers', stage: 2, memo: { attacks: attacks as unknown as Json, exert: chosen, enlist: enlisted, exclude } });
   };
   const held = heldAttacks(task.memo);
   if (held !== null) {
     const pending = task.stage >= 2 && state.pending ? takeAnswers(state) : null;
     if (!stillLegal(state, lib, held)) { again(); return; }
-    if (pending === null) { costOrDeclare(held); return; }
+    if (pending === null) { costOrDeclare(held, heldExerts(task.memo), heldEnlisted(task.memo)); return; }
     const prompt = pending.prompts[0];
     const answer = pending.answers[0];
+    if (prompt?.body.k === 'chooseObjects' && answer?.k === 'chooseObjects') {
+      const by = task.memo.asking;
+      if (typeof by === 'string') { costOrDeclare(held, heldExerts(task.memo), { ...heldEnlisted(task.memo), [by]: answer.objs[0] ?? null }); return; }
+      const able = mayExert(state, lib, held);
+      costOrDeclare(held, answer.objs.filter((id) => able.includes(id)), {});
+      return;
+    }
+    const chosen = heldExerts(task.memo) ?? [];
     if (!prompt || prompt.body.k !== 'pay' || answer?.k !== 'pay') throw new Error('declareAttackers: expected a pay answer');
     // CR 508.1: a declaration whose cost is not paid is not made.
     if (answer.back) { again(); return; }
     const cost = attackTotal(state, lib, held);
-    if (cost === null) { declareThese(state, lib, held); return; }
+    if (cost === null) { declareThese(state, lib, held, chosen, heldEnlisted(task.memo)); return; }
     // The cost changed while it was asked (a fix): asked again. A payment that fails after all goes back to the declaration.
-    if (!sameCost(cost, prompt.body.cost)) { costOrDeclare(held); return; }
+    if (!sameCost(cost, prompt.body.cost)) { costOrDeclare(held, chosen, heldEnlisted(task.memo)); return; }
     if (!payCost(state, lib, prompt.seat, cost, null, { plan: answer.plan, x: null, chosen: [] }, null).ok) { again(); return; }
-    declareThese(state, lib, held);
+    declareThese(state, lib, held, chosen, heldEnlisted(task.memo));
     return;
   }
   const { prompts, answers } = takeAnswers(state);
@@ -375,11 +500,11 @@ export const declareAttackers: CombatModule['declareAttackers'] = (state, lib, t
     askAttackers(state, lib, { ...task, stage: 0 });
     return;
   }
-  costOrDeclare(answer.attacks);
+  costOrDeclare(answer.attacks, null, {});
 };
 
 /** CR 508.1f, 508.1k: the declared creatures tap and become attacking creatures. */
-function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'attackers'>['attacks']): void {
+function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'attackers'>['attacks'], exerted: readonly ObjId[], enlisted: Enlisted): void {
   const answer = { attacks };
   const combat = ensureCombat(state);
   const b = board(state, lib);
@@ -398,13 +523,24 @@ function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'att
       emit(state, 'public', { k: 'tap', obj: id });
     }
   }
+  // "You attacked with creatures with total power 6 or greater": as they are declared, whatever becomes of them later.
+  playerOf(state, state.turn.active).attackedPower = answer.attacks.reduce((n, { id }) => n + (at(b, id)?.power ?? 0), 0);
   // CR 508.1k: they become attacking creatures.
   for (const { id, target } of answer.attacks) {
     const defender = defenderFor(state, lib, target);
     if (defender === null) continue;
     combat.attackers.push({ id, target: { ...target }, defender, blockedBy: [], blocked: false });
     emit(state, 'public', { k: 'attack', obj: id, target: { ...target } });
+    if ('player' in target) {
+      (combat.declared ??= []).push({ obj: id, seat: target.player });
+      const me = playerOf(state, state.turn.active);
+      const turn = state.turn.number;
+      const known = me.attackedPlayers ?? [];
+      if (!known.some((a) => a.seat === target.player && a.turn === turn)) me.attackedPlayers = [...known, { seat: target.player, turn }];
+    }
   }
+  for (const id of exerted) if (attacks.some((a) => a.id === id)) exert(state, state.turn.active, id);
+  enlist(state, enlisted);
   combat.attackersDeclared = true;
 }
 
@@ -436,7 +572,7 @@ export const blockOptions: CombatModule['blockOptions'] = (state, lib, defender)
   // CR 702.111b: an attacker that too few of these creatures could block can't be blocked by them at all.
   for (const a of attackers) {
     const could = options.filter((o) => o.canBlock.includes(a.id)).length;
-    const need = minBlockers((at(b, a.id) as Derived).keywords);
+    const need = fewestBlockers(state, rb, at(b, a.id) as Derived);
     // (Menace on a creature that no more than one may block: nothing can block it, CR 509.1b.)
     if (could < need || mostBlockers(state, rb, at(b, a.id) as Derived) < need) {
       for (const o of options) o.canBlock = o.canBlock.filter((x) => x !== a.id);
@@ -506,7 +642,7 @@ function bestBlocks(state: GameState, lib: CardLibrary, b: Board, options: reado
   const most: Record<ObjId, number> = {};
   const rb = ruleBoard(state, lib, Object.values(b));
   for (const o of options) for (const a of o.canBlock) {
-    need[a] ??= minBlockers(at(b, a)?.keywords ?? []);
+    need[a] ??= fewestBlockers(state, rb, at(b, a) as Derived);
     most[a] ??= mostBlockers(state, rb, at(b, a) as Derived);
   }
   const menace = Object.values(need).some((n) => n > 1);
@@ -582,8 +718,8 @@ function blockersProblem(state: GameState, lib: CardLibrary, seat: Seat, body: P
   const rules = ruleBoard(state, lib, Object.values(b));
   // CR 702.111b, 802.4b: counted among this player's blockers only.
   for (const [a, n] of Object.entries(count)) {
-    const need = minBlockers(at(b, a)?.keywords ?? []);
-    if (n < need) return nameOf(b, a) + " has menace: it can't be blocked except by " + need + ' or more creatures.';
+    const need = fewestBlockers(state, rules, at(b, a) as Derived);
+    if (n < need) return nameOf(b, a) + (need === 2 && at(b, a)?.keywords.includes('menace') ? ' has menace: it' : '') + " can't be blocked except by " + need + ' or more creatures.';
     // CR 509.1b.
     const most = mostBlockers(state, rules, at(b, a) as Derived);
     if (n > most) return nameOf(b, a) + " can't be blocked by more than " + (most === 1 ? 'one creature.' : most + ' creatures.');
@@ -599,6 +735,18 @@ function blockersProblem(state: GameState, lib: CardLibrary, seat: Seat, body: P
     }
   }
   return null;
+}
+
+/** For the prompt: the attackers that take more than one blocker (CR 509.1b). */
+function needsOf(state: GameState, lib: CardLibrary, options: readonly BlockOption[]): { needs?: Record<ObjId, number> } {
+  const b = board(state, lib);
+  const rb = ruleBoard(state, lib, Object.values(b));
+  const needs: Record<ObjId, number> = {};
+  for (const o of options) for (const a of o.canBlock) {
+    const n = fewestBlockers(state, rb, at(b, a) as Derived);
+    if (n > 1) needs[a] = n;
+  }
+  return Object.keys(needs).length > 0 ? { needs } : {};
 }
 
 /** The blocks suggested to a player: none, or what obeys the most requirements (always a legal answer). */
@@ -710,13 +858,18 @@ export const declareBlockers: CombatModule['declareBlockers'] = (state, lib, tas
     const prompt = makePrompt(state, {
       seat,
       title: 'declaring blockers',
-      body: { k: 'blockers', options },
+      body: { k: 'blockers', options, ...needsOf(state, lib, options) },
       default: { k: 'blockers', blocks: defaultBlocks(state, lib, options) },
     });
     ask(state, prompt, { k: 'declareBlockers', defenders: remaining, stage: stage + 1, memo: {} });
     return;
   }
   combat.blockersDeclared = true;
+  // "Attacks and isn't blocked" (CR 509.3g), said only where an ability listens: it is no news to anybody else.
+  const listens = (w: TriggerIR): boolean => w.ev === 'unblocked' || (w.or ?? []).some(listens);
+  if (Object.values(board(state, lib)).some((d) => d.abilities.some((a) => a.ir.kind === 'triggered' && listens(a.ir.when)))) {
+    for (const a of combat.attackers) if (!a.blocked && a.target !== null) emit(state, 'public', { k: 'unblocked', obj: a.id, target: a.target });
+  }
 };
 
 // ---------------------------------------------------------------------------------------------

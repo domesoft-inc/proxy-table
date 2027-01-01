@@ -25,7 +25,8 @@ import { effectActive } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { showHidden } from './linked.js';
 import { controlForbidden } from './playerRules.js';
-import type { ContinuousEffect, EffectDuration, GameObject, GameState, ObjId, Seat, Task } from './state.js';
+import type { ContinuousEffect, EffectDuration, GameObject, GameState, ObjId, RuleEffect, Seat, Task } from './state.js';
+import { dropRing } from './ring.js';
 import { newId } from './rng.js';
 import { findObject, objectsIn, opponentsOf, stamp } from './state.js';
 import { staticControl } from './statics.js';
@@ -54,6 +55,20 @@ export function settleControl(state: GameState, lib: CardLibrary): void {
     const left = state.combatRules.filter((e) => !e.youControl || stillControlled(state, lib, { source: e.source ?? null, controller: e.controller }));
     if (left.length > 0) state.combatRules = left; else delete state.combatRules;
   }
+  // "For as long as it has a vow counter on it" ends with the counter, for that creature alone; another counter does not bring it back.
+  if (state.combatRules?.some((e) => e.whileCounter !== undefined)) {
+    const lasting = state.combatRules.flatMap((e) => {
+      const kind = e.whileCounter;
+      if (kind === undefined) return [e];
+      const objs = e.objs.filter((id) => (findObject(state, id)?.counters[kind] ?? 0) > 0);
+      return objs.length === e.objs.length ? [e] : objs.length > 0 || e.match !== undefined ? [{ ...e, objs }] : [];
+    });
+    if (lasting.length > 0) state.combatRules = lasting; else delete state.combatRules;
+  }
+  // And for goad (CR 701.15), "can't attack or block" and "doesn't untap"; "for as long as ~ remains on the battlefield" ends with the permanent alone.
+  const left = (e: RuleEffect): boolean => e.duration === 'whileSource' && e.source !== undefined && findObject(state, e.source)?.zone !== 'battlefield';
+  if (state.ruleEffects.some(left)) state.ruleEffects = state.ruleEffects.filter((e) => !left(e));
+  if (state.ruleEffects.some((e) => e.youControl)) state.ruleEffects = state.ruleEffects.filter((e) => !e.youControl || stillControlled(state, lib, { source: e.source ?? null, controller: e.controller }));
   const stored = state.effects.some((e) => e.layer === '2');
   const held = state.zones.battlefield.some((id) => state.objects[id]?.heldBy !== undefined);
   if (!stored && !held && !staticControl(state, lib)) return;
@@ -68,6 +83,7 @@ export function settleControl(state: GameState, lib: CardLibrary): void {
     // CR 302.6, 506.4: under another player's control it is summoning sick and leaves combat.
     obj.controlSinceTurn = state.turn.number;
     removeFromCombat(state, obj.id);
+    dropRing(obj);   // CR 701.54a
     emit(state, 'public', { k: 'control', obj: obj.id, from, to });
     showHidden(state, obj, to);
   }
@@ -75,7 +91,7 @@ export function settleControl(state: GameState, lib: CardLibrary): void {
   // battlefield", an object that left has a new id, CR 400.7) or what it was locked to is gone.
   if (stored) {
     state.effects = state.effects.filter((e) => e.layer !== '2' || !('locked' in e.affected)
-      || (e.affected.locked.some((id) => findObject(state, id)?.zone === 'battlefield') && (e.duration !== 'whileSource' || effectActive(state, e))));
+      || (e.affected.locked.some((id) => ['battlefield', 'phased'].includes(findObject(state, id)?.zone ?? '')) && (e.duration !== 'whileSource' || effectActive(state, e))));
   }
 }
 

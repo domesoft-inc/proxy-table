@@ -1,7 +1,7 @@
 // Carries out a sync plan (cardSync.ts): fetches what is new or changed into the app's card folder,
 // removes what the shared folder no longer has, and keeps a record of what was fetched so the next
 // start only asks for the differences. Only files this record names are ever removed.
-import { downloadUrl, type LocalFiles, type SyncPlan } from './cardSync.js';
+import { downloadUrl, inLayout, needsYes, type LocalFiles, type SyncPlan } from './cardSync.js';
 import type { Disk } from './disk.js';
 import { md5 } from './md5.js';
 
@@ -9,7 +9,7 @@ export const STATE_FILE = 'sync-state.json';
 const AT_ONCE = 4;
 const SAVE_EVERY = 25;
 
-export type SyncState = Record<string, { md5: string }>;
+export type SyncState = Record<string, { md5: string; kept?: boolean }>;
 
 export interface SyncProgress {
   done: number;
@@ -25,15 +25,15 @@ export interface SyncResult {
   failed: string[];
 }
 
-/** The record of what is in the card folder, less anything that has since gone from the disk. */
+/** The record of what is in the card folder, less anything that has since gone from the disk or is not a place the sync writes to. */
 export async function readState(disk: Disk): Promise<SyncState> {
   let state: SyncState = {};
   try {
     const json: unknown = JSON.parse(new TextDecoder().decode((await disk.read(STATE_FILE)).bytes));
     if (typeof json === 'object' && json !== null) {
       for (const [path, value] of Object.entries(json as Record<string, unknown>)) {
-        const sum = (value as { md5?: unknown } | null)?.md5;
-        if (typeof sum === 'string') state[path] = { md5: sum };
+        const { md5: sum, kept } = (value ?? {}) as { md5?: unknown; kept?: unknown };
+        if (typeof sum === 'string' && inLayout(path)) state[path] = { md5: sum, ...(kept === true && { kept }) };
       }
     }
   } catch {
@@ -52,6 +52,17 @@ export async function readState(disk: Disk): Promise<SyncState> {
 
 export async function writeState(disk: Disk, state: LocalFiles): Promise<void> {
   await disk.write(STATE_FILE, new TextEncoder().encode(JSON.stringify(state)));
+}
+
+/** Notes a file that was put in the folder. One the player kept stays so whatever it holds. */
+export function landed(state: SyncState, path: string, sum: string): void {
+  state[path] = { md5: sum, ...(state[path]?.kept && { kept: true }) };
+}
+
+/** Notes that these files stay although the list no longer has them: from now on only a yes removes them. */
+export async function keepFiles(disk: Disk, state: SyncState, paths: readonly string[]): Promise<void> {
+  for (const path of paths) if (state[path]) state[path] = { ...state[path], kept: true };
+  await writeState(disk, state);
 }
 
 /**
@@ -77,23 +88,30 @@ export async function fetchRange(url: string, from: number, to: number): Promise
   return new Uint8Array(await response.arrayBuffer());
 }
 
-/** Does what the plan says. `state` is updated as files land, and saved along the way. */
+/**
+ * Does what the plan says. `state` is updated as files land, and saved along the way. `agreed` are
+ * the files the player agreed to lose: a plan that needs their yes and removes any other removes none.
+ */
 export async function applyPlan(
   plan: SyncPlan,
   state: SyncState,
-  deps: { disk: Disk; fetch?: (url: string) => Promise<Uint8Array> },
+  deps: { disk: Disk; fetch?: (url: string) => Promise<Uint8Array>; agreed?: readonly string[] },
   onProgress: (progress: SyncProgress) => void = () => {},
 ): Promise<SyncResult> {
   const { disk } = deps;
   const get = deps.fetch ?? fetchBytes;
   const result: SyncResult = { downloaded: 0, removed: 0, failed: [] };
   const progress: SyncProgress = { done: 0, total: plan.download.length, bytesDone: 0, bytesTotal: plan.bytes };
-  for (const path of plan.remove) {
+  const agreed = new Set(deps.agreed);
+  const held = needsYes(plan.remove, state) && !plan.remove.every((path) => agreed.has(path));
+  if (held) await keepFiles(disk, state, plan.remove);
+  const remove = held ? [] : plan.remove;
+  for (const path of remove) {
     await disk.remove(path);
     delete state[path];
     result.removed++;
   }
-  if (plan.remove.length > 0) await writeState(disk, state);
+  if (remove.length > 0) await writeState(disk, state);
   const queue = [...plan.download];
   let unsaved = 0;
   let saving: Promise<void> = Promise.resolve();
@@ -109,7 +127,7 @@ export async function applyPlan(
             continue;
           }
           await disk.write(item.path, bytes);
-          state[item.path] = { md5: item.md5 };
+          landed(state, item.path, item.md5);
           why = '';
           break;
         } catch (error) {

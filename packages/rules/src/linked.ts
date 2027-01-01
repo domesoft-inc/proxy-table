@@ -17,6 +17,7 @@
 // Nothing here is hidden information: that a card in exile was put there by a permanent is public
 // whether the card is face up or face down (CR 406.3); which card a face-down one is stays with
 // view.ts canSee.
+import { phaseBack } from './phasing.js';
 import type { MoveResult } from './contracts.js';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import { emit } from './events.js';
@@ -38,7 +39,7 @@ const MAX_LEFT = 24;
 function linksOf(state: GameState, source: ObjId | null): LinkedObjects | undefined {
   if (source === null) return undefined;
   const src = state.objects[source];
-  if (src) return src.zone === 'battlefield' ? src.linked : undefined;
+  if (src) return src.zone === 'battlefield' || src.zone === 'phased' ? src.linked : undefined;
   return state.leftLinks?.[source];
 }
 
@@ -53,7 +54,7 @@ export function linkedIds(state: GameState, source: ObjId | null, key: LinkKey):
 }
 
 /** The source, a permanent on the battlefield, remembers these objects; held: they come back when it leaves (CR 610.3). */
-export function noteLinks(state: GameState, source: ObjId, key: LinkKey, ids: readonly ObjId[], held: readonly { id: ObjId; to: ZoneName }[] = []): boolean {
+export function noteLinks(state: GameState, source: ObjId, key: LinkKey, ids: readonly ObjId[], held: readonly { id: ObjId; to: ZoneName; tapped?: true }[] = []): boolean {
   const src = state.objects[source];
   if (!src || src.zone !== 'battlefield') return false;
   if (ids.length === 0 && held.length === 0) return true;
@@ -61,7 +62,7 @@ export function noteLinks(state: GameState, source: ObjId, key: LinkKey, ids: re
   // Ids of objects that no longer exist say nothing any more (CR 400.7): dropped as new ones are added.
   const live = (list: readonly ObjId[] | undefined): ObjId[] => (list ?? []).filter((id) => state.objects[id] !== undefined);
   if (ids.length > 0) links[key] = [...new Set([...live(links[key]), ...ids])];
-  if (held.length > 0) links.held = [...(links.held ?? []).filter((h) => state.objects[h.id] !== undefined && !held.some((x) => x.id === h.id)), ...held.map((h) => ({ id: h.id, to: h.to }))];
+  if (held.length > 0) links.held = [...(links.held ?? []).filter((h) => state.objects[h.id] !== undefined && !held.some((x) => x.id === h.id)), ...held.map((h) => ({ id: h.id, to: h.to, ...(h.tapped ? { tapped: true as const } : {}) }))];
   src.linked = links;
   return true;
 }
@@ -87,6 +88,7 @@ export function afterMove(
   for (const k of keys.slice(0, Math.max(0, keys.length - MAX_LEFT))) delete left[k];
   state.leftLinks = left;
   // CR 610.3: the duration has ended. A card that is no longer in exile as that object stays where it is (CR 400.7).
+  phaseBack(state, (links.held ?? []).filter((h) => state.objects[h.id]?.zone === 'phased'));
   const back = (links.held ?? []).filter((h) => state.objects[h.id]?.zone === 'exile');
   if (back.length === 0) return;
   // CR 610.3, 110.2a: a permanent returns under its owner's control (the request's default), untapped, as a new object.

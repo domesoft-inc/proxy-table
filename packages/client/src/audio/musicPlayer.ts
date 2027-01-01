@@ -5,7 +5,7 @@
 // moment, so they stay in step and only their volume changes. A browser keeps it all silent until the first click, which audio/register.ts already listens for.
 import { onPref } from '../prefs.js';
 import { createBuilder } from '../store/sound/builder.js';
-import { audioContext } from './context.js';
+import { MUSIC_LATENCY_S, musicContext } from './context.js';
 import type { Mood } from './mood.js';
 import type { GameLayer, Loop, TrackId } from './music.js';
 import { MUSIC_RATE, SONGS, type SongId } from './songList.js';
@@ -22,6 +22,12 @@ const LEVEL = 0.6;
 const FADE_S = 0.6;
 const RISE_S = 1.5;
 const FALL_S = 5;
+/**
+ * A loop is told to start this far ahead. The music is worked out a piece at a time
+ * (`MUSIC_LATENCY_S`): a start inside a piece already made happens a whole piece late, and the layer
+ * would stay that much behind the others.
+ */
+export const AHEAD_S = 2 * MUSIC_LATENCY_S;
 
 /** A layer of the game's song, or the heartbeat, which every song shares. */
 type Layer = GameLayer | 'heart';
@@ -180,13 +186,13 @@ export function createMusic({ context, build, drop, pick = Math.random }: MusicD
   /** The mood as it can be played: the earthly layers carry on until the heavenly ones are there. */
   const playable = (on: Playing): Mood => ({ ...mood, heaven: mood.heaven && (on.heaven || heavenReady(on)) });
 
-  /** A source looping from `since`: at once if that is past, part-way through its loop. */
+  /** A source looping from `since`: as soon as can be if that is past, part-way through its loop. */
   const loopFrom = (ctx: AudioContext, gain: GainNode, buffer: AudioBuffer, since: number): AudioBufferSourceNode => {
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
     source.connect(gain);
-    const when = Math.max(ctx.currentTime, since);
+    const when = Math.max(ctx.currentTime + AHEAD_S, since);
     source.start(when, (when - since) % (buffer.length / MUSIC_RATE));
     return source;
   };
@@ -315,7 +321,7 @@ export function createMusic({ context, build, drop, pick = Math.random }: MusicD
     fade.gain.value = 0;
     ramp(ctx, fade.gain, 1, FADE_S);
     fade.connect(volume);
-    playing = { fade, since: ctx.currentTime, voices: new Map(), heaven: false, ascend: null, swell: null, turn, game: scene === 'game', asked: new Set(['calm']), failed: new Set() };
+    playing = { fade, since: ctx.currentTime + AHEAD_S, voices: new Map(), heaven: false, ascend: null, swell: null, turn, game: scene === 'game', asked: new Set(['calm']), failed: new Set() };
     addVoice(ctx, playing, track, buffer, 1);
     settle(ctx, playing);
   };
@@ -401,7 +407,7 @@ export function createMusic({ context, build, drop, pick = Math.random }: MusicD
 // A worker of its own: a track takes seconds to make, and the table's sounds must not wait for it.
 // Without one it goes without: a song takes many seconds to make, and the page would stand still.
 const buildInWorker = createBuilder({ onPage: false });
-const music = createMusic({ context: audioContext, build: (track) => buildInWorker({ kind: 'music', track }), drop: () => buildInWorker.drop() });
+const music = createMusic({ context: musicContext, build: (track) => buildInWorker({ kind: 'music', track }), drop: () => buildInWorker.drop() });
 
 export const playMusic = (scene: Scene | null, song?: SongId): void => music.play(scene, song);
 export const casinoMusic = (inside: boolean): void => music.casino(inside);

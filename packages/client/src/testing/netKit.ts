@@ -1,6 +1,6 @@
 // Test support: a scripted WebSocket, a pool of them for `connect`, and a scripted `Connection` for the room client.
 // Not imported by app code.
-import type { ClientMsg, ServerMsg } from '@proxytable/shared';
+import type { ClientMsg } from '@proxytable/shared';
 import type { Connection, ConnectionStatus, SocketLike } from '../net/connection.js';
 import { isRulesMessage, type ServerIn } from '../net/rulesTypes.js';
 

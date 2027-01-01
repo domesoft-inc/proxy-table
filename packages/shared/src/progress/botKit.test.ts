@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { itemEntry, ITEM_ENTRIES } from './catalog.js';
-import { backFor, chestsBy, emotesFor, kitFor, looksFor, MAX_BOT_LEVEL, pickLevel, rollsBy, xpBy } from './botKit.js';
+import { CARD_KINDS, TIERS, itemEntry } from './catalog.js';
+import { pickBack, pickEmote, pickLooks } from './botKit.js';
 
 const seeded = (seed: number) => {
   let s = seed;
@@ -10,38 +10,36 @@ const seeded = (seed: number) => {
   };
 };
 
-describe('a computer player’s level', () => {
-  it('stays between 1 and a million, with high ones much rarer', () => {
-    const random = seeded(1);
-    const all = Array.from({ length: 4000 }, () => pickLevel(null, random));
-    expect(Math.min(...all)).toBeGreaterThanOrEqual(1);
-    expect(Math.max(...all)).toBeLessThanOrEqual(MAX_BOT_LEVEL);
-    const over = (n: number) => all.filter((l) => l > n).length;
-    expect(over(100)).toBeLessThan(all.length / 2);
-    expect(over(10_000)).toBeLessThan(over(100));
-    expect(over(100_000)).toBeLessThan(all.length / 10);
+describe('what a computer player wears', () => {
+  it('is a card back and emotes from the whole store, common and rare alike', () => {
+    const random = seeded(3);
+    for (const [pick, category] of [[pickBack, 'back'], [pickEmote, 'emote']] as const) {
+      const drawn = Array.from({ length: 2000 }, () => itemEntry(pick(random))!);
+      expect(new Set(drawn.map((i) => i.category))).toEqual(new Set([category]));
+      const rarities = new Set(drawn.map((i) => i.rarity));
+      expect(rarities).toContain(TIERS.at(-1)!.id);
+      expect(rarities.size).toBeGreaterThan(3);
+    }
   });
 
-  it('is often near the players’ average', () => {
-    const random = seeded(7);
-    const near = Array.from({ length: 1000 }, () => pickLevel(40, random)).filter((l) => l >= 34 && l <= 46).length;
-    expect(near).toBeGreaterThan(400);
-  });
-});
-
-describe('what it has earned', () => {
-  it('counts chests and XP from the levels', () => {
-    expect([chestsBy(1), chestsBy(2), chestsBy(3), chestsBy(10)]).toEqual([1, 2, 2, 6]);
-    expect([xpBy(1), xpBy(2), xpBy(3)]).toEqual([50, 150, 350]);
-    expect(rollsBy(2)).toBe(135);
+  it('is something of every kind on its commander and something on some of its cards, not on all', () => {
+    const cards = Array.from({ length: 100 }, (_, i) => `Card ${i}`);
+    const looks = pickLooks(cards, ['Boss'], seeded(4));
+    expect(Object.keys(looks.Boss!)).toEqual([...CARD_KINDS]);
+    const dressed = cards.filter((name) => looks[name]);
+    expect(dressed.length).toBeGreaterThan(20);
+    expect(dressed.length).toBeLessThan(80);
+    for (const look of Object.values(looks)) {
+      for (const [kind, id] of Object.entries(look)) expect(itemEntry(id)?.category).toBe(kind);
+    }
   });
 
-  it('gives a beginner little and a veteran everything', () => {
-    expect(kitFor(1, seeded(3)).items.length).toBe(1);
-    const top = kitFor(MAX_BOT_LEVEL, seeded(3));
-    expect(top.items.length).toBe(ITEM_ENTRIES.length);
-    expect(itemEntry(backFor(top.items, seeded(4))!)?.category).toBe('back');
-    expect(emotesFor(top.items, seeded(4))).toHaveLength(6);
-    expect(Object.keys(looksFor(top.items, ['A', 'B'], ['C'], seeded(4)))).toContain('C');
+  it('is the same for the same chance', () => {
+    const draw = (seed: number) => {
+      const random = seeded(seed);
+      return [pickBack(random), pickEmote(random), pickLooks(['A', 'B', 'C'], ['D'], random)];
+    };
+    expect(draw(5)).toEqual(draw(5));
+    expect(draw(6)).not.toEqual(draw(5));
   });
 });

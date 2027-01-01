@@ -1,7 +1,7 @@
 // The host's controls for the computer player, in a rules room before the start: seat it, choose its
 // deck (his own until you say otherwise, botDecks.ts), how well it plays and whether it talks. Its deck
 // goes to the server for its seat, just as yours goes for yours. docs/COMPUTER-PLAYER.md.
-import { LIMITS, looksFor, type BotOptions, type BotInfo, type BotLevel, type BotMsg, type ClientMsg, type Playmat, type PlayerView } from '@proxytable/shared';
+import { LIMITS, type BotOptions, type BotInfo, type BotLevel, type BotMsg, type ClientMsg, type Playmat, type PlayerView } from '@proxytable/shared';
 import type { CardIndex } from '../data/cardIndex.js';
 import { chunkCards, deckCardData } from '../net/rulesCards.js';
 import { BOT_NAME, forgetDeck, manners, ownDeck, ownMat, recentDecks, rememberDeck, type OwnDeck } from './botDecks.js';
@@ -22,13 +22,12 @@ export const LEVELS: readonly { level: BotLevel; title: string; line: string }[]
 export type BotMatMsg = Extract<ClientMsg, { t: 'playmat'; seat: number }>;
 
 /** The messages that give the computer player in `seat` this deck. */
-export function deckMessages(seat: number, deck: DeckSelection, index: CardIndex, items: readonly string[] = []): BotMsg[] {
+export function deckMessages(seat: number, deck: DeckSelection, index: CardIndex): BotMsg[] {
   const { cards, commanders } = deckChoice(deck.summary, deck.commanders);
-  const looks = looksFor(items, cards.map((c) => c.name), commanders.map((c) => c.name), Math.random);
   const give = (msg: Extract<BotMsg, { op: 'give' }>['msg']): BotMsg => ({ t: 'bot', op: 'give', seat, msg });
   return [
     ...chunkCards(deckCardData({ cards, commanders }, index).cards).map((chunk, i) => give({ t: 'rulesCards', cards: chunk, ...(i === 0 ? { reset: true } : {}) })),
-    give({ t: 'deck', cards, commanders, ...(Object.keys(looks).length ? { looks } : {}) }),
+    give({ t: 'deck', cards, commanders }),
   ];
 }
 
@@ -143,11 +142,7 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
     let dressed = false;
     /** The deck last sent, so that each goes once. */
     let sent: DeckSelection | null = null;
-    /** The items the deck sent was dressed in. */
-    let sentLooks = '';
     let online = false;
-    /** What it owns, when an older server says so: its cards wear some of it. A newer one dresses the deck itself. */
-    let items: readonly string[] = [];
     /** Gives him another deck. A deck of his own that is not the one being played after all is not remembered as played. */
     const choose = (next: RowDeck): void => {
       if (deck.k === 'his') {
@@ -206,10 +201,9 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
       );
       copy.hidden = now.k === 'copy';
       another.disabled = !connected || looking;
-      if (!connected || want === null || (want === sent && sentLooks === items.join())) return;
+      if (!connected || want === null || want === sent) return;
       sent = want;
-      sentLooks = items.join();
-      for (const m of deckMessages(seat, want, index, items)) send(m);
+      for (const m of deckMessages(seat, want, index)) send(m);
     }
 
     async function look(): Promise<void> {
@@ -253,7 +247,6 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
           if (deck.k !== 'kept') void findMat(name).then((mat) => !closed && rows.get(name)?.element === element && send({ t: 'playmat', seat, mat }), () => {});
         }
         level.value = info.level;
-        items = info.kit?.items ?? [];
         setText(line, LEVELS.find((l) => l.level === info.level)?.line ?? '');
         talks.checked = !info.quiet;
         open.checked = info.open === true;

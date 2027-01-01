@@ -144,7 +144,7 @@ describe('class 3: a linked sentence is no ability of its own', () => {
   it('"When you discard a nonland card this way" does not fire on another discard', () => {
     const TEXT = '{T}: Draw a card, then discard a card. When you discard a nonland card this way, put two charge counters on up to one target artifact.';
     const scribe = written('Test Scribe', 'Artifact', '{2}', TEXT);
-    expect(scribe.extra.map((a) => [a.kind, a.conf])).toStrictEqual([['activated', 'none']]);
+    expect(scribe.extra.map((a) => [a.kind, a.conf])).toStrictEqual([['activated', 'understood']]);
     const rack = written('Test Rack', 'Sorcery', '{B}', 'Target player discards a card.');
     const t = playTable({ players: 2, hands: [[rack, bear('Spare Bear')], []], battlefield: [[scribe], []] });
     expect(triggersOf(t.cast(0, 'Test Rack', aimAt([0])))).toBe(0);

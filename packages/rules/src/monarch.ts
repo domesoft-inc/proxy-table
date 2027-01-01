@@ -10,7 +10,8 @@ import { dataSpan } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { cantBecomeMonarch } from './playerRules.js';
 import type { Derived, GameState, ObjId, PendingTrigger, Seat } from './state.js';
-import { hasType, isPlaying } from './state.js';
+import { hasType, isPlaying, makeMoveRequest } from './state.js';
+import { moveObjects } from './zones.js';
 
 /** What the stack shows for the two rule-given abilities; the log then says why a card was drawn. */
 export const MONARCH_DRAW_TEXT = "The monarch draws a card (at the beginning of the monarch's end step).";
@@ -20,6 +21,29 @@ export const MONARCH_STEAL_TEXT = "A creature dealt combat damage to the monarch
 export function monarchOf(state: GameState): Seat | null {
   const seat = state.monarch;
   return seat !== undefined && isPlaying(state, seat) ? seat : null;
+}
+
+/** Whether a player has the most life or is tied for it, or is the monarch (CR 702.105a, 726.1). */
+export function playerIs(state: GameState, seat: Seat, as: 'mostLife' | 'monarch'): boolean {
+  if (as === 'monarch') return monarchOf(state) === seat;
+  const life = (p: Seat): number => state.players[p]?.life ?? 0;
+  return isPlaying(state, seat) && state.players.every((_p, i) => !isPlaying(state, i) || life(i) <= life(seat));
+}
+
+/** Whether the attacker attacks a player (not something they control, CR 508.5) of whom that holds. */
+export function attackingPlayer(state: GameState, id: ObjId | null | undefined, as: 'mostLife' | 'monarch'): boolean {
+  const target = state.turn.combat?.attackers.find((a) => a.id === id)?.target;
+  return target !== null && target !== undefined && 'player' in target && playerIs(state, target.player, as);
+}
+
+/** CR 610.3: what was exiled until an opponent becomes the monarch comes back as one does, unless it left exile (CR 400.7). */
+function monarchMoved(state: GameState, lib: CardLibrary, seat: Seat): void {
+  const over = (state.untilMonarch ?? []).filter((h) => h.controller !== seat);
+  if (over.length === 0) return;
+  const left = (state.untilMonarch ?? []).filter((h) => h.controller === seat);
+  if (left.length > 0) state.untilMonarch = left; else delete state.untilMonarch;
+  const back = over.flatMap((h) => h.held).filter((h) => state.objects[h.id]?.zone === 'exile');
+  if (back.length > 0) moveObjects(state, lib, back.map((h) => makeMoveRequest(h.id, h.to, 'effect')));
 }
 
 /** Sets or clears the designation and says so; nothing is asked. */
@@ -42,6 +66,7 @@ export function becomeMonarch(state: GameState, lib: CardLibrary, seat: Seat): b
     return false;
   }
   setMonarch(state, seat);
+  monarchMoved(state, lib, seat);
   return true;
 }
 

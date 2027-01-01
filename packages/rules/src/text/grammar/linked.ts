@@ -9,6 +9,7 @@
 import type { Comparison, ObjectFilter, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, opt, seq, word } from './kit.js';
+import { counterKind } from './counterWords.js';
 
 type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
@@ -16,10 +17,12 @@ type Move = Extract<StepIR, { op: 'move' }>;
 const withIt = alt(lit('exiled with ~'), lit('exiled with it'), lit('exiled by ~'));
 
 /** A suffix of a description: "creature card exiled with ~" (filter.ts). */
-export const linkedSuffix: P<Partial<ObjectFilter>> = map(withIt, (): Partial<ObjectFilter> => ({ zone: 'exile', linkedTo: 'exiled' }));
+export const linkedSuffix: P<Partial<ObjectFilter>> = map(seq(opt(lit('you own')), withIt), ([own]): Partial<ObjectFilter> => ({ zone: 'exile', linkedTo: 'exiled', ...(own === undefined ? {} : { owner: 'you' as const }) }));
 
 /** "the exiled card", "the exiled creatures", "the chosen creature": what a linked ability of the same card exiled or chose (target.ts objectRef). */
 export const linkedRef: P<Ref> = alt<P<Ref>[]>(
+  // "The Borg assimilated with ~" (CR 701.72c; keywordsMore.ts assimilate).
+  map(lit('the borg assimilated with ~'), (): Ref => ({ t: 'linked', key: 'chosen' })),
   map(seq(word('the'), word('exiled'), word('card', 'cards', 'creature', 'creatures', 'permanent', 'permanents')), (): Ref => ({ t: 'linked', key: 'exiled' })),
   map(seq(word('the'), word('chosen'), word('creature', 'permanent')), (): Ref => ({ t: 'linked', key: 'chosen' })),
 );
@@ -57,6 +60,7 @@ export function linkClauses(t: LinkTools): P<Steps>[] {
     // "... until target enchantment you control leaves the battlefield": another permanent is waited for.
     map(seq(word('exile'), t.objectRef, word('until'), t.objectRef, lit('leaves the battlefield')), ([, what, , holder]): Steps | null =>
       (holder.t !== 'target' || mayTakeSource(what) ? null : [{ op: 'exile', what, until: 'sourceLeaves', holder }])),
+    map(seq(word('exile'), t.objectRef, lit('until an opponent becomes the monarch')), ([, what]): Steps => [{ op: 'exile', what, until: 'opponentMonarch' }]),
     // "exile target creature an opponent controls until ~ leaves the battlefield", "exile it face down".
     map(seq(word('exile'), t.objectRef, opt(faceDown), opt(untilLeaves)), ([, what, down, until]): Steps | null => {
       if (down === undefined && until === undefined) return null;
@@ -68,11 +72,26 @@ export function linkClauses(t: LinkTools): P<Steps>[] {
       const c = t.chosen(f.f, n, ['battlefield', 'graveyard', 'hand']);
       return c === null ? null : [c, { op: 'exile', what: { t: 'it' }, ...exileMore(until, true) }];
     }),
+    // "choose an exiled card an opponent owns with a void counter on it": nobody controls a card in exile (CR 109.4), whose it is is its owner.
+    map(seq(lit('choose an exiled card an opponent owns with a'), counterKind, lit('counter on it')), ([, kind]): Steps =>
+      [{ op: 'chooses', who: 'you', filter: { controller: 'opponent', counters: { kind }, zone: 'exile' }, n: 1, any: true }]),
     // "choose a creature an opponent controls", on a card that speaks of "the chosen creature" (CR 607.2d).
     map(seq(opt(word('you')), word('choose'), t.howMany, t.filterPhrase), ([, , n, f], c): Steps | null => {
       if (!c.links?.chosen || n.n !== 1 || n.upTo || (f.f.zone !== undefined && f.f.zone !== 'battlefield')) return null;
       const made = t.chosen(f.f, n, ['battlefield']);
       return made === null ? null : [made, { op: 'link', what: { t: 'it' }, as: 'chosen' }];
+    }),
+    // "put a card exiled with ~ into its owner's graveyard" (CR 607.2a), one of them chosen the same way.
+    map(seq(word('put'), word('a', 'an'), t.filterPhrase, opt(withIt), lit("into its owner's graveyard")), ([, , f, w]): Steps | null => {
+      if (f.plural || (f.f.linkedTo !== 'exiled' && w === undefined)) return null;
+      const { zone: _z, linkedTo: _l, ...only } = f.f;
+      return [{ op: 'move', what: { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}) }, to: 'graveyard', pick: { n: 1 } }];
+    }),
+    // "return a card exiled with it at random to its owner's hand".
+    map(seq(word('return', 'put'), word('a', 'an'), t.filterPhrase, opt(withIt), opt(lit('at random')), alt(lit("to its owner's hand"), lit("into its owner's hand"))), ([, , f, w, random]): Steps | null => {
+      if (f.plural || (f.f.linkedTo !== 'exiled' && w === undefined)) return null;
+      const { zone: _z, linkedTo: _l, ...only } = f.f;
+      return [{ op: 'move', what: { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}) }, to: 'hand', pick: { n: 1, ...(random !== undefined ? { random: true as const } : {}) } }];
     }),
     // "put a creature card with mana value X or less exiled with ~ onto the battlefield": one of them,
     // chosen as the effect resolves (CR 608.2d), under your control unless it says otherwise (CR 110.2a).

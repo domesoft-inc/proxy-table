@@ -227,6 +227,19 @@ describe('how often dressed cards are painted', () => {
     expect(frames).toHaveLength(0);
     expect(drawn['frame-a']).toBe(1);
   });
+
+  it('gives up on cards that came and went while no frame was drawn', () => {
+    for (let i = 0; i < 50; i++) worn.dress(asElement(new FakeElement('div')), { border: 'frame-a' });
+    // One put on the page a little later is still dressed.
+    const late = new FakeElement('div');
+    Object.assign(late, { clientWidth: 60, clientHeight: 84, getBoundingClientRect: box });
+    worn.dress(asElement(late), { border: 'frame-b' }, { still: true });
+    for (let i = 0; i < 100; i++) frame();
+    body.append(late);
+    for (let i = 0; i < worn.LOOKED_FOR; i++) frame();
+    expect(canvases(late)).toBe(2);
+    expect(frames).toHaveLength(0);
+  });
 });
 
 describe('the pictures over the window', () => {

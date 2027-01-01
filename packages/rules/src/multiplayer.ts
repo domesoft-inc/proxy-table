@@ -3,6 +3,10 @@
 // Stage 1 item E. Players never leave state.players: a player who is out keeps a status and a
 // loss reason, and everything they owned is gone from every zone (their PhysicalCards stay, with
 // obj null, so commander damage they dealt still names a card that exists).
+import { drawCards, lifeLocked } from './playerRules.js';
+import { gainLife } from './replaceTasks.js';
+import { zoneList } from './state.js';
+import { startsOver } from './playerRules.js';
 import { dropPending } from './agenda.js';
 import { endCast } from './casting.js';
 import * as characteristics from './characteristics.js';
@@ -10,13 +14,14 @@ import * as combat from './combat.js';
 import type { MultiplayerModule, Outcome } from './contracts.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
-import type { GameObject, GameState, LossReason, ObjId, Seat } from './state.js';
+import type { GameObject, GameState, LossReason, ObjId, Seat, Task } from './state.js';
 import {
   findObject, isPlaying, livingSeats, makeMoveRequest, objectsIn, playerOf, ZONE_NAMES,
 } from './state.js';
 import { monarchLeft } from './monarch.js';
 import { moveOn } from './priority.js';
 import { dropExtraTurns, dropSkips } from './turnOrder.js';
+import { forgetPhased } from './phasing.js';
 import * as zones from './zones.js';
 
 /** One player leaving, and why. */
@@ -36,7 +41,10 @@ function statusFor(why: LossReason): 'lost' | 'left' {
 export function eliminatePlayers(state: GameState, lib: CardLibrary, leaving: readonly Leaving[]): void {
   const out: Leaving[] = [];
   for (const l of leaving) {
-    if (isPlaying(state, l.seat) && !out.some((o) => o.seat === l.seat)) out.push(l);
+    if (!isPlaying(state, l.seat) || out.some((o) => o.seat === l.seat)) continue;
+    // "If you would lose the game, instead ...": a player who concedes or leaves is not asked (CR 104.3a).
+    if (l.why !== 'conceded' && l.why !== 'left' && startsOver(state, lib, l.seat)) startOver(state, lib, l.seat);
+    else out.push(l);
   }
   if (out.length === 0) return;
   const seats = out.map((l) => l.seat);
@@ -57,6 +65,40 @@ export function eliminatePlayers(state: GameState, lib: CardLibrary, leaving: re
   checkGameEnd(state);
 }
 
+/** A new start in place of losing: hand, graveyard and every permanent the seat owns go into the library. */
+function startOver(state: GameState, lib: CardLibrary, seat: Seat): void {
+  const ids = [...zoneList(state, 'hand', seat), ...zoneList(state, 'graveyard', seat), ...objectsIn(state, 'battlefield').filter((o) => o.owner === seat).map((o) => o.id)];
+  playerOf(state, seat).drewFromEmpty = false;
+  const depth = state.agenda.length;
+  const waiting = state.pending !== null;
+  const moves = zones.moveObjects(state, lib, ids.map((id) => makeMoveRequest(id, 'library', 'effect')));
+  if (moves.every((m) => m.k !== 'deferred')) { goOn(state, lib, seat); return; }
+  // Their commander is among them and they are asked where it goes (CR 903.9b): the shuffle and the rest wait beneath that.
+  state.agenda.splice(waiting ? Math.max(0, depth - 1) : depth, 0, { k: 'custom', module: 'multiplayer', name: 'startOver', stage: 0, memo: { seat } });
+}
+
+/** The task that shuffles and draws once the cards of a player who starts over are where they go. */
+export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
+  const seat = t.k === 'custom' ? t.memo.seat : undefined;
+  if (typeof seat === 'number' && isPlaying(state, seat)) goOn(state, lib, seat);
+}
+
+function goOn(state: GameState, lib: CardLibrary, seat: Seat): void {
+  const p = playerOf(state, seat);
+  zones.shuffleLibrary(state, lib, seat);
+  emit(state, 'public', { k: 'note', text: 'A player starts over instead of losing the game.' });
+  drawCards(state, lib, seat, 7);
+  // The total is set by gaining or losing the difference, which a rule may forbid (CR 119.5, 119.7).
+  const delta = 20 - p.life;
+  if (delta !== 0 && !lifeLocked(state, lib, seat, delta > 0 ? 'gain' : 'lose')) {
+    if (delta > 0) gainLife(state, lib, seat, delta);
+    else {
+      p.life += delta;
+      emit(state, 'public', { k: 'life', seat, delta, cause: 'loss' });
+    }
+  }
+}
+
 /** Everything CR 800.4a does to the objects, in its order. */
 function removeFromGame(state: GameState, lib: CardLibrary, seats: readonly Seat[]): void {
   const theirs = (s: Seat): boolean => seats.includes(s);
@@ -69,6 +111,15 @@ function removeFromGame(state: GameState, lib: CardLibrary, seats: readonly Seat
   for (const id of combatIds) {
     const obj = findObject(state, id);
     if (obj && theirs(obj.owner)) combat.removeFromCombat(state, id);
+  }
+
+  // CR 702.26k: phased-out permanents they own leave with them, and nothing triggers on it.
+  const phased = objectsIn(state, 'phased').filter((o) => theirs(o.owner));
+  forgetPhased(state, phased.map((o) => o.id));
+  for (const o of phased) {
+    delete state.objects[o.id];
+    const card = o.card === null ? undefined : state.cards[o.card];
+    if (card) card.obj = null;
   }
 
   // CR 800.4a, first: every object they own leaves the game. zones makes anything owned by a

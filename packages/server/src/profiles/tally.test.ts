@@ -272,7 +272,7 @@ describe('whole random games', () => {
     let all = { tally: newTally(players), counts: Array.from({ length: players }, newCount), damage: 0, passes: 0, attacks: 0 };
     let beforeCast: typeof all | null = null;
     const feed = (events: readonly GameEvent[]): void => {
-      const shown = eventsFor(table.state, table.lib, null, events);
+      const shown = eventsFor(table.state, table.lib, null, events, 'kept');
       const view = viewFor(table.state, table.lib, null);
       all.counts.forEach((count, seat) => {
         countEvents(count, seat, shown, false, now);

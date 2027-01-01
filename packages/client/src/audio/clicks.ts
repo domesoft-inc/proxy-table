@@ -12,7 +12,7 @@ import * as F from '../store/sound/foley.js';
 import { h } from '../ui/dom.js';
 import { audioContext } from './context.js';
 import { registerVolumeRow } from './settingsSection.js';
-import { gainFor, getVolume } from './volumes.js';
+import { getVolume } from './volumes.js';
 
 const PREF = 'audio.buttons';
 /** How loud it sits under the other sounds, 0 to 1. */

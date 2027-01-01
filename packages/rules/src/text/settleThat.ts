@@ -5,7 +5,8 @@
 // equal to that creature's power"), the words mean something named earlier: the one target or the
 // event's object the noun fits is put in its place. With none or several, nobody can tell, and the
 // line is not understood.
-import type { AbilityIR, EffectIR, Ref, StepIR } from '../ir.js';
+import type { AbilityIR, CostIR, EffectIR, Ref, StepIR } from '../ir.js';
+import { dealsAny } from '../ir.js';
 import type { Kinds, ThatNoun } from './grammar/referents.js';
 import { fits, kindsOfFilter, kindsOfRef } from './grammar/referents.js';
 
@@ -20,10 +21,10 @@ interface State { cur: Ante | null; seen: Ante[]; any: boolean }
 const UNKNOWN: Ante = { ref: null, kinds: null, unknown: true };
 /** Instructions that act on no object: "it" stays what it was. */
 const NO_OBJECT: ReadonlySet<string> = new Set(['gainLife', 'loseLife', 'addMana', 'if', 'may', 'pay', 'modal', 'delayed', 'manual', 'scry', 'surveil', 'flip']);
-/** Instructions about players only, which leave no object to speak of. */
+/** Instructions about players only: "it" stays what it was, and they name no object of their own. */
 const PLAYERS_ONLY: ReadonlySet<string> = new Set(['draw', 'playerRule', 'extraTurn', 'skip', 'becomeMonarch', 'loseGame', 'winGame']);
 /** Instructions after which what they acted on is no longer where it was (a move onto the battlefield brings it there: touched). */
-const GONE: ReadonlySet<string> = new Set(['destroy', 'sacrifice', 'exile', 'returnToHand', 'counter', 'move', 'shuffleInto']);
+const GONE: ReadonlySet<string> = new Set(['destroy', 'sacrifice', 'exile', 'returnToHand', 'counter', 'move', 'shuffleInto', 'ownerTucks']);
 /** Instructions whose branches run or not: after them "it" is only known when no branch changed it. */
 const BRANCHES: ReadonlySet<string> = new Set(['if', 'may', 'pay', 'modal', 'flip']);
 /**
@@ -34,7 +35,7 @@ const oneOnly = (s: StepIR): boolean => s.op === 'if' || s.op === 'pay' || (s.op
 /** What is set up for later has targets of its own (CR 603.7, 603.12): an earlier target cannot be named in it. */
 const LATER: ReadonlySet<string> = new Set(['whenYouDo', 'atEndStep']);
 /** Trigger events about a player, a step or the state of the game: they name no object (triggers.ts factsOf gives them no "it"). */
-const NO_OBJECT_EVENTS: ReadonlySet<string> = new Set(['step', 'gainsLife', 'losesLife', 'draws', 'becomesMonarch', 'state', 'prevented']);
+const NO_OBJECT_EVENTS: ReadonlySet<string> = new Set(['step', 'gainsLife', 'losesLife', 'draws', 'becomesMonarch', 'winsFlip', 'rolls', 'state', 'prevented']);
 
 const isEffect = (x: unknown): x is EffectIR => typeof x === 'object' && x !== null && Array.isArray((x as Rec).steps);
 const isAbility = (x: unknown): boolean => typeof x === 'object' && x !== null && typeof (x as Rec).kind === 'string' && ('effect' in (x as Rec) || 'mods' in (x as Rec) || 'rep' in (x as Rec) || 'text' in (x as Rec));
@@ -65,7 +66,7 @@ function became(a: Ante, s: Extract<StepIR, { op: 'become' }>): Ante {
 }
 
 function touchedAs(s: StepIR): Ante | 'same' {
-  if (NO_OBJECT.has(s.op)) return 'same';
+  if (NO_OBJECT.has(s.op) || PLAYERS_ONLY.has(s.op)) return 'same';
   if (s.op === 'token') return { ref: null, kinds: new Set(['token', 'permanent', 'creature', 'artifact', 'enchantment', 'land']) };
   const rec = s as unknown as Rec;
   const acted = s.op === 'damage' ? s.to : s.op === 'counters' ? s.on : rec.what;
@@ -82,18 +83,48 @@ function touchedAs(s: StepIR): Ante | 'same' {
   return UNKNOWN;
 }
 
+/** Instructions that name their own target and an amount beside it. */
+const AIMED: ReadonlySet<string> = new Set(['counters', 'pump', 'damage']);
+/**
+ * "Put X +1/+1 counters on target creature, where X is that creature's power": the amount is of the instruction's own target
+ * (CR 608.2c). said: only where the words are "that <noun>" and the noun fits it; otherwise only where they are "its".
+ */
+function amountOfTarget(s: StepIR, said: boolean): StepIR {
+  const rec = s as unknown as Rec;
+  const to = (s.op === 'damage' ? s.to : s.op === 'counters' ? s.on : rec.what) as Ref | undefined;
+  if (!AIMED.has(s.op) || to?.t !== 'target' || to.req.what !== 'object' || to.req.max !== 1) return s;
+  const kinds = kindsOfRef(to);
+  const put = (x: unknown): unknown => {
+    if (typeof x !== 'object' || x === null) return x;
+    if (Array.isArray(x)) return x.map(put);
+    const r = x as Rec;
+    if (r.t === 'it' && (typeof r.noun === 'string') === said) return !said || (kinds !== undefined && r.each !== true && fits(r.noun as ThatNoun, kinds) !== 'no') ? to : r;
+    return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, put(v)]));
+  };
+  return Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, k === 'n' || k === 'p' || k === 't' ? put(v) : v])) as unknown as StepIR;
+}
+
 export interface Settled { body: Body; unclear: string | null }
 
 /** Decides every "that <noun>" of an effect whose targets are numbered, and takes the nouns off. */
 export function settleThat(body: Body): Settled {
-  const b = body as Body & { effect?: EffectIR; when?: { ev: string; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
-  if (!b.effect || !/"noun":|"saidIt":/.test(JSON.stringify(b.effect))) return { body, unclear: null };
+  const b = { ...body } as Body & { cost?: CostIR; effect?: EffectIR; when?: { ev: string; whose?: string; victim?: unknown; oneOrMore?: true; or?: { ev: string }[]; filter?: { nameIsSelf?: true }; opposing?: { nameIsSelf?: true } } };
+  if (!b.effect) return { body, unclear: null };
+  // "Target creature gets +X/+0 until end of turn, where X is its power", of a spell or an ability with no event and no cost that "it" could mean.
+  const [first] = b.effect.steps;
+  if (first && first.op !== 'damage' && (!b.when || NO_OBJECT_EVENTS.has(b.when.ev)) && !b.cost?.parts.some((p) => 'what' in p && p.what.t !== 'self')) b.effect = { ...b.effect, steps: [amountOfTarget(first, false), ...b.effect.steps.slice(1)] };
+  if (!/"noun":|"saidIt":/.test(JSON.stringify(b.effect))) return { body: b, unclear: null };
   let unclear: string | null = null;
+  let recalled = false;
+  /** "Whenever ~ deals damage, ... that creature": said of what it damaged (TriggerIR.damagedIt). */
+  let damagedIt = false;
 
   const resolve = (noun: ThatNoun, st: State, later: boolean, each: boolean): Ref => {
     const plain: Ref = { t: 'it' };
     // Nothing was spoken of yet: no event about an object, no instruction that acts on one.
     if (!st.any) {
+      // "Sacrifice another nontoken creature: Return that card ...": the one card the cost took (StepIR recall).
+      if (noun === 'card' && !each && b.cost?.parts.filter((p) => p.k === 'sacrifice').length === 1 && b.cost.parts.some((p) => p.k === 'sacrifice' && p.what.t === 'choose' && p.n === 1)) { recalled = true; return plain; }
       unclear ??= 'what "' + (each ? 'each of them' : 'that ' + noun) + '" means: nothing is named before it';
       return plain;
     }
@@ -106,6 +137,7 @@ export function settleThat(body: Body): Settled {
       unclear ??= 'whether it is still a ' + noun + ' after the types it lost';
       return plain;
     }
+    if (st.cur === null && b.when && dealsAny(b.when) && b.when.filter?.nameIsSelf) damagedIt = true;
     if (st.cur === null || (!st.cur.self && fits(noun, st.cur.kinds) !== 'no')) return plain;
     const named = st.seen.filter((a) => a !== st.cur && a.ref !== null && !a.self && !(later && a.ref.t === 'target'));
     const distinct = (list: Ante[]): Ante[] => list.filter((a, i) => list.findIndex((x) => JSON.stringify(x.ref) === JSON.stringify(a.ref)) === i);
@@ -124,6 +156,8 @@ export function settleThat(body: Body): Settled {
     if (typeof x !== 'object' || x === null || isEffect(x) || isAbility(x)) return x;
     if (Array.isArray(x)) return x.map((y) => own(y, st, later));
     const rec = x as Rec;
+    // "~ and that creature": the other one is never ~ itself.
+    if (rec.t === 'several' && Array.isArray(rec.of) && (rec.of as Rec[])[0]?.t === 'self') return { ...rec, of: own(rec.of, { ...st, cur: { ref: null, kinds: null, self: true } }, later) };
     if (rec.t === 'it' && typeof rec.noun === 'string') return resolve(rec.noun as ThatNoun, st, later, rec.each === true);
     // "That creature's controller": the engine knows the controller of "it" only.
     if (rec.t === 'player' && typeof rec.noun === 'string') {
@@ -170,9 +204,15 @@ export function settleThat(body: Body): Settled {
   };
 
   const runStep = (s: StepIR, st: State, later: boolean): StepIR => {
-    const mine = own(s, st, later) as StepIR;
+    // After an event about ~ itself, "that creature" is not ~: it is the target the same instruction names.
+    const mine = own(st.cur === null && st.any ? amountOfTarget(s, true) : s, st, later) as StepIR;
     const apart = s.op === 'delayed';
     const inner: State = apart ? { cur: st.cur, seen: [...st.seen], any: st.any } : st;
+    // "Until end of turn, whenever a creature deals combat damage to you, destroy that creature": the later event's own object (CR 603.7c).
+    if (s.op === 'delayed' && s.watch === undefined && !NO_OBJECT_EVENTS.has(s.when.ev) && !s.when.or && !s.when.opposing && s.when.filter && s.when.filter.nameIsSelf !== true) {
+      inner.any = true;
+      inner.cur = { ref: null, kinds: kindsOfFilter(s.when.filter, s.when.ev === 'cast' ? 'stack' : 'battlefield') };
+    }
     const out = runNested(mine, inner, later || apart, !BRANCHES.has(s.op) ? null : oneOnly(s) ? { ...st, seen: [...st.seen] } : inner) as StepIR;
     const t = touched(out);
     // "It becomes ...": the thing spoken of stays, what it can be called changes.
@@ -188,6 +228,8 @@ export function settleThat(body: Body): Settled {
       st.cur = t;
       if (!t.unknown) st.seen.push(t);
     }
+    // "~ becomes a copy of another target creature": that creature was named too.
+    if (out.op === 'becomeCopy' && out.what.t === 'self' && out.of.t === 'target') st.seen.push({ ref: out.of, kinds: kindsOfRef(out.of) ?? null });
     return out;
   };
 
@@ -201,7 +243,7 @@ export function settleThat(body: Body): Settled {
     start.seen.push(event);
   }
   const effect = strip(runEffect(b.effect, start, false)) as EffectIR;
-  return { body: { ...body, effect } as Body, unclear };
+  return { body: { ...body, ...(damagedIt ? { when: { ...b.when, damagedIt: true } } : {}), effect: recalled ? { ...effect, steps: [{ op: 'recall' }, ...effect.steps] } : effect } as Body, unclear };
 }
 
 /** Every noun note taken off: for what settleThat does not look into (a quoted ability) and for readings that never reach it. */

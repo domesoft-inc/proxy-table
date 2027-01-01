@@ -65,8 +65,9 @@ describe('static: requirements, costs and limits (CR 508.1c-g, 509.1a-d, 510.1a)
     expect(rules(a)).toStrictEqual(want);
     sound(a);
     expect(rules(one("Creatures can't attack you unless their controller pays {1} for each creature they control that's attacking you."))).toStrictEqual(want);
-    // "you or planeswalkers you control" speaks of more than the engine charges for: unread.
-    expect(one("Creatures can't attack you or planeswalkers you control unless their controller pays {1} for each of those creatures.").conf).toBe('none');
+    // "you or planeswalkers you control": the same for both; anything else of yours stays unread.
+    expect(rules(one("Creatures can't attack you or planeswalkers you control unless their controller pays {1} for each of those creatures."))).toStrictEqual([{ ...want[0], defender: 'yours' }]);
+    expect(one("Creatures can't attack you or battles you protect unless their controller pays {1} for each of those creatures.").conf).toBe('none');
   });
 
   it('a cost to attack or to block; a group must say "for each", one creature need not', () => {

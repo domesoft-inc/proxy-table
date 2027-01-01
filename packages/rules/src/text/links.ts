@@ -18,7 +18,7 @@ export function linkWords(text: string): LinkWords {
   return /\bthe chosen (?:creature|permanent)\b/i.test(text) ? { chosen: true } : {};
 }
 
-const usesExiled = (v: unknown): boolean => /"linkedTo":"exiled"|"t":"linked","key":"exiled"|"addLinkedActivated"/.test(JSON.stringify(v));
+const usesExiled = (v: unknown): boolean => /"typeOfExiled"|"linkedTo":"exiled"|"t":"linked","key":"exiled"|"addLinkedActivated"|"ownersOfExiled"/.test(JSON.stringify(v));
 const usesChosen = (v: unknown): boolean => /"linkedTo":"chosen"|"t":"linked","key":"chosen"/.test(JSON.stringify(v));
 /** Hideaway links what it exiles by itself (effects/hideaway.ts). */
 const hides = (v: unknown): boolean => /"kw":"hideaway"|"op":"hideaway"/.test(JSON.stringify(v));
@@ -39,7 +39,7 @@ function eachToLinked<T>(v: T): T {
 function ownExile<T>(v: T): T {
   if (Array.isArray(v)) return v.map(ownExile) as T;
   if (!isRec(v)) return v;
-  if (v.t === 'linked' && v.key === 'exiled' && v.mvX === undefined) return { t: 'result', of: 'exiled', ...(v.only !== undefined ? { only: v.only } : {}) } as T;
+  if (v.t === 'linked' && v.key === 'exiled' && v.mvX === undefined && !v.all) return { t: 'result', of: 'exiled', ...(v.only !== undefined ? { only: v.only } : {}) } as T;
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ownExile(x)])) as T;
 }
 
@@ -73,8 +73,9 @@ export function linkFace(read: readonly AbilityIR[]): AbilityIR[] {
     const effect = eachToLinked(a.effect);
     return { ...a, effect: { ...effect, steps: settleOwn(effect.steps, { exiled: false }) as typeof effect.steps } };
   });
+  // (What a target must be is judged as it is chosen and again on resolution, also for a source that has left: linked.ts isLinked.)
   // A count of linked cards inside an effect is judged from the source as it stands, which may be gone by then: not read.
-  out = out.map((a) => ((a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered') && /"linkedTo"/.test(JSON.stringify(a.effect))
+  out = out.map((a) => ((a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered') && /"linkedTo"/.test(JSON.stringify(a.effect, (k, v: unknown) => (k === 'req' ? undefined : v)))
     ? unread(a, 'counts linked cards inside an effect, which the engine cannot do once the source has left') : a));
   if (out.some(usesExiled)) {
     out = out.map((a): AbilityIR => {

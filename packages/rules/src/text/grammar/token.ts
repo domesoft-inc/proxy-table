@@ -10,12 +10,12 @@ import { keywordList, keywordRead } from './keyword.js';
 import { cardName } from './named.js';
 import { objectRef } from './target.js';
 import { count, forEach, quantityPhrase, thatMany, withForEach } from './quantity.js';
-import { RULES_WORDS, colorWord, singular, subtypeWord, titleCase } from './vocab.js';
+import { PLAIN_KEYWORDS, RULES_WORDS, colorWord, keywordName, singular, subtype, titleCase } from './vocab.js';
 
 /** The predefined tokens of CR 111.10 the compiler knows by name. */
-export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen'];
+export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen', 'Incubator', 'Lander'];
 
-export interface TokenRead { spec: TokenSpec; n: Quantity; tapped?: true; attacking?: true; attackingPlayer?: true; attachTo?: Ref }
+export interface TokenRead { spec: TokenSpec; n: Quantity; tapped?: true; attacking?: true; attackingPlayer?: true; attackingWho?: 'defendingPlayer'; attachTo?: Ref }
 
 const tokenWord = word('token', 'tokens');
 
@@ -48,20 +48,37 @@ const pt: P<[Quantity, Quantity]> = tok((tk) => {
 const nameWord: P<string> = tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w) ? tk.raw : null));
 
 /** "named Ember Wisp": capitalised words up to "with" or the end. */
-const tokenName: P<string> = map(seq(word('named'), many(nameWord, undefined, 1)), ([, ws]) => ws.join(' '));
+const tokenName: P<string> = map(seq(word('named'), many(alt(nameWord, map(seq(word('of'), opt(word('the')), nameWord), ([, the, w]) => 'of ' + (the ? 'the ' : '') + w)), undefined, 1)), ([, ws]) => ws.join(' '));
 
 /** "with flying and haste", "with \"...\"", "with flying and \"...\"". */
 const withAbilities: P<AbilityIR[]> = (t, i, c) => {
-  const kws = seq(word('with'), keywordList, opt(seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
+  // "with crew 2", "with flying and crew 2", 'with toxic 1 and "..."': a keyword that takes a number or a cost, last or before a quoted ability (CR 702.122, 702.6, 702.21, 702.164).
+  const costed = seq(word('with'), many(seq(map(keywordName, (k) => (PLAIN_KEYWORDS.has(k) ? k : null)), alt(seq(punct(','), word('and')), punct(','), word('and')))), keywordRead, opt(seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
+  if (costed && ['crew', 'equip', 'ward', 'toxic'].includes(costed.v[2].kw)) {
+    const { kw, ...extra } = costed.v[2];
+    const nested = costed.v[3] ? c.compileQuoted(costed.v[3][1]) : [];
+    return costed.v[3] && nested.length === 0 ? null : { v: [...costed.v[1].map(([k]) => keywordAbility(k)), keywordAbility(kw, extra), ...nested], i: costed.i };
+  }
+  const kws = seq(word('with'), keywordList, opt(seq(opt(punct(',')), word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
   if (kws) {
     const [, ks, q] = kws.v;
     const abilities: AbilityIR[] = ks.map((k) => keywordAbility(k));
     if (q) {
-      const nested = c.compileQuoted(q[1]);
+      const nested = c.compileQuoted(q[2]);
       if (nested.length === 0) return null;
       abilities.push(...nested);
     }
     return { v: abilities, i: kws.i };
+  }
+  // "with firebending 1": a keyword with its number.
+  const counted = seq(word('with'), keywordRead)(t, i, c);
+  if (counted && counted.v[1].n !== undefined) {
+    const { kw, ...extra } = counted.v[1];
+    // 'with toxic 1 and "This token can't block."'
+    const also = seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))(t, counted.i, c);
+    if (!also) return { v: [keywordAbility(kw, extra)], i: counted.i };
+    const nested = c.compileQuoted(also.v[1]);
+    return nested.length === 0 ? null : { v: [keywordAbility(kw, extra), ...nested], i: also.i };
   }
   const quoted = seq(word('with'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))(t, i, c);
   if (quoted) {
@@ -90,7 +107,7 @@ const supertype: P<Supertype> = map(word('legendary', 'snow'), (w) => w as Super
 /** A described token: [legendary] P/T colours subtypes types token(s) [named N] [with ...]. */
 const described: P<TokenSpec> = map(
   // (No colour word: the token has no colour, CR 105.2c, 111.4.)
-  seq(opt(supertype), pt, opt(colorList), (t, i, c) => many(subtypeWord(c.ownSubtypes))(t, i, c), many(tokenType), tokenWord, nameAndAbilities),
+  seq(opt(supertype), pt, opt(colorList), many(subtype), many(tokenType), tokenWord, nameAndAbilities),
   ([sup, [p, tg], said, subs, types, , { name, abilities }]) => {
     const colors = said ?? [];
     // "a 1/1 white Soldier token": a token with power and toughness is a creature (CR 111.4).
@@ -103,6 +120,16 @@ const described: P<TokenSpec> = map(
   },
 );
 
+/** 'A green and white Elemental creature token with "This token's power and toughness are each equal to ..."': the quoted ability says its size (CR 604.3, 111.3). */
+const sizedByItself: P<TokenSpec> = map(
+  seq(opt(supertype), opt(colorList), many(subtype, undefined, 1), many(tokenType, undefined, 1), tokenWord, nameAndAbilities),
+  ([sup, said, subs, types, , { name, abilities }]) => {
+    const sized = (abilities ?? []).some((a) => a.kind === 'static' && a.conf === 'understood' && !a.cond && a.mods.some((m) => !('rule' in m) && m.layer === '7a' && 't' in m.affected && m.affected.t === 'self' && m.modify.k === 'setPT'));
+    if (!sized || !types.includes('creature')) return null;
+    return { ...(name !== undefined ? { name } : {}), colors: said ?? [], supertypes: sup ? [sup] : [], types, subtypes: subs.map((s) => s.subtype), power: 0, toughness: 0, abilities: abilities ?? [] };
+  },
+);
+
 const permanentType: P<CardType> = tok((tk) => (tk.k === 'word' && (tk.w === 'artifact' || tk.w === 'enchantment') ? (tk.w as CardType) : null));
 
 /**
@@ -111,7 +138,7 @@ const permanentType: P<CardType> = tok((tk) => (tk.k === 'word' && (tk.w === 'ar
  * needs a subtype, and a predefined one (Treasure, Food) is left to its own rule (CR 111.10).
  */
 const plain: P<TokenSpec> = map(
-  seq(opt(colorList), (t, i, c) => many(subtypeWord(c.ownSubtypes), undefined, 1)(t, i, c), many(permanentType, undefined, 1), tokenWord, nameAndAbilities),
+  seq(opt(colorList), many(subtype, undefined, 1), many(permanentType, undefined, 1), tokenWord, nameAndAbilities),
   ([colors, subs, types, , more]) => {
     if (types.length > 1 || subs.some((s) => PREDEFINED_TOKENS.includes(s.subtype))) return null;
     const spec: TokenSpec = { ...(more.name !== undefined ? { name: more.name } : {}), colors: colors ?? [], supertypes: [], types, subtypes: subs.map((s) => s.subtype), abilities: more.abilities ?? [] };
@@ -124,13 +151,25 @@ const byName: P<TokenSpec> = map(seq(many(tok((tk) => (tk.k === 'word' && /^[A-Z
   ([ws]) => ({ name: ws.join(' '), colors: [], supertypes: [], types: [], subtypes: [], abilities: [] }));
 
 /** "Amass Zombies 2" (CR 701.47a): an Army of your own first if you have none, then counters on one and the creature type. */
-export const amass: P<StepIR[]> = map(seq(word('amass'), (t, i, c) => subtypeWord(c.ownSubtypes)(t, i, c), count), ([, { subtype: type }, n]): StepIR[] => {
+export const amass: P<StepIR[]> = map(seq(word('amass'), subtype, count), ([, { subtype: type }, n]): StepIR[] => {
   const armies: ObjectFilter = { types: ['creature'], subtypes: ['Army'] };
   return [
     { op: 'if', cond: { c: 'not', cond: { c: 'controls', filter: { ...armies, controller: 'you' } } }, then: { steps: [{ op: 'token', spec: { colors: ['B'], supertypes: [], types: ['creature'], subtypes: [type, 'Army'], power: 0, toughness: 0, abilities: [] }, n: 1 }] } },
     { op: 'chooses', who: 'you', filter: armies, n: 1 },
     { op: 'counters', kind: '+1/+1', n, on: { t: 'it' } },
     { op: 'become', what: { t: 'it' }, mods: [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [type] } }], dur: 'permanent' },
+  ];
+});
+
+/** "Empower Jace 2" (CR 701.71a): a Jace token of your own first if you control none, then the loyalty counters on one. */
+export const empowerJace: P<StepIR[]> = map(seq(lit('empower jace'), count), ([, n], c): StepIR[] | null => {
+  const jaces: ObjectFilter = { types: ['planeswalker'], subtypes: ['Jace'], token: true };
+  const abilities = ['[−1]: Surveil 1.', '[−3]: Draw a card.'].flatMap((text) => c.compileQuoted(text));
+  if (abilities.length !== 2) return null;
+  return [
+    { op: 'if', cond: { c: 'not', cond: { c: 'controls', filter: { ...jaces, controller: 'you' } } }, then: { steps: [{ op: 'token', spec: { colors: ['U'], supertypes: [], types: ['planeswalker'], subtypes: ['Jace'], loyalty: 0, abilities }, n: 1 }] } },
+    { op: 'chooses', who: 'you', filter: jaces, n: 1 },
+    { op: 'counters', kind: 'loyalty', n, on: { t: 'it' } },
   ];
 });
 
@@ -147,10 +186,15 @@ const named: P<TokenSpec> = map(seq(predefined, opt(word('artifact')), tokenWord
 
 const tappedAndAttackingWords = alt(lit("that's tapped and attacking"), lit('that are tapped and attacking'), lit('tapped and attacking'));
 /** "... tapped and attacking", and whom when it is said: "attacking defending player" is that player, not a planeswalker the source attacks (CR 506.2). */
-const tappedAndAttacking: P<{ tapped?: true; attacking?: true; attackingPlayer?: true }> = map(
+const tappedAndAttacking: P<{ tapped?: true; attacking?: true; attackingPlayer?: true; attackingWho?: 'defendingPlayer' }> = alt(map(
+  // "creates a tapped ... token that's attacking that opponent": of a trigger that says who was attacked (compile.ts attackedWords).
+  lit("that's attacking defending player"), () => ({ attacking: true as const, attackingWho: 'defendingPlayer' as const })), map(
   seq(tappedAndAttackingWords, opt(alt(lit('defending player'), lit('the defending player')))),
   ([, whom]) => ({ tapped: true as const, attacking: true as const, ...(whom !== undefined ? { attackingPlayer: true as const } : {}) }),
-);
+));
+
+/** "... tokens with flying that are attacking": attacking, and untapped unless said (CR 508.4). */
+const onlyAttacking: P<{ tapped?: true; attacking?: true; attackingPlayer?: true; attackingWho?: 'defendingPlayer' }> = map(lit('that are attacking'), () => ({ attacking: true as const }));
 
 /** "attached to target creature": the token enters attached (CR 303.4f, 301.5). */
 const attachedTo: P<Ref> = map(seq(lit('attached to'), objectRef), ([, r]) => (r.t === 'each' ? null : r));
@@ -185,21 +229,32 @@ export const predefinedList: P<TokenSpec[]> = map(
 /** "Create Ember, a legendary 8/8 ... token with flying": the token's name said first (CR 111.4). */
 const nameFirst: P<TokenRead> = (t, i, c) => {
   // One token in the description; "for each ..." after it may still make more of them.
-  const said = seq(many(nameWord, undefined, 1), punct(','), ahead(lit('a legendary')))(t, i, c);
+  const said = map(seq(opt(tok((tk) => (tk.k === 'word' && tk.raw === 'The' ? tk.raw : null))), many(alt(nameWord, tok((tk) => (tk.k === 'word' && /^(?:First|Second|Last)$/.test(tk.raw) ? tk.raw : null))), undefined, 1), opt(map(seq(punct(','), word('the'), many(nameWord, undefined, 1)), ([, , ws]) => ws)), punct(','), ahead(lit('a legendary'))), ([the, ws, title]) => {
+    // "Ember, the Undying, a legendary ...": a name with a comma of its own.
+    const all = [...(the === undefined ? [] : [the]), ...ws];
+    return [title === undefined ? all : [all.join(' ') + ',', 'the', ...title]] as const;
+  })(t, i, c);
   const r = said ? tokenPhrase(t, said.i, c) : null;
   if (!said || !r || r.v.spec.name !== undefined) return null;
   return { v: { ...r.v, spec: { name: said.v[0].join(' '), ...r.v.spec } }, i: r.i };
 };
 
-export const tokenPhrase: P<TokenRead> = alt(numbered, nameFirst, map(
-  seq(alt(count, thatMany), opt(word('tapped')), alt(role, named, described, plain, byName), opt(tappedAndAttacking), opt(attachedTo), opt(forEach)),
+/** "half X Food tokens, rounded up" (CR 107.1a). */
+const halfOf: P<TokenRead> = map(seq(lit('half x'), opt(word('tapped')), alt(named, described, plain), punct(','), word('rounded'), word('up', 'down')), ([, tapped, spec, , , way]) => ({ spec, n: { half: { x: true as const }, ...(way === 'up' ? { up: true as const } : {}) }, ...(tapped !== undefined ? { tapped: true as const } : {}) }));
+
+export const tokenPhrase: P<TokenRead> = alt(halfOf, numbered, nameFirst, map(
+  seq(alt(count, thatMany), opt(alt(map(lit('tapped and attacking'), () => 'attacking' as const), word('tapped'))), alt(role, named, described, sizedByItself, plain, byName), opt(alt(tappedAndAttacking, onlyAttacking)), opt(attachedTo), opt(forEach)),
   ([n, tapped, spec, ta, to, each]) => {
     const q = withForEach(n, each);
     if (q === null) return null;
     const out: TokenRead = { spec, n: q };
     if (tapped !== undefined || ta?.tapped) out.tapped = true;
-    if (ta?.attacking) out.attacking = true;
+    if (ta?.attacking || tapped === 'attacking') out.attacking = true;
     if (ta?.attackingPlayer) out.attackingPlayer = true;
+    if (ta?.attackingWho) {
+      if (tapped !== 'tapped') return null;
+      out.attackingWho = ta.attackingWho;
+    }
     if (to) out.attachTo = to;
     return out;
   },

@@ -8,10 +8,10 @@
 // Every reading here is whole or not at all: a sentence with words left over stays unread.
 import type { CostSymbol } from '@proxytable/shared';
 import { namedSuffix } from './named.js';
-import type { ConditionIR, Duration, ObjectFilter, PlayerRef, PlayerRuleIR, Quantity, RuleModIR, StaticIR, StepIR } from '../../ir.js';
+import type { Comparison, ConditionIR, Duration, ObjectFilter, PlayerRef, PlayerRuleIR, Quantity, RuleModIR, StaticIR, StepIR } from '../../ir.js';
 import type { ZoneName } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, number, opt, punct, self, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, longest, many, map, number, opt, punct, self, seq, tok, word } from './kit.js';
 import { colorWord } from './vocab.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
 import { manaRun } from './cost.js';
@@ -56,7 +56,10 @@ const cantOne: P<Cant> = alt<P<Cant>[]>(
   map(lit('search libraries'), () => ({ what: 'search' as const })),
   map(seq(word('get'), counterKind, word('counters')), ([, kind]) => ({ what: 'getCounters' as const, counterKind: kind })),
   map(seq(lit('cast more than'), number, word('spell', 'spells'), lit('each turn')), ([, n]) => ({ what: 'cast' as const, limitPerTurn: n })),
+  map(lit('cast additional spells'), () => ({ what: 'cast' as const })),
+  map(lit('cast spells from anywhere other than their hands'), () => ({ what: 'cast' as const, from: ['graveyard' as const, 'exile' as const, 'command' as const, 'library' as const] })),
   map(seq(word('cast'), spells), ([, f]) => withFilter('cast', f)),
+  map(alt(lit("activate planeswalkers' loyalty abilities"), lit('activate loyalty abilities of planeswalkers'), lit('activate loyalty abilities')), () => ({ what: 'activate' as const, loyalty: true as const })),
   map(seq(lit('activate abilities of'), filterPhrase), ([, f]) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? withFilter('activate', withoutZone(f.f)) : null)),
   map(lit('activate abilities'), () => ({ what: 'activate' as const })),
   map(lit('play lands from graveyards'), () => ({ what: 'playLand' as const, from: ['graveyard' as const] })),
@@ -87,13 +90,22 @@ const cants: P<Cant[]> = map(many(cantList, seq(word('or', 'and'), CANT), 1), (l
 const cantSentence = <W extends PlayerRef>(who: P<W>): P<{ who: W; cants: Cant[] }> => alt<P<{ who: W; cants: Cant[] }>[]>(
   map(seq(who, CANT, cants), ([w, , list]) => ({ who: w, cants: list })),
   // Hexproof and shroud of a player (CR 702.11d, 702.18).
-  map(seq(who, word('have', 'has'), word('hexproof', 'shroud')), ([w, , kw]) => ({ who: w, cants: [{ what: 'beTargeted' as const, by: kw === 'hexproof' ? 'opponents' as const : 'anyone' as const }] })),
+  map(seq(who, word('have', 'has', 'gain', 'gains'), word('hexproof', 'shroud')), ([w, , kw]) => ({ who: w, cants: [{ what: 'beTargeted' as const, by: kw === 'hexproof' ? 'opponents' as const : 'anyone' as const }] })),
 );
 
 const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
   map(lit("your life total can't be reduced by sources other than combat damage"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const, only: 'lose' as const, exceptCombatDamage: true as const })),
+  map(lit('you start over instead of losing the game'), () => ({ k: 'playerCant' as const, who: 'you' as const, what: 'startOver' as const })),
   map(lit("you don't lose the game for having 0 or less life"), () => ({ k: 'playerCant' as const, who: 'you' as const, what: 'loseToLife' as const })),
+  map(lit("your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof"), () => ({ k: 'playerCant' as const, who: 'you' as const, what: 'ignoreHexproof' as const })),
   map(lit('all damage is dealt to you as though its source had infect'), () => ({ k: 'damageAsInfect' as const, who: 'you' as const })),
+  map(lit('all damage is dealt as though its source had wither'), () => ({ k: 'damageAsWither' as const, who: 'eachPlayer' as const })),
+  map(lit("damage can't be prevented"), () => ({ k: 'damageUnpreventable' as const, who: 'eachPlayer' as const })),
+  // CR 106.4, 500.5; "a player", "players" are everybody.
+  map(seq(alt(map(lit("you don't lose unspent"), () => 'you' as const), map(lit("players don't lose unspent"), () => 'eachPlayer' as const)), opt(word('white', 'blue', 'black', 'red', 'green')), lit('mana as steps and phases end')), ([who, color]) =>
+    ({ k: 'keepsMana' as const, who, ...(color !== undefined ? { color: ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const)[color as 'red'] } : {}) })),
+  map(seq(lit('if you would lose unspent mana'), punct(','), lit('that mana becomes colorless instead')), () => ({ k: 'keepsMana' as const, who: 'you' as const, colorless: true as const })),
+  map(lit("damage doesn't cause you to lose life"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const, only: 'lose' as const, damageOnly: true as const })),
   map(lit("your life total can't change"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const })),
   map(alt(lit("players' life totals can't change"), lit("each player's life total can't change"), lit("life totals can't change")), () => ({ k: 'lifeCantChange' as const, who: 'eachPlayer' as const })),
 );
@@ -126,6 +138,7 @@ const objectRule: P<StaticIR[]> = alt<P<StaticIR[]>[]>(
   map(seq(lit('~'), CANT, lit('become unattached unless equipped creature leaves the battlefield')), () => [rule({ k: 'objectCant', affected: { t: 'self' }, what: 'becomeUnattached' })]),
   map(seq(lazy(() => affected), CANT, lit('be sacrificed')), ([a]) => [rule({ k: 'objectCant', affected: a, what: 'beSacrificed' })]),
   map(seq(lazy(() => affected), CANT, word('get'), counterKind, word('counters')), ([a, , , kind]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters', counterKind: kind })]),
+  map(seq(lazy(() => affected), CANT, word('have'), counterKind, lit('counters put on (it|them)')), ([a, , , kind]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters', counterKind: kind })]),
   map(seq(lazy(() => affected), CANT, lit('have counters put on (it|them)')), ([a]) => [rule({ k: 'objectCant', affected: a, what: 'getCounters' })]),
   map(seq(lazy(() => affected), CANT, lit('be the (target|targets) of'), targetedBy), ([a, , , by]) => [rule({ k: 'objectCant', affected: a, what: 'beTargeted', by })]),
   // "Spells can't be countered", "creature spells you control can't be countered" (CR 101.2).
@@ -148,7 +161,9 @@ const parts: P<StaticIR[]> = map(many(part, seq(opt(punct(',')), word('and')), 1
  * them on a spell (CR 113.6: the ability then works on the stack).
  */
 export const playerRuleStatic: P<PlayerRuleRead> = alt<P<PlayerRuleRead>[]>(
+  map(lit("each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls"), () => ({ mods: [{ rule: { k: 'playerCant' as const, who: 'eachOpponent' as const, what: 'cast' as const, filter: { not: { types: ['creature' as const] } }, overLands: true as const } }] })),
   map(seq(lit('as long as ~ is on the stack'), opt(punct(',')), parts), ([, , mods]) => ({ mods, zone: 'stack' as const })),
+  map(seq(whileFirst, parts, lit('during your turn')), ([cond, mods]) => ({ mods, cond: { c: 'all' as const, conds: [cond, { c: 'yourTurn' as const }] } })),
   map(seq(whileFirst, parts), ([cond, mods]) => ({ mods, cond })),
   map(seq(parts, alt(lit('while you control ~'), lit('as long as you control ~'))), ([mods]) => ({ mods })),
   map(seq(parts, asLongAs), ([mods, cond]) => ({ mods, cond })),
@@ -174,6 +189,7 @@ function countable(q: Quantity): boolean {
   if (typeof q === 'number') return true;
   if ('count' in q) return q.count.controller !== 'defendingPlayer' && q.count.controller !== 'thatPlayer';
   if ('total' in q) return q.of.controller !== 'defendingPlayer' && q.of.controller !== 'thatPlayer';
+  if ('mostOfOpponent' in q || 'colorsAmong' in q) return !('cast' in q);
   if ('countersOn' in q) return q.countersOn.t === 'self';
   if ('happened' in q) return true;
   if ('cards' in q) return q.of === 'you';
@@ -185,6 +201,7 @@ function countable(q: Quantity): boolean {
 const perEach: P<Quantity> = alt<P<Quantity>[]>(
   forEachCounter,
   map(lit('for each opponent you attacked this turn'), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
+  map(alt(lit('for each 1 life your opponents have lost this turn'), lit('for each life your opponents have lost this turn')), () => ({ happened: 'lifeLost' as const, who: 'opponents' as const })),
   map(lit('for each target beyond the first'), () => ({ targets: 'beyondFirst' as const })),
   map(alt(lit('for each spell you have already cast this turn'), lit("for each spell you've already cast this turn"),
     lit("for each other spell you've cast this turn"), lit('for each other spell you have cast this turn')), () => ({ happened: 'spell' as const, who: 'you' as const })),
@@ -192,7 +209,7 @@ const perEach: P<Quantity> = alt<P<Quantity>[]>(
 );
 
 type Change = Omit<Rule<'costChange'>, 'k'>;
-type Subject = Pick<Change, 'spells' | 'who' | 'nth' | 'self' | 'targetsChosenPlayer' | 'targetsSelf'>;
+type Subject = Pick<Change, 'spells' | 'who' | 'nth' | 'self' | 'targetsChosenPlayer' | 'targetsSelf' | 'targets' | 'from'>;
 
 const casters: P<Group> = alt<P<Group>[]>(
   map(lit('you cast'), () => 'you' as const),
@@ -204,6 +221,10 @@ const nthCountable = (f: ObjectFilter): boolean => ['{}', '{"types":["creature"]
 
 /** "Spells you cast", "Dragon spells your opponents cast", "spells" (everyone's). */
 const castSpells: P<Subject> = alt<P<Subject>[]>(
+  // "Creature spells you cast with power 4 or greater": the size said after who casts them.
+  map(seq(filterPhrase, casters, word('with'), word('power', 'toughness'), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))),
+    ([f, who, , s, n, cmp]) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined && f.f.power === undefined && f.f.toughness === undefined
+      ? { spells: withoutZone({ ...f.f, ...(s === 'power' ? { power: [cmp, n] as [Comparison, number] } : { toughness: [cmp, n] as [Comparison, number] }) }), who } : null)),
   // "Creature spells you cast of the chosen type": the choice said after who casts them (CR 614.12; text/enterChoice.ts).
   // "Spells you cast named Brass Warden": the name said after who casts them (named.ts).
   map(seq(filterPhrase, casters, namedSuffix), ([f, who, n]) => (f.plural && (f.f.zone === 'stack' || f.f.zone === undefined) && f.f.controller === undefined && f.f.name === undefined
@@ -213,17 +234,24 @@ const castSpells: P<Subject> = alt<P<Subject>[]>(
       ? { spells: withoutZone(chosen ? { ...f.f, chosenType: true } : f.f), who } : null)),
   map(spells, (f) => ({ spells: f, who: 'eachPlayer' as const })),
 );
+const nthWord: P<number> = alt<P<number>[]>(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3));
 const subject: P<Subject> = alt<P<Subject>[]>(
   map(self, () => ({ spells: {}, who: 'you' as const, self: true as const })),
   // "Spells you cast that target the chosen player" (CR 614.12; text/enterChoice.ts keeps it to cards that make the choice).
   map(seq(castSpells, alt(lit('that target the chosen player'), lit('that target the chosen opponent'))), ([s]) => ({ ...s, targetsChosenPlayer: true as const })),
+  // "Spells you cast from your graveyard", "spells you cast from exile".
+  map(seq(castSpells, alt(map(lit('from your graveyard'), () => 'graveyard' as const), map(lit('from exile'), () => 'exile' as const),
+    map(alt(lit('from anywhere other than your hand'), lit('from anywhere other than their hand')), () => 'elsewhere' as const))), ([s, z]) => (s.who === 'you' ? { ...s, from: z === 'elsewhere' ? ['graveyard', 'exile', 'library', 'command'] : [z] } : null)),
+  // "Spells you cast that target a creature" (CR 601.2c).
+  map(seq(castSpells, lit('that target'), word('a', 'an'), filterPhrase), ([s, , , f]) => (aimed(f) ? { ...s, targets: withoutZone(f.f) } : null)),
   // "Spells your opponents cast that target ~" (CR 601.2c).
   map(seq(castSpells, lit('that target ~')), ([s]) => ({ ...s, targetsSelf: true as const })),
+  map(seq(castSpells, lit('that target a creature')), ([s]) => ({ ...s, targetsA: { types: ['creature' as const] } })),
   // "The first spell you cast each turn", "your first spell (you cast) each turn".
-  map(seq(alt(lit('the first'), lit('your first')), filterPhrase, opt(lit('you cast')), lit('each turn')), ([, f]) => {
+  map(seq(word('the', 'your'), nthWord, filterPhrase, opt(lit('you cast')), lit('each turn')), ([, nth, f]) => {
     if (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined) return null;
     const s = withoutZone(f.f);
-    return nthCountable(s) ? { spells: s, who: 'you' as const, nth: 1 } : null;
+    return nthCountable(s) ? { spells: s, who: 'you' as const, nth } : null;
   }),
   castSpells,
 );
@@ -246,8 +274,15 @@ const change: P<Pick<Change, 'delta' | 'reduce' | 'per' | 'life'>> = alt<P<Pick<
   manaChange,
 );
 
+/** One permanent a spell can target. */
+const aimed = (f: { f: ObjectFilter; plural: boolean }): boolean => !f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield');
+
+/** "~ costs {3} less to cast if it targets a tapped creature" (CR 601.2c, 601.2f): the spell itself, by what it targets. */
+const costByTarget: P<PlayerRuleRead> = map(seq(self, word('costs'), manaChange, lit('if it targets'), word('a', 'an'), filterPhrase), ([, , ch, , , f]) =>
+  (aimed(f) && ch.per === undefined && ch.reduce ? { mods: [rule({ k: 'costChange', spells: {}, who: 'you', self: true, ...ch, targets: withoutZone(f.f) })] } : null));
+
 /** A cost change as a static ability. "For each target beyond the first" is said only of the spell itself. */
-export const costChangeStatic: P<PlayerRuleRead> = map(seq(subject, word('cost', 'costs'), change,
+export const costChangeStatic: P<PlayerRuleRead> = longest(costByTarget, map(seq(subject, word('cost', 'costs'), change,
   opt(seq(punct('.'), lit('this effect reduces only the amount of colored mana you pay'))), opt(seq(word('if'), lazy(() => condition)))), ([s, , ch, colored, when]) => {
   // "... less to cast if you control a Zombie" (CR 601.2f): said only of the spell itself.
   if (when !== undefined && !s.self) return null;
@@ -255,7 +290,7 @@ export const costChangeStatic: P<PlayerRuleRead> = map(seq(subject, word('cost',
   // Said of a reduction written in colored mana alone.
   if (colored && !(ch.reduce && ch.per === undefined && ch.life === undefined && ch.delta.every((d) => d.kind === 'color'))) return null;
   return { mods: [rule({ k: 'costChange', ...s, ...ch, ...(colored ? { coloredOnly: true as const } : {}) })], ...(when !== undefined ? { cond: when[1] } : {}) };
-});
+}));
 
 // ---------------------------------------------------------------------------------------------
 // Instructions of a resolving effect (CR 611.2, 104.2b, 104.3e)
@@ -264,7 +299,10 @@ export const costChangeStatic: P<PlayerRuleRead> = map(seq(subject, word('cost',
 /** Who an instruction's rule is about: a group as above, or any player an instruction can name ("target opponent"). */
 const anyone: P<PlayerRef> = alt<P<PlayerRef>[]>(group, player);
 const thisTurn: P<Duration> = map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const);
-const ruleStep = (who: PlayerRef, r: PlayerRuleIR, dur: Duration): StepIR => ({ op: 'playerRule', who, rule: r, dur });
+const ruleStep = (who: PlayerRef, r: PlayerRuleIR, dur: Duration | 'theirNextTurn'): StepIR => ({ op: 'playerRule', who, rule: r, dur });
+
+/** "Each opponent can't cast instant or sorcery spells during that player's next turn." */
+export const nextTurnBan: P<StepIR[]> = map(lit("each opponent can't cast instant or sorcery spells during that player's next turn"), () => [ruleStep('eachOpponent', { k: 'playerCant', who: 'eachOpponent', what: 'cast', filter: { types: ['instant', 'sorcery'] } }, 'theirNextTurn')]);
 
 const cantSteps = (s: { who: PlayerRef; cants: Cant[] }, dur: Duration): StepIR[] | null =>
   // A rule for a while needs a time that ends (CR 611.2a).
@@ -277,27 +315,44 @@ const theirSpells: P<Omit<Subject, 'who'> & { who: PlayerRef }> = alt<P<Omit<Sub
   castSpells,
 );
 const costStep = (s: Omit<Subject, 'who'> & { who: PlayerRef }, ch: Pick<Change, 'delta' | 'reduce' | 'per' | 'life'>): StepIR[] | null =>
-  (s.self || s.targetsSelf || ch.life !== undefined || s.nth !== undefined || (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per) ? null
+  (s.self || s.targetsSelf || s.targets || s.from || ch.life !== undefined || s.nth !== undefined || (ch.per !== undefined && typeof ch.per === 'object' && 'targets' in ch.per) ? null
     : [ruleStep(s.who, { k: 'costChange', ...s, ...ch }, 'untilEOT')]);
 
 /** One instruction: "that player loses the game", "players can't gain life this turn", "spells you cast this turn cost {1} less to cast". */
 export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(player, word('lose', 'loses'), lit('the game')), ([who]) => [{ op: 'loseGame' as const, who }]),
   map(seq(player, word('win', 'wins'), lit('the game')), ([who]) => [{ op: 'winGame' as const, who }]),
+  map(seq(lit('you have no maximum hand size'), duration), ([, dur]) => (dur === 'permanent' ? null : [ruleStep('you', { k: 'maxHandSize', who: 'you', n: null }, dur)])),
+  map(seq(lit('until your next turn'), punct(','), lit("your life total can't change and you gain protection from everything")), () => [
+    ruleStep('you', { k: 'lifeCantChange', who: 'you' }, 'untilYourNextTurn'), ruleStep('you', { k: 'playerCant', who: 'you', what: 'protected' }, 'untilYourNextTurn')]),
+  map(seq(thisTurn, punct(','), lit("your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof")), () => [ruleStep('you', { k: 'playerCant', who: 'you', what: 'ignoreHexproof' }, 'untilEOT')]),
   map(seq(cantSentence(anyone), duration), ([s, dur]) => cantSteps(s, dur)),
   map(seq(duration, punct(','), cantSentence(anyone)), ([dur, , s]) => cantSteps(s, dur)),
+  // "Damage can't be prevented this turn" (CR 615.12).
+  map(seq(lit("damage can't be prevented"), thisTurn), () => [ruleStep('eachPlayer', { k: 'damageUnpreventable', who: 'eachPlayer' }, 'untilEOT')]),
   // "Until end of turn, creatures your opponents control can't enter from ..."
   map(seq(thisTurn, punct(','), cantEnter), ([, , mods]) => mods.flatMap((m) => ('rule' in m && m.rule.k === 'objectCant' ? [ruleStep('you', m.rule, 'untilEOT')] : []))),
+  // "The next artifact creature spell and the next Vehicle spell you cast this turn have undaunted" (CR 702.125a), "... costs {2} less to cast" (CR 601.2f).
+  map(seq(many(map(seq(lit('the next'), filterPhrase), ([, f]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : withoutZone(f.f))), word('and'), 1), lit('you cast this turn'),
+    alt(map(lit('(has|have) undaunted'), (): Pick<Change, 'delta' | 'reduce' | 'per' | 'life'> => ({ delta: [{ kind: 'generic', n: 1 }], reduce: true, per: { players: 'opponents' } })), map(seq(word('cost', 'costs'), change), ([, ch]) => ch))), ([list, , ch]): StepIR[] | null =>
+    (ch.life !== undefined ? null : list.map((spells) => ruleStep('you', { k: 'costChange', spells, who: 'you', ...ch, next: true }, 'untilEOT')))),
   map(seq(theirSpells, thisTurn, word('cost', 'costs'), change), ([s, , , ch]) => costStep(s, ch)),
   map(seq(theirSpells, word('cost', 'costs'), change, thisTurn), ([s, , ch]) => costStep(s, ch)),
   map(seq(thisTurn, punct(','), theirSpells, word('cost', 'costs'), change), ([, , s, , ch]) => costStep(s, ch)),
 );
+
+/** "Spells", "creature spells": which spells the permission is for. */
+const flashSpells: P<ObjectFilter> = map(filterPhrase, (f) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined ? withoutZone(f.f) : null));
 
 /**
  * "You may play an additional land this turn" (CR 305.2): a permission, not something you may do
  * now, so it is read before the "you may ..." of an optional instruction.
  */
 export const landPermission: P<StepIR[]> = alt<P<StepIR[]>[]>(
+  // "You may cast spells this turn as though they had flash" (CR 601.3b, 611.2).
+  map(seq(lit('you may cast'), flashSpells, thisTurn, lit('as though (they|it) had flash')), ([, spells]) => [ruleStep('you', { k: 'flashFor', who: 'you', spells }, 'untilEOT')]),
+  map(seq(lit('you may cast'), flashSpells, lit('as though (they|it) had flash'), thisTurn), ([, spells]) => [ruleStep('you', { k: 'flashFor', who: 'you', spells }, 'untilEOT')]),
+  map(seq(thisTurn, punct(','), lit('you may cast'), flashSpells, lit('as though (they|it) had flash')), ([, , , spells]) => [ruleStep('you', { k: 'flashFor', who: 'you', spells }, 'untilEOT')]),
   map(lit('you may play an additional land this turn'), () => [ruleStep('you', { k: 'extraLandDrops', who: 'you', n: 1 }, 'untilEOT')]),
   map(seq(lit('you may play'), number, lit('additional lands this turn')), ([, n]) => [ruleStep('you', { k: 'extraLandDrops', who: 'you', n }, 'untilEOT')]),
 );

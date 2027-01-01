@@ -26,6 +26,12 @@ export interface Builder extends BuildSound {
   drop(): void;
 }
 
+/**
+ * How long the worker is kept with nothing to do. A song leaves it holding a hundred megabytes or so of
+ * finished work that a browser is in no hurry to clear from a worker at rest; stopping it does.
+ */
+export const IDLE_MS = 10_000;
+
 /** `onPage: false`: where there is no worker, make nothing instead of holding up the page. */
 export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   /** Null once workers have turned out not to work here. */
@@ -33,6 +39,7 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   let nextId = 1;
   const waiting = new Map<number, { request: SoundRequest; done(made: Take | null): void }>();
   let last: Promise<unknown> = Promise.resolve();
+  let idle: ReturnType<typeof setTimeout> | undefined;
 
   const onPage: BuildSound = (request) => {
     if (options.onPage === false) return Promise.resolve(null);
@@ -51,6 +58,7 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   };
 
   const giveUp = (): void => {
+    clearTimeout(idle);
     worker?.terminate();
     worker = null;
     const left = [...waiting.values()];
@@ -65,6 +73,12 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
       const { id, made } = event.data;
       waiting.get(id)?.done(made);
       waiting.delete(id);
+      if (waiting.size > 0 || worker !== created) return;
+      clearTimeout(idle);
+      idle = setTimeout(() => {
+        created.terminate();
+        if (worker === created) worker = undefined;
+      }, IDLE_MS);
     };
     created.onerror = giveUp;
     return created;
@@ -73,6 +87,7 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   const build: BuildSound = (request) => {
     if (worker === null) return onPage(request);
     return new Promise((done) => {
+      clearTimeout(idle);
       const id = nextId++;
       waiting.set(id, { request, done });
       try {
@@ -86,6 +101,7 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   };
   const drop = (): void => {
     if (!worker) return;
+    clearTimeout(idle);
     worker.terminate();
     worker = undefined;
     const left = [...waiting.values()];

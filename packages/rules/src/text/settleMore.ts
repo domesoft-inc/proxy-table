@@ -4,7 +4,10 @@
 // the ability around them. Anything else goes back to the players: the ability unread, or the one
 // instruction by hand. compile.ts calls settleMore as an ability is finished.
 import type { ConditionIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../ir.js';
+import { xOfItself } from './linkedX.js';
+import { SAID_BEFORE } from '../ir.js';
 import { effectText } from './explain.js';
+import { counterMovesFit } from './settleCounterMoves.js';
 import { DIFFERENCE, SACRIFICED, TAPPED } from './grammar/quantity.js';
 
 type Rec = Record<string, unknown>;
@@ -12,8 +15,10 @@ const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !
 
 /** "creatures other than target creature": the target inside the filter is one of the ability's targets (CR 115.1); it takes the next number. */
 export function numberOthers(r: Ref, next: () => number): Ref {
+  if (r.t === 'several') return { ...r, of: r.of.map((x): Ref => (x.t === 'target' ? { ...x, i: next() } : x)) };
   // "target player's graveyard": the player is the target, and takes its own number.
   if (r.t === 'each' && r.of?.t === 'target') return { ...r, of: { ...r.of, i: next() } };
+  if (r.t === 'each' && r.by?.t === 'target') return { ...r, by: { ...r.by, i: next() } };
   if (r.t !== 'each' || r.filter.notRef?.t !== 'target') return r;
   return { ...r, filter: { ...r.filter, notRef: { ...r.filter.notRef, i: next() } } };
 }
@@ -24,7 +29,7 @@ function moreFields(v: unknown, out: Set<string> = new Set()): Set<string> {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (x === undefined) continue;
-    if (k === 'powerVs' || k === 'notRef' || k === 'inCombatWith' || k === 'attached' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'dealtDamageTo') out.add(k);
+    if (k === 'powerVs' || k === 'notRef' || k === 'sharesTypeWith' || k === 'inCombatWith' || k === 'attached' || k === 'attachedTo' || k === 'anyOf' || k === 'damaged' || k === 'wasDealtDamage' || k === 'colorCount' || k === 'manaValueX' || k === 'manaValueVs' || k === 'powerIs' || k === 'parity' || k === 'enteredThisTurn' || k === 'diedThisTurn' || k === 'manaValueAmong' || k === 'dealtDamageTo') out.add(k);
     else if (k === 'counters' && isRec(x) && typeof x.kind === 'string' && (x.n === undefined || Array.isArray(x.n))) out.add(k);
     moreFields(x, out);
   }
@@ -40,7 +45,7 @@ function comparedWith(v: unknown, out: Ref[] = []): Ref[] {
   if (!isRec(v)) return out;
   for (const [k, x] of Object.entries(v)) {
     if (k === 'powerVs' && isRec(x)) out.push(x.of as Ref);
-    else if ((k === 'notRef' || k === 'inCombatWith') && isRec(x)) out.push(x as Ref);
+    else if ((k === 'notRef' || k === 'sharesTypeWith' || k === 'inCombatWith') && isRec(x)) out.push(x as Ref);
     comparedWith(x, out);
   }
   return out;
@@ -73,12 +78,12 @@ function ownStat(v: unknown): boolean {
 /**
  * Whether a description under v asks a card outside the battlefield for what only a permanent has
  * (CR 122.1, 120.3): "exile target creature card from a graveyard with a memory counter on it"
- * puts the counter on the card, it does not look for one.
+ * puts the counter on the card, it does not look for one. A card in exile can have them (CR 122.1).
  */
 function offBattlefield(v: unknown): boolean {
   if (Array.isArray(v)) return v.some(offBattlefield);
   if (!isRec(v)) return false;
-  if (typeof v.zone === 'string' && v.zone !== 'battlefield' && (v.counters !== undefined || v.damaged !== undefined || v.attached !== undefined || v.inCombatWith !== undefined)) return true;
+  if (typeof v.zone === 'string' && v.zone !== 'battlefield' && ((v.counters !== undefined && v.zone !== 'exile') || v.damaged !== undefined || v.attached !== undefined || v.inCombatWith !== undefined)) return true;
   return Object.values(v).some(offBattlefield);
 }
 
@@ -89,10 +94,21 @@ function itIsSelfInTargets<T>(v: T): T {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'req' ? itIsSelf(x) : itIsSelfInTargets(x)])) as T;
 }
 
+/** v with "another target ... card from a graveyard" read as another than what the event was about (CR 115.3 has no word on it: the card's "another" follows what it named last). */
+function notTheDead(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(notTheDead);
+  if (!isRec(v)) return v;
+  const f = v.filter;
+  if (v.what === 'object' && typeof v.text === 'string' && isRec(f) && f.other === true && f.zone === 'graveyard' && f.notRef === undefined) return { ...v, filter: { ...f, notRef: { t: 'it' } } };
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, notTheDead(x)]));
+}
+
 /** What a trigger or a condition can look at besides the object (triggers.ts moreEnv): the source and what it is attached to. */
 const seenFromSource = (v: unknown): boolean => comparedWith(v).every((r) => r.t === 'self' || r.t === 'enchanted' || r.t === 'equipped');
 const only = (v: unknown, ...allowed: string[]): boolean => [...moreFields(v)].every((k) => allowed.includes(k));
 
+/** Events of one or more cards that move together, which effects/pick.ts finds again. */
+const KEEPS_TOGETHER: readonly string[] = ['mills', 'discards', 'leavesGraveyard', 'putIntoGraveyard'];
 /** Trigger events that say which player "that player" is (triggers.ts binds it), as compile.ts has them. */
 const NAMES_A_PLAYER: readonly string[] = ['cast', 'draws', 'gainsLife', 'step', 'mills'];
 const namesPlayer = (w: TriggerIR | undefined): boolean =>
@@ -109,6 +125,8 @@ interface Around {
   sacrificed: boolean;
   /** One of the ability's trigger events is its subject leaving the battlefield. */
   gone?: boolean;
+  /** The two numbers the "if" this instruction hangs on compared. */
+  compared?: Quantity | null;
   /** The instruction before made several objects "it" (it spoke of each of a kind). */
   eachIt?: boolean;
 }
@@ -118,8 +136,16 @@ const byHand = (s: StepIR): StepIR => ({ op: 'manual', text: cap(effectText({ st
 
 /** One sacrifice of one permanent by the controller ("sacrifice an artifact"). */
 function oneSacrifice(e: EffectIR | undefined): boolean {
+  // "Sacrifice one of them": chosen, then sacrificed.
+  if (e?.steps.length === 2 && e.steps[0]?.op === 'chooses' && e.steps[0].n === 1 && e.steps[1]?.op === 'sacrifice' && e.steps[1].what.t === 'it') return true;
   const s = e?.steps.length === 1 ? e.steps[0] : undefined;
   return s !== undefined && s.op === 'playerSacrifices' && s.who === 'you' && s.n === 1 && !s.all;
+}
+
+/** "If that player has more cards in hand than you, draw cards equal to the difference": between the two (CR 107.1b). Of one player only: "an opponent" could be several. */
+function comparedIn(cond: ConditionIR): Quantity | null {
+  const of = cond.c === 'forPlayer' && cond.who === 'thatPlayer' ? cond.cond : cond;
+  return of.c === 'compare' && of.cmp !== '=' && of.cmp !== '!=' ? { minus: [of.a, of.b], abs: true } : null;
 }
 
 /** "the difference" after "blocked by a creature with toughness less than its power": the greater number less the smaller (CR 107.1b). */
@@ -152,9 +178,11 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
     const own = JSON.stringify(Object.fromEntries(Object.entries(rec).filter(([k]) => !(NESTED as readonly string[]).includes(k) && k !== 'modes')));
     let out: StepIR = step;
     if (own.includes('"eachOtherOpponent"') && !namesPlayer(around.when)) return byHand(step);
-    // "One of them" is one of the cards of the event (effects/pick.ts finds them): only a mill event keeps them together.
-    // Or one of the cards a search just put into a hand.
-    if (own.includes('"t":"oneOf"') && !around.found && !(around.when?.ev === 'mills' && around.when.oneOrMore)) return byHand(step);
+    // "One of them" is one of the cards of the event (effects/pick.ts finds them): only an event of cards that move keeps them together.
+    // Or one of the cards a search just put into a hand. One of a described group ("populate") needs no such thing.
+    if (own.includes('"t":"oneOf","of":{"t":"it"') && !around.found && !(around.when !== undefined && KEEPS_TOGETHER.includes(around.when.ev) && around.when.oneOrMore && !around.when.or)) return byHand(step);
+    // "Creatures you control attacking that player": the one player the event says was attacked.
+    if (own.includes('"attackingThat"') && !(around.when?.ev === 'attacks' && around.when.defender && !around.when.oneOrMore && !around.when.or)) return byHand(step);
     if (own.includes('"name":"' + SACRIFICED + '"') && !around.sacrificed) return byHand(step);
     // "Tap target creature. ..., where X is the tapped creature's power": what the instruction before tapped.
     if (own.includes('"name":"' + TAPPED + '"')) {
@@ -162,7 +190,7 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
       out = JSON.parse(JSON.stringify(out).split('{"t":"bound","name":"' + TAPPED + '"}').join('{"t":"it"}')) as StepIR;
     }
     if (own.includes('"bound":"' + DIFFERENCE + '"')) {
-      const q = differenceOf(around.when);
+      const q = around.compared ?? differenceOf(around.when);
       if (q === null) return byHand(step);
       out = replaceDifference(out, q);
     }
@@ -179,7 +207,8 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
       const e = next[k];
       if (!isRec(e) || !Array.isArray(e.steps)) continue;
       const after = k === 'ifYouDo' && step.op === 'may' && oneSacrifice(step.body);
-      next[k] = { ...e, steps: settleSteps(e.steps as StepIR[], k === 'whenYouDo' ? { sacrificed: false } : { ...around, sacrificed: around.sacrificed || after }) };
+      // A delayed trigger has an event of its own (CR 603.7).
+      next[k] = { ...e, steps: settleSteps(e.steps as StepIR[], step.op === 'delayed' ? { sacrificed: false, ...(step.when.of === undefined ? { when: step.when } : {}) } : k === 'whenYouDo' ? { sacrificed: step.op === 'may' && oneSacrifice(step.body) } : { ...around, sacrificed: around.sacrificed || after, ...(k === 'then' && step.op === 'if' ? { compared: comparedIn(step.cond) } : {}) }) };
     }
     if (Array.isArray(next.modes)) next.modes = (next.modes as EffectIR[]).map((m) => ({ ...m, steps: settleSteps(m.steps, around) }));
     return next as unknown as StepIR;
@@ -187,26 +216,72 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
 }
 
 /** Rule changes rules.ts judges with the whole battlefield at hand, so what is attached can be asked. */
-const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap'];
-const WORDS = /"k":"inCombat"|"(?:manaValueX|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"t":"oneOf"|"eachOtherOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
+const AFFECTED_BY_BOARD: readonly string[] = ['cantAttack', 'cantBlock', 'cantBeBlocked', 'mustAttack', 'doesntUntap', 'ignoresDefender', 'cantActivate', 'crewBonus', 'winOnEmptyDraw', 'drawInOthers', 'attackLimit'];
+/** "It connives" of an ability whose event was not about a permanent of its controller's: who draws and discards is then not "you" (CR 701.50a). */
+const connivesIt = (v: unknown): boolean => /"op":"acted","what":\{"t":"bound","name":"it"\},"act":"connives"/.test(JSON.stringify(v, (_k, x: unknown) => (isRec(x) && x.op === 'eachOne' ? undefined : x)));
+const OWN_POWER = '{"stat":"power","of":{"t":"self"}}';
+const WORDS = /"a":\{"stat":"power"|"act":"connives"|"k":"inCombat"|"(?:manaValueX|manaValueVs|powerIs|parity|manaValueAmong|enteredThisTurn|diedThisTurn|dealtDamageTo|powerVs|notRef|inCombatWith|attached|attachedTo|anyOf|damaged|wasDealtDamage|colorCount|counters)"|"attackingThat"|"t":"oneOf"|"eachOtherOpponent"|"attackingOpponent"|"bound":"difference"|"name":"(?:sacrificed|tapped)"|"op":"grant"/;
 
 /**
  * The ability with those fields settled; null when it has one the engine could not judge where it
  * stands, and the whole ability is then left unread.
  */
+/** "Each opponent sacrifices a creature. ... the sacrificed creature": theirs, which no field names yet, so it is not the one paid. */
+const otherSacrifices = /\b(?:each|target|that) (?:other )?(?:opponent|player)s? sacrifices?\b/i;
+
 export function settleMore<T extends { kind: string }>(body: T, text = ''): T | null {
+  const settled = settleFields(body, text);
+  if (settled === null || settled.kind !== 'triggered') return settled;
+  // "Whenever a creature you control dies, return another target card from your graveyard": other than that creature.
+  // "When ~ dies": other than the card ~ became, which is a new object (CR 400.7) and not ~ itself.
+  const { when, effect } = settled as unknown as { when: TriggerIR; effect: EffectIR };
+  const died = [when, ...(when.or ?? [])].every((w) => w.ev === 'dies' && !w.oneOrMore);
+  return died && JSON.stringify(effect).includes('"other":true') ? { ...settled, effect: notTheDead(effect) } as unknown as T : settled;
+}
+
+function settleFields<T extends { kind: string }>(body: T, text: string): T | null {
+  if (!counterMovesFit(body)) return null;
   if (!WORDS.test(JSON.stringify(body))) return body;
+  // "for each Aura attached to it": the source, where the sentence is about nothing else.
+  if (JSON.stringify(body).includes('"attachedTo":"it"')) {
+    const mods = body.kind === 'static' ? (body as unknown as { mods: { affected?: Ref; rule?: unknown }[] }).mods : [];
+    const own = body.kind === 'static' ? mods.every((m) => m.affected?.t === 'self')
+      : body.kind === 'triggered' && (body as unknown as { when: TriggerIR }).when.filter?.nameIsSelf === true && (body as unknown as { effect: EffectIR }).effect.steps.length === 1
+        // ("... on target creature for each Aura attached to it": the target's, which nothing here says. "Destroy target
+        // Equipment attached to it" names nothing else.)
+        && !/"t":"(?:target|each|choose|several|oneOf)"/.test(JSON.stringify((body as unknown as { effect: EffectIR }).effect, (_k, v: unknown) => (isRec(v) && typeof v.t === 'string' && JSON.stringify(v).includes('"attachedTo":"it"') ? undefined : v)));
+    return own ? settleMore(JSON.parse(JSON.stringify(body).split('"attachedTo":"it"').join('"attachedTo":"self"')) as T, text) : null;
+  }
   const b = body as unknown as Rec;
+  // "Return another permanent card from your graveyard": than the ones a spell just had sacrificed; elsewhere "another" is than something else.
+  if (JSON.stringify(body).includes('"notRef":{"t":"result","of":"sacrificed"}') && !(body.kind === 'spell' && JSON.stringify(body).includes('"op":"playerSacrifices"'))) return null;
+  // A static ability that asks its own power would have to know it before it is worked out (CR 613.4).
+  if (body.kind === 'static' && JSON.stringify(b.cond ?? null).includes(OWN_POWER)) return null;
   // "Each other opponent" needs an event that names a player: only an instruction can have one.
   if (body.kind !== 'triggered' && body.kind !== 'activated' && body.kind !== 'spell' && JSON.stringify(body).includes('"eachOtherOpponent"')) return null;
+  // "Each opponent attacking that player" needs the attack on the player the Aura enchants: only there is the one attacking known to attack them.
+  if (JSON.stringify(body).includes('"attackingOpponent"') && !(body.kind === 'triggered' && (b.when as TriggerIR).ev === 'attacks' && (b.when as TriggerIR).defender === 'enchanted' && !(b.when as TriggerIR).or)) return null;
+  // "Target Villain you control gains menace. It connives.": of an event without an object "it" is that target, which is yours (CR 701.50a).
+  if (connivesIt(body) && body.kind === 'triggered' && (b.when as TriggerIR).ev === 'step') {
+    const eff = (b.effect as EffectIR).steps;
+    const named = eff.filter((s) => JSON.stringify(s).includes('"t":"target"'));
+    const w = named.length === 1 && 'what' in (named[0] as StepIR) ? (named[0] as unknown as { what: Ref }).what : undefined;
+    if (w?.t === 'target' && w.req.max === 1 && w.req.filter?.controller === 'you' && eff[0] === named[0]) {
+      return settleMore(JSON.parse(JSON.stringify(body).split('{"t":"bound","name":"it"}').join(JSON.stringify({ ...w, i: SAID_BEFORE }))) as T, text);
+    }
+  }
+  if (connivesIt(body) && !(body.kind === 'triggered' && [b.when as TriggerIR, ...((b.when as TriggerIR).or ?? [])].every((w) => !w.oneOrMore && (w.opposing ? w.opposing.controller === 'you' : w.filter?.controller === 'you' || w.filter?.nameIsSelf === true)))) return null;
   switch (body.kind) {
     case 'static': {
       for (const mod of (b.mods ?? []) as Rec[]) {
         if (isRec(mod.rule)) {
           // rules.ts and mana.ts judge these without the library or anything to compare with.
           const k = mod.rule.k;
-          if (k === 'costChange' || k === 'castFrom' ? !only(mod, 'colorCount') : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached'] : []))) return null;
-        } else if (!only({ affected: mod.affected }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf') || !only({ modify: mod.modify }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf')) return null;
+          // What the spell targets is on the battlefield, judged like the subject of an event (playerRules.ts spellCostChanges).
+          const { targets, ...rest } = mod.rule;
+          if (k === 'costChange' && targets !== undefined && !only(targets, 'colorCount', 'counters', 'damaged', 'wasDealtDamage', 'enteredThisTurn', 'anyOf', 'attached')) return null;
+          if (k === 'costChange' || k === 'castFrom' ? !only(rest, 'colorCount') : !only(mod, 'counters', 'damaged', 'colorCount', 'anyOf', ...(AFFECTED_BY_BOARD.includes(String(k)) ? ['attached'] : []))) return null;
+        } else if (!only({ affected: mod.affected }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf') || !only({ modify: mod.modify }, 'attached', 'attachedTo', 'counters', 'damaged', 'colorCount', 'anyOf')) return null;
       }
       return only({ cond: b.cond }, 'attached', 'counters', 'damaged', 'colorCount', 'anyOf', 'enteredThisTurn') ? body : null;
     }
@@ -220,7 +295,8 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       const fought = cond?.c === 'turnFact' && cond.fact.k === 'inCombat' && cond.fact.what.t === 'it';
       if (fought && !mine) return null;
       // An X in a description is the X announced for a spell or an activated ability (CR 107.3a); a trigger has none.
-      if (moreFields(unquoted(b)).has('manaValueX')) return null;
+      // But "When ~ enters", of its effect: the X of the spell it was (CR 107.3m).
+      if (moreFields(unquoted(xOfItself(b as { kind: string }) ? { ...b, effect: null } : b)).has('manaValueX')) return null;
       const hasIt = comparedWith({ when: first, cond }).some((r) => r.t === 'it');
       if (hasIt && !mine) return null;
       // "with toughness less than its power" is the described creature's own power, which no field
@@ -228,7 +304,7 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       if (hasIt && ownStat({ when: first, cond }) && !/\bthan (?:his|her) (?:power|toughness)\b/i.test(text)) return null;
       const when = hasIt ? itIsSelf(first) : first;
       const ifCond = fought && cond.c === 'turnFact' && cond.fact.k === 'inCombat' ? { ...cond, fact: { ...cond.fact, what: { t: 'self' as const } } } : hasIt && cond ? itIsSelf(cond) : cond;
-      if (!seenFromSource({ when, ifCond }) || moreFields({ when, ifCond }).has('notRef') || offBattlefield({ when, ifCond })) return null;
+      if (!seenFromSource({ when, ifCond }) || moreFields({ when, ifCond }).has('notRef') || moreFields({ when, ifCond }).has('manaValueVs') || moreFields({ when, ifCond }).has('powerIs') || moreFields({ when, ifCond }).has('parity') || offBattlefield({ when, ifCond })) return null;
       const gone = events.some((w) => w.ev === 'dies' || w.ev === 'leaves');
       const said = b.effect as EffectIR;
       // "... destroy all creatures blocking or blocked by it", first thing after "When ~ dies": by ~.
@@ -238,16 +314,18 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
     case 'activated': {
       const cost = b.cost as { mana?: { kind?: string }[]; parts?: { k?: string; n?: unknown }[] } | undefined;
       // "with mana value X or less": only with an X in the cost, announced before the targets are chosen (CR 107.3a, 601.2b-c).
-      if (moreFields(unquoted(b)).has('manaValueX') && !(cost?.mana ?? []).some((s) => s.kind === 'x')) return null;
+      if (moreFields(unquoted(b)).has('manaValueX') && !(b.kind === 'activated' && b.loyaltyX) && !(cost?.mana ?? []).some((s) => s.kind === 'x')) return null;
       // costs.ts judges what may be paid with mana.ts' small matcher.
-      if (!only({ cost }, 'colorCount', 'counters', 'damaged', 'anyOf') || !seenFromSource({ cond: b.cond })) return null;
+      if (!only({ cost }, 'colorCount', 'counters', 'damaged', 'anyOf', 'attached') || !seenFromSource({ cond: b.cond })) return null;
       const sacs = (cost?.parts ?? []).filter((p) => p.k === 'sacrifice');
       const effect = itIsSelfInTargets(b.effect as EffectIR);
       return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: sacs.length === 1 && (sacs[0]?.n === undefined || sacs[0]?.n === 1) }) } } as unknown as T;
     }
     case 'spell': {
       const effect = b.effect as EffectIR;
-      return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: false }) } } as unknown as T;
+      // A spell that speaks of "the sacrificed creature" with no instruction to sacrifice one means
+      // the one given up as an additional cost to cast it (CR 601.2b, 608.2h).
+      return { ...b, effect: { ...effect, steps: settleSteps(effect.steps, { sacrificed: !otherSacrifices.test(text) }) } } as unknown as T;
     }
     case 'replacement': {
       // The source of damage is matched against the permanent as it is (replace.ts, matchBody), counters included.
@@ -255,6 +333,17 @@ export function settleMore<T extends { kind: string }>(body: T, text = ''): T | 
       if (rep?.event === 'damage' && rep.match) {
         const { source, ...rest } = rep.match;
         return moreFields({ rep: { ...rep, match: rest } }).size === 0 && only({ source }, 'counters') ? body : null;
+      }
+      // The source of an ability that triggers again likewise (replace.ts extraTriggers).
+      if (rep?.event === 'triggerFires' && rep.match) {
+        const { source, ...rest } = rep.match;
+        return moreFields({ rep: { ...rep, match: rest } }).size === 0 && only({ source }, 'anyOf') ? body : null;
+      }
+      // "Enter as a copy of any creature card in your graveyard that was put there ...": the full matcher looks (enterCopy.ts).
+      const copied = b.rep as { apply?: Rec } | undefined;
+      if (copied?.apply?.k === 'entersAsCopy') {
+        const { of, ...rest } = copied.apply;
+        return moreFields(rest).size === 0 && !offBattlefield({ of }) && only({ of }, 'counters', 'damaged', 'attached', 'colorCount', 'anyOf', 'enteredThisTurn', 'diedThisTurn') ? body : null;
       }
       return moreFields(body).size === 0 ? body : null;
     }

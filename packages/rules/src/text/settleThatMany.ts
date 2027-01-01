@@ -1,0 +1,70 @@
+// "Exile all creatures you control, then draw that many cards" (CR 608.2c): where neither the ability's
+// event nor a number made earlier in the effect says how many, "that many" is how many objects the
+// instruction right before it really acted on. Only after an instruction that acts on a whole group
+// ("all creatures"), and only at the same level of the same effect; settleAmount.ts leaves the rest by hand.
+import type { EffectIR, ResultOf, StepIR } from '../ir.js';
+import { carriesAmount } from './settleAmount.js';
+import { ownWords } from './settleCast.js';
+import type { AbilityBody } from './templates/table.js';
+
+const DONE: Partial<Record<StepIR['op'], ResultOf>> = { exile: 'exiled', destroy: 'destroyed', sacrifice: 'sacrificed', returnToHand: 'returned' };
+const MANY = '{"bound":"amount"}';
+
+/**
+ * "Create X Soldier creature tokens. If X is 5 or more, destroy all other creatures": said by an instant
+ * or sorcery, which is no creature itself, "other" is other than the tokens just created (CR 608.2c).
+ */
+export function settleOtherThanTokens(body: AbilityBody): AbilityBody {
+  if (body.kind !== 'spell') return body;
+  const others = (s: StepIR): StepIR => ((s.op === 'destroy' || s.op === 'exile') && s.what.t === 'each' && s.what.filter.other === true && s.what.filter.notRef === undefined
+    ? { ...s, what: { ...s.what, filter: Object.fromEntries([...Object.entries(s.what.filter).filter(([k]) => k !== 'other'), ['notRef', { t: 'it' }]]) } } as StepIR : s);
+  const steps = body.effect.steps.map((s, i, all): StepIR => {
+    // "Choose a creature at random. Untap it. Then destroy all other creatures": other than the one chosen, which every instruction between spoke of.
+    const from = all.slice(0, i).map((x) => x.op).lastIndexOf('chooses');
+    if (from >= 0 && all.slice(from + 1, i).every((x) => 'what' in x && (x.what as { t: string }).t === 'it')) return others(s);
+    if (all[i - 1]?.op !== 'token') return s;
+    return s.op === 'if' && !s.otherwise ? { ...s, then: { steps: s.then.steps.map((x, k) => (k === 0 ? others(x) : x)) } } : others(s);
+  });
+  return { ...body, effect: { steps } };
+}
+
+/**
+ * "Whenever you cast a spell, if this artifact has fewer than three charge counters on it, put a charge
+ * counter on it": the last thing spoken of is this permanent, not what the event was about, where the
+ * condition counts the same counters on it (CR 608.2c). "That creature" is still the event's.
+ */
+function countersOnSelf(body: AbilityBody): AbilityBody {
+  if (body.kind !== 'triggered' || body.ifCond === undefined) return body;
+  const asked = JSON.stringify(body.ifCond);
+  const own = (s: StepIR): StepIR => (s.op === 'may' ? { ...s, body: { ...s.body, steps: s.body.steps.map(own) } }
+    : s.op === 'counters' && ((s.on.t === 'it' && s.on.noun === undefined) || (s.on.t === 'bound' && s.on.name === 'it')) && asked.includes('"countersOn":' + JSON.stringify({ t: 'self' }) + ',"kind":' + JSON.stringify(s.kind)) ? { ...s, on: { t: 'self' } } : s);
+  const [first, ...rest] = body.effect.steps;
+  return first === undefined ? body : { ...body, effect: { ...body.effect, steps: [own(first), ...rest] } };
+}
+
+export function settleThatMany(read: AbilityBody): AbilityBody {
+  const body = countersOnSelf(read);
+  if (!('effect' in body) || !JSON.stringify(body.effect).includes(MANY)) return body;
+  // "... is put into a graveyard, if it had one or more counters on it, you may put that number of ...": the counters it had (CR 603.10a).
+  if (body.kind === 'triggered' && body.ifCond?.c === 'compare' && typeof body.ifCond.a === 'object' && 'countersOn' in body.ifCond.a && body.ifCond.a.countersOn.t === 'it' && body.when.ev !== 'countersPut') {
+    // Of what the event was about, whatever the instructions have spoken of since (a token just created).
+    const had = { ...body.ifCond.a, countersOn: { t: 'bound', name: body.when.ev === 'dies' || body.when.ev === 'leaves' ? 'itLki' : 'it' } };
+    return { ...body, effect: JSON.parse(JSON.stringify(body.effect).split(MANY).join(JSON.stringify(had))) as EffectIR };
+  }
+  if (body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].some(carriesAmount)) return body;
+  // "if ... you control a prime number of lands, ... put that many +1/+1 counters on it": as many as there are of what the condition counted.
+  const prime = body.kind === 'triggered' ? (body.ifCond?.c === 'all' ? body.ifCond.conds : [body.ifCond]).find((c) => c?.c === 'prime') : undefined;
+  if (prime?.c === 'prime') return { ...body, effect: JSON.parse(JSON.stringify(body.effect).split(MANY).join(JSON.stringify(prime.of))) as EffectIR } as AbilityBody;
+  const fix = (e: EffectIR): EffectIR => {
+    let made = false;
+    return { steps: e.steps.map((s, i): StepIR => {
+      if (s.op === 'roll' || s.op === 'chooseValue') made = made || s.op === 'roll' || s.of === 'number';
+      const before = e.steps[i - 1];
+      const of = before ? DONE[before.op] : undefined;
+      if (made || !before || of === undefined || !('what' in before) || (before.what as { t: string }).t !== 'each' || !ownWords(s).includes(MANY)) return s;
+      if (s.op !== 'draw' && s.op !== 'revealUntil' && s.op !== 'gainLife' && s.op !== 'token') return s;
+      return JSON.parse(JSON.stringify(s).split(MANY).join(JSON.stringify({ result: of }))) as StepIR;
+    }) };
+  };
+  return { ...body, effect: fix(body.effect) } as AbilityBody;
+}

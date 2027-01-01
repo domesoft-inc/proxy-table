@@ -5,9 +5,11 @@
 // controls attack you". "This turn" must be said: a shield with no end is another thing.
 import type { PlayerRef, Ref, StepIR, TriggerIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { amount } from './quantity.js';
-import { target } from './target.js';
+import { itRef, objectRef, target } from './target.js';
+import { counterKind } from './counterWords.js';
+import { tokenPhrase } from './token.js';
 
 type Steps = StepIR[];
 type Prevent = Extract<StepIR, { op: 'prevent' }>;
@@ -38,12 +40,32 @@ export const preventNext: P<Steps> = alt<P<Steps>[]>(
   map(seq(head, THIS_TURN, word('to'), whom), ([[, , n, combat], , , w]): Steps => [{ op: 'prevent', n, side: 'to', ...(combat ? { combat: true as const } : {}), ...w }]),
 );
 
+const THAT_MANY = seq(lit('put that many'), counterKind, lit('counters on'), alt(word('it'), lit('that creature')));
+const ONE_EACH = seq(word('for'), word('each'), map(number, (n) => (n === 1 ? n : null)), lit('damage prevented this way'));
+/** "... to that creature this turn, prevent that damage and put that many +1/+1 counters on it" and "For each 1 damage prevented this way, create a ... token" (CR 615.5). */
+export const preventThen: P<Steps> = alt<P<Steps>[]>(
+  map(seq(lit('if damage would be dealt to'), itRef, lit('this turn'), punct(','), lit('prevent that damage and'), THAT_MANY),
+    ([, what, , , , [, kind]]): Steps => [{ op: 'prevent', what, side: 'to', after: { counters: kind } }]),
+  map(seq(lit('prevent all'), opt(word('combat')), lit('damage that would be dealt to you this turn'), punct('.'), ONE_EACH, opt(punct(',')), lit('create'), tokenPhrase), ([, combat, , , , , , r]): Steps | null => {
+    const { spec, n, ...rest } = r;
+    return n !== 1 || Object.keys(rest).length > 0 || JSON.stringify(spec).includes('"t":') ? null : [{ op: 'prevent', player: 'you', side: 'to', ...(combat ? { combat: true as const } : {}), after: { tokens: spec } }];
+  }),
+  // "Until end of turn, all damage that would be dealt to you and creatures you control is dealt to that creature instead" (CR 614.9).
+  map(seq(lit('until end of turn'), opt(punct(',')), lit('all damage that would be dealt to you and'), opt(word('other')), lit('creatures you control is dealt to'), objectRef, word('instead')),
+    ([, , , , , to]): Steps | null => (to.t === 'target' || to.t === 'it' || to.t === 'self' ? [{ op: 'redirect', to }] : null)),
+);
+
 /** "When damage is prevented this way, ...": each time the shield of the sentence before prevents damage (CR 615.13, 603.7). */
 export const whenPrevented: P<unknown> = seq(word('when', 'whenever'), lit('damage is prevented this way'), opt(punct(',')));
 
 /** The delayed trigger for a shield just made, or null when the instruction before made none. */
 export function shieldTrigger(last: StepIR | undefined, body: { steps: StepIR[] }): StepIR | null {
-  if (!last || last.op !== 'prevent' || last.n === undefined) return null;
+  if (!last || last.op !== 'prevent') return null;
+  // One that stops everything says what it stopped only when marked so, and only over players.
+  if (last.n === undefined) {
+    if (!last.player || last.what || last.sources) return null;
+    last.told = true;
+  }
   return { op: 'delayed', when: { ev: 'prevented' }, body, watch: 'shield', dur: 'untilEOT' };
 }
 

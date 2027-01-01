@@ -7,7 +7,7 @@ import type { P } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { duration } from './duration.js';
 import { player } from './player.js';
-import { objectRef, target } from './target.js';
+import { objectRef, oneRef, target } from './target.js';
 
 type Steps = StepIR[];
 
@@ -24,7 +24,7 @@ const theyGain: P<Steps> = map(seq(player, word('gains', 'gain'), lit('control o
  * target creature" (CR 701.12). Two single permanents; anything else is not read.
  */
 const exchange: P<Steps> = alt<P<Steps>[]>(
-  map(seq(lit('exchange control of'), objectRef, word('and', 'with'), objectRef), ([, a, , b]) => {
+  map(seq(lit('exchange control of'), oneRef, word('and', 'with'), oneRef), ([, a, , b]) => {
     const single = (r: typeof a): boolean => r.t === 'self' || r.t === 'it' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.what === 'object' && r.req.min === 1 && r.req.max === 1);
     return single(a) && single(b) && !(a.t !== 'target' && a.t === b.t) ? [{ op: 'exchangeControl', a, b }] : null;
   }),
@@ -32,7 +32,30 @@ const exchange: P<Steps> = alt<P<Steps>[]>(
     (a.t === 'target' && a.req.what === 'object' && a.req.min === 2 && a.req.max === 2 ? [{ op: 'exchangeControl', a }] : null)),
 );
 
-export const controlClauses: P<Steps>[] = [theyGain, exchange];
+/** "target opponent's", "that player's": one player who can be told. */
+const onePlayers: P<PlayerRef> = alt<P<PlayerRef>[]>(
+  map(lit("target player's"), () => 'targetPlayer' as const), map(lit("target opponent's"), () => 'targetOpponent' as const),
+  map(alt(lit("that player's"), lit("that opponent's")), () => 'thatPlayer' as const), map(lit("defending player's"), () => 'defendingPlayer' as const),
+);
+/** Whose life total: yours, or that player's. */
+const lifeOf: P<PlayerRef> = map(seq(alt<P<PlayerRef>[]>(map(word('your'), () => 'you' as const), onePlayers), lit('life total')), ([who]) => who);
+/**
+ * "Exchange life totals with target opponent", "exchange your life total with that player's",
+ * "exchange target opponent's life total with ~'s toughness" (CR 701.12c, 701.12g). Not read: "two
+ * target players exchange life totals", and a stat of anything but one permanent.
+ */
+const exchangeLives: P<Steps> = alt<P<Steps>[]>(
+  map(seq(lit('exchange life totals with'), player), ([, who]) => (ONE_PLAYER.includes(who) ? [{ op: 'exchangeLife', who: 'you', with: { who } }] : null)),
+  map(seq(lit('exchange your life total with'), onePlayers, opt(lit('life total'))), ([, who]) => [{ op: 'exchangeLife', who: 'you', with: { who } }]),
+  map(seq(word('exchange'), lifeOf, word('with'), alt(seq(lit('~'), word("'s")), word('its')), word('power', 'toughness')), ([, who, , , stat]) => [{ op: 'exchangeLife', who, with: { stat: stat as 'power' | 'toughness', of: { t: 'self' } } }]),
+);
+
+/** "Each player gains control of all creatures they own." */
+const backToOwners: P<Steps> = map(lit('each player gains control of all creatures they own'),
+  (): Steps => [{ op: 'control', what: { t: 'each', filter: { types: ['creature'] } }, dur: 'permanent', toOwner: true }]);
+
+export const controlClauses: P<Steps>[] = [backToOwners, theyGain, exchange, exchangeLives];
+
 
 /**
  * "You control enchanted creature." (CR 613.1b, 303.4e): a static ability in layer 2, as long as

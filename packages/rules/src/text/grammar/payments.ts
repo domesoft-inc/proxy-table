@@ -10,7 +10,7 @@
 // effect.ts asks these at the start of a sentence; "you may pay {X}, where X is ..." is settled there too.
 import type { CostIR, PlayerRef, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, number, lit, map, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
 import { clause } from './effect.js';
 
@@ -36,8 +36,15 @@ const groupMayHave: P<Pay> = (t, i, c) => {
   return { v: { op: 'pay', who: head.v[0], cost: { parts: [] }, each: true, then: { steps: body.v } }, i: body.i };
 };
 
-/** A sentence that offers a payment or a choice to each of several players. */
-export const groupOffer: P<Pay> = alt(groupMayPay, groupMayHave);
+/** "Target opponent may have you draw three cards": that player's choice, with nothing to pay; "If the player doesn't, ..." follows. */
+const oneMayHave: P<Pay> = (t, i, c) => {
+  const head = lit('target opponent may have you')(t, i, c);
+  const body = head ? clause(t, head.i, c) : null;
+  return !body || body.v.length === 0 || /"op":"manual"|"t":"target"|targetPlayer|targetOpponent/.test(JSON.stringify(body.v)) ? null : { v: { op: 'pay', who: 'targetOpponent', cost: { parts: [] }, then: { steps: body.v } }, i: body.i };
+};
+
+/** A sentence that offers a payment or a choice to each of several players, or a choice to one opponent. */
+export const groupOffer: P<Pay> = alt(groupMayPay, groupMayHave, oneMayHave);
 
 const someone = alt(lit('each opponent'), lit('each player'), lit('each of them'), lit('each one'));
 /** "For each opponent who doesn't, ...": what follows is done once for each such player (pay each, otherwise). */
@@ -78,6 +85,9 @@ export function mendOffer(text: string): string {
   if (half) return text.replace(half[0], (half[1] ?? '') + 'Destroy ' + half[2] + ', then its controller creates two half-sized copies of it.');
   const more = /(a token that's a copy of target [^.]+)\. If that token is an? (\w+), instead create two tokens that are copies of it\./.exec(text);
   if (more) return text.replace(more[0], more[1] + ', or two such tokens if it is a ' + more[2] + '.');
+  // "..., choose an artifact or land that player controls. Destroy the chosen permanents.": what was chosen just before.
+  const picks = /(\bfor each (?:opponent|player), (?:you )?choose an? [^.]+)\. (Destroy|Exile|Tap) the chosen (?:permanents|creatures)\./.exec(text);
+  if (picks) return text.replace(picks[0], picks[1] + ', then ' + (picks[2] as string).toLowerCase() + ' them.');
   // "Choose up to four target cards ... . Return them to the battlefield": the same targets, returned in one sentence.
   const chosen = /^Choose ((?:up to \w+ )?target [^.]+)\. Return them (to [^.]+)\.$/.exec(text);
   if (chosen) return 'Return ' + chosen[1] + ' ' + chosen[2] + '.';

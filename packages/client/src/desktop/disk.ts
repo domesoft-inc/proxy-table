@@ -2,7 +2,9 @@
 // folder (customsets/, pics/CUSTOM/<set>/, decks/, cards.xml, tokens.xml), so the same loader reads
 // it and Cockatrice itself could be pointed at it. Paths here use "/" and are inside that folder.
 import type { DirHandleLike, FileHandleLike } from '../fs/cockatriceFolder.js';
+import type { PictureSize } from '../data/shrinkImage.js';
 import { chosenLibrary, pathIn } from './library.js';
+import { shellPictures } from './shellPictures.js';
 
 export interface Disk {
   /** The entries of a folder ('' is the card folder itself); none when it does not exist. */
@@ -12,6 +14,8 @@ export interface Disk {
   write(path: string, bytes: Uint8Array): Promise<void>;
   /** Removes a file; nothing happens when it is not there. */
   remove(path: string): Promise<void>;
+  /** Addresses of small copies of a picture, made without reading it here. Absent, or rejects, where there are none. */
+  copies?(path: string): Promise<Readonly<Record<PictureSize, string>>>;
 }
 
 const join = (dir: string, name: string): string => (dir === '' ? name : `${dir}/${name}`);
@@ -33,6 +37,7 @@ export function dirHandle(disk: Disk, path = '', name = 'Proxy Table cards'): Di
                 const { bytes, modified } = await disk.read(at);
                 return new File([bytes as BlobPart], entry.name, { lastModified: modified });
               },
+              ...(disk.copies && { copies: () => disk.copies!(at) }),
             };
         yield [entry.name, handle] as [string, FileHandleLike | DirHandleLike];
       }
@@ -75,7 +80,8 @@ export function memoryDisk(files: Record<string, Uint8Array> = {}): Disk & { fil
  */
 export async function appDisk(): Promise<Disk> {
   const chosen = chosenLibrary();
-  return tauriDisk(chosen === null, (path) => (chosen === null ? join('library', path) : pathIn(chosen, path)));
+  const disk = await tauriDisk(chosen === null, (path) => (chosen === null ? join('library', path) : pathIn(chosen, path)));
+  return { ...disk, copies: shellPictures(chosen) };
 }
 
 /** The card workshop's own folder: "workshop" under the app's local data, wherever the cards are kept. */

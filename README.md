@@ -12,17 +12,18 @@ There are two kinds of table:
 
 ## Playing
 
-The simplest way is the Windows app: download the setup exe from
+The group plays in the Windows app: download the setup exe from
 [Releases](https://github.com/domesoft-inc/proxy-table/releases) and run it (Windows warns that it is
 unsigned: "More info", then "Run anyway"). It downloads the group's cards, finds whoever is hosting,
-can host a game itself, and updates itself. The game also runs in Chrome or Edge from a server
-somebody hosts.
+can host a game itself, and updates itself. The same client still opens as a page in Chrome or Edge
+from a server somebody hosts, which is how it is developed; nobody plays that way, and it is not
+tried before a release.
 
 [docs/PLAYING.md](docs/PLAYING.md) is the guide for players and hosts.
 
 ## Running it from the code
 
-Needs [Node.js](https://nodejs.org) 22 or newer.
+Needs [Node.js](https://nodejs.org) 22.15 or newer (of Node 23, only 23.5 and later).
 
 ```
 npm ci               # install exactly what package-lock.json says
@@ -42,6 +43,10 @@ npm run package                       # release/ProxyTable.exe: server and clien
                                       # (Windows, Node 25.5 or newer)
 ```
 
+The keyword explanations beside the enlarged card are generated from Scryfall's card file; after a new
+Magic set, or a change to the lines we wrote ourselves, run `node scripts/build-keyword-help.mjs <file>`
+(its header says where the file comes from).
+
 Tests that read a real Cockatrice folder are skipped unless `COCKATRICE_DIR` points at one.
 
 ## How it fits together
@@ -53,7 +58,7 @@ npm workspaces, all TypeScript apart from the small Rust shell of the desktop ap
 | `packages/shared` | Pure logic both sides use: Cockatrice XML, decks, mana, "can I cast this", the messages between client and server |
 | `packages/server` | The game server (Node, WebSocket). It holds every room and decides what each player may see |
 | `packages/rules` | The rules engine: pure functions over plain JSON, with a reader that turns card text into abilities |
-| `packages/client` | The page (Vite, plain DOM, no framework): lobby, table, deck editor, store, card workshop |
+| `packages/client` | The client the app shows (Vite, plain DOM, no framework): lobby, table, deck editor, store, card workshop |
 | `packages/desktop` | The Windows app: the same client in a Tauri window |
 
 - **Client and server.** Each client reads its player's card folder on their own computer and sends the
@@ -84,3 +89,6 @@ Proxy Table is free software under the GNU General Public License, version 2 (se
 The deck editor is modelled on, and in parts ported from, the deck editor of
 [Cockatrice](https://github.com/Cockatrice/Cockatrice), which is under the same licence. Files that
 carry ported code say so at the top.
+
+The keyword explanations (`packages/client/src/keywordHelp/dictionary.json`) are reminder text from Magic
+cards, © Wizards of the Coast; this is unofficial fan content, not approved or endorsed by Wizards.

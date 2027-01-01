@@ -1,0 +1,34 @@
+// What a card says of how it was cast, and of the player who has the most life or is the monarch:
+//  - "if this spell was cast from exile", "if this spell was foretold" (CR 702.143c);
+//  - "the greatest power among creatures you controlled as you cast this spell" (CR 608.2h);
+//  - "if it's attacking the player with the most life or tied for most life" (CR 702.105a).
+import type { ConditionIR, Quantity } from '../../ir.js';
+import type { P } from './kit.js';
+import { alt, lit, map, opt, seq, word } from './kit.js';
+import { filterPhrase, sortFilter } from './filter.js';
+
+const thisCard = alt(lit('~'), lit('this spell'));
+/** "the player with the most life or tied for most life", "the monarch". */
+export const which: P<'mostLife' | 'monarch'> = alt(
+  map(seq(lit('the player with the most life or tied for'), opt(word('the')), lit('most life')), () => 'mostLife' as const),
+  map(lit('the monarch'), () => 'monarch' as const),
+);
+
+export const castRecordCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(seq(thisCard, lit('was cast from exile')), () => ({ c: 'castHow' as const, from: 'exile' as const })),
+  map(seq(thisCard, lit('was cast from your hand')), () => ({ c: 'castHow' as const, from: 'hand' as const })),
+  map(seq(thisCard, lit('was cast from'), alt(lit('your graveyard'), lit('a graveyard'))), () => ({ c: 'castHow' as const, from: 'graveyard' as const })),
+  map(seq(lit('you cast'), thisCard, lit('during your main phase')), () => ({ c: 'castHow' as const, yourMain: true as const })),
+  map(seq(thisCard, lit('was foretold')), () => ({ c: 'castHow' as const, foretold: true as const })),
+  map(seq(lit("it's attacking"), which), ([, as]) => ({ c: 'attackingPlayer' as const, as })),
+);
+
+const stat: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
+/** "the greatest power among creatures you controlled as you cast this spell". */
+export const asCastAmount: P<Quantity> = map(
+  seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase, opt(lit('you controlled')), lit('as you cast'), thisCard),
+  ([, , s, , f, past]) => {
+    if (!f.plural || (past === undefined ? f.f.controller !== 'you' : f.f.controller !== undefined)) return null;
+    return { asCast: { total: s, of: sortFilter({ ...f.f, controller: 'you' }), greatest: true as const } };
+  },
+);

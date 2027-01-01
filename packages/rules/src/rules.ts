@@ -8,16 +8,22 @@
 import { allChars, chars } from './characteristics.js';
 import type { Comparison, CostIR, ObjectFilter, RuleModIR } from './ir.js';
 import { worksIn } from './ir.js';
-import { evasionAllows } from './keywords.js';
+import { evasionAllows, minBlockers } from './keywords.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
-import type { CombatRuleEffect, Derived, GameState, ObjId, RuleEffect, Seat, Target } from './state.js';
-import { findObject, hasType, objectsIn } from './state.js';
+import type { CombatRuleEffect, Derived, GameState, ObjId, RuleEffect, Seat, Target, ZoneName } from './state.js';
+import { findObject, hasType, objectsIn, opponentsOf } from './state.js';
 import { condition } from './triggers.js';
 import { emblemChars } from './emblems.js';
 
 type ObjectRule = RuleEffect['rule'];
+
 type AffectingRule = Extract<RuleModIR, { affected: unknown }>;
+
+/** How much more than its power an object counts for when it crews (CR 702.122a). */
+export function crewBonus(state: GameState, rb: RuleBoard, d: Derived): number {
+  return rb.mods.reduce((n, m) => (m.rule.k === 'crewBonus' && affects(state, m.rule as AffectingRule, m.src, d, rb.all) ? n + m.rule.n : n), 0);
+}
 
 /** The rule changes in force, gathered once for a decision. */
 export interface RuleBoard {
@@ -28,7 +34,7 @@ export interface RuleBoard {
 }
 
 /** A question being answered that asks for the board again and again while nothing changes, and the board once it was read. */
-let asking: { state: GameState; lib: CardLibrary; board: RuleBoard | null } | null = null;
+let asking: { state: GameState; lib: CardLibrary; board: RuleBoard | null; zones: Map<ZoneName, Map<ObjId, Derived>> } | null = null;
 
 /**
  * Answers a question that only looks at the state (which actions to offer) with the board read
@@ -36,12 +42,29 @@ let asking: { state: GameState; lib: CardLibrary; board: RuleBoard | null } | nu
  */
 export function withOneBoard<T>(state: GameState, lib: CardLibrary, answer: () => T): T {
   const before = asking;
-  if (before?.state !== state || before.lib !== lib) asking = { state, lib, board: null };
+  if (before?.state !== state || before.lib !== lib) asking = { state, lib, board: null, zones: new Map() };
   try {
     return answer();
   } finally {
     asking = before;
   }
+}
+
+const SHARED: readonly ZoneName[] = ['battlefield', 'graveyard', 'exile', 'command', 'hand'];
+
+/**
+ * The characteristics of an object, for a question asked of many objects of one unchanging state
+ * (withOneBoard): each zone is worked out once, however many of its objects, and players, ask. The
+ * result is shared, so it must not be changed. Outside withOneBoard it is chars().
+ */
+export function charsOnBoard(state: GameState, lib: CardLibrary, id: ObjId): Derived {
+  const zone = findObject(state, id)?.zone;
+  // Of a library at most the top card is ever asked for, and of the stack each object once: nothing to share.
+  if (zone === undefined || !SHARED.includes(zone) || asking?.state !== state || asking.lib !== lib) return chars(state, lib, id);
+  if (zone === 'battlefield') return ruleBoard(state, lib).byId.get(id) ?? chars(state, lib, id);
+  let known = asking.zones.get(zone);
+  if (!known) asking.zones.set(zone, known = new Map(allChars(state, lib, zone).map((d) => [d.id, d])));
+  return known.get(id) ?? chars(state, lib, id);
 }
 
 export function ruleBoard(state: GameState, lib: CardLibrary, given?: Derived[]): RuleBoard {
@@ -68,7 +91,7 @@ function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoar
   return { all, byId: new Map(all.map((d) => [d.id, d])), mods };
 }
 
-function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived, all: Derived[]): boolean {
+export function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived, all: Derived[]): boolean {
   const a = rule.affected;
   // (all: the battlefield, so that "enchanted by an Aura you control" can be judged.)
   if ('filter' in a) return matchesObjectFilter(state, a.filter, d, src.controller, src.id, { all });
@@ -79,8 +102,20 @@ function affects(state: GameState, rule: AffectingRule, src: Derived, d: Derived
 
 /** Whether a rule about objects applies to d right now: from a static ability or from a resolved effect. */
 export function hasRule(state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 'mayPlay'>, d: Derived): boolean {
-  if (state.ruleEffects.some((e) => e.rule === k && e.objs.includes(d.id))) return true;
-  return rb.mods.some((m) => m.rule.k === k && !('defender' in m.rule && m.rule.defender) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
+  return state.ruleEffects.some(effectSays(state, rb, k, d)) || rb.mods.some(staticSays(state, rb, k, d));
+}
+
+/** How many effects say so: each is a requirement of its own (CR 508.1d). */
+export const timesRuled = (state: GameState, rb: RuleBoard, k: Exclude<ObjectRule, 'mayPlay'>, d: Derived): number =>
+  state.ruleEffects.filter(effectSays(state, rb, k, d)).length + rb.mods.filter(staticSays(state, rb, k, d)).length;
+
+const effectSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (e: RuleEffect): boolean => ( e.rule === k && (e.untapOf === undefined || e.untapOf === state.turn.active) && (e.objs.includes(d.id)
+    || (e.match !== undefined && (e.matchSeat === undefined || e.matchSeat === d.controller) && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))));
+const staticSays = (state: GameState, rb: RuleBoard, k: ObjectRule, d: Derived) => (m: RuleBoard['mods'][number]): boolean => ( m.rule.k === k && !('defender' in m.rule && m.rule.defender) && !('unlessMonarch' in m.rule && m.rule.unlessMonarch && state.monarch === d.controller) && 'affected' in m.rule && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
+
+/** Whether a static ability under the same control as d says this of it ("... you control"). */
+export function hasRuleOfOwn(state: GameState, rb: RuleBoard, k: 'untapsWithOthers' | 'noLegendRule', d: Derived): boolean {
+  return rb.mods.some((m) => m.rule.k === k && affects(state, m.rule as AffectingRule, m.src, d, rb.all));
 }
 
 /** The players d may not attack, and those whose planeswalkers it may not attack either (CR 508.1c). */
@@ -93,7 +128,10 @@ export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived):
     if (r.planeswalkers) out.planeswalkers.add(m.src.controller);
   }
   // The same from resolved effects, for the player who made them ("... can't attack you this turn").
-  for (const e of combatRulesFor(state, rb, 'cantAttackYou', d)) out.players.add(e.controller);
+  for (const e of combatRulesFor(state, rb, 'cantAttackYou', d)) {
+    out.players.add(e.controller);
+    if (e.rule.walkers) out.planeswalkers.add(e.controller);
+  }
   return out;
 }
 
@@ -116,8 +154,15 @@ export function extraLandDrops(state: GameState, lib: CardLibrary, seat: Seat): 
   return n;
 }
 
+/** Whether drawing from an empty library wins this player the game instead of losing it. */
+export function winsOnEmptyDraw(state: GameState, lib: CardLibrary, seat: Seat): boolean {
+  return ruleBoard(state, lib).mods.some((m) => m.rule.k === 'winOnEmptyDraw' && playerMatches(m.rule.who, m.src.controller, seat));
+}
+
 /** A seat's maximum hand size (CR 402.2) after static abilities; null is no maximum. */
 export function maxHandSize(state: GameState, lib: CardLibrary, seat: Seat): number | null {
+  // One a resolving spell made for a while ("until your next turn").
+  if ((state.playerRules ?? []).some((e) => e.rule.k === 'maxHandSize' && e.rule.n === null && e.seats.includes(seat))) return null;
   let size = state.players[seat]?.maxHandSize ?? null;
   for (const m of ruleBoard(state, lib).mods) {
     if (m.rule.k !== 'maxHandSize' || !playerMatches(m.rule.who, m.src.controller, seat)) continue;
@@ -145,12 +190,14 @@ export function mayPlayFromExile(state: GameState, seat: Seat, id: ObjId): boole
 /**
  * CR 702.16: whether d has protection from the object from (a source of damage, a spell or the
  * source of an ability that would target it, a would-be blocker, an Aura or Equipment). A
- * protection ability without a quality is "from everything" (CR 702.16j).
+ * protection ability without a quality is "from everything" (CR 702.16j). attached: asked of an Aura
+ * that is on d: "this effect doesn't remove this Aura" keeps the one that gives the protection.
  */
-export function protectedFrom(state: GameState, d: Derived, from: Derived): boolean {
+export function protectedFrom(state: GameState, d: Derived, from: Derived, attached = false): boolean {
   if (!d.keywords.includes('protection')) return false;
   for (const a of d.abilities) {
     if (a.ir.kind !== 'keyword' || a.ir.kw !== 'protection') continue;
+    if (attached && a.ir.spares === from.id) continue;
     const f: ObjectFilter | undefined = a.ir.filter;
     if (!f || matchBody(state, f, from, d.controller, d.id)) return true;
   }
@@ -186,6 +233,7 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   if (ak.includes('intimidate') && !artifact && !blocker.colors.some((c) => attacker.colors.includes(c))) return false;
   // CR 702.14c: landwalk, by what the defending player controls.
   if (ak.some((k) => LANDWALK[k] !== undefined && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && d.subtypes.includes(LANDWALK[k] as string)))) return false;
+  if (ak.includes('nonbasicLandwalk') && rb.all.some((d) => d.controller === blocker.controller && hasType(d, 'land') && !d.supertypes.includes('basic'))) return false;
   // CR 702.118b: skulk.
   if (ak.includes('skulk') && (blocker.power ?? 0) > (attacker.power ?? 0)) return false;
   // CR 702.28b: shadow, both ways. CR 702.31b: horsemanship.
@@ -194,11 +242,11 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   // CR 702.16f: protection from the would-be blocker.
   if (protectedFrom(state, attacker, blocker)) return false;
   for (const m of rb.mods) {
-    if (m.rule.k === 'cantBeBlockedBy' && affects(state, m.rule, m.src, attacker, rb.all) && keptOut(state, m.rule, attacker, blocker, m.src.controller, m.src.id)) return false;
+    if (m.rule.k === 'cantBeBlockedBy' && affects(state, m.rule, m.src, attacker, rb.all) && keptOut(state, m.rule, attacker, blocker, m.src.controller, m.src.id, () => rb.all.find((d) => d.id === m.src.id)?.power ?? 0)) return false;
   }
   // The same from resolved effects ("can't be blocked by creatures with power 3 or greater this turn").
   for (const e of combatRulesOn(state, 'cantBeBlockedBy', attacker.id)) {
-    if (keptOut(state, e.rule, attacker, blocker, e.controller, null)) return false;
+    if ((e.bySeat === undefined || e.bySeat === blocker.controller) && keptOut(state, e.rule, attacker, blocker, e.controller, null)) return false;
   }
   return true;
 }
@@ -208,10 +256,10 @@ const cmp = (a: number, c: Comparison, b: number): boolean =>
 
 /** Whether one "can't be blocked by" rule keeps this blocker from this attacker (CR 509.1b); you and source are the rule's. */
 function keptOut(
-  state: GameState, rule: { by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison }, attacker: Derived, blocker: Derived, you: Seat, source: ObjId | null,
+  state: GameState, rule: { by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison; ofSource?: true }, attacker: Derived, blocker: Derived, you: Seat, source: ObjId | null, sourcePower: () => number = () => 0,
 ): boolean {
   if (!matchesObjectFilter(state, rule.by, blocker, you, source)) return false;
-  if (rule.byPower && !cmp(blocker.power ?? 0, rule.byPower, attacker.power ?? 0)) return false;
+  if (rule.byPower && !cmp(blocker.power ?? 0, rule.byPower, rule.ofSource ? sourcePower() : attacker.power ?? 0)) return false;
   return !(rule.unlessBy ?? []).some((f) => matchesObjectFilter(state, f, blocker, you, source));
 }
 
@@ -231,15 +279,19 @@ function hasSource(state: GameState, e: CombatRuleEffect): boolean {
   return src !== undefined && src.zone === 'battlefield';
 }
 
+/** "For as long as it has a vow counter on it" (CR 611.2b): whether it still has one. */
+const counterStays = (state: GameState, e: CombatRuleEffect, id: ObjId): boolean => e.whileCounter === undefined || (findObject(state, id)?.counters[e.whileCounter] ?? 0) > 0;
+
 /** The same, with those that hold for whatever fits when it is asked (CR 611.2c). */
 export function combatRulesFor<K extends CombatRuleEffect['rule']['k']>(state: GameState, rb: RuleBoard, k: K, d: Derived): CombatRuleOf<K>[] {
   return (state.combatRules ?? []).filter((e): e is CombatRuleOf<K> => e.rule.k === k && hasSource(state, e)
-    && (e.objs.includes(d.id) || (e.match !== undefined && (e.matchSeat === undefined || e.matchSeat === d.controller) && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))));
+    && (e.inTurnOf === undefined || (state.turn.active === e.inTurnOf && state.turn.number > e.createdTurn))
+    && ((e.objs.includes(d.id) && counterStays(state, e, d.id)) || (e.match !== undefined && (e.matchSeat === undefined || e.matchSeat === d.controller) && matchesObjectFilter(state, e.match, d, e.controller, null, { all: rb.all }))));
 }
 
 /** The combat rules of one kind that resolved effects made about an object and that still hold. */
 export function combatRulesOn<K extends CombatRuleEffect['rule']['k']>(state: GameState, k: K, id: ObjId): CombatRuleOf<K>[] {
-  return (state.combatRules ?? []).filter((e): e is CombatRuleOf<K> => e.rule.k === k && hasSource(state, e) && e.objs.includes(id));
+  return (state.combatRules ?? []).filter((e): e is CombatRuleOf<K> => e.rule.k === k && hasSource(state, e) && e.objs.includes(id) && counterStays(state, e, id));
 }
 
 type StaticOf<K extends RuleModIR['k']> = { rule: WithK<RuleModIR, K>; src: Derived };
@@ -278,16 +330,29 @@ export function mostBlockers(state: GameState, rb: RuleBoard, d: Derived): numbe
   return Math.min(Infinity, ...staticRulesOn(state, rb, 'maxBlockers', d).map((m) => m.rule.n), ...combatRulesFor(state, rb, 'maxBlockers', d).map((e) => e.rule.n));
 }
 
-/** The players d must attack if able, by "attack you this turn if able", and how many effects ask it for each: every one is a requirement of its own (CR 508.1d). */
+/** CR 509.1b, 702.111b: how few creatures may block d ("can't be blocked except by three or more creatures", menace); every such restriction holds, so the highest counts. */
+export function fewestBlockers(state: GameState, rb: RuleBoard, d: Derived): number {
+  return Math.max(minBlockers(d.keywords), ...staticRulesOn(state, rb, 'minBlockers', d).map((m) => m.rule.n), ...combatRulesFor(state, rb, 'minBlockers', d).map((e) => e.rule.n));
+}
+
+/** The players d must attack if able, by "attack you this turn if able" (or "that player"), and how many effects ask it for each: every one is a requirement of its own (CR 508.1d). */
 export function mustAttackPlayers(state: GameState, rb: RuleBoard, d: Derived): Map<Seat, number> {
   const out = new Map<Seat, number>();
-  for (const { controller } of combatRulesFor(state, rb, 'mustAttackYou', d)) if (controller !== d.controller) out.set(controller, (out.get(controller) ?? 0) + 1);
+  for (const e of combatRulesFor(state, rb, 'mustAttackYou', d)) {
+    const seat = e.whom ?? e.controller;
+    if (seat !== d.controller) out.set(seat, (out.get(seat) ?? 0) + 1);
+  }
+  for (const m of staticRulesOn(state, rb, 'mustAttackMost', d)) {
+    const foes = opponentsOf(state, m.src.controller);
+    const most = Math.max(...foes.map((s) => state.players[s]?.life ?? 0));
+    for (const s of foes) if (state.players[s]?.life === most && s !== d.controller) out.set(s, (out.get(s) ?? 0) + 1);
+  }
   return out;
 }
 
 /** CR 510.1a: whether d assigns combat damage equal to its toughness rather than its power. */
 export function damageByToughness(state: GameState, rb: RuleBoard, d: Derived): boolean {
-  return staticRulesOn(state, rb, 'damageByToughness', d).length > 0;
+  return staticRulesOn(state, rb, 'damageByToughness', d).length > 0 || combatRulesOn(state, 'damageByToughness', d.id).length > 0;
 }
 
 /** Whether the engine pays a combat cost itself: mana only (the rest is left to the players, never charged wrongly). */
@@ -302,15 +367,26 @@ export function totalOf(costs: readonly CostIR[]): CostIR | null {
   return { mana: [...(generic > 0 ? [{ kind: 'generic' as const, n: generic }] : []), ...rest], parts: [] };
 }
 
+/** Whether a cost for attacking "you", or "you or planeswalkers you control", is one for attacking this target. */
+function aimedAt(rb: RuleBoard, defender: 'you' | 'yours' | undefined, target: Target, you: Seat): boolean {
+  if (defender === undefined) return true;
+  if ('player' in target) return target.player === you;
+  const at = rb.byId.get(target.obj);
+  return defender === 'yours' && at !== undefined && at.controller === you && at.types.includes('planeswalker');
+}
+
 /** What its controller must pay for d to attack target (CR 508.1g); null when nothing. */
 export function attackCost(state: GameState, rb: RuleBoard, d: Derived, target: Target): CostIR | null {
   const costs: CostIR[] = [];
   for (const m of staticRulesOn(state, rb, 'attackCost', d)) {
     // "can't attack you": the player, not their planeswalkers.
-    if (m.rule.defender === 'you' && !('player' in target && target.player === m.src.controller)) continue;
-    if (payableByEngine(m.rule.cost)) costs.push(m.rule.cost);
+    if (!aimedAt(rb, m.rule.defender, target, m.src.controller)) continue;
+    // "{X}, where X is the number of counters on that creature" (CR 107.3): known as the attack is declared.
+    const n = m.rule.perCounters ? Object.values(findObject(state, d.id)?.counters ?? {}).reduce((a, b) => a + b, 0) : 0;
+    const cost: CostIR = m.rule.perCounters ? { ...m.rule.cost, mana: (m.rule.cost.mana ?? []).map((s) => (s.kind === 'x' ? { kind: 'generic' as const, n } : s)) } : m.rule.cost;
+    if (payableByEngine(cost)) costs.push(cost);
   }
-  for (const e of combatRulesOn(state, 'attackCost', d.id)) if (payableByEngine(e.rule.cost)) costs.push(e.rule.cost);
+  for (const e of combatRulesFor(state, rb, 'attackCost', d)) if (aimedAt(rb, e.rule.defender, target, e.controller) && payableByEngine(e.rule.cost)) costs.push(e.rule.cost);
   return totalOf(costs);
 }
 

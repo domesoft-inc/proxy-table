@@ -30,7 +30,7 @@ describe('eventsFor', () => {
     // The events themselves are not changed, and an event with nothing to hide is the same object.
     expect(raw).toMatchObject({ e: { new: inHand } });
     expect(theirs.length).toBe(events.filter((ev) => ev.vis === 'public' || ev.vis.includes(1)).length);
-    expect(mine[0]).toBe(events.filter((ev) => ev.vis === 'public' || ev.vis.includes(0))[0]);
+    expect(mine.find((ev) => ev.e.k !== 'zone')).toBe(events.find((ev) => ev.e.k !== 'zone'));
   });
 
   it('a fix that names a hand card: the id is blanked for those who may not see the card', () => {

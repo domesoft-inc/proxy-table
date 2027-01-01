@@ -1,6 +1,6 @@
 // The player's progress: level, streak, chests waiting, the challenge board. Pure: every function
 // changes the profile it is given. The player's own app keeps the profile.
-import { CHESTS, CHEST_THEMES, type ChestTheme } from './catalog.js';
+import { CHEST_THEMES, type ChestTheme } from './catalog.js';
 import { advance, boardSize, capFor, deal, fits, templateOf, textOf, type Challenge, type DeckProfile } from './challenges.js';
 import { costOf } from './levels.js';
 import type { AdvancedStats } from './advanced.js';
@@ -101,9 +101,6 @@ const DRAFTS_KEPT = 500;
 const LEVELS_TOLD = 1000;
 
 export const draftsWaiting = (p: Progress): number => p.drafts.length + (p.owed ?? 0);
-
-/** A chest saved when every theme had six tiers. */
-const chestId = (id: string): string => (CHESTS.some((c) => c.id === id) ? id : (CHESTS.find((c) => id.startsWith(`${c.id}-`))?.id ?? FIRST_CHEST));
 
 /** One level reached, and what came with it. */
 export interface LevelUp {

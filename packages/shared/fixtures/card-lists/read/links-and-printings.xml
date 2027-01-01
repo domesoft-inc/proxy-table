@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cockatrice_carddatabase version="4">
+  <cards>
+    <card><name>Lone</name><set>ABC</set><related>Other</related></card>
+    <card><name>Attributes</name><set num="1" rarity="rare" uuid="x" picurl="http://example.invalid/a?b=1&amp;c=2">ABC</set><set num="" rarity="">DEF</set><set num="  " rarity="  ">GHI</set><set num="1" num="2" NUM="3">JKL</set><set rarity="it's" num='say "1"'>MNO</set><set num="9"/><set num="9"> </set><set attach="x" num="a	b
+c">PQR</set></card>
+    <card><name x="1">Named with an attribute</name><text lang="en">words</text><prop y="2"><type z="3">Creature</type><cmc a="b"/></prop><token t="0">1</token></card>
+    <card><name>Links</name><related>Plain</related><related attach="transform">Back</related><related attach="">Empty</related><related attach="  meld  " count="2">Meld</related><related persistent="persistent">Kept</related><related attach="attach"/><reverse-related>Maker</reverse-related><reverse-related count="x"> Maker Two </reverse-related><reverse-related/><related num="1" rarity="2">Odd</related></card>
+    <card><name>Token</name><token>1</token></card><card><name>Zero</name><token>0</token></card><card><name>Yes</name><token>yes</token></card><card><name>Eleven</name><token>11</token></card>
+  </cards>
+</cockatrice_carddatabase>

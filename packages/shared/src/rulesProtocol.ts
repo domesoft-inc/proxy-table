@@ -6,7 +6,7 @@
 // JSON. This package cannot import @proxytable/rules (the engine depends on it), so those types are
 // parameters with an opaque default: a client instantiates them with the engine's SeatView,
 // Action, GameEvent and OverrideFile types.
-import type { BotKit, PersonaId } from './progress/botKit.js';
+import type { PersonaId } from './progress/botKit.js';
 import type { Look } from './progress/catalog.js';
 import type { CardRef, ClientMsg, Print, ServerMsg } from './protocol.js';
 
@@ -122,11 +122,6 @@ export interface BotOptions {
 /** A computer player as everyone in the room is told of it. */
 export interface BotInfo {
   persona?: PersonaId;
-  /**
-   * Its player level and what it would have earned: for show. Absent with cosmetics off. `items` only
-   * from an older server, whose host's page dressed the deck; the room does that itself now.
-   */
-  kit?: Omit<BotKit, 'items'> & { items?: string[] };
   seat: number;
   level: BotLevel;
   quiet: boolean;

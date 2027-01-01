@@ -19,13 +19,16 @@ import { BASIC_LAND_MANA, keywordAbility, OTHER_SUBTYPES, tapForMana } from './i
 import { clone } from './clone.js';
 import { laterEnds } from './later.js';
 import type { CardLibrary } from './library.js';
-import { manaValueOf } from './library.js';
+import { manaValueOf, ownDoors } from './library.js';
 import type { ContinuousEffect, CopiableValues, Derived, DerivedAbility, GameState, Layer, Modification, ObjId, Seat } from './state.js';
 import { findObject, hasSubtype, LAYERS, STEPS } from './state.js';
 import type { StaticInfo } from './statics.js';
 import { grantedStaticEffects, staticEffects, staticInfo } from './statics.js';
 import type { FilterEnv } from './filterMore.js';
-import { hasMore, matchesMore } from './filterMore.js';
+import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
+import { chosenOf } from './chosen.js';
+import { applyBestow } from './bestow.js';
+import { givenPartWorks } from './effects/automatic.js';
 import { keywordCounterAbilities } from './keywordCounters.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -158,6 +161,7 @@ const compare = (cmp: Comparison, a: number, b: number): boolean => {
  */
 export function matchesObjectFilter(state: GameState, f: ObjectFilter, d: Derived, controller: Seat, source: ObjId | null, env?: FilterEnv): boolean {
   if (d.zone !== (f.zone ?? 'battlefield')) return false;
+  if (d.zone === 'stack' && !kindOnStack(state, f, d)) return false;
   return matchBody(state, f, d, controller, source, env);
 }
 
@@ -228,13 +232,15 @@ function writesOf(m: Modification): number {
     case 'control': return CONTROLLER;
     case 'setTypes': return (m.types ? TYPES : 0) | (m.subtypes ? SUBTYPES : 0) | (m.supertypes ? SUPERTYPES : 0);
     case 'everyCreatureType': return SUBTYPES;
-    case 'addTypes':
+    case 'asLastExiled': return m.what === 'size' ? POWER | TOUGHNESS : SUBTYPES;
+    case 'addTypes': return (m.types.length ? TYPES : 0) | (m.subtypes.length || m.chosen ? SUBTYPES : 0) | (m.supertypes.length ? SUPERTYPES : 0);
     case 'removeTypes': return (m.types.length ? TYPES : 0) | (m.subtypes.length ? SUBTYPES : 0) | (m.supertypes.length ? SUPERTYPES : 0);
     case 'setColors':
     case 'addColors': return COLORS;
     case 'addLinkedActivated':
     case 'addAbilities':
     case 'removeAbilities': return ABILITIES;
+    case 'noManaCost': return 0;
     case 'setPT': return (m.power !== null ? POWER : 0) | (m.toughness !== null ? TOUGHNESS : 0);
     case 'addPT':
     case 'noIncrease':
@@ -271,9 +277,8 @@ const removesAll = (m: Modification): boolean => m.k === 'removeAbilities' && m.
 /** A static ability that changes characteristics (CR 613.1), as opposed to one that changes rules (CR 613.11). */
 const changesCharacteristics = (a: AbilityIR): boolean =>
   a.kind === 'static' && (a.zone === undefined || a.zone === 'battlefield') && a.mods.some((m) => !('rule' in m));
-/** Whether the engine applies such an ability when a permanent is given it: every part of it works in layer 7 (applyGranted). */
-export const grantedStaticApplies = (a: AbilityIR): boolean =>
-  a.kind !== 'static' || a.mods.every((m) => 'rule' in m || LAYERS.indexOf(m.layer) > LAYER_6);
+/** Whether the engine applies such an ability when a permanent is given it (applyGranted): each part of it is one it can. */
+const grantedStaticApplies = (a: AbilityIR): boolean => a.kind !== 'static' || a.mods.every(givenPartWorks);
 
 /**
  * The active effects by layer (index in LAYERS): those from characteristic-defining abilities
@@ -286,7 +291,7 @@ export const grantedStaticApplies = (a: AbilityIR): boolean =>
  * there. Only in such a layer is dependency looked for (orderLayer); elsewhere timestamp order
  * is the order.
  */
-function planEffects(state: GameState, derived: readonly ContinuousEffect[]): Plan {
+function planEffects(state: GameState, lib: CardLibrary, derived: readonly ContinuousEffect[]): Plan {
   const lists: Prepared[][] = LAYERS.map(() => []);
   let grants = false;
   let removes = false;
@@ -297,7 +302,10 @@ function planEffects(state: GameState, derived: readonly ContinuousEffect[]): Pl
     const list = lists[LAYERS.indexOf(layer)];
     if (!list) continue;
     const from = e.origin === 'static' ? staticInfo(e) : null;
-    list.push({ e, reads: 'filter' in e.affected ? readsOf(e.affected.filter) : 0, writes: writesOf(e.modify), from });
+    // A copy of a Room has the doors it has unlocked itself (CR 709.5, 707.2).
+    const target = e.modify.k === 'copy' && e.modify.values.room !== undefined && 'locked' in e.affected ? findObject(state, e.affected.locked[0]!) : undefined;
+    const shown = target && e.modify.k === 'copy' ? { ...e, modify: { k: 'copy' as const, values: ownDoors(lib, target, e.modify.values) } } : e;
+    list.push({ e: shown, reads: 'filter' in e.affected ? readsOf(e.affected.filter) : 0, writes: writesOf(e.modify), from });
     if (e.modify.k === 'addAbilities' && e.modify.abilities.some(changesCharacteristics)) grants = true;
     if (removesAll(e.modify)) removes = true;
     if (from !== null && from.first >= LAYER_6) statics = true;
@@ -323,6 +331,9 @@ function number_(q: Quantity, d: Derived): number {
   if (typeof q === 'number') return q;
   // "Each equal to its mana value": the affected permanent's own.
   if ('stat' in q && q.stat === 'manaValue' && q.of.t === 'self') return d.manaValue;
+  // "For each time it has attacked this turn": worked out by statics.ts for every permanent.
+  if ('timesAttacked' in q && q.now) return q.now[d.id] ?? 0;
+  if ('times' in q) return q.times * number_(q.of, d);
   d.partial = true;
   return 0;
 }
@@ -330,7 +341,13 @@ function number_(q: Quantity, d: Derived): number {
 function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>, held: Set<ObjId> = new Set()): void {
   const m = e.modify;
   switch (m.k) {
-    case 'copy': setCopiable(d, m.values); break;
+    case 'copy': {
+      // CR 702.103b: that a bestowed permanent is an Aura is no part of what is copied over (CR 613.2a): it stays one.
+      const aura = d.abilities.some((a) => a.origin.k === 'rule' && a.origin.rule === 'bestow');
+      setCopiable(d, m.values);
+      if (aura) applyBestow(d);
+      break;
+    }
     case 'control': d.controller = m.to; break;
     case 'setTypes':
       if (m.supertypes) d.supertypes = unique(m.supertypes);
@@ -350,7 +367,8 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
     case 'addTypes':
       d.supertypes = union(d.supertypes, m.supertypes);
       d.types = union(d.types, m.types);
-      d.subtypes = union(d.subtypes, m.subtypes);
+      // "~ is the chosen type in addition to its other types": what was chosen as it entered (chosen.ts).
+      d.subtypes = union(d.subtypes, m.chosen ? [...m.subtypes, ...(chosenOf(d).types ?? [])] : m.subtypes);
       abilitiesAtLayer4.add(d.id);
       break;
     case 'removeTypes':
@@ -361,6 +379,7 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
       break;
     case 'setColors': d.colors = sortColors(m.colors); break;
     case 'addColors': d.colors = sortColors([...d.colors, ...m.colors]); break;
+    case 'noManaCost': d.manaCost = []; d.manaValue = 0; break;
     case 'addAbilities':
       d.abilities = [...d.abilities, ...m.abilities.map((ir: AbilityIR): DerivedAbility => ({ ir, origin: { k: 'effect', effect: e.id } }))];
       d.keywords = keywordsOf(d.abilities);
@@ -387,6 +406,8 @@ function applyMod(e: ContinuousEffect, d: Derived, abilitiesAtLayer4: Set<ObjId>
       d.toughness = p;
       break;
     }
+    // statics.ts writes these as the changes they come to; none reaches this place.
+    case 'addLinkedActivated': case 'asLastExiled': break;
   }
 }
 
@@ -426,7 +447,7 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
 
   // CR 611.3: the effects of static abilities are read from the battlefield now, never stored.
   const derived = staticEffects(state, lib);
-  const plan = state.effects.length === 0 && derived.length === 0 ? null : planEffects(state, derived);
+  const plan = state.effects.length === 0 && derived.length === 0 ? null : planEffects(state, lib, derived);
   let among: Record<ObjId, Derived | undefined> = base;
   if (plan && plan.whole && rest) {
     const more = rest().filter((d) => d.zone === 'battlefield' && base[d.id] === undefined);
@@ -613,6 +634,9 @@ function runLayers(
     let list: readonly Prepared[] = plan?.lists[index] ?? [];
     const extra = granted.filter((p) => p.e.layer === layer);
     if (extra.length > 0) list = [...list, ...extra].sort(byTimestamp);
+    // CR 113.11: what can't have an ability has it from no effect, whichever came first: taken away in its place among
+    // the others, for those that ask whether it has the ability (CR 613.8), and once more after all of them.
+    const barred = list.filter((p) => p.e.modify.k === 'removeAbilities' && p.e.modify.barred === true);
     const apply = (p: Prepared, loop: boolean): void => {
       if (index >= LAYER_6 && !stillExists(pass, p)) return;
       for (const d of affectedBy(pass, p, index)) {
@@ -620,7 +644,13 @@ function runLayers(
         // (CR 613.7): which came first is not kept, so the permanent says "check this".
         const m = p.e.modify;
         if (m.k === 'removeAbilities' && d.abilities.some((a) => a.origin.k === 'rule' && a.origin.rule.startsWith('counter:') && (m.which === 'all' || (a.ir.kind === 'keyword' && m.which.includes(a.ir.kw))))) d.partial = true;
+        const had = d.abilities;
         applyMod(p.e, d, pass.retype, held);
+        // CR 113.11: an effect does not give what a permanent can't have, not even for the time until the end of the layer.
+        if (m.k !== 'removeAbilities' && barred.length > 0 && d.abilities !== had) {
+          const never = barred.flatMap((b) => (b.e.modify.k === 'removeAbilities' && b.e.modify.which !== 'all' && affectedBy(pass, b, index).includes(d) ? b.e.modify.which as readonly string[] : []));
+          if (never.length > 0) { d.abilities = d.abilities.filter((a) => had.includes(a) || a.ir.kind !== 'keyword' || !never.includes(a.ir.kw)); d.keywords = keywordsOf(d.abilities); }
+        }
         // "Becomes a Frog" comes after the characteristic-defining ability and replaces the creature types (CR 613.3, 205.1a).
         if (m.k === 'setTypes' && m.subtypes) d.everyCreatureType = false;
         // Said after each effect of layer 6, not once at its end: the next effect there may ask
@@ -631,6 +661,7 @@ function runLayers(
     };
     if (plan?.ordered[index] || (extra.length > 0 && list.some((p) => p.reads !== 0))) orderLayer(pass, list, index, apply);
     else for (const p of list) apply(p, false);
+    for (const p of barred) apply(p, false);
     afterLayer(state, layer, bf, pass.retype);
     if (layer === '6' && plan) granted = applyGranted(state, lib, bf, plan);
   }
@@ -655,13 +686,16 @@ function runLayers(
 /**
  * The static abilities permanents were given by other effects, now that layer 6 has said which
  * abilities each has ('Creatures you control have "Other creatures get +1/+1"'): one whose
- * every part works in layer 7 becomes effects there, with the timestamp of CR 613.7a. One that
- * would change types, colours or abilities is not applied (its layer is past, and the order
- * among such abilities is a dependency of its own): the permanent says "check this".
+ * every part works in layer 7 becomes effects there, with the timestamp of CR 613.7a. Keywords
+ * the permanent so gives itself ("During your turn, this creature has first strike") are given
+ * here, at the end of layer 6: that effect depends on the one that gave the ability (CR 613.8a).
+ * One that would change types, colours or other permanents' abilities is not applied (its layer is
+ * past, and the order among such abilities is a dependency of its own): the permanent says "check this".
  */
 function applyGranted(state: GameState, lib: CardLibrary, bf: Derived[], plan: Plan): Prepared[] {
   const out: Prepared[] = [];
   for (const d of bf) {
+    const own: ContinuousEffect[] = [];
     for (let i = 0; i < d.abilities.length; i++) {
       const a = d.abilities[i] as DerivedAbility;
       const origin = a.origin;
@@ -670,8 +704,16 @@ function applyGranted(state: GameState, lib: CardLibrary, bf: Derived[], plan: P
       let at = 0;
       for (const p of plan.lists[LAYER_6] ?? []) if (p.e.id === origin.effect) at = p.e.timestamp;
       for (const e of grantedStaticEffects(state, lib, d.id, d.controller, a.ir, origin.effect + ':' + i, at)) {
-        out.push({ e, reads: 'filter' in e.affected ? readsOf(e.affected.filter) : 0, writes: writesOf(e.modify), from: null });
+        if (e.layer === '6') own.push(e);
+        else out.push({ e, reads: 'filter' in e.affected ? readsOf(e.affected.filter) : 0, writes: writesOf(e.modify), from: null });
       }
+    }
+    for (const e of own) {
+      if (e.modify.k !== 'addAbilities') continue;
+      // An effect that takes such a keyword away: which of the two came last is not worked out here.
+      const kws = keywordsOf(e.modify.abilities.map((ir) => ({ ir, origin: { k: 'effect', effect: e.id } })));
+      if ((plan.lists[LAYER_6] ?? []).some((p) => p.e.modify.k === 'removeAbilities' && p.e.modify.which !== 'all' && p.e.modify.which.some((k) => kws.includes(k)) && 'locked' in p.e.affected && p.e.affected.locked.includes(d.id))) { d.partial = true; continue; }
+      applyMod(e, d, new Set());
     }
   }
   return out;
@@ -683,8 +725,8 @@ function afterLayer(state: GameState, layer: Layer, bf: Derived[], retype: Set<O
     for (const d of bf) {
       if (!d.faceDown) continue;
       applyFaceDown(d);
-      // CR 701.58a: a cloaked permanent has ward {2} from the start, for later effects to remove.
-      if (state.objects[d.id]?.designations?.includes('cloaked')) {
+      // CR 701.58a, 702.168a: a cloaked or disguised permanent has ward {2} from the start, for later effects to remove.
+      if (state.objects[d.id]?.designations?.some((x) => x === 'cloaked' || x === 'disguised')) {
         d.abilities = [{ ir: keywordAbility('ward', { cost: { mana: [{ kind: 'generic', n: 2 }], parts: [] } }), origin: { k: 'rule', rule: 'cloak' } }];
         d.keywords = ['ward'];
       }

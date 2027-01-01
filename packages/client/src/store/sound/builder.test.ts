@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeWorkers } from '../../audio/fakeAudio.js';
-import { createBuilder, type BuildReply } from './builder.js';
+import { createBuilder, IDLE_MS, type BuildReply } from './builder.js';
 import { render, type SoundRequest } from './render.js';
 
 const DRAW: SoundRequest = { kind: 'slot', slot: 'draw' };
@@ -78,5 +78,35 @@ describe('a worker that does not work', () => {
       }
     });
     expect(await createBuilder()(DRAW)).not.toBeNull();
+  });
+});
+
+describe('a worker with nothing to do', () => {
+  const answer = (worker: ReturnType<typeof fakeWorkers>[number], id: number): void => worker.onmessage!({ data: { id, made: null } });
+
+  it('is stopped after a while, not between two sounds, and one is started again when needed', async () => {
+    vi.useFakeTimers();
+    try {
+      const workers = fakeWorkers();
+      const build = createBuilder();
+      const first = build(DRAW);
+      const second = build(SMUG);
+      answer(workers[0]!, 1);
+      vi.advanceTimersByTime(IDLE_MS * 2);
+      expect(workers[0]!.terminated).toBe(false); // the second is still being made
+      answer(workers[0]!, 2);
+      vi.advanceTimersByTime(IDLE_MS - 1);
+      void build(DRAW);
+      vi.advanceTimersByTime(IDLE_MS * 2);
+      expect(workers[0]!.terminated).toBe(false);
+      answer(workers[0]!, 3);
+      vi.advanceTimersByTime(IDLE_MS);
+      expect(workers[0]!.terminated).toBe(true);
+      expect(await Promise.all([first, second])).toEqual([null, null]);
+      void build(DRAW);
+      expect(workers).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

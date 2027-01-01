@@ -1,16 +1,23 @@
 // Counters on permanents and players, and proliferate (CR 122, 701.34).
+import { playerCounterAmount } from '../replace.js';
 import { makePrompt } from '../agenda.js';
+import { allChars, chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import { dividedShares } from '../division.js';
 import { emit } from '../events.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { GameState, ObjId, Seat, Target } from '../state.js';
+import { matchesObjectFilter } from '../layers.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
 import { countersOn, findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, objectsOf, playersOfRef, quantity, whole } from './context.js';
+import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, playersMeant, playersOfRef, quantity, speakOf, whole } from './context.js';
 import { began, resultLog } from './results.js';
+import { proliferations } from '../replace.js';
+import { seatWord } from '../turnOrder.js';
 import { putCounters } from '../replaceTasks.js';
+import { countText } from '../text/explain.js';
+import { counterChoices } from '../text/explainChance.js';
 
 /** As many again of each counter the object has, or of one kind (CR 701.10e). */
 export function doubleCounters(run: Run, step: StepOf<'doubleCounters'>): Out {
@@ -27,22 +34,109 @@ export function doubleCounters(run: Run, step: StepOf<'doubleCounters'>): Out {
   return 'next';
 }
 
-export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] | null): Out {
+/** CR 122.5: a counter is moved only if it can be taken off the one and put onto the other, two different objects; otherwise nothing happens. */
+/**
+ * "Move any number of +1/+1 counters from ~ onto other creatures" (CR 122.5, 608.2d): one division
+ * of what is on it among itself and the others; its own share stays where it is.
+ */
+export function spreadCounters(run: Run, step: StepOf<'spreadCounters'>, answers: Answer[] | null): Out {
+  const { state, lib } = run;
+  const from = objectsOf(run, step.from)[0];
+  if (from === undefined || findObject(state, from)?.zone !== 'battlefield') return 'next';
+  const total = getObject(state, from).counters[step.kind] ?? 0;
+  const force = rulesInForce(state, lib);
+  const onto = allChars(state, lib, 'battlefield').filter((d) => d.id !== from && matchesObjectFilter(state, step.onto, d, run.you, run.self, filterEnv(run)) && !countersForbidden(state, lib, { obj: d.id }, step.kind, force)).map((d) => d.id);
+  if (total <= 0 || onto.length === 0) return 'next';
+  const among = [from, ...onto];
+  if (!answers) {
+    return askFor(run, makePrompt(state, {
+      seat: run.you, for: run.obj.id, title: 'moving ' + step.kind + ' counters (its own share stays on it)',
+      body: { k: 'divide', total, among: among.map((obj) => ({ obj })), min: 0 }, default: { k: 'divide', amounts: among.map((_id, k) => (k === 0 ? total : 0)) },
+    }));
+  }
+  const a = answers[0];
+  const amounts = a && a.k === 'divide' ? a.amounts : [];
+  const moved = onto.flatMap((id, k) => { const n = Math.max(0, Math.floor(amounts[k + 1] ?? 0)); return n > 0 ? [{ id, n }] : []; });
+  const sum = moved.reduce((s, m) => s + m.n, 0);
+  if (sum <= 0 || sum > total) return 'next';
+  changeCounters(state, { obj: from }, step.kind, -sum, run.you);
+  for (const m of moved) putCounters(state, lib, m.id, step.kind, m.n, run.you);
+  run.memo.them = moved.map((m) => m.id);
+  return 'next';
+}
+
+export function moveCounters(run: Run, step: StepOf<'moveCounters'>, answers: Answer[] | null): Out {
+  const { state, memo } = run;
+  const on = (id: ObjId | undefined): id is ObjId => id !== undefined && findObject(state, id)?.zone === 'battlefield';
+  const from = objectsOf(run, step.from)[0];
+  const to = objectsOf(run, step.to)[0];
+  if (!on(from) || !on(to) || from === to) return 'next';
+  const force = rulesInForce(state, run.lib);
+  const held = getObject(state, from).counters;
+  const kinds = Object.keys(held).filter((k) => (held[k] ?? 0) > 0 && (step.kind === undefined || step.kind === k) && !countersForbidden(state, run.lib, { obj: to }, k, force)).sort();
+  if (kinds.length === 0) return 'next';
+  let moved = kinds;
+  if (!step.all && !step.any && kinds.length > 1) {
+    if (!answers) {
+      return askFor(run, makePrompt(state, {
+        seat: run.you, for: run.obj.id, title: 'choosing a kind of counter',
+        body: { k: 'chooseType', options: kinds, free: false, text: 'Choose the kind of counter to move.' }, default: { k: 'chooseType', type: kinds[0] as string },
+      }));
+    }
+    const a = answers[0];
+    moved = [a && a.k === 'chooseType' && kinds.includes(a.type) ? a.type : (kinds[0] as string)];
+  }
+  if (step.any) {
+    // How many of each kind, all asked at once (CR 608.2d); the number is what there is or less.
+    if (!answers) {
+      return askFor(run, kinds.map((kind) => makePrompt(state, {
+        seat: run.you, for: run.obj.id, title: 'moving ' + kind + ' counters',
+        body: { k: 'chooseNumber', min: 0, max: held[kind] ?? 0, text: 'Move how many ' + kind + ' counters?' }, default: { k: 'chooseNumber', n: held[kind] ?? 0 },
+      })));
+    }
+  }
+  const asked = (i: number, most: number): number => { const a = answers?.[i]; return a?.k === 'chooseNumber' ? Math.max(0, Math.min(most, Math.floor(a.n))) : most; };
+  for (const [i, kind] of moved.entries()) {
+    const n = step.any ? asked(i, held[kind] ?? 0) : step.all ? (held[kind] ?? 0) : 1;
+    if (n <= 0) continue;
+    changeCounters(state, { obj: from }, kind, -n, run.you);
+    putCounters(state, run.lib, to, kind, n, run.you);
+  }
+  memo.them = [to];
+  return 'next';
+}
+
+export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[] | null): Out {
+  const by = asked.byThem && asked.on.t === 'each' && asked.on.of ? playersOfRef(told, asked.on.of)[0] : told.you;
+  if (by === undefined) return 'next';
+  const run: Run = by === told.you ? told : { ...told, you: by };
   const { state, memo } = run;
   let step = asked;
+  if (asked.like || asked.samePut) {
+    // The counters the permanent that left had, as it last was (CR 122.8, 603.10a), put on this one.
+    const had = asked.like ? derivedOf(run, asked.like)?.counters ?? {}
+      // "The same number and kind": what the event put, whatever is on it now.
+      : Object.fromEntries(Object.entries(run.st.bindings).flatMap(([k, b]) => (k.startsWith('put:') && 'n' in b ? [[k.slice(4), b.n]] : [])));
+    const on = objectsOf(run, asked.on).filter((id) => findObject(state, id)?.zone === 'battlefield');
+    const force = rulesInForce(state, run.lib);
+    for (const id of on) for (const [kind, n] of Object.entries(had)) if (n > 0 && !countersForbidden(state, run.lib, { obj: id }, kind, force)) putCounters(state, run.lib, id, kind, n, run.you);
+    memo.them = on;
+    return 'next';
+  }
   if (asked.kinds && asked.kinds.length > 0 && !asked.remove) {
     // "Your choice of a flying, lifelink, or indestructible counter" (CR 608.2d): the kind is chosen now, in front of everyone.
     const kinds = asked.kinds;
     if (!answers && kinds.length > 1) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing a kind of counter',
-        body: { k: 'chooseType', options: [...kinds], free: false, text: 'Choose the kind of counter.' }, default: { k: 'chooseType', type: kinds[0] as string },
+        body: { k: 'chooseType', options: [...kinds], free: false, text: 'Choose the kind of counter' + (asked.amounts ? ': ' + counterChoices(kinds, asked.amounts, countText) : '') + '.' }, default: { k: 'chooseType', type: kinds[0] as string },
       }));
     }
     const a = answers?.[0];
     const kind = a && a.k === 'chooseType' && kinds.includes(a.type) ? a.type : (kinds[0] as string);
     emit(state, 'public', { k: 'choice', seat: run.you, text: (/^[aeiou]/.test(kind) ? 'an ' : 'a ') + kind + ' counter' });
-    step = { ...asked, kind };
+    const many = asked.amounts?.[kinds.indexOf(kind)];
+    step = { ...asked, kind, ...(many === undefined ? {} : { n: many }) };
   }
   if (step.divide && !step.remove) {
     // "Distribute three +1/+1 counters among ...": the shares announced with the targets (CR 601.2d, division.ts).
@@ -55,7 +149,7 @@ export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] 
       if ('obj' in share.to) { putCounters(state, run.lib, share.to.obj, step.kind, share.n, run.you); ids.push(share.to.obj); }
       else changeCounters(state, share.to, step.kind, share.n, run.you);
     }
-    if (ids.length > 0) memo.them = ids;
+    speakOf(run, step.on, ids);
     return 'next';
   }
   if (step.remove && step.all) {
@@ -69,26 +163,47 @@ export function counters(run: Run, asked: StepOf<'counters'>, answers: Answer[] 
         changeCounters(state, { obj: id }, kind, -(held[kind] ?? 0), run.you);
       }
     }
-    if (ids.length > 0) memo.them = ids;
+    // "Each opponent loses all counters" (CR 122.1): poison counters are kept apart from the others.
+    for (const seat of playersMeant(run, step.on)) {
+      const p = state.players[seat];
+      if (!p) continue;
+      const held: Record<string, number> = { ...p.counters, ...(p.poison > 0 ? { poison: p.poison } : {}) };
+      for (const [kind, n] of Object.entries(held)) {
+        if (n <= 0 || (step.kind !== '*' && kind !== step.kind)) continue;
+        resultLog(run).countersRemoved += n;
+        changeCounters(state, { player: seat }, kind, -n, run.you);
+      }
+    }
+    speakOf(run, step.on, ids);
     return 'next';
   }
-  const n = whole(quantity(run, step.n));
-  if (n === null) return MANUAL('Put or remove the counters (the engine could not work out how many).');
+  const all = whole(quantity(run, step.n));
+  if (all === null) return MANUAL('Put or remove the counters (the engine could not work out how many).');
   const ids = objectsOf(run, step.on);
   // Counters that were not there were not removed (CR 609.3).
   if (step.remove) began(run, 'countersRemoved');
-  if (step.remove) for (const id of ids) resultLog(run).countersRemoved += Math.min(n, countersOn(getObject(state, id), step.kind));
+  if (step.remove) for (const id of ids) resultLog(run).countersRemoved += Math.min(all, countersOn(getObject(state, id), step.kind));
+  else began(run, 'countersPut');
+  const on = (id: ObjId): number => getObject(state, id).counters[step.kind] ?? 0;
   // CR 614.17, 101.2: counters a rule in force says can't be put there are not put.
   const force = step.remove ? [] : rulesInForce(state, run.lib);
   const may = (on: Target): boolean => step.remove === true || !countersForbidden(state, run.lib, on, step.kind, force);
   // Putting counters meets "twice that many" and "that many plus one" (CR 614.1a; replaceTasks.ts asks about their order).
+  const own = step.own === undefined ? null : new Map(ids.map((id) => [id, Math.max(0, chars(state, run.lib, id)[step.own as 'power'] ?? 0)]));
   for (const id of ids) {
+    const n = own ? own.get(id) ?? 0 : all;
+    if (n === 0 && own) continue;
     if (!may({ obj: id })) continue;
     if (step.remove) changeCounters(state, { obj: id }, step.kind, -n, run.you);
-    else putCounters(state, run.lib, id, step.kind, n, run.you);
+    else {
+      const had = on(id);
+      putCounters(state, run.lib, id, step.kind, n, run.you);
+      // Only +1/+1 counters are ever asked after ("if you put two or more +1/+1 counters on creatures this way").
+      if (step.kind === '+1/+1' && chars(state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + Math.max(0, on(id) - had);
+    }
   }
-  for (const seat of playersOfRef(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -n : n, run.you);
-  if (ids.length > 0) memo.them = ids;
+  for (const seat of playersMeant(run, step.on)) if (may({ player: seat })) changeCounters(state, { player: seat }, step.kind, step.remove ? -all : playerCounterAmount(state, run.lib, step.kind, all, run.you), run.you);
+  speakOf(run, step.on, ids);
   return 'next';
 }
 
@@ -130,9 +245,20 @@ export function changeCounters(state: GameState, on: Target, kind: string, delta
 }
 
 /** CR 701.34a: the controller chooses any number of permanents and players that have counters; each gets one more of each kind it has. */
-export function proliferate(run: Run, answers: readonly Answer[] | null): Out {
+export function proliferate(run: Run, step: StepOf<'proliferate'>, answers: readonly Answer[] | null): Out {
   const { state, memo } = run;
+  // "Proliferate X times": one after the other, each with choices of its own.
+  if (step.n !== undefined && !answers) {
+    const n = whole(quantity(run, step.n));
+    if (n === null) return MANUAL('How many times to proliferate is not known here.');
+    memo.q.splice(1, 0, ...Array.from({ length: Math.min(n, 100) }, () => ({ op: 'proliferate' as const })));
+    return 'next';
+  }
   const kinds = (c: Record<string, number>): string[] => Object.keys(c).filter((k) => (c[k] ?? 0) > 0);
+  if (!answers && !step.settled) {
+    const times = Math.min(proliferations(state, run.lib, run.you), 100);
+    if (times > 1) return Array.from({ length: times }, () => ({ op: 'proliferate' as const, settled: true as const }));
+  }
   if (!answers) {
     const from = state.zones.battlefield.filter((id) => kinds(getObject(state, id).counters).length > 0);
     const seats = state.players.filter((p) => isPlaying(state, p.seat) && (p.poison > 0 || kinds(p.counters).length > 0)).map((p) => p.seat);
@@ -148,10 +274,12 @@ export function proliferate(run: Run, answers: readonly Answer[] | null): Out {
     for (const seat of seats) {
       prompts.push(makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'proliferating',
-        body: { k: 'yesNo', text: 'Does the player in seat ' + (seat + 1) + ' get one more of each kind of counter they have?' }, default: { k: 'yesNo', yes: false },
+        body: { k: 'yesNo', text: 'Does ' + seatWord(seat) + ' get one more of each kind of counter they have?' }, default: { k: 'yesNo', yes: false },
       }));
     }
     if (prompts.length > 0) return askFor(run, prompts);
+    emit(state, 'public', { k: 'proliferated', seat: run.you });
+    memo.them = [];
     return 'next';
   }
   const asked = memo.scr as { from: ObjId[]; seats: Seat[] };
@@ -159,15 +287,22 @@ export function proliferate(run: Run, answers: readonly Answer[] | null): Out {
   const chosen = offset === 1 ? [...new Set(chosenOf([...answers], 0))].filter((id) => asked.from.includes(id) && findObject(state, id) !== undefined) : [];
   const force = rulesInForce(state, run.lib);
   const may = (on: Target, kind: string): boolean => !countersForbidden(state, run.lib, on, kind, force);
-  for (const id of chosen) for (const kind of kinds(getObject(state, id).counters)) if (may({ obj: id }, kind)) putCounters(state, run.lib, id, kind, 1, run.you);
+  // "That had a counter put on them this way": only where one really was put.
+  const given = chosen.filter((id) => {
+    const before = clone(getObject(state, id).counters);
+    for (const kind of kinds(before)) if (may({ obj: id }, kind)) putCounters(state, run.lib, id, kind, 1, run.you);
+    return Object.entries(getObject(state, id).counters).some(([kind, n]) => n > (before[kind] ?? 0));
+  });
+  emit(state, 'public', { k: 'proliferated', seat: run.you });
   asked.seats.forEach((seat, k) => {
     const a = answers[offset + k];
     if (a?.k !== 'yesNo' || !a.yes) return;
     const p = state.players[seat];
     if (!p) return;
-    if (p.poison > 0 && may({ player: seat }, 'poison')) changeCounters(state, { player: seat }, 'poison', 1);
-    for (const kind of kinds(p.counters)) if (may({ player: seat }, kind)) changeCounters(state, { player: seat }, kind, 1);
+    const got = (kind: string): number => playerCounterAmount(state, run.lib, kind, 1, run.you);
+    if (p.poison > 0 && may({ player: seat }, 'poison')) changeCounters(state, { player: seat }, 'poison', got('poison'));
+    for (const kind of kinds(p.counters)) if (may({ player: seat }, kind)) changeCounters(state, { player: seat }, kind, got(kind));
   });
-  memo.them = chosen;
+  memo.them = given;
   return 'next';
 }

@@ -66,8 +66,8 @@ export function shortcutFor(e: KeyLike): Shortcut | null {
 export const SHORTCUTS: readonly (readonly [keys: string, what: string])[] = [
   ['Space / Enter', 'Press the big button: pass, or the answer it shows'],
   ['Esc', 'Back out: close what is open, unpick a blocker, cancel the spell you are casting'],
-  ['E', 'Pass to the end of this turn'],
-  ['N', 'Pass until something happens (press again to stop passing)'],
+  ['E', 'Pass to the end of this turn, without attacking'],
+  ['N', 'Pass until something happens; while the game passes for you: stop passing'],
   ['B', 'While choosing attackers: attack with everything'],
   ['1 – 9', 'Pick the option with that number in the question being asked'],
   ['Z / U', 'Undo, when Undo is offered'],

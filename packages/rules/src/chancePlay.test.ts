@@ -4,7 +4,6 @@
 // same game), and every roll, flip and random pick is an event everyone gets.
 import { describe as suite, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { defaultAnswer } from './engine.js';
 import { isAutomatic } from './effects.js';
 import type { GameEvent } from './events.js';
 import { visibleTo } from './events.js';
@@ -248,12 +247,9 @@ suite('a word chosen on resolution (CR 608.2d, 111.10)', () => {
 
   it('with none of them to sacrifice the cost cannot be paid', () => {
     const t = playTable({ battlefield: [[forge, bear('Test Bystander')], []] });
-    t.d.act(0, { t: 'activate', obj: t.sc.id('Test Trinket Forge'), ability: 0 });
-    // Nothing pays the cost (a creature is not one of the tokens): no plan is proposed, and the way on is to take the activation back.
-    expect(t.sc.state.pending?.prompts[0]?.body).toMatchObject({ k: 'pay', plan: null });
-    const back = defaultAnswer(t.sc.state, t.sc.lib, 0);
-    expect(back?.t).not.toBe('answer');
-    if (back) t.d.act(0, back);
+    // Nothing pays the cost (a creature is not one of the tokens): it is refused with the reason, and nothing is asked (CR 602.2b, 601.2h).
+    expect(t.d.refuse(0, { t: 'activate', obj: t.sc.id('Test Trinket Forge'), ability: 0 })).toBe('You cannot pay this cost: Sacrifice a Blood, Food, or Treasure token.');
+    expect(t.sc.state.pending).toBeNull();
     expect(t.sc.state.zones.stack).toHaveLength(0);
     expect(t.sc.find('Test Trinket Forge').status.tapped).toBe(false);
     expect(t.sc.find('Test Bystander').zone).toBe('battlefield');

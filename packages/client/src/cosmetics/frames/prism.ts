@@ -2,7 +2,7 @@
 // corners, a rainbow sheen sweeping the face, and shards in orbit.
 import { rng, roundedRect } from '../fx.js';
 import type { FrameCosmetic, FrameEffect, Rect } from '../types.js';
-import { TAU, addSparkle, corners, edge, frac, halo, strokeBox } from './common.js';
+import { TAU, addSparkle, corners, edge, frac, strokeBox } from './common.js';
 
 function create(card: Rect): FrameEffect {
   const { x, y, width: w, height: h } = card;

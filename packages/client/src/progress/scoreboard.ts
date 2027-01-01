@@ -31,15 +31,16 @@ export interface MatchReport {
   practice?: boolean;
 }
 
-/** A player's name with their level, when the room has told it. */
+/** A player's level, when the room has told it; a computer player has none. */
 const levelled = (rows: readonly ReceiptRow[], name: string): string => {
   const level = rows.find((r) => r.name === name)?.level;
   return level === undefined ? '' : `Lv ${level.toLocaleString('en-US')}`;
 };
 
 /**
- * Everyone's end of the match: a name and level each, and the receipt of whichever is picked. It
- * fills in as the others' apps send theirs. Returns the panel and what stops it listening.
+ * Everyone's end of the match: a name and level each, and the receipt of whichever is picked, or the
+ * statistics of a computer player, who has neither level nor receipt. It fills in as the others' apps
+ * send theirs. Returns the panel and what stops it listening.
  */
 function everyonePanel(gameId: string, withStats = false): { element: HTMLElement; stop(): void } {
   const tabs = make('div', 'sb-players');
@@ -56,7 +57,7 @@ function everyonePanel(gameId: string, withStats = false): { element: HTMLElemen
           picked = picked === row.seat ? null : row.seat;
           draw();
         });
-        tab.append(make('span', 'sb-lv', `Lv ${n(row.level)}`));
+        if (row.level !== undefined) tab.append(make('span', 'sb-lv', `Lv ${n(row.level)}`));
         return tab;
       }),
     );
@@ -66,9 +67,9 @@ function everyonePanel(gameId: string, withStats = false): { element: HTMLElemen
     drawn = key;
     if (!row) return shown.replaceChildren();
     shown.replaceChildren(
-      row.receipt ? xpPanel(row.receipt, true) : make('p', 'sb-dim', 'Their receipt has not arrived yet.'),
+      ...(row.bot ? [] : [row.receipt ? xpPanel(row.receipt, true) : make('p', 'sb-dim', 'Their receipt has not arrived yet.')]),
       // A player has their own on their screen; a watcher has no other place to read them.
-      ...(withStats && row.stats ? [statsPanel({ stats: row.stats, ...(row.advanced ? { advanced: row.advanced } : {}), seconds: row.seconds ?? 0 }, row.receipt, `${row.name}’s match statistics`)] : []),
+      ...((withStats || row.bot) && row.stats ? [statsPanel({ stats: row.stats, ...(row.advanced ? { advanced: row.advanced } : {}), seconds: row.seconds ?? 0 }, row.receipt, `${row.name}’s match statistics`)] : []),
     );
   };
   draw();

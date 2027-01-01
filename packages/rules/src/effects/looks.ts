@@ -11,15 +11,22 @@
 // seen them. Cards revealed on their way elsewhere are shown, the game waits for their
 // controller to go on, and then they move (CR 400.7: as new objects nobody has seen).
 import { makePrompt } from '../agenda.js';
+import { randomizeBottom } from '../bottom.js';
+export { randomizeBottom } from '../bottom.js';
 import { allChars } from '../characteristics.js';
 import { matchBody } from '../layers.js';
 import type { Answer } from '../prompts.js';
-import { shuffle } from '../rng.js';
 import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, moveAll, players, quantity, showTo, topOf, whole } from './context.js';
+import { ableToEnter, thenEnchant } from './aside.js';
+import { asksAbout } from './flow.js';
+import { began, moveNoted, noteHere, setAside } from './results.js';
+import { filterEnv, MANUAL, askFor, chosenOf, moveAll, players, quantity, showTo, topOf, whole } from './context.js';
+
+/** The question in which order the rest of the cards go under a library (CR 401.4). */
+export const UNDER_IN_ORDER = 'These cards go on the bottom of your library. Choose them in the order they go there: the first is the highest, and those you do not choose go under the others as they lie.';
 
 /**
  * Shows cards for the time of this resolution only: as showTo, and the memo keeps who could see
@@ -46,20 +53,6 @@ export function endLooks(state: GameState, memo: Memo): void {
     if (o && (o.zone === 'library' || o.zone === 'hand')) o.revealedTo = l.prev === 'all' ? 'all' : [...l.prev];
   }
   delete memo.looked;
-}
-
-/**
- * Puts the cards just moved to the bottom of a library into a random order there (CR 701.20,
- * "in a random order"): the places they hold are dealt out again with the game's generator. No
- * event says which card went where, so nobody can tell, the seats that saw them move included.
- */
-export function randomizeBottom(state: GameState, seat: Seat, ids: readonly ObjId[]): void {
-  const library = zoneList(state, 'library', seat);
-  const places = ids.map((id) => library.indexOf(id)).filter((i) => i >= 0).sort((a, b) => a - b);
-  if (places.length < 2) return;
-  const cards = places.map((i) => library[i] as ObjId);
-  shuffle(state, cards);
-  places.forEach((at, k) => { library[at] = cards[k] as ObjId; });
 }
 
 export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): Out {
@@ -94,14 +87,17 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
     return 'next';
   }
   const all: ObjId[] = [];
+  if (step.reveal) began(run, 'revealed');
   for (const seat of seats) {
     const ids = cardsOf(seat);
+    if (step.reveal) for (const id of ids) noteHere(run, 'revealed', id);
     all.push(...ids);
     if (step.reveal) showTo(state, ids, 'all');
     else if (looker(seat) === seat) showTo(state, ids, [seat]);
     else showForNow(run, ids, [looker(seat)]);
   }
   memo.them = all;
+  setAside(run, all, all.length === 1 ? all : []);
   if (first === undefined || all.length === 0) return 'next';
   if (step.reorder) {
     if (all.length < 2) return 'next';
@@ -124,7 +120,7 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
       default: { k: 'chooseObjects', objs: [] },
     }));
   }
-  const asksAnyway = next !== undefined && (next.op === 'may' || next.op === 'chooses') && next.who === 'you';
+  const asksAnyway = next !== undefined && (((next.op === 'may' || next.op === 'chooses') && next.who === 'you') || (next.op === 'if' && asksAbout(run, next)));
   if (step.reveal || theirs.length === 0 || asksAnyway) return 'next';
   return askFor(run, makePrompt(state, {
     seat: run.you, title: 'looking at cards', private: true,
@@ -143,15 +139,25 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
   // From the top down, to the first card that fits (CR 701.20a); with none, the whole library.
   const top = [...zoneList(state, 'library', seat)].reverse();
   const fits = new Set(allChars(state, lib, 'library')
-    .filter((d) => d.owner === seat && matchBody(state, { ...step.until, controller: 'any' }, d, seat, run.self)).map((d) => d.id));
-  const at = top.findIndex((id) => fits.has(id));
+    .filter((d) => d.owner === seat && matchBody(state, { ...step.until, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
   if (!answers) {
-    const revealed = at < 0 ? top : top.slice(0, at + 1);
+    const want = step.n === undefined ? 1 : whole(quantity(run, step.n));
+    if (want === null) return MANUAL('the number of cards to reveal until');
+    let seen = 0;
+    const at = want <= 0 ? -1 : top.findIndex((id) => fits.has(id) && ++seen === want);
+    // Until none: nothing is revealed. The number is kept: what comes back may be counted differently by then.
+    const revealed = want <= 0 ? [] : at < 0 ? top : top.slice(0, at + 1);
+    memo.want = want;
     if (revealed.length === 0) {
       memo.them = [];
+      setAside(run, []);
+      // "Then shuffle the rest": the library is shuffled all the same (CR 701.24).
+      if (step.rest === 'shuffle') zones.shuffleLibrary(state, lib, seat);
       return 'next';
     }
     memo.scr = revealed;
+    // Exiled one at a time, face up (CR 406.3): nothing is shown on the library first.
+    if (step.exiles) return revealUntil(run, step, []);
     // Everyone sees the cards where they are, and their controller says when to go on: the log
     // and every view name them before they move.
     showTo(state, revealed, 'all');
@@ -162,10 +168,35 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
     }));
   }
   // The cards that were shown and are still there (a fix may have moved one meanwhile).
-  const revealed = (Array.isArray(memo.scr) ? (memo.scr as ObjId[]) : []).filter((id) => top.includes(id));
-  const hit = revealed.filter((id) => fits.has(id)).slice(0, 1);
-  const rest = revealed.filter((id) => !hit.includes(id));
-  const moved = moveAll(run, hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
+  const said = memo.scr !== null && typeof memo.scr === 'object' && !Array.isArray(memo.scr) && Array.isArray(memo.scr.under) ? (memo.scr.under as ObjId[]) : null;
+  const revealed = (said ?? (Array.isArray(memo.scr) ? (memo.scr as ObjId[]) : [])).filter((id) => top.includes(id));
+  const found = revealed.filter((id) => fits.has(id)).slice(0, memo.want ?? 1);
+  // An Aura with nothing to enchant can't be put onto the battlefield (CR 303.4g): it goes where the rest go.
+  const hit = step.to === 'battlefield' ? ableToEnter(run, found, seat) : found;
+  let rest = revealed.filter((id) => !hit.includes(id));
+  // CR 401.4: the player whose library it is puts them there in the order they like. Asked before anything moves.
+  if (step.rest === 'bottom' && step.to !== 'aside' && !step.exiles && rest.length > 1) {
+    if (said === null) {
+      memo.scr = { under: revealed };
+      return askFor(run, makePrompt(state, {
+        seat, title: 'putting cards on the bottom of their library',
+        body: { k: 'chooseObjects', from: rest, min: 0, max: rest.length, text: UNDER_IN_ORDER },
+        default: { k: 'chooseObjects', objs: [] },
+      }));
+    }
+    const order = [...new Set(chosenOf(answers, 0))].filter((id) => rest.includes(id));
+    rest = [...order, ...rest.filter((id) => !order.includes(id))];
+  }
+  if (step.exiles || step.to === 'aside') {
+    // Set aside for what follows: exiled face up, or left on the library as shown (Ref aside).
+    const wanted = new Set(hit.map((id) => getObject(state, id).card));
+    const all = step.exiles ? moveNoted(run, 'exiled', revealed, 'exile', 'effect') : revealed;
+    const found = step.exiles ? all.filter((id) => wanted.has(getObject(state, id).card)) : hit;
+    setAside(run, all, found);
+    memo.them = found;
+    return 'next';
+  }
+  const moved = step.to === 'exile' ? moveNoted(run, 'exiled', hit, 'exile', 'effect') : moveAll(run, hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
   if (step.rest === 'graveyard') moveAll(run, rest, 'graveyard', 'effect');
   else if (step.rest === 'shuffle') zones.shuffleLibrary(state, lib, seat);
   else {
@@ -173,5 +204,5 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
     if (step.rest === 'bottomRandom') randomizeBottom(state, seat, under);
   }
   memo.them = moved;
-  return 'next';
+  return thenEnchant(run, moved);
 }

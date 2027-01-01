@@ -12,11 +12,31 @@ from the browser, all under `packages/client/src/desktop/` and switched on by `i
 - **Cards.** The app keeps its own card folder, laid out as Cockatrice lays out its data folder
   (`customsets/`, `pics/CUSTOM/<set>/`, `decks/`, `cards.xml`, `tokens.xml`), so the ordinary card
   loader reads it. On start it compares the folder with the group's shared Google Drive folder and
-  fetches only what is new or changed (`cardSync.ts` plans, `syncRun.ts` carries out,
-  `startScreen.ts` is the screen). A first run can take the files from a Cockatrice folder already
+  fetches only what is new or changed. `startScreen.ts` is the screen; the work is done by the shell
+  (`src-tauri/src/sync.rs`, asked through `shellSync.ts`). When the shell fails, the page does the
+  same itself (`cardSync.ts` plans, `syncRun.ts` carries out), so a rule changed in one must be
+  changed in the other. A first run can take the files from a Cockatrice folder already
   on the computer, matched by content (`migrate.ts`). The player may keep the folder anywhere
   (`library.ts`); the default is `library` in the app's local data folder. **Re-scan cards** on
   the home screen does the same again without a restart (`rescan.ts`).
+- **Card pictures.** The page never reads an original from the card folder. The shell
+  (`packages/desktop/src-tauri/src/pictures.rs`) makes the two copies the screen shows, 672 and 336
+  pixels wide, and serves them at `http://cardpic.localhost/<name>`; the page asks for a picture by its
+  place in the card folder and gets those names (`shellPictures.ts`). Copies are kept in
+  `card-pictures` in the app's local data folder, at most 512 MB, the longest unused going first; the
+  folder can be deleted at any time. A picture the shell refuses (damaged, over 64 MB or 24 million
+  pixels, in ink colours, or in a card folder on a network drive) is read and shrunk by the page, as in
+  a browser. The sizes and rules are those of `data/shrinkImage.ts`: change both together, and raise
+  `RECIPE` in `pictures.rs`. Pictures from Scryfall are in the browser's own storage, not in files, and
+  stay with the page.
+- **Reading the cards.** The shell reads and parses `cards.xml`, `tokens.xml` and `customsets/*.xml`
+  (`src-tauri/src/cards.rs`, called from `cardLists.ts`) and hands the window the finished cards in
+  a compact form (`cards/pack.rs`, read by `data/cardPack.ts`), so the page never holds the XML. What
+  was read is kept in `card-lists` in the app's local data folder, one file per card file, and used
+  again while the card file's time and size stay the same; that folder can be deleted at any time.
+  The TypeScript parser (`packages/shared/src/cockatriceXml.ts`) decides what a file means. The
+  shell's reads well-formed files only and declines any other; the page then reads that file itself,
+  as it does in the browser.
 - **Game server.** The app asks every address in the shared folder's `hosts.txt` and uses the first
   in list order that answers (`net/findHost.ts`, the server card in `ui/lobby.ts`). A player can
   type an address of their own, which is tried first.
@@ -91,6 +111,9 @@ in the set files, and are listed after **Copy current XMLs**, until the workshop
 brought in before the list worked this way appears once you tick it in an import again, which replaces
 its fields with Card Anvil's.
 
+**Keywords** opens a search over every keyword and what it means: first the ones your own sets invent (from the
+explanation in brackets on a card), with how many cards use each, then the game's.
+
 **Import from Card Anvil** also lets you choose which group of the set the ticked cards go into.
 
 To give the others your changes, press **Files to upload**. A file window opens: drag the set files
@@ -121,17 +144,34 @@ they are saved, and are then deleted there. What could not be sent is tried agai
 and at the next start. Nothing in the app reads them back yet. The script can (`{player, read: true}`).
 
 Files are downloaded by the shell, not the window: Google refuses a download asked for by a page
-of another site. `capabilities/default.json` allows the shell that one Google address only. A
-file whose checksum does not match the list is not kept.
+of another site. The addresses allowed are in `sync.rs` for the sync, and in
+`capabilities/default.json` for what the page fetches through the shell (`hosts.txt`, and the sync
+when it falls back). A file whose checksum does not match the list is not kept.
+
+`sync-state.json` in the card folder records what the sync put there: only files it names are ever
+removed. The shell also notes each file's size and time, and reads a file again only when those have
+changed. A synced file that was changed or damaged on this computer is fetched again; files of the
+player's own are left alone unless the shared folder has one of the same name.
+
+A list that would remove every synced file, or ten or more that are over half of them, is more likely
+broken than meant. The player is then asked, and until they agree nothing is removed; new files are
+still fetched. Files that stayed this way are marked `kept` in the record, and from then on are removed
+only after a yes, however few they are by then. A yes holds for the files asked about and no others
+(`needsYes` in `cardSync.ts`, `needs_yes` in `sync.rs`).
 
 ## Trying a change
+
+**Players use the desktop app only, so try a change that players see in the app before counting it as
+done.** The browser is fine while working on it and for quick checks, but say which of the two a
+change was tried in.
 
 Most of the app is the client, and most client work needs no desktop build:
 
 - `npm test` and `npm run typecheck` from the root, as for everything else. The desktop logic
   (sync planning, the downloader, migration, host finding, checksums) is unit-tested with fakes.
 - `npm run server` and `npm run client`, then the Vite address in a browser. The browser version
-  never runs the code under `desktop/`.
+  never runs the code under `desktop/`. Players use the app only, so the browser is a way to work
+  on the client, not something to ship for.
 
 To try the app itself there are two ways:
 
@@ -149,13 +189,27 @@ To try the app itself there are two ways:
   newer): the shell will not build without the packed server. It has not been built on Linux or WSL: that needs the
   system packages Tauri lists, and cross-compiling to Windows from there does not work.
 
+The shell's own code has tests: `cargo test` in `packages/desktop/src-tauri`, on Windows, after the
+packed server and the client have been built once. No workflow runs them. The sync's use a small server
+on the same computer, never the shared folder. `cargo test --release -- --ignored --nocapture` prints
+what making the pictures costs.
+
+After a change to `parseCardDatabase`, or to what a `Card` holds, change `src/cards/parse.rs` alike,
+raise `PARSER_VERSION` there with `CACHE_VERSION` in `data/cardIndex.ts`, and write the agreed files
+again with the environment variable `UPDATE_CARD_PACKS=1` set for `cargo test`. Those files,
+`packages/shared/fixtures/card-lists/read/*.bin`, tie the two parsers together: `cargo test` holds the
+shell to them and `npm test` holds `parseCardDatabase` to them (`data/cardPack.node.test.ts`).
+
 The window has `dragDropEnabled: false` in `tauri.conf.json`. Leave it: with the shell's own
 file-drop handling on, Windows never gives the page a drop, and no card can be dragged on the
 table or in the deck editor.
 
 A change that adds something the window asks the shell for (a file, an address, a plugin) needs
 the matching permission in `packages/desktop/src-tauri/capabilities/default.json`, or it fails only
-in the built app. Keep those permissions narrow.
+in the built app. A command of the shell's own is also named in `packages/desktop/src-tauri/build.rs`. Keep those permissions narrow.
+The shell's own commands in `lib.rs` need none: Tauri lets the app's window call them as long as
+`build.rs` declares no `AppManifest`, and each checks what it is asked. A plugin written in the shell
+(`pictures`) does need its line.
 
 ## Releases
 
@@ -165,11 +219,14 @@ the player on the next start; and a server turns away clients older than itself,
 to take it. Make one after a batch of changes that have been tried from a branch build, not for
 each change.
 
-1. On the branch, raise the version in the one place it is written, the `version` of the top
+1. On the branch that carries the last change of the batch, as its last commit before the pull
+   request merges, raise the version in the one place it is written, the `version` of the top
    `package.json`: `npm version 0.2.0 --no-git-tag-version` does it and updates the lockfile. The
    desktop app (`tauri.conf.json` points at that file) and `APP_VERSION` in
    `packages/shared/src/version.ts` (what clients and servers tell each other) both read it.
-2. Open a pull request into `main` and merge it. Never push to `main` directly.
+2. Merge that pull request into `main` as usual. If the batch is already on `main`, open a pull
+   request that raises only the version, with `[skip review]` in its title (`docs/REVIEWS.md`).
+   Never push to `main` directly.
 3. The `desktop` workflow sees a version on `main` that has no release yet, builds the installer,
    signs the update, and publishes a GitHub release tagged `desktop-v<version>` with the setup exe
    and `latest.json`. Installed copies read `releases/latest/download/latest.json`.

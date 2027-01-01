@@ -30,7 +30,7 @@ import { DeckDock } from './deckDock.js';
 import { DeckView } from './deckView.js';
 import { DELETED_FROM, WHERE_DECKS_LIVE, confirmDialog, copyTextDialog, editAsTextDialog, exportAll, importDialog, openDeckDialog, type DialogDeps } from './dialogs.js';
 import { deckAsCod } from './importDeck.js';
-import { closePopover, menu, type EditorCtx, type MenuItem } from './kit.js';
+import { closePopover, menu, type MenuItem } from './kit.js';
 import { RulesReader } from './rulesRead.js';
 import { sendDialog } from './sendDialog.js';
 import { SampleHand } from './sampleHand.js';
@@ -172,6 +172,7 @@ function build(root: HTMLElement, ctx: DialogDeps, deps: DeckEditorDeps, toastEl
     );
     setChildren(tabBody, [tabBodies[tab]]);
     tabBody.setAttribute('aria-label', tab);
+    deckView.setVisible(tab === 'Visual Deck View');
     analytics.setVisible(tab === 'Deck Analytics');
     sample.setVisible(tab === 'Sample Hand');
     tokens.setVisible(tab === 'Tokens');

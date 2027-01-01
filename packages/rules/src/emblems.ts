@@ -4,6 +4,7 @@
 // command zone (114.4): statics.ts and rules.ts read its static abilities with those of
 // permanents, triggers.ts its triggered ones. The abilities are kept as the object's copiable
 // values, so characteristics.chars() reads an emblem like anything else.
+import { ownWords } from './ownWords.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { emit } from './events.js';
@@ -35,7 +36,7 @@ export function emblemChars(state: GameState, lib: CardLibrary): Derived[] {
 
 /** The words of an emblem's abilities, for the view. */
 export function emblemText(obj: GameObject): string[] {
-  return (obj.copyOf?.abilities ?? []).map((a) => a.span.text);
+  return (obj.copyOf?.abilities ?? []).map((a) => ownWords(a.span.text, { kind: 'emblem', types: [] }));
 }
 
 /** CR 114.1, 114.2: the player puts an emblem with these abilities into the command zone. */

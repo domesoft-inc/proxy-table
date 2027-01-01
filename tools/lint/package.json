@@ -1,0 +1,12 @@
+{
+  "name": "@proxytable/lint",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "typescript-eslint, with a TypeScript of its own: it cannot use the TypeScript 7 that the rest of the repo uses.",
+  "exports": "./index.mjs",
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.79.0"
+  }
+}

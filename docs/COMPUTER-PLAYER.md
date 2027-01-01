@@ -22,7 +22,7 @@ More of them at one table are his colleagues: Veronica, E.D.I.T.H. and F.R.I.D.A
 | `packages/rules/src/bot/precons.ts` | Preconstructed decks as lists of card names. |
 | `packages/server/src/bot.ts` | `BotSeat`: a seat's connection with nobody behind it. His memory, his pace, his chair. |
 | `packages/server/src/rooms.ts` | `commandBot`: the host's `bot` messages. |
-| `packages/client/src/offline/offlineRoom.ts` | "Play against J.A.R.V.I.S." with no server: the same room, engine and `BotSeat` inside the page. |
+| `packages/client/src/offline/offlineRoom.ts` | "Play against J.A.R.V.I.S." with no server: the same room, engine and `BotSeat` inside the app, in a worker of their own (`offlineWorker.ts`, `workerRoom.ts`) so the table keeps moving while he thinks. |
 | `packages/client/src/ui/botPanel.ts` | The host's controls in the waiting room. |
 | `packages/client/src/ui/botDecks.ts` | `ownDeck`: which deck he brings. |
 | `packages/client/src/ui/botLines.ts` | Fetches a random part of the group's own `bot-lines.txt`; `packages/shared/src/botLines.ts` reads the format. |
@@ -40,7 +40,7 @@ seats him.
 - His remarks are made from what everyone can see. They never read his hand.
 - An open hand is a watcher's view (`RoomPov.share`), as when a person lets watchers see theirs. The
   players are told that it is open and are never sent it.
-- He runs where the room runs (the server, or the page in an offline game) and calls nothing outside
+- He runs where the room runs (the server, or a worker of the app in an offline game) and calls nothing outside
   it: no network, no files, no AI service, no log. He is only a character here. He is not connected to anybody's personal assistant, and there is
   nothing about any player in his code.
 
@@ -87,6 +87,11 @@ His mat comes the same way (`ownMat`): a picture named `J.A.R.V.I.S. <name>` fro
 - He waits a moment before each move (`PACE`). If the table changes in that moment he thinks again.
 - With nobody connected he does nothing, and he does not count as a player who keeps a room open. If the
   host leaves the lobby he leaves too, so he is never the host.
+- He wears cosmetics drawn at random from the whole store (`packages/shared/src/progress/botKit.ts`): a
+  card back, looks on some of his cards, and an emote now and then. The room draws them with its own
+  chance, apart from the one that decides play. He has no player level, and no receipt is worked out
+  for him: his row on the end-of-match screen (`ReceiptRow`) has his name, whether he won and his
+  statistics.
 - A game with fewer than two people in it sends no `gameResult`: no XP, no Pizza Rolls, no match history.
   With two or more, every person is sent theirs (`Room.settle`).
 - When the table waits on one person for about a minute he rings their bell, at most once in three minutes

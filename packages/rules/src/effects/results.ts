@@ -5,17 +5,25 @@
 // not countered (CR 101.2), a commander its owner put into the command zone was not returned to a
 // hand (CR 903.9b), a token that left the battlefield was sacrificed but is no card anywhere
 // (CR 111.8). The record is plain JSON in the resolution's memo (Memo.res).
+import { wholeHand } from '../ir.js';
+import { goesTo } from '../castWays.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
-import type { ObjectFilter, ResultAmount, ResultOf } from '../ir.js';
+import type { ObjectFilter, ResultAmount, ResultOf, StepIR } from '../ir.js';
 import { matchBody } from '../layers.js';
 import type { CardKey, Derived, MoveRequest, ObjId, Seat, Target, ZoneName } from '../state.js';
-import { findObject, makeMoveRequest } from '../state.js';
+import { findObject, getObject, makeMoveRequest, turnLog } from '../state.js';
 import * as zones from '../zones.js';
 import type { Run } from './context.js';
+import { filterEnv, spokenOf } from './context.js';
+import { syncTurnLog } from '../triggers.js';
 
 /** The kinds an executor records; 'died' is worked out from them (CR 700.4). */
 export type Recorded = Exclude<ResultOf, 'died'>;
+
+const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed', behold: 'beheld' };
+/** What an optional instruction must really have done to something for "if you do" to hold (CR 118.12, 608.2c); nothing for one that is done once it is chosen. */
+export const doneAs = (s: StepIR | undefined): ResultOf | undefined => (s === undefined || wholeHand(s) ? undefined : DONE_AS[s.op]);
 
 /** One object an instruction did something to. */
 export interface ResultItem {
@@ -44,6 +52,9 @@ export interface ResultLog {
   lifeGained: number;
   lifeLost: number;
   countersRemoved: number;
+  countersPut?: number;
+  /** How many cards each player had drawn this turn as the instruction to draw began. */
+  drawnBefore?: number[];
   /** Damage really dealt (CR 120.3), with the part beyond lethal damage or loyalty (CR 120.10). */
   damage: { to: Target; n: number; excess: number; creature?: true }[];
 }
@@ -60,11 +71,16 @@ export function began(run: Run, ...kinds: (Recorded | ResultAmount)[]): void {
   const log = resultLog(run);
   log.seq += 1;
   for (const k of kinds) {
+    // Each of several players in their turn (inTurn.ts): one drawing after the other is one "this way".
+    const sameTurns = run.memo.turnsFrom !== undefined && (log.ran[k] ?? -1) > run.memo.turnsFrom;
     log.ran[k] = log.seq;
     if (k === 'destroyed' || k === 'sacrificed') log.ran.died = log.seq;
     if (k === 'lifeGained') log.lifeGained = 0;
     if (k === 'lifeLost') log.lifeLost = 0;
     if (k === 'countersRemoved') log.countersRemoved = 0;
+    if (k === 'countersPut') log.countersPut = 0;
+    if (k === 'drew') syncTurnLog(run.state, run.lib);
+    if (k === 'drew' && !sameTurns) log.drawnBefore = [...(turnLog(run.state).cardsDrawn ?? [])];
     if (k === 'damage') log.damage = [];
   }
 }
@@ -72,7 +88,8 @@ export function began(run: Run, ...kinds: (Recorded | ResultAmount)[]): void {
 /** Notes something done to an object that stays where it is (tapped, untapped); began comes first. */
 export function noteHere(run: Run, of: Recorded, id: ObjId): void {
   const log = resultLog(run);
-  log.objs.push({ of, was: id, lki: clone(chars(run.state, run.lib, id)), now: id, to: 'battlefield', at: log.seq });
+  if (of === 'cast') { log.objs.push({ of, was: id, lki: clone(chars(run.state, run.lib, id)), now: id, to: 'stack', at: log.seq }); return; }
+  log.objs.push({ of, was: id, lki: clone(chars(run.state, run.lib, id)), now: id, to: of === 'beheld' || of === 'revealed' ? getObject(run.state, id).zone : 'battlefield', at: log.seq });
 }
 
 /** Notes an object taken off the stack by a counterspell (CR 701.6a); now: the card it became, if it is one. */
@@ -93,7 +110,9 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
   const there = ids.filter((id) => findObject(state, id) !== undefined);
   if (there.length === 0) return [];
   const before = there.map((id) => ({ lki: clone(chars(state, lib, id)), card: findObject(state, id)?.card ?? null }));
-  const results = zones.moveObjects(state, lib, there.map((id) => makeMoveRequest(id, to, cause, over)));
+  // "Put your commander into your hand from the command zone": to have it stay there is no choice worth asking about, and its owner's standing "yes" must not undo the effect (CR 903.9b).
+  const home = (id: ObjId): Partial<MoveRequest> => (findObject(state, id)?.zone === 'command' ? { commanderChoiceMade: true } : {});
+  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, { ...home(id), ...(goes === to ? over : {}) }); }));
   const log = resultLog(run);
   const arrived: ObjId[] = [];
   results.forEach((r, i) => {
@@ -108,9 +127,41 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
   return arrived;
 }
 
+/**
+ * The tokens the latest instruction moved, by the ids they had: they exist no more (CR 111.7), but
+ * "its controller" and "its power" still speak of them, as they last were (CR 608.2h).
+ */
+export function vanished(run: Run): ObjId[] {
+  const log = resultLog(run);
+  return log.objs.filter((x) => x.at === log.seq && x.now === null && x.card === undefined).map((x) => x.was);
+}
+
+/**
+ * "Discard a card or sacrifice a permanent", done by several players at once: one instruction, and what
+ * "put into a graveyard this way" says of cards is said of all of it but the tokens (CR 111.8, 608.2c).
+ */
+export function moveGivenUp(run: Run, discarded: readonly ObjId[], sacrificed: readonly ObjId[]): ObjId[] {
+  const { state, lib } = run;
+  began(run, 'discarded', 'sacrificed');
+  const all = [...discarded, ...sacrificed];
+  const before = all.map((id) => ({ lki: clone(chars(state, lib, id)), card: findObject(state, id)?.card ?? null }));
+  const log = resultLog(run);
+  const arrived: ObjId[] = [];
+  zones.moveObjects(state, lib, all.map((id, i) => makeMoveRequest(id, 'graveyard', i < discarded.length ? 'discard' : 'sacrifice'))).forEach((r, i) => {
+    const b = before[i];
+    if (!b) return;
+    const item = { of: i < discarded.length ? 'discarded' as const : 'sacrificed' as const, was: all[i] as ObjId, lki: b.lki, at: log.seq };
+    if (r.k === 'moved') {
+      log.objs.push({ ...item, now: r.obj, to: b.lki.kind === 'token' ? null : r.to });
+      if (r.obj !== null) arrived.push(r.obj);
+    } else if (r.k === 'deferred') log.objs.push({ ...item, now: null, to: null, card: b.card });
+  });
+  return arrived;
+}
+
 /** Where an instruction of each kind must have put the object for the word to be true; null: anywhere (a replaced move still was one, CR 614.6). */
 const MUST_ARRIVE: Readonly<Record<Recorded, ZoneName | null>> = {
-  destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null,
+  destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null, cast: null, beheld: null, revealed: null,
 };
 
 /** An item as it is now: a commander that was waiting for its owner is where its card is. */
@@ -123,9 +174,10 @@ function settled(run: Run, item: ResultItem): ResultItem {
 
 /**
  * The objects an earlier instruction did of to, that fit filter as they were (CR 608.2i). null
- * when the game cannot tell: a cost paid too long ago for the log to remember.
+ * when the game cannot tell: a cost paid too long ago for the log to remember. was: only what it was
+ * is asked ("if it was an artifact"), so a commander that went to the command zone instead counts (CR 903.9b).
  */
-export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?: true): ResultItem[] | null {
+export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?: true, was?: true): ResultItem[] | null {
   let items: ResultItem[];
   if (paid) {
     const ids = of === 'discarded' ? run.st.paid.discarded : of === 'sacrificed' ? run.st.paid.sacrificed : null;
@@ -141,29 +193,46 @@ export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?
     // Only what the latest instruction of that kind did.
     const latest = run.memo.res?.ran[of] ?? -1;
     const all = (run.memo.res?.objs ?? []).filter((x) => x.at === latest).map((x) => settled(run, x));
-    // CR 700.4: died is "was put into a graveyard from the battlefield".
-    items = of === 'died' ? all.filter((x) => (x.of === 'destroyed' || x.of === 'sacrificed') && x.to === 'graveyard')
-      : all.filter((x) => x.of === of && (MUST_ARRIVE[x.of] === null || x.to === MUST_ARRIVE[x.of]));
+    // CR 700.4: died is "was put into a graveyard from the battlefield"; zone: not what was discarded by the same instruction.
+    items = of === 'died' ? all.filter((x) => (x.of === 'destroyed' || x.of === 'sacrificed' || (x.of === 'discarded' && filter?.zone !== 'battlefield')) && x.to === 'graveyard')
+      : all.filter((x) => x.of === of && (was === true || MUST_ARRIVE[x.of] === null || x.to === MUST_ARRIVE[x.of]));
     // A commander whose owner has not answered yet: nobody knows where it went.
-    if (all.some((x) => x.to === null && x.card !== undefined && x.card !== null && (of === 'died' || x.of === of) && (of === 'died' || MUST_ARRIVE[x.of] !== null))) return null;
+    if (!was && all.some((x) => x.to === null && x.card !== undefined && x.card !== null && (of === 'died' || x.of === of) && (of === 'died' || MUST_ARRIVE[x.of] !== null))) return null;
   }
   if (!filter) return items;
-  const { zone: _z, ...f } = filter;
-  return items.filter((x) => matchBody(run.state, f, x.lki, run.you, run.self));
+  // "Creatures they controlled that were exiled this way": whose "they" are is known now.
+  const seen = spokenOf(run, filter);
+  if (seen === null) return null;
+  const { zone: _z, ...f } = seen.filter;
+  return items.filter((x) => (seen.seat === undefined || x.lki.controller === seen.seat) && matchBody(run.state, f, x.lki, run.you, run.self, filterEnv(run)));
 }
 
 /** A number an earlier instruction caused; null when the game cannot tell. */
-export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true }): number | null {
+export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true; types?: true }): number | null {
   const log = run.memo.res;
   switch (q.result) {
     case 'lifeGained': return log?.lifeGained ?? 0;
     case 'lifeLost': return log?.lifeLost ?? 0;
     case 'countersRemoved': return log?.countersRemoved ?? 0;
+    case 'countersPut': return log?.countersPut ?? 0;
+    // Who really drew (CR 121.1): a draw that was replaced by something else is none.
+    case 'drew':
+      // No instruction to draw was carried out: nobody drew this way, whatever they drew before.
+      if (log?.ran.drew === undefined) return 0;
+      syncTurnLog(run.state, run.lib);
+      return run.state.players.filter((_p, s) => (q.filter?.controller !== 'opponent' || s !== run.you) && (q.filter?.controller !== 'you' || s === run.you) && (turnLog(run.state).cardsDrawn?.[s] ?? 0) > (log?.drawnBefore?.[s] ?? 0)).length;
     case 'damage': return (log?.damage ?? []).reduce((a, d) => a + d.n, 0);
     case 'excess': return (log?.damage ?? []).reduce((a, d) => a + d.excess, 0);
     // "For each creature dealt damage this way": what was a creature as it was dealt it (CR 608.2h).
     case 'damaged': return new Set((log?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 && d.creature ? [d.to.obj] : []))).size;
-    default: return resultItems(run, q.result, q.filter, q.paid)?.length ?? null;
+    default: {
+      const items = resultItems(run, q.result, q.filter, q.paid);
+      const { by: stat } = q;
+      if (items !== null && q.types) return new Set(items.flatMap((x) => x.lki.types)).size;
+      if (items === null || stat === undefined) return items?.length ?? null;
+      const each = items.map((x) => x.lki[stat] ?? 0);
+      return q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0);
+    }
   }
 }
 
@@ -175,9 +244,11 @@ export function mostDealtTo(run: Run, seats: readonly Seat[]): number {
 }
 
 /** The objects those things are now, still in the zone the instruction put them into (CR 400.7). */
-export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, yours?: true): ObjId[] {
+export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, yours?: true, card?: true): ObjId[] {
   const out: ObjId[] = [];
-  for (const x of resultItems(run, of, filter) ?? []) {
+  // "A creature card put into a graveyard this way": a land that was a creature for a while is none there.
+  const items = card && filter ? (resultItems(run, of) ?? []).filter((x) => x.now !== null && findObject(run.state, x.now) !== undefined && matchBody(run.state, filter, chars(run.state, run.lib, x.now), run.you, run.self, filterEnv(run))) : resultItems(run, of, filter) ?? [];
+  for (const x of items) {
     const o = x.now === null ? undefined : findObject(run.state, x.now);
     if (!o || o.zone !== x.to || (yours && o.owner !== run.you)) continue;
     if (!out.includes(o.id)) out.push(o.id);
@@ -188,4 +259,10 @@ export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, you
 /** The permanents the damage instruction really dealt damage to, by the ids they have on the battlefield. */
 export function damagedObjects(run: Run): ObjId[] {
   return [...new Set((run.memo.res?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 ? [d.to.obj] : [])))];
+}
+
+/** Notes the cards an instruction left for those that follow (Ref aside, effects/aside.ts); hits: the ones it was looking for. */
+export function setAside(run: Run, ids: readonly ObjId[], hits: readonly ObjId[] = []): void {
+  run.memo.aside = [...ids];
+  run.memo.hits = [...hits];
 }

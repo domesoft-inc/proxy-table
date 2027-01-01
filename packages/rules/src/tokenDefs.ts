@@ -5,7 +5,7 @@
 // def null and is drawn from its values. A match never changes what an effect's token is, only
 // names it. For a token the players make by hand (fix.ts) the entry, or the rules' own definition
 // of a predefined token, also supplies the abilities the hand-made values left out.
-import { PREDEFINED_TOKENS } from './builtin.js';
+import { PREDEFINED_TOKENS, TOKEN_BACKS } from './builtin.js';
 import { clone } from './clone.js';
 import type { AbilityIR, Quantity, TokenSpec } from './ir.js';
 import type { CardDef, CardLibrary, DefKey, FaceDef } from './library.js';
@@ -87,13 +87,14 @@ export function statedToken(lib: CardLibrary, spec: TokenSpec, how: Omit<TokenMa
   if (spec.predefined !== undefined && Object.hasOwn(PREDEFINED_TOKENS, spec.predefined)) {
     // An entry of the same name and types only lends its picture.
     const values = clone(PREDEFINED_TOKENS[spec.predefined]) as CopiableValues;
-    return { values, def: tokenEntryFor(lib, values, { ...how, abilities: false })?.key ?? null };
+    const back = Object.hasOwn(TOKEN_BACKS, spec.predefined) ? (clone(TOKEN_BACKS[spec.predefined]) as CopiableValues) : null;
+    return { values, def: tokenEntryFor(lib, values, { ...how, abilities: false })?.key ?? null, ...(back ? { back } : {}) };
   }
   const values: CopiableValues = {
     // Its name is its subtypes unless the effect names it.
     name: spec.name ?? (spec.subtypes.length > 0 ? spec.subtypes.join(' ') : 'Token'),
     manaCost: [], colors: [...spec.colors], supertypes: [...spec.supertypes], types: [...spec.types], subtypes: [...spec.subtypes],
-    power: size(spec.power), toughness: size(spec.toughness), loyalty: null, abilities: clone(spec.abilities),
+    power: size(spec.power), toughness: size(spec.toughness), loyalty: spec.loyalty === undefined ? null : { n: spec.loyalty, star: false }, abilities: clone(spec.abilities),
   };
   // What the text says is what the token is; a card-database entry that is the very same token
   // (name, types, colours, power and toughness, abilities) names it, so its picture can be shown.

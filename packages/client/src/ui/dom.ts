@@ -4,6 +4,19 @@ type Child = Node | string | number | null | undefined | false;
 type Props = Record<string, unknown> & { dataset?: Record<string, string>; style?: Partial<CSSStyleDeclaration> };
 
 /**
+ * Every element below `el`, in document order, until `visit` returns true. For what runs on every
+ * change of the table: going through the tree this way makes no lists and no iterators.
+ */
+export function eachBelow(el: Element, visit: (el: HTMLElement) => unknown): boolean {
+  const nodes = el.childNodes;
+  for (let i = 0; i < nodes.length; i++) {
+    const child = nodes[i] as HTMLElement;
+    if (child.classList && (visit(child) || eachBelow(child, visit))) return true;
+  }
+  return false;
+}
+
+/**
  * Whether `target[key] = value` works. False for read-only DOM properties (an input's `list` or
  * `form`), which must be set as attributes instead: assigning to them throws.
  */
@@ -15,11 +28,23 @@ export function isAssignable(target: object, key: string): boolean {
   return false;
 }
 
+/** What isAssignable said, by kind of element. */
+const assignable = new WeakMap<object, Map<string, boolean>>();
+
+function canAssign(el: HTMLElement, key: string): boolean {
+  const kind = Object.getPrototypeOf(el) as object;
+  let known = assignable.get(kind);
+  if (!known) assignable.set(kind, (known = new Map()));
+  let can = known.get(key);
+  if (can === undefined) known.set(key, (can = isAssignable(el, key)));
+  return can;
+}
+
 export function h<K extends keyof HTMLElementTagNameMap>(tagAndClasses: K | `${K}.${string}`, props?: Props | null, ...children: Child[]): HTMLElementTagNameMap[K];
 export function h(tagAndClasses: string, props?: Props | null, ...children: Child[]): HTMLElement {
-  const [tag = 'div', ...classes] = tagAndClasses.split('.');
-  const el = document.createElement(tag);
-  if (classes.length > 0) el.className = classes.join(' ');
+  const dot = tagAndClasses.indexOf('.');
+  const el = document.createElement(dot < 0 ? tagAndClasses : tagAndClasses.slice(0, dot));
+  if (dot >= 0) el.className = tagAndClasses.slice(dot + 1).replaceAll('.', ' ');
   if (props) {
     for (const [key, value] of Object.entries(props)) {
       if (value === undefined || value === null) continue;
@@ -27,7 +52,7 @@ export function h(tagAndClasses: string, props?: Props | null, ...children: Chil
       else if (key === 'style') Object.assign(el.style, value);
       else if (key === 'class') el.className = `${el.className} ${String(value)}`.trim();
       else if (key.startsWith('on') && typeof value === 'function') el.addEventListener(key.slice(2), value as EventListener);
-      else if (isAssignable(el, key)) (el as unknown as Record<string, unknown>)[key] = value;
+      else if (canAssign(el, key)) (el as unknown as Record<string, unknown>)[key] = value;
       else el.setAttribute(key, String(value));
     }
   }
@@ -63,6 +88,7 @@ export function symbolEl(code: string): HTMLElement {
 
 /** Text with its codes drawn as symbols, in one element so that the words stay together; plain text stays a string. */
 function withSymbols(text: string): Node | string {
+  if (!text.includes('{')) return text;
   const parts = text.split(CODE);
   if (parts.length === 1) return text;
   const wrap = document.createElement('span');

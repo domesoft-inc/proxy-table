@@ -2,17 +2,25 @@
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
+import { noteBend } from '../bends.js';
 import * as costs from '../costs.js';
-import type { CostIR, StepIR } from '../ir.js';
+import type { Color, CostSymbol } from '@proxytable/shared';
+import type { CostIR, EffectIR, StepIR } from '../ir.js';
+import { namesObjects } from '../ir.js';
 import type { CardLibrary } from '../library.js';
 import { planPayment } from '../payment.js';
+import { waterbendReduce, waterbenders } from '../convoke.js';
+import { emit } from '../events.js';
 import { ruledUncounterable } from '../playerRules.js';
-import type { Answer } from '../prompts.js';
+import type { Answer, Prompt } from '../prompts.js';
 import { removeFromStack } from '../stack.js';
+import { costText as wholeCost, payQuestion, payText } from '../text/explain.js';
 import type { GameState, ObjId, Seat } from '../state.js';
-import { findObject, getObject, isPlaying } from '../state.js';
+import { findObject, getObject, isPlaying, readTurnLog, turnLog, zoneList } from '../state.js';
+import { holdsSecret } from '../hidden.js';
+import { comesOfIt } from './choices.js';
 import type { Out, QStep, Run } from './context.js';
-import { MANUAL, askFor, describe, objectsOf, players, quantity, whole } from './context.js';
+import { MANUAL, askFor, describe, objectsOf, players, quantity, showTo, topOf, whole } from './context.js';
 import { began, noteCountered } from './results.js';
 
 // --- counterspells and payments --------------------------------------------------------------
@@ -28,21 +36,80 @@ function canPayNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): bo
   return costs.canPay(run.state, run.lib, seat, cost, source);
 }
 
+/** How many choices of so many permanents to waterbend with are tried for one payment. */
+const MAX_BENDER_CHOICES = 200;
+
+/** Every choice of k of these, the ones listed first before the others. */
+function* choicesOf(ids: readonly ObjId[], k: number, from = 0): Generator<ObjId[]> {
+  if (k === 0) { yield []; return; }
+  for (let i = from; i <= ids.length - k; i++) for (const rest of choicesOf(ids, k - 1, i + 1)) yield [ids[i] as ObjId, ...rest];
+}
+
 /**
  * Pays a cost as part of an effect (CR 118.12): the engine's own plan for the mana, the first
  * candidates for anything to be chosen. False when it could not be paid; nothing is paid then.
  */
-function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): boolean {
+function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked?: ObjId[], amounts?: readonly number[]): boolean {
   const { state, lib } = run;
+  if (cost.waterbend) {
+    // CR 701.67a: mana first, and only as many taps as the mana falls short of; artifacts that are no creature before creatures,
+    // and before either whatever could give mana instead.
+    const able = waterbenders(state, lib, seat);
+    const keep = (id: ObjId): number => {
+      const d = chars(state, lib, id);
+      return (d.abilities.some((a) => a.ir.kind === 'activated' && a.ir.mana) ? 2 : 0) + (d.types.includes('creature') ? 1 : 0);
+    };
+    able.sort((a, b) => keep(a) - keep(b));
+    const most = waterbendReduce(cost, able.length, 0).used;
+    for (let k = 0; k <= most; k++) {
+      const { waterbend: _w, ...less } = waterbendReduce(cost, k, 0).cost;
+      let tries = 0;
+      // The first of them in that order, or others where one of those is needed for its mana.
+      for (const ids of choicesOf(able, k)) {
+        if (++tries > MAX_BENDER_CHOICES) break;
+        // Tapped while the rest is paid, since one permanent can't do both; a payment that fails
+        // pays nothing, so they are untapped again (CR 118.3).
+        const taps = ids.flatMap((id) => findObject(state, id) ?? []);
+        for (const o of taps) o.status.tapped = true;
+        if (!payNow(run, seat, less, source, picked, amounts)) {
+          for (const o of taps) o.status.tapped = false;
+          continue;
+        }
+        for (const o of taps) emit(state, 'public', { k: 'tap', obj: o.id });
+        noteBend(state, seat, 'water');
+        return true;
+      }
+    }
+    return false;
+  }
   const plan = planPayment(state, lib, seat, cost, { x: null, forObj: null });
   if (plan === null && (cost.mana ?? []).length > 0) return false;
   const chosen: ObjId[][] = cost.parts.map((part) => {
-    if (part.k === 'life' || part.k === 'removeCounters' || part.k === 'unread' || part.what.t === 'self') return [];
+    if (part.k === 'removeCounters') return costs.spreadPicks(state, lib, seat, part, source, amounts);
+    if (!namesObjects(part) || part.what.t === 'self') return [];
     const n = typeof part.n === 'number' ? part.n : 0;
+    if (picked && part === toPick(run, seat, cost, source)?.part) return picked;
     return costs.candidatesFor(state, lib, seat, part, source).slice(0, n);
   });
   return costs.payCost(state, lib, seat, cost, source, { plan, x: null, chosen }, null).ok;
 }
+
+/** The first part of a cost with more things to pay it with than it takes: which ones is the payer's choice (CR 601.2b, 118.3). */
+function toPick(run: Run, seat: Seat, cost: CostIR, source: ObjId | null): { part: CostIR['parts'][number]; from: ObjId[]; n: number } | null {
+  for (const part of cost.parts) {
+    if (!namesObjects(part) || part.what.t === 'self' || typeof part.n !== 'number') continue;
+    const from = costs.candidatesFor(run.state, run.lib, seat, part, source);
+    // The only card of a hand that fits is shown too, unless it is the whole hand: how many fit is the payer's to know (CR 400.2, hidden.ts).
+    if (from.length > part.n || (from.length > 0 && costs.fromHand(run.state, from) && zoneList(run.state, 'hand', seat).length > from.length && holdsSecret(run.state, seat))) return { part, from, n: part.n };
+  }
+  return null;
+}
+
+/** The question of a payment that this player cannot make and nobody else can tell so: the same to the others, and one answer only (hidden.ts). */
+const cannotPay = (run: Run, seat: Seat, cost: CostIR, source: ObjId | null, about: ObjId, more = ''): Prompt | null => (!costs.secretlyShort(run.state, run.lib, seat, cost, source) ? null : makePrompt(run.state, {
+  seat, for: about, title: 'deciding whether to pay', private: true,
+  body: { k: 'chooseObjects', from: [], min: 0, max: 0, text: 'You cannot pay this: ' + costText(cost) + '. No card in your hand fits.' + more }, default: { k: 'chooseObjects', objs: [] },
+}));
 
 function costText(cost: CostIR): string {
   const mana = (cost.mana ?? []).map((s) => {
@@ -55,7 +122,8 @@ function costText(cost: CostIR): string {
       default: return '{?}';
     }
   }).join('');
-  const parts = cost.parts.map((p) => (p.k === 'life' ? 'pay ' + (typeof p.n === 'number' ? p.n : 'some') + ' life' : p.k === 'unread' ? p.text : p.k));
+  if (cost.waterbend) return 'Waterbend ' + mana;
+  const parts = cost.parts.map((p) => (p.k === 'life' ? 'pay ' + (typeof p.n === 'number' ? p.n : 'some') + ' life' : p.k === 'unread' ? p.text : wholeCost({ parts: [p] })));
   return [mana, ...parts].filter((x) => x !== '').join(', ') || 'nothing';
 }
 
@@ -67,17 +135,39 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
   if (!answers) began(run, 'countered');
   if (id === undefined) return 'next';
   const target = getObject(state, id);
+  if (step.ifTopMatches) {
+    // CR 701.20a: the card is shown to everyone; with an empty library nothing is revealed and nothing matches.
+    const top = topOf(state, run.you, 1)[0];
+    if (top === undefined) return 'next';
+    showTo(state, [top], 'all');
+    const shown = chars(state, lib, top);
+    const match = shown.manaValue === chars(state, lib, id).manaValue;
+    emit(state, 'public', { k: 'note', text: shown.name + ' is revealed, mana value ' + shown.manaValue + (match ? ': the same, so the spell is countered.' : ': not the same.') });
+    if (!match) return 'next';
+  }
   if (step.unless) {
     // CR 118.12: its controller may pay to stop it.
     const payer = target.controller;
     if (!answers && isPlaying(state, payer) && canPayNow(run, payer, step.unless, target.id)) {
       return askFor(run, makePrompt(state, {
         seat: payer, for: target.id, title: 'deciding whether to pay',
-        body: { k: 'yesNo', text: 'Pay ' + costText(step.unless) + '? Otherwise your spell or ability is countered.' }, default: { k: 'yesNo', yes: false },
+        body: { k: 'yesNo', text: payQuestion(costText(step.unless)) + ' Otherwise your spell or ability is countered.' }, default: { k: 'yesNo', yes: false },
       }));
     }
+    const short = !answers && isPlaying(state, payer) ? cannotPay(run, payer, step.unless, target.id, target.id, ' Your spell or ability is countered.') : null;
+    if (short) return askFor(run, short);
     const a = answers?.[0];
-    if (a && a.k === 'yesNo' && a.yes && payNow(run, payer, step.unless, target.id)) {
+    // With more to pay it with than it takes, which is the payer's choice (CR 118.3): the creature to sacrifice, the card to discard.
+    const which = a && a.k === 'yesNo' && a.yes ? toPick(run, payer, step.unless, target.id) : null;
+    if (which) {
+      return askFor(run, makePrompt(state, {
+        seat: payer, for: target.id, title: 'choosing what to pay with', private: which.part.k === 'discard' || costs.fromHand(run.state, which.from),
+        body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(step.unless) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) },
+      }));
+    }
+    const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, lib, payer, step.unless, target.id, run.obj.id) : null;
+    if (spread) return askFor(run, spread);
+    if (a && (a.k === 'divide' ? payNow(run, payer, step.unless, target.id, undefined, a.amounts) : a.k === 'chooseObjects' ? a.objs.length > 0 && payNow(run, payer, step.unless, target.id, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, payer, step.unless, target.id))) {
       memo.paid = true;
       return 'next';
     }
@@ -85,19 +175,63 @@ export function counter(run: Run, step: Extract<StepIR, { op: 'counter' }>, answ
     memo.paid = false;
   }
   // CR 701.6a; CR 101.2 for a spell that can't be countered.
-  if (target.stack?.kind === 'spell' && cantBeCountered(state, lib, id)) return 'next';
   const lki = clone(chars(state, lib, id));
-  removeFromStack(state, lib, id, 'countered', 'graveyard');
-  // Only a spell or ability that really left the stack was countered (CR 701.6a, 608.2c).
-  if (!findObject(state, id)) noteCountered(run, id, lki, target.card);
-  memo.them = [];
+  if (target.stack?.kind === 'spell' && cantBeCountered(state, lib, id)) {
+    // "Its controller may draw ... at the beginning of the next turn's upkeep": it has resolved by then, and is spoken of as it is now (CR 603.7c, 608.2h).
+    run.st.bindings.itLki = { lki };
+    return 'next';
+  }
+  removeFromStack(state, lib, id, 'countered', step.exiles ? 'exile' : step.to ?? 'graveyard');
+  // Countered also while the owner of a commander is still asked where it goes (CR 701.6a, 903.9b).
+  noteCountered(run, id, lki, target.card);
+  const now = step.exiles && target.card !== null ? state.cards[target.card]?.obj : undefined;
+  memo.them = now && findObject(state, now)?.zone === 'exile' ? [now] : [];
+  // It may be cast by this effect, whoever owns it (flow of castNow: what the effect itself put there).
+  if (step.exiles) memo.hits = [...memo.them];
+  // "Its controller" afterwards is whoever controlled the spell as it was countered (CR 608.2h).
+  run.st.bindings.itLki = { lki };
   return 'next';
 }
 
-/** A cost with its {X} given a value (CR 107.3c): X generic mana. */
-function withX(cost: CostIR, x: number): CostIR {
-  const mana = (cost.mana ?? []).flatMap((s) => (s.kind === 'x' ? (x > 0 ? [{ kind: 'generic' as const, n: x }] : []) : [s]));
+/** Whether a part of a cost can be paid several times over by paying more of it: not one about the source itself, nor one that may fall on the same thing again. */
+const repeats = (p: CostIR['parts'][number]): boolean => (namesObjects(p) ? p.what.t !== 'self' && p.totalPower === undefined && !p.all && p.k !== 'counterOn'
+  : p.k === 'life' || p.k === 'mill' || p.k === 'putCounters' || (p.k === 'removeCounters' && p.one === undefined)) && 'n' in p && typeof p.n === 'number';
+
+/** A cost so many times over: its mana, its life and what is given up for it (CR 702.24a). Null for one the engine cannot repeat. */
+function timesCost(cost: CostIR, n: number): CostIR | null {
+  if (n === 0) return { ...(cost.mana ? { mana: [] } : {}), parts: [] };
+  if (n > 1 && (cost.tap || cost.untap || !cost.parts.every(repeats))) return null;
+  return {
+    ...cost,
+    ...(cost.mana ? { mana: Array.from({ length: n }, () => cost.mana ?? []).flat() } : {}),
+    parts: cost.parts.map((p) => (n > 1 && 'n' in p && typeof p.n === 'number' ? { ...p, n: p.n * n } : p)),
+  };
+}
+
+/** A cost with its {X} given a value (CR 107.3c): X generic mana, or X of one color. */
+function withX(cost: CostIR, x: number, color?: Color): CostIR {
+  const mana = (cost.mana ?? []).flatMap((s): CostSymbol[] => (s.kind === 'x' && color !== undefined ? Array.from({ length: x }, (): CostSymbol => ({ kind: 'color', c: color })) : s.kind === 'x' ? (x > 0 ? [{ kind: 'generic' as const, n: x }] : []) : [s]));
   return { ...cost, ...(cost.mana ? { mana } : {}) };
+}
+
+/** What comes of paying and of not paying, said with the question: "If you do: draw a card." "If you do not: sacrifice it (Test Calf)." (CR 608.2d) */
+function orElse(run: Run, step: Extract<StepIR, { op: 'pay' }>, seat: Seat): string {
+  const said = (e: EffectIR | undefined, when: string): string => {
+    if (!e || e.steps.length === 0) return '';
+    const id = JSON.stringify(e).includes('"t":"it"') ? objectsOf(run, { t: 'it' })[0] : undefined;
+    const o = id === undefined ? undefined : findObject(run.state, id);
+    const name = o && o.zone === 'battlefield' && !o.status.faceDown ? chars(run.state, run.lib, o.id).name : '';
+    const words = comesOfIt(run, e, seat, step.who);
+    return ' ' + when + ': ' + words + (name === '' || words.includes(name) ? '' : ' (' + name + ')') + '.';
+  };
+  return said(step.then, 'If you do') + said(step.otherwise, 'If you do not');
+}
+
+/** "Sacrifice it unless you pay {2}" of a permanent that has gone, or that somebody else controls now: there is nothing to pay for (CR 118.12a, 701.21a). */
+function nothingAtStake(run: Run, step: Extract<StepIR, { op: 'pay' }>): boolean {
+  const steps = step.otherwise?.steps ?? [];
+  return steps.length > 0 && steps.every((s) => (s.op === 'sacrifice' || s.op === 'destroy') && (s.what.t === 'it' || s.what.t === 'self')
+    && !objectsOf(run, s.what).some((id) => findObject(run.state, id)?.zone === 'battlefield' && (s.op === 'destroy' || s.byController === true || chars(run.state, run.lib, id).controller === run.you)));
 }
 
 const isFree = (cost: CostIR): boolean => (cost.mana ?? []).length === 0 && cost.parts.length === 0 && !cost.tap && !cost.untap;
@@ -105,12 +239,38 @@ const isFree = (cost: CostIR): boolean => (cost.mana ?? []).length === 0 && cost
 export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   const seats = players(run, step.who, step.whoRef);
+  const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
+  if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
+  const paid = (): Out => {
+    if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
+    return step.then?.steps ?? 'next';
+  };
   let cost = step.cost;
   if (step.x !== undefined) {
     // "pay {X}, where X is ...": worked out as the payment is offered (CR 107.3c, 608.2h).
     const x = whole(quantity(run, step.x));
     if (x === null) return MANUAL('Offer the payment (the engine could not work out X).');
     cost = withX(cost, x);
+  }
+  // "you may pay that much life", "pay X life, where X is that spell's mana value": the amount the event carried, worked out before anybody is asked (CR 118.12).
+  if (cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && ('bound' in p.n || 'stat' in p.n))) {
+    const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && ('bound' in p.n || 'stat' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
+    if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or not (the engine could not work out how much).');
+    cost = { ...cost, parts: parts as CostIR['parts'] };
+  }
+  // "You may pay {X}" with nothing that says what X is: the payer chooses it (CR 107.3f).
+  if ((cost.mana ?? []).some((s) => s.kind === 'x')) {
+    if (run.st.x !== null) cost = withX(cost, run.st.x, step.xIn);
+    else if (step.together || step.each || seats.length > 1) return MANUAL('Offer the payment (the engine cannot ask several players for X).');
+    else return payChosen(run, step, cost, seats[0], answers);
+  }
+  if (!answers && !step.then && nothingAtStake(run, step)) return 'next';
+  if (step.per !== undefined) {
+    const n = whole(quantity(run, step.per));
+    if (n === null) return MANUAL('Offer the payment (the engine could not work out how many times).');
+    const all = timesCost(cost, n);
+    if (all === null) return MANUAL('Pay this ' + n + ' times, or not: ' + wholeCost(cost) + '.' + (seats[0] === undefined ? '' : orElse(run, step, seats[0])));
+    cost = all;
   }
   if (step.together) return payTogether(run, step, cost, seats, answers);
   if (step.each) return payEach(run, step, cost, seats, answers);
@@ -122,17 +282,64 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     if (answers) {
       const a = answers[0];
       answers = null;
-      if (a && a.k === 'yesNo' && a.yes && payNow(run, seat, cost, run.self)) return step.then?.steps ?? 'next';
+      const which = a && a.k === 'yesNo' && a.yes ? toPick(run, seat, cost, run.self) : null;
+      if (which) {
+        memo.scr = done;
+        return askFor(run, makePrompt(state, {
+          seat, for: run.obj.id, title: 'choosing what to pay with', private: which.part.k === 'discard' || costs.fromHand(run.state, which.from),
+          body: { k: 'chooseObjects', from: which.from, min: which.n, max: which.n, text: 'Choose what to pay with: ' + costText(cost) + '.' }, default: { k: 'chooseObjects', objs: which.from.slice(0, which.n) },
+        }));
+      }
+      // "You may remove three quest counters from among permanents you control": from which, once that is agreed.
+      const spread = a && a.k === 'yesNo' && a.yes ? costs.askSpread(state, run.lib, seat, cost, run.self, run.obj.id) : null;
+      if (spread) { memo.scr = done; return askFor(run, spread); }
+      if (a && (a.k === 'divide' ? payNow(run, seat, cost, run.self, undefined, a.amounts) : a.k === 'chooseObjects' ? a.objs.length > 0 && payNow(run, seat, cost, run.self, a.objs) : a.k === 'yesNo' && a.yes && payNow(run, seat, cost, run.self))) return paid();
     } else if (canPayNow(run, seat, cost, run.self)) {
       memo.scr = done;
+      // "Target opponent may have you draw three cards" names no cost: a plain choice, not a payment of {0} (CR 118.5, 608.2d).
+      const plain = step.then !== undefined && step.cost.mana === undefined && isFree(cost);
       return askFor(run, makePrompt(state, {
-        seat, for: run.obj.id, title: 'deciding whether to pay',
-        body: { k: 'yesNo', text: 'Pay ' + costText(cost) + '?' }, default: { k: 'yesNo', yes: false },
+        seat, for: run.obj.id, title: plain ? 'deciding whether to allow something' : 'deciding whether to pay',
+        body: { k: 'yesNo', text: plain ? 'Have this happen: ' + comesOfIt(run, step.then as EffectIR, seat, step.who) + '?' + orElse(run, { ...step, then: undefined }, seat) : payQuestion(costText(cost)) + orElse(run, step, seat) }, default: { k: 'yesNo', yes: false },
       }));
+    } else {
+      const short = cannotPay(run, seat, cost, run.self, run.obj.id, orElse(run, { ...step, then: undefined }, seat).replace(' If you do not: ', ' What follows: '));
+      if (short) { memo.scr = done; return askFor(run, short); }
     }
     done += 1;
     memo.scr = done;
   }
+}
+
+/** "You may pay {X}. If you do, ...": whether, then how much; X is that number for the rest of this ability. */
+function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, seat: Seat | undefined, answers: Answer[] | null): Out {
+  const { state } = run;
+  const refused = step.otherwise?.steps ?? 'next';
+  const able = (x: number): boolean => seat !== undefined && canPayNow(run, seat, withX(cost, x, step.xIn), run.self);
+  if (seat === undefined || !able(0)) return refused;
+  let max = 0;
+  while (max < 99 && able(max + 1)) max += 1;
+  const a = answers?.[0];
+  if (!a) {
+    return askFor(run, makePrompt(state, {
+      seat, for: run.obj.id, title: 'deciding whether to pay',
+      body: { k: 'yesNo', text: payQuestion(payText(step)) + orElse(run, step, seat) }, default: { k: 'yesNo', yes: false },
+    }));
+  }
+  if (a.k === 'yesNo') {
+    if (!a.yes) return refused;
+    if (max > 0) {
+      return askFor(run, makePrompt(state, {
+        seat, for: run.obj.id, title: 'choosing X',
+        body: { k: 'chooseNumber', min: 0, max, text: 'Choose how much mana X is, from 0 to ' + max + '.' }, default: { k: 'chooseNumber', n: 0 },
+      }));
+    }
+  }
+  const x = a.k === 'chooseNumber' ? Math.max(0, Math.min(max, Math.floor(a.n))) : 0;
+  if (!payNow(run, seat, withX(cost, x, step.xIn), run.self)) return refused;
+  if (step.once) (turnLog(state).counts ??= {})[(run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done'] = 1;
+  run.st.x = x;
+  return step.then?.steps ?? 'next';
 }
 
 /**
@@ -152,13 +359,18 @@ function payEach(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, s
   for (;;) {
     const seat = seats[said.length];
     if (seat === undefined) break;
-    if (!free && !canPayNow(run, seat, cost, run.self)) { said.push(false); continue; }
     memo.scr = said;
-    const yes = step.then ? describe(step.then) : 'nothing more';
-    const no = step.otherwise ? ' If you do not: ' + describe(step.otherwise) + '.' : '';
+    if (!free && !canPayNow(run, seat, cost, run.self)) {
+      const short = cannotPay(run, seat, cost, run.self, run.obj.id);
+      if (short) return askFor(run, short);
+      said.push(false);
+      continue;
+    }
+    const yes = step.then ? comesOfIt(run, step.then, seat, 'thatPlayer') : 'nothing more';
+    const no = step.otherwise ? ' If you do not: ' + comesOfIt(run, step.otherwise, seat, 'thatPlayer') + '.' : '';
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: free ? 'deciding whether to allow something' : 'deciding whether to pay',
-      body: { k: 'yesNo', text: (free ? 'Have this happen: ' + yes + '?' : 'Pay ' + costText(cost) + '?' + (step.then ? ' If you do: ' + yes + '.' : '')) + no }, default: { k: 'yesNo', yes: false },
+      body: { k: 'yesNo', text: (free ? 'Have this happen: ' + yes + '?' : payQuestion(costText(cost)) + (step.then ? ' If you do: ' + yes + '.' : '')) + no }, default: { k: 'yesNo', yes: false },
     }));
   }
   // Everyone has chosen: the payments, then what follows for each player in the same order.

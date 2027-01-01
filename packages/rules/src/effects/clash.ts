@@ -1,0 +1,52 @@
+// Clashing (CR 701.30) and an effect that is carried out again (CR 608.2c "repeat this process").
+import { makePrompt } from '../agenda.js';
+import { chars } from '../characteristics.js';
+import { emit } from '../events.js';
+import type { Answer } from '../prompts.js';
+import type { ObjId, Seat } from '../state.js';
+import { apnapOrder, findObject } from '../state.js';
+import { CLASH_WON } from '../text/grammar/chanceWords.js';
+import type { Out, Run, StepOf } from './context.js';
+import { MANUAL, askFor, chosenOf, moveAll, players, showTo, topOf } from './context.js';
+
+/** The most times one resolution repeats its process: a guard, no rule (docs/RULES-ENGINE.md section 2.1). */
+const MAX_REPEATS = 100;
+
+export function clash(run: Run, step: StepOf<'clash'>, answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  const other = players(run, step.who)[0];
+  run.st.bindings[CLASH_WON] = { n: 0 };
+  if (other === undefined) return 'next';
+  if (!answers) {
+    const tops = apnapOrder(state).filter((s) => s === run.you || s === other).flatMap((seat) => topOf(state, seat, 1).map((id): { seat: Seat; id: ObjId; value: number } => ({ seat, id, value: chars(state, lib, id).manaValue })));
+    memo.scr = tops;
+    if (tops.length === 0) return 'next';
+    // CR 701.30c: both at the same time; where each goes is decided in turn order, and then they move together.
+    showTo(state, tops.map((x) => x.id), 'all');
+    return askFor(run, tops.map((x) => makePrompt(state, {
+      seat: x.seat, for: run.obj.id, title: 'clashing',
+      body: { k: 'chooseObjects', from: [x.id], min: 0, max: 1, text: 'You revealed this card in a clash. Choose it to put it on the bottom of your library; choose nothing to leave it on top.' },
+      default: { k: 'chooseObjects', objs: [] },
+    })));
+  }
+  const tops = (Array.isArray(memo.scr) ? memo.scr : []) as { seat: Seat; id: ObjId; value: number }[];
+  // CR 701.30d: a higher mana value than every other card revealed; with no card revealed nobody wins.
+  const mine = tops.find((x) => x.seat === run.you);
+  const won = mine !== undefined && tops.every((x) => x === mine || mine.value > x.value);
+  run.st.bindings[CLASH_WON] = { n: won ? 1 : 0 };
+  emit(state, 'public', { k: 'clash', seats: tops.map((x) => x.seat), won: tops.find((x) => tops.every((y) => y === x || x.value > y.value))?.seat ?? null });
+  moveAll(run, tops.flatMap((x, i) => (chosenOf(answers, i).includes(x.id) && findObject(state, x.id)?.zone === 'library' ? [x.id] : [])), 'library', 'effect', { pos: 'bottom' });
+  return 'next';
+}
+
+export function process(run: Run, step: StepOf<'process'>): Out {
+  run.memo.process = { body: step.body, times: 0 };
+  return step.body.steps;
+}
+
+export function again(run: Run): Out {
+  const p = run.memo.process;
+  if (!p) return 'next';
+  p.times += 1;
+  return p.times > MAX_REPEATS ? MANUAL('Repeat the process (the engine stopped after ' + MAX_REPEATS + ' times).') : p.body.steps;
+}

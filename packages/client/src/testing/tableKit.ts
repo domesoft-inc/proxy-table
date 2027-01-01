@@ -40,6 +40,47 @@ export function useFakeDom(timers?: true | Parameters<typeof vi.useFakeTimers>[0
   });
 }
 
+/**
+ * A screen of this scale, for `devicePixelRatio` and `(resolution: <n>dppx)` queries. As in a browser,
+ * a query hears of a change only when it starts or stops matching.
+ */
+export function fakeScreen(scale: number) {
+  const heard = new Set<{ at: number; fn: () => void }>();
+  let now = scale;
+  vi.stubGlobal('devicePixelRatio', scale);
+  vi.stubGlobal('matchMedia', (query: string) => {
+    const at = Number(/^\(resolution: ([\d.]+)dppx\)$/.exec(query)?.[1]);
+    const mine = new Map<() => void, { at: number; fn: () => void }>();
+    return {
+      get matches() {
+        return at === now;
+      },
+      addEventListener: (_type: string, fn: () => void) => {
+        const entry = mine.get(fn) ?? { at, fn };
+        mine.set(fn, entry);
+        heard.add(entry);
+      },
+      removeEventListener: (_type: string, fn: () => void) => {
+        const entry = mine.get(fn);
+        if (entry) heard.delete(entry);
+        mine.delete(fn);
+      },
+    };
+  });
+  return {
+    /** The window is moved to a screen of another scale; no `resize` comes with it. */
+    moveTo(next: number): void {
+      const before = now;
+      now = next;
+      vi.stubGlobal('devicePixelRatio', next);
+      for (const { at, fn } of [...heard]) if ((at === before) !== (at === next)) fn();
+    },
+    get listeners(): number {
+      return heard.size;
+    },
+  };
+}
+
 /** The first element below `root` whose class is exactly `cls`. */
 export const byClass = (root: FakeElement, cls: string): FakeElement => root.find(`.${cls}`, (el) => el.className === cls);
 
