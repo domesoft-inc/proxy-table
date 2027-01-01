@@ -506,7 +506,9 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
         // A spell's was paid as it was cast (CR 601.2b): compile.ts keeps this only on a card with that additional cost.
         const paying = cost?.parts.filter((p) => p.k === part) ?? [];
         const single = paying.length === 1 && 'n' in (paying[0] as object) && (paying[0] as { n: unknown }).n === 1;
-        if (body.kind === 'spell' || (paying.length === 1 && (single || (!one && !stat)))) {
+        // ("Sacrifice ~ and any number of creatures: ... for each creature sacrificed this way": ~ is one of them.)
+        const withSelf = paying.length === 2 && paying.some((p) => 'what' in p && p.what.t === 'self');
+        if (body.kind === 'spell' || (paying.length === 1 && (single || (!one && !stat))) || (withSelf && !one && !stat)) {
           if (stat) { const by = stat.stat; delete stat.stat; delete stat.of; Object.assign(stat, { result: kind, by, paid: true }); }
           else node.paid = true;
           continue;

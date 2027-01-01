@@ -8,7 +8,7 @@ import { ofGiver } from './settleGiver.js';
 import { thoseOfNothing } from './those.js';
 import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
-import type { Card } from '@proxytable/shared';
+import type { CostSymbol, Card } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
 import type { ObjectFilter, AbilityIR, AbilityOf, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq, TriggerIR } from '../ir.js';
 import { SACRIFICED } from './grammar/quantity.js';
@@ -1225,17 +1225,19 @@ function colonAt(toks: readonly Token[]): number {
 /** Reads "cost: effect". null when the part before the colon is not a cost. */
 /** "This ability costs {1} less to activate for each ..." or "... if ...": the sentence of its own after an activated ability's effect. */
 // Only outside quotation marks: one inside a quoted ability belongs to that ability, which is read by itself (CR 113.3).
-const LESS_TO_ACTIVATE = /^((?:[^"]*"[^"]*")*[^"]*?)\s*(?:this ability|~) costs (\{\d+\}|\{x\}) less to activate(?: (if|for each)|, (where x is)) ([^."]+)\.(?=\s|$)/i;
+const LESS_TO_ACTIVATE = /^((?:[^"]*"[^"]*")*[^"]*?)\s*(?:this ability|~) costs (\{\d+\}(?:\{[wubrg]\})*|(?:\{[wubrg]\})+|\{x\}) less to activate(?: (if|for each)|, (where x is)) ([^."]+)\.(?=\s|$)/i;
 
 /** That sentence read as the same cost change said of a spell (grammar/playerRules.ts), or null when it is not read whole. */
-function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n: number; per?: Quantity; cond?: ConditionIR } | null {
+function abilityLess(mana: string, how: string, what: string, c: ParseCtx): { n: number; colored?: CostSymbol[]; per?: Quantity; cond?: ConditionIR } | null {
   const read = whole(costChangeStatic)(lex('~ costs ' + mana + ' less to cast ' + how + ' ' + what), 0, c)?.v;
   const mod = read?.mods[0];
   if (!read || !mod || !('rule' in mod) || mod.rule.k !== 'costChange') return null;
   const { delta, per } = mod.rule;
-  const generic = delta[0];
-  if (delta.length !== 1 || generic?.kind !== 'generic') return null;
-  return { n: generic.n, ...(per !== undefined ? { per } : {}), ...(read.cond ? { cond: read.cond } : {}) };
+  const generic = delta[0]?.kind === 'generic' ? delta[0].n : 0;
+  const colored = delta.slice(delta[0]?.kind === 'generic' ? 1 : 0);
+  // (Mana of a color is taken off once; "for each" with it is not read.)
+  if (colored.some((s) => s.kind !== 'color') || generic + colored.length === 0 || (colored.length > 0 && per !== undefined)) return null;
+  return { n: generic, ...(colored.length > 0 ? { colored } : {}), ...(per !== undefined ? { per } : {}), ...(read.cond ? { cond: read.cond } : {}) };
 }
 
 /**

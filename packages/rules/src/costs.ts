@@ -258,7 +258,7 @@ function withoutOnly(state: GameState, lib: CardLibrary, seat: Seat, source: Obj
   const all = abilitiesLess(state, lib, seat, source, ir, null);
   if (!ir.cost.mana && all.more === 0) return ir.cost;
   const off = activationLess(state, lib, seat, source, ir.less, null, isEquip(ir)) + equipLess(state, lib, seat, ir, null);
-  const fresh = powerUpLess(state, lib, source, ir);
+  const fresh = [...powerUpLess(state, lib, source, ir), ...activationColored(state, lib, seat, source, ir.less, null)];
   if (off + all.off + all.floored + all.more + fresh.length === 0) return ir.cost;
   // (An {X} in it is still to be chosen: it is no mana the floor could count on.)
   const sum = split(ir.cost.mana ?? [], 0);
@@ -286,6 +286,11 @@ function activationLess(state: GameState, lib: CardLibrary, seat: Seat, source: 
   }
   const times = less.per === undefined ? 1 : counted(state, lib, less.per, seat, source, 0) ?? 0;
   return less.n * Math.max(0, Math.floor(times));
+}
+
+/** The mana of a color that goes with it ("costs {1}{U} less to activate if ..."): off as often as the generic of that sentence would be (CR 118.7c-d). */
+function activationColored(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId | null, less: AbilityOf<'activated'>['less'], targets: readonly Target[] | null): readonly CostSymbol[] {
+  return less?.colored === undefined || activationLess(state, lib, seat, source, { ...less, n: 1 }, targets) === 0 ? [] : less.colored;
 }
 
 /** What a power-up ability costs less on the turn its permanent entered: that permanent's mana cost, colours and all (CR 702.193). */
@@ -500,7 +505,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const off = activationLess(state, lib, obj.controller, sourceOf(state, id), less, sd.targets.flat()) + (sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? equipLess(state, lib, obj.controller, sd.ability, sd.targets.flat()) : 0);
   const all = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? abilitiesLess(state, lib, obj.controller, sourceOf(state, id), sd.ability, sd.targets.flat()) : { off: 0, floored: 0, more: 0 };
   sum.generic += all.more;
-  if (sd.kind !== 'spell' && sd.ability?.kind === 'activated') for (const s of powerUpLess(state, lib, sourceOf(state, id), sd.ability)) reduceBy(sum, s);
+  if (sd.kind !== 'spell' && sd.ability?.kind === 'activated') for (const s of [...powerUpLess(state, lib, sourceOf(state, id), sd.ability), ...activationColored(state, lib, obj.controller, sourceOf(state, id), less, sd.targets.flat())]) reduceBy(sum, s);
   takeOff(sum, off + all.off, all.floored);
   const mana = [...genericOf(state, sum.generic, x, base.only, sourceOf(state, id)), ...sum.rest];
   const total = costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
@@ -588,7 +593,7 @@ function usable(state: GameState, lib: CardLibrary, seat: Seat, part: ObjectPart
   if (part.what.t === 'choose' && part.what.only !== undefined && part.what.only !== id) return false;
   // What the source itself exiled may be anybody's card (CR 607.2a).
   if (part.opponents) return obj.owner !== seat && !obj.status.faceDown;
-  if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat && !(part.what.t === 'host' && part.k === 'tapOther') : obj.owner !== seat && !(obj.zone === 'exile' && filter?.linkedTo === 'exiled')) return false;
+  if (obj.zone === 'battlefield' ? controllerOf(state, lib, obj) !== seat && !(part.what.t === 'host' && part.k === 'tapOther') : obj.owner !== seat && part.alike !== 'yard' && !(obj.zone === 'exile' && filter?.linkedTo === 'exiled')) return false;
   if (part.k === 'tapOther' && obj.status.tapped) return false;
   // "Can't crew Vehicles": not tapped for it, which says nothing of saddling a Mount or of teamwork (CR 702.122a, 702.171a).
   if (part.k === 'tapOther' && part.totalPower !== undefined && !part.team && !part.saddle && objectCant(state, lib, id, 'crewVehicles')) return false;
@@ -620,7 +625,7 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
   const zone = zoneOfPart(part);
   // A spell is not in hand any more when its costs are paid (CR 601.2a): it cannot be discarded to itself.
   if (part.opponents) return zoneList(state, 'exile').filter((id) => usable(state, lib, seat, part, source, id, null));
-  const ids = zoneList(state, zone, seat).filter((id) => zone !== 'hand' || id !== source).concat(part.orYard ? zoneList(state, 'graveyard', seat) : [], part.orYours ? zoneList(state, 'battlefield', seat) : []);
+  const ids = (part.alike === 'yard' ? state.players.flatMap((_p, k) => zoneList(state, zone, k)) : zoneList(state, zone, seat)).filter((id) => zone !== 'hand' || id !== source).concat(part.orYard ? zoneList(state, 'graveyard', seat) : [], part.orYours ? zoneList(state, 'battlefield', seat) : []);
   const fit = ids.filter((id) => usable(state, lib, seat, part, source, id, (part.what as { filter: ObjectFilter }).filter));
   // "Two that share a card type": what has nothing to go with is no choice at all.
   if (part.alike && typeof part.n === 'number') return alikeOnes(state, lib, fit, part.n, part.alike).able;

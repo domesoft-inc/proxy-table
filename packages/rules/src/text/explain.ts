@@ -939,14 +939,14 @@ function abilitiesLessText(r: Extract<RuleModIR, { k: 'abilitiesLess' }>): strin
 }
 
 /** " This ability costs {1} less to activate for each ...", as a sentence of its own. */
-function activateLessText({ n, per, cond, targets, of }: NonNullable<Extract<AbilityIR, { kind: 'activated' }>['less']>): string {
+function activateLessText({ n, colored, per, cond, targets, of }: NonNullable<Extract<AbilityIR, { kind: 'activated' }>['less']>): string {
   const head = ' This ability costs ';
   if (of === 'power') return head + '{X} less to activate, where X is the power of the creature it targets.';
   if (of !== undefined) return head + '{' + n + '} less to activate for each ' + (of === 'colors' ? 'color of' : of.counter + ' counter on') + ' the creature it targets.';
   if (targets) return head + '{' + n + '} less to activate if it targets ' + article(filterText(targets)) + '.';
   // "{X} less, where X is the greatest power ...": an amount "for each" has no words for.
   const whereX = n === 1 && !cond && per !== undefined && typeof per === 'object' && ('count' in per ? per.distinct === true : !amountTail(per));
-  return whereX ? head + '{X} less to activate, where X is ' + quantityText(per) + '.' : head + '{' + n + '} less to activate' + (per === undefined ? '' : amountTail(per) || ' for each of ' + quantityText(per)) + (cond ? ' if ' + conditionText(cond) : '') + '.';
+  return whereX ? head + '{X} less to activate, where X is ' + quantityText(per) + '.' : head + (n > 0 || !colored ? '{' + n + '}' : '') + (colored ?? []).map(symbolText).join('') + ' less to activate' + (per === undefined ? '' : amountTail(per) || ' for each of ' + quantityText(per)) + (cond ? ' if ' + conditionText(cond) : '') + '.';
 }
 
 /** What a move moves: with a choice among them, "up to three creatures sacrificed this way". */
@@ -1958,7 +1958,7 @@ function costPartText(p: CostPart): string {
   if ('what' in p && p.what?.t === 'giver') return 'Sacrifice the permanent that gives this ability';
   if ('what' in p && p.what?.t === 'host') return (p.k === 'tapOther' ? 'Tap' : 'Sacrifice') + ' the permanent ~ is attached to';
   if (p.k === 'unattach' && p.giver) return 'Unattach the permanent that gives this ability';
-  return costPartWords(p as OwnPart<CostPart>) + ('alike' in p && p.alike && !p.orYard ? ALIKE_TEXT[p.alike] : '');
+  return costPartWords(p as OwnPart<CostPart>) + ('alike' in p && p.alike && p.alike !== 'yard' && !p.orYard ? ALIKE_TEXT[p.alike] : '');
 }
 
 /** "Cast red spells from among them", "play one of them": a leave of so many cards, or of a kind. */
@@ -1973,6 +1973,7 @@ function costPartWords(p: OwnPart<CostPart>): string {
     case 'sacrifice':
       if (p.what.t !== 'self' && p.what.filter.anyOf?.some((f) => f.token === true) && p.what.filter.anyOf.some((f) => f.types?.includes('enchantment'))) return 'sacrifice an artifact, enchantment, or token';
       if (p.what.t !== 'self' && p.n === 1 && p.what.filter.anyOf && Object.keys(p.what.filter).every((k) => k === 'anyOf' || k === 'other')) return 'sacrifice ' + (p.what.filter.other ? 'another ' + list(p.what.filter.anyOf.map((f) => filterText(f)), 'or') : list(p.what.filter.anyOf.map((f) => (f.other ? filterText(f) : aFilter(f))), 'or'));
+      if (p.some && p.what.t === 'choose') return 'sacrifice one or more ' + filterText(p.what.filter, true);
       return 'sacrifice ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'toLibrary':
       if (p.bottom) return 'put ' + (p.what.t === 'self' ? '~' + (p.from ? ' from your ' + p.from : '') : choose(p.what.filter, p.n)) + (p.what.t === 'self' && !p.from ? " on the bottom of its owner's library" : ' on the bottom of your library');
@@ -1987,6 +1988,7 @@ function costPartWords(p: OwnPart<CostPart>): string {
       if (p.what.t !== 'self' && p.what.filter.anyOf?.some((f) => f.allTypes)) return 'exile ' + amountText(p.n as number) + (p.what.filter.other ? ' other' : '') + ' artifact creatures and/or Vehicles you control';
       if (p.alike === 'cardType') return 'exile two that share a card type from among permanents you control and cards in your graveyard';
       if (p.orYard && p.what.t === 'choose') return 'exile ' + (p.orMore ? (p.n === 1 ? 'one' : amountText(p.n)) + ' or more ' + filterText({ ...p.what.filter, other: undefined }, true) : p.n === 1 ? aFilter({ ...p.what.filter, other: undefined }) : amountText(p.n) + ' ' + filterText({ ...p.what.filter, other: undefined }, true)) + ' from among permanents you control and cards in your graveyard';
+      if (p.alike === 'yard' && p.what.t === 'choose') return 'exile ' + amountText(p.n) + ' ' + cardWords({ ...p.what.filter, zone: undefined } as ObjectFilter, true) + ' from a single graveyard';
       return 'exile ' + (p.what.t === 'self' ? '~' + (p.from ? ' from your ' + p.from : '') : choose(p.what.filter, p.n));
     case 'toGraveyard':
       if (p.opponents) return p.n === 1 ? "put a card an opponent owns from exile into that player's graveyard" : 'put ' + amountText(p.n) + " cards your opponents own from exile into their owners' graveyards";
@@ -1996,11 +1998,11 @@ function costPartWords(p: OwnPart<CostPart>): string {
     case 'untapOther': return 'untap ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'tapOther':
       // Crew (CR 702.122a).
-      if (p.totalPower !== undefined) return 'tap any number of ' + (p.saddle ? 'other ' : '') + 'untapped creatures you control with total power ' + p.totalPower + ' or more';
+      if (p.totalPower !== undefined) return 'tap any number of ' + (p.saddle || (p.what.t === 'choose' && p.what.filter.other) ? 'other ' : '') + 'untapped creatures you control with total power ' + p.totalPower + ' or more';
       return 'tap ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'life': return typeof p.n === 'object' && !('x' in p.n) ? 'pay life equal to ' + quantityText(p.n) : 'pay ' + amountText(p.n) + ' life';
     case 'removeCounters':
-      if (p.all || p.some) return 'remove ' + (p.all ? 'all ' : 'one or more ') + p.kind + ' counters from ~';
+      if (p.all || p.some) return 'remove ' + (p.all ? 'all ' : 'one or more ') + (p.kind === '*' ? '' : p.kind + ' ') + 'counters from ' + (p.among ? 'among ' + filterText(p.among, true) : '~');
       return 'remove ' + (p.n === 1 ? 'a' : amountText(p.n)) + ' ' + (p.kind === '*' ? '' : p.kind + ' ') + (p.n === 1 ? 'counter' : 'counters') + ' from ' + (p.among ? (p.one ? aFilter(p.among) : 'among ' + filterText(p.among, true)) : '~');
     case 'counterOn': return 'put ' + (p.counter?.n === 1 ? 'a ' : (typeof p.counter?.n === 'object' ? 'X' : p.counter?.n ?? 0) + ' ') + (p.counter?.kind ?? '') + (p.counter?.n === 1 ? ' counter' : ' counters') + ' on ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n));
     case 'putCounters': return 'put ' + (p.n === 1 ? 'a' : amountText(p.n)) + ' ' + p.kind + ' ' + (p.n === 1 ? 'counter' : 'counters') + ' on ~';
@@ -3086,6 +3088,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   }
   if (a.filter) {
     if (a.kw === 'protection' && a.filter.chosenColor) return name + ' from the chosen color' + (a.spares ? " (this effect doesn't remove ~)" : a.sparesAll ? " (this effect doesn't remove Auras" + (a.sparesAll === 'yours' ? ' and Equipment you control that are already attached to it' : '') + ')' : '');
+    if (a.kw === 'protection' && a.filter.controller === 'opponent' && Object.keys(a.filter).length === 1) return name + ' from each of your opponents';
     if (a.kw === 'protection' || a.kw === 'hexproof') return name + ' from ' + (a.filter.colors && Object.keys(a.filter).length === 1 ? (a.filter.colors.length === 5 ? 'each color' : a.filter.colors.map((c) => COLOR_NAMES[c]).join(' and from ')) : filterText(a.filter, true));
     return name + ' ' + filterText(a.filter, false);
   }

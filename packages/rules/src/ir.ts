@@ -202,6 +202,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       loyaltyX?: '+' | '-';
       /** "This ability costs {N} less to activate for each ..." or "... if ..." (CR 602.2b, 601.2f): n generic less, per each, while cond holds. */
       less?: { n: number; per?: Quantity; cond?: ConditionIR;
+        /** "... costs {1}{U} less ...": the mana of a color beside the generic n (CR 118.7c-d). */
+        colored?: CostSymbol[];
         /** "... if it targets a colorless creature": only with such a target. */
         targets?: ObjectFilter;
         /** "... for each color of the creature it targets", "where X is the power of the creature it targets"; any other word is a kind of counter on it. */
@@ -311,8 +313,8 @@ export interface CostIR {
   /** Paid as an effect resolves, to attack or block, or for a special action: what bars costs of casting and activating (payBan) does not touch it (costs.ts freed). */
   free?: true;
 }
-/** What cards or permanents given together have in common: a card type (CR 205.2a), a color (CR 105.2), one name, or each a name of its own (CR 201.2b). */
-export type Alike = 'cardType' | 'color' | 'name' | 'names';
+/** What cards or permanents given together have in common: a card type (CR 205.2a), a color (CR 105.2), one name, or each a name of its own (CR 201.2b); yard: the one graveyard they lie in, anybody's (CR 404.2). */
+export type Alike = 'cardType' | 'color' | 'name' | 'names' | 'yard';
 
 export type CostPart =
   /** toGraveyard: "Put a creature card exiled with ~ into its owner's graveyard" (CR 118.1, 607.2a). */

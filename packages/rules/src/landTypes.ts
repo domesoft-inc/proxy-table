@@ -7,7 +7,7 @@ import type { CardLibrary } from './library.js';
 import type { Derived, GameState, ObjId } from './state.js';
 
 /** Of these cards the most that have one land type in common (CR 205.3i): all of them when they do. */
-const COMMON: Record<Alike, (d: Derived) => readonly string[]> = { cardType: (d) => d.types, color: (d) => d.colors, name: (d) => (d.name === '' ? [] : [d.name]), names: (d) => (d.name === '' ? [] : [d.name]) };
+const COMMON: Record<Alike, (d: Derived) => readonly string[]> = { cardType: (d) => d.types, color: (d) => d.colors, name: (d) => (d.name === '' ? [] : [d.name]), names: (d) => (d.name === '' ? [] : [d.name]), yard: (d) => (d.zone === 'graveyard' ? ['of ' + d.owner] : []) };
 /** Whether all of these go together as a cost asks (ir.ts Alike), as they are now. What has no name shares none and is not told apart by it (CR 201.2b, 708.2). */
 export function goTogether(state: GameState, lib: CardLibrary, ids: readonly ObjId[], alike: Alike): boolean {
   const all = ids.map((id) => COMMON[alike](chars(state, lib, id)));
@@ -27,9 +27,10 @@ export function alikeOnes(state: GameState, lib: CardLibrary, from: readonly Obj
 export const UNLIKE: Record<Alike, string> = {
   cardType: 'Those have no card type in common: choose cards that share one.', color: 'Those have no color in common: choose cards that share one.',
   name: 'Those have different names: choose cards with the same name.', names: 'Two of those have the same name: choose cards that each have a different name.',
+  yard: 'Those are not all in one graveyard: choose cards of a single graveyard.',
 };
 /** What a question adds about it. */
-export const TOGETHER: Record<Alike, string> = { cardType: ' They share a card type.', color: ' They share a color.', name: ' They have the same name.', names: ' Each has a different name.' };
+export const TOGETHER: Record<Alike, string> = { cardType: ' They share a card type.', color: ' They share a color.', name: ' They have the same name.', names: ' Each has a different name.', yard: ' They come from a single graveyard.' };
 
 export function withSharedType(state: GameState, lib: CardLibrary, ids: readonly ObjId[]): ObjId[] {
   const typesOf = (id: ObjId): string[] => chars(state, lib, id).subtypes.map((s) => s.toLowerCase()).filter((s) => LAND_SUBTYPES.has(s));

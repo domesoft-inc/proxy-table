@@ -11,4 +11,9 @@ export const SAME_LOYAL: readonly Pair[] = [
   [/\bChoose target artifact card in a graveyard or artifact on the battlefield\. Create (two|three) tokens that are copies of it\./g, 'Create $1 tokens that are copies of target artifact or artifact card in a graveyard.'],
   [/\bAt the end of the first combat phase on your turn, /g, "At end of combat on your turn, if it's the first combat phase of the turn, "],
   [/\bbecomes an? ((?:[A-Z][a-z]+ )+creature) with power and toughness each equal to (the number of loyalty counters on )(?:him|her|it) and gains indestructible\. (?:He|She|It)'s still a planeswalker\./g, "becomes an X/X $1 in addition to its other types and gains indestructible, where X is $2~."],
+  [/\b(becomes an? [A-Z][A-Za-z ]+ with base power and toughness \d+\/\d+ and) (?=protection from )/g, '$1 has '],
+  // "Remove a +1/+1 counter or a charge counter from ...", "discard a Mountain card or a red card": one of two costs (CR 118.12a), each said whole.
+  [/\bRemove an? ([^ ,:]+ counter) or an? ([^ ,:]+ counter) (from [^:,]+?)(?=:)/g, 'Remove a $1 $3 or remove a $2 $3'],
+  [/\bDiscard an? ([a-zA-Z]+ card) or an? ([a-zA-Z]+ card)(?=:)/g, 'Discard a $1 or discard a $2'],
+  [/\bChoose a color\. Target player adds (two|three|four) mana of the chosen color for each ([a-z]+) sacrificed this way\./g, (_a: string, n: string, kind: string) => 'Target player adds X mana of any one color, where X is ' + ({ two: 'twice', three: 'three times', four: 'four times' } as Record<string, string>)[n] + ' the number of ' + kind + 's sacrificed this way.'],
 ];
