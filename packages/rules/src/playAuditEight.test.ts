@@ -1,6 +1,6 @@
 // What the last audit by play found wrong in wordings that read as understood: one game for each, with invented cards.
 import { describe, expect, it } from 'vitest';
-import { playedWhole, readCard } from './testing/play.js';
+import { aimAt, fight, playedWhole, readCard } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const wood = (n: number) => Array.from({ length: n }, () => basic('Forest'));
@@ -29,5 +29,16 @@ describe('what a cost is paid with', () => {
   it('and one too few cannot pay', () => {
     const t = table('{T}, Tap two untapped Knights you control', 1);
     expect(() => t.activate(0, 'Test Captain', 0)).toThrow();
+  });
+});
+
+describe('a keyword given to spells', () => {
+  it('said of creatures and of spells in one breath: both have it, and no other spell (CR 611.3a, 702.15b)', () => {
+    const bolt = (name: string, kind: string) => readCard(name, 'Sorcery' + kind, '{R}', name + ' deals 2 damage to any target.');
+    const t = playedWhole({ battlefield: [[readCard('Test Tutor', 'Enchantment', '{W}', 'Noble creatures you control and Lesson spells you control have lifelink.'), readCard('Test Duke', 'Creature — Noble', '{W}', '', '2/2'), bear('Test Ox')], []], hands: [[bolt('Test Lesson', ' — Lesson'), bolt('Test Spark', '')], []], libraries: [wood(5), wood(5)] });
+    const life: number[] = [];
+    for (const name of ['Test Lesson', 'Test Spark']) { t.cast(0, name, aimAt([1])); life.push(t.life(0)); }
+    fight(t, [['Test Duke', 1], ['Test Ox', 1]]);
+    expect([...life, t.life(0)]).toStrictEqual([42, 42, 44]);
   });
 });
