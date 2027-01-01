@@ -1141,9 +1141,9 @@ const youAndThatDraw: P<Steps> = map(seq(lit('you and that player each draw'), t
 
 /** "Destroy all green creatures or all white creatures": which of the two is chosen as it resolves (CR 608.2d); it is no modal spell (CR 700.2). */
 const allOrAll: P<Steps> = map(
-  seq(lit('destroy all'), filterPhrase, lit('or all'), filterPhrase, opt(seq(punct('.'), alt(lit("they can't be regenerated"), seq(filterPhrase, lit("destroyed this way can't be regenerated")))))),
+  seq(lit('destroy all'), filterPhrase, lit('or all'), filterPhrase, opt(seq(punct('.'), alt<P<true | ObjectFilter>[]>(map(lit("they can't be regenerated"), () => true as const), map(seq(filterPhrase, lit("destroyed this way can't be regenerated")), ([f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? f.f : null)))))),
   ([, a, , b, spared]): Steps | null => (!a.plural || !b.plural || (a.f.zone ?? 'battlefield') !== 'battlefield' || (b.f.zone ?? 'battlefield') !== 'battlefield' ? null
-    : one({ op: 'modal', who: 'you', min: 1, max: 1, modes: [a, b].map((x) => ({ steps: [{ op: 'destroy' as const, what: { t: 'each' as const, filter: x.f }, ...(spared ? { noRegenerate: true as const } : {}) }] })) })));
+    : one({ op: 'modal', who: 'you', min: 1, max: 1, modes: [a, b].map((x) => ({ steps: [{ op: 'destroy' as const, what: { t: 'each' as const, filter: x.f }, ...(spared ? { noRegenerate: spared[1] } : {}) }] })) })));
 
 /** "Search your library for a creature card, reveal it, put it into your hand or graveyard, then shuffle": which of the two is said as it resolves (CR 608.2d). */
 const handOrYard: P<Steps> = (t, i, c) => {

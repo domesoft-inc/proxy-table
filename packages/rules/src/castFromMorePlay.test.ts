@@ -55,7 +55,11 @@ describe('the card itself', () => {
     expect(() => t.cast(0, 'Test Ox')).toThrow();
     // Not from the graveyard, and never by another player.
     expect(() => playTable({ graveyards: [[griffin], []] }).cast(0, 'Test Griffin')).toThrow();
-    expect(() => playTable({ exile: [[griffin], []] }).cast(1, 'Test Griffin')).toThrow();
+    const theirTurn = { active: 1, priority: 1 } as const;
+    expect(playTable({ exile: [[griffin], []], turn: theirTurn }).d.refuse(1, { t: 'cast', obj: playTable({ exile: [[griffin], []], turn: theirTurn }).sc.id('Test Griffin'), face: 'front' })).toBe('That is not a card you can cast.');
+    const own = playTable({ exile: [[], [griffin]], turn: theirTurn });
+    own.cast(1, 'Test Griffin');
+    expect(own.sc.find('Test Griffin').zone).toBe('battlefield');
   });
   it('for another cost of mana and cards, and with counters', () => {
     const imp = readCard('Test Imp', 'Creature — Imp', '{5}', 'You may cast this card from your graveyard by paying {R} and exiling two other cards from your graveyard rather than paying its mana cost. If you do, it enters with two +1/+1 counters on it.', '1/1');

@@ -27,7 +27,7 @@ it('X as the text defines it', () => {
 });
 it('up to two may be none', () => {
   const t = play("Look at target player's hand and choose up to two cards from it. That player discards those cards.", []);
-  expect(t.hand(1).length).toBeGreaterThanOrEqual(1);
+  expect(t.hand(1)).toHaveLength(3);
   expect(t.asked.find((p) => p.body.k === 'chooseObjects')?.body).toMatchObject({ min: 0, max: 2 });
 });
 it('two on top of the library', () => {

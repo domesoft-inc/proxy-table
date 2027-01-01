@@ -21,7 +21,7 @@ const become = (words: string, mine: Parameters<typeof playTable>[0], what: stri
 
 describe('entering as a copy, with exceptions (CR 707.9)', () => {
   it('goes on without saying "it" again', () => {
-    const { d } = become("any creature on the battlefield, except it isn't legendary, is an artifact in addition to its other types, and has haste.", { battlefield: [[creature('Test Queen', '{G}', 4, 4, { legendary: true } as never)], []] }, 'Test Queen');
+    const { d } = become("any creature on the battlefield, except it isn't legendary, is an artifact in addition to its other types, and has haste.", { battlefield: [[creature('Test Queen', '{G}', 4, 4, { supertypes: ['legendary'] })], []] }, 'Test Queen');
     expect([d.name, d.supertypes, [...d.types].sort(), d.keywords]).toStrictEqual(['Test Queen', [], ['artifact', 'creature'], ['haste']]);
   });
   it('has the other abilities of its own card, but does not copy again', () => {

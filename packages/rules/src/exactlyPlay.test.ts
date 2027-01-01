@@ -29,7 +29,7 @@ describe('at the table', () => {
     t.cast(0, 'Test Sip', say(false));
     expect([t.sc.state.zones.battlefield.length, countersOf(t, 'Test Amy'), byHand(t)]).toEqual([left, 1, 0]);
   });
-  it('searches when the second counter goes on, and not at the first', () => {
+  it('searches when the second counter goes on, not at the first, and does not trigger with two on it already (CR 603.4)', () => {
     const knight = (n: number) => {
       const s = readCard('Test Oath', 'Creature — Knight', '{1}', OATH, '2/2');
       const t = playTable({ hands: [[readCard('Test Grow', 'Instant', '{G}', 'Put ' + (n === 1 ? 'a +1/+1 counter' : 'two +1/+1 counters') + ' on target creature.')], []], battlefield: [[s], []], libraries: [[bear('Test Find'), bear('Test Other')], []] });
@@ -37,7 +37,7 @@ describe('at the table', () => {
       fight(t, [['Test Oath', 1]], [], both(pick('Test Find')));
       return [countersOf(t, 'Test Oath'), t.names(t.sc.state.zones.hand[0]!).includes('Test Find'), byHand(t)];
     };
-    expect([knight(0), knight(1), knight(2)]).toEqual([[1, false, 0], [2, true, 0], [2, true, 0]]);
+    expect([knight(0), knight(1), knight(2)]).toEqual([[1, false, 0], [2, true, 0], [2, false, 0]]);
   });
   it('a static ability follows the count', () => {
     const crab = readCard('Test Crab', 'Creature — Homarid', '{1}', 'This creature enters with a tide counter on it.\nAs long as there is exactly one tide counter on this creature, it gets -1/-1.\n{1}: Put a tide counter on this creature.', '2/2');

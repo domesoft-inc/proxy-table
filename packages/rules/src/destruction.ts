@@ -60,7 +60,7 @@ export type Destruction = { ask: OrderAsk; about: ObjId; options: string[] } | {
  * of the permanent it guards. An Aura something keeps from being destroyed guards all the same, and stays. saves: what
  * was chosen so far. With ask nothing has happened yet.
  */
-export function settleDestruction(state: GameState, lib: CardLibrary, ids: readonly ObjId[], how: { byDamage?: boolean; noRegenerate?: boolean }, saves: Saves): Destruction {
+export function settleDestruction(state: GameState, lib: CardLibrary, ids: readonly ObjId[], how: { byDamage?: boolean; noRegenerate?: (id: ObjId) => boolean }, saves: Saves): Destruction {
   const seats = apnapOrder(state);
   const seatOf = (id: ObjId): number => { const o = findObject(state, id); return o ? seats.indexOf(controllerOf(state, lib, o)) : -1; };
   // CR 101.4: the players choose in turn order, the active one first.
@@ -68,7 +68,7 @@ export function settleDestruction(state: GameState, lib: CardLibrary, ids: reado
   const plan: { id: ObjId; by: string | null }[] = [];
   for (let i = 0; i < list.length; i++) {
     const id = list[i] as ObjId;
-    const could = standIns(state, lib, id, how.byDamage === true && ids.includes(id), how.noRegenerate === true);
+    const could = standIns(state, lib, id, how.byDamage === true && ids.includes(id), how.noRegenerate?.(id) === true);
     const chosen = could.includes(saves[id] ?? '') ? saves[id] as string : could.length < 2 ? could[0] ?? null : undefined;
     if (chosen === undefined) {
       const words = (x: string): string => (x === REGENERATE ? 'Regenerate it' : x.startsWith(NAMED) ? 'Regenerate it as ' + (findObject(state, id)?.regeneration?.told?.find((y) => NAMED + y.id === x)?.by || 'the effect') + ' says, with what follows from that' : x === SHIELD ? 'Remove a shield counter from it' : 'Destroy ' + chars(state, lib, x).name + ' instead');

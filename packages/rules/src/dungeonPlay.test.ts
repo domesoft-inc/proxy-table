@@ -147,11 +147,19 @@ describe('by hand, and the computer player', () => {
     expect([t.sc.state.players[0]?.dungeon, t.sc.state.players[1]?.dungeons]).toStrictEqual([undefined, undefined]);
   });
   it('the computer player goes through a dungeon to its end', () => {
-    const t = playTable({ hands: [delves(4)], battlefield: [[ox], [ox]], libraries: [woods, woods] });
-    const bot: Chooser = (p, u) => { const a = decide(viewFor(u.sc.state, u.sc.lib, p.seat), newMemory(), { level: 'steady', own: () => undefined, dice: () => 0.4 }); return a?.t === 'answer' ? a.answer : undefined; };
-    for (let i = 0; i < 4; i++) t.cast(0, 'Test Delve ' + i, bot);
-    expect(t.asked.filter((p) => p.body.k === 'modes').length).toBeGreaterThan(1);
-    expect((t.sc.state.players[0]?.dungeons?.length ?? 0) + (t.sc.state.players[0]?.dungeon ? 1 : 0)).toBeGreaterThan(0);
+    // Enough for the longest way through any of them.
+    const t = playTable({ hands: [delves(10)], battlefield: [[ox], [ox]], libraries: [woods, woods] });
+    const own: string[] = [];
+    const bot: Chooser = (p, u) => {
+      const a = decide(viewFor(u.sc.state, u.sc.lib, p.seat), newMemory(), { level: 'steady', own: () => undefined, dice: () => 0.4 });
+      if (p.body.k === 'modes') own.push(a?.t === 'answer' && a.prompt === p.id ? a.answer.k : 'none');
+      return a?.t === 'answer' ? a.answer : undefined;
+    };
+    for (let i = 0; i < 10 && !t.sc.state.players[0]?.dungeons?.length; i++) t.cast(0, 'Test Delve ' + i, bot);
+    // Each choice of a dungeon or a room was answered by the computer player, not by the default.
+    expect(own.length).toBeGreaterThan(1);
+    expect(own.filter((k) => k !== 'modes')).toEqual([]);
+    expect(t.sc.state.players[0]?.dungeons).toHaveLength(1);
   });
 });
 
