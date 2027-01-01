@@ -47,3 +47,22 @@ describe('doubling a life total (CR 701.10d)', () => {
     expect(t.life(0)).toBe(to);
   });
 });
+
+describe('counters of a kind removed this way (CR 608.2c)', () => {
+  it.each([
+    ['Remove all counters from target permanent. Draw a card for each +1/+1 counter removed this way.', false],
+    ['Remove all counters from target permanent. You gain life equal to the number of +1/+1 counters removed this way.', false],
+    ['Remove all counters from target permanent. If one or more charge counters were removed this way, draw a card.', false],
+    ['Remove all counters from target permanent. Draw a card for each counter removed this way.', true],
+    ['Remove all +1/+1 counters from target permanent. Draw a card for each +1/+1 counter removed this way.', true],
+    ['Remove all +1/+1 counters from target permanent. Draw a card for each charge counter removed this way.', false],
+  ])('%s', (text, is) => { expect(understood(text)).toBe(is); });
+  it.each([['+1/+1', true], ['charge', false]])('paid as a cost, and asked for as %s', (kind, is) => {
+    expect(understood('Remove all +1/+1 counters from Test Spell: Draw a card for each ' + kind + ' counter removed this way.', 'Creature')).toBe(is);
+  });
+  it('of the kind that was taken', () => {
+    const t = playedWhole({ battlefield: [[placed(ox, { counters: { '+1/+1': 1, charge: 2 } })], []], libraries: [deck(), deck()], hands: [[spell('Remove all +1/+1 counters from target creature. Draw a card for each +1/+1 counter removed this way.')], []] });
+    t.cast(0, 'Test Spell', aimAt(['Ox']));
+    expect(t.hand(0)).toHaveLength(1);
+  });
+});
