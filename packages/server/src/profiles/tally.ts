@@ -22,6 +22,8 @@ interface Seen {
   since: number;
   colors: string[];
   value: number;
+  /** How many {X} are in its mana cost: each is the number announced, on the stack (CR 202.3e). */
+  xs?: number;
   from: string;
   /** Who last dealt it damage, and in which turn: a board wipe by damage is theirs. */
   hurt?: { by: number; turn: number };
@@ -176,7 +178,7 @@ type Lki = Extract<GameEvent['e'], { k: 'zone' }>['lki'];
 const fromLki = (l: Lki, at: Seen['at'], seat: number, since: number): Seen => ({
   name: l.name ?? '', seat, owner: l.owner ?? seat, types: l.types ?? [], subs: l.subtypes ?? [], supers: l.supertypes ?? [], token: l.kind === 'token',
   commander: l.commander ?? false, flying: l.keywords?.includes('flying') ?? false, power: l.power ?? 0, at, since, colors: l.colors ?? [],
-  value: l.manaValue ?? 0, from: l.zone ?? '',
+  value: l.manaValue ?? 0, xs: l.manaCost?.filter((s) => s.kind === 'x').length ?? 0, from: l.zone ?? '',
 });
 
 const isTreasure = (o: Seen): boolean => o.subs.some((s) => s.toLowerCase() === 'treasure');
@@ -396,7 +398,7 @@ function cast(t: Tally, id: string, seat: number, detail: EventDetail | undefine
   most(s.n, 'biggestX', x);
   if (!spell) return;
   spell.seat = seat;
-  const value = spell.value + x;
+  const value = spell.value + x * (spell.xs ?? 0);
   add(s.n, 'manaValueTotal', value);
   named(s, 'priciest', spell.name, value);
   award(s, 'mostCast', spell.name);

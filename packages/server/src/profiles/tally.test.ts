@@ -132,13 +132,19 @@ describe('advanced statistics of a game told by hand', () => {
 
   it('reads spells: colors, cost with X, where from, whose turn', () => {
     const g = new Table().next(0);
-    g.cast(0, 'Bolt').cast(0, 'Blaze', { types: ['sorcery'], manaValue: 1 }, { x: 6 }).cast(0, 'Hydra', { types: ['creature'], colors: ['G', 'U'], supertypes: ['legendary'], manaValue: 5 }, {}, 'graveyard');
+    g.cast(0, 'Bolt').cast(0, 'Blaze', { types: ['sorcery'], manaValue: 1, manaCost: [{ kind: 'x' }, { kind: 'color' }] }, { x: 6 }).cast(0, 'Hydra', { types: ['creature'], colors: ['G', 'U'], supertypes: ['legendary'], manaValue: 5 }, {}, 'graveyard');
     g.cast(1, 'Orb', { types: ['artifact'], colors: [], commander: true });
     g.next(1).cast(0, 'Bolt');
     const [ann, bob] = g.end();
     expect(ann!.values).toMatchObject({ red: 3, green: 1, blue: 1, multicolor: 1, legendary: 1, fromGraveyard: 1, biggestX: 6, priciest: { name: 'Blaze', n: 7 }, manaValueTotal: 16, manaValueAverage: 4, mostSpellsTurn: 3, spellsOwnTurn: 3, spellsOtherTurns: 1, differentSpells: 3, mostCast: { name: 'Bolt', n: 2 }, tableSpells: 5, firstCreature: 1, firstInstant: 1 });
     expect(ann!.values.firstArtifact).toBeUndefined();
     expect(bob!.values).toMatchObject({ colorless: 1, cmdrCasts: 1, cmdrFirstCast: 1, spellsOwnTurn: 0 });
+  });
+
+  it('counts every X of a cost, and none that is not in it', () => {
+    const g = new Table().next(0);
+    g.cast(0, 'Twin Blaze', { manaValue: 0, manaCost: [{ kind: 'x' }, { kind: 'x' }] }, { x: 2 }).cast(0, 'Kicked', { manaValue: 3, manaCost: [] }, { x: 5 });
+    expect(g.end()[0]!.values).toMatchObject({ manaValueTotal: 7, priciest: { name: 'Twin Blaze', n: 4 } });
   });
 
   it('tells a countered spell from a countered ability', () => {
