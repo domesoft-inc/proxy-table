@@ -47,7 +47,7 @@ export interface SplitOptions {
 }
 
 /** A line that ends by asking for a choice of modes: "Choose one —", "When ~ enters, choose two —", "Choose up to two —" (CR 700.2). */
-export const MODE_HEADER = /(?:^|[\s,.:])choose (?:(?:one|two|three|one or both|one or more|any number)\b[^.•]*|up to (?:one|two|three)(?: of them)?\s*)—\s*$/i;
+export const MODE_HEADER = /(?:^|[\s,.:])choose (?:(?:one|two|three|one or both|one or more|any number)\b[^.•]*|up to (?:one|two|three|that many)(?: of them)?\s*)—\s*$/i;
 /** A line about the number of modes itself: never a mode. */
 const MODE_RIDER = /\byou may choose (?:both|two|three|all three|more|any number|up to \w+)\b/i;
 const BACK_REFERENCE = /\b(?:that|those) (creature|player|permanent)s?\b/i;
@@ -69,7 +69,7 @@ export function continues(text: string): boolean {
 export interface SplitResult { pieces: Piece[]; flavour: number[] }
 
 /** A line that rolls one die, and a row of the results table under it: "1-13 | ...", "20 | ...", "15+ | ...". */
-const ROLLS = /\broll (?:a|an|one) (?:d\d+|[\w-]+-sided die)\b/i;
+const ROLLS = /\broll (?:a|an|one|two) (?:d\d+|[\w-]+-sided die)\b/i;
 const TABLE_ROW = /^(\d+\s*(?:[-–—]\s*\d+|\+)?)\s*\|\s*(\S.*)$/;
 export const BULLET = /^\s*(?:•|\*|-(?=\s))\s*/;
 const QUOTE_LINE = /^"[^"]*"\s*(?:[—-]?\s*[A-Z~][\w .'~-]*)?$/;

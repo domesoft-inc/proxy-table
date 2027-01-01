@@ -1484,7 +1484,7 @@ export function modalMax(state: GameState, lib: CardLibrary, obj: GameObject, mo
   const more = modal.maxIf !== undefined && condition(state, lib, modal.maxIf.cond, { controller: obj.controller, source: obj.id }) === true;
   // CR 702.102a: both halves only from the hand.
   if (modal.halves && obj.stack?.castFrom !== 'hand') return 1;
-  return Math.min(more && modal.maxIf ? Math.max(modal.max, modal.maxIf.max) : modal.max, modal.modes.length);
+  return Math.min(more && modal.maxIf ? Math.max(modal.max, modal.maxIf.max) : modal.max, modal.modes.length, modal.upToX ? obj.stack?.x ?? 0 : modal.modes.length);
 }
 
 /** The fewest: as printed, or all of "choose both instead" while its condition holds. */
@@ -1686,7 +1686,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
     if (!about || d.controller === about.controller || !d.types.some((type) => about.types.includes(type))) return false;
   }
   // CR 115.4: "any target" is a creature, a planeswalker, a battle or a player.
-  if (req.what === 'any' && !d.types.some((type) => type === 'creature' || type === 'planeswalker' || type === 'battle')) return false;
+  if (req.what === 'any' && !req.permanent && !d.types.some((type) => type === 'creature' || type === 'planeswalker' || type === 'battle')) return false;
   if (filter.controller === 'defendingPlayer' || filter.controller === 'thatPlayer') {
     // "target creature defending player controls", "... that player controls": the player the ability speaks of.
     const seat = spokenPlayer(state, obj, filter.controller);

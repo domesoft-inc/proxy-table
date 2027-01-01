@@ -3,7 +3,8 @@
 // way", "return a creature card discarded this way to the battlefield". The reader only writes down
 // what is said; settleThisWay (after the targets are numbered) keeps a phrase only where exactly one
 // earlier instruction can be meant, and leaves the words by hand anywhere else.
-import type { AbilityIR, Comparison, ConditionIR, CostIR, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultAmount, ResultOf, StepIR } from '../../ir.js';
+import type { AbilityIR, Comparison, ConditionIR, CostIR, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultAmount, ResultOf, StepIR, TriggerIR } from '../../ir.js';
+import { countsMoved } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, seq, punct, word } from './kit.js';
 import { lex } from '../lexer.js';
@@ -118,6 +119,7 @@ const theOne = alt(
 const orMore: P<[Comparison, number]> = alt(
   map(seq(number, lit('or more')), ([n]) => ['>=', n] as [Comparison, number]),
   map(lit('one or more'), () => ['>=', 1] as [Comparison, number]),
+  map(seq(lit('at least'), number), ([, n]) => ['>=', n] as [Comparison, number]),
 );
 const dealtTo: P<'anOpponent' | 'aPlayer' | 'you'> = alt<P<'anOpponent' | 'aPlayer' | 'you'>[]>(
   map(seq(lit('an opponent'), word('is', 'was')), () => 'anOpponent' as const),
@@ -172,6 +174,16 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
     const put: ConditionIR = withFilter({ c: 'result' as const, of: 'returned' as const }, n.f);
     return did ? put : { c: 'not' as const, cond: put };
   }),
+  // "If you put a Cave onto the battlefield this way", "if you didn't put a card onto the battlefield this way".
+  map(seq(word('you'), alt(map(word('put'), () => true), map(lit("(didn't|don't) put"), () => false)), word('a', 'an'), noun, lit('onto the battlefield'), THIS_WAY), ([, did, , n]) => {
+    if (n.plural) return null;
+    const put: ConditionIR = withFilter({ c: 'result' as const, of: 'entered' as const }, n.f);
+    return did ? put : { c: 'not' as const, cond: put };
+  }),
+  // "If another Desert was returned this way": any but the source of the ability.
+  map(seq(word('another'), noun, isWas, done, THIS_WAY), ([, n, , of]) => (n.plural ? null : { c: 'result' as const, of, filter: sortFilter({ ...(n.f ?? {}), other: true }) })),
+  // "When you sacrifice one or more Zombies this way, ..." (effect.ts).
+  map(seq(word('you'), youDid, orMore, noun, THIS_WAY), ([, of, n, nn]) => (of !== 'sacrificed' || !nn.plural ? null : { c: 'result' as const, of, n, filter: sortFilter({ ...(nn.f ?? {}), controller: 'you' }) })),
   map(seq(word('you'), youDid, word('a', 'an'), noun, THIS_WAY), ([, of, , n]) => (n.plural ? null
     // What others sacrificed by the same instruction is none of yours (CR 701.21a: a player sacrifices what they control).
     : withFilter({ c: 'result' as const, of }, of === 'sacrificed' ? sortFilter({ ...(n.f ?? {}), controller: 'you' }) : n.f))),
@@ -282,17 +294,17 @@ function leaves(s: StepIR): Kind[] {
     case 'counter': return ['countered'];
     case 'exile': return ['exiled'];
     case 'exileEach': return s.reveals ? [] : ['exiled'];
-    case 'impulse': return s.now && !s.faceDown ? ['exiled'] : [];
-    case 'searchTheirs': return s.to === 'exile' ? ['exiled'] : [];
+    case 'impulse': return !s.faceDown ? ['exiled'] : [];
+    case 'digTheirs': case 'searchTheirs': return s.to === 'exile' ? ['exiled'] : [];
     case 'mill': return ['milled'];
     case 'returnToHand': return ['returned'];
-    case 'move': return s.to === 'hand' ? ['returned'] : s.to === 'library' && s.tally ? ['tucked'] : [];
+    case 'move': return s.to === 'hand' ? ['returned'] : s.to === 'library' && s.tally ? ['tucked'] : s.to === 'battlefield' ? ['entered'] : [];
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
     case 'untap': return ['untapped'];
     case 'castNow': return ['cast'];
     case 'revealCards': return ['revealed'];
     case 'look': return s.reveal ? ['revealed'] : [];
-    case 'dig': return s.to === 'hand' ? ['returned'] : s.to === 'library' && s.rest === 'top' ? ['revealed'] : [];
+    case 'dig': return s.to === 'hand' ? ['returned'] : s.to === 'exile' ? ['exiled'] : s.to === 'library' && s.rest === 'top' ? ['revealed'] : [];
     case 'revealUntil': return [...(s.exiles ? [] : ['revealed' as const]), ...(s.exiles || s.to === 'exile' || s.rest === 'exile' ? ['exiled' as const] : [])];
     case 'gainLife': return ['lifeGained'];
     case 'loseLife': return ['lifeLost'];
@@ -340,6 +352,14 @@ function spoken(v: unknown, out: { node: Record<string, unknown>; kind: Kind; st
 
 /** The kind of payment that does the same to something as an instruction would. */
 const PAID_AS: Partial<Record<Kind, CostIR['parts'][number]['k']>> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', beheld: 'reveal' };
+
+/** The event that is the same deed. */
+const EVENT_DID: Partial<Record<Kind, TriggerIR['ev']>> = { discarded: 'discards', milled: 'mills', sacrificed: 'sacrificed' };
+const sameKind = (a: ObjectFilter | undefined, b: ObjectFilter | undefined): boolean => {
+  const { zone: _a, ...x } = a ?? {};
+  const { zone: _b, ...y } = b ?? {};
+  return JSON.stringify(sortFilter(x)) === JSON.stringify(sortFilter(y));
+};
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -455,6 +475,10 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
           continue;
         }
       }
+      // "Whenever you discard one or more cards, ... for each card discarded this way": of the event itself, as many as there were (CR 603.2c).
+      const heard = body.kind === 'triggered' ? body.when as TriggerIR | undefined : undefined;
+      if (before.length === 0 && node.result === kind && heard && countsMoved(heard) && !heard.or && EVENT_DID[kind] === heard.ev
+        && Object.keys(node).every((k) => k === 'result' || k === 'filter') && sameKind(f, heard.filter)) { delete node.result; delete node.filter; node.bound = 'amount'; continue; }
       // "For each storage counter removed this way" after "Remove any number of storage counters from ~:" is the number announced for the cost (CR 601.2b).
       if (before.length === 0 && kind === 'countersRemoved' && f === undefined && countersPaid(cost)) { delete node.result; node.x = true; continue; }
       return null;

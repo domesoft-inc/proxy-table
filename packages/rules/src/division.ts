@@ -71,6 +71,7 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
   const early = d0 && !timelyAnyway(state, lib, obj.controller, d0)
     ? d0.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'flashIfTargets' ? [m.rule.filter] : [])) : []))[0]
     : undefined;
+  const amountNow = (q: Quantity): number | null => (!st ? null : totalOf(state, lib, obj, st, q) ?? quantity(state, lib, q, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) ?? (itLki && 'lki' in itLki ? itLki.lki : null) }));
   const upTo = (req: TargetReq, i: number): TargetReq => {
     if (early) req = { ...req, filter: { ...req.filter, ...early } };
     if (req.onePer) {
@@ -97,10 +98,16 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
     const valuesOf = (stat: TotalStat): Record<string, number> => Object.fromEntries(board.map((c) => [c.id, c[stat] ?? 0]));
     // "Controlled by different players", "with total power 10 or less", "with equal toughness": judged over the targets together (targetChoice.ts).
     if (req.apartPlayers) return { ...req, groups: state.players.map((_p, i) => board.filter((c) => c.controller === i).map((c) => c.id)) };
-    if (req.atMost) return { ...req, atMost: { ...req.atMost, values: valuesOf(req.atMost.stat) } };
+    if (req.atMost) {
+      const { by, ...limit } = req.atMost;
+      const n = by === undefined ? limit.n : amountNow(by);
+      // An amount nobody can tell is no limit the engine keeps: the words stand in the question.
+      const { atMost: _a, ...open } = req;
+      req = n === null ? open : { ...req, text: by === undefined ? req.text : req.text.replace(/\bX or less\b/, () => 'X (' + n + ') or less'), atMost: { ...limit, n, values: valuesOf(limit.stat) } };
+    }
     if (req.equal) req = { ...req, equal: { ...req.equal, values: req.equal.stat === 'graveyard' ? Object.fromEntries(board.map((c) => [c.id, c.owner])) : valuesOf(req.equal.stat) } };
     if (req.upTo === undefined || !st) return req;
-    const n = totalOf(state, lib, obj, st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) ?? (itLki && 'lki' in itLki ? itLki.lki : null) });
+    const n = amountNow(req.upTo);
     const { upTo: _u, exactly, ...rest } = req;
     const max = Math.min(req.max, n === null ? req.max : Math.max(0, Math.floor(n)));
     // The number is said with the words, which speak of an X nobody was told (CR 107.3).

@@ -325,17 +325,19 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }
   if (cost.parts.some((p) => p.k === 'energy' && typeof p.n === 'object')) return payChosen(run, step, cost, seats[0], answers);
-  if (cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && ('bound' in p.n || 'stat' in p.n))) {
-    const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && ('bound' in p.n || 'stat' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
+  if (cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && !('x' in p.n))) {
+    const parts = cost.parts.map((p) => (p.k === 'life' && typeof p.n === 'object' && !('x' in p.n) ? { ...p, n: whole(quantity(run, p.n)) } : p));
     if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or not (the engine could not work out how much).');
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }
+  if (step.joined) return payJoined(run, cost, seats, answers);
   // "You may pay {X}" with nothing that says what X is: the payer chooses it (CR 107.3f).
   if ((cost.mana ?? []).some((s) => s.kind === 'x')) {
     if (run.st.x !== null) cost = withX(cost, run.st.x, step.xIn);
     else if (step.together || step.each || seats.length > 1) return MANUAL('Offer the payment (the engine cannot ask several players for X).');
     else return payChosen(run, step, cost, seats[0], answers);
   }
+  if (step.times) return payChosen(run, step, cost, seats[0], answers);
   if (!answers && !step.then && nothingAtStake(run, step)) return 'next';
   if (step.per !== undefined) {
     const n = whole(quantity(run, step.per));
@@ -383,17 +385,45 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   }
 }
 
+/** "Starting with you, each player may pay any amount of mana" (CR 101.4, 107.3f): asked and paid one after the other, each seeing what was paid before; X is then the total. */
+function payJoined(run: Run, cost: CostIR, order: Seat[], answers: Answer[] | null): Out {
+  const { state, memo } = run;
+  const seats = [...order.slice(order.indexOf(run.you)), ...order.slice(0, order.indexOf(run.you))];
+  let { done, sum } = (memo.scr as { done: number; sum: number } | null | undefined) ?? { done: 0, sum: 0 };
+  let a = answers?.[0];
+  for (; ; done += 1, a = undefined) {
+    const seat = seats[done];
+    if (seat === undefined) { memo.scr = null; run.st.x = sum; return 'next'; }
+    const able = (x: number): boolean => canPayNow(run, seat, withX(cost, x), run.self);
+    let max = 0;
+    while (max < 99 && able(max + 1)) max += 1;
+    if (max === 0) continue;
+    if (!a) {
+      memo.scr = { done, sum };
+      return askFor(run, makePrompt(state, {
+        seat, for: run.obj.id, title: 'choosing X',
+        body: { k: 'chooseNumber', min: 0, max, text: 'Choose how much mana to pay, from 0 to ' + max + '. Paid so far: ' + sum + '.' }, default: { k: 'chooseNumber', n: 0 },
+      }));
+    }
+    const x = a.k === 'chooseNumber' ? Math.max(0, Math.min(max, Math.floor(a.n))) : 0;
+    if (x > 0 && payNow(run, seat, withX(cost, x), run.self)) sum += x;
+  }
+}
+
 /** "You may pay {X}. If you do, ...": whether, then how much; X is that number for the rest of this ability. */
 function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, seat: Seat | undefined, answers: Answer[] | null): Out {
   const { state } = run;
-  const least = step.least ?? 0;
+  const { times } = step;
+  const least = times ? 1 : step.least ?? 0;
+  /** The cost with X, or so many times over (CR 118.12); null where it cannot be repeated. */
+  const costOf = (x: number): CostIR | null => (times ? timesCost(cost, x) : withX(cost, x, step.xIn));
+  const payable = (x: number): boolean => { const c = costOf(x); return seat !== undefined && c !== null && canPayNow(run, seat, c, run.self); };
   // What follows may count what was paid ("deals that much damage"): of a payment declined it is nothing.
   const energy = cost.parts.some((p) => p.k === 'energy');
   const refusal = (): Out => { if (energy || (step.xIn !== undefined && !step.then)) run.st.x = 0; return step.otherwise?.steps ?? 'next'; };
-  const able = (x: number): boolean => seat !== undefined && canPayNow(run, seat, withX(cost, x, step.xIn), run.self);
-  if (seat === undefined || !able(least)) return refusal();
+  if (seat === undefined || !payable(least)) return refusal();
   let max = least;
-  while (max < 99 && able(max + 1)) max += 1;
+  while (max < (times?.max ?? 99) && payable(max + 1)) max += 1;
   const a = answers?.[0];
   if (!a) {
     return askFor(run, makePrompt(state, {
@@ -406,12 +436,13 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
     if (max > least) {
       return askFor(run, makePrompt(state, {
         seat, for: run.obj.id, title: 'choosing X',
-        body: { k: 'chooseNumber', min: least, max, text: (energy ? 'Choose how much {E} to pay, from ' : 'Choose how much mana X is, from ') + least + ' to ' + max + '.' }, default: { k: 'chooseNumber', n: least },
+        body: { k: 'chooseNumber', min: least, max, text: (times ? 'Choose how many times, from ' : energy ? 'Choose how much {E} to pay, from ' : 'Choose how much mana X is, from ') + least + ' to ' + max + '.' }, default: { k: 'chooseNumber', n: least },
       }));
     }
   }
   const x = a.k === 'chooseNumber' ? Math.max(least, Math.min(max, Math.floor(a.n))) : least;
-  if (!payNow(run, seat, withX(cost, x, step.xIn), run.self)) return refusal();
+  const owed = costOf(x);
+  if (owed === null || !payNow(run, seat, owed, run.self)) return refusal();
   if (step.once) (turnLog(state).counts ??= {})[(run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done'] = 1;
   run.st.x = x;
   return step.then?.steps ?? 'next';

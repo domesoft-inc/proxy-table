@@ -274,6 +274,8 @@ function fitsChoice(what: Ref, mods: readonly BecomeMod[]): boolean {
   const f = what.t === 'target' ? what.req.filter : what.t === 'each' ? what.filter : undefined;
   const lands = mods.some((m) => m.choice?.k === 'landType' || (m.modify.k === 'setTypes' && m.modify.landTypes));
   if (!lands) return !mods.some((m) => m.choice) || f?.zone === undefined || f.zone === 'battlefield';
+  // "That land becomes a Swamp": it says what it speaks of.
+  if (what.t === 'it' && what.noun === 'land') return true;
   return f !== undefined && ((f.types?.join() === 'land') || (f.types === undefined && f.subtypes !== undefined && f.subtypes.every((s) => LAND_SUBTYPES.has(s.toLowerCase()))));
 }
 

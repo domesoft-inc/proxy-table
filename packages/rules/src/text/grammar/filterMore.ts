@@ -8,7 +8,7 @@
 import type { Comparison, KeywordId, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { chanceAmount } from './chanceWords.js';
 import { colorWord, keywordName } from './vocab.js';
@@ -156,7 +156,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(lit("with mana value less than or equal to the number of cards in its controller's graveyard"), (): Part => ({ manaValueYard: true })),
   // "with mana value X or less": the X announced for the spell or ability (CR 107.3a); settleMore.ts keeps it to those that have one.
   // "with mana value less than or equal to ~'s power", "equal to that spell's mana value"; an amount with a target of its own is not read here.
-  map(seq(lit('with mana value'), alt<P<Comparison>[]>(than, map(alt(lit('equal to or less than')), (): Comparison => '<='), map(lit('equal to'), (): Comparison => '=')), alt<P<Quantity>[]>(map(lit('that damage'), (): Quantity => ({ bound: 'amount' })), map((t, i, c) => LATER.quantity?.(t, i, c) ?? null, (n: Quantity) => (JSON.stringify(n).includes('"bound":') ? null : n)))), ([, cmp, n]): Part | null => (JSON.stringify(n).includes('"t":"target"') || JSON.stringify(n).includes('"x":true') ? null : { manaValueVs: { cmp, n } })),
+  map(seq(lit('with mana value'), alt<P<Comparison>[]>(than, map(alt(lit('equal to or less than')), (): Comparison => '<='), map(lit('equal to'), (): Comparison => '=')), alt<P<Quantity>[]>(map(lit('that damage'), (): Quantity => ({ bound: 'amount' })), /* Of a card chosen after the roll; a target is chosen before it (CR 601.2c). */ map(seq(lazy(() => chanceAmount), ahead(lit('from your hand'))), ([n]) => n), map((t, i, c) => LATER.quantity?.(t, i, c) ?? null, (n: Quantity) => (JSON.stringify(n).includes('"bound":') ? null : n)))), ([, cmp, n]): Part | null => (JSON.stringify(n).includes('"t":"target"') || JSON.stringify(n).includes('"x":true') ? null : { manaValueVs: { cmp, n } })),
   // "with power greater than or equal to the chosen number": a number chosen in the same effect.
   // "with power of the chosen quality": after "choose odd or even" (clash.ts).
   map(seq(word('with'), alt(map(word('power', 'toughness'), (w) => w as 'power' | 'toughness'), map(lit('mana value'), () => 'manaValue' as const)), lit('of the chosen quality')), ([, stat]): Part => ({ parity: { stat } })),
@@ -167,6 +167,9 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   // "with toughness X or less": the X announced, or the "where X is ..." after it (CR 107.3a, 107.3i).
   map(seq(word('with'), word('power', 'toughness'), word('x'), word('or'), word('less', 'greater')), ([, of, , , more]): Part => ({ powerIs: { cmp: more === 'less' ? '<=' : '>=', n: { x: true }, ...(of === 'toughness' ? { of } : {}) } })),
   map(lit('with lesser mana value'), (): Part => ({ manaValueVs: { cmp: '<', n: { stat: 'manaValue', of: { t: 'it' } } } })),
+  // "With mana value X plus 1", "less than X" (CR 107.3a).
+  map(seq(lit('with mana value x plus'), number), ([, n]): Part => ({ manaValueX: '=', manaValuePlus: n })),
+  map(lit('with mana value less than x'), (): Part => ({ manaValueX: '<' })),
   map(seq(lit('with mana value x'), opt(seq(word('or'), word('less', 'greater')))), ([, more]): Part => ({ manaValueX: more === undefined ? '=' : more[1] === 'less' ? '<=' : '>=' })),
   // "that entered the battlefield this turn", "that didn't enter this turn" (CR 400.7).
   map(seq(lit('that entered'), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ enteredThisTurn: true })),

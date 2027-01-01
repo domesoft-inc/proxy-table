@@ -172,7 +172,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   }
   if (f.attackedThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.attacked.includes(d.id) ?? false))) return false;
   // "with mana value X": only where X is known (an effect that resolves).
-  if (f.manaValueX && !(env?.x !== undefined && compare(d.manaValue, f.manaValueX, env.x))) return false;
+  if (f.manaValueX && !(env?.x !== undefined && compare(d.manaValue, f.manaValueX, env.x + (f.manaValuePlus ?? 0)))) return false;
   if (f.manaValueVs) {
     const n = env?.amount?.(f.manaValueVs.n) ?? null;
     if (n === null || !compare(d.manaValue, f.manaValueVs.cmp, n)) return false;

@@ -101,7 +101,7 @@ const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(
  * Ways a card says a thing that the reader knows in other words. Each pair means exactly the same
  * (CR 608.2c), so nothing is read that the card does not say.
  */
-const SAME_AS: readonly [RegExp, string][] = [
+const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
   // "Hexproof from blue and from black" is two abilities, as with protection (CR 702.11f).
   [/\b(hexproof from (?:white|blue|black|red|green)) and from (?=(?:white|blue|black|red|green)\b)/gi, '$1 and hexproof from '],
   // "The creature" just put onto the battlefield, spoken of once more.
@@ -317,6 +317,9 @@ const SAME_AS: readonly [RegExp, string][] = [
   // Two reductions with a condition each are two abilities (CR 601.2f).
   [/^(This spell|~) (costs (?:\{[^}\n]+\})+ less to cast if [^.,\n]+?)(?: and|\. It also costs) ((?:\{[^}\n]+\})+ less to cast if [^.,\n]+)\./gm, '$1 $2.\n$1 costs $3.'],
   [/^(Flashback (?:\{[^}\n]+\})+)\. (This spell costs \{X\} less to cast this way,)/gm, '$1\n$2'],
+  // "You may put a Human card from among them onto the battlefield. It gains indestructible until end of turn. Put the rest ...": what is said of the
+  // card taken comes to the same after the others went where they go, which asks nobody anything but their order (CR 608.2c).
+  [/(You may (?:put|reveal) an? [^.\n]* from among them [^.\n]*\. )((?:It gains [\w ,]+ until end of turn|If it's [\w -]+, you gain \d+ life)\.) (Put the rest [^.\n]*\.)/g, '$1$3 $2'],
   // Two adjectives rather than a clause.
   [/\bnonland permanents that aren't legendary\b/g, 'nonland, nonlegendary permanents'],
   // One a turn, and what was cast before counts too (CR 601.2i).
@@ -517,7 +520,88 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b(target creature [^.,"\n]*?)that's attacking you\b/g, '$1attacking you'],
   [/\b(If [^.\n]*?, )you incubate\b/g, '$1incubate'],
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
+  // How the spell was cast or what was paid for it, asked after the instruction or in other words (CR 608.2c).
+  [/(^|[.] )Also (put [^.\n]*?) (if (?:~|this spell)'s additional cost was paid)\./gm, '$1If ~\'s additional cost was paid, $2.'],
+  [/\b(If (?:~|this spell) was cast from a graveyard), also /g, '$1, '],
+  [/\bIf it was kicked, (it deals [^.\n]*\binstead\.)/g, 'If this spell was kicked, $1'],
+  // The same group of creatures again, or a part of it.
+  [/^(Creatures you control )([^.\n]*\. If this spell was kicked, )they (get|gain) /gm, '$1$2creatures you control $3 '],
+  [/^(Creatures you control )([^.\n]*\.[ \n](?:Addendum \u2014 )?If you cast this spell during your main phase, put [^.\n]*? on each )of those creatures and they gain /gm, '$1$2creature you control and creatures you control gain '],
+  [/\b(gets?) an additional ([+-]\d+\/[+-]\d+) until end of turn\b/g, '$1 $2 until end of turn'],
+  // "Choose target creature card with mana value 4 or less. If ..., instead choose target creature card. Return the chosen card ...": the one or the other target (CR 601.2c).
+  [/^Choose (target [^.\n]*? card) in your graveyard( with [^.\n]*)?\. (If [^.\n]*?), instead choose (target [^.\n]*? card) in your graveyard\. Return the chosen card ([^.\n]*)\./gm, '$3, return $4 from your graveyard $5. Otherwise, return $1$2 from your graveyard $5.'],
+  [/\bsearch your library for a ([a-z ]+ card), (reveal it, put it into your hand, then shuffle)\. (If this spell was kicked), search your library for (two|three) ([a-z ]+ cards) instead of one\./gi, '$3, search your library for $4 $5, reveal them, put them into your hand, then shuffle. Otherwise, search your library for a $1, $2.'],
+  [/^Amass ([A-Z][a-z]+) (\d+)\. (If [^.\n]*?), amass \1 (\d+) instead\./gm, '$3, amass $1 $4. Otherwise, amass $1 $2.'],
+  // Two targets chosen, one of them made stronger, and then they fight: the first is aimed at, and fights the other (CR 601.2c, 701.14a).
+  [/^Choose (target creature you control) and (target creature (?:you don't|an opponent) controls?)\. (If (?!the creature)[^.\n]*?), the creature you control ([^.\n]*)\. Then those creatures fight each other\./gm, 'Choose $1. $3, it $4. It fights $2.'],
+  [/^Choose (target creature you control) and (target creature (?:you don't|an opponent) controls?)\. (If )the creature you control ([^.,\n]*, [^.\n]*)\. Then those creatures fight each other\./gm, 'Choose $1. $3it $4. It fights $2.'],
+  [/^Choose (target creature you control) and (target creature (?:you don't|an opponent) controls?)\. Put (an? [^ \n]+ counter) on the creature you control (if [^.\n]*)\. Then those creatures fight each other\./gm, (_line, a, b, put, cond = '') => 'Choose ' + a + '. ' + cap(cond) + ', put ' + put + ' on it. It fights ' + b + '.'],
+  [/^Choose (target creature you control) and (target creature (?:you don't|an opponent) controls?)\. The creature you control ([^.\n]*?) (if it's [^.\n]*)\. Then those creatures fight each other\./gm, (_line, a, b, does, cond = '') => 'Choose ' + a + '. ' + cap(cond) + ', it ' + does + '. It fights ' + b + '.'],
+  [/^(Target creature you control) fights (target creature an opponent controls)\. If the creature an opponent controls (would die this turn, exile it instead)\./gm, 'Choose $2. If it $3. Target creature you control fights it.'],
+  [/^(Put a \+1\/\+1 counter on target creature you control), then it (fights target creature you don't control)\.(?: \([^)\n]*\))?\n(?:Adamant \u2014 )?(If [^.\n]*?), the creature you control ([^.\n]*)\./gm, '$1. $3, it $4. It $2.'],
+  [/^(Target creature you control deals damage equal to )(its power to target creature an opponent controls)\. (If [^.\n]*?), the creature you control deals twice that much damage instead\./gm, '$3, target creature you control deals damage equal to twice $2. Otherwise, target creature you control deals damage equal to $2.'],
+  [/^(Choose (target creature you control) and (target creature an opponent controls)\.)\n(?:Delirium \u2014 )?(If [^.\n]*?), (put [^.\n]*?) on the creature you control\.\nThe creature you control deals damage equal to its power to the creature an opponent controls\./gm, 'Choose $2. $4, $5 on it. It deals damage equal to its power to $3.'],
+  // The players who are opponents of a permanent's controller.
+  [/\beach opponent of its controller\b/g, "each of its controller's opponents"],
+  // What a thing is or has for as long as a counter is on it, said as something it becomes or gains for that long (CR 611.2b).
+  [/\b(For as long as )(?:that (?:creature|land|permanent)|it) has (an? [\w-]+ counter on it, )(?:that (?:creature|land|permanent) is|it(?:'s| is)) (?!goaded)/g, '$1it has $2it becomes '],
+  [/\b(For as long as )(?:that (?:creature|land|permanent)|it) has (an? [\w-]+ counter on it, )(?:that (?:creature|land|permanent)|it) has /g, '$1it has $2it gains '],
+  [/\b(That (?:creature|land|permanent) is|It's) (an? [^.\n"]*? for as long as it has an? [\w-]+ counter on it\.)/g, (_all, said, rest = '') => (said === "It's" ? 'It' : said.slice(0, -3)) + ' becomes ' + rest],
+  [/\b([Tt]hat (?:creature|land|permanent)|[Ii]t) has ((?!base )[^.\n"]*? for as long as it has an? [\w-]+ counter on it\.)/g, '$1 gains $2'],
+  [/\b([Tt]hat (?:creature|land|permanent)|[Ii]t) (has base power and toughness \d+\/\d+ and )has ([^.\n"]*? for as long as it has an? [\w-]+ counter on it\.)/g, '$1 $2gains $3'],
+  // One search or the other, by how the spell was cast (CR 608.2c): "If ..., instead search ... . Reveal those cards, ...".
+  [/^Search your library for (an? [^.,\n]*? card)\. [Ii]f ([^.\n]*?), instead search your library for ([^.\n]*)\. Reveal (?:those cards|that card), put (?:them|it) into your hand, then shuffle\./gm, (_all, a, cond, b = '') =>
+    'If ' + cond + ', search your library for ' + b + ', reveal ' + (/ and an? /.test(b) ? 'them, put them' : 'it, put it') + ' into your hand, then shuffle. Otherwise, search your library for ' + a + ', reveal it, put it into your hand, then shuffle.'],
+  [/^(Search your library for )(an? [^.,\n]*? card), reveal it, and put it into your hand\. (If [^.\n]*?), put that card onto the battlefield instead\. Then shuffle\./gm, '$3, search your library for $2, put it onto the battlefield, then shuffle. Otherwise, search your library for $2, reveal it, put it into your hand, then shuffle.'],
+  [/^Search your library for up to two ([^.\n]*? cards), reveal those cards, and put one onto the battlefield tapped and the rest into your hand\. Then shuffle\.\n(?:Spell mastery \u2014 )?(If [^.\n]*?), search your library for up to three \1 instead of two\./gm,
+    '$2, search your library for up to three $1, reveal those cards, and put one onto the battlefield tapped and the rest into your hand, then shuffle. Otherwise, search your library for up to two $1, reveal those cards, and put one onto the battlefield tapped and the rest into your hand, then shuffle.'],
+  [/\bThat player may search their library for that many (basic land cards), put those cards onto the battlefield tapped, then shuffle\./g, 'That player may search their library for up to X $1, where X is the number of creatures exiled this way, put those cards onto the battlefield tapped, then shuffle.'],
+  [/\b(Each player may search their library for up to X basic land cards) and put them onto the battlefield( tapped)?\. Then each player who searched their library this way shuffles\./g, '$1, put them onto the battlefield$2, then shuffle.'],
+  [/\bland cards that each have a basic land type\b/g, 'land cards with a basic land type'],
+  [/\b(for up to X [a-z]+ cards) with different names that each have (mana value X)\b/g, '$1 with $2 with different names'],
+  [/\b(an? (?:basic|legendary|snow)?[a-z ]*? card) that isn't a creature\b/g, (_all, c = '') => c.replace(/^(an?) (basic|legendary|snow)? ?/, (_x: string, _y: string, s?: string) => 'a ' + (s ? s + ' ' : '') + 'noncreature ')],
+  [/^(Search your library for (?:an? [^.,\n]*? card)) and reveal that card\. Put it into your hand, then discard/gm, '$1, reveal it, put it into your hand, then discard'],
+  [/(: Search your library for (?:an? [^.,\n]*? card)) and reveal that card\. Put it into your hand, then discard/g, '$1, reveal it, put it into your hand, then discard'],
+  [/\bChoose two target players\. Each of them searches their library for (an? [^.,\n]*?card), then shuffles and puts that card on top\./g, 'Two target players each search their library for $1, then shuffle and put that card on top.'],
+  // The colors among the very creatures that grow.
+  [/\b((?:[A-Z][a-z]+ )?[Cc]reatures you control) (get \+X\/\+X until end of turn, where X is the number of colors among) those creatures\b/g, (_all, who = '', rest) => who + ' ' + rest + ' ' + who.charAt(0) + who.slice(1)],
+  // X is known as the ability is activated, for the targets (CR 601.2c, 602.2b).
+  [/^([^\n]*\bup to X target [^.\n]*, where X is [^.\n]*?) as you activate this ability\b/gim, '$1'],
+  // "A number of ... equal to that result" as an X (CR 706.2).
+  [/\bsearch your library for a number of (basic land cards) equal to (the other result|that result), put them/g, 'search your library for up to X $1, where X is $2, put them'],
+  [/\bReturn (a creature card) from your graveyard to the battlefield with a number of \+1\/\+1 counters on it equal to that result\. Then each opponent loses X life and you gain X life, where X is the other result\./g, 'Return $1 from your graveyard to the battlefield. It enters with X additional +1/+1 counters on it, where X is that result. Each opponent loses X life and you gain X life, where X is the other result.'],
+  [/\bscry a number of cards equal to the result\b/gi, 'scry X, where X is the result'],
+  // "Create two of those tokens" in a row of a results table: what the row before it creates (CR 706.3).
+  [/(\| )Create a (\d+\/\d+ [^.|\n]*? creature) token( with [^.|\n]*)?\.(\n[^|\n]*\| )Create (two|three) of those tokens\.(?:(\n[^|\n]*\| )Create (two|three) of those tokens\.)?/g, (_all, bar = '', what, more = '', next, n, last, m) =>
+    bar + 'Create a ' + what + ' token' + more + '.' + next + 'Create ' + n + ' ' + what + ' tokens' + more + '.' + (last === undefined ? '' : last + 'Create ' + m + ' ' + what + ' tokens' + more + '.')],
+  // Said shorter than elsewhere (CR 608.2c).
+  [/\b(Counter target (?:[a-z]+ )?spell)\. You may cast (a|an instant or sorcery) spell with equal or lesser mana value from\b/g, "$1. You may cast $2 spell with mana value less than or equal to that spell's mana value from"],
+  [/\bChoose up to one creature\. Destroy the rest\./g, 'Choose up to one creature. Destroy all other creatures.'],
+  [/\b(You may (?:sacrifice|discard|pay|exile) [^.\n]*\. If you do, [^.\n]*\.) Otherwise, /g, "$1 If you don't, "],
+  [/\b(Amass [A-Z][a-z]+ [\dX]+), then the Army you amassed deals damage\b/g, '$1, then it deals damage'],
+  [/\bScry X, where X is ([^.,\n]+), then draw ([a-z]+ cards)\./g, 'Scry X, then draw $2, where X is $1.'],
+  [/\b([Tt]arget creature you control|[Tt]hat creature) explores, then it explores again\b/g, '$1 explores, then that creature explores'],
+  [/\bUntap and goad (that creature|it)\./g, 'Untap $1. Goad $1.'],
+  [/\bEach creature gets twice -X\/-X until end of turn\./g, 'Each creature gets -X/-X until end of turn. Each creature gets -X/-X until end of turn.'],
+  [/\b([Cc]hoose target spell), then flip a coin\. /g, '$1. Flip a coin. '],
+  [/\bPrevent all damage that black and\/or red sources would deal to (creatures you control) this turn\b/g, 'Prevent all damage that would be dealt to $1 this turn by black or red sources'],
+  [/\b(Prevent all combat damage that would be dealt this turn by creatures) other than ([A-Z][a-z]+) and ([A-Z][a-z]+)\b/g, "$1 that aren't $2 or $3"],
+  [/\b([Tt]arget opponent) exiles a creature they control and their graveyard\./g, "$1 exiles a creature they control. Exile all cards from that player's graveyard."],
+  // Only of what the sentence begins with: inside "whenever" or "if you do" a sentence of its own would be read outside of it.
+  [/(^|\n|[.:] |• )((?:[Tt]arget creature|[Ee]ach creature you control) (?:gets|gains) [^.,]* until end of turn) and must be blocked this turn if able\./g, '$1$2. It must be blocked this turn if able.'],
+  [/\bdeals damage to that (artifact|enchantment|creature|land|permanent)'s controller equal to (?:the|that) \1's mana value\b/g, "deals damage equal to that $1's mana value to its controller"],
+  [/\bcards with a cycling ability\b/g, 'cards with cycling'],
+  [/\b([Yy]ou gain) three times X life\./g, '$1 X life. You gain X life. You gain X life.'],
+  [/\b(deals [a-zX\d]+ damage to) each other player\. (You gain life equal to the damage dealt this way)\./g, '$1 each opponent. $2.'],
+  // Afterlife 1 is the ability it stands for (CR 702.135a).
+  [/\b(Creatures you control gain) afterlife 1 until end of turn\b/g, '$1 "When this creature dies, create a 1/1 white and black Spirit creature token with flying" until end of turn'],
+  [/\bChoose (up to two target creatures you don't control)\. For each of those creatures, create a token that's a copy of that creature\./g, "For each of $1, create a token that's a copy of that creature."],
+  // An effect with no end said lasts as long as the thing is there (CR 611.2a).
+  // "It" and "those tokens" only where the line names such a thing before.
+  [/((?<=\b(?:creature|artifact|permanent|token)s?\b[^\n]*)[.] (?=It |That |Those )|(?:^|[.] )(?=Creatures ))(It|That creature|That artifact|Those tokens|Creatures you control) (gains?) (haste|indestructible|flying|trample|hexproof|lifelink|vigilance|menace|deathtouch)\.(?= |$)/gm, '$1$2 $3 $4 for the rest of the game.'],
 ];
+
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * "As long as a creature card with flying is in a graveyard, ~ has flying. The same is true for fear, first strike,
@@ -541,5 +625,5 @@ export function selfSaid(card: Pick<Card, 'name' | 'text'>): string {
 /** The text of a card in the words the reader knows; the text itself when it says nothing of the kind. */
 export function inKnownWords(card: Card): string {
   const text = writtenOut(paidModeKeywords(card.text), card);
-  return SAME_AS.reduce((t, [from, to]) => t.replace(from, to), sameForEach(text));
+  return SAME_AS.reduce((t, [from, to]) => (typeof to === 'string' ? t.replace(from, to) : t.replace(from, to)), sameForEach(text));
 }

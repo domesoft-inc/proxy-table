@@ -83,6 +83,8 @@ const ordinal_: P<number> = alt(map(word('first'), () => 1), map(word('second'),
 const SELF: Ref = { t: 'self' };
 const IT: Ref = { t: 'it' };
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters', 'a', 'an'].includes(tk.w) && tk.n === undefined ? tk.w : null));
+/** The same, and "exactly four", "fewer than four". */
+const soMany: P<[Comparison, number]> = alt(atLeast, map(seq(word('exactly'), number), ([, n]): [Comparison, number] => ['=', n]), map(seq(lit('fewer than'), number), ([, n]): [Comparison, number] => ['<', n]));
 const onIt = seq(word('counter', 'counters'), opt(seq(word('on'), alt(word('it'), lit('~')))));
 
 /** Counters of whatever kind (Quantity countersOn '*'): "four or more counters on it". */
@@ -119,11 +121,11 @@ const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('~ is attacking or'), opt(lit('~ is')), word('blocking')), () => ({ c: 'any' as const, conds: [{ attacking: true as const }, { blocking: true as const }].map((filter) => ({ c: 'is' as const, what: SELF, filter })) })),
   map(seq(lit('~'), doesntHave, keywordName), ([, , kw]) => ({ c: 'not' as const, cond: { c: 'is' as const, what: SELF, filter: { keyword: kw } } })),
   map(seq(lit('~'), word('is'), isA), ([, , filter]) => ({ c: 'is' as const, what: SELF, filter })),
-  map(seq(lit('~ has'), atLeast, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
+  map(seq(lit('~ has'), soMany, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
   map(seq(lit('~ has'), atLeast, someCounters), ([, n]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: n[0], b: n[1] })),
   map(seq(lit('there are no'), counterKind, word('counter', 'counters'), lit('on ~')), ([, kind]) => noCounter(SELF, kind)),
   // "There are four or more page counters on ~" (CR 122.1).
-  map(seq(lit('there are'), atLeast, counterKind, word('counter', 'counters'), lit('on ~')), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
+  map(seq(alt(lit('there are'), lit('there is')), soMany, counterKind, word('counter', 'counters'), lit('on ~')), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
   map(seq(lit('~ has fewer than'), number, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: '<' as const, b: n })),
   map(seq(lit('~ has'), word('a', 'an'), counterKind, onIt), ([, , kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('~ has'), hasA), ([, filter]) => ({ c: 'is' as const, what: SELF, filter })),
@@ -136,7 +138,7 @@ const aboutSelfAsIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(alt(lit("it's untapped"), lit('it is untapped')), () => ({ c: 'is' as const, what: SELF, filter: { tapped: false } })),
   map(alt(lit("it's tapped"), lit('it is tapped')), () => ({ c: 'is' as const, what: SELF, filter: { tapped: true } })),
   map(seq(lit('it has no'), counterKind, onIt), ([, kind]) => noCounter(SELF, kind)),
-  map(seq(lit('it has'), atLeast, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
+  map(seq(lit('it has'), soMany, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
   map(seq(lit('it has'), word('a', 'an'), counterKind, onIt), ([, , kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: '>=' as const, b: 1 })),
   map(seq(lit('it has'), atLeast, someCounters), ([, n]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: n[0], b: n[1] })),
 );
@@ -200,7 +202,7 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(lit("it isn't"), lit("it's not")), isA), ([, filter]) => ({ c: 'not' as const, cond: { c: 'is' as const, what: IT, filter } })),
   map(seq(word("it's", 'its'), isA), ([, filter]) => ({ c: 'is' as const, what: IT, filter })),
   map(seq(alt(map(lit('it is'), () => IT), map(seq(itWords, word('is', 'was')), ([r]) => r)), isA), ([what, filter]) => ({ c: 'is' as const, what, filter })),
-  map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has', 'had')), ([r]) => r)), atLeast, counterKind, onIt),
+  map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has', 'had')), ([r]) => r)), soMany, counterKind, onIt),
     ([what, n, kind]) => ({ c: 'compare' as const, a: { countersOn: what, kind }, cmp: n[0], b: n[1] })),
   map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has')), ([r]) => r)), lit('the chosen name')), ([what]) => ({ c: 'is' as const, what, filter: { chosenName: true as const } })),
   // "If that permanent had mana value 3 or less": as it last was (CR 608.2h).

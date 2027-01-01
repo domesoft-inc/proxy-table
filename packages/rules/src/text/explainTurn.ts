@@ -98,7 +98,7 @@ export function happenedMoreAmount(q: Extract<Quantity, { happened: unknown }>):
 
 /** "combat damage by ~ or a Dragon this turn". */
 export const dealtByText = (fact: Extract<TurnFactIR, { k: 'wasDealtBy' }>, aFilter: (f: ObjectFilter) => string): string =>
-  (fact.combat ? 'combat ' : '') + 'damage by ' + fact.by.map((f) => (f.nameIsSelf ? '~' : aFilter(f))).join(' or ') + ' this turn';
+  (fact.combat ? 'combat ' : '') + 'damage' + (fact.by.some((f) => Object.keys(f).length === 0) ? '' : ' by ' + fact.by.map((f) => (f.nameIsSelf ? '~' : aFilter(f))).join(' or ')) + ' this turn';
 
 export function turnFactText(fact: TurnFactIR, refText: (r: Ref) => string, aFilter: (f: ObjectFilter) => string): string {
   const name = (r: Ref): string => (r.t === 'self' ? '~' : refText(r));

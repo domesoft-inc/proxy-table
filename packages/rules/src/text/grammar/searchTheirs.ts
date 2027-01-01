@@ -39,8 +39,8 @@ const cards: P<{ f: ObjectFilter; plural: boolean }> = alt(
 );
 const sameName = opt(map(seq(lit('with the same name as'), objectRef), ([, r]) => (r.t === 'it' ? r : null)));
 const them = alt(seq(word('that', 'those'), word('card', 'cards')), word('it', 'them'));
-const goes: P<Pick<Theirs, 'to' | 'tapped'>> = map(seq(opt(punct(',')), opt(word('and', 'then')), alt<P<Pick<Theirs, 'to' | 'tapped'>>[]>(
-  map(seq(word('exile'), them), () => ({ to: 'exile' as const })),
+const goes: P<Pick<Theirs, 'to' | 'tapped' | 'faceDown'>> = map(seq(opt(punct(',')), opt(word('and', 'then')), alt<P<Pick<Theirs, 'to' | 'tapped' | 'faceDown'>>[]>(
+  map(seq(word('exile'), them, opt(lit('face down'))), ([, , down]) => ({ to: 'exile' as const, ...(down ? { faceDown: true as const } : {}) })),
   map(seq(word('put'), them, lit('onto the battlefield'), opt(word('tapped')), lit('under your control')), ([, , , tapped]) => ({ to: 'battlefield' as const, ...(tapped ? { tapped: true as const } : {}) })),
   map(seq(word('put'), them, lit('into (their|that) graveyard')), () => ({ to: 'graveyard' as const })),
   map(seq(word('put'), them, lit("into that player's graveyard")), () => ({ to: 'graveyard' as const })),

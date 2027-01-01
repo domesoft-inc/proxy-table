@@ -13,7 +13,7 @@
 import type { ObjectFilter, PlayerRef, Quantity, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { ahead, alt, end, lazy, lit, longest, map, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, end, lazy, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
 import { effectIf, ifCond } from './condition.js';
 import { bareSearch, filterPhrase, sortFilter } from './filter.js';
 import { LATER } from './filterMore.js';
@@ -22,6 +22,7 @@ import { amount, count, forEach, thatMany, whereX } from './quantity.js';
 import { ANY_NUMBER, itRef } from './target.js';
 import { castTheirs } from './aside.js';
 import { untilLeaves } from './linked.js';
+import { together } from './together.js';
 import { sharedKeywords } from './sharedKeywords.js';
 
 type Steps = StepIR[];
@@ -207,7 +208,7 @@ const and = opt(word('and', 'then'));
 /** "reveal it", "reveal them", and "reveal" with its object left out before "and put it ...". */
 const reveals = seq(comma, and, word('reveal', 'reveals'), opt(them));
 
-interface Tail { attached?: true; to: Search['to']; tapped?: true; reveal?: true; split?: NonNullable<Search['split']> }
+interface Tail { at?: number; faceDown?: true; attached?: true; to: Search['to']; tapped?: true; reveal?: true; split?: NonNullable<Search['split']> }
 const tail: P<Tail> = alt<P<Tail>[]>(
   // "put one of them into your hand and the other onto the battlefield tapped".
   map(seq(opt(reveals), comma, and, word('put', 'puts'), word('one'), opt(lit('of them')), where, opt(punct(',')), word('and'), opt(word('put')), opt(word('the')), word('other'), where),
@@ -218,8 +219,10 @@ const tail: P<Tail> = alt<P<Tail>[]>(
   // "and put it into your graveyard": there for everyone to see (CR 404.2).
   map(seq(comma, and, word('put', 'puts'), them, lit('into (your|their) graveyard')), (): Tail => ({ to: 'graveyard' })),
   // "then shuffle and put that card on top": back onto the library after the shuffle (CR 701.23, 701.24).
-  map(seq(opt(reveals), comma, lit('then shuffle and put'), them, lit('on top'), opt(lit('of your library')), opt(lit('in any order'))),
-    ([rv]): Tail => ({ to: 'library', ...(rv ? { reveal: true as const } : {}) })),
+  map(seq(opt(reveals), comma, word('then'), word('shuffle', 'shuffles'), word('and'), word('put', 'puts'), them, alt(map(lit('on top'), () => undefined), map(lit('third from the top'), () => 2)), opt(lit('of (your|their) library')), opt(lit('in any order'))),
+    ([rv, , , , , , , at]): Tail => ({ to: 'library', ...(rv ? { reveal: true as const } : {}), ...(at === undefined ? {} : { at }) })),
+  // "exile it face down" (CR 406.3).
+  map(seq(comma, and, word('exile'), them, lit('face down')), (): Tail => ({ to: 'exile', faceDown: true })),
 );
 
 /** One player the engine can find without a target of its own (thirdPerson.ts SEARCHERS). */
@@ -262,16 +265,17 @@ const searchBoth: P<Steps> = map(
 );
 
 const searches: P<Steps> = map(
-  seq(opt(player), word('search', 'searches'), searchWhere, word('for'), found, filterPhrase, namedSelf, opt(orNamed), differentNames, shareLand, tail),
-  ([p, verb, zones, , n, f, named, either, differ, alike, t]): Steps | null => {
+  seq(opt(player), word('search', 'searches'), searchWhere, word('for'), found, filterPhrase, namedSelf, opt(orNamed), differentNames, shareLand, opt(together), tail),
+  ([p, verb, zones, , n, f, named, either, differ, alike, total, t]): Steps | null => {
     const same = named === 'same' ? named : undefined;
     // Names differ only among several cards.
     if (differ !== undefined && n.n === 1 && !n.anyNumber) return null;
     if (alike !== undefined && (differ !== undefined || (n.n === 1 && !n.anyNumber) || !(f.f.types ?? []).includes('land'))) return null;
     const who = p ?? 'you';
+    if (total !== undefined && (who !== 'you' || !n.anyNumber || total.atMost === undefined || total.atMost.by !== undefined || differ !== undefined || alike !== undefined || t.split)) return null;
     if (!SEARCHERS.includes(who) || (who === 'you') !== (verb === 'search')) return null;
     // Only your own cards, and only one place for somebody else's search.
-    if (who !== 'you' && (zones !== undefined || t.split || t.to === 'library')) return null;
+    if (who !== 'you' && (zones !== undefined || t.split || t.at !== undefined || t.faceDown || (t.to === 'library' && t.reveal))) return null;
     const { zone, controller, ...first } = f.f;
     if ((zone !== undefined && zone !== 'library') || controller !== undefined) return null;
     // "A basic land card or a card named ...": one card, of either description.
@@ -288,8 +292,8 @@ const searches: P<Steps> = map(
     return [{
       op: 'search', who, filter: sortFilter(filter), to: t.to, n: n.n, ...(t.reveal ? { reveal: true as const } : {}), ...(t.tapped ? { tapped: true as const } : {}),
       ...(zones ? { zones } : {}), ...(n.anyNumber ? { anyNumber: true as const } : {}), ...(t.split ? { split: t.split } : {}),
-      ...(named === 'other' ? { notSelfName: true as const } : {}), ...(differ !== undefined ? { differentNames: true as const } : {}), ...(alike !== undefined ? { shareLandType: true as const } : {}),
-      ...(t.attached ? { attachTo: { t: 'self' as const } } : {}), ...bareSearch(filter, n.upTo),
+      ...(named === 'other' ? { notSelfName: true as const } : {}), ...(differ !== undefined ? { differentNames: true as const } : {}), ...(alike !== undefined ? { shareLandType: true as const } : {}), ...(total?.atMost ? { atMost: { stat: total.atMost.stat, n: total.atMost.n } } : {}),
+      ...(t.attached ? { attachTo: { t: 'self' as const } } : {}), ...(t.at === undefined ? {} : { at: t.at }), ...(t.faceDown ? { faceDown: true as const } : {}), ...bareSearch(filter, n.upTo),
     }];
   },
 );
@@ -349,6 +353,16 @@ function chosen(f: ObjectFilter, n: { n: Quantity; upTo?: true }, zones: readonl
   if (f.controller === 'defendingPlayer') return null;
   return { op: 'chooses', who: 'you', filter: f, n: n.n, ...upTo, any: true };
 }
+
+/**
+ * "You may sacrifice one or more Treasures", "... up to three Zombies", "... X Foods": chosen as the effect resolves; none
+ * chosen is not having done it (CR 118.12, 701.21a). X is how many (effect.ts tallied).
+ */
+export const maySacrificeSome: P<Steps> = map(seq(lit('you may sacrifice'), alt<P<Quantity | 'all'>[]>(map(lit('one or more'), () => 'all' as const), map(seq(lit('up to'), number), ([, n]) => n), map(word('x'), (): Quantity => ({ x: true }))), filterPhrase), ([, n, f]): Steps | null => {
+  if (!f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || (f.f.controller ?? 'you') !== 'you') return null;
+  const { controller: _c, ...filter } = f.f;
+  return [{ op: 'may', who: 'you', body: { steps: [{ op: 'chooses', who: 'you', filter, n: n === 'all' ? { count: { ...filter, controller: 'you' } } : n, ...(typeof n === 'object' ? {} : { upTo: true as const }) }, { op: 'sacrifice', what: { t: 'it' } }] } }];
+});
 
 const chosenVerb: P<Steps> = alt<P<Steps>[]>(
   // "exile up to two cards from a graveyard", "exile a legendary creature you control".
@@ -496,6 +510,40 @@ export const libraryClauses: P<Steps>[] = [showsAndDiscards, looks, putAway, rev
  * put that card onto the battlefield tapped. If you don't put the card onto the battlefield, put it into
  * your hand. Then shuffle." (CR 701.23a, 608.2d).
  */
+/** "a red or white instant card with mana value 4 or less": what a library can be searched for, or null. */
+const cardInLibrary = (f: { f: ObjectFilter; plural: boolean }): ObjectFilter | null => {
+  const { zone, controller, ...said } = f.f;
+  return f.plural || (zone !== undefined && zone !== 'library') || controller !== undefined ? null : sortFilter(said);
+};
+/**
+ * A card found and cast at once (CR 608.2g, 701.23a):
+ *  - "Search your library for an instant card with mana value 4 or less and cast that card without paying
+ *    its mana cost. Then shuffle.": it is cast out of the library, and one not cast stays there;
+ *  - "Search your library for a card, exile it face down, then shuffle. If ~'s additional cost was paid, you
+ *    may cast the exiled card without paying its mana cost if that spell's mana value is 4 or less. Put the
+ *    exiled card into your hand if it wasn't cast this way."
+ */
+export const foundThenCast: P<Steps> = alt<P<Steps>[]>(
+  map(seq(lit('search your library for'), word('a', 'an'), filterPhrase, lit('and cast'), alt(lit('that card'), word('it')), lit('without paying its mana cost'), alt(seq(punct('.'), word('then')), seq(opt(punct(',')), word('then'))), word('shuffle')), ([, , f]): Steps | null => {
+    const filter = cardInLibrary(f);
+    return filter === null ? null : [{ op: 'search', who: 'you', filter, to: 'hand', n: 1, hold: true }, { op: 'castNow', what: { t: 'it' }, free: true, optional: true }, { op: 'shuffle', who: 'you' }];
+  }),
+  map(seq(lit('search your library for a card'), punct(','), lit('exile it face down'), punct(','), lit('then shuffle'), punct('.'), opt(map(seq(lazy(() => ifCond), punct(',')), ([cond]) => cond)),
+    lit("you may cast the exiled card without paying its mana cost if that spell's mana value is"), number, lit('or less'), punct('.'), lit("put the exiled card into your hand if it wasn't cast this way")), ([, , , , , , cond, , n]): Steps => {
+    const cast: Steps = [{ op: 'castNow', what: { t: 'it' }, free: true, optional: true, mv: { cmp: '<=', n } }];
+    return [{ op: 'search', who: 'you', filter: {}, to: 'exile', n: 1, faceDown: true }, ...(cond ? [{ op: 'if', cond, then: { steps: cast } } as StepIR] : cast), { op: 'putRest', to: 'hand', hits: true, notCast: true }];
+  }),
+);
+/** "... and reveal it. Put it onto the battlefield tapped if it's a land card. Otherwise, put it into your hand. Then shuffle.", also with "you may". */
+export const foundThenPut: P<Steps> = map(
+  seq(lit('search your library for a'), filterPhrase, opt(punct(',')), opt(word('and')), lit('reveal it'), punct('.'), opt(lit('you may')), word('put'), alt(lit('that card'), word('it')), lit('onto the battlefield'), opt(word('tapped')),
+    lazy(() => effectIf), punct('.'), word('otherwise'), punct(','), lit('put'), alt(word('it'), lit('that card')), lit('into your hand'), alt(seq(punct('.'), opt(word('then'))), seq(opt(punct(',')), word('then'))), word('shuffle')),
+  ([, f, , , , , may, , , , tapped, cond]): Steps | null => {
+    const { zone, controller, ...said } = f.f;
+    return f.plural || (zone !== undefined && zone !== 'library') || controller !== undefined ? null
+      : [{ op: 'search', who: 'you', filter: sortFilter(said), to: 'hand', n: 1, reveal: true, mayEnter: { cond, ...(tapped ? { tapped: true as const } : {}), ...(may ? {} : { must: true as const }) } }];
+  },
+);
 const foundThenPlaced: P<Steps> = map(
   seq(lit('search your library for a'), filterPhrase, opt(punct(',')), opt(word('and')), lit('reveal it'), punct('.'), opt(map(seq(lazy(() => ifCond), opt(punct(','))), ([cond]) => cond)),
     lit('you may put'), alt(lit('that card'), word('it')), lit('onto the battlefield'), opt(word('tapped')), punct('.'),

@@ -8,7 +8,7 @@ import { chooseNext, exploreEffects, markUsed, orderPrompt } from '../replace.js
 import { putCounters } from '../replaceTasks.js';
 import { findObject, hasType } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, derivedOf, moveAll, objectsOf, showTo, topOf } from './context.js';
+import { MANUAL, askFor, derivedOf, moveAll, objectsOf, quantity, showTo, topOf, whole } from './context.js';
 import { noteActed } from './acted.js';
 
 export function explore(run: Run, step: StepOf<'explore'>, answers: Answer[] | null): Out {
@@ -19,6 +19,12 @@ export function explore(run: Run, step: StepOf<'explore'>, answers: Answer[] | n
   const seat = it.controller;
   const id = objectsOf(run, step.what)[0];
   const here = id !== undefined && findObject(state, id)?.zone === 'battlefield' ? id : null;
+  if (step.times !== undefined) {
+    const { times, ...once } = step;
+    const n = whole(quantity(run, times));
+    if (n === null) return MANUAL('It explores (the engine could not work out how many times).');
+    return Array.from({ length: Math.min(n, 99) }, () => ({ ...once }));
+  }
   // One effect at a time (CR 616.1): its controller says which where two or more could apply, and whatever exploring comes
   // of it is asked again about the rest (CR 614.5, 616.1f). settled: those that have applied; no more than six double it.
   const used = step.settled ?? [];
