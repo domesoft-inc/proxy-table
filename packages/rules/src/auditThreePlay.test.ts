@@ -347,3 +347,13 @@ it('a Vehicle card in a graveyard has the power its own text counts (CR 208.3, 6
   t.activate(0, 'Test Cart', 2, aimAt(['Test Giant']));
   expect(countersOf(t, 'Test Giant')).toBe(4);
 });
+
+it('"each equipped creature and Equipment you control gains deathtouch": the Equipment too, which is never equipped itself (CR 301.5)', () => {
+  const t = playedWhole({
+    libraries: libraries(),
+    battlefield: [[readCard('Test Vial', 'Artifact', '{1}', '{T}: Each equipped creature and Equipment you control gains deathtouch until end of turn.'), bear('Test Bare'), bear('Test Armed'), readCard('Test Blade', 'Artifact — Equipment', '{1}', 'Equip {1}')], []],
+  });
+  t.activate(0, 'Test Blade', 1, aimAt(['Test Armed']));
+  t.activate(0, 'Test Vial', 0);
+  expect(['Test Bare', 'Test Armed', 'Test Blade'].map((n) => of(t, n).keywords.includes('deathtouch'))).toStrictEqual([false, true, true]);
+});

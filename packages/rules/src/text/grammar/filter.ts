@@ -483,8 +483,8 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
   // Two supertypes or colours side by side mean both, but the lists mean either.
   if ((f.supertypes?.length ?? 0) > 1 || ((f.colors?.length ?? 0) > 1 && !adjs.v.some((a) => 'colorsAny' in a))) return null;
   let n = nouns.v;
-  // "Basic land cards and/or Gate cards": where each noun has its own "card", what stands before the first is said of that one alone. And no card is a basic Gate.
-  const own = f.supertypes?.[0] === 'basic' && n.anyOf !== undefined || t.slice(adjs.i, nouns.i).filter((w) => w.k === 'word' && (w.w === 'card' || w.w === 'cards')).length > 1;
+  // "Basic land cards and/or Gate cards": where each noun has its own "card", what stands before the first is said of that one alone. And no card is a basic Gate, no Equipment is equipped ("each equipped creature and Equipment you control", CR 301.5).
+  const own = n.anyOf !== undefined && (f.supertypes?.[0] === 'basic' || f.attached === 'equipped' && n.anyOf.some((x) => x.subtypes?.includes('Equipment'))) || t.slice(adjs.i, nouns.i).filter((w) => w.k === 'word' && (w.w === 'card' || w.w === 'cards')).length > 1;
   const { other: lone, ...said } = f;
   if (n.mixed && Object.keys(said).length > 0) return null;
   if (own && Object.keys(said).length > 0) {
