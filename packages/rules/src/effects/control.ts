@@ -88,7 +88,7 @@ export function exchangeControl(run: Run, step: StepOf<'exchangeControl'>): Out 
   const nothing = (why: string): Out => {
     emit(state, 'public', { k: 'note', text: 'No control is exchanged: ' + why + '.' });
     memo.them = [];
-    return 'next';
+    return step.otherwise ? step.otherwise.steps : 'next';
   };
   if (!wanted || a === undefined || b === undefined || a === b) return nothing('the two permanents are not both there');
   const oa = getObject(state, a);
@@ -98,6 +98,7 @@ export function exchangeControl(run: Run, step: StepOf<'exchangeControl'>): Out 
   if (ca === cb) return nothing('one player controls both');
   if (!mayTake(state, lib, oa, cb) || !mayTake(state, lib, ob, ca)) return nothing('a rule stops one of the players from gaining control');
   giveControl(state, lib, [{ obj: a, to: cb }, { obj: b, to: ca }], { source: run.self, controller: run.you, duration: 'permanent' });
+  if (step.then) { memo.them = [b]; return step.then.steps; }
   memo.them = [a, b];
   return 'next';
 }

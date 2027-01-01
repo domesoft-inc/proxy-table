@@ -194,7 +194,8 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.manaValueAmong && !(you !== undefined && d.manaValue <= state.zones.battlefield.map((id) => state.objects[id]!).filter((o) => (env?.all?.find((x) => x.id === o.id)?.controller ?? (env?.lib ? controllerOf(state, env.lib, o) : o.controller)) === you).reduce((sum, o) => sum + countersOf(o.counters, '*'), 0))) return false;
   if (f.manaValueYard && d.manaValue > (state.zones.graveyard[d.controller]?.length ?? 0)) return false;
   if (f.diedThisTurn === true && !(d.zone === 'graveyard' && (readTurnLog(state)?.died?.includes(d.id) ?? false))) return false;
-  if (f.diedThisTurn && f.diedThisTurn !== true && !(d.zone === 'graveyard' && (f.diedThisTurn === 'discarded' ? readTurnLog(state)?.discardedCards?.includes(d.id) === true : cameThisTurn(state, d.id, f.diedThisTurn)))) return false;
+  if (f.diedThisTurn === 'drawn') { if (d.zone !== 'hand' || readTurnLog(state)?.cameBy?.[d.id] !== 'draw') return false; }
+  else if (f.diedThisTurn && f.diedThisTurn !== true && !(d.zone === 'graveyard' && (f.diedThisTurn === 'discarded' ? readTurnLog(state)?.discardedCards?.includes(d.id) === true : cameThisTurn(state, d.id, f.diedThisTurn)))) return false;
   if (f.baseEither !== undefined && d.basePower !== f.baseEither && d.baseToughness !== f.baseEither) return false;
   if (f.basePower !== undefined && d.basePower !== f.basePower) return false;
   if (f.enteredThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(d.id) ?? false))) return false;
@@ -372,7 +373,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     // Nobody to ask who is meant: no match. Asked, and nothing is named any more: nothing to leave out.
     if (other === undefined) return false;
     if (other !== null && other.id === d.id) return false;
-    if (f.notRef.t === 'it' && env?.named?.(f.notRef).includes(d.id)) return false;
+    if ((f.notRef.t === 'it' || f.notRef.t === 'result') && env?.named?.(f.notRef).includes(d.id)) return false;
   }
   if (f.anyOf && !f.anyOf.some((g) => again(g))) return false;
   // "of the chosen type": what was chosen for the source as it entered, or what it last had (chosen.ts, CR 614.12, 608.2h).

@@ -20,7 +20,7 @@ import { defenderFor, removeFromCombat } from './combat.js';
 import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
-import type { Applicable } from './replace.js';
+import type { Applicable, AlsoIs } from './replace.js';
 import { takesDraw, drawEffects, drawingEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, drawsLater, gainLife, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
@@ -528,7 +528,15 @@ function moveOne(
   // CR 614.12: "As ~ enters, choose ..." (enterChoice.ts), likewise.
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield' && enters && req.cause !== 'fix') { chooseAfterEntering(state, lib, result.obj, enteredTogether(state, batchNo)); preparedAfterEntering(state, lib, result.obj); }
   // Counters it entered with whose number two or more effects change: its controller is asked about their order now.
+  if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield') isAlso(state, result.obj, entering.also);
   if (result.k === 'moved' && result.obj !== null && result.to === 'battlefield') for (const l of entering.later) putCounters(state, lib, result.obj, l.kind, l.n, undefined, l.n);
+  // "... exile it instead. Return it to the battlefield ... at the beginning of the next end step" (CR 603.7c): that card, as it is in exile.
+  const back = leaving.back;
+  if (back && result.k === 'moved' && result.to === 'exile' && result.obj !== null) state.delayed.push({
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: back.controller, source: back.source,
+    when: { ev: 'step', step: 'end', whose: 'each' }, effect: { steps: [{ op: 'move', what: { t: 'it' }, to: 'battlefield', under: 'owner' }] },
+    bindings: { it: { obj: result.obj } }, once: true, duration: 'permanent', confidence: 'understood', text: 'Return ' + chars(state, lib, result.obj).name + " to the battlefield under its owner's control.",
+  });
   // "... exile it instead. When you do, create a token" (CR 603.12): each effect's controller has that ability waiting now.
   if (result.k === 'moved') for (const { by, effect } of leaving.then ?? []) {
     state.pendingTriggers.push({
@@ -574,6 +582,14 @@ export function loyaltyAfterTransform(state: GameState, lib: CardLibrary, id: Ob
   askLoyalty(state, id, printed && !printed.star && printed.n > 0 ? printed.n : 1);
 }
 
+/** What a permanent is besides, because another had it enter so (ReplacementOutcome entersAlso): for as long as it stays. */
+function isAlso(state: GameState, id: ObjId, also: readonly AlsoIs[] | undefined): void {
+  for (const a of also ?? []) {
+    if (a.pt) state.effects.push({ id: freshId(state), layer: '7b', timestamp: stamp(state), source: a.source, controller: a.controller, affected: { locked: [id] }, modify: { k: 'setPT', power: a.pt[0], toughness: a.pt[1] }, cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved' });
+    state.effects.push({ id: freshId(state), layer: '4', timestamp: stamp(state), source: a.source, controller: a.controller, affected: { locked: [id] }, modify: clone(a.modify), cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved' });
+  }
+}
+
 /** All that is said about how a permanent enters, for one that has settled what it is a copy of (enterCopy.ts, CR 614.12). */
 function enterAsItIs(state: GameState, lib: CardLibrary, obj: GameObject, stack: StackData | null, more: readonly ReplacementIR[], beside: readonly ObjId[]): void {
   const d = chars(state, lib, obj.id);
@@ -588,6 +604,7 @@ function enterAsItIs(state: GameState, lib: CardLibrary, obj: GameObject, stack:
   if (changes.tapped) obj.status.tapped = true;
   if (changes.untapped) obj.status.tapped = false;
   obj.counters = changes.counters;
+  isAlso(state, obj.id, changes.also);
   if (loyalty === 'ask') askLoyalty(state, obj.id, 1);
   if (d.types.includes('battle')) chooseProtector(state, lib, obj.id, [...d.subtypes]);
   riotAfterEntering(state, lib, obj.id);
@@ -699,6 +716,7 @@ export const createToken: ZonesModule['createToken'] = (state, lib, def, control
     if (copier) askEnterCopy(state, obj.id, cast === null ? null : clone(cast), null);
     else {
       if (loyalty === 'ask') askLoyalty(state, obj.id, 1);
+      isAlso(state, obj.id, entering.also);
       for (const l of entering.later) putCounters(state, lib, obj.id, l.kind, l.n, undefined, l.n);
       if (v.types.includes('battle')) chooseProtector(state, lib, obj.id);
       riotAfterEntering(state, lib, obj.id);

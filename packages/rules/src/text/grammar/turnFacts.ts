@@ -12,6 +12,7 @@ import { filterPhrase } from './filter.js';
 import { energySymbol, quantityPhrase } from './quantity.js';
 import { withoutZone } from './otherPlayers.js';
 import { counterKind } from './counterWords.js';
+import { colorWord } from './vocab.js';
 
 const youHave = alt(lit("you've"), lit('you have'), word('you'));
 const atLeast: P<[Comparison, number]> = alt(
@@ -159,6 +160,8 @@ const ofOneThing: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(itself, lit('was dealt damage'), thisTurn), ([what]) => fact({ k: 'wasHurt', what })),
   map(seq(itself, alt(lit("wasn't dealt damage"), lit('was not dealt damage')), thisTurn), ([what]) => ({ c: 'not' as const, cond: fact({ k: 'wasHurt', what }) })),
   map(seq(number, lit('or more damage was dealt to'), alt(map(lit('~'), () => SELF), map(word('it'), () => IT)), thisTurn), ([n, , what]) => ({ c: 'compare' as const, a: { damageOn: what }, cmp: '>=' as const, b: n })),
+  map(seq(colorWord, lit('sources you controlled dealt'), number, lit('or more noncombat damage'), thisTurn), ([color, , n]) => fact({ k: 'colorDealt', color, n })),
+  map(seq(lit("you haven't added mana with this ability"), thisTurn), () => ({ c: 'not' as const, cond: fact({ k: 'addedMana', by: SELF }) })),
   map(seq(lit('a source you controlled dealt'), number, lit('or more damage'), thisTurn), ([, n]) => fact({ k: 'sourceDealt', n })),
   map(seq(lit('~ dealt damage to another creature'), thisTurn), () => fact({ k: 'hitCreature', by: SELF })),
   map(seq(lit('~'), alt(lit("didn't enter"), lit('did not enter')), opt(lit('the battlefield')), thisTurn), () => ({ c: 'not' as const, cond: { c: 'is' as const, what: SELF, filter: { enteredThisTurn: true as const } } })),
@@ -261,6 +264,8 @@ export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(rolledOrG
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */
 /** "the amount of damage dealt to it this turn", "+1/+1 counters you've put on creatures under your control this turn". */
 const moreAmounts: P<Quantity> = alt<P<Quantity>[]>(
+  // (CR 404.1, 111.7: no tokens.)
+  map(seq(lit('the number of cards put into'), alt(map(lit('your'), () => 'you' as const), map(lit("that player's"), () => 'thatPlayer' as const), map(lit("enchanted player's"), () => 'enchantedPlayer' as const)), lit('graveyard from anywhere'), thisTurn), ([, who]) => ({ happened: 'cardBuried' as const, who })),
   map(seq(lit('the amount of damage dealt to'), alt(map(lit('~'), () => SELF), map(word('it'), () => IT)), thisTurn), ([, damageOn]) => ({ damageOn })),
   map(seq(lit('the number of'), counterKind, lit("counters you've put on creatures under your control"), thisTurn), ([, kind]) => (kind === '+1/+1' ? { happened: 'plusYouPut' as const, who: 'you' as const } : null)),
 );

@@ -59,7 +59,7 @@ export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   if (others) return MANUAL("You may cast or play that card as the effect says: the game does this by itself only for your own cards.");
   const lasts = tiedDur(step.dur);
   if (!lasts || !sourceOver(run, step.dur)) grantCast(state, mine, run.you, durationOf(run, step.dur), {
-    ...narrow(step),
+    ...narrow(step), ...(step.eachType ? { eachType: [] } : {}), ...(step.payLife ? { payLife: true as const } : {}),
     ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.after ? { after: step.after } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(run.self !== null ? { source: run.self } : {}),
   }, lasts && run.self !== null ? { source: run.self, ...lasts } : undefined);
   memo.them = mine;
@@ -80,6 +80,11 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   if (by === undefined) return 'next';
   const run: Run = by === asked.you ? asked : { ...asked, you: by };
   const { state, lib, memo } = run;
+  if (step.maxOf !== undefined) {
+    const { maxOf, ...rest } = step;
+    const max = quantity(run, maxOf);
+    return max === null ? MANUAL('You may cast those spells (the engine could not work out how many).') : max <= 0 ? 'next' : [{ ...rest, max }];
+  }
   const again = memo.sub === 1;
   if (memo.sub === 1) {
     // Back from the cast: the spell is on the stack above this, or it is gone again.

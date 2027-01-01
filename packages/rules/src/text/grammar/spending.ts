@@ -84,6 +84,7 @@ export const anyMana: P<{ who: 'you' | 'eachPlayer'; color?: true; only?: SpendR
 export const moreRestrictions: P<SpendRestrictionIR>[] = [
   // "Spend this mana only on costs that contain {X}" (CR 106.6, 107.3).
   map(lit('spend this mana only on costs that contain {X}'), (): SpendRestrictionIR => ({ k: 'xCosts' })),
+  map(lit("this mana can't be spent to pay generic mana costs"), (): SpendRestrictionIR => ({ k: 'notGeneric' })),
   // "... to cast a spell from your graveyard", "... to cast spells from your graveyard".
   map(seq(HEAD, word('cast'), alt(lit('a spell'), lit('spells')), lit('from your graveyard')), (): SpendRestrictionIR => ({ k: 'spells', from: 'graveyard' })),
   // "... to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type".

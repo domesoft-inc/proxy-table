@@ -18,6 +18,10 @@ export function wideText(w: TriggerIR, h: Words): string | null {
   const verb = (v: string): string => (w.oneOrMore ? v : v + 's');
   const other = (g: ObjectFilter): string => (g.nameIsSelf ? '~' : h.aFilter(g));
   const spell = (): string => { const { other: another, ...rest } = f ?? {}; const words = h.filterText({ ...rest, zone: 'stack' }); return another ? 'another ' + words : h.article(words); };
+  if (m.who) return 'Whenever ' + who + ' who control' + s + ' ' + h.aFilter(m.who) + (w.ev === 'draws' ? ' draw' + s + ' a card' : ' gain' + s + ' life') + (w.turn === 'theirs' ? ' during their turn' : '');
+  if (m.notPlayed) return 'Whenever ' + thing + (w.oneOrMore ? ' enter' : ' enters') + ' without being played';
+  if (w.ev === 'step' && m.time) return 'At the beginning of ' + (w.player === 'enchanted' ? "enchanted player's" : w.whose === 'your' ? 'your' : w.whose === 'opponent' ? "each opponent's" : "each player's") + ' first upkeep each turn';
+  if (w.ev === 'prevented' && w.whose) return 'Whenever damage that would be dealt to ' + (w.whose === 'your' ? 'you' : who) + ' is prevented';
   switch (w.ev) {
     case 'attachedTo': return 'Whenever ' + one + ' becomes attached to ' + other(w.opposing ?? {});
     case 'crews': return 'Whenever ' + one + (w.opposing?.subtypes?.[0] === 'Mount' ? ' saddles a Mount' + (w.opposing.subtypes.length > 1 ? ' or crews a Vehicle' : '') : ' crews a Vehicle');
@@ -34,6 +38,8 @@ export function wideText(w: TriggerIR, h: Words): string | null {
       if (w.oneOrMore) return 'Whenever ' + who + ' roll' + s + ' one or more dice';
       if (m.highest) return 'Whenever ' + who + ' roll' + s + " a die's highest natural result";
       return m.time ? 'Whenever ' + who + ' roll' + s + ' ' + (s ? 'their ' : 'your ') + ordinalWord(m.time[1]) + ' die each turn' : null;
+    case 'losesLife':
+      return m.amount ? (w.oneOrMore ? 'Whenever one or more opponents each lose' : 'Whenever ' + who + ' lose' + s) + (m.amount[0] === '=' ? ' exactly ' + m.amount[1] : ' ' + orMore(m.amount)) + ' life' : null;
     case 'dealsDamage': case 'dealtDamage': {
       if (!m.amount) return null;
       const how = orMore(m.amount) + (w.combat ? ' combat' : w.noncombat ? ' noncombat' : '') + ' damage';

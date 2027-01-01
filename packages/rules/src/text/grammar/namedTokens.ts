@@ -33,6 +33,8 @@ export function ifYouDid(prev: StepIR | undefined): ConditionIR | null {
   if (prev.op === 'tap' && prev.orUntap) return null;
   // "Discard a card. If you do, ...", "Sacrifice a creature. If you do, ...": told to you.
   if ((prev.op === 'discard' && !prev.all) || (prev.op === 'playerSacrifices' && !prev.all)) return prev.who === 'you' ? { c: 'result', of: prev.op === 'discard' ? 'discarded' : 'sacrificed', ...(wholeHand(prev) ? { hand: true as const } : {}) } : null;
+  // "Exile ~, then return it to the battlefield transformed. If you do, ...": whether it came.
+  if (prev.op === 'move' && prev.to === 'battlefield' && prev.what.t === 'it') return { c: 'result', of: 'entered' };
   const of = DID[prev.op];
   return of === undefined ? null : { c: 'result', of };
 }

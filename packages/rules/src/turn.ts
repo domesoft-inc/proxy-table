@@ -168,6 +168,12 @@ export const nextStep: TurnModule['nextStep'] = (state, lib) => {
         goTo(state, lib, 'end');
         return;
       }
+      if (ending === 'upkeep' && t.extraUpkeeps) {
+        if (t.extraUpkeeps > 1) t.extraUpkeeps -= 1; else delete t.extraUpkeeps;
+        emit(state, 'public', { k: 'note', text: 'An extra upkeep step begins.' });
+        goTo(state, lib, 'upkeep');
+        return;
+      }
       if (ending === 'upkeep' && t.extraPhase?.only) { leavePhase(state, lib, 'main1'); return; }
       const next = STEPS[STEPS.indexOf(ending) + 1];
       if (next === undefined) throw new Error('no step follows ' + ending);
@@ -196,7 +202,7 @@ function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step, skippe
     goTo(state, lib, resume);
     return;
   }
-  t.extraPhase = { resume, ...(extra.phase === 'upkeep' ? { only: true as const } : {}) };
+  t.extraPhase = { resume, ...(extra.onlyAttack ? { onlyAttack: extra.onlyAttack } : {}), ...(extra.phase === 'upkeep' ? { only: true as const } : {}) };
   t.hadExtraPhase = true;
   emit(state, 'public', { k: 'note', text: capital(phaseWords([extra])) + ' begins.' });
   for (const id of extra.untap ?? []) {

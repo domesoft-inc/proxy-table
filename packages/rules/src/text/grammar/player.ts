@@ -8,6 +8,7 @@ import { alt, lit, map, remembered, self, seq, word } from './kit.js';
 export const player: P<PlayerRef> = remembered(alt<P<PlayerRef>[]>(
   // Of an Aura on a player who is attacked: only the active player attacks (CR 506.2), and only as an opponent of yours (text/settleMore.ts keeps it there).
   map(lit('each opponent attacking that player'), () => 'attackingOpponent' as const),
+  map(lit('each player ~ attacked this turn'), () => 'attackedBySource' as const),
   map(lit('each opponent who voted for a choice you voted for'), () => 'votedWithYou' as const),
   map(lit("each opponent who voted for a choice you didn't vote for"), () => 'votedApart' as const),
   map(lit('each player other than its controller'), () => 'eachButControllerOfIt' as const),
@@ -34,6 +35,7 @@ export const player: P<PlayerRef> = remembered(alt<P<PlayerRef>[]>(
   map(lit("that player or that permanent's controller"), () => 'thatOrController' as const),
   map(lit('that player'), () => 'thatPlayer' as const),
   // The player chosen as the permanent entered (CR 614.12; text/enterChoice.ts keeps it to cards that make the choice).
+  map(lit('the other chosen player'), () => 'otherChosen' as const),
   map(lit('the chosen player'), () => 'chosenPlayer' as const),
   map(lit('the chosen opponent'), () => 'chosenPlayer' as const),
   map(lit('that opponent'), () => 'thatPlayer' as const),
@@ -70,9 +72,9 @@ export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   votedWithYou: 'each opponent who voted for a choice you voted for', votedApart: "each opponent who voted for a choice you didn't vote for",
   defendingPlayer: 'defending player', controllerOfIt: 'its controller', controllerOfEach: 'each of those controllers', ownerOfIt: 'its owner', ownersOfExiled: "the exiled card's owner",
   playerToRight: 'the player to your right', playerToLeft: 'the player to your left',
-  thatPlayer: 'that player', targetOpponent: 'target opponent',
+  attackedBySource: 'each player ~ attacked this turn', thatPlayer: 'that player', targetOpponent: 'target opponent',
   controllerOfSource: "that source's controller", opponentsWhoCouldNot: "each opponent who can't", eachOtherOpponent: 'each other opponent', eachButControllerOfIt: 'each player other than its controller', eachButOwnerOfIt: 'each player other than its owner', eachButThatPlayer: 'each player other than that player', sourceController: "~'s controller", sourceOwner: "~'s owner", chosenPlayer: 'the chosen player',
-  enchantedPlayer: 'enchanted player', hostController: "enchanted permanent's controller", hostOwner: "enchanted permanent's owner", monarch: 'the monarch', giftee: 'the promised opponent', thatOrController: "that player or that permanent's controller", thosePlayers: 'each of those players', attackingOpponent: 'each opponent attacking that player',
+  enchantedPlayer: 'enchanted player', otherChosen: 'the other chosen player', hostController: "enchanted permanent's controller", hostOwner: "enchanted permanent's owner", monarch: 'the monarch', giftee: 'the promised opponent', thatOrController: "that player or that permanent's controller", thosePlayers: 'each of those players', attackingOpponent: 'each opponent attacking that player',
 };
 
 /** True for players named in the third person singular ("each opponent loses", "you lose"). */

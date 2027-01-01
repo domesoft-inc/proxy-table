@@ -836,7 +836,8 @@ function afterLayer(state: GameState, layer: Layer, bf: Derived[], retype: Set<O
   if (layer === '1') {
     for (const d of bf) {
       if (!d.faceDown) continue;
-      applyFaceDown(d, state.objects[d.id]?.downAs);
+      const as = state.objects[d.id]?.downAs;
+      applyFaceDown(d, as);
       // CR 701.58a, 702.168a: a cloaked or disguised permanent has ward {2} from the start, for later effects to remove.
       if (state.objects[d.id]?.designations?.some((x) => x === 'cloaked' || x === 'disguised')) {
         d.abilities = [{ ir: keywordAbility('ward', { cost: { mana: [{ kind: 'generic', n: 2 }], parts: [] } }), origin: { k: 'rule', rule: 'cloak' } }];

@@ -103,6 +103,13 @@ const build = (whats: What[], top: boolean, more: Partial<CastFrom>, cond?: Cond
 
 /** Permissions a permanent gives (CR 601.2a, 305.1, 611.3a). */
 export const castFromMore: P<Read> = longest<P<Read>[]>(
+  // "From your hand or the top of your library": one spell a turn, from whichever of the two (CR 118.9, 601.2a).
+  map(seq(lit('once during each of your turns'), punct(','), lit('you may cast a'), alt(map(word('spell'), (): ObjectFilter => ({})), map(seq(word('creature', 'artifact', 'enchantment', 'instant', 'sorcery'), word('spell')), ([t]): ObjectFilter => ({ types: [t as 'creature'] }))), lit('from your hand or the top of your library without paying its mana cost')), ([, , , spells]) => {
+    return { mods: [
+      { rule: { k: 'altCostOf', who: 'you', spells, cost: { parts: [] }, once: true, ownTurn: true, from: ['hand'], shared: true } },
+      { rule: { k: 'castFrom', zone: 'library', cards: spells, who: 'you', oncePerTurn: true, yourTurn: true, free: true, shared: true } },
+    ] };
+  }),
   map(seq(opt(lazy(() => whileFirst)), lit('you may'), many, opt(TOP), opt(onTop), opt(rider)), ([cond, , w, top, c, more]) =>
     build(w, top !== undefined, { ...(c ? { extra: c.parts } : {}), ...(more ?? {}) }, cond ?? undefined)),
   // "If you cast a spell this way, you may cast it as though it had flash" (CR 702.8a): those from there alone.

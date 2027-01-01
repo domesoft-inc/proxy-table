@@ -142,6 +142,9 @@ const casts: P<Part> = alt<P<Part>[]>(
     const only = f.plural ? null : cardOnly(f.f);
     return only === null ? null : { steps: [{ op: 'castNow', what: ASIDE, free: true, optional: true, only }], one: true, done: 'cast' };
   }),
+  // "Until end of turn, for each nonland card type, you may cast a spell of that type from among the exiled cards without paying its mana cost" (CR 611.2a).
+  map(seq(lit('until end of turn'), punct(','), lit('for each nonland card type'), punct(','), lit('you may cast a spell of that type from among'), alt(word('them'), lit('the exiled cards'), lit('those cards')), opt(free)), ([, , , , , , unpaid]): Part =>
+    ({ exiled: true, steps: [{ op: 'mayCast', what: ASIDE, dur: 'untilEOT', eachType: true, ...(unpaid === undefined ? {} : { free: true as const }) }] })),
   // "You may cast up to two spells from among the exiled cards ...", "any number of ... from among those cards" (CR 608.2g).
   map(seq(lit('you may cast'), howMany, alt(map(ahead(lit('(spell|spells) from')), () => ({}) as ObjectFilter), spellKind, unlikeSpells), opt(word('spell', 'spells')), lit('from among'), alt(
     map(alt(word('them'), lit('those cards')), () => false), map(alt(lit('the exiled cards'), lit('(the|those) cards exiled this way'), lit('cards exiled this way')), () => true),

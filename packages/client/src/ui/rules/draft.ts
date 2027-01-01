@@ -413,7 +413,7 @@ export class PromptDraft {
         return this.n >= b.min && this.n <= b.max ? null : 'Choose a number from ' + b.min + ' to ' + b.max + '.';
       case 'divide': {
         const sum = this.amounts.reduce((a, c) => a + c, 0);
-        if (sum !== b.total) return 'Divide exactly ' + b.total + ' (now ' + sum + ').';
+        if (b.upTo ? sum > b.total : sum !== b.total) return b.upTo ? 'Divide ' + b.total + ' at most (now ' + sum + ').' : 'Divide exactly ' + b.total + ' (now ' + sum + ').';
         if (this.amounts.some((a, i) => a > (b.most?.[i] ?? a))) return 'One of them does not have that many.';
         return this.amounts.some((a) => a < b.min) ? 'Each gets at least ' + b.min + '.' : null;
       }

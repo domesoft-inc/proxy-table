@@ -24,7 +24,7 @@ import { nthEvent } from './triggerLimits.js';
 import { becomesMonarchEvent, completesDungeonEvent, dayNightEvent, winsFlipEvent, namedControllerEvent, namedPlayerEvent, namedPlayerStep, ringTemptsEvent } from './designations.js';
 import { condition } from './condition.js';
 import { eventsMore, selfOrHost } from './eventsMore.js';
-import { eventsWide, whenInTurn } from './eventsWide.js';
+import { ofThoseSeen, eventsWide, whenInTurn } from './eventsWide.js';
 import { eitherSubject, eventsRare, selfAndGroup } from './eventsRare.js';
 import { eventsScarce } from './eventsScarce.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -180,6 +180,9 @@ const graveyardEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 const lifeEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(lit('one or more opponents lose life'), () => ({ ev: 'losesLife' as const, whose: 'opponent' as const, oneOrMore: true as const })),
   map(seq(whoseWord, word('lose', 'loses'), word('life')), ([w]) => ({ ev: 'losesLife' as const, whose: w })),
+  // "Whenever one or more opponents each lose exactly 1 life": of those who lose it at once, the ones who lose that much.
+  map(seq(lit('one or more opponents each lose exactly'), number, word('life')), ([, n]) => ({ ev: 'losesLife' as const, whose: 'opponent' as const, oneOrMore: true as const, more: { amount: ['=', n] as [Comparison, number] } })),
+  map(seq(whoseWord, lit('(lose|loses) exactly'), number, word('life')), ([w, , n]) => ({ ev: 'losesLife' as const, whose: w, more: { amount: ['=', n] as [Comparison, number] } })),
 );
 
 /** CR 602.2: "you activate an ability of an artifact"; mana abilities are abilities too (CR 605.1a). */
@@ -243,6 +246,7 @@ const combatEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     if (!p || p.controller !== undefined || (you !== undefined && w === 'your')) return null;
     return { ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(p, w), attackers: n, ...(you !== undefined ? { defender: 'you' as const } : {}) };
   }),
+  map(lit('you untap one or more permanents during your untap step'), () => ({ ev: 'untapped' as const, oneOrMore: true as const, filter: { controller: 'you' as const }, turn: 'your' as const, during: ['untap' as const] })),
   // "Another player attacks with two or more creatures": of the players there are, an opponent (CR 102.2).
   map(seq(lit('another player attacks with'), atLeast, filterPhrase), ([, n, f]) => {
     const p = f.plural ? permanent(f.f) : null;
@@ -252,6 +256,7 @@ const combatEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(alt(map(lit('an opponent'), () => 'opponent' as const), map(lit('a player'), () => 'each' as const)), word('attacks'), alt(map(youOrYours, () => 'youOrYours' as const), map(word('you'), () => 'you' as const), map(alt(lit('a player other than you'), lit('one of your opponents')), () => 'notYou' as const))),
     ([w, , d]) => ({ ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(CREATURE, w), defender: d })),
   // Auras on players (CR 303.4m): "you attack enchanted player [with one or more creatures]", "enchanted player is attacked".
+  map(seq(whoseWord, word('attack', 'attacks'), lit('enchanted player or a planeswalker they control')), ([w]) => ({ ev: 'attacks' as const, whose: w, oneOrMore: true as const, filter: controlledBy(CREATURE, w), defender: 'enchantedOrTheirs' as const })),
   map(seq(whoseWord, word('attack', 'attacks'), lit('enchanted player'), opt(seq(word('with'), atLeast, filterPhrase))), ([w, , , n]) => {
     const p = n === undefined ? CREATURE : n[2].plural ? permanent(n[2].f) : null;
     if (!p || p.controller !== undefined) return null;
@@ -324,6 +329,8 @@ const ofGroup = (events: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
       // "Choose one that hasn't been chosen this turn".
       if (tk.w === 'that' && next?.k === 'word' && next.w === "hasn't") return false;
     }
+    // "Look at the top five cards ... You may reveal a creature card from among them and put it into your hand": the cards looked at.
+    if (ofThoseSeen(rest, k, c)) return false;
     // "That player's library" is the player; "that card" after "exile the top card of" is that card.
     if (tk.w === 'that' && next?.k === 'word' && (next.w === 'player' || next.w === "player's")) return false;
     // After "exile the top card of ... library", "that card" and "that spell" are the card exiled.

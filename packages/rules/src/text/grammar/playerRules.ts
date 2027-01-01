@@ -402,7 +402,7 @@ const whileOnStack: P<PlayerRuleRead> = map(seq(lit('as long as ~ is on the stac
 const notTheLastColor: P<PlayerRuleRead> = map(seq(group, CANT, lit('cast spells that share a color with the spell most recently cast this turn')), ([who]) => ({ mods: [rule({ k: 'playerCant', who, what: 'cast', filter: { trait: { colorOfLastSpell: true } } })] }));
 
 /** "~ costs {3} less to cast if it targets a tapped creature" (CR 601.2c, 601.2f): the spell itself, by what it targets. */
-const costByTarget: P<PlayerRuleRead> = map(seq(self, word('costs'), manaChange, lit('if it targets'), word('a', 'an'), filterPhrase), ([, , ch, , , f]) =>
+const costByTarget: P<PlayerRuleRead> = map(seq(self, word('costs'), manaChange, lit('if it targets'), word('a', 'an'), alt(map(seq(lit('spell or ability that targets'), word('a', 'an'), filterPhrase), ([, , g]) => (aimed(g) ? { f: { zone: 'stack' as const, onStack: ['spell' as const, 'activated' as const, 'triggered' as const], targets: withoutZone(g.f) }, plural: false } : null)), filterPhrase)), ([, , ch, , , f]) =>
   // A spell it targets is on the stack: the zone is said then ("if it targets a blue spell").
   ((aimed(f) || (!f.plural && f.f.zone === 'stack')) && ch.per === undefined ? { mods: [rule({ k: 'costChange', spells: {}, who: 'you', self: true, ...ch, targets: f.f.zone === 'stack' ? f.f : withoutZone(f.f) })] } : null));
 

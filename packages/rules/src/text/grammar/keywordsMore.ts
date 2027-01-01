@@ -218,7 +218,7 @@ const ME: Ref = { t: 'self' };
 const growSteps = (w: 'monstrosity' | 'adapt', n: Quantity): StepIR => {
   const counters: StepIR = { op: 'counters', kind: '+1/+1', n, on: ME };
   return w === 'adapt'
-    ? { op: 'if', cond: { c: 'compare', a: { countersOn: ME, kind: '+1/+1' }, cmp: '=', b: 0 }, then: { steps: [counters] } }
+    ? { op: 'if', cond: { c: 'compare', a: { countersOn: ME, kind: '+1/+1' }, cmp: '=', b: 0 }, then: { steps: [counters] }, adapt: true }
     : { op: 'if', cond: { c: 'not', cond: { c: 'is', what: ME, filter: { designation: 'monstrous' } } }, then: { steps: [counters, { op: 'designate', what: ME, as: 'monstrous' }] } };
 };
 const grows: P<Steps> = map(seq(word('monstrosity', 'adapt'), amount), ([w, n]): Steps => [growSteps(w as 'monstrosity' | 'adapt', n)]);

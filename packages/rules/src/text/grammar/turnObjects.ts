@@ -85,7 +85,7 @@ export const turnedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(buriedCondi
   if (q === null) return null;
   if (turned === 'left' && who === 'you' && Object.keys(q.filter).length === 0) return { c: 'happened' as const, what: 'leftBattlefield' as const, who, ...(s.n > 1 ? { n: ['>=', s.n] as [Comparison, number] } : {}) };
   const plain = plainest(q);
-  if (typeof plain === 'object' && 'happened' in plain && plain.who !== 'opponents') return { c: 'happened' as const, what: plain.happened, who: plain.who, ...(s.n > 1 ? { n: ['>=', s.n] as [Comparison, number] } : {}) };
+  if (typeof plain === 'object' && 'happened' in plain && plain.who !== 'opponents' && plain.who !== 'enchantedPlayer') return { c: 'happened' as const, what: plain.happened, who: plain.who, ...(s.n > 1 ? { n: ['>=', s.n] as [Comparison, number] } : {}) };
   return { c: 'compare' as const, a: q, cmp: '>=' as Comparison, b: s.n };
 }));
 

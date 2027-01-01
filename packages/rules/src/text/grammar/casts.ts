@@ -26,7 +26,7 @@ import { cost, manaRun } from './cost.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
 import { oneExiled } from './linked.js';
 import type { KeywordRead } from './keyword.js';
-import { amount, equalTo, quantityPhrase } from './quantity.js';
+import { forEach, withForEach, amount, equalTo, quantityPhrase } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
 import { aimedCard, objectRef, target } from './target.js';
@@ -621,8 +621,10 @@ export const castsAcross: P<Steps> = alt<P<Steps>[]>(
 
 /** "Sacrifice it unless it escaped" (CR 702.138c): said of the permanent itself as it enters. */
 /** "that creature enters with two additional +1/+1 counters on it", "it enters with a number of additional ... equal to ...": of the spell spoken of (settleCast.ts keeps it to one). */
-const spellEnters: P<Steps> = map(seq(alt(word('it'), lit('that (creature|permanent)')), lit('enters with'), alt(map(lit('a number of additional'), () => 0 as Quantity), map(lit('an additional'), () => 1 as Quantity), map(seq(amount, word('additional')), ([n]) => n)), counterKind, word('counter', 'counters'), lit('on it'), opt(equalTo)), ([, , n, kind, , , q]): Steps | null =>
-  ((n === 0) === (q !== undefined) ? [{ op: 'enterWith', what: IT, kind, n: q ?? n }] : null));
+const spellEnters: P<Steps> = map(seq(alt(word('it'), lit('that (creature|permanent)')), lit('enters with'), alt(map(lit('a number of additional'), () => 0 as Quantity), map(lit('an additional'), () => 1 as Quantity), map(seq(amount, word('additional')), ([n]) => n)), counterKind, word('counter', 'counters'), lit('on it'), opt(alt(map(equalTo, (q) => ({ q })), map(forEach, (each) => ({ each }))))), ([, , n, kind, , , more]): Steps | null => {
+  const q = more === undefined ? n : 'q' in more ? more.q : withForEach(n, more.each);
+  return q === null || (n === 0) !== (more !== undefined && 'q' in more) ? null : [{ op: 'enterWith', what: IT, kind, n: q }];
+});
 /** "Whenever you cast an artifact creature spell, it gains sunburst" (CR 702.44a): what that does to the permanent it becomes. */
 const gainsSunburst: P<Steps> = alt<P<Steps>[]>(map(lit('that spell gains sunburst'), () => [{ op: 'grant', what: IT, abilities: [keywordAbility('sunburst')], dur: 'permanent' }]), map(lit('it gains sunburst'), () => [{ op: 'enterWith', what: IT, kind: '+1/+1', n: { spent: 'colors', of: 'spell' } }]));
 export const castClauses: P<Steps>[] = [

@@ -17,7 +17,7 @@ import { castFromMore, castSelfFrom } from './castFromMore.js';
 import { yardPlays } from './yardPlay.js';
 import { ahead, alt, end, lazy, lit, longest, many, map, number, opt, punct, remembered, seq, tok, word } from './kit.js';
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
-import { besidesTypes, colorWord, keywordName, subtypeWord } from './vocab.js';
+import { besidesTypes, colorWord, keywordName, subtype, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
 import { ownAnyMana, anyMana } from './spending.js';
 import { asLongAs, asLongAsIt, asLongAsItIs, condition, unless, whileFirst } from './condition.js';
@@ -165,6 +165,8 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
     [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] } }]),
   map(seq(lit('(has|have) all activated abilities of all'), word('creature', 'land', 'artifact'), lit('cards exiled with'), alt(lit('~'), word('it'))), ([, w]) => [{ layer: '6' as const, affected: who, modify: { k: 'addLinkedActivated' as const, ...(w === 'creature' ? {} : { cards: w as 'land' | 'artifact' }) } }]),
   // "Of all cards exiled with it", "of the exiled card"; of permanents; of the top card a condition just named (settleMore.ts).
+  map(seq(lit('(has|have) all loyalty abilities of'), opt(word('all')), filterPhrase), ([, , f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' && f.f.linkedTo === undefined
+    ? [{ layer: '6' as const, affected: who, modify: { k: 'addActivatedOf' as const, of: f.f, only: 'loyalty' as const } }] : null)),
   map(seq(lit('(has|have) all activated abilities of'), alt<P<Modification>[]>(
     map(alt(seq(lit('all cards exiled with'), alt(lit('~'), word('it'))), lit('the exiled card')), () => ({ k: 'addLinkedActivated' as const, cards: 'any' as const })),
     map(lit('that card'), () => ({ k: 'addActivatedOf' as const, of: 'topCard' as const })),
@@ -667,6 +669,16 @@ const plainReplacement: P<ReplacementIR[]> = (t, i, c) => {
   return plainEntering(said && lit('~')(t, on + 1, c) ? [...t.slice(0, on + 1), { ...said, k: 'word', w: 'it', raw: 'it' } as Token, ...t.slice(on + 2)] : t, i, c);
 };
 const plainEntering: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
+  // "Each other creature you control enters [with ... and] as a Mutant in addition to its other types" (CR 614.1c).
+  map(seq(word('each'), filterPhrase, lit('enters'), opt(seq(alt<P<{ kind: string; n: Quantity }>[]>(
+    map(seq(lit('with a number of additional'), counterKind, lit('counters on it'), equalTo), ([, kind, , n]) => ({ kind, n })),
+    map(seq(lit('with an additional'), counterKind, lit('counter on it')), ([, kind]) => ({ kind, n: 1 }))), word('and'))), word('as'), word('a', 'an'), many(subtype, undefined, 1), lit('in addition to its other types')), ([, f, , more, , , subs]) =>
+    (f.plural || (more && typeof more[0].n !== 'number' && !('stat' in more[0].n && more[0].n.of.t === 'self')) ? null : [
+      ...(more ? [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind: more[0].kind, n: more[0].n } }] : []),
+      { event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersAlso' as const, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: subs.map((s) => s.subtype) } } }])),
+  // "As a historic permanent you control enters, it becomes a 7/7 Dinosaur creature in addition to its other types" (CR 614.1c).
+  map(seq(word('as'), word('a', 'an', 'another'), filterPhrase, lit('enters'), punct(','), lit('it becomes'), word('a', 'an'), tok((tk) => (tk.k === 'pt' && /^\d+$/.test(String(tk.p)) && /^\d+$/.test(String(tk.t)) ? [Number(tk.p), Number(tk.t)] as [number, number] : null)), many(subtype, undefined, 1), lit('creature in addition to its other types')), ([, a, f, , , , , pt, subs]) =>
+    (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : [{ event: 'enter' as const, match: { what: a === 'another' ? { ...f.f, other: true as const } : f.f }, apply: { k: 'entersAlso' as const, pt, modify: { k: 'addTypes' as const, supertypes: [], types: ['creature' as const], subtypes: subs.map((s) => s.subtype) } } }])),
   lazy(() => enterCounters),
   map(seq(lit('~ enters tapped with'), count, counterKind, word('counter', 'counters'), lit('on it')), ([, n, kind]) => [
     { event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' } },
@@ -722,6 +734,9 @@ const plainEntering: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
     map(seq(lit('an additional x'), counterKind, lit('counters on it'), opt(punct(',')), whereX), ([, kind, , , n]) => ({ kind, n })))), ([, f, , { kind, n }]) =>
     (f.plural || f.f.controller !== 'you' || !(enterAmount(n) || (typeof n !== 'number' && ('turned' in n || 'playersWho' in n || ('stat' in n && n.of.t === 'self')))) ? null
       : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n } }])),
+  // "If an effect causes you to discard a card, discard it, but you may put it on top of your library instead of into your graveyard" (CR 614.1a, 701.9c).
+  map(seq(lit('if an effect causes you to discard a card'), punct(','), lit('discard it'), punct(','), lit('but you may put it on top of your library instead of into your graveyard')), () =>
+    [{ event: 'zoneChange' as const, match: { anywhere: 'yours' as const, discardedBy: 'effect' as const, to: ['graveyard' as const] }, apply: { k: 'moveInstead' as const, to: 'library' as const, pos: 'top' as const }, optional: true as const }]),
   // "~ escapes with two +1/+1 counters on it" (CR 702.138d): only when it entered having escaped.
   map(seq(lit('~ escapes with'), count, counterKind, word('counter', 'counters'), lit('on it')), ([, n, kind]) =>
     [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n }, escaped: true }]),

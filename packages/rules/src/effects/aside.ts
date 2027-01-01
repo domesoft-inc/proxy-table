@@ -17,7 +17,7 @@ import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, filterEnv, moveAll, objectsOf } from './context.js';
 import { randomizeBottom } from './looks.js';
 import { attach } from './permanents.js';
-import { resultItems } from './results.js';
+import { resultItems, resultObjects } from './results.js';
 
 /** What each of these has of a stat, for a choice under a total (PromptBody chooseObjects atMost). */
 export function statsOf(run: Run, ids: readonly ObjId[], stat: TotalStat): Record<ObjId, number> {
@@ -35,7 +35,7 @@ export function recall(run: Run): Out {
 
 export function putRest(run: Run, step: StepOf<'putRest'>): Out {
   const { state, memo } = run;
-  const ids = (step.hits ? memo.hits ?? [] : memo.aside ?? []).filter((id) => findObject(state, id) !== undefined);
+  const ids = step.all ? [...new Set([...memo.hits ?? [], ...memo.aside ?? [], ...resultObjects(run, 'exiled')])].filter((id) => findObject(state, id)?.zone === 'exile') : (step.hits ? memo.hits ?? [] : memo.aside ?? []).filter((id) => findObject(state, id) !== undefined);
   if (step.to === 'hand' || step.to === 'graveyard') {
     memo.them = moveAll(run, ids, step.to, 'effect');
     return 'next';

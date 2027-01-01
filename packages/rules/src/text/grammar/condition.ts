@@ -377,6 +377,7 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you have'), atLeast, filterPhrase), ([, n, f]) => (f.f.types && f.f.zone === undefined && f.f.controller === undefined ? { c: 'controls' as const, filter: f.f, n } : null)),
   map(seq(lit('you control no'), filterPhrase), ([, f]) => ({ c: 'not' as const, cond: { c: 'controls' as const, filter: f.f } })),
   map(seq(alt(lit("you don't control"), lit('you do not control')), word('a', 'an', 'any'), filterPhrase), ([, , f]) => ({ c: 'not' as const, cond: { c: 'controls' as const, filter: f.f } })),
+  map(seq(lit('you control'), word('a', 'an'), filterPhrase, lit('other than that (creature|permanent) or ~')), ([, , f]) => (f.plural || f.f.notRef || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { c: 'controls' as const, filter: sortFilter({ ...f.f, other: true, notRef: { t: 'it' } }) })),
   map(seq(lit('you control'), word('a', 'an'), filterPhrase), ([, , f]) => ({ c: 'controls' as const, filter: f.f })),
   map(seq(lit('you control another'), filterPhrase), ([, f]) => ({ c: 'controls' as const, filter: sortFilter({ ...f.f, other: true }) })),
   map(seq(lit('you control'), filterPhrase), ([, f]) => (f.plural ? null : { c: 'controls' as const, filter: f.f })),

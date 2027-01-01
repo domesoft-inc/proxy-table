@@ -5,10 +5,11 @@
 import type { AbilityIR, ObjectFilter, Quantity, ReplacementIR, ReplacementOutcome } from '../../ir.js';
 import type { CardType, Modification, Supertype } from '../../state.js';
 import { exception, sizedAsWell, sizeException } from './copies.js';
+import { keywordAbility } from '../../ir.js';
 import { besidesTypes, subtype, SUPERTYPES } from './vocab.js';
 import { granted } from './effect.js';
 import { filterPhrase } from './filter.js';
-import { alt, lazy, lit, many, map, opt, punct, seq, tok, word, type P } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, tok, word, type P } from './kit.js';
 import { count } from './quantity.js';
 import { staticAmount } from './staticMore.js';
 
@@ -39,6 +40,8 @@ const one: P<Except> = alt<P<Except>[]>(
     (sub.plural ? null : { mods: [{ k: 'setTypes' as const, supertypes: null, types: ['artifact' as const], subtypes: [sub.subtype] }, { k: 'addAbilities' as const, abilities }] })),
   // "it's legendary and snow in addition to its other types".
   map(seq(alt(lit("it's"), word('is')), many(superWord, word('and'), 1), besidesTypes), ([, supertypes]) => ({ mods: [{ k: 'addTypes' as const, supertypes, types: [], subtypes: [] }] })),
+  // "It has vanishing 3 if that creature doesn't have vanishing" (CR 707.9).
+  map(seq(lit('it has vanishing'), number, opt(lit("if that creature doesn't have vanishing"))), ([, n, unless]) => ({ mods: [{ k: 'addAbilities' as const, abilities: [keywordAbility('vanishing', { n })], ...(unless ? { unlessHas: 'vanishing' } : {}) }] })),
   map(alt<P<Modification[]>[]>(sizedAsWell, map(alt(exception, sizeException), (mod) => [mod])), (mods) => ({ mods })),
 );
 const exceptions = map(seq(opt(punct(',')), word('except'), many(one, alt(seq(punct(','), word('and')), word('and'), punct(',')), 1)), ([, , l]) => l);
@@ -63,6 +66,12 @@ const rule = (of: ObjectFilter, said: readonly Except[] | undefined, dur: boolea
 };
 
 export const enterCopy: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
+  // "..., except if this creature was embalmed, the token has no mana cost, it's white, and it's a Zombie in addition to its other types" (CR 702.128a).
+  map(seq(lit('you may have ~ enter as a copy of'), model, opt(punct(',')), lit('except if ~ was embalmed'), punct(','), lit('the token has no mana cost'), punct(','), many(one, alt(seq(punct(','), word('and')), word('and'), punct(',')), 1)), ([, of, , , , , , list]) => {
+    const [r] = rule(of, undefined, false) ?? [];
+    if (!r || r.apply.k !== 'entersAsCopy' || !list.every((x) => 'mods' in x)) return null;
+    return [{ ...r, apply: { ...r.apply, embalmed: [{ k: 'noManaCost' as const }, ...list.flatMap((x) => ('mods' in x ? x.mods : []))] } }];
+  }),
   map(seq(lit('you may have ~ enter'), opt(word('tapped')), lit('as a copy of'), model, opt(exceptions), opt(seq(punct('.'), lit('when you do'), opt(punct(',')), lit('exile that card')))), ([, tapped, , of, except, gone]) => rule(of, except, false, tapped !== undefined, gone !== undefined)),
   map(seq(lit('as ~ enters'), opt(punct(',')), lit('you may have it become a copy of'), model, lit('until end of turn'), opt(exceptions)), ([, , , of, , except]) => rule(of, except, true)),
 );

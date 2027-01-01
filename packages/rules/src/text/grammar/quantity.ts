@@ -200,6 +200,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   }),
   map(seq(lit('the greatest number of'), filterPhrase, lit('a player controls')), ([, f]) => (f.plural && f.f.controller === undefined && f.f.zone === undefined ? { mostOfOpponent: f.f, all: true as const } : null)),
   map(seq(lit('the greatest number of'), alt(map(lit('cards an opponent (has|have) drawn'), () => 'cardDrawn' as const), map(lit('cards an opponent (has|have) discarded'), () => 'cardDiscarded' as const), map(lit('spells an opponent (has|have) cast'), () => 'spell' as const)), lit('this turn')), ([, what]) => ({ mostHappened: what })),
+  map(lit('its power minus its base power'), () => ({ minus: [{ stat: 'power' as const, of: { t: 'it' as const } }, { basePowerOf: { t: 'it' as const } }] as [Quantity, Quantity] })),
   map(seq(number, word('minus'), word('x')), ([n]) => ({ minus: [n, { x: true as const }] as [Quantity, Quantity] })),
   map(seq(statOwner, stat), ([of, s]) => ({ stat: s, of })),
   map(seq(lit('the'), stat, word('of'), statOf), ([, s, , of]) => ({ stat: s, of })),
