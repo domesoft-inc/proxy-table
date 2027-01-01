@@ -78,3 +78,44 @@ it('"whenever another creature is put into your graveyard from the battlefield .
     expect(t.sc.find('Test Imp').zone).toBe('battlefield');
   }
 });
+it('"when that creature dies this turn, exile cards, then choose one. Until the end of your next turn, you may play that card": the card exiled then, not the creature', () => {
+  const t = playedWhole({
+    libraries: [[...Array.from({ length: 6 }, (_, i) => bear('Test Top ' + i))], libraries()[1]!],
+    hands: [[readCard('Test Blaze', 'Instant', '{R}', 'Test Blaze deals 2 damage to target creature. When that creature dies this turn, exile a number of cards from the top of your library equal to its power, then choose a card exiled this way. Until the end of your next turn, you may play that card.')], []],
+    battlefield: [[...plenty('Forest', 4), ...plenty('Mountain', 2)], [bear('Test Cub')]],
+  });
+  t.cast(0, 'Test Blaze', both(aimAt(['Test Cub']), pick('Test Top 1')));
+  t.cast(0, 'Test Top 1');
+  expect(t.sc.find('Test Top 1').zone).toBe('battlefield');
+});
+it('"whenever it deals combat damage to a player this turn, exile the top that many cards of your library. ... you may play those cards": those exiled then', () => {
+  const t = playedWhole({
+    libraries: [[...Array.from({ length: 6 }, (_, i) => bear('Test Top ' + i))], libraries()[1]!],
+    hands: [[readCard('Test Fury', 'Sorcery', '{G}', 'Target Bear you control gets +1/+1 until end of turn. Whenever it deals combat damage to a player this turn, exile the top that many cards of your library. Until the end of your next turn, you may play those cards.')], []],
+    battlefield: [[...plenty('Forest', 6), bear('Test Cub')], []],
+  });
+  t.cast(0, 'Test Fury', aimAt(['Test Cub']));
+  fight(t, [['Test Cub', 1]]);
+  advance(t, (s) => s.turn.step === 'main2' && s.zones.stack.length === 0 && !s.pending);
+  for (let i = 0; i < 6; i++) t.sc.find('Forest ' + i).status.tapped = false;
+  t.cast(0, 'Test Top 2');
+  expect(t.sc.find('Test Top 2').zone).toBe('battlefield');
+});
+it('"target permanent\'s controller sacrifices it": also when that is not you (CR 701.21a)', () => {
+  const t = playedWhole({
+    libraries: [libraries()[0]!, [readCard('Test Jar', 'Artifact', '{1}', ''), ...libraries()[1]!]],
+    hands: [[readCard('Test Weave', 'Instant', '{U}', "Target permanent's controller sacrifices it. If the player does, they reveal cards from the top of their library until they reveal a permanent card that shares a card type with the sacrificed permanent, put that card onto the battlefield, then shuffle.")], []],
+    battlefield: [[basic('Island')], [readCard('Test Cup', 'Artifact', '{1}', '')]],
+  });
+  t.cast(0, 'Test Weave', aimAt(['Test Cup']));
+  expect([t.sc.find('Test Cup').zone, t.sc.find('Test Jar').zone]).toStrictEqual(['graveyard', 'battlefield']);
+});
+it('"put a stun counter on either of them" after targets: one choice of targets, not two (CR 115.1)', () => {
+  const t = playedWhole({
+    libraries: libraries(), hands: [[readCard('Test Nap', 'Instant', '{U}', 'Tap up to two target creatures. Put a stun counter on either of them. Then put a stun counter on either of them.')], []],
+    battlefield: [[basic('Island')], [bear('Test Cub'), bear('Test Sow')]],
+  });
+  let n = 0;
+  t.cast(0, 'Test Nap', both(aimAt(['Test Cub', 'Test Sow']), (p, x) => (p.body.k === 'chooseObjects' ? pick(n++ === 0 ? 'Test Cub' : 'Test Sow')(p, x) : undefined)));
+  expect(['Test Cub', 'Test Sow'].map((name) => [t.sc.find(name).status.tapped, t.sc.find(name).counters.stun])).toStrictEqual([[true, 1], [true, 1]]);
+});

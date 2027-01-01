@@ -184,6 +184,24 @@ export function withOffer(body: AbilityBody): AbilityBody {
   return { ...body, effect: { ...body.effect, steps: [...steps.slice(0, at), { ...offer, ifYouDo: { ...offer.ifYouDo, steps: [...offer.ifYouDo.steps, ...steps.slice(at + 1)] } }] } };
 }
 
+/**
+ * "When that creature dies this turn, exile cards, then choose one. Until the end of your next turn, you may play that card":
+ * the cards are exiled only as the event comes, so the leave to play them is given then, by the same ability (CR 603.7).
+ */
+export function withLater(body: AbilityBody): AbilityBody {
+  if (!('effect' in body)) return body;
+  const { steps } = body.effect;
+  const at = steps.findIndex((s, i) => {
+    const next = steps[i + 1];
+    if (s.op !== 'delayed' || next?.op !== 'mayCast' || next.what.t !== 'it') return false;
+    const last = s.body.steps[s.body.steps.length - 1];
+    return (last?.op === 'exile' && last.what.t === 'top') || (last?.op === 'chooses' && last.outOf?.t === 'result');
+  });
+  const [later, leave] = [steps[at], steps[at + 1]];
+  if (later?.op !== 'delayed' || !leave) return body;
+  return { ...body, effect: { ...body.effect, steps: [...steps.slice(0, at), { ...later, body: { ...later.body, steps: [...later.body.steps, leave] } }, ...steps.slice(at + 2)] } };
+}
+
 /** "Whenever a creature ... dies, create a token and exile that card": a token is no card (CR 108.2b), so it is the card of the event. */
 const notTheToken = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s, i): StepIR =>
   ((s.op === 'exile' || s.op === 'move') && e.steps[i - 1]?.op === 'token' && s.what.t === 'it' && s.what.noun === 'card' ? { ...s, what: { t: 'bound', name: 'it' } } : s)) });
