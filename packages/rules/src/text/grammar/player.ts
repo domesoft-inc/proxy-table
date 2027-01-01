@@ -2,16 +2,25 @@
 // (CR 102, 115.1, 506.2).
 import type { PlayerRef } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, self, seq, word } from './kit.js';
+import { alt, lit, map, remembered, self, seq, word } from './kit.js';
 
 /** A player as the subject or object of an instruction. */
-export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
+export const player: P<PlayerRef> = remembered(alt<P<PlayerRef>[]>(
   // Of an Aura on a player who is attacked: only the active player attacks (CR 506.2), and only as an opponent of yours (text/settleMore.ts keeps it there).
   map(lit('each opponent attacking that player'), () => 'attackingOpponent' as const),
+  map(lit('each player ~ attacked this turn'), () => 'attackedBySource' as const),
+  map(lit('each opponent who voted for a choice you voted for'), () => 'votedWithYou' as const),
+  map(lit("each opponent who voted for a choice you didn't vote for"), () => 'votedApart' as const),
   map(lit('each player other than its controller'), () => 'eachButControllerOfIt' as const),
   map(lit('each player other than its owner'), () => 'eachButOwnerOfIt' as const),
   map(lit('each player other than that player'), () => 'eachButThatPlayer' as const),
+  // Whoever is not that player is an opponent of theirs (CR 102.2, 903.2).
+  map(lit("each of its controller's opponents"), () => 'eachButControllerOfIt' as const),
+  map(lit("each of that player's opponents"), () => 'eachButThatPlayer' as const),
   map(lit("each opponent who can't"), () => 'opponentsWhoCouldNot' as const),
+  map(lit('each of those (opponents|players)'), () => 'thosePlayers' as const),
+  map(lit('the player to your right'), () => 'playerToRight' as const),
+  map(alt(lit('the player to your left'), lit('the next player in turn order')), () => 'playerToLeft' as const),
   map(lit('each opponent'), () => 'eachOpponent' as const),
   // Every opponent but the player the event was about (text/settleMore.ts keeps it to events that name one).
   map(lit('each other opponent'), () => 'eachOtherOpponent' as const),
@@ -23,8 +32,10 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
   map(lit('each player'), () => 'eachPlayer' as const),
   map(lit('target player'), () => 'targetPlayer' as const),
   map(lit('target opponent'), () => 'targetOpponent' as const),
+  map(lit("that player or that permanent's controller"), () => 'thatOrController' as const),
   map(lit('that player'), () => 'thatPlayer' as const),
   // The player chosen as the permanent entered (CR 614.12; text/enterChoice.ts keeps it to cards that make the choice).
+  map(lit('the other chosen player'), () => 'otherChosen' as const),
   map(lit('the chosen player'), () => 'chosenPlayer' as const),
   map(lit('the chosen opponent'), () => 'chosenPlayer' as const),
   map(lit('that opponent'), () => 'thatPlayer' as const),
@@ -33,6 +44,7 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
   map(lit("its controller"), () => 'controllerOfIt' as const),
   // The controller of the card itself, who is not "you" in an ability another player may activate (CR 602.2).
   map(seq(self, word("'s"), word('controller')), () => 'sourceController' as const),
+  map(seq(self, word("'s"), word('owner')), () => 'sourceOwner' as const),
   map(lit("that source's controller"), () => 'controllerOfSource' as const),
   map(lit("that creature's controller"), () => 'controllerOfIt' as const),
   // (Without its "'s": a slip the group makes.)
@@ -46,19 +58,23 @@ export const player: P<PlayerRef> = alt<P<PlayerRef>[]>(
   // Of the card another ability of this one exiled (CR 607.2a; text/settleDesignations.ts keeps it to such abilities).
   map(alt(lit("the exiled card's owner"), lit("the exiled permanent's owner"), lit("the exiled creature's owner")), () => 'ownersOfExiled' as const),
   // The player an Aura is attached to (CR 303.4m), and the monarch (CR 726.1); text/settleDesignations.ts keeps them to where the engine knows who that is.
+  map(lit("enchanted (creature's|permanent's|land's|artifact's) controller"), () => 'hostController' as const),
+  map(lit("enchanted (creature's|permanent's|land's|artifact's) owner"), () => 'hostOwner' as const),
   map(lit('enchanted player'), () => 'enchantedPlayer' as const),
   map(lit('the monarch'), () => 'monarch' as const),
   map(lit('the promised opponent'), () => 'giftee' as const),
   map(lit('you'), () => 'you' as const),
-);
+));
 
 /** The canonical words for a player (explain.ts). */
 export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   you: 'you', eachOpponent: 'each opponent', eachPlayer: 'each player', targetPlayer: 'target player',
+  votedWithYou: 'each opponent who voted for a choice you voted for', votedApart: "each opponent who voted for a choice you didn't vote for",
   defendingPlayer: 'defending player', controllerOfIt: 'its controller', controllerOfEach: 'each of those controllers', ownerOfIt: 'its owner', ownersOfExiled: "the exiled card's owner",
-  thatPlayer: 'that player', targetOpponent: 'target opponent',
-  controllerOfSource: "that source's controller", opponentsWhoCouldNot: "each opponent who can't", eachOtherOpponent: 'each other opponent', eachButControllerOfIt: 'each player other than its controller', eachButOwnerOfIt: 'each player other than its owner', eachButThatPlayer: 'each player other than that player', sourceController: "~'s controller", chosenPlayer: 'the chosen player',
-  enchantedPlayer: 'enchanted player', monarch: 'the monarch', giftee: 'the promised opponent', attackingOpponent: 'each opponent attacking that player',
+  playerToRight: 'the player to your right', playerToLeft: 'the player to your left',
+  attackedBySource: 'each player ~ attacked this turn', thatPlayer: 'that player', targetOpponent: 'target opponent',
+  controllerOfSource: "that source's controller", opponentsWhoCouldNot: "each opponent who can't", eachOtherOpponent: 'each other opponent', eachButControllerOfIt: 'each player other than its controller', eachButOwnerOfIt: 'each player other than its owner', eachButThatPlayer: 'each player other than that player', sourceController: "~'s controller", sourceOwner: "~'s owner", chosenPlayer: 'the chosen player',
+  enchantedPlayer: 'enchanted player', otherChosen: 'the other chosen player', hostController: "enchanted permanent's controller", hostOwner: "enchanted permanent's owner", monarch: 'the monarch', giftee: 'the promised opponent', thatOrController: "that player or that permanent's controller", thosePlayers: 'each of those players', attackingOpponent: 'each opponent attacking that player',
 };
 
 /** True for players named in the third person singular ("each opponent loses", "you lose"). */

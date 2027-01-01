@@ -6,12 +6,13 @@
 // compile.ts learnNames): nothing here guesses where a name ends. The card's own name never gets
 // this far, normalize.ts has made it "~" (CR 201.5).
 import type { ConditionIR, ObjectFilter } from '../../ir.js';
+import type { CardType } from '../../state.js';
 import { sideless } from '../../library.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import { plainCharacters } from '../normalize.js';
 import type { P } from './kit.js';
-import { lit, many, map, opt, punct, seq, word } from './kit.js';
+import { alt, lit, many, map, opt, punct, seq, word } from './kit.js';
 
 /** One pool name as the words the lexer makes of it; punctuation is left out on both sides. */
 interface Entry { name: string; words: string[] }
@@ -112,7 +113,7 @@ export const cardName: P<string> = nameAt(1);
 export const bareCardName: P<string> = nameAt(2);
 
 /** "named Brass Warden", after a filter's nouns. */
-export const namedSuffix: P<Partial<ObjectFilter>> = map(seq(word('named'), cardName), ([, name]) => ({ name }));
+export const namedSuffix: P<Partial<ObjectFilter>> = map(seq(word('named'), cardName, opt(map(seq(word('or'), cardName), ([, name]) => name))), ([, name, or]) => (or === undefined ? { name } : { anyOf: [{ name }, { name: or }] }));
 
 /** The pool's names without the number that tells the two sides of a card apart in a card file ("Mask 1"). */
 const SIDELESS = new WeakMap<readonly string[], readonly string[]>();
@@ -127,8 +128,11 @@ const meldName: P<string> = (t, i, c) => (c.names ? nameAt(1)(t, i, { ...c, name
  * "you both own and control Mara, Orrin, and ~" (CR 712.4a), of cards that meld. One word is enough
  * for a name here: nothing but names can stand after "both own and control".
  */
-export const ownAllCondition: P<ConditionIR> = map(seq(lit('you both own and control'), many(meldName, punct(','), 1), opt(punct(',')), lit('and ~')),
-  ([, names]) => ({ c: 'ownAll' as const, names }));
+export const ownAllCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
+  map(seq(lit('you both own and control'), many(meldName, punct(','), 1), opt(punct(',')), lit('and ~')), ([, names]) => ({ c: 'ownAll' as const, names })),
+  // "You both own and control ~ and a creature named Mara".
+  map(seq(lit('you both own and control ~ and'), word('a', 'an'), word('creature', 'artifact', 'land', 'enchantment'), word('named'), meldName), ([, , type, , name]) => ({ c: 'ownAll' as const, names: [name], type: type as CardType })),
+);
 
 const controlsNamed = (name: string): ConditionIR => ({ c: 'controls', filter: { name } });
 

@@ -8,7 +8,7 @@ import type { ObjId } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { askFor, chosenOf, moveAll, showTo, topOf } from './context.js';
 
-const PLACE = { hand: 'into your hand', bottom: 'on the bottom of your library', graveyard: 'into your graveyard', exile: 'into exile' } as const;
+const PLACE = { hand: 'into your hand', top: 'on top of your library', bottom: 'on the bottom of your library', graveyard: 'into your graveyard', exile: 'into exile' } as const;
 
 export function dealOut(run: Run, step: StepOf<'dealOut'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
@@ -34,7 +34,7 @@ export function dealOut(run: Run, step: StepOf<'dealOut'>, answers: Answer[] | n
   memo.them = [];
   step.to.forEach((place, k) => {
     const id = picked[k];
-    if (id !== undefined) memo.them = place === 'bottom' ? moveAll(run, [id], 'library', 'effect', { pos: 'bottom' }) : moveAll(run, [id], place, 'effect');
+    if (id !== undefined) memo.them = place === 'top' ? [id] : place === 'bottom' ? moveAll(run, [id], 'library', 'effect', { pos: 'bottom' }) : moveAll(run, [id], place, 'effect');
   });
   // "The exiled card" is nothing when there was none for the last place.
   if (picked.length < step.to.length) memo.them = [];

@@ -41,12 +41,15 @@ export function exileEach(run: Run, step: StepOf<'exileEach'>, answers: Answer[]
   const wanted = new Set<string | null>();
   const out: ObjId[] = [];
   if (answers) return 'next';
+  const values = new Map(step.total === undefined ? [] : allChars(state, lib, 'library').map((d) => [d.id, d.manaValue] as const));
   const seats = step.who === undefined ? null : players(run, step.who);
   for (const seat of apnapOrder(state).filter((x) => seats === null || seats.includes(x))) {
     const fits = new Set(allChars(state, lib, 'library').filter((d) => d.owner === seat && matchBody(state, { ...step.until, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id));
     // From the top down, to the first card that fits; with none, the whole library.
+    let total = 0;
     for (const id of [...zoneList(state, 'library', seat)].reverse()) {
       out.push(id);
+      if (step.total !== undefined) { total += values.get(id) ?? 0; if (total >= step.total) break; continue; }
       if (fits.has(id)) { wanted.add(getObject(state, id).card); break; }
     }
   }
@@ -64,7 +67,7 @@ export function exileEach(run: Run, step: StepOf<'exileEach'>, answers: Answer[]
     }));
   }
   const all = moveNoted(run, 'exiled', out, 'exile', 'effect');
-  memo.them = all.filter((id) => wanted.has(getObject(state, id).card));
+  memo.them = step.total !== undefined ? all : all.filter((id) => wanted.has(getObject(state, id).card));
   setAside(run, all, memo.them);
   return 'next';
 }

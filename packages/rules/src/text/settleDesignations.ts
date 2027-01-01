@@ -1,20 +1,28 @@
 // The last word on designations of players, Auras on players and state triggers
 // (grammar/designations.ts): what the grammar read is kept only where the engine carries it out
 // as written. Anything else makes the ability unread, never half right.
-import type { AbilityIR, Ref, StepIR } from '../ir.js';
+import type { AbilityIR, ConditionIR, Ref, StepIR } from '../ir.js';
+import { isFlipCard } from '../halves.js';
 import type { AbilityBody } from './templates/table.js';
 
 /** "enchanted player" or "the monarch" as the player of an instruction, an amount or a rule. */
-const NAMED = /"(?:who|of|lifeOf|under)":"(?:enchantedPlayer|monarch)"/;
-const ENCHANTED = /"(?:who|of|lifeOf|under)":"enchantedPlayer"/;
+const NAMED = /"(?:who|of|lifeOf|under)":"(?:enchantedPlayer|monarch|hostController|hostOwner)"/;
+const ENCHANTED = /"(?:who|of|lifeOf|under|p)":"(?:enchantedPlayer|hostController|hostOwner)"/;
 
 /** Instructions that take the source off the battlefield. */
 const LEAVES: readonly string[] = ['sacrifice', 'destroy', 'exile', 'returnToHand'];
+
+/** Whether the state is one of having so many counters of a kind on the permanent itself: not one of having few. */
+const emptied = (cond: ConditionIR, kind: string): boolean => cond.c === 'compare' && (cond.cmp === '>=' || cond.cmp === '>' || cond.cmp === '=') && typeof cond.b === 'number' && cond.b + (cond.cmp === '>' ? 1 : 0) > 0
+  && typeof cond.a === 'object' && 'countersOn' in cond.a && cond.a.countersOn.t === 'self' && cond.a.kind === kind;
 
 /** Abilities handed to something else (a token's, a granted one): their words are their own. */
 function withoutNested(steps: readonly StepIR[]): string {
   return JSON.stringify(steps, (key, value: unknown) => (key === 'abilities' ? [] : value));
 }
+
+/** The rules that say whom they are about in these words, and ask it each time. */
+const KNOWN_WHO: readonly (readonly [string, string])[] = [['playerCant', 'enchantedPlayer'], ['playerCant', 'hostController'], ['mustAttackMost', 'hostController'], ['costChange', 'enchantedPlayer']];
 
 /**
  * - "Enchanted player" and "the monarch" are somebody only while an effect resolves (effects/
@@ -29,6 +37,9 @@ function withoutNested(steps: readonly StepIR[]): string {
 export function settleDesignations(body: AbilityBody | null): AbilityBody | null {
   if (body === null) return null;
   const all = JSON.stringify(body);
+  // ("Enchanted player can't gain life": playerRules.ts knows who that is for as long as it is attached, CR 303.4m.)
+  // (So with who controls what an Aura is on, whom creatures must attack, whose spells cost more and the monarch's control: each is asked as it applies.)
+  if (body.kind === 'static' && !NAMED.test(JSON.stringify({ ...body, mods: body.mods.map((m) => ('rule' in m ? (KNOWN_WHO.some(([k, who]) => m.rule.k === k && 'who' in m.rule && m.rule.who === who) ? { ...m.rule, who: 'you' } : m) : m.layer === '2' ? { ...m, modify: null } : m)) }))) return body;
   if (body.kind === 'static' || body.kind === 'replacement' || body.kind === 'keyword') return NAMED.test(all) ? null : body;
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   if (body.kind === 'spell' && ENCHANTED.test(all)) return null;
@@ -48,6 +59,16 @@ export function settleDesignations(body: AbilityBody | null): AbilityBody | null
   const rest: StepIR[] = joined ? [{ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: { steps: [...joined, ...others] } }] : others;
   // "When ~ has twenty or more counters on it, you win the game": the table is asked, and after a no the state waits (stateTriggers.ts refuseState).
   if (first && rest.length === 0 && (first.op === 'winGame' || first.op === 'loseGame') && first.whoRef === undefined && !/target/i.test(first.who)) return body;
+  // "When ~ has flying, flip it": the ability goes with the upper half (CR 710.2).
+  if (first?.op === 'flipOver' && rest.length === 0) return { ...body, effect: { steps: [{ op: 'flipOver', what: { t: 'self' } }] } };
+  // "When a player has no cards in hand, if this permanent is an enchantment, it becomes a 4/4 Crocodile creature": it is none any more, so what the ability asks (CR 603.4) no longer holds.
+  if (first?.op === 'become' && rest.length === 0 && first.dur === 'permanent' && (first.what.t === 'self' || first.what.t === 'it')
+    && body.ifCond?.c === 'is' && body.ifCond.what.t === 'self' && JSON.stringify(body.ifCond.filter) === '{"types":["enchantment"]}'
+    && first.mods.some((m) => m.layer === '4' && m.modify.k === 'setTypes' && m.modify.types?.includes('enchantment') === false)) return { ...body, effect: { steps: [{ ...first, what: { t: 'self' } }] } };
+  // "When there are four or more tide counters on ~, remove all tide counters from it": with them gone the state no longer holds.
+  if (first?.op === 'counters' && rest.length === 0 && first.remove && first.all && (first.on.t === 'self' || first.on.t === 'it') && emptied(body.when.cond, first.kind)) return { ...body, effect: { steps: [{ ...first, on: { t: 'self' } }] } };
+  // "When ~ has two or fewer loyalty counters on him, transform him": the ability is of that face alone (CR 712.8).
+  if (first?.op === 'transform' && rest.length === 0 && (first.what.t === 'self' || first.what.t === 'it')) return { ...body, effect: { steps: [{ ...first, what: { t: 'self' } }] } };
   if (!first || !LEAVES.includes(first.op) || !('what' in first)) return null;
   const what = (first as { what: Ref }).what;
   if (what.t !== 'self' && what.t !== 'it') return null;
@@ -62,8 +83,12 @@ export function settleDesignations(body: AbilityBody | null): AbilityBody | null
   return { ...body, effect: { steps: [leave, ...rest] } };
 }
 
+/** "Flip it" is said by a flip card of its lower half (CR 710.4); a card that has none leaves the word to the players. */
+export const settleFlips = (abilities: AbilityIR[], card: { layout?: string }): AbilityIR[] =>
+  (isFlipCard(card) ? abilities : abilities.map((a): AbilityIR => (a.kind !== 'unread' && /"op":"flipOver"|"flipped":true/.test(JSON.stringify(a)) ? { kind: 'unread', text: a.span.text, conf: 'none', span: a.span, why: 'the card has no lower half to flip to' } : a)));
+
 /** Words that speak of the enchanted "player" as of a creature: a card of a sport, not CR 702.5d. */
-const PLAYER_AS_CREATURE = /\benchanted (?:player|opponent)(?:'s)? (?:gets? [+-]|power\b|toughness\b|attacks?\b|blocks?\b|can['\u{2019}]t block\b|can['\u{2019}]t be blocked\b)/iu;
+const PLAYER_AS_CREATURE = /\benchanted (?:player|opponent)(?:'s)? (?:gets? [+-]|power\b|toughness\b|attacks?\b(?! you\b)|blocks?\b|can['\u{2019}]t block\b|can['\u{2019}]t be blocked\b)/iu;
 
 /**
  * The abilities of one face together. "Enchant player" is read as the enchant ability of CR 702.5d

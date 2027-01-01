@@ -6,6 +6,7 @@
 // section 2.6: the controller does what the text says with fixes, then answers Done.
 import type { TargetReq } from './ir.js';
 import { apartProblem } from './targetChoice.js';
+import { TIMES_PAID } from './copyKeywords.js';
 import { announcedReqs } from './division.js';
 import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
 import { ascendAsResolving } from './blessing.js';
@@ -21,28 +22,40 @@ import { dropAtOnce } from './manaRider.js';
 import { chars } from './characteristics.js';
 import type { StackModule } from './contracts.js';
 import { emit } from './events.js';
+import { noteLinks } from './linked.js';
 import type { CardLibrary } from './library.js';
 import { getDef, isRoom, printedValues } from './library.js';
 import { flashedBack, grantCast } from './castWays.js';
 import { givePriority } from './priority.js';
 import type { GameObject, GameState, MoveCause, ObjId, Seat, Target, TaskOf } from './state.js';
 import { creatureTypesOf, everyCreatureType } from './creatureTypes.js';
+import { putAttacking } from './effects/attackWhat.js';
 import { lastSeen } from './effects/context.js';
 import { cardOf, findObject, getObject, makeMoveRequest, stackTop, stamp } from './state.js';
 import { newId } from './rng.js';
 import * as zones from './zones.js';
-import { markGifted, markKicked, markPaidExtra, paidExtra, wasKicked } from './kicker.js';
+import { giftOf, markGifted, markKicked, markPaidExtra, paidExtra, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { faceDownMark } from './faceDown.js';
-import { SUSPEND_TAG, gainsFrom, hasteFromSuspend } from './suspend.js';
+import { SUSPEND_TAG, gainsFrom, ofKindToo, hasteFromSuspend, hasteThisTurn } from './suspend.js';
 import { BESTOWED, isBestowed } from './bestow.js';
+import { askOver, isMutating, mergeSpell, mutatesWith } from './mutate.js';
 import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
-import { WARP_TAG, dashedEnters, hastyWay, warpedEnters } from './dash.js';
-import { castMarks } from './foretell.js';
+import { SNEAK_TAG, WARP_TAG, lateEnters, dashedEnters, hastyWay, warpedEnters } from './dash.js';
+import { castMarks, controlledMarks, paidMarks } from './foretell.js';
 import { carryToPermanent } from './spellEffects.js';
 import { riotAfterEntering, vanishingCounters } from './keywordEnters.js';
 import { putCounters } from './replaceTasks.js';
 import { amountPlan, counterEffects, orderPrompt } from './replace.js';
+import { isPrototyped } from './prototype.js';
+
+/** The counters a permanent spell's own rules and the permission it was cast by put on it as it enters (CR 614.1c). */
+function startingWith(st: NonNullable<GameObject['stack']>): Record<string, number> {
+  const out: Record<string, number> = { ...(st.enterWith ?? {}) };
+  const more = st.way?.enterWith;
+  if (more) out[more.kind] = (out[more.kind] ?? 0) + more.n;
+  return out;
+}
 
 export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
   // CR 608.2c-m: the instructions are carried out by effects.ts, which keeps its own place.
@@ -69,7 +82,17 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
     }
   }
   // Rebound and buyback both say where the spell goes: its controller has said which applies (CR 616.1).
-  const applied = t.phase === 'finish' && t.stage > 0 ? takeAnswer(state, 'replacement').choice : null;
+  // CR 702.140c: a mutating spell merges instead of entering, on top or underneath. (At stage 0 the question was dropped to be asked again, agenda.ts.)
+  const over = t.phase === 'finish' && t.stage > 0 && t.memo.merging === true ? takeAnswer(state, 'yesNo').yes : null;
+  const host = t.phase === 'finish' && obj ? mutatesWith(state, obj) : null;
+  if (host && obj) {
+    if (over === null) { askOver(state, lib, obj, host, { ...t, stage: 1, memo: { ...t.memo, merging: true } }); return; }
+    emit(state, 'public', { k: 'resolve', obj: obj.id });
+    mergeSpell(state, lib, obj, host, over);
+    givePriority(state, state.turn.active);
+    return;
+  }
+  const applied = t.phase === 'finish' && t.stage > 0 && over === null ? takeAnswer(state, 'replacement').choice : null;
   if (!obj || obj.zone !== 'stack' || obj.stack === null) {
     // It left the stack some other way (a fix, its controller leaving): nothing resolves.
     givePriority(state, state.turn.active);
@@ -84,6 +107,10 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
         // CR 702.103e, 608.3b: a bestowed Aura spell with an illegal target goes on as the creature spell its card is.
         delete st.way?.tag;
         st.targets = [];
+      } else if (isMutating(obj) && allTargetsIllegal(state, lib, obj)) {
+        // CR 702.140b: a mutating creature spell with an illegal target goes on as an ordinary creature spell.
+        delete st.way?.tag;
+        st.targets = [];
       } else if (allTargetsIllegal(state, lib, obj)) {
         removeFromStack(state, lib, obj.id, 'fizzled', 'graveyard');
         givePriority(state, state.turn.active);
@@ -93,7 +120,7 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       const it = st.ability?.kind === 'triggered' && st.ability.ifCond ? itOf(state, lib, st.bindings) : undefined;
       const about = playerOfEvent(st.bindings, it);
       if (st.ability?.kind === 'triggered' && st.ability.ifCond
-        && condition(state, lib, st.ability.ifCond, { controller: obj.controller, source: st.source, lki: st.sourceLki, it, ...(about === undefined ? {} : { player: about, that: about }), ...(st.bindings.defender && 'player' in st.bindings.defender ? { defender: st.bindings.defender.player } : {}) }) === false) return go('finish');
+        && condition(state, lib, st.ability.ifCond, { controller: obj.controller, source: st.source, lki: st.sourceLki, it, ...(typeof st.x === 'number' ? { x: st.x } : st.ability.when.ev === 'enters' ? { x: 0 } : {}), ...(about === undefined ? {} : { player: about, that: about }), ...(st.bindings.defender && 'player' in st.bindings.defender ? { defender: st.bindings.defender.player } : {}), ...(st.bindings.castMana && 'n' in st.bindings.castMana ? { mana: st.bindings.castMana.n } : {}), ...(st.bindings[TIMES_PAID] && 'n' in st.bindings[TIMES_PAID] ? { paid: st.bindings[TIMES_PAID].n } : {}) }) === false) return go('finish');
       if (st.ability?.kind === 'triggered' && !stillAttacking(state, lib, st.ability.when, st.bindings, obj.controller)) return go('finish');
       // "..., if ~ is in the command zone or on the battlefield, ..." is read as where the ability
       // works (alsoIn, set by nothing else on a trigger), and it is an intervening "if" too: looked
@@ -105,6 +132,8 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       // A target already gone or illegal now is not affected, even by what reads where it last was (CR 608.2b).
       const lost = lostAsResolving(state, lib, obj);
       if (lost.length > 0) st.lostTargets = lost;
+      const out = playersLost(state, lib, obj);
+      if (out.length > 0) st.lostPlayers = out;
       // "if this is the second time this ability has resolved this turn": counted as it starts to resolve (turnFacts.ts).
       noteResolving(state, st);
       // CR 702.131a: a spell with ascend looks as it resolves.
@@ -146,7 +175,9 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
       if (st.atOnce) {
         // CR 605.3b, 605.3c: a mana ability is over, and whoever activated it goes on as before.
         const seat = obj.controller;
+        const part = st.atOnce === 'part';
         dropAtOnce(state, obj.id);
+        if (part) return;
         givePriority(state, seat);
         return;
       }
@@ -167,7 +198,7 @@ function withTheGone(state: GameState, req: TargetReq, chosen: readonly Target[]
   for (const t of chosen) {
     const was = 'obj' in t && kinds[t.obj] === undefined && findObject(state, t.obj) === undefined ? lastSeen(state, t.obj) : null;
     if (!was) continue;
-    const its = req.share !== 'creatureType' ? [...was.types] : creatureTypesOf(was);
+    const its = req.share === 'controller' ? ['P' + was.controller] : req.share !== 'creatureType' ? [...was.types] : creatureTypesOf(was);
     // What has every creature type has these too ('*': division.ts).
     const every = req.share === 'creatureType' && everyCreatureType(was);
     if (req.share === 'creatureType') for (const [id, list] of Object.entries(kinds)) if (list.includes('*')) kinds[id] = [...new Set([...list, ...its])];
@@ -183,11 +214,12 @@ function unshared(state: GameState, lib: CardLibrary, obj: GameObject, reqs: rea
   if (!reqs.some((r) => r.share)) return out;
   const asked = announcedReqs(state, lib, obj);
   asked.forEach((req, i) => {
-    if (!req.share) return;
+    // (Whose card one is never changes, so that is not asked again.)
+    if (!req.share || req.share === 'owner') return;
     const from = req.shareWithPrevious ? i - 1 : i;
     const pair = { ...req, kinds: withTheGone(state, req, chosen.slice(from, i + 1).flat()), apart: false, groups: [] };
     const problem = apartProblem(from < i ? [{ ...pair, share: undefined }, pair] as TargetReq[] : [pair as TargetReq], chosen.slice(from, i + 1));
-    if (problem !== null) for (let k = from; k <= i; k++) out.add(k);
+    if (problem !== null) for (let k = req.theirs ? i : from; k <= i; k++) out.add(k);
   });
   return out;
 }
@@ -203,17 +235,35 @@ function lostAsResolving(state: GameState, lib: CardLibrary, obj: GameObject): O
   return st.targets.flatMap((list, i) => (apart.has(i) ? list.flatMap((t) => ('obj' in t ? [t.obj] : [])) : [])).concat(st.targets.flatMap((list, i) => list.flatMap((t) => ('obj' in t && !apart.has(i) && !isLegalTarget(state, lib, obj, reqs[i] ?? null, t) ? [t.obj] : []))));
 }
 
+/** The players targeted who are no legal targets as it begins to resolve. */
+function playersLost(state: GameState, lib: CardLibrary, obj: GameObject): Seat[] {
+  const st = obj.stack;
+  if (!st || !st.targets.some((list) => list.some((t) => 'player' in t))) return [];
+  const steps = effectSteps(state, lib, obj);
+  const reqs = targetReqs(steps, modeLists(steps, st));
+  return st.targets.flatMap((list, i) => list.flatMap((t) => ('player' in t && !isLegalTarget(state, lib, obj, later(reqs[i]), t) ? [t.player] : [])));
+}
+
+/** What a target still has to be as the spell or ability resolves: not what was asked only "as you activate this ability". */
+function later(req: TargetReq | undefined): TargetReq | null {
+  if (!req?.asAnnounced) return req ?? null;
+  const { who: _w, asAnnounced: _a, ...rest } = req;
+  return rest;
+}
+
 function allTargetsIllegal(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const st = obj.stack;
   if (!st) return false;
   const steps = effectSteps(state, lib, obj);
   const reqs = targetReqs(steps, modeLists(steps, st));
+  // "This ability still resolves if its target becomes illegal."
+  if (JSON.stringify(steps).includes('"still":true')) return false;
   const apart = unshared(state, lib, obj, reqs);
   let any = false;
   for (let i = 0; i < st.targets.length; i++) {
     for (const target of st.targets[i] ?? []) {
       any = true;
-      if (!(apart.has(i) && 'obj' in target) && isLegalTarget(state, lib, obj, reqs[i] ?? null, target)) return false;
+      if (!(apart.has(i) && 'obj' in target) && isLegalTarget(state, lib, obj, later(reqs[i]), target)) return false;
     }
   }
   return any;
@@ -276,6 +326,9 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     });
   }
   const aura = isBestowed(obj);
+  // CR 702.190b: what became of a spell whose sneak cost was paid is tapped and attacks what the creature returned for it was attacking.
+  const sneaked = obj.stack?.way?.tag === SNEAK_TAG;
+  const attacked = obj.stack?.paid.attacked;
   const warpedCopy = obj.kind === 'spellCopy' && obj.stack?.way?.tag === WARP_TAG;
   if (copyBecomesToken(state, lib, obj)) {
     // CR 707.10f, 608.3f: a copy of a permanent spell became a token (copies.ts).
@@ -292,6 +345,11 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     if (auraToken) auraToken.designations = [...(auraToken.designations ?? []), BESTOWED];
     const warping = token !== undefined && warpedCopy ? findObject(state, token) : undefined;
     if (warping) warpedEnters(state, warping);
+    const sneaking = token !== undefined && sneaked ? findObject(state, token) : undefined;
+    if (sneaking) {
+      sneaking.status.tapped = true;
+      if (attacked) putAttacking(state, lib, [sneaking.id], attacked);
+    }
   } else if (obj.kind === 'ability') {
     noteFinalChapter(state, lib, obj);
     // CR 608.2n: an ability is removed from the stack and ceases to exist (zones deletes it whatever the zone named).
@@ -304,6 +362,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const face = obj.face;
     const down = obj.status.faceDown ? faceDownMark(printedValues(state, lib, obj)?.abilities ?? []) : null;
     const kicked = wasKicked(obj);
+    const kickedBy = obj.stack?.kickedBy;
     const paid = paidExtra(obj);
     const times = obj.stack?.times ?? 0;
     const each = obj.stack?.timesEach;
@@ -311,27 +370,36 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     const escaped = obj.stack?.way?.tag === 'escape';
     const suspended = obj.stack?.way?.tag === SUSPEND_TAG && d.types.includes('creature');
     const dashed = hastyWay(obj.stack?.way?.tag);
-    const how = castMarks(obj.stack?.castFrom, obj.stack?.foretold, JSON.stringify(d.abilities).includes('"castHow","from":"hand"'));
+    const said = JSON.stringify(d.abilities);
+    const convoked = obj.stack?.convoked;
+    const how = [...castMarks(obj.stack?.castFrom, obj.stack?.foretold, said), ...paidMarks(obj.stack?.way?.tag, said), ...controlledMarks(obj.stack?.asCast)];
     // "If you cast an artifact spell this way": of the others nothing is said.
     const thenOf = obj.stack?.way?.thenOf;
     const then = thenOf === undefined || matchesObjectFilter(state, { ...thenOf, zone: 'stack' }, d, obj.controller, obj.stack?.way?.via ?? null) ? obj.stack?.way?.then : undefined;
     const gains = obj.stack?.way?.gains;
+    const kin = obj.stack?.way?.enterWith?.also;
     const warped = obj.stack?.way?.tag === WARP_TAG;
+    const late = obj.stack?.castLate === true;
     const giftTo = obj.stack?.giftTo ?? null;
     const caster = obj.controller;
+    const exiledFor = obj.stack?.paid.linked;
     const text = d.name + ': the promised gift';
+    const abilitiesOfGift = d.abilities.map((a) => a.ir);
     // CR 709.5e: it enters with the door of the half that was cast unlocked, which unlocks that door.
     const roomCard = cardOf(state, obj);
     const door = roomCard && !obj.status.faceDown && isRoom(getDef(lib, roomCard.def)) ? (face === 'back' ? 1 : 0) : null;
-    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, ...(door === null ? {} : { door }), attachTo: target, ...(obj.status.faceDown ? { faceDown: true } : {}), ...(isBestowed(obj) ? { bestowed: true as const } : {}), ...(then === 'tapped' ? { tapped: true } : {}), ...(obj.stack?.enterWith ? { counters: { ...obj.stack.enterWith } } : {}) }));
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, ...(door === null ? {} : { door }), attachTo: target, ...(obj.status.faceDown ? { faceDown: true } : {}), ...(isBestowed(obj) ? { bestowed: true as const } : {}), ...(isPrototyped(obj) ? { prototyped: true as const } : {}), ...(then === 'tapped' || sneaked ? { tapped: true } : {}), ...(obj.stack?.enterWith || obj.stack?.way?.enterWith ? { counters: startingWith(obj.stack) } : {}) }));
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     // CR 708.4, 702.37d: a spell cast face down becomes a face-down permanent.
     if (now && down !== null) now.designations = [...(now.designations ?? []), down];
+    if (now && convoked !== undefined && said.includes('"t":"convoked"')) now.convokedBy = convoked;
     // CR 712.10: it enters with the face up that was up on the stack.
     if (now && face === 'back' && door === null) now.face = face;
     // CR 702.33e: the permanent's own abilities may ask whether it was kicked.
-    if (now && kicked) markKicked(now);
+    if (now && kicked) markKicked(now, kickedBy);
     if (now && paid) markPaidExtra(now);
+    // CR 607.2a: what was exiled to cast it is "the exiled card" of the permanent.
+    if (now && exiledFor) noteLinks(state, now.id, 'exiled', exiledFor);
     // CR 702.174: likewise whether the gift was promised.
     if (now && giftTo !== null) markGifted(now);
     // CR 702.157a: the permanent's squad ability asks how often its cost was paid.
@@ -347,20 +415,23 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     if (now) carryWithRiot(state, lib, id, now.id);
     if (now && suspended) hasteFromSuspend(state, now);
     // "If you cast a creature spell this way, it gains haste until end of turn" (CR 400.7a, 611.2c).
-    if (now && then === 'haste') hasteFromSuspend(state, now, 'untilEOT');
+    if (now && then === 'haste') hasteThisTurn(state, now);
     if (now && gains) gainsFrom(state, now, gains);
+    if (now && kin) ofKindToo(state, now, kin);
     // CR 702.109a: cast for its dash cost, it has haste and goes back to its owner's hand at the next end step (dash.ts).
     if (now && dashed !== null) dashedEnters(state, now, dashed);
     // "If it was cast from exile", "if it was foretold", asked by the permanent's own abilities (CR 607.2, 702.143c).
     if (now && how.length > 0) now.designations = [...(now.designations ?? []), ...how];
     if (now && warped) warpedEnters(state, now);
+    if (now && sneaked && attacked) putAttacking(state, lib, [now.id], attacked);
+    if (now && late) lateEnters(state, now);
     if (now && door !== null) emit(state, 'public', { k: 'unlocked', obj: now.id, door });
     if (now && now.attachedTo) emit(state, 'public', { k: 'attach', obj: now.id, to: { ...now.attachedTo } });
     // CR 702.174b: for a permanent, the gift is given by an ability that triggers as it enters.
     if (now && giftTo !== null) {
       const made = zones.createStackAbility(state, lib, {
         kind: 'triggered', controller: caster, source: now.id, abilityIndex: null, text, confidence: 'understood', bindings: {}, sourceLki: null,
-        ability: { kind: 'triggered', conf: 'understood', span: dataSpan(text), when: { ev: 'step' }, optional: false, effect: { steps: [{ op: 'draw', who: 'giftee', n: 1 }] } },
+        ability: { kind: 'triggered', conf: 'understood', span: dataSpan(text), when: { ev: 'step' }, optional: false, effect: { steps: giftOf(abilitiesOfGift).steps } },
       });
       const onStack = findObject(state, made)?.stack;
       if (onStack) onStack.giftTo = giftTo;
@@ -377,15 +448,25 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     }
     // CR 702.27a: a spell whose buyback was paid goes back to hand as it resolves.
     const bought = obj.stack?.buybackAt !== undefined;
-    const to = again || flashedBack(state, lib, obj) || exiledInstead(obj) ? 'exile' : bought ? 'hand' : bottomInstead(obj) ? 'library' : 'graveyard';
+    const lasting = paradigmOf(state, lib, obj);
+    const back = obj.kind === 'card' ? obj.stack?.backTo : undefined;
+    const to = again || lasting !== null || flashedBack(state, lib, obj) || exiledInstead(obj) ? 'exile' : bought ? 'hand' : back !== undefined ? 'exile' : bottomInstead(obj) ? 'library' : 'graveyard';
+    const returns = back !== undefined && !bought && !again && lasting === null && !flashedBack(state, lib, obj) && !exiledInstead(obj);
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, to, 'resolve', to === 'library' ? { pos: 'bottom' } : {}));
     const now = again && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     if (now && now.zone === 'exile') reboundLater(state, now, caster);
+    const away = returns && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
+    if (away?.zone === 'exile' && back !== undefined) backLater(state, away, back);
+    const kept = lasting !== null && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
+    if (kept && lasting !== null) castEachTurn(state, kept, caster, lasting);
+    // CR 702.55a: an instant or sorcery with haunt, put into a graveyard as it resolved.
+    const buried = moved.k === 'moved' && moved.obj !== null && to === 'graveyard' ? findObject(state, moved.obj) : undefined;
+    if (buried?.zone === 'graveyard' && chars(state, lib, buried.id).keywords.includes('haunt')) emit(state, 'public', { k: 'spellBuried', obj: buried.id });
   }
   emit(state, 'public', { k: 'resolve', obj: id });
 }
 
-export const removeFromStack: StackModule['removeFromStack'] = (state, lib, id, how, to) => {
+export const removeFromStack: StackModule['removeFromStack'] = (state, lib, id, how, to, more = {}) => {
   const obj = getObject(state, id);
   if (obj.zone !== 'stack') throw new Error('removeFromStack: ' + id + ' is in ' + obj.zone + ', not on the stack');
   forget(state, id);
@@ -394,7 +475,7 @@ export const removeFromStack: StackModule['removeFromStack'] = (state, lib, id, 
   const cause: MoveCause = how === 'countered' ? 'countered' : how === 'fix' ? 'fix' : 'effect';
   // CR 702.34a: a spell cast with flashback is exiled when it would leave the stack for anywhere.
   const goes = how !== 'fix' && (flashedBack(state, lib, obj) || (to === 'graveyard' && exiledInstead(obj))) ? 'exile' : how !== 'fix' && to === 'graveyard' && bottomInstead(obj) ? 'library' : to;
-  zones.moveObject(state, lib, makeMoveRequest(id, goes, cause, goes === 'library' && to === 'graveyard' ? { pos: 'bottom' } : {}));
+  zones.moveObject(state, lib, makeMoveRequest(id, goes, cause, { ...(goes === 'library' && to === 'graveyard' ? { pos: 'bottom' as const } : goes === to ? more : {}), ...(more.by === undefined ? {} : { by: more.by }) }));
   if (how !== 'fix') emit(state, 'public', { k: how, obj: id });
 };
 
@@ -432,6 +513,35 @@ function reboundLater(state: GameState, card: GameObject, caster: Seat): void {
     when: { ev: 'step', step: 'upkeep', whose: 'your' }, effect: { steps: [{ op: 'castNow', what: { t: 'it' }, free: true, optional: true }] },
     bindings: { it: { obj: card.id } }, once: true, duration: 'permanent', confidence: 'understood',
     text: 'you may cast it from exile without paying its mana cost (rebound)',
+  });
+}
+
+/** CR 603.7: at the next end step the card exiled as it resolved is returned to its owner's hand. */
+function backLater(state: GameState, card: GameObject, seat: Seat): void {
+  card.revealedTo = 'all';
+  state.delayed.push({
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: seat, source: card.id,
+    when: { ev: 'step', step: 'end', whose: 'each' }, effect: { steps: [{ op: 'returnToHand', what: { t: 'it' } }] },
+    bindings: { it: { obj: card.id } }, once: true, duration: 'permanent', confidence: 'understood', text: "return it to its owner's hand",
+  });
+}
+
+/** The name of a card with paradigm that is resolving, or null. A copy of one leaves it to the card: the same name has one trigger for each player. */
+const paradigmOf = (state: GameState, lib: CardLibrary, obj: GameObject): string | null => {
+  if (obj.kind !== 'card' || obj.stack?.kind !== 'spell') return null;
+  const d = chars(state, lib, obj.id);
+  return d.keywords.includes('paradigm') ? d.name : null;
+};
+
+/** CR 702.192a, 603.7: from the first time it resolves, a copy of it may be cast at the beginning of each of its caster's precombat main phases. */
+function castEachTurn(state: GameState, card: GameObject, caster: Seat, name: string): void {
+  if (card.zone === 'exile') card.revealedTo = 'all';
+  if (state.delayed.some((d) => d.controller === caster && d.paradigm === name)) return;
+  state.delayed.push({
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: caster, source: card.id,
+    when: { ev: 'step', step: 'main1', whose: 'your' }, effect: { steps: [{ op: 'castNow', what: { t: 'it' }, free: true, optional: true, copy: true }] },
+    bindings: { it: { obj: card.id } }, once: false, duration: 'permanent', confidence: 'understood', paradigm: name,
+    text: 'you may cast a copy of ' + name + ' without paying its mana cost (paradigm)',
   });
 }
 

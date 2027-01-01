@@ -3,9 +3,11 @@
 import { emit } from '../events.js';
 import { lifeLocked } from '../playerRules.js';
 import type { Applicable } from '../replace.js';
-import { amountPlan, lifeGainEffects, markUsed, orderPrompt } from '../replace.js';
+import { lifeGainPlan, markUsed, orderPrompt } from '../replace.js';
 import type { Answer } from '../prompts.js';
-import { findObject, isPlaying, type Seat } from '../state.js';
+import { findObject, isPlaying, type Seat, type Task } from '../state.js';
+import { drawsLater } from '../replaceTasks.js';
+import { pushTasks } from '../agenda.js';
 import { addEffect, askFor, derivedOf, players, type Out, type Run, type StepOf } from './context.js';
 
 /**
@@ -18,7 +20,8 @@ export function exchangeLife(run: Run, step: StepOf<'exchangeLife'>, answers: An
   const nothing = (why: string): Out => { emit(state, 'public', { k: 'note', text: 'Nothing is exchanged: ' + why + '.' }); return 'next'; };
   const one = players(run, step.who, step.whoRef).filter((s) => isPlaying(state, s));
   const a = one[0];
-  if (one.length !== 1 || a === undefined) return nothing('the player is not there');
+  const both = 'both' in step.with;
+  if (one.length !== (both ? 2 : 1) || a === undefined) return nothing('the player is not there');
   const life = (seat: Seat): number => state.players[seat]?.life ?? 0;
   const changes: { seat: Seat; by: number }[] = [];
   let set: (() => void) | null = null;
@@ -31,7 +34,7 @@ export function exchangeLife(run: Run, step: StepOf<'exchangeLife'>, answers: An
     changes.push({ seat: a, by: value - was });
     set = () => addEffect(run, '7b', [d.id], { k: 'setPT', power: stat === 'power' ? was : null, toughness: stat === 'toughness' ? was : null }, 'permanent');
   } else {
-    const b = players(run, step.with.who, step.with.whoRef).filter((s) => isPlaying(state, s))[0];
+    const b = 'both' in step.with ? one[1] : players(run, step.with.who, step.with.whoRef).filter((s) => isPlaying(state, s))[0];
     if (b === undefined || b === a) return nothing('the players are not both there');
     changes.push({ seat: a, by: life(b) - life(a) }, { seat: b, by: life(a) - life(b) });
   }
@@ -41,17 +44,21 @@ export function exchangeLife(run: Run, step: StepOf<'exchangeLife'>, answers: An
   if (answers?.[0]?.k === 'replacement') picks.push(answers[0].choice);
   const seen = { picks, used: 0 };
   const applied: Applicable[] = [];
+  const cards: Task[] = [];
   for (const c of changes) {
     if (c.by <= 0) continue;
-    const plan = amountPlan(lifeGainEffects(state, lib, c.seat), c.by, seen);
+    const plan = lifeGainPlan(state, lib, c.seat, c.by, seen);
     if (plan.ask) {
       run.memo.scr = picks;
       return askFor(run, orderPrompt(state, { seat: c.seat, options: plan.ask.map((o) => o + ' (' + c.by + ' life)') }));
     }
-    c.by = plan.n;
+    // Turned into a loss, which may be forbidden (CR 119.8).
+    if (plan.draws) cards.push(drawsLater(c.seat, plan.n, 0, []));
+    c.by = plan.draws ? 0 : !plan.lost ? plan.n : lifeLocked(state, lib, c.seat, 'lose') ? 0 : -plan.n;
     applied.push(...plan.applied);
   }
   for (const c of applied) markUsed(state, c);
+  pushTasks(state, cards);
   for (const { seat, by } of changes) {
     const p = state.players[seat];
     if (!p || by === 0) continue;

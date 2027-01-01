@@ -8,7 +8,9 @@
 // question open is kept (GameState.verdict; engine.apply takes the copy), so that a yes given by
 // mistake can be taken back with the 'undoVerdict' fix, by anyone at the table, also when the game
 // is already over.
+import type { CostSymbol } from '@proxytable/shared';
 import { makePrompt } from '../agenda.js';
+import { asksChosen, chosenFor, pinChosen } from '../chosen.js';
 import { clone } from '../clone.js';
 import { emit } from '../events.js';
 import type { CardLibrary } from '../library.js';
@@ -17,11 +19,11 @@ import { cantLose, cantWin, castThisTurn } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { EffectDuration, GameState, Seat } from '../state.js';
-import { isPlaying } from '../state.js';
+import { isPlaying, stamp } from '../state.js';
 import { refuseState } from '../stateTriggers.js';
 import { syncTurnLog } from '../triggers.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, describe, durationOf, players, sourceDerived } from './context.js';
+import { MANUAL, askFor, describe, durationOf, players, quantity, sourceDerived } from './context.js';
 
 const seatName = (seat: Seat): string => 'Seat ' + (seat + 1);
 const list = (seats: readonly Seat[]): string => seats.map(seatName).join(' and ');
@@ -84,20 +86,53 @@ export function playerRule(run: Run, step: StepOf<'playerRule'>): Out {
   if (seats.length === 0) return 'next';
   const list = state.playerRules ?? [];
   let rule = clone(step.rule);
-  if (rule.k === 'costChange' && rule.next) {
+  // (Undaunted, given to the next spell, counts the opponents as that one is cast, CR 702.125a.)
+  const asCast = step.rule.k === 'costChange' && typeof step.rule.per === 'object'
+    && ('ofSpell' in step.rule.per || 'targets' in step.rule.per || (step.rule.next === true && 'players' in step.rule.per));
+  if (rule.k === 'costChange' && rule.per !== undefined && !asCast) {
+    // "... cost {X} less to cast, where X is ...": how much is worked out once, now (CR 611.2d), also for "the next spell".
+    const { per, ...rest } = rule;
+    const n = quantity(run, per);
+    if (n === null) return MANUAL(describe({ steps: [step] }));
+    if (n <= 0) return 'next';
+    rule = { ...rest, delta: rest.delta.flatMap((s): CostSymbol[] => (s.kind === 'generic' ? [{ ...s, n: s.n * n }] : Array.from({ length: n }, () => clone(s)))) };
+  }
+  if ((rule.k === 'costChange' || rule.k === 'nextSpell' || rule.k === 'spellsHave') && rule.next) {
     // "The next artifact spell you cast this turn": the one after those already cast.
     syncTurnLog(state, run.lib);
     const before = seats.length === 1 ? castThisTurn(state, seats[0] as Seat, rule.spells) : null;
     if (before === null) return MANUAL(describe({ steps: [step] }));
     const { next: _next, ...rest } = rule;
     rule = { ...rest, nth: before + 1 };
+  } else if (rule.k === 'playerCant' && rule.more) {
+    syncTurnLog(state, run.lib);
+    const before = seats.length === 1 ? castThisTurn(state, seats[0] as Seat, rule.filter) : null;
+    if (before === null) return MANUAL(describe({ steps: [step] }));
+    const { more: _more, ...rest } = rule;
+    rule = { ...rest, limitPerTurn: before + (rule.limitPerTurn ?? 1) };
   }
-  const made = { rule, controller: run.you, source: run.self, sourceName: sourceDerived(run)?.name ?? '', createdTurn: state.turn.number };
+  else if (rule.k === 'extraLandDrops' && rule.of !== undefined) {
+    const n = quantity(run, rule.of);
+    if (n === null) return MANUAL(describe({ steps: [step] }));
+    if (n <= 0) return 'next';
+    rule = { k: 'extraLandDrops', who: rule.who, n };
+  }
+  // What a spell chose is written into the rule: the spell is gone when the rule is asked (CR 608.2d, 611.2c).
+  if (rule.k === 'playerCant' && rule.filter && asksChosen(rule.filter)) rule = pinChosen(rule, chosenFor(state, run.self, run.st.sourceLki));
+  // "You gain protection from that player" (CR 702.16k): who that is, is settled now.
+  if (rule.k === 'playerCant' && rule.what === 'protected' && rule.filter?.controller === 'thatPlayer') {
+    const from = players(run, 'thatPlayer')[0];
+    if (from === undefined) { run.blind = 'which player is meant'; return 'next'; }
+    rule = { ...rule, filter: { ofSeat: from } };
+  }
+  const made = { rule, controller: run.you, source: run.self, sourceName: sourceDerived(run)?.name ?? '', createdTurn: state.turn.number, ...(rule.k === 'maxHandSize' ? { at: stamp(state) } : {}) };
   const push = (to: typeof seats, duration: EffectDuration, thatTurnOnly?: true): void => {
     list.push({ ...clone(made), id: newId(state, 'u', (id) => list.some((e) => e.id === id)), seats: [...to], duration, ...(thatTurnOnly ? { thatTurnOnly } : {}) });
   };
   // "During that player's next turn": each has their own turn to wait for.
   if (step.dur === 'theirNextTurn') for (const seat of seats) push([seat], { untilTurnOf: seat, step: 'cleanup', after: state.turn.number }, true);
+  // "Until that player's next turn" ends as that turn begins (CR 611.2a), whoever made the effect.
+  else if (step.dur === 'untilTheirNextTurn') for (const seat of seats) push([seat], { untilTurnOf: seat, step: 'untap', after: state.turn.number });
   else push(seats, durationOf(run, step.dur));
   state.playerRules = list;
   return 'next';

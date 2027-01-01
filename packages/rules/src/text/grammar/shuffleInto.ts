@@ -35,9 +35,14 @@ const theyPut: P<Steps> = (t, i, c) => {
   return null;
 };
 
-/** "The owner of target permanent puts it on their choice of the top or bottom of their library", "target creature's owner puts it on the top or bottom of their library" (CR 401.4). */
+/** "The owner of target permanent puts it on their choice of the top or bottom of their library", "target creature's owner puts it on the top or bottom of their library", "... into their library second from the top or on the bottom" (CR 401.4). */
 const tucks: P<Steps> = map(
-  seq(alt(map(seq(lit('the owner of'), target), ([, r]) => r), map(seq(target, lit("'s owner")), ([r]) => r)), lit('puts it on'), opt(lit('their choice of')), lit('the top or bottom of their library')),
-  ([what]): Steps | null => (what.t !== 'target' || what.req.max !== 1 || what.req.what !== 'object' ? null : [{ op: 'ownerTucks', what }]));
+  seq(alt(map(seq(lit('the owner of'), target), ([, r]) => r), map(seq(target, lit("'s owner")), ([r]) => r)), alt(
+    map(seq(lit('puts it on'), opt(lit('their choice of')), lit('the top or bottom of their library')), () => ({})),
+    map(lit('puts it into their library second from the top or on the bottom'), () => ({ second: true as const })))),
+  ([what, where]): Steps | null => (what.t !== 'target' || what.req.max !== 1 || what.req.what !== 'object' ? null : [{ op: 'ownerTucks', what, ...where }]));
 
-export const shuffleIntoClauses: P<Steps>[] = [alt(tucks, into, drawsFirst, theyPut)];
+/** "Its owner shuffles it into their library", of what the sentence is about (CR 701.24). */
+const ownIn: P<Steps> = map(lit('its owner shuffles it into their library'), (): Steps => [{ op: 'shuffleInto', what: { t: 'it' } }]);
+
+export const shuffleIntoClauses: P<Steps>[] = [alt(tucks, ownIn, into, drawsFirst, theyPut)];

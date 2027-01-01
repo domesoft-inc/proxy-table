@@ -228,6 +228,18 @@ describe('an answer the engine refuses while he is casting', () => {
     expect(took(6)).not.toContain(id('Vast Rite'));
     expect(took(6)).toContain(id('Small Rite'));
   });
+  it('collects evidence with cards that add up, and none it could keep', () => {
+    const sc = scenario({ players: 2, hands: [[basic('Forest'), sorcery('Small Rite', '{G}'), sorcery('Vast Rite', '{6}{G}')], []] });
+    const view = viewFor(sc.state, sc.lib, 0);
+    const from = view.hand.map((o) => o.id);
+    const values = Object.fromEntries(from.map((id, i) => [id, i + 1]));
+    const myPrompt = { id: 'p1', seat: 0, for: null, title: 'collecting evidence', body: { k: 'chooseObjects', from, min: 0, max: from.length, text: 'Choose cards.', atLeast: { stat: 'manaValue', n: 3, values } }, default: { k: 'chooseObjects', objs: from } } as unknown as Prompt;
+    const move = decide({ ...view, myPrompt, waiting: [{ seat: 0, what: 'choosing' }] } as unknown as SeatView, fresh({ turn: view.turn.number }), { level: 'steady', own: () => undefined, dice: () => 0.99 } as never);
+    const objs = move?.t === 'answer' && move.answer.k === 'chooseObjects' ? move.answer.objs : [];
+    const sum = (ids: readonly string[]) => ids.reduce((s, id) => s + (values[id] ?? 0), 0);
+    expect(sum(objs)).toBeGreaterThanOrEqual(3);
+    for (const id of objs) expect(sum(objs.filter((x) => x !== id))).toBeLessThan(3);
+  });
   it('a refused cast is still shelved as the cast', () => {
     const memory = fresh({ doing: 'cast oY front', last: { t: 'cast', obj: 'oY', face: 'front' } });
     refused(memory);

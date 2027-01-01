@@ -24,6 +24,7 @@ import * as mulligan from './mulligan.js';
 import { askedWhilePassing, finish, interruption, isAttacked, settlePassing } from './passing.js';
 import * as sba from './sba.js';
 import * as stack from './stack.js';
+import { hideShown } from './hidden.js';
 import { collectStateTriggers } from './stateTriggers.js';
 import type { GameState, Seat, Task, TaskOf } from './state.js';
 import { getObject, hasType, isPlaying, isSummoningSick, livingSeats, nextSeat, stackTop, task, yieldKey } from './state.js';
@@ -122,6 +123,8 @@ export const advance: PriorityModule['advance'] = (state, lib) => {
     // "If it is destroyed this way": such a watch ends with the check that follows the damage (CR 704.5g).
     if (state.delayed.some((d) => d.untilChecked)) state.delayed = state.delayed.filter((d) => !d.untilChecked);
     if (triggers.putPendingTriggers(state, lib)) continue;
+    // A card of a hand that was shown for a while is hidden again (CR 702.94b, 702.57b).
+    hideShown(state);
 
     if (!isPlaying(state, holder)) {
       // CR 800.4a, 800.4j: a player who left cannot hold priority; it moves on.
@@ -159,7 +162,7 @@ function dispatch(state: GameState, lib: CardLibrary, t: Task): void {
   const owner: ModuleName | string = t.k === 'custom' ? t.module : TASK_OWNER[t.k];
   switch (owner) {
     case 'mulligan': return mulligan.runTask(state, lib, t as TaskOf<'mulligan'>);
-    case 'turn': return turn.runTask(state, lib, t as TaskOf<'beginGame' | 'turnBasedAction' | 'cleanup' | 'endStep'>);
+    case 'turn': return turn.runTask(state, lib, t as TaskOf<'commanderColor' | 'beginGame' | 'turnBasedAction' | 'cleanup' | 'endStep'>);
     case 'combat': return combat.runTask(state, lib, t as TaskOf<'declareAttackers' | 'declareBlockers' | 'combatDamage'>);
     case 'casting': return casting.continueCast(state, lib, t as TaskOf<'cast'>);
     case 'costs': return costs.runTask(state, lib, t as TaskOf<'pay'>);

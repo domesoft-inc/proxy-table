@@ -32,6 +32,7 @@ import { printedName } from './library.js';
 import { castForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { turnUp } from './cloak.js';
+import { plot } from './plot.js';
 import { foretell } from './foretell.js';
 import { castOnlyProblem } from './restrictions.js';
 import { newId } from './rng.js';
@@ -102,16 +103,18 @@ export function finishSpecial(state: GameState, lib: CardLibrary, obj: GameObjec
   if (state.casting?.obj === obj.id) endCast(state, 'finished');
   if (special.k === 'turnUp') {
     // The players may have given it to somebody else meanwhile: then it is no longer this player's to turn up.
-    if (card && controllerOf(state, lib, card) === seat) turnUp(state, lib, card, special.mega, st.x);
+    if (card && controllerOf(state, lib, card) === seat) turnUp(state, lib, card, special.mega, st.x, seat);
   } else if (special.k === 'foretell') {
     if (card && card.zone === 'hand') foretell(state, lib, card, seat);
+  } else if (special.k === 'plot') {
+    if (card && card.zone === 'hand') plot(state, lib, card);
   } else if (special.k === 'unlock') {
     if (card && card.zone === 'battlefield' && !(card.unlocked ?? []).includes(special.door)) {
       card.unlocked = [...(card.unlocked ?? []), special.door];
-      emit(state, 'public', { k: 'unlocked', obj: card.id, door: special.door });
+      emit(state, 'public', { k: 'unlocked', obj: card.id, door: special.door, ...(card.unlocked.length > 1 ? { full: true as const } : {}) });
     }
   } else if (card && card.zone === 'hand') {
-    const n = special.n;
+    const n = special.n === 'x' ? st.x ?? 0 : special.n;
     const exiled = exileWithTime(state, lib, card.id, n, seat);
     if (exiled) emit(state, 'public', { k: 'note', text: 'Seat ' + (seat + 1) + ' suspends ' + (printedName(state, lib, exiled) ?? 'a card') + ' with ' + n + ' time counter' + (n === 1 ? '' : 's') + '.' });
   }
@@ -138,22 +141,37 @@ export function gainedSuspend(state: GameState, d: Derived): void {
 }
 
 /** "If you do, it gains ..." of a card played by a permission: for as long as it stays (CR 611.2c). */
-export function gainsFrom(state: GameState, now: GameObject, abilities: readonly AbilityIR[], duration: EffectDuration = 'permanent'): void {
+export function gainsFrom(state: GameState, now: GameObject, abilities: readonly AbilityIR[], duration: EffectDuration = 'permanent', tied: { youControl?: true } = {}): void {
   if (now.zone !== 'battlefield') return;
   state.effects.push({
     id: newId(state, 'e', (x) => state.effects.some((e) => e.id === x)),
     layer: '6', timestamp: stamp(state), source: now.id, controller: now.controller,
     affected: { locked: [now.id] }, modify: { k: 'addAbilities', abilities: [...abilities] },
-    cda: false, duration, createdTurn: state.turn.number, origin: 'resolved',
+    cda: false, duration, createdTurn: state.turn.number, origin: 'resolved', ...tied,
+  });
+}
+
+/** "It ... is a Vampire in addition to its other types" (CR 205.1b, 611.2c), of the permanent a spell became. */
+export function ofKindToo(state: GameState, now: GameObject, subtypes: readonly string[]): void {
+  state.effects.push({
+    id: newId(state, 'e', (x) => state.effects.some((e) => e.id === x)),
+    layer: '4', timestamp: stamp(state), source: now.id, controller: now.controller,
+    affected: { locked: [now.id] }, modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [...subtypes] },
+    cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved',
   });
 }
 
 /**
  * CR 702.62a: a creature spell cast by suspend's last ability has haste, and so has the permanent
  * it becomes, until its caster loses control of it. stack.ts calls this as that spell becomes a
- * permanent. (The spell on the stack has no use for haste. The effect is kept for as long as the
- * permanent stays; ending it when another player takes control is left to the table.)
+ * permanent. (The spell on the stack has no use for haste.) Once lost the haste stays lost, also when
+ * that player has the creature back (control.ts).
  */
-export function hasteFromSuspend(state: GameState, now: GameObject, duration: EffectDuration = 'permanent'): void {
-  gainsFrom(state, now, [keywordAbility('haste')], duration);
+export function hasteFromSuspend(state: GameState, now: GameObject): void {
+  gainsFrom(state, now, [keywordAbility('haste')], 'whileSource', { youControl: true });
+}
+
+/** "If you cast a creature spell this way, it gains haste until end of turn", whoever controls it (CR 611.2c). */
+export function hasteThisTurn(state: GameState, now: GameObject): void {
+  gainsFrom(state, now, [keywordAbility('haste')], 'untilEOT');
 }

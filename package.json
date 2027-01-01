@@ -15,7 +15,7 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "node scripts/typecheck.mjs",
-    "lint": "eslint .",
+    "lint": "node --max-old-space-size=8192 node_modules/eslint/bin/eslint.js .",
     "server": "tsx packages/server/src/main.ts",
     "client": "npm run dev -w @proxytable/client",
     "package": "npm run build -w @proxytable/client && node scripts/build-server.mjs",

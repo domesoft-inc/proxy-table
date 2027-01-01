@@ -9,9 +9,11 @@
 //  - state triggers (CR 603.8): "When you control no Islands, ...", "When ~ has no counters on it, ...".
 // keyword.ts, effect.ts, condition.ts, static.ts and triggerEvents.ts list them among their own;
 // text/settleDesignations.ts has the last word on what is carried out.
+import { ownWords } from '../settleCast.js';
 import type { AbilityIR, ConditionIR, PlayerRef, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import { isAutomatic } from '../../effects/automatic.js';
 import type { Token } from '../lexer.js';
+import { DUNGEON_NAMES } from '../../dungeons.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, opt, punct, seq, tok, word } from './kit.js';
 import { condition } from './condition.js';
@@ -28,6 +30,7 @@ type Steps = StepIR[];
 /** "Ascend" (CR 702.131), and an enchant ability that names players (CR 702.5d; casting.ts and sba.ts read arg). */
 export const designationKeywords: P<KeywordRead>[] = [
   map(seq(word('ascend')), () => ({ kw: 'ascend' as const })),
+  map(seq(word('storied')), () => ({ kw: 'storied' as const })),
   map(seq(word('enchant'), word('player', 'opponent')), ([, who]) => ({ kw: 'enchant' as const, arg: who })),
 ];
 
@@ -49,17 +52,19 @@ const quoted: P<string> = tok((tk) => (tk.k === 'quote' ? tk.text : null));
 /** What an emblem can have and the engine carries out from the command zone: static and triggered abilities it reads whole (CR 114.4). */
 function emblemAbilities(nested: AbilityIR[]): AbilityIR[] | null {
   if (nested.length === 0) return null;
-  const ok = nested.every((a) => a.conf === 'understood' && (a.kind === 'static' || a.kind === 'triggered') && isAutomatic(a)
-    // "~" in an emblem's words is nothing on the battlefield.
-    && !/"nameIsSelf":true|"t":"self"|"t":"enchanted"|"t":"equipped"/.test(JSON.stringify(a))
-    && (a.kind !== 'static' || a.zone === undefined) && (a.kind !== 'triggered' || a.zone === undefined));
-  return ok ? nested : null;
+  const ok = nested.every((a) => a.conf === 'understood' && (a.kind === 'static' || a.kind === 'triggered' || (a.kind === 'activated' && !a.cost.tap && !a.cost.untap && !a.mana && a.loyalty === undefined) || (a.kind === 'replacement' && a.rep.event === 'damage')) && isAutomatic(a)
+    // "~" in an emblem's words is nothing on the battlefield; in an ability it gives to creatures it is that creature (CR 113.3).
+    && !/"nameIsSelf":true|"t":"self"|"t":"enchanted"|"t":"equipped"/.test(ownWords(a))
+    && (a.kind !== 'static' || a.zone === undefined) && (a.kind !== 'triggered' || a.zone === undefined) && (a.kind !== 'activated' || a.zone === undefined));
+  // An activated ability of an emblem is activated where the emblem is (CR 114.4, 602.2).
+  return ok ? nested.map((a) => (a.kind === 'activated' ? { ...a, zone: 'command' as const } : a)) : null;
 }
 
-/** 'You get an emblem with "..."' (CR 114.2). The quoted words are read whole or the instruction is left to the players. */
-const getEmblem: P<Steps> = map(seq(lit('you get an emblem with'), quoted, opt(map(seq(word('and'), quoted), ([, q]) => q))), ([, q, second], c) => {
+const EMBLEM_FOR: readonly PlayerRef[] = ['eachOpponent', 'eachPlayer', 'targetPlayer', 'targetOpponent', 'thatPlayer'];
+/** 'You get an emblem with "..."', 'each opponent gets an emblem with "..."' (CR 114.2). The quoted words are read whole or the instruction is left to the players. */
+const getEmblem: P<Steps> = map(seq(alt<P<PlayerRef>[]>(map(lit('you get an emblem with'), () => 'you' as const), map(seq(player, lit('gets an emblem with')), ([p]) => (EMBLEM_FOR.includes(p) ? p : null))), quoted, opt(map(seq(word('and'), quoted), ([, q]) => q))), ([who, q, second], c) => {
   const abilities = emblemAbilities([...c.compileQuoted(q), ...(second === undefined ? [] : c.compileQuoted(second))]);
-  return abilities ? [{ op: 'emblem', abilities }] : null;
+  return abilities ? [{ op: 'emblem', abilities, ...(who === 'you' ? {} : { who }) }] : null;
 });
 
 /** "~ becomes prepared", "each creature you control becomes prepared", "target creature becomes unprepared" (CR 723.3a-b). */
@@ -68,15 +73,38 @@ const becomePrepared: P<Steps> = map(
   ([what, , w]) => [{ op: 'designate', what, as: 'prepared', ...(w === 'unprepared' ? { off: true as const } : {}) }],
 );
 
+/** "Target Mount you control becomes saddled until end of turn" (CR 702.171b). */
+const becomesSaddled: P<Steps> = map(seq(alt(objectRef, itRef), word('become', 'becomes'), lit('saddled until end of turn')), ([what]) => [{ op: 'designate', what, as: 'saddled' }]);
+
+/** "~ becomes solved", as "to solve" is written out (CR 720.3a). */
+const becomesSolved: P<Steps> = map(lit('~ becomes solved'), () => [{ op: 'designate', what: { t: 'self' }, as: 'solved' }]);
+
+/** "It becomes plotted", of a card just exiled (CR 702.170c; plot.ts). */
+const becomesPlotted: P<Steps> = map(seq(itRef, lit('becomes plotted')), ([what]) => [{ op: 'designate', what, as: 'plotted' }]);
+
+/** "It becomes night" (CR 732.1). */
+const becomesDayNight: P<Steps> = map(seq(lit('it becomes'), word('day', 'night')), ([, is]) => [{ op: 'dayNight', is: is as 'day' | 'night' }]);
+
 /** The clauses of this file; effect.ts lists them. */
-export const designationClauses: P<Steps>[] = [becomeMonarch, getEmblem, becomePrepared];
+/** "Venture into the dungeon" (CR 701.49), "you take the initiative" (CR 727.3). */
+const ventures: P<Steps> = map(seq(opt(word('you')), lit('venture into the dungeon')), () => [{ op: 'venture' }]);
+const takesInitiative: P<Steps> = map(seq(opt(player), word('take', 'takes'), lit('the initiative')), ([p, verb]) => {
+  const who = p ?? 'you';
+  return ONE_PLAYER.includes(who) && (who === 'you') === (verb === 'take') ? [{ op: 'takeInitiative', who }] : null;
+});
+
+export const designationClauses: P<Steps>[] = [becomesSolved, ventures, takesInitiative, becomesPlotted, becomesDayNight, becomeMonarch, getEmblem, becomePrepared, becomesSaddled];
 
 // ---------------------------------------------------------------------------------------------
 // Conditions
 // ---------------------------------------------------------------------------------------------
 
 const MONARCH: ConditionIR = { c: 'designated', as: 'monarch' };
+const INITIATIVE: ConditionIR = { c: 'designated', as: 'initiative' };
+/** The name of one of the dungeons (dungeons.ts). */
+const dungeonName: P<string> = alt<P<string>[]>(...DUNGEON_NAMES.map((n) => map(lit(n.toLowerCase()), () => n)));
 const BLESSING: ConditionIR = { c: 'designated', as: 'cityBlessing' };
+const STORY: ConditionIR = { c: 'designated', as: 'enduringStory' };
 const no = (cond: ConditionIR): ConditionIR => ({ c: 'not', cond });
 
 /** "you're the monarch", "you have the city's blessing", and their negations. */
@@ -85,6 +113,19 @@ export const designationCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(alt(lit("you're the monarch"), lit('you are the monarch')), () => MONARCH),
   map(alt(lit("you don't have the city's blessing"), lit("you do not have the city's blessing")), () => no(BLESSING)),
   map(lit("you have the city's blessing"), () => BLESSING),
+  map(alt(lit("you don't have an enduring story"), lit('you do not have an enduring story')), () => no(STORY)),
+  map(lit('you have an enduring story'), () => STORY),
+  map(seq(alt(lit("it's"), lit('it is')), word('day', 'night')), ([, is]) => ({ c: 'dayNight' as const, is: is as 'day' | 'night' })),
+  map(seq(alt(lit("it's not"), lit("it isn't")), word('day', 'night')), ([, is]) => no({ c: 'dayNight', is: is as 'day' | 'night' })),
+  map(alt(lit("it's neither day nor night"), lit('it is neither day nor night')), () => ({ c: 'dayNight' as const, is: 'neither' as const })),
+  map(lit("you don't have the initiative"), () => no(INITIATIVE)),
+  map(lit('you have the initiative'), () => INITIATIVE),
+  map(lit("you've completed a dungeon"), () => ({ c: 'completedDungeon' as const })),
+  map(lit("you haven't completed a dungeon"), () => no({ c: 'completedDungeon' })),
+  map(seq(lit("you haven't completed"), dungeonName), ([, name]) => no({ c: 'completedDungeon', name })),
+  map(seq(lit("you've completed"), dungeonName), ([, name]) => ({ c: 'completedDungeon' as const, name })),
+  // Somebody is, and it is not you (CR 725.3, 102.2).
+  map(lit('an opponent is the monarch'), () => ({ c: 'all' as const, conds: [no({ c: 'designated', as: 'noMonarch' }), no(MONARCH)] })),
   map(lit('there is no monarch'), () => ({ c: 'designated' as const, as: 'noMonarch' as const })),
 );
 
@@ -97,6 +138,16 @@ const group: P<Group> = alt<P<Group>[]>(
   map(word('you'), () => 'you' as const),
   map(alt(lit('your opponents'), lit('each opponent'), word('opponents')), () => 'eachOpponent' as const),
   map(alt(lit('each player'), word('players')), () => 'eachPlayer' as const),
+);
+
+/** "If it's neither day nor night, it becomes day as ~ enters" (CR 732.1). */
+export const dayStatic: P<{ mods: StaticIR[] }> = map(lit("if it's neither day nor night , it becomes day as ~ enters"), () => ({ mods: [{ rule: { k: 'dayAsEnters' as const } }] }));
+
+/** "Day becomes night or night becomes day", "night becomes day" (CR 732.1a). */
+export const dayNightEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
+  map(alt(lit('day becomes night or night becomes day'), lit('night becomes day or day becomes night')), () => ({ ev: 'dayNight' as const })),
+  map(lit('night becomes day'), () => ({ ev: 'dayNight' as const, becomes: 'day' as const })),
+  map(lit('day becomes night'), () => ({ ev: 'dayNight' as const, becomes: 'night' as const })),
 );
 
 /** "You can't become the monarch" (CR 726.1, 101.2). "may not" is how some cards say "can't". */
@@ -113,7 +164,8 @@ const wordTok = (w: string, like: Token): Token => ({ k: 'word', w, raw: w, from
 const isWord = (tk: Token | undefined, ...ws: string[]): boolean => tk !== undefined && tk.k === 'word' && ws.includes(tk.w);
 
 /** "enchanted player" or "the monarch" at i: which, or null. */
-function namedAt(t: readonly Token[], i: number, possessive: boolean): 'enchanted' | 'monarch' | null {
+function namedAt(t: readonly Token[], i: number, possessive: boolean): 'enchanted' | 'monarch' | 'chosen' | null {
+  if (!possessive && isWord(t[i], 'the') && isWord(t[i + 1], 'chosen') && isWord(t[i + 2], 'player')) return 'chosen';
   if (isWord(t[i], 'enchanted') && isWord(t[i + 1], possessive ? "player's" : 'player')) return 'enchanted';
   if (isWord(t[i], 'the') && isWord(t[i + 1], possessive ? "monarch's" : 'monarch')) return 'monarch';
   return null;
@@ -127,11 +179,35 @@ export function namedPlayerEvent(base: P<TriggerIR>): P<TriggerIR> {
   return (t, i, c) => {
     const who = namedAt(t, i, false);
     if (who === null) return null;
-    const as = [...t.slice(0, i), wordTok('a', t[i] as Token), wordTok('player', t[i + 1] as Token), ...t.slice(i + 2)];
+    // "The chosen player": one word more, so what is read ends one later (CR 607.2d; text/enterChoice.ts keeps it to cards that choose one).
+    const more = who === 'chosen' ? 1 : 0;
+    const as = [...t.slice(0, i), wordTok('a', t[i] as Token), wordTok('player', t[i + 1] as Token), ...t.slice(i + 2 + more)];
     const r = base(as, i, c);
     // Only an event the reader took as "a player does ...": one of that player's own doing.
-    if (!r || r.v.whose !== 'each' || r.v.or || r.v.subject !== undefined || r.v.ev === 'dealsDamage' || r.v.ev === 'dealtDamage') return null;
-    return { v: { ...r.v, player: who }, i: r.i };
+    if (!r || r.v.whose !== 'each' || r.v.or || r.v.subject !== undefined || r.v.ev === 'dealsDamage' || (r.v.ev === 'dealtDamage' && !r.v.toPlayer)) return null;
+    // (An enchanted "player" that attacks is a creature of the card's own.)
+    if (r.v.ev === 'attacks' && r.v.defender === undefined) return null;
+    return { v: { ...r.v, player: who }, i: r.i + more };
+  };
+}
+
+/**
+ * "Whenever a creature enchanted player controls enters", "... dies", "a land the chosen player controls enters": what the reader
+ * knows of "a creature", where who controls it, or last did, is that one player (TriggerIR.player; CR 303.4m, 603.10a).
+ */
+export function namedControllerEvent(base: P<TriggerIR>): P<TriggerIR> {
+  return (t, i, c) => {
+    if (!isWord(t[i], 'a', 'an')) return null;
+    for (let k = i + 2; k < i + 7 && t[k]?.k === 'word'; k++) {
+      const who = namedAt(t, k, false);
+      if (who === null) continue;
+      const long = who === 'chosen' ? 4 : 3;
+      if (!isWord(t[k + long - 1], 'controls')) return null;
+      const r = base([...t.slice(0, k), ...t.slice(k + long)], i, c);
+      if (!r || r.i <= k || (r.v.ev !== 'enters' && r.v.ev !== 'dies') || r.v.or || r.v.oneOrMore || r.v.whose !== undefined || r.v.subject !== undefined || r.v.player !== undefined || r.v.filter === undefined || r.v.filter.controller !== undefined) return null;
+      return { v: { ...r.v, player: who }, i: r.i + long };
+    }
+    return null;
   };
 }
 
@@ -158,6 +234,9 @@ const whose: P<'your' | 'opponent' | 'each'> = alt(
 
 /** "you become the monarch", "an opponent becomes the monarch" (CR 726.3). */
 export const becomesMonarchEvent: P<TriggerIR> = map(seq(whose, word('become', 'becomes'), lit('the monarch')), ([w]) => ({ ev: 'becomesMonarch' as const, whose: w }));
+
+/** "you complete a dungeon" (CR 309.7). */
+export const completesDungeonEvent: P<TriggerIR> = map(seq(whose, word('complete', 'completes'), lit('a dungeon')), ([w]) => ({ ev: 'completesDungeon' as const, whose: w }));
 
 /** "you win a coin flip", "a player wins a coin flip" (CR 705.2). */
 export const winsFlipEvent: P<TriggerIR> = map(seq(whose, word('win', 'wins'), lit('a coin flip')), ([w]) => ({ ev: 'winsFlip' as const, whose: w }));

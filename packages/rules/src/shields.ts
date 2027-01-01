@@ -13,6 +13,14 @@
 // effects on a hit (static abilities, protection, "prevent all" effects) are one choice together.
 import type { Derived, GameState, ObjId, PreventionShield, Seat, Target } from './state.js';
 import { apnapOrder } from './state.js';
+import { matchBody } from './layers.js';
+
+/** How much a shield for the next damage of one source still stops: more than any damage (CR 615.8). */
+export const ALL_OF_IT = 1_000_000_000;
+
+/** Whether the source is the one the shield was made against, and still what was asked for (CR 609.7b); true of a shield against anything. */
+export const fromChosen = (state: GameState, s: PreventionShield, src: Derived): boolean =>
+  s.from === undefined || (s.from.id === src.id && matchBody(state, s.from.filter, src, s.from.you, null));
 
 /** One hit as the planner needs it (damage.ts Hit). */
 export interface ShieldHit { src: Derived; to: Target; n: number; unpreventable?: true }
@@ -30,17 +38,23 @@ export interface ShieldPlan {
 
 const isAmount = (s: PreventionShield): s is PreventionShield & { left: number; id: string } => s.left !== undefined && s.id !== undefined;
 
+/** Whether a shield is still there: of this turn, or until a turn that has not begun. */
+export const shieldLasts = (state: GameState, s: PreventionShield): boolean => s.until !== undefined || s.turn === state.turn.number;
+
 /** The amount shields of this turn that still prevent something. */
 export function amountShields(state: GameState): (PreventionShield & { left: number; id: string })[] {
   return (state.shields ?? []).filter(isAmount).filter((s) => s.turn === state.turn.number && s.left > 0);
 }
 
-export function covers(s: PreventionShield, hit: ShieldHit, target: Derived | null, combat: boolean): boolean {
-  if (hit.unpreventable || (s.combat && !combat)) return false;   // CR 615.12
+export function covers(state: GameState, s: PreventionShield, hit: ShieldHit, target: Derived | null, combat: boolean): boolean {
+  if (hit.unpreventable || (s.combat && !combat) || !fromChosen(state, s, hit.src)) return false;   // CR 615.12
+  // "The next time a red creature would deal damage to you": only damage from such a source (CR 615.8).
+  if (s.sources && ((s.sources.only !== undefined && s.sources.only !== hit.src.id) || !matchBody(state, s.sources.filter, hit.src, s.sources.you, null))) return false;
+  if (s.objs === null) return true;
   if ('player' in hit.to) return (s.seats ?? []).includes(hit.to.player);
   if (!target) return false;
   if ((s.objs ?? []).includes(target.id)) return true;
-  return s.withPermanents === true && (s.seats ?? []).includes(target.controller);
+  return s.withPermanents !== undefined && (s.withPermanents === true || target.types.includes(s.withPermanents === 'creatures' ? 'creature' : 'planeswalker')) && (s.seats ?? []).includes(target.controller);
 }
 
 /**
@@ -56,7 +70,7 @@ export function plan(
   if (shields.length === 0) return null;
   const target = (i: number): Derived | null => { const to = (hits[i] as ShieldHit).to; return 'obj' in to ? byId.get(to.obj) ?? null : null; };
   const live = (i: number): boolean => { const h = hits[i] as ShieldHit; return h.n > 0 && ('player' in h.to || target(i) !== null); };
-  const on = (s: PreventionShield, i: number): boolean => live(i) && covers(s, hits[i] as ShieldHit, target(i), combat);
+  const on = (s: PreventionShield, i: number): boolean => live(i) && covers(state, s, hits[i] as ShieldHit, target(i), combat);
   if (!hits.some((_h, i) => shields.some((s) => on(s, i)))) return null;
 
   const rem = hits.map((h) => h.n);
@@ -83,7 +97,7 @@ export function plan(
         if (!otherDone.has(i) && other(i) > 0) options.push({ hit: i, shield: null, text: 'Apply the other prevention to ' + hitText(i) + ' first.' });
         for (const s of shields) {
           const l = left.get(s.id) ?? 0;
-          if (l > 0 && on(s, i)) options.push({ hit: i, shield: s.id, text: 'Use the shield that prevents the next ' + l + ' damage on ' + hitText(i) + '.' });
+          if (l > 0 && on(s, i)) options.push({ hit: i, shield: s.id, text: 'Use the shield that prevents ' + (s.nextTime ? 'all of the next' : 'the next ' + l) + ' damage on ' + hitText(i) + '.' });
         }
       }
       if (options.length === 0) break;

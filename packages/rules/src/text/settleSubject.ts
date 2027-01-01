@@ -46,19 +46,27 @@ function lastSaid(before: readonly StepIR[], other: boolean): Said {
  * so "it" said first of all is the permanent that says so, and so is the "it" of the toll after it.
  */
 function itselfFirst(body: AbilityBody): AbilityBody {
+  // "Whenever a creature dealt damage by enchanted creature this turn dies, put a +1/+1 counter on that creature": the enchanted one; on the one that died no counter is put.
+  if (body.kind === 'triggered' && body.when.damagedBy === 'attached' && body.when.ev === 'dies' && body.effect.steps[0]?.op === 'counters' && body.effect.steps[0].on.t === 'it' && body.effect.steps[0].on.noun === 'creature') {
+    return { ...body, effect: { ...body.effect, steps: [{ ...body.effect.steps[0], on: { t: 'enchanted' } }, ...body.effect.steps.slice(1)] } };
+  }
   if (body.kind !== 'activated' && !(body.kind === 'triggered' && body.when.ev === 'step')) return body;
   const [first, second, ...rest] = body.effect.steps;
-  if (first?.op !== 'counters' || first.on.t !== 'it') return body;
+  // ("At the beginning of enchanted creature's controller's upkeep, ... that creature": the one enchanted, settleThat.ts.)
+  if (first?.op !== 'counters' || first.on.t !== 'it' || (body.kind === 'triggered' && body.when.player === 'attachedController' && first.on.noun !== undefined)) return body;
   const itself: Ref = { t: 'self' };
   const next = second?.op === 'blightToll' && second.on.t === 'it' ? { ...second, on: itself } : second;
   return { ...body, effect: { ...body.effect, steps: [{ ...first, on: itself }, ...(next ? [next] : []), ...rest] } };
 }
 
-/** null: who is to connive cannot be said, so the line is left to the players. */
+/** "You may have it deal 2 damage to another creature you control": something else was chosen since it was spoken of. */
+const DEALT_BY_IT = '"from":{"t":"bound","name":"it"}';
+
+/** null: who is to connive or to deal the damage cannot be said, so the line is left to the players. */
 export function settleSubject(said: AbilityBody): AbilityBody | null {
   const body = itselfFirst(said);
   const words = JSON.stringify(body);
-  if (!words.includes('"op":"explore"') && !words.includes('"act":"connives"')) return body;
+  if (!words.includes('"op":"explore"') && !words.includes('"act":"connives"') && !words.includes(DEALT_BY_IT)) return body;
   let lost = false;
   const other = body.kind === 'triggered' && body.when.filter?.nameIsSelf !== true;
   const again = (r: Ref): Ref => (r.t === 'target' ? { ...r, i: SAID_BEFORE } : r);
@@ -77,6 +85,12 @@ export function settleSubject(said: AbilityBody): AbilityBody | null {
     return again(said);
   };
 
+  const dealer = (before: readonly StepIR[], as: Ref): Ref => {
+    const said = lastSaid(before, other);
+    if (said === 'unknown' || (said === 'event' && body.kind !== 'triggered')) lost = true;
+    return said === 'unknown' || said === 'event' ? as : again(said);
+  };
+
   const walk = (steps: readonly StepIR[], outer: readonly StepIR[]): StepIR[] => {
     const out: StepIR[] = [];
     let whom: Ref | null = null;   // of the connive being carried out: draw, discard, counters, acted
@@ -86,6 +100,7 @@ export function settleSubject(said: AbilityBody): AbilityBody | null {
       if (whom !== null && s.op === 'counters') { out.push({ ...s, on: whom }); return; }
       if (whom !== null && s.op === 'acted') { out.push({ ...s, what: whom }); whom = null; return; }
       if (s.op === 'explore' && isEventsOwn(s.what)) { out.push({ ...s, what: explorer([...outer, ...out]) }); return; }
+      if (s.op === 'damage' && s.from && isEventsOwn(s.from)) { out.push({ ...s, from: dealer([...outer, ...out], s.from) }); return; }
       const before = APART.has(s.op) ? [] : [...outer, ...out];
       const rec: Rec = { ...(s as unknown as Rec) };
       const done: StepIR[] = [];
