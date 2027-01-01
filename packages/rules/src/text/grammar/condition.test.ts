@@ -41,8 +41,8 @@ describe('conditions (CR 603.4, 611.3a)', () => {
     ["equipped creature didn't attack this turn", { c: 'not', cond: { c: 'attacked', what: { t: 'equipped' } } }],
     ['~ is equipped to a creature', { c: 'is', what: { t: 'equipped' }, filter: { types: ['creature'] } }],
     ['~ is attached to a legendary creature', { c: 'is', what: { t: 'enchanted' }, filter: { types: ['creature'], supertypes: ['legendary'] } }],
-    // A creature that "is equipped" has an Equipment on it, which is another question: not read.
-    ['~ is equipped', null],
+    // A creature that "is equipped" has an Equipment on it, which is another question.
+    ['~ is equipped', { c: 'is', what: { t: 'self' }, filter: { attached: 'equipped' } }],
     ["~ doesn't have a shield counter on it", { c: 'not', cond: { c: 'compare', a: { countersOn: { t: 'self' }, kind: 'shield' }, cmp: '>=', b: 1 } }],
     ['there are seven or more cards are in your graveyard', { c: 'compare', a: { cards: 'graveyard', of: 'you' }, cmp: '>=', b: 7 }],
     // Said of the instruction before: only inside an effect.

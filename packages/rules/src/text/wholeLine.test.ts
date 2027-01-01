@@ -23,7 +23,7 @@ const byHand = (a: AbilityIR, text: string): void => {
 
 describe('class 1: read instructions never run around an unread part', () => {
   it('a condition that was not read takes the whole line by hand; the event still triggers', () => {
-    const text = 'When ~ dies, draw a card if it was blocking. Otherwise, each opponent loses 1 life.';
+    const text = 'When ~ dies, draw a card if it was frobnicated. Otherwise, each opponent loses 1 life.';
     const a = one(text);
     expect(a.kind).toBe('triggered');
     expect(a.kind === 'triggered' && a.when).toStrictEqual({ ev: 'dies', filter: { nameIsSelf: true } });
@@ -135,7 +135,7 @@ describe('class 2: a trigger event is read to its comma or not at all', () => {
     for (const text of [
       'Whenever enchanted creature attacks for the first time each turn, draw a card.',
       'Whenever one or more creatures you control attack for the first time each turn, draw a card.',
-      'Whenever you sacrifice a permanent for the first time each turn, draw a card.',
+      'Whenever a creature you control blocks for the first time each turn, draw a card.',
       'Whenever you gain life for the second time each turn, draw a card.',
     ]) expect(one(text).kind, text).toBe('unread');
   });
@@ -169,7 +169,7 @@ describe('class 2: a trigger event is read to its comma or not at all', () => {
       'Whenever you cast a spell with {X} in its mana cost and its text, draw a card.',
       'Whenever ~ attacks while no other creatures are frobnicated, put a stun counter on it.',
       'Whenever a creature attacks the frobnicated player, put a +1/+1 counter on it.',
-      'Whenever an opponent draws a card except the first one they draw in each of their draw steps, you gain 1 life.',
+      'Whenever an opponent draws a card except the first one they draw in each of their end steps, you gain 1 life.',
       'When ~ enters, if you control a Mountain and a frobnicated widget, draw a card.',
     ]) expect(one(text).kind, text).toBe('unread');
   });
@@ -182,13 +182,13 @@ describe('class 2: a trigger event is read to its comma or not at all', () => {
 
 describe('class 3: a sentence that speaks of the one before it stays with its line', () => {
   it('a rider on a mana ability is not dropped: the line is by hand', () => {
-    const text = '{T}: Add {G}. When that mana is spent to cast a creature spell, it gains haste until end of turn.';
+    const text = '{T}: Add {G}. When that mana is spent to cast a creature spell, it perpetually gains haste.';
     byHand(one(text), text);
   });
 
   it('"when ... this way" is no standing trigger', () => {
     for (const text of [
-      '{R}: ~ gets +1/+0 until end of turn. When its power becomes 3 this way, it deals 3 damage to any target.',
+      '{R}: ~ gets +1/+0 until end of turn. When its toughness becomes 3 this way, it deals 3 damage to any target.',
       '{T}: Draw a card, then discard a card. When you mill a nonland card this way, put two charge counters on up to one target artifact.',
     ]) {
       const all = compileText(text);
@@ -227,7 +227,7 @@ describe('the guard: an ability with unread words has no automatic instruction',
     ['At the beginning of your upkeep, frobnicate. Then draw a card.'],
     ['At the beginning of your end step, create a 1/1 white Soldier creature token, where X is the number of frobs.'],
     ['{T}: Add {G}. Spend this mana only to frobnicate.'],
-    ['{T}: Add {G}. When that mana is spent to cast a creature spell, it gains haste until end of turn.'],
+    ['{T}: Add {G}. When that mana is spent to cast a creature spell, it perpetually gains haste.'],
     ['{1}: ~ gets +1/+0 until end of turn. When its power becomes 3 this way, draw a card.'],
     ['{2}, {T}: Destroy target creature. Its controller frobnicates.'],
     ['{2}, {T}, Frobnicate: Destroy target creature.'],
