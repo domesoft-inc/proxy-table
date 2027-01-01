@@ -18,6 +18,8 @@ function half(t: Toks, from: number, c: ParseCtx, side: 'friend' | 'foe'): { ste
     const line = t.slice(i, end);
     const at = line.findIndex((k, j) => k.k === 'word' && k.w === side && j > 0 && lit('each')(line, j - 1, c) !== null);
     if (at < 0) break;
+    // "Each friend draws a card and each player gains 1 life": every player, whom the side they are on would leave out.
+    if (line.some((k) => k.k === 'word' && /^players?$/.test(k.w))) return null;
     said.push(...line.map((k, j) => (j === at ? { ...k, w: 'player', raw: 'player' } as Toks[number] : k)));
     i = end;
   }

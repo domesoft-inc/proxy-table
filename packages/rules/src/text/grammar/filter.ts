@@ -533,6 +533,8 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
   const before = lastIsCreature(n);
   const aboutCreatures = before === null ? [] : sufs.v.filter((s) => ofCreaturesOnly(s));
   if (before !== null && aboutCreatures.length > 0) {
+    // "Modified artifact or creature with flying": what an adjective has put among the alternatives already would be lost.
+    if (f.anyOf && !n.anyOf) return null;
     const mine: ObjectFilter = { types: ['creature'] };
     for (const s of aboutCreatures) for (const [key, value] of Object.entries(s)) {
       if (key in mine) return null;

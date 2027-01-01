@@ -163,8 +163,8 @@ export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('with power x'), not(word('or', 'plus', 'minus'))), (): Part => ({ powerIs: { cmp: '=', n: { x: true } } })),
   map(lit('the monarch controls'), (): Part => ({ trait: { monarchs: true } })),
   // "Controlled by a player who was dealt combat damage by three or more Pirates this turn" (CR 510.2).
-  map(seq(lit('controlled by (a|an) (player|opponent) who was dealt combat damage by'), number, lit('or more'), lazy(() => filterPhrase), lit('this turn')), ([, n, , f]): Part | null =>
-    (!f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { trait: { controllerHitBy: { turnEvents: { ev: 'dealsDamage', filter: f.f, combat: true }, n } } })),
+  map(seq(lit('controlled by'), alt(map(lit('a player'), () => false), map(lit('an opponent'), () => true)), lit('who was dealt combat damage by'), number, lit('or more'), lazy(() => filterPhrase), lit('this turn')), ([, theirs, , n, , f]): Part | null =>
+    (!f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { ...(theirs ? { controller: 'opponent' as const } : {}), trait: { controllerHitBy: { turnEvents: { ev: 'dealsDamage', filter: f.f, combat: true }, n } } })),
   map(lit("that (don't|doesn't) have a name"), (): Part => ({ trait: { nameless: true } })),
   map(alt(lit("you don't own"), lit("but don't own")), (): Part => ({ trait: { notYours: true } })),
   // {H} stands for any Phyrexian mana symbol (CR 107.4g).
