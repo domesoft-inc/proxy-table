@@ -136,6 +136,7 @@ export function replaceStep(s: Extract<StepIR, { op: 'replace' }>, w: ReplaceWor
   if (r.event === 'zoneChange' && s.what) return 'if ' + w.ref(s.what) + (s.dur === 'untilEOT' ? ' would die this turn, exile it instead' : ' would leave the battlefield, exile it instead of putting it anywhere else');
   if (r.event === 'zoneChange' && s.dur === 'untilEOT' && r.match.what !== undefined && r.match.what !== 'self') return 'if ' + thing(r.match.what, w) + ' would be put into a graveyard from the battlefield this turn, exile it instead';
   if (r.event === 'enter' && r.apply.k === 'entersTapped' && typeof r.match.what === 'object') return w.many(r.match.what) + ' enter tapped ' + w.dur(s.dur).trim();
+  if (r.event === 'enter' && r.apply.k === 'entersWithCounters' && typeof r.match.what === 'object' && typeof r.apply.n === 'number') return 'each ' + w.a(r.match.what).replace(/^an? /, '') + ' enters with ' + (r.apply.n === 1 ? 'an additional ' + r.apply.kind + ' counter' : r.apply.n + ' additional ' + r.apply.kind + ' counters') + ' on it ' + w.dur(s.dur).trim();
   if (r.event === 'damage') {
     if (s.from) { const said = damageWords(r, w.ref(s.from), s.dur === 'untilEOT' ? ' this turn' : '', w) ?? 'a replacement effect'; return s.dur === 'untilEOT' ? said : w.dur(s.dur).trim() + ', ' + said; }
     const body = damageWords(r, r.match.source === undefined ? 'a source' : sourceText(r.match.source, w), s.dur === 'untilEOT' ? ' this turn' : '', w) ?? 'a replacement effect';

@@ -451,13 +451,13 @@ function whoText(c: ConditionIR, many: boolean): string {
     // Written of "you": "you control fewer creatures than that player".
     const more = c.cmp === '<' ? 'more ' : 'fewer ';
     if ('count' in c.a) { const { controller: _c, ...f } = c.a.count; return 'who ' + (many ? 'control ' : 'controls ') + more + filterText(f, true) + ' than you'; }
-    if ('cards' in c.a) return 'who ' + has + ' ' + more + 'cards in hand than you';
+    if ('cards' in c.a) return 'who ' + has + ' ' + more + 'cards in ' + c.a.cards + ' than you';
     // Compared with someone else than you: "opponents who have less life than defending player".
     if ('lifeOf' in c.a && c.a.lifeOf === 'thatPlayer' && 'lifeOf' in c.b && c.b.lifeOf !== 'you') return 'who ' + has + ' ' + (c.cmp === '<' ? 'less' : 'more') + ' life than ' + PLAYER_WORDS[c.b.lifeOf];
     if ('lifeOf' in c.a) return 'who ' + has + ' ' + (c.cmp === '<' ? 'more' : 'less') + ' life than you';
   }
   if (c.c === 'compare' && typeof c.a === 'object' && typeof c.b === 'number' && (c.cmp === '<=' || c.cmp === '>=')) {
-    if ('cards' in c.a) return 'who ' + has + ' ' + (c.cmp === '<=' && c.b === 0 ? 'no' : c.b + (c.cmp === '<=' ? ' or fewer' : ' or more')) + ' cards in hand';
+    if ('cards' in c.a) return 'who ' + has + ' ' + (c.cmp === '<=' && c.b === 0 ? 'no' : c.b + (c.cmp === '<=' ? ' or fewer' : ' or more')) + ' cards in ' + (c.a.cards === 'hand' ? 'hand' : 'their ' + c.a.cards);
     if ('lifeOf' in c.a) return 'who ' + has + ' ' + c.b + (c.cmp === '<=' ? ' or less' : ' or more') + ' life';
     if ('poison' in c.a) return 'who ' + has + ' ' + c.b + (c.cmp === '<=' ? ' or fewer' : ' or more') + ' poison counters';
   }
@@ -1914,7 +1914,7 @@ function costPartWords(p: OwnPart<CostPart>): string {
       if (p.orYard && p.what.t === 'choose') return 'exile ' + (p.orMore ? (p.n === 1 ? 'one' : amountText(p.n)) + ' or more ' + filterText({ ...p.what.filter, other: undefined }, true) : p.n === 1 ? aFilter({ ...p.what.filter, other: undefined }) : amountText(p.n) + ' ' + filterText({ ...p.what.filter, other: undefined }, true)) + ' from among permanents you control and cards in your graveyard';
       return 'exile ' + (p.what.t === 'self' ? '~' + (p.from ? ' from your ' + p.from : '') : choose(p.what.filter, p.n));
     case 'toGraveyard':
-      if (p.opponents) return "put a card an opponent owns from exile into that player's graveyard";
+      if (p.opponents) return p.n === 1 ? "put a card an opponent owns from exile into that player's graveyard" : 'put ' + amountText(p.n) + " cards your opponents own from exile into their owners' graveyards";
       return 'put ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n)) + " into its owner's graveyard";
     case 'returnToHand': return 'return ' + (p.what.t === 'self' ? '~' : choose(p.what.filter, p.n)) + " to its owner's hand";
     case 'reveal': return p.all ? 'reveal your hand' : p.what.t === 'self' ? 'reveal ~' + (p.from ? ' from your hand' : '') : p.orYours ? 'behold ' + aFilter(p.what.filter) : 'reveal ' + choose({ ...p.what.filter, zone: 'hand', controller: 'you' }, p.n);
@@ -2983,6 +2983,13 @@ const wellSaid = (said: string): string => said
   .replace(/\bsuspected suspected\b/g, 'suspected').replace(/\byou may may\b/g, 'you may').replace(/\byou you\b/g, 'you').replace(/\ban (?=Unicorn)/g, 'a ')
   .replace(/\b([Cc])reate 1 (\d+\/\d+ [^.,"]*?creature token)s\b/g, '$1reate a $2')
   .replace(/\bup to 1 creatures\b/g, 'up to one creature')
+  .replace(/\b(creature|land|artifact|enchantment|planeswalker)(s?) permanents?\b(?! cards?\b)/g, '$1$2')
+  // "Search your library for a card with mana value 2": what is said of a card after the word has that word once.
+  .replace(/\bcard ((?:with (?:mana value|the same name|flashback|disturb|power|toughness)|named|that's an?) (?:(?! and | then | a card| from )[^.,])*?) (cards?)(?=,|\.| and )/g, '$2 $1')
+  .replace(/\bcard (that's (?:enchanted|equipped)|with an? [^.,]*? on it) or a card that's (?=enchanted|equipped)/g, 'card $1 or ')
+  .replace(/\bit's a card that's (?=enchanted|equipped)/g, "it's ")
+  .replace(/\bif not you've /g, "if you haven't ").replace(/\bif not ~ escaped\b/g, 'unless it escaped')
+  .replace(/\b(players|creatures)'s\b/g, "$1'").replace(/\b(any number of target players') graveyard\b/g, '$1 graveyards')
   .replace(/\bthe top a card (for each [^.]*?) of (your library|that player's library)/g, 'the top card of $2 $1')
   .replace("reveal the top card of your library, then return it to its owner's hand", 'reveal the top card of your library and put it into your hand');
 
