@@ -41,17 +41,17 @@ async function playTheComputer(): Promise<void> {
 
 describe('starting a game against the computer', () => {
   it('goes back to the start with the reason when its part of the app cannot be loaded', async () => {
-    vi.doMock('../offline/offlineRoom.js', () => {
+    vi.doMock('../offline/workerRoom.js', () => {
       throw new Error('the chunk could not be fetched');
     });
     await playTheComputer();
     expect(visible(root)).not.toContain('Creating your room');
     expect(visible(root)).toContain('The game against the computer could not be loaded.');
-    vi.doUnmock('../offline/offlineRoom.js');
+    vi.doUnmock('../offline/workerRoom.js');
   });
 
   it('and with what the room said when it will not seat the player', async () => {
-    vi.doMock('../offline/offlineRoom.js', () => ({
+    vi.doMock('../offline/workerRoom.js', () => ({
       connectOffline: () => {
         throw new Error('That name cannot be used.');
       },
@@ -59,6 +59,6 @@ describe('starting a game against the computer', () => {
     await playTheComputer();
     expect(visible(root)).not.toContain('Creating your room');
     expect(visible(root)).toContain('That name cannot be used.');
-    vi.doUnmock('../offline/offlineRoom.js');
+    vi.doUnmock('../offline/workerRoom.js');
   });
 });

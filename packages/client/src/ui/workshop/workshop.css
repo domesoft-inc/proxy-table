@@ -214,6 +214,11 @@ body.pt-motion-off .ws *, body.pt-motion-off .ws *::before, body.pt-motion-off .
 .ws-import-row:hover { background: var(--panel-2); }
 .ws-import-row .ws-row-main { flex: 1; }
 
+/* the keyword list */
+.ws-keyword { flex: none; padding: 8px 10px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.ws-keyword-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ws-keyword p { margin: 3px 0 0; color: var(--dim); }
+
 /* groups in the list */
 .ws-group { flex: none; display: flex; align-items: center; gap: 2px; position: sticky; top: 0; z-index: 1; background: var(--panel); border: 1px solid transparent; border-radius: 9px; }
 .ws-group.over, .ws-row.over { border-color: var(--accent-2); background: rgb(94 224 197 / 14%); }

@@ -111,6 +111,9 @@ in the set files, and are listed after **Copy current XMLs**, until the workshop
 brought in before the list worked this way appears once you tick it in an import again, which replaces
 its fields with Card Anvil's.
 
+**Keywords** opens a search over every keyword and what it means: first the ones your own sets invent (from the
+explanation in brackets on a card), with how many cards use each, then the game's.
+
 **Import from Card Anvil** also lets you choose which group of the set the ticked cards go into.
 
 To give the others your changes, press **Files to upload**. A file window opens: drag the set files
@@ -151,6 +154,10 @@ only after a yes, however few they are by then. A yes holds for the files asked 
 (`needsYes` in `cardSync.ts`, `needs_yes` in `sync.rs`).
 
 ## Trying a change
+
+**Players use the desktop app only, so try a change that players see in the app before counting it as
+done.** The browser is fine while working on it and for quick checks, but say which of the two a
+change was tried in.
 
 Most of the app is the client, and most client work needs no desktop build:
 

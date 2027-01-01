@@ -4,7 +4,7 @@ import { DeckLoadError } from '../data/cardIndex.js';
 import { indexCard, lookup, makeView, playerSummary } from '../testing/tableKit.js';
 import {
   commanderChoices, deckChoice, deckColors, deckMatches, deckProblem, folderTrouble, ageText, defaultRoomName, heldDeckNotice, loadProgress, missingWords, roomLink, roomRow, roomStateText, seatRows, selectDeck, settleDeck, shareHint, watchingText,
-  startState, statusMessage, summarizeDeck, type DeckSelection,
+  mayVote, startState, statusMessage, summarizeDeck, type DeckSelection,
 } from './lobbyModel.js';
 
 const index = lookup([
@@ -176,6 +176,18 @@ describe('the waiting room', () => {
     ['says both when a deck and a connection are missing', [['Ann', false], ['Bob', true, false]], false, `Waiting for a deck from Ann. Bob${offline}`],
   ] as [string, [string, boolean, boolean?][], boolean, string][])('start state: %s', (_, seats, canStart, text) => {
     expect(startState(room(seats))).toEqual({ canStart, text });
+  });
+
+  it('does not offer to start a rules game alone, which the server would refuse', () => {
+    const view = room([['Ann', true]]);
+    const solo = startState({ ...view, settings: { ...view.settings, mode: 'rules' } });
+    expect(solo).toEqual({ canStart: false, text: 'A rules game needs a second player. Add a computer player, or wait for someone to join.' });
+  });
+
+  it('takes no new vote to start from a player alone at a rules table, but lets one be withdrawn', () => {
+    const alone = room([['Ann', true]]);
+    const rules = { ...alone, settings: { ...alone.settings, mode: 'rules' as const } };
+    expect([mayVote(rules, false), mayVote(rules, true), mayVote(alone, false)]).toEqual([false, true, true]);
   });
 
   it('allows a solo test but says nobody can join afterwards', () => {

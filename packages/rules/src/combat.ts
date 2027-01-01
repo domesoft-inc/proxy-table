@@ -39,6 +39,7 @@ import {
   timesRuled,
 } from './rules.js';
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
+import { skipsAttack } from './passing.js';
 import type { CombatAttacker, CombatState, Derived, GameState, Json, ObjId, Seat, Target, TaskOf } from './state.js';
 import {
   apnapOrder, attackersLastTurn, countersOn, findObject, getObject, hasType, isCommander, isPlaying, isSummoningSick, makeCombat, opponentsOf, playerOf, sameTarget,
@@ -374,6 +375,11 @@ function askAttackers(state: GameState, lib: CardLibrary, task: TaskOf<'declareA
   const rb = ruleBoard(state, lib, Object.values(b));
   const must: ObjId[] = mustAttack(state, b, rb, options);
   const forced = mostForced(rb, options, must, (id) => requirementsOn(state, b, rb, options.find((o) => o.id === id)));
+  // "Pass to end of turn": no attack, unless one must be made and there is something to choose.
+  if (must.length === 0 && skipsAttack(state)) {
+    declareThese(state, lib, [], [], {});
+    return;
+  }
   const prompt = makePrompt(state, {
     seat: state.turn.active,
     title: 'declaring attackers',
