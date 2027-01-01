@@ -371,3 +371,18 @@ it.each([
   const held = t.sc.find('Test Held');
   expect([held.counters, held.status.tapped, t.sc.find('Test Whip').counters]).toStrictEqual([counters, tapped, {}]);
 });
+
+it('"if {R} was spent to cast this spell, it deals ...", "it deals 2 damage to each player who ...": the spell deals it (CR 608.2c)', () => {
+  const t = playedWhole({
+    libraries: libraries(), battlefield: [[], [bear('Test Cub', '3/3')]],
+    hands: [[readCard('Test Spout', 'Sorcery', '{2}{R/G}', 'If {R} was spent to cast this spell, it deals 3 damage to each creature without flying. If {G} was spent to cast this spell, it deals 3 damage to each creature with flying.')], []],
+  });
+  t.cast(0, 'Test Spout');
+  expect(t.names(t.sc.state.zones.battlefield)).toStrictEqual([]);
+  const u = playedWhole({
+    libraries: libraries(), battlefield: [[], [bear('Test Cub', '3/3')]],
+    hands: [[readCard('Test Strife', 'Sorcery', '{R}', 'Test Strife deals 2 damage to each green creature. It deals 2 damage to each player who controls a green creature.')], []],
+  });
+  const dealt = u.cast(0, 'Test Strife').flatMap(({ e }) => (e.k === 'damage' ? [e.src] : []));
+  expect([u.life(0), u.life(1), dealt.length, new Set(dealt).size]).toStrictEqual([40, 38, 2, 1]);
+});

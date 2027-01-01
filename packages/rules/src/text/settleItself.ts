@@ -276,11 +276,35 @@ export function settleLoneTarget(body: AbilityBody): AbilityBody {
 const IT_DEALS = /\bdamage (?:equal to [^.]* )?to [^.]*?(?:\. (?:then )?|,? (?:and|then|and then) )it (?:also )?deals\b/i;
 
 /**
+ * "If {R} was spent to cast this spell, it deals 3 damage to each creature without flying", "~ deals 2 damage to each white creature. It deals
+ * 2 damage to each player who ...": the spell, as long as nothing but it was spoken of, or several at once, which are no "it" (CR 608.2c).
+ */
+function spellDeals(e: EffectIR): EffectIR {
+  const steps: StepIR[] = [];
+  for (const [i, s] of e.steps.entries()) {
+    let out: StepIR = s;
+    if (s.op === 'damage' && plainIt(s.from)) { const { from: _it, ...rest } = s; out = rest; }
+    else if ((s.op === 'if' && !/"t":"(?:target|it|bound)"/.test(JSON.stringify(s.cond))) || s.op === 'eachDoes') {
+      const rec = { ...(s as unknown as Rec) };
+      for (const k of INNER) if ((rec[k] as EffectIR | undefined)?.steps) rec[k] = spellDeals(rec[k] as EffectIR);
+      out = rec as unknown as StepIR;
+    }
+    steps.push(out);
+    if (!onlyDeals(out)) return { ...e, steps: [...steps, ...e.steps.slice(i + 1)] };
+  }
+  return { ...e, steps };
+}
+/** Nothing but damage of the spell to several at once, here or under its conditions. */
+const onlyDeals = (s: StepIR): boolean => (s.op === 'damage' ? s.from === undefined && (s.to.t === 'each' || s.to.t === 'player' || (s.to.t === 'bound' && s.to.name === 'player'))
+  : (s.op === 'if' || s.op === 'eachDoes') && INNER.every((k) => ((s as unknown as Rec)[k] as EffectIR | undefined)?.steps?.every(onlyDeals) ?? true));
+
+/**
  * "{T}: ~ deals 2 damage to target creature. It deals damage equal to its power to itself": the one that dealt the damage before goes on
  * dealing, not what was damaged, which the engine holds as "it" (CR 608.2c). Null when it was something else than ~ that dealt
  * it, or a spell, which has no power and can't be dealt damage: whom the sentence means is not told.
  */
-export function settleDealer(body: AbilityBody, words: string): AbilityBody | null {
+export function settleDealer(said: AbilityBody, words: string): AbilityBody | null {
+  const body = said.kind === 'spell' ? { ...said, effect: spellDeals(said.effect) } : said;
   if (!('effect' in body) || !IT_DEALS.test(words)) return body;
   let clear = true;
   const walk = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s, i): StepIR => {
