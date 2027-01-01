@@ -465,7 +465,7 @@ describe('state triggers (CR 603.8)', () => {
 describe('what is left unread on purpose', () => {
   it('"enchanted player" and "the monarch" where the engine does not know whom the words mean', () => {
     for (const [type, text] of [
-      ['Enchantment \u{2014} Aura', "Enchant player\nEnchanted player can't gain life."],
+      ['Enchantment \u{2014} Aura', "Enchant player\nEnchanted player gets +2/+2."],
       ['Sorcery', 'Enchanted player draws a card.'],
       ['Enchantment', 'The monarch has "Whenever you cast a spell, draw a card for each creature you control."'],
     ] as const) {

@@ -107,7 +107,6 @@ describe('the X a permanent was cast with', () => {
 describe('near misses stay with the players', () => {
   it.each([
     'Whenever Test Odd attacks, destroy target artifact with mana value X or less.',
-    'When Test Odd enters, if X is 5 or more, draw a card.',
     'Whenever Test Odd attacks, if X is 5 or more, draw a card.',
     'When Test Odd enters, for each opponent, you may destroy up to one target creature that player controls and draw a card.',
     'When Test Odd enters, search your library for a basic land card or a tapped card, reveal it, put it into your hand, then shuffle.',

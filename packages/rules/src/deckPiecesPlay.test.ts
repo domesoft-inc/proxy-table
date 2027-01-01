@@ -17,7 +17,7 @@ describe('what is not read', () => {
   it.each([
     'You may cast an instant or sorcery spell from among them without paying its mana cost.',
     '{1}: Target creature you control gains flying until end of turn. Put this creature\'s counters on that creature.',
-    'Equip abilities your opponents activate cost {2} less to activate.',
+    'Equip abilities players activate cost {2} less to activate.',
     'Return a nonland card of an opponent\'s choice from their graveyard to your hand.',
   ])('%s', (text) => { expect(() => readCard('Test Reader', 'Enchantment', '{1}', text)).toThrow(); });
 });

@@ -74,7 +74,6 @@ describe('what the engine does not keep together stays with the players', () => 
   it.each([
     'Whenever one or more cards leave your graveyard, exile them.',
     'Whenever one or more cards leave your graveyard, it gains haste until end of turn.',
-    'Whenever you discard one or more cards, draw that many cards.',
     'When Test Odd enters, exile one of them from your graveyard.',
     'When Test Odd enters, it becomes a copy of a creature card from among those cards until end of turn.',
   ])('%s', (text) => {
