@@ -497,6 +497,8 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   ...shielded,
   map(seq(thisTurn, punct(','), hexproofSeen), ([, , r]) => [ruleStep('you', r, 'untilEOT')]),
   map(seq(cantSentence(anyone), duration), ([s, dur]) => cantSteps(s, dur)),
+  // "That player can't gain life for the rest of the game" (CR 611.2a).
+  map(seq(cantSentence(anyone), lit('for the rest of the game')), ([s]) => (s.cants.length === 1 && s.cants[0]?.what === 'gainLife' ? [ruleStep(s.who, { k: 'playerCant', who: s.who, what: 'gainLife' }, 'permanent')] : null)),
   map(seq(duration, punct(','), cantSentence(anyone)), ([dur, , s]) => cantSteps(s, dur)),
   // "You and permanents you control gain hexproof until end of turn" (CR 702.11b, 702.11d): what is controlled as it resolves (CR 611.2c).
   map(seq(lit('you and'), filterPhrase, lit('gain hexproof'), duration), ([, f, , dur]): StepIR[] | null => (!f.plural || f.f.controller !== 'you' || (f.f.zone !== undefined && f.f.zone !== 'battlefield') || dur === 'permanent' ? null

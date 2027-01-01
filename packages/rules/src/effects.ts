@@ -65,6 +65,7 @@ import { pick, splitOneOf, splitToken, whichToken } from './effects/pick.js';
 import { gameEnd, playerRule } from './effects/gameEnd.js';
 import { chooseValue, eachNames, roll } from './effects/chance.js';
 import { combatRule, becomeBlocked } from './effects/combat.js';
+import { outside } from './effects/outside.js';
 import { drawn, takeInitiativeStep, venture } from './effects/dungeons.js';
 import { becomeMonarchStep, dayNightStep, speedUpStep, designate, emblem } from './effects/designations.js';
 import { eachDoes, eachOne, inTurn, setIt } from './effects/inTurn.js';
@@ -350,6 +351,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   keepOut,
   phaseOut: phaseOutStep, ownerMayCast, wheel, eachNames, unattach: unattachStep,
   search, _searchTogether: searchTogether, _discardTogether: discardTogether, _sacrificeTogether: sacrificeTogether,
+  outside,
   shuffle,
   shuffleInto,
   ownerTucks,

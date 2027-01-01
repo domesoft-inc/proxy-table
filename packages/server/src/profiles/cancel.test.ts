@@ -10,7 +10,7 @@ describe('a cancelled cast', () => {
     const g = rulesGame();
     const host = (g as unknown as { g: { rules: unknown } }).g.rules as { game: unknown; commit(r: unknown, undoBy: null): void; send(e: unknown): void };
     const state = { ...quiet, casting: null, v: 1 };
-    host.game = { state, lib: {}, undo: null, past: [], counts: [newCount()], result: 'taken' };
+    host.game = { state, lib: {}, undo: null, past: [], counts: [newCount()], brought: new Map(), result: 'taken' };
     // Only the bookkeeping around the counts is under test, not the sending.
     host.send = () => void (host.game as { counts: ReturnType<typeof newCount>[] }).counts[0]!.stats.spells++;
     for (let i = 0; i < 3; i++) {
@@ -24,7 +24,7 @@ describe('a cancelled cast', () => {
     const g = rulesGame();
     const host = (g as unknown as { g: { rules: unknown } }).g.rules as { game: unknown; commit(r: unknown, undoBy: null): void; send(e: unknown): void };
     const state = { ...quiet, casting: null, v: 1 };
-    host.game = { state, lib: {}, undo: null, past: [], counts: [newCount()], result: 'taken' };
+    host.game = { state, lib: {}, undo: null, past: [], counts: [newCount()], brought: new Map(), result: 'taken' };
     const game = host.game as { counts: ReturnType<typeof newCount>[]; beforeCast?: unknown };
     host.send = () => void game.counts[0]!.stats.spells++;
     // A cast that is made: what it counted stays, and its snapshot goes with it.
@@ -44,7 +44,7 @@ describe('a cancelled cast', () => {
     const host = (g as unknown as { g: { rules: unknown } }).g.rules as { game: unknown; commit(r: unknown, undoBy: number | null): void; send(e: unknown): void; undo(seat: number): void };
     const state = { ...quiet, casting: null, v: 1 };
     const paying = { ...quiet, casting: { seat: 0 }, v: 2 };
-    host.game = { state, lib: {}, undo: null, past: [], counts: [newCount(), newCount()], result: 'taken' };
+    host.game = { state, lib: {}, undo: null, past: [], counts: [newCount(), newCount()], brought: new Map(), result: 'taken' };
     const game = host.game as { state: { casting: unknown }; counts: ReturnType<typeof newCount>[]; beforeCast?: unknown };
     host.send = () => void game.counts[0]!.stats.spells++;
     host.commit({ state: paying, events: [] }, 0);

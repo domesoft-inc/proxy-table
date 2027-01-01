@@ -21,7 +21,7 @@ import { ORDINAL_WORDS } from './vocab.js';
 import { attackYou } from './shields.js';
 import { thatRef } from './referents.js';
 import { nthEvent } from './triggerLimits.js';
-import { becomesMonarchEvent, completesDungeonEvent, dayNightEvent, winsFlipEvent, namedPlayerEvent, namedPlayerStep, ringTemptsEvent } from './designations.js';
+import { becomesMonarchEvent, completesDungeonEvent, dayNightEvent, winsFlipEvent, namedControllerEvent, namedPlayerEvent, namedPlayerStep, ringTemptsEvent } from './designations.js';
 import { condition } from './condition.js';
 import { eventsMore, selfOrHost } from './eventsMore.js';
 import { eventsWide, whenInTurn } from './eventsWide.js';
@@ -354,7 +354,7 @@ const plainEvent: P<TriggerIR> = (t, i, c) => {
   // (attackYou: grammar/shields.ts, with its own care about "them".)
   const base = longest(knownEvent, moreEvents, nthEvent, attackYou, becomesMonarchEvent, completesDungeonEvent, dayNightEvent, winsFlipEvent, ringTemptsEvent, eventsMore, eventsWide, rareEvents);
   // "enchanted player casts a spell", "the monarch draws a card" (designations.ts).
-  const r = longest(base, namedPlayerEvent(base))(t, i, c);
+  const r = longest(base, namedPlayerEvent(base), namedControllerEvent(base))(t, i, c);
   if (!r) return null;
   const late = whenInTurn(r.v)(t, r.i, c);
   if (late) return late;

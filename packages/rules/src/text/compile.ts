@@ -630,6 +630,15 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
   if (theirs && body.kind === 'triggered' && ['dies', 'enters', 'leaves'].includes(body.when.ev) && hit?.op === 'damage' && hit.to.t === 'bound' && hit.to.name === 'player') {
     return settleThatPlayer({ ...body, effect: { ...body.effect, steps: [{ ...hit, to: { t: 'player', p: 'controllerOfIt' } }, ...body.effect.steps.slice(1)] } });
   }
+  // "Whenever a creature enchanted player controls enters, that player loses 1 life": that one player. With a target to choose it may be somebody else.
+  const named = body.kind === 'triggered' && (body.when.ev === 'enters' || body.when.ev === 'dies') ? body.when.player : undefined;
+  if (named === 'enchanted' || named === 'chosen') {
+    const said = JSON.stringify(body.effect);
+    if (!/"thatPlayer"|"t":"bound","name":"player"/.test(said)) return asksThem ? { ...body, effect: { steps: [{ op: 'manual', text: effectText(body.effect) }] } } : body;
+    if (asksThem || said.includes('"t":"target"')) return { ...body, effect: { steps: [{ op: 'manual', text: effectText(body.effect) }] } };
+    const who = named === 'enchanted' ? 'enchantedPlayer' : 'chosenPlayer';
+    return { ...body, effect: JSON.parse(said.split('"thatPlayer"').join('"' + who + '"').split('{"t":"bound","name":"player"}').join('{"t":"player","p":"' + who + '"}')) as EffectIR };
+  }
   if (!asksThem && !JSON.stringify(body.effect).includes('"thatPlayer"')) return body;
   // (A quick way out only: quoted abilities are left out step by step below.)
   if (body.kind === 'triggered') {
@@ -708,6 +717,8 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
           else if (st.prev && aboutTheirs(st.prev) && !(st.prev.op === 'move' && st.prev.under === 'you') && !own.includes('"t":"target"')) out = JSON.parse(JSON.stringify(s).split('"thatPlayer"').join('"controllerOfIt"')) as StepIR;
           // (Of damage dealt to you: who controlled its source then, which may be a spell that is gone by now, CR 608.2h.)
           else if (plain && theirs && st.prev === undefined) out = { ...s, who: body.kind === 'triggered' && body.when.ev === 'dealsDamage' && body.when.whose === 'your' ? 'controllerOfSource' : 'controllerOfIt' } as StepIR;
+          // "Whenever a land an opponent controls enters, that player exiles the top two cards of their library": who controls it.
+          else if (theirs && st.prev === undefined && s.op === 'impulse' && body.kind === 'triggered' && body.when.ev === 'enters' && !own.includes('"t":"target"')) { out = JSON.parse(JSON.stringify(s).split('"thatPlayer"').join('"controllerOfIt"')) as StepIR; }
           else out = { op: 'manual', text: cap(effectText({ steps: [s] })) };
         }
         if ('who' in s && (s.who === 'targetPlayer' || s.who === 'targetOpponent')) st.named = true;
@@ -1452,6 +1463,13 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   const text = mendOffer(written).replace(/^(when(?:ever)? ~) (enter|attack|block|die)(?= (?:or|and) |,)/i, '$1 $2s').replace(/^(when(?:ever)? ~ (?:enters|attacks|blocks|dies) or) (attack|block|die)(?=,)/i, '$1 $2s');
   // "As long as ~ is in the command zone or on the battlefield, ..." and the same words as the
   // condition of a trigger: where the ability works (CR 113.6, ir.worksIn), not a condition to check.
+  // "At the beginning of your upkeep, if ~ is in the command zone, ...": there alone (CR 113.6b).
+  const commandOnly = /(?<=^(?:when|whenever|at) [^.]*?,) if ~ is in the command zone,/i.exec(text);
+  if (commandOnly) {
+    const r = readAbility(text.slice(0, commandOnly.index) + text.slice(commandOnly.index + commandOnly[0].length), modes, f, c);
+    if (!r || r.loose || r.bodies.length === 0 || !r.bodies.every((b) => b.kind === 'triggered' && b.zone === undefined)) return null;
+    return { ...r, bodies: r.bodies.map((b) => ({ ...b, zone: 'command' }) as AbilityBody) };
+  }
   const fromCommand = /^as long as ~ is in the command zone or on the battlefield, |(?<=^(?:when|whenever|at) [^.]*?,) if ~ is in the command zone or on the battlefield,/i.exec(text);
   if (fromCommand) {
     const r = readAbility(text.slice(0, fromCommand.index) + text.slice(fromCommand.index + fromCommand[0].length), modes, f, c);

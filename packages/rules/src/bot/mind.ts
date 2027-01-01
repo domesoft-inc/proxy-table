@@ -624,6 +624,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       return { k: 'yesNo', yes: true };
     }
     case 'chooseObjects': return pick(t, p, b);
+    // The computer player owns no cards outside the game.
+    case 'outside': return { k: 'outside', defs: [], objs: b.exile?.slice(0, b.max) ?? [] };
     case 'choosePlayer': {
       const aim = aimOf(b.text + ' ' + subject(t, p), 'player');
       const foe = threat(t);

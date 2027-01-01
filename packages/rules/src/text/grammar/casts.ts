@@ -30,7 +30,7 @@ import { amount, equalTo, quantityPhrase } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
 import { aimedCard, objectRef, target } from './target.js';
-import { castEachMilled, castMilled } from './aside.js';
+import { castCommander, castEachMilled, castMilled } from './aside.js';
 
 type Steps = StepIR[];
 type Dur = 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'whileSource' | 'whileYouControlSource';
@@ -383,6 +383,7 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
   lazy(() => castFromZone),
   lazy(() => castMilled),
   lazy(() => castEachMilled),
+  lazy(() => castCommander),
   lazy(() => ownersLeave),
   map(seq(lit('you may cast'), thoseCards, unpaid), (): Steps => [{ op: 'castNow', what: IT, free: true, optional: true }]),
   // "You may cast that card. If you don't, ...", in the words sameWords.ts puts it in: as part of this, and for its cost (CR 601.2, 608.2g).

@@ -23,8 +23,8 @@ const pluralFilter: P<ObjectFilter> = map(filterPhrase, (f) => (f.plural ? f.f :
 const eachKind = ({ anyOf, ...f }: ObjectFilter): ObjectFilter[] => {
   if (!anyOf) return [f];
   if (anyOf.every((g) => Object.keys(g).join() === 'keyword')) return anyOf.map((g) => sortFilter({ ...f, ...g }));
-  // "Walls and/or creatures with flying": the keyword is said of the kind it stands beside, the last one, not of the Walls.
-  return Object.keys(f).join() === 'keyword' ? anyOf.map((g, i) => (i === anyOf.length - 1 ? sortFilter({ ...g, ...f }) : g)) : [{ ...f, anyOf }];
+  // "Walls and/or creatures with flying": two kinds (filter.ts leaves the Walls without the keyword).
+  return Object.keys(f).length === 0 ? anyOf : [{ ...f, anyOf }];
 };
 
 /** "except by creatures with flying or reach", "except by creatures with flying or Dragons": two or more kinds that may block. */

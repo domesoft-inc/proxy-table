@@ -89,6 +89,9 @@ const spellKind: P<ObjectFilter> = map(filterPhrase, (f) => {
 /** "You may cast an instant or sorcery spell with mana value X or less from among them without paying its mana cost", after cards were milled (CR 608.2g; thisWay.ts keeps it to such an ability). */
 export const castMilled: P<Steps> = map(seq(lit('you may cast'), word('a', 'an'), spellKind, alt(lit('from among them'), lit('from among the milled cards'), lit('from among the cards milled this way')), free), ([, , only]) =>
   [{ op: 'castNow', what: { t: 'result', of: 'milled' }, free: true, optional: true, ...(Object.keys(only).length > 0 ? { only } : {}) }]);
+/** "You may cast your commander from the command zone without paying its mana cost" (CR 608.2g, 903.8): the additional {2} for each earlier time is still paid (CR 118.9d). */
+export const castCommander: P<Steps> = map(seq(lit('you may cast your commander from the command zone'), free), () =>
+  [{ op: 'castNow', what: { t: 'each', filter: { commander: true, owner: 'you', zone: 'command' } }, free: true, optional: true }]);
 /**
  * "For each player, you may cast a card that player milled this way without paying its mana cost", after each player milled
  * (CR 608.2g): of each player's own milled cards one, in turn order (CR 101.4). A land is no spell and is never offered (CR 305.9).

@@ -311,7 +311,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   const onto = new Map([...hosts ?? []].flatMap(([id, to]): [string, Target][] => (to === null ? [] : [[getObject(state, id).card ?? id, to]])));
   // Put into a hand is "returned to your hand this way" for what follows (CR 608.2c).
   const there = onBattlefield(state, ids);
-  const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : step.to === 'battlefield' ? moveNoted(run, 'entered', ids, 'battlefield', 'effect', over) : end !== null && tucked && ids.length > 1 ? tuck(run, [...tucked.filter((id) => ids.includes(id)), ...ids.filter((id) => !tucked.includes(id))], end, step.tally ? 'tucked' : undefined) : step.tally && step.to === 'library' ? moveNoted(run, 'tucked', ids, 'library', 'effect', over) : moveAll(run, ids, step.to, 'effect', over);
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : step.to === 'battlefield' ? moveNoted(run, 'entered', ids, 'battlefield', 'effect', over) : end !== null && tucked && ids.length > 1 ? tuck(run, [...tucked.filter((id) => ids.includes(id)), ...ids.filter((id) => !tucked.includes(id))], end, step.tally ? 'tucked' : undefined) : step.tally && step.to === 'library' ? moveNoted(run, 'tucked', ids, 'library', 'effect', over) : step.to === 'graveyard' ? moveNoted(run, 'buried', ids, 'graveyard', 'effect', over) : moveAll(run, ids, step.to, 'effect', over);
   // Turned over as it enters (CR 712.14a): what is attached is its other face.
   if (step.transformed) for (const id of moved) turnOver(run, id);
   for (const id of onto.size === 0 ? [] : moved) {

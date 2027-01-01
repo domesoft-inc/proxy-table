@@ -136,7 +136,7 @@ describe('keyword actions', () => {
     expect(countNamed(other, 'Human Soldier')).toBe(0);
   });
 
-  it('learn: discard a card to draw one (CR 701.48a, 903.11)', () => {
+  it('learn: discard a card to draw one (CR 701.48a)', () => {
     const tutor = creature('Test Tutor', 'When ~ enters, learn.');
     const t = playTable({ hands: [[tutor, land], []], libraries: LIBS });
     t.cast(0, 'Test Tutor', both(say(true), pick('Forest')));

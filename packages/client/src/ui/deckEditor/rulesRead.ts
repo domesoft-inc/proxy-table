@@ -98,6 +98,8 @@ export interface DeckReading {
   counts: Record<ReadGroup, number>;
   /** The Commander deck check, in plain words; empty when nothing is wrong. Advice only. */
   warnings: string[];
+  /** Deck cards that can bring in a card from outside the game (a "wish", learn). */
+  outside: string[];
   /** Deck cards the card database does not have. */
   missing: string[];
 }
@@ -107,6 +109,9 @@ export interface DeckToRead {
   /** The main deck without the commanders, one entry per copy. */
   cards: readonly CardRef[];
 }
+
+/** Whether some instruction of the card, as the engine reads it, brings in a card from outside the game. */
+const bringsIn = (def: CardDef): boolean => JSON.stringify(def.faces.map((f) => f.abilities)).includes('"op":"outside"');
 
 export class RulesReader {
   private readonly single = new Map<string, RulesCardReport | null>();
@@ -159,6 +164,7 @@ export class RulesReader {
       commanders: deck.commanders.filter(has).map((r) => defKey(OWNER, r.name)),
       cards: deck.cards.filter(has).map((r) => defKey(OWNER, r.name)),
     });
-    return { cards, counts, warnings, missing: [...this.deckMissing] };
+    const outside = cards.map((c) => c.name).filter((name) => bringsIn(defs.get(defKey(OWNER, name))!));
+    return { cards, counts, warnings, outside, missing: [...this.deckMissing] };
   }
 }

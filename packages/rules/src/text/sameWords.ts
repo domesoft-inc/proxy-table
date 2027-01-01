@@ -147,6 +147,12 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(behold an? \w+\.[^]*?\bdeals )damage equal to the power of that card or creature instead\./g, "$1X damage instead, where X is the beheld card's power."],
   // "Spells you cast this turn that are white and/or blue": the colors said first.
   [/\bSpells you cast this turn that are (white|blue|black|red|green) and\/or (white|blue|black|red|green) cost /g, '$1 or $2 spells you cast this turn cost '],
+  // "Creatures of the creature type of your choice get +2/+2": chosen as this is carried out, it is no target (CR 608.2d).
+  [/(^|: |, |\. )((?:untap all )?creatures of )the creature type of your choice(?= (?:get|gain|attack)\b|[.\n]|$)/gim, '$1Choose a creature type. $2the chosen type'],
+  // "You may exile your hand": every card in it (CR 701.13a).
+  [/(, |\. )((?:you may )?exile) your hand(?=[.,])/gi, '$1$2 all cards from your hand'],
+  // "If ~ has one or more +1/+1 counters on it, you may remove all of them".
+  [/\b(if ~ has (?:one|two|three|four|five|six) or more (\S+|[a-z]+ [a-z]+) counters on it, (?:you may )?remove all) of them(?: from it)?(?=[. ])/gi, '$1 $2 counters from ~'],
   // "Its base power and toughness become 4/2": it has them from then on, or for as long as is said (CR 613.4b).
   [/\b(you may have )([^.,\n"]+?)'s base power and toughness become (\d+\/\d+)(?! or\b)/g, '$1$2 have base power and toughness $3'],
   [/(^|[.,:] )([^.,:\n"]+?)'s base power and toughness become (\d+\/\d+)(?! or\b)/gm, '$1$2 has base power and toughness $3'],
@@ -562,8 +568,16 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\beach player returns to the battlefield all cards they own exiled with ~/g, "return all cards exiled with ~ to the battlefield under their owners' control"],
   [/\bput each permanent card exiled with ~ onto the battlefield under the control of that card's owner/g, "return all cards exiled with ~ to the battlefield under their owners' control"],
   [/\beach player returns to their hand all cards they own exiled with ~/g, "return all cards exiled with ~ to their owners' hands"],
+  [/\b([Ee]xiles?|[Ll]ook at|[Rr]eveals?) that many cards from the top of (your|their) library\b/g, '$1 the top that many cards of $2 library'],
+  [/^(When (?:this creature|~) enters, (?:draw a card|destroy all (?!creatures\.)[^.\n]*)\. If )it was kicked, /gm, '$1~ was kicked, '],
+  [/\beach of that player's opponents may /g, 'each other player may '],
+  // "A if it has a counter on it. If it doesn't, B": one or the other.
+  [/\b([Dd]raw a card if )(?:that creature|it)( has [^.,\n]* counters? on it)\. If it doesn't, /g, '$1it$2. Otherwise, '],
+  [/\bgets an additional poison counter\b/g, 'gets a poison counter'],
+  [/\bIf the creature had (power|toughness) /g, 'If it had $1 '],
   [/\bput each card exiled with ~ into its owner's hand/g, "return all cards exiled with ~ to their owners' hands"],
   [/\bchoose a card at random exiled with ~ and put (?:that card|it)\b/g, 'put a card exiled with ~ at random'],
+  [/\bif there are cards exiled with ~, put them into their (owner's graveyard|owners' graveyards)/g, 'if there are one or more cards exiled with ~, put all cards exiled with ~ into their $1'],
   // ("... one of them", "put them": of the cards, which nothing else in the sentence would say.)
   [/\bif (?:a card is|there are cards) exiled with ~(?![^\n]*\b(?:them|those|it|they)\b)/g, 'if there are one or more cards exiled with ~'],
   [/\bput a card you own exiled with ~ into your hand/g, "return a card you own exiled with ~ to its owner's hand"],

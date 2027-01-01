@@ -108,7 +108,7 @@ function markExiles<T>(v: T): T {
   if (Array.isArray(v)) return v.map(markExiles) as T;
   if (!isRec(v)) return v;
   const next = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, markExiles(x)]));
-  if (v.op === 'exile' || (v.op === 'impulse' && v.now)) return { ...next, linked: true } as T;
+  if (v.op === 'exile' || v.op === 'impulse') return { ...next, linked: true } as T;
   return next as T;
 }
 
