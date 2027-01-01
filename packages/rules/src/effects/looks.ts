@@ -88,7 +88,7 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
   }
   const cardsOf = (seat: Seat): ObjId[] => (some !== undefined ? zoneList(state, 'hand', seat).filter((id) => taken.includes(id)) : step.zone === 'hand' ? [...zoneList(state, 'hand', seat)] : topOf(state, seat, n));
   // Who looks: everyone for a reveal, the controller for "look at target opponent's ...", else the player themself.
-  const looker = (seat: Seat): Seat => (step.by === 'you' ? run.you : seat);
+  const looker = (seat: Seat): Seat => (step.by === 'you' ? run.you : step.by === 'targetOpponent' ? players(run, 'targetOpponent')[0] ?? seat : seat);
   if (step.reorder && seats.length > 1) {
     memo.them = [];
     return MANUAL('Each of those players looks at the cards and puts them back in any order.');
@@ -104,10 +104,10 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
     return 'next';
   }
   if (answers) {
-    memo.them = seats.flatMap(cardsOf);
+    memo.them = [...(step.plus ? memo.them.filter((id) => findObject(state, id) !== undefined && !seats.flatMap(cardsOf).includes(id)) : []), ...seats.flatMap(cardsOf)];
     return 'next';
   }
-  const all: ObjId[] = [];
+  const all: ObjId[] = step.plus ? memo.them.filter((id) => findObject(state, id) !== undefined) : [];
   if (step.reveal) began(run, 'revealed');
   for (const seat of seats) {
     const ids = cardsOf(seat);

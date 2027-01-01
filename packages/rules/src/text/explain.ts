@@ -1207,11 +1207,11 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const { chosenName, ...plain } = s.filter;
       const kind = Object.keys(plain).length === 0 ? '' : filterText(plain).replace(/ ?card$/, '') + ' ';
       const single = s.n === 1;
-      const what = kind + (single ? 'card' : 'cards') + (chosenName ? ' with that name' : '') + (s.sameName ? ' with the same name as ' + refText(s.sameName) : '');
+      const what = kind + (single ? 'card' : 'cards') + (chosenName ? ' with that name' : '') + (s.sameName ? ' with the same name as ' + refText(s.sameName) : '') + (s.namesOf ? ' with the same name as ' + refText(s.namesOf.of) + (s.namesOf.each ? ', one for each of those' : '') : '');
       const it = single ? 'it' : 'them';
       const who = PLAYER_WORDS[s.who];
       return one('search ' + (s.who === 'controllerOfIt' ? "its controller's" : s.who === 'ownerOfIt' ? "its owner's" : who + "'s") + ' ' + (s.zones ? 'graveyard, hand, and library' : 'library') + ' for ' + (s.anyNumber ? 'any number of ' + what : s.all ? 'all ' + what : single && !s.upTo ? article(what) : (s.upTo ? 'up to ' : '') + amountText(s.n) + ' ' + what)
-        + (s.to === 'exile' ? ' and exile ' + it + (s.faceDown ? ' face down' : '') : s.to === 'graveyard' ? ' and put ' + it + " into that player's graveyard" : ' and put ' + it + ' onto the battlefield' + (s.tapped ? ' tapped' : '') + ' under your control') + ', then that player shuffles' + (s.draws ? ', then draws a card for each card exiled from their hand this way' : ''));
+        + (s.to === 'exile' ? ' and exile ' + it + (s.faceDown ? ' face down' : '') : s.to === 'graveyard' ? ' and put ' + it + " into that player's graveyard" : ' and put ' + it + ' onto the battlefield' + (s.tapped ? ' tapped' : '') + ' under your control') + ', then that player shuffles' + (s.draws ? (s.draws === 'zombies' ? ', then creates a 2/2 black Zombie creature token' : ', then draws a card') + ' for each card exiled from their hand this way' : ''));
     }
     case 'shuffle': return one(s.who === 'you' ? 'shuffle your library' : PLAYER_WORDS[s.who] + ' shuffles their library');
     case 'encore': return one("for each opponent, create a token that's a copy of ~ that attacks that opponent this turn if able, with haste, and sacrifice them at the beginning of the next end step");
@@ -1392,6 +1392,11 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.least && next?.op === 'counters' && next.on.t === 'it') return { text: 'bolster ' + amountText(next.n), used: 2 };
       const taken = s.aside ? takeAsideText(s, next, filterText, article) : null;
       if (taken !== null) return { text: taken, used: 2 };
+      if ((s.aside || s.outOf) && !s.plus && next?.op !== 'move') {
+        const few = s.n === 1;
+        const card = filterText(s.filter, !few).replace(/ ?\b(?:permanents?|cards?)\b/, '').trim();
+        return one((s.who === 'you' ? 'choose ' : PLAYER_WORDS[s.who] + ' chooses ') + (s.upTo ? 'up to ' : '') + (few && !s.upTo ? article((card + ' card').trim()) : amountText(s.n) + ' ' + (card + (few ? ' card' : ' cards')).trim()) + ' from among ' + (s.outOf && s.outOf.t !== 'it' ? refText(s.outOf).replace(/^each /, 'the ') : 'them'));
+      }
       if (s.kinds) {
         const whose = s.who === 'eachPlayer' ? 'each player' : s.who === 'eachOpponent' ? 'each opponent' : 'you';
         const kept = list(s.kinds.map((k) => (/^[aeiou]/.test(k) ? 'an ' : 'a ') + k), 'and');
@@ -1691,6 +1696,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       {
         const many = s.n === undefined ? 'card' : isNum(s.n) ? cardsText(s.n) : ((pendingX = s.n), 'X cards');
         const some = s.n === undefined ? 'a card' : many;
+        if (s.what) return one((s.manifest ? 'manifest ' : 'cloak ') + refText(s.what));
         if (s.whoRef && s.hand) return one((s.whoRef.t === 'target' ? s.whoRef.req.text : 'that player') + ' each manifest ' + some + ' from their hands');
         if (s.hand) return one((s.manifest ? 'manifest ' : 'cloak ') + some + ' from your hand');
         if (s.manifest && !s.mine && s.who !== 'you') return one((s.who === 'controllerOfIt' ? 'its controller' : 'that player') + ' manifests the top ' + many + ' of their library');

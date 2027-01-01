@@ -707,7 +707,7 @@ export type StepIR =
    */
   /** "Return that card to the battlefield", of the card sacrificed to pay for the ability: "it" is that card, where the payment left it (CR 608.2k, 400.7j); nothing when it is no longer there. */
   | { op: 'recall' }
-  | { op: 'putRest'; to: 'hand' | 'bottom' | 'bottomRandom' | 'graveyard'; hits?: true; /** Said of it: "if it wasn't cast this way". */ notCast?: true }
+  | { op: 'putRest'; to: 'hand' | 'bottom' | 'bottomRandom' | 'graveyard'; hits?: true; /** Said of it: "if it wasn't cast this way". */ notCast?: true; /** "It" is afterwards the card that was looked for, wherever it lies among the rest. */ itHit?: true }
   /**
    * "An opponent separates those cards into two piles. Put one pile into your hand and the other into
    * your graveyard" (CR 701.33): "that player" (a choosePlayer before it) puts each of the cards "them"
@@ -847,6 +847,8 @@ export type StepIR =
       n?: Quantity;
       /** Cards that player chooses from their hand, not the top of the library. */
       hand?: true;
+      /** "Manifest one of those cards": these, not the top of a library. */
+      what?: Ref;
       /** "Manifest the top card of that player's library": whose library it is and who gets the creature are two players. */
       mine?: true;
       /** Manifest dread (CR 701.62a): one of the top two cards, which the player looks at; the other goes to the graveyard. */
@@ -1122,6 +1124,7 @@ export type StepIR =
       split?: { to: 'hand' | 'battlefield' | 'graveyard'; n: number; tapped?: true }[];
       /** "with the same name as target nontoken creature" (CR 201.2): the name that has, or last had. */
       sameName?: Ref;
+      namesOf?: NamesOf;
       /** "with an additional +1/+1 counter on it": of each card put onto the battlefield (CR 122.6). */
       counters?: Record<string, number>;
       oneOf?: ObjectFilter[];
@@ -1140,11 +1143,11 @@ export type StepIR =
    * the name of that thing (CR 201.2).
    */
   | { op: 'searchTheirs'; who: PlayerRef; whoRef?: Ref; filter: ObjectFilter; n: Quantity; upTo?: true; anyNumber?: true; all?: true;
-      zones?: ('library' | 'hand' | 'graveyard')[]; sameName?: Ref; to: 'exile' | 'battlefield' | 'graveyard'; tapped?: true;
+      zones?: ('library' | 'hand' | 'graveyard')[]; sameName?: Ref; namesOf?: NamesOf; to: 'exile' | 'battlefield' | 'graveyard'; tapped?: true;
       /** With to 'exile': face down, for whoever searched to look at (CR 406.3). */
       faceDown?: true;
-      /** "... then draws a card for each card exiled from their hand this way": that player. */
-      draws?: true }
+      /** "... then draws a card for each card exiled from their hand this way": that player; or "creates a 2/2 black Zombie creature token for each". */
+      draws?: true | 'zombies' }
   | { op: 'shuffle'; who: PlayerRef; whoRef?: Ref }                                                     // CR 701.24
   /**
    * "~ becomes a copy of that card until end of turn" (CR 707.2, 613.1a): a copy effect of layer 1
@@ -1348,7 +1351,8 @@ export type StepIR =
    * showed stops being shown when the spell or ability has finished resolving (CR 701.20a).
    */
   /** random: that many cards of a hand, taken at random (CR 701.20a); the others stay hidden. */
-  | { op: 'look'; who: PlayerRef; whoRef?: Ref; zone: 'library' | 'hand'; n: Quantity; random?: Quantity; by?: 'you'; reveal?: true; reorder?: true }
+  | { op: 'look'; who: PlayerRef; whoRef?: Ref; zone: 'library' | 'hand'; n: Quantity; random?: Quantity; by?: 'you' | /** "That player looks at the top three cards of your library", of the opponent targeted. */ 'targetOpponent'; reveal?: true; reorder?: true;
+      /** "Reveals their hand and the top card of their library": with the cards of the look just before, all of them "them". */ plus?: true }
   /**
    * "Reveal cards from the top of your library until you reveal a creature card. Put that card
    * into your hand and the rest on the bottom of your library in a random order" (CR 701.20): the
@@ -1566,6 +1570,9 @@ export type TotalStat = 'power' | 'toughness' | 'manaValue';
  */
 /** What an eachDoes had players do that a later one names. */
 export type DoneByEach = 'discarded' | 'sacrificed';
+/** Of a search: only cards that have the name one of these has (CR 201.2); each: "for each of those permanents, a card with the same name as that permanent", so no more of a name than there are of them. */
+export interface NamesOf { of: Ref; each?: true }
+
 export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 'exiled' | 'milled' | 'returned' | 'tapped' | 'untapped' | 'died'
   /** Cast by "you may cast that card" while the effect resolves (StepIR castNow, CR 608.2g). */
   | 'cast'
