@@ -23,7 +23,7 @@ export const COLOR_NAMES: Readonly<Record<Color, string>> = { W: 'white', U: 'bl
 export const KNOWN_SUBTYPES: readonly string[] = [
   'Kithkin', 'Advisor', 'Angel', 'Assassin', 'Aura', 'Bat', 'Bear', 'Beast', 'Bird', 'Cat', 'Cleric', 'Construct', 'Demon',
   'Detective', 'Devil', 'Dinosaur', 'Djinn', 'Dog', 'Dragon', 'Drake', 'Druid', 'Dwarf', 'Elemental', 'Elf', 'Equipment',
-  'Faerie', 'Fish', 'Fox', 'Fungus', 'Giant', 'Gnome', 'Goat', 'Goblin', 'God', 'Golem', 'Horror', 'Horse', 'Human',
+  'Faerie', 'Fish', 'Fox', 'Fungus', 'Giant', 'Gnome', 'Goat', 'Goblin', 'God', 'Golem', 'Halfling', 'Horror', 'Horse', 'Human',
   'Hydra', 'Illusion', 'Insect', 'Knight', 'Merfolk', 'Minotaur', 'Monk', 'Mouse', 'Mutant', 'Ninja', 'Noble', 'Ogre',
   'Orc', 'Ox', 'Peasant', 'Pegasus', 'Pirate', 'Plant', 'Rabbit', 'Rat', 'Robot', 'Rogue', 'Saproling', 'Scout',
   'Serpent', 'Shaman', 'Shark', 'Skeleton', 'Snake', 'Soldier', 'Sphinx', 'Spider', 'Spirit', 'Squirrel', 'Thopter',

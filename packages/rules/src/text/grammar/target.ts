@@ -199,6 +199,13 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
     ([n]) => req('any', n.min, n.max, { filter: { types: ['creature'] } })),
   map(seq(fixed, word('target'), lit('creature or planeswalker'), word('or'), word('player', 'players')),
     ([n]) => req('any', n.min, n.max, { filter: { types: ['creature', 'planeswalker'] } })),
+  // "Target creature, planeswalker, or player", "target creature token, player, or planeswalker" (CR 115.1): any of those damage can be dealt to.
+  map(seq(alt(map(lit('another target'), () => true), map(word('target'), () => false)), lazy(() => damagedKind), punct(','), lazy(() => damagedKind), punct(','), word('or'), lazy(() => damagedKind)), ([another, a, , b, , , c]) => {
+    const kinds = [a, b, c].filter((k): k is ObjectFilter => k !== 'player');
+    if (kinds.length !== 2) return null;
+    const plain = kinds.every((k) => Object.keys(k).length === 1 && k.types?.length === 1);
+    return req('any', 1, 1, { filter: { ...(plain ? { types: kinds.flatMap((k) => k.types ?? []) } : { anyOf: kinds }), ...(another ? { other: true as const } : {}) } });
+  }),
   map(seq(fixed, word('target'), lit('permanent or player')), ([n]) => (n.max === 1 ? { ...req('any', n.min, n.max), permanent: true as const } : null)),
   // "Target player who lost life this turn", "target opponent who has at least two more cards in hand than you do as you activate this ability" (CR 115.1).
   map(seq(word('target'), playerNoun, alt(map(seq(word('who', 'that'), lazy(() => targetWho)), ([, w]) => w), dealtByIt), opt(lit('as you activate this ability'))), ([, p, who, early]) =>
@@ -250,6 +257,14 @@ const targetKinds: P<TargetReq> = alt<P<TargetReq>[]>(
   map(alt(lit('another target'), seq(word('a'), word('second', 'third'), word('target'))), () => req('any', 1, 1, { filter: { other: true } })),
 );
 /** The requirement of one "target ..." phrase, with its index left at 0 (compile.ts numbers them). */
+/** One of the kinds in such a list. */
+const damagedKind: P<ObjectFilter | 'player'> = alt<P<ObjectFilter | 'player'>[]>(
+  map(word('player'), () => 'player' as const),
+  map(word('planeswalker'), (): ObjectFilter => ({ types: ['planeswalker'] })),
+  map(lit('creature token'), (): ObjectFilter => ({ types: ['creature'], token: true })),
+  map(seq(subtype, word('creature')), ([s]): ObjectFilter => ({ types: ['creature'], subtypes: [s.subtype] })),
+  map(word('creature'), (): ObjectFilter => ({ types: ['creature'] })),
+);
 export const targetReq: P<TargetReq> = remembered((t, i, c) => {
   // "any number of target creature cards with total power 10 or less from your graveyard": a limit on them all together (together.ts).
   const limited = withTogether(targetKinds, t, i, c);

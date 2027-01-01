@@ -1405,6 +1405,8 @@ export interface RuleEffect {
   createdTurn: number;
   /** With mustAttack: it attacks a player other than the controller if able (CR 508.1d). */
   elsewhere?: true;
+  /** With nextUntap, of one object: how many more untap steps of its controller's it lasts after the next (CR 502.3). */
+  untapsAfter?: number;
   /** With nextUntap: that player's next untap step, whoever controls the permanent then (exert, CR 701.43a); its controller's when not said. */
   untapOf?: Seat;
   /**
@@ -1427,7 +1429,7 @@ export interface RuleEffect {
     /** As an Adventure, and no other way (CR 716.3a). */ backOnly?: true;
     /** "Until end of turn, you may play cards exiled with ~": whatever source has exiled, also after this began (CR 607.2a, 611.2c); objs is then empty. */
     linked?: true;
-    /** Not on the turn it was given ("on a later turn", CR 702.185a). */ laterTurn?: true;
+    /** Not on the turn it was given ("on a later turn", CR 702.185a). */ laterTurn?: true; /** Only on a turn of that player's own ("during your next turn"). */ ownTurn?: true;
     /** Only as its caster could cast a sorcery (CR 702.170d). */ asSorcery?: true };
 }
 
@@ -1527,7 +1529,7 @@ export interface PreventionShield {
   /** With left: damage that would be dealt to these players is prevented too. */
   seats?: Seat[];
   /** With seats: and damage to the permanents those players control ("to you and/or permanents you control"). */
-  withPermanents?: true | 'planeswalkers';
+  withPermanents?: true | 'planeswalkers' | 'creatures';
   /** Only damage from a source that fits, for the player who made the shield ("by sources you don't control"). */
   sources?: { filter: import('./ir.js').ObjectFilter; you: Seat; /** This one object and no other. */ only?: ObjId };
   /** "By a red source of your choice": this one only (CR 609.7a), and only while it is what was asked for (609.7b), for this player. */

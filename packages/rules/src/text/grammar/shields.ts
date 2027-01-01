@@ -37,6 +37,7 @@ const whom: P<Whom> = alt<P<Whom>[]>(
   // ("and/or" is three tokens.)
   map(seq(word('you'), alt(seq(word('and'), punct('/'), word('or')), word('and'), word('or')), alt(lit('permanents you control'), lit('a permanent you control'))),
     (): Whom => ({ player: 'you', andPermanents: true })),
+  map(seq(word('you'), word('and'), punct('/'), word('or'), lit('creatures you control')), (): Whom => ({ player: 'you', andPermanents: 'creatures' })),
   map(lit('you and planeswalkers you control'), (): Whom => ({ player: 'you', andPermanents: 'planeswalkers' })),
   map(seq(lit('~ and'), punct('/'), lit('or you')), (): Whom => ({ what: SELF, player: 'you' })),
   map(target, (r): Whom => ({ what: r })),
@@ -77,6 +78,8 @@ export const redirectNext: P<Steps> = alt<P<Steps>[]>(
     ([, n, combat, , w, to]): Steps => [{ op: 'redirect', to, next: { n, ...(combat ? { combat: true as const } : {}), ...w } }]),
   map(seq(lit('the next time'), chosenSource, lit('would deal'), kindOfDamage, opt(seq(word('to'), whom)), THIS_TURN, punct(','), lit('that damage'), DEALT_INSTEAD),
     ([, source, , kind, w, , , , to]): Steps => [{ op: 'redirect', to, next: { ...kind, ...(w ? w[1] : {}), chosenSource: source } }]),
+  // "The next 2 damage that a source of your choice would deal to you and/or permanents you control this turn is dealt to any target instead."
+  map(seq(lit('the next'), amount, kindOfDamage, word('that'), chosenSource, lit('would deal to'), whom, THIS_TURN, DEALT_INSTEAD), ([, n, kind, , source, , w, , to]): Steps => [{ op: 'redirect', to, next: { n, ...kind, ...w, chosenSource: source } }]),
   // "All damage that would be dealt to target creature this turn is dealt to you instead", "All combat damage that would be dealt to you this turn by target unblocked creature is dealt to its controller instead": until the turn ends.
   map(seq(word('all'), kindOfDamage, lit('that would be dealt'), opt(alt(map(seq(word('to'), whom, THIS_TURN), ([, w]) => w), map(seq(THIS_TURN, word('to'), whom), ([, , w]) => w), map(THIS_TURN, (): Whom => ({})))),
     opt(seq(word('by'), alt<P<{ by: Ref } | { chosenSource: ObjectFilter }>[]>(map(chosenSource, (source) => ({ chosenSource: source })), map(target, (by) => ({ by }))))), DEALT_INSTEAD),

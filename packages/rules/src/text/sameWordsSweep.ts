@@ -12,4 +12,9 @@ export const SAME_SWEEP: readonly Pair[] = [
   [/^(During your turn, ~'s power and toughness are each equal to [^\n.]+\.) (During turns other than yours, ~) ?'s power and toughness are each (\d+)\.$/gm, '$1\n$2 has base power and toughness $3/$3.'],
   // Said of each of them as it enters (CR 614.1c): "you didn't cast it" is the same of one that enters under your control.
   [/^(Each [^\n.]*creature you control) that wasn't cast from your hand (enters with [^\n.]+ on it)\.$/gm, "$1 $2 if you didn't cast it from your hand."],
+  // The same creatures: those in combat with it (CR 509.1g).
+  [/\btarget creature that's blocking (it|~|this creature)\b/g, 'target creature blocking $1'],
+  // So many, each of their choice (CR 701.21a).
+  [/^(Target opponent|Target player|Each opponent|Each player) sacrifices an? (creature|land|artifact|enchantment|permanent) of their choice for each ((?:creature|land|artifact|enchantment|permanent|card)) ([^\n.,]+)\.$/gm,
+    "$1 sacrifices X $2s of their choice, where X is the number of $3s $4."],
 ];

@@ -80,11 +80,12 @@ interface Spec {
   keeps: 'types' | 'colorsAndTypes' | 'still' | null;
   /** "with haste": keywords it has for as long (CR 613.1f). */
   keywords: KeywordRead[];
-  /** 'with "Whenever this creature attacks, ..."': an ability it has for as long. */
+/** 'with "Whenever this creature attacks, ..."': an ability it has for as long. */
   quoted: AbilityIR[];
   legendary: boolean;
   /** "with all creature types" (CR 205.3m). */
   every: boolean;
+  noEquipment?: true;
 }
 
 const inAddition: P<'types' | 'colorsAndTypes' | 'still'> = alt(
@@ -101,13 +102,16 @@ const withBase: P<[Quantity, Quantity]> = alt<P<[Quantity, Quantity]>[]>(
   map(seq(word('with'), opt(word('base')), lit('power and toughness each equal to (its|their) mana value')), () => [OWN_MANA_VALUE, OWN_MANA_VALUE]),
 );
 const withKeywords: P<KeywordRead[]> = map(seq(word('with'), keywordItems), ([, ks]) => ks);
+const listedKeywords: P<KeywordRead[]> = map(seq(punct(','), keywordItems), ([, ks]) => (ks.length > 1 ? ks : null));
+const noLonger = lit("that's no longer an equipment");
 const allTypes = alt(lit('and all creature types'), lit('with all creature types'));
 /** "that's still a land", in the same sentence (CR 205.1b). */
 const stillHere = seq(alt(lit("that's"), lit('that is'), lit("that're"), lit('that are')), word('still'), opt(word('a', 'an')), word('land', 'lands'));
 
+const QUOTED = seq(alt(lit('and gains'), word('with', 'and')), tok((tk) => (tk.k === 'quote' ? tk.text : null)));
 /** 'with "Whenever this creature attacks, ..."' or, after keywords, 'and "..."': read as abilities of what it becomes; one that is not read whole is not read at all. */
 const withQuoted: P<AbilityIR[]> = (t, i, c) => {
-  const r = seq(word('with', 'and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))(t, i, c);
+  const r = QUOTED(t, i, c);
   if (!r) return null;
   const abilities = c.compileQuoted(r.v[1]);
   return abilities.length === 0 ? null : { v: abilities, i: r.i };
@@ -150,14 +154,20 @@ const spec: P<Spec> = (t, i, c) => {
   let quoted: AbilityIR[] = [];
   let every = false;
   let named: string | null = null;
+  let afterBase = false;
+  let noEquipment = false;
   for (let round = 0; round < 5; round++) {
     const all = every ? null : allTypes(t, at, c);
     if (all) { every = true; at = all.i; continue; }
     const stays = keeps === null ? stillHere(t, at, c) : null;
     if (stays) { keeps = 'types'; at = stays.i; continue; }
+    // "A 4/4 Spirit artifact creature that's no longer an Equipment."
+    const shed = noEquipment ? null : noLonger(t, at, c);
+    if (shed) { noEquipment = true; at = shed.i; continue; }
     const base = pt === null ? withBase(t, at, c) : null;
-    if (base) { pt = base.v; at = base.i; continue; }
-    const has = keywords.length === 0 ? withKeywords(t, at, c) : null;
+    if (base) { pt = base.v; at = base.i; afterBase = true; continue; }
+    // "With base power and toughness 8/8, flying, and first strike": one list.
+    const has = keywords.length === 0 ? withKeywords(t, at, c) ?? (base === null && pt !== null && afterBase ? listedKeywords(t, at, c) : null) : null;
     if (has) { keywords = has.v; at = has.i; continue; }
     const says = quoted.length === 0 ? withQuoted(t, at, c) : null;
     if (says) { quoted = says.v; at = says.i; continue; }
@@ -171,7 +181,7 @@ const spec: P<Spec> = (t, i, c) => {
   // may be an adjective of the card's own making ("is Unblockable"): only subtypes known as such.
   // Two such words, or the name of a card ("Enchanted permanent is a Moon Ring"), are a card's name: a copy of it, not two creature types.
   if (!known && types.length === 0 && keeps === null && pt === null && (!article || subtypes.length > 1 || c.names?.some((n) => n.toLowerCase() === subtypes.join(' ').toLowerCase()))) return null;
-  return { v: { article: article !== null, pt, colors: colors?.v ?? [], colorless: colorless !== null, named, subtypes, types, keeps, keywords, quoted, legendary: legendary !== null, every }, i: at };
+  return { v: { article: article !== null, pt, colors: colors?.v ?? [], colorless: colorless !== null, named, subtypes, types, keeps, keywords, quoted, legendary: legendary !== null, every, ...(noEquipment ? { noEquipment: true as const } : {}) }, i: at };
 };
 
 const gains = (ks: readonly KeywordRead[]): BecomeMod => ({ layer: '6', modify: { k: 'addAbilities', abilities: ks.map(({ kw, ...rest }) => keywordAbility(kw, rest)) } });
@@ -201,6 +211,7 @@ function specMods(s: Spec, still: boolean): BecomeMod[] | null {
     // "Becomes a legendary 4/4 red Dragon creature" (CR 205.4b): supertypes it had it keeps.
     if (s.legendary) out.push({ layer: '4', modify: { k: 'addTypes', supertypes: ['legendary'], types: [], subtypes: [] } });
   }
+  if (s.noEquipment) out.push({ layer: '4', modify: { k: 'removeTypes', supertypes: [], types: [], subtypes: ['Equipment'] } });
   if (s.every) out.push({ layer: '4', modify: { k: 'everyCreatureType' } });
   if (s.colors.length > 0) out.push({ layer: '5', modify: s.keeps === 'colorsAndTypes' ? { k: 'addColors', colors: s.colors } : { k: 'setColors', colors: s.colors } });
   if (s.colorless) out.push({ layer: '5', modify: { k: 'setColors', colors: [] } });
@@ -254,9 +265,15 @@ const toSpec = (verb: P<string>, still: boolean): P<BecomeMod[]> => map(seq(verb
 const everyKind: P<BecomeMod[]> = map(seq(word('gain', 'gains', 'lose', 'loses'), lit('all creature types')), ([verb]): BecomeMod[] =>
   [{ layer: '4', modify: verb.startsWith('gain') ? { k: 'everyCreatureType' } : { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true } }]);
 
+/** "isn't an artifact": the type goes and with it its subtypes; what else it is stays (CR 205.1a, 205.3g). */
+const ARTIFACT_KINDS = ['Equipment', 'Vehicle', 'Fortification', 'Contraption', 'Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Map', 'Powerstone', 'Junk', 'Incubator', 'Spacecraft'];
+const noArtifact: P<BecomeMod[]> = map(lit("isn't an artifact"), () => [{ layer: '4' as const, modify: { k: 'removeTypes' as const, supertypes: [], types: ['artifact' as const], subtypes: ARTIFACT_KINDS } }]);
+/** "becomes an enchantment": that and no other card type, and none of their subtypes (CR 205.1a). */
+const onlyEnchantment: P<BecomeMod[]> = map(seq(word('become', 'becomes'), lit('an enchantment'), not(alt(word('creature', 'with'), lit('in addition')))), () => [{ layer: '4' as const, modify: { k: 'setTypes' as const, supertypes: null, types: ['enchantment' as const], subtypes: [] } }]);
+
 /** One thing said of the objects, after their name: "loses all abilities", "becomes a 3/3 Elk creature", "has base power and toughness 1/1". */
 const part = (still: boolean): P<BecomeMod[]> => longest(
-  losesAll, everyKind, losesLandwalk, losesKeywords, barsKeywords, noGrowth, hasBase, sizedBase, lazy(() => replacesAll(word('become', 'becomes'))), toSpec(word('become', 'becomes'), still), setColor(word('become', 'becomes')), gainsKeywords,
+  losesAll, everyKind, losesLandwalk, losesKeywords, barsKeywords, noGrowth, hasBase, sizedBase, lazy(() => replacesAll(word('become', 'becomes'))), toSpec(word('become', 'becomes'), still), setColor(word('become', 'becomes')), gainsKeywords, noArtifact, onlyEnchantment,
 );
 /** A sentence that only gives keywords is a grant (StepIR grant), not a become. */
 const notOnlyGains = (mods: BecomeMod[]): BecomeMod[] | null => (mods.every((m) => m.modify.k === 'addAbilities') ? null : mods);

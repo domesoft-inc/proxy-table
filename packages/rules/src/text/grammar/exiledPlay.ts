@@ -48,9 +48,10 @@ const attackTurns: P<NonNullable<Impulse['attackTurns']>> = map(seq(lit('during 
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural ? null : { with: f.f, n: 1 })),
   map(seq(amount, lit('or more'), filterPhrase), ([n, , f]) => (typeof n === 'number' ? { with: f.f, n } : null)),
 )), ([, k]) => k);
-const leave: P<Pick<Impulse, 'attackTurns' | 'dur' | 'castOnly' | 'anyMana' | 'only' | 'uses' | 'free'>> = map(seq(alt(
+const leave: P<Pick<Impulse, 'nextTurn' | 'attackTurns' | 'dur' | 'castOnly' | 'anyMana' | 'only' | 'uses' | 'free'>> = map(seq(alt(
   map(seq(dur, opt(punct(',')), lit('you may'), verb), ([d, , , v]) => ({ dur: d, ...v })),
   map(seq(lit('you may'), verb, dur), ([, v, d]) => ({ dur: d, ...v })),
+  map(seq(lit('during your next turn'), punct(','), lit('you may'), verb), ([, , , v]) => ({ dur: 'untilEndOfYourNextTurn' as const, nextTurn: true as const, ...v })),
   map(seq(attackTurns, punct(','), lit('you may'), verb), ([k, , , v]) => ({ dur: 'permanent' as const, attackTurns: k, ...v })),
 ), opt(lit('without paying (their|its) mana (costs|cost)')), opt(anyMana)), ([said, free, any]) =>
   // (Without paying: only as spells of a kind or so many. Of the very cards that is read as they are exiled, by casts.ts.)

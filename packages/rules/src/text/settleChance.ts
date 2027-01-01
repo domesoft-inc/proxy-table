@@ -82,7 +82,7 @@ function wellFounded(effect: EffectIR, given: readonly string[] = [], settled: (
       if ((s.op === 'damage' || s.op === 'counters' || s.op === 'prevent') && s.divide) {
         const ref = s.op === 'damage' ? s.to : s.op === 'prevent' ? s.what : s.on;
         // (An X paid only as the ability resolves is not there to divide when it is announced.)
-        const known = typeof s.n === 'number' || (top === 'own' && typeof s.n === 'object' && ('x' in s.n || 'xFrom' in s.n || 'asCast' in s.n || ('stat' in s.n && s.op === 'damage' && s.n.stat === 'power' && s.n.of.t === 'self') || settled(s.n)));
+        const known = typeof s.n === 'number' || (top === 'own' && typeof s.n === 'object' && ('x' in s.n || 'xFrom' in s.n || 'asCast' in s.n || ('minus' in s.n && typeof s.n.minus[0] === 'object' && 'x' in s.n.minus[0] && typeof s.n.minus[1] === 'number') || ('stat' in s.n && s.op === 'damage' && s.n.stat === 'power' && s.n.of.t === 'self') || settled(s.n)));
         if (!top || ref?.t !== 'target' || !known) ok = false;
       }
       if (s.op === 'vote' || s.op === 'secretly') have.add('said');

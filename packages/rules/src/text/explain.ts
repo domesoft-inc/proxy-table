@@ -1269,12 +1269,12 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     case 'redirect': if (s.next) {
       const { n, player, andPermanents, what, chosenSource, combat } = s.next;
-      const whom = player && what ? refText(what) + ' and/or you' : player === 'eachOpponent' ? 'an opponent' : player ? (player === 'you' ? 'you' : PLAYER_WORDS[player]) + (andPermanents ? ' and/or permanents you control' : '') : what ? refText(what) : null;
+      const whom = player && what ? refText(what) + ' and/or you' : player === 'eachOpponent' ? 'an opponent' : player ? (player === 'you' ? 'you' : PLAYER_WORDS[player]) + (andPermanents ? ' and/or ' + (andPermanents === true ? 'permanents' : andPermanents) + ' you control' : '') : what ? refText(what) : null;
       const kind = (combat ? 'combat ' : '') + 'damage';
       if (s.next.allTurn) return one('all ' + kind + ' that would be dealt' + (whom === null ? '' : ' to ' + whom) + ' this turn' + (s.next.by ? ' by ' + refText(s.next.by) : chosenSource ? ' by ' + chosenSourceText(chosenSource) : '') + ' is dealt to ' + refText(s.to) + ' instead');
       if (n !== undefined) {
         if (!isNum(n) && !('x' in n)) pendingX = n;
-        return one('the next ' + (isNum(n) ? String(n) : 'X') + ' ' + kind + ' that would be dealt to ' + (whom ?? 'anything') + ' this turn is dealt to ' + refText(s.to) + ' instead');
+        return one('the next ' + (isNum(n) ? String(n) : 'X') + ' ' + kind + (chosenSource ? ' that ' + chosenSourceText(chosenSource) + ' would deal to ' : ' that would be dealt to ') + (whom ?? 'anything') + ' this turn is dealt to ' + refText(s.to) + ' instead');
       }
       return one('the next time ' + (s.next.by ? refText(s.next.by) + ' would deal ' + kind + ' to ' + (whom ?? 'anything') : chosenSource ? chosenSourceText(chosenSource) + ' would deal ' + kind + (whom === null ? '' : ' to ' + whom) : kind + ' would be dealt to ' + (whom ?? 'anything')) + ' this turn, that damage is dealt to ' + refText(s.to) + ' instead');
     }
@@ -1394,7 +1394,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     if (s.nextTime && s.side === 'by' && s.what) return one('the next time ' + refText(s.what) + ' would deal ' + (s.combat ? 'combat ' : '') + 'damage this turn, prevent that damage');
     if (s.chosenSource) {
-      const to = s.player || s.what ? ' to ' + (s.player ? (s.player === 'you' ? 'you' : PLAYER_WORDS[s.player]) + (s.andPermanents ? s.andPermanents === true ? ' and/or permanents you control' : ' and planeswalkers you control' : '') : refText(s.what as Ref)) : '';
+      const to = s.player || s.what ? ' to ' + (s.player ? (s.player === 'you' ? 'you' : PLAYER_WORDS[s.player]) + (s.andPermanents ? s.andPermanents === true ? ' and/or permanents you control' : s.andPermanents === 'creatures' ? ' and/or creatures you control' : ' and planeswalkers you control' : '') : refText(s.what as Ref)) : '';
       const kind = (s.combat ? 'combat ' : '') + 'damage';
       if (s.n !== undefined && !isNum(s.n) && !('x' in s.n)) pendingX = s.n;
       if (s.n !== undefined) return one('prevent the next ' + (isNum(s.n) ? s.n : 'X') + ' ' + kind + ' that ' + chosenSourceText(s.chosenSource) + ' would deal' + to + ' this turn');
@@ -1404,7 +1404,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.avenge) return one("prevent all damage sources you don't control would deal to you and your planeswalkers this turn and send it back");
       else if (s.n !== undefined) {
       // A shield that is used up (CR 615.7).
-      const whom = s.player ? (s.player === 'you' ? 'you' : PLAYER_WORDS[s.player]) + (s.andPermanents ? s.andPermanents === true ? ' and/or permanents you control' : ' and planeswalkers you control' : '') : s.what ? refText(s.what) : 'you';
+      const whom = s.player ? (s.player === 'you' ? 'you' : PLAYER_WORDS[s.player]) + (s.andPermanents ? s.andPermanents === true ? ' and/or permanents you control' : s.andPermanents === 'creatures' ? ' and/or creatures you control' : ' and planeswalkers you control' : '') : s.what ? refText(s.what) : 'you';
       const amount = isNum(s.n) ? String(s.n) : 'X';
       if (!isNum(s.n) && !('x' in s.n)) pendingX = s.n;
       return one('prevent the next ' + amount + ' ' + (s.combat ? 'combat ' : '') + 'damage that would be dealt ' + (s.divide ? 'this turn to ' + whom + ', divided as you choose' : 'to ' + whom + ' this turn'));
@@ -1689,6 +1689,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
           : top + (s.dur === 'untilEOT' ? '. Until end of turn' : s.dur === 'untilYourNextTurn' ? '. Until your next turn' : s.dur === 'untilYourNextUpkeep' ? '. Until your next upkeep' : s.dur === 'untilYourNextEndStep' ? '. Until your next end step' : tiedWords(s.dur) !== undefined ? '. For' + (tiedWords(s.dur) as string).slice(4) : '. Until the end of your next turn') + ', you may ' + (s.castOnly ? 'cast ' : 'play ') + those + (s.anyMana ? ' and ' + anyManaWords(s.anyMana) + ' ' + (those === 'that card' ? 'that spell' : 'those spells') : ''));
       }
       // "During any turn you attacked with a commander, you may play those cards": the permission stays, for those turns.
+      if (s.nextTurn) { const { nextTurn: _n, ...rest } = s; return one(stepWords(rest).text.replace(/,? you may (.*) until the end of your next turn/, '. During your next turn, you may $1')); }
       if (s.attackTurns) return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library. During any turn you attacked with ' + attackTurnsWords(s.attackTurns) + ', you may ' + (s.castOnly ? 'cast ' : 'play ') + (s.n === 1 ? 'that card' : 'those cards'));
       if (s.commanderTurns) return one('exile the top ' + (isNum(s.n) ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library, during any turn you attacked with a commander, you may play those cards');
       return one('exile the top ' + (s.n === 1 ? 'card' : isNum(s.n) || 'x' in s.n ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of your library' + (s.faceDown ? ' face down' : '') + (s.now ? '' : ', you may ' + (s.castOnly ? 'cast ' : 'play ') + (s.n === 1 ? 'it' : 'them') + (s.untilNext ? ' until you exile another card with ~' : s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilYourNextEndStep' ? ' until your next end step' : s.dur === 'untilYourNextUpkeep' ? ' until the beginning of your next upkeep' : s.dur === 'permanent' ? (s.n === 1 ? ' for as long as it remains exiled' : ' for as long as they remain exiled') : tiedWords(s.dur) ?? ' until the end of your next turn'))
@@ -1765,7 +1766,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'cascade': return one(s.of ? 'cascade for ' + refText(s.of) + ' (exile cards from the top of your library until you exile a nonland card with lesser mana value, you may cast it without paying its mana cost, and put the rest on the bottom in a random order)' : 'cascade');
     case 'rule': {
       const words = { cantBeSacrificed: "can't be sacrificed", assignsNone: 'assigns no combat damage', cantBlock: "can't block", cantAttack: "can't attack", cantBeBlocked: "can't be blocked", mustAttack: s.elsewhere ? 'attacks each combat if able and attacks a player other than you if able' : 'attacks if able', doesntUntap: "doesn't untap", cantActivate: "can't have its activated abilities activated", ignoresDefender: "can attack as though it didn't have defender" }[s.rule];
-      return one(refText(s.what) + ' ' + words + (s.dur === 'nextUntap' ? " during its controller's next untap step" : s.thisCombat ? ' this combat' : s.dur === 'untilEOT' ? ' this turn' : (s.rule === 'doesntUntap' ? " during its controller's untap step" : '') + durText(s.dur)));
+      return one(refText(s.what) + ' ' + words + (s.dur === 'nextUntap' ? " during its controller's next " + (s.steps ? s.steps + ' untap steps' : 'untap step') : s.thisCombat ? ' this combat' : s.dur === 'untilEOT' ? ' this turn' : (s.rule === 'doesntUntap' ? " during its controller's untap step" : '') + durText(s.dur)));
     }
     case 'transform': return one('transform ' + refText(s.what));
     case 'flipOver': return one('flip ' + refText(s.what));

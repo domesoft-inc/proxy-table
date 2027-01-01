@@ -672,6 +672,8 @@ export type StepIR =
       commanderTurns?: true;
       /** "During any turn you attacked with a token (with three or more creatures)": only on turns its player attacked with so many different ones of them, each as it was when it was declared (CR 508.1). */
       attackTurns?: { with: ObjectFilter; n: number };
+      /** "During your next turn, you may play that card": on that turn alone, with dur untilEndOfYourNextTurn. */
+      nextTurn?: true;
       /** Exiled face down; whoever may play them may look at them (CR 406.3). */
       faceDown?: true;
       /** "Each opponent who has three or more poison counters": only their libraries. */
@@ -874,7 +876,7 @@ export type StepIR =
       /** "Assigns no combat damage" (CR 510.1). */
       | 'assignsNone'
       /** "It can't be sacrificed this turn" (CR 701.21, 614.17b: nor as a cost). */
-      | 'cantBeSacrificed'; dur: Duration | 'nextUntap'; /** "This combat": it ends with the combat phase, not with the turn (CR 511.3); dur is then untilEOT. */ thisCombat?: true;
+      | 'cantBeSacrificed'; dur: Duration | 'nextUntap'; /** With nextUntap: "during its controller's next two untap steps" (CR 502.3): so many of them. */ steps?: number; /** "This combat": it ends with the combat phase, not with the turn (CR 511.3); dur is then untilEOT. */ thisCombat?: true;
       /** With mustAttack: "and attacks a player other than you if able" (CR 508.1d). */ elsewhere?: true }
   /** The permanent gets a designation that stays until it leaves the battlefield: "it becomes renowned" (CR 702.112b). */
   | { op: 'designate'; what: Ref; as: Designation; /** It loses it instead: "becomes unprepared" (CR 723.3b). */ off?: true }
@@ -1064,7 +1066,7 @@ export type StepIR =
       /** Damage that would be dealt to these players ("to you"); what may name player targets too ("any target"). */
       player?: PlayerRef;
       /** With player: "to you and/or permanents you control", one shield for the player and everything they control. */
-      andPermanents?: true | 'planeswalkers';
+      andPermanents?: true | 'planeswalkers' | 'creatures';
       /** "by sources you don't control", "by creatures with power 3 or less": only damage from such a source, judged as it is dealt (CR 609.7b). */
       sources?: ObjectFilter;
       /** "by a red source of your choice": one source, chosen as the instruction runs (CR 609.7a), that must still be this when it would deal the damage (609.7b). */

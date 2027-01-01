@@ -22,7 +22,7 @@ import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
 import { protectedFrom } from '../rules.js';
 import { attachesOnly, mayEnchant } from '../sba.js';
-import type { EffectDuration, GameState, ObjId, Seat } from '../state.js';
+import type { EffectDuration, GameState, ObjId, RuleEffect, Seat } from '../state.js';
 import { findObject, getObject, hasType, stamp, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
@@ -273,6 +273,15 @@ export function rule(run: Run, step: StepOf<'rule'>): Out {
   // The source it lasts with (CR 611.2b): control.ts ends it when that has gone.
   const lasts = tiedDur(step.dur);
   const tied = run.self !== null && lasts ? { source: run.self, ...lasts } : undefined;
+  // "Next two untap steps": of each thing its own controller's, so each is told apart.
+  if (step.dur === 'nextUntap' && (step.steps ?? 1) > 1) {
+    for (const id of ids) {
+      addRule(state, step.rule, [id], run.you, 'nextUntap');
+      (state.ruleEffects[state.ruleEffects.length - 1] as RuleEffect).untapsAfter = (step.steps as number) - 1;
+    }
+    memo.them = ids;
+    return 'next';
+  }
   addRule(state, step.rule, ids, run.you, step.dur === 'nextUntap' ? 'nextUntap' : combat ?? durationOf(run, step.dur), undefined, tied);
   memo.them = ids;
   return 'next';

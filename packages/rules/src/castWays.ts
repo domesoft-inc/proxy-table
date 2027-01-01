@@ -139,6 +139,7 @@ function attackedWithSuch(state: GameState, seat: Seat, asked: { with: ObjectFil
 function grants(state: GameState, seat: Seat, id: ObjId): RuleEffect[] {
   return state.ruleEffects.filter((e) => e.rule === 'mayPlay' && e.controller === seat && (e.objs.includes(id) || (e.cast?.linked === true && linkedIds(state, e.cast.source ?? null, 'exiled').includes(id)))
     && (!e.cast?.laterTurn || state.turn.number > e.createdTurn)
+    && (!e.cast?.ownTurn || state.turn.active === seat)
     && (!e.cast?.asSorcery || sorceryNow(state, seat, id))
     && (!e.cast?.attackTurns || attackedWithSuch(state, seat, e.cast.attackTurns, e.cast.source ?? null))
     && (!e.cast?.commanderTurns || (readTurnLog(state)?.commanderAttacked?.includes(seat) ?? false)));
