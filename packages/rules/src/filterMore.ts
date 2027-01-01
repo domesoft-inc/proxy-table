@@ -108,7 +108,7 @@ export const mostOfOpponent = (state: GameState, you: Seat, found: readonly Deri
 function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter['attachedTo']>, source: ObjId | null, env: FilterEnv | undefined, you: Seat | undefined): boolean {
   const host = d.attachedTo !== null && 'obj' in d.attachedTo ? d.attachedTo.obj : null;
   if (host === null || to === 'it') return false;
-  if (to === 'yourCreature') { const h = state.objects[host] && env?.lib ? chars(state, env.lib, host) : undefined; return h !== undefined && h.controller === you && h.types.includes('creature'); }
+  if (to === 'yourCreature' || to === 'yourPermanent') { const h = state.objects[host] && env?.lib ? chars(state, env.lib, host) : undefined; return h !== undefined && h.controller === you && (to === 'yourPermanent' || h.types.includes('creature')); }
   if (to === 'self') return host === source;
   if (to === 'that') return env?.look?.({ t: 'it' })?.id === host;
   if (to === 'host') { const on = source === null ? null : state.objects[source]?.attachedTo; return on !== null && on !== undefined && 'obj' in on && on.obj === host; }

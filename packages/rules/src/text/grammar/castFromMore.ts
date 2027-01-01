@@ -15,7 +15,7 @@ type CastFrom = Extract<RuleModIR, { k: 'castFrom' }>;
 interface Read { mods: StaticIR[]; cond?: ConditionIR; zone?: 'graveyard' | 'exile' }
 type Zone = 'graveyard' | 'library';
 /** What may be cast or played, and from where when the description took the zone with it. */
-interface What { cards: ObjectFilter; play?: true; zone?: Zone }
+interface What { cards: ObjectFilter; play?: true; zone?: Zone; anyYard?: true }
 
 const LAND_TYPES: readonly string[] = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Cave', 'Town', 'Sphere', 'Locus'];
 const GERUNDS: Readonly<Record<string, string>> = { sacrificing: 'sacrifice', exiling: 'exile', discarding: 'discard', tapping: 'tap', returning: 'return', removing: 'remove' };
@@ -57,6 +57,8 @@ const everyCard: P<What> = alt<P<What>[]>(map(lit('cards from your graveyard'), 
 
 /** "Cast Insect spells", "play Forests", "play lands and cast Insect spells", "cast Spider spells and noncreature spells". */
 const many: P<What[]> = alt<P<What[]>[]>(
+  // "Cast instant and sorcery spells from any graveyard": whoever owns them (CR 601.2a, 404.2).
+  map(seq(word('cast'), castList, lit('from any graveyard')), ([, w]) => (w.zone !== undefined || w.play ? null : [{ ...w, zone: 'graveyard' as const, anyYard: true as const }])),
   map(seq(word('play'), landList, word('and'), word('cast'), castList), ([, l, , , s]) => [l, s]),
   map(seq(word('cast'), castList, word('and'), castList), ([, a, , b]) => [a, b]),
   map(seq(word('cast'), castList), ([, s]) => [s]),
@@ -69,7 +71,7 @@ const single: P<What[]> = map(seq(word('cast'), word('a', 'an'), filterPhrase), 
 
 /** What becomes of a spell cast this way (CR 614.1a, 614.1c). */
 export const rider: P<Pick<CastFrom, 'after' | 'enterWith'>> = alt<P<Pick<CastFrom, 'after' | 'enterWith'>>[]>(
-  map(seq(punct('.'), alt(lit('if a spell cast this way would be put into your graveyard'), seq(lit('if you cast'), alt(lit('a spell'), lit('it'), lit('~')), lit('this way and it would be put into your graveyard'))), punct(','), lit('exile it instead')),
+  map(seq(punct('.'), alt(lit('if a spell cast this way would be put into (your|a) graveyard'), seq(lit('if you cast'), alt(lit('a spell'), lit('it'), lit('~')), lit('this way and it would be put into your graveyard'))), punct(','), lit('exile it instead')),
     () => ({ after: 'exile' as const })),
   map(seq(punct('.'), alt(lit('if you do'), seq(lit('if you cast'), alt(lit('a spell'), lit('it'), lit('~')), lit('this way'))), punct(','),
     alt<P<unknown>[]>(word('it'), lit('~'), lit('that artifact creature'), lit('that (artifact|creature|permanent)')), lit('enters with'), alt(map(word('a', 'an'), () => 1), number), counterKind, word('counter', 'counters'), lit('on it')),
@@ -96,7 +98,7 @@ const build = (whats: What[], top: boolean, more: Partial<CastFrom>, cond?: Cond
   if (whats.length > 1 && (more.oncePerTurn || more.extra || more.after || more.enterWith)) return null;
   // What becomes of a spell is said of spells: beside lands too it would need words of its own.
   if (whats.some((w) => w.play) && (more.extra || more.after || more.enterWith)) return null;
-  return { mods: whats.map((w) => ({ rule: { k: 'castFrom' as const, zone, cards: w.cards, who: 'you' as const, ...(w.play ? { play: true as const } : {}), ...more } })), ...(cond ? { cond } : {}) };
+  return { mods: whats.map((w) => ({ rule: { k: 'castFrom' as const, zone, cards: w.cards, who: 'you' as const, ...(w.play ? { play: true as const } : {}), ...(w.anyYard ? { anyYard: true as const } : {}), ...more } })), ...(cond ? { cond } : {}) };
 };
 
 /** Permissions a permanent gives (CR 601.2a, 305.1, 611.3a). */

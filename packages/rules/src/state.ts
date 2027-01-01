@@ -1624,7 +1624,7 @@ export type Task = TaskBase & (
   /** One round of mulligans (CR 103.5): declare at once, redraw at once, bottom in parallel. */
   | { k: 'mulligan'; round: number; phase: 'declare' | 'redraw' | 'bottom' }
   /** Mulligans are over: begin turn 1 (CR 103.8). */
-  | { k: 'beginGame' }
+  | { k: 'beginGame'; /** A player is asked which cards of their hand to exile for what they put onto the battlefield (opening.ts). */ exiling?: true }
   /** Perform the turn-based actions of this step (CR 703.4): untap, draw, and so on. */
   | { k: 'turnBasedAction'; step: Step }
   /** CR 508.1: the active player declares attackers. */

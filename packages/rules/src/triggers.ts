@@ -833,7 +833,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         if (b.from === 'hand' && (b.cause === 'discard' || b.cause === 'cycle')) out.push({ ...zoned, ev: 'discards', player: b.seat, bindings: { ...moved, player: { player: b.seat } }, ...(b.cause === 'cycle' ? { cycled: true as const } : {}), ...(b.x === undefined ? {} : { x: b.x }), ...(b.by === undefined ? {} : { by: b.by }) });
         if (b.to === 'exile' && from !== 'exile') out.push({ ...zoned, ev: 'exiled', player: whose, bindings: moved });
         if (b.from === 'graveyard' && b.to !== 'graveyard') out.push({ ...zoned, ev: 'leavesGraveyard', player: b.seat, bindings: moved });
-        if (b.to === 'graveyard' && b.from !== 'graveyard') out.push({ ...zoned, ev: 'putIntoGraveyard', player: b.seat, bindings: moved });
+        if (b.to === 'graveyard' && b.from !== 'graveyard') out.push({ ...zoned, ev: 'putIntoGraveyard', player: b.seat, bindings: { ...moved, player: { player: b.seat } } });
       }
       if (b.cause === 'mill' && b.from === 'library' && b.to === 'graveyard') {
         out.push({ ...base, ev: 'mills', subject: b.lki, player: b.seat, bindings: { player: { player: b.seat }, ...(b.new === null ? {} : { it: { obj: b.new } }) } });

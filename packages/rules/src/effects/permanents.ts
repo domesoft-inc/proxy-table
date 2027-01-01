@@ -99,7 +99,10 @@ export function pump(run: Run, step: StepOf<'pump'>): Out {
   if (step.double) {
     // CR 701.10b: each gets as much as it has now; what one of them gets does not count for another.
     const now = ids.map((id) => chars(state, run.lib, id));
-    for (const d of now) addEffect(run, '7c', [d.id], { k: 'addPT', power: step.double === 'toughness' ? 0 : d.power ?? 0, toughness: step.double === 'power' ? 0 : d.toughness ?? 0 }, step.dur);
+    const often = step.doubleTimes === undefined ? 1 : quantity(run, step.doubleTimes);
+    if (often === null) return MANUAL('Change the power and toughness (the engine could not work out how many times).');
+    const by = step.triple ? 2 : 2 ** Math.min(Math.max(0, often), 40) - 1;
+    for (const d of now) addEffect(run, '7c', [d.id], { k: 'addPT', power: step.double === 'toughness' ? 0 : by * (d.power ?? 0), toughness: step.double === 'power' ? 0 : by * (d.toughness ?? 0) }, step.dur);
     memo.them = ids;
     return 'next';
   }

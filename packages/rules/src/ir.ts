@@ -187,7 +187,9 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
   /** The body of an instant or sorcery (CR 113.3a). */
   /** overload: what it does when its overload cost was paid, the text read with "each" for "target" (CR 702.96a, 612). */
   /** way: what the spell does when cast for that alternative cost, with its text changed (cleave, CR 702.148) or more added to it (awaken, CR 702.113). */
-  | { kind: 'spell'; effect: EffectIR; overload?: EffectIR; way?: 'cleave' | 'awaken' }
+  | { kind: 'spell'; effect: EffectIR; overload?: EffectIR; way?: 'cleave' | 'awaken';
+      /** "X can't be 0": the least X it may be cast with (CR 107.3a). */
+      xMin?: number }
   /**
    * "Cost: Effect" (CR 113.3b, 602). mana: a mana ability (CR 605.1a), resolved without the
    * stack. loyalty: the loyalty cost of a planeswalker ability (CR 606), which is also sorcery
@@ -870,6 +872,10 @@ export type StepIR =
   | { op: 'pump'; what: Ref; p: Quantity; t: Quantity; dur: Duration;
       /** "Double the power of each creature you control": +X/+0 for each of them, X being its own power (CR 701.10b); p and t are 0. */
       double?: 'power' | 'toughness' | 'both';
+      /** With double: "triple ...", twice as much more as it has (CR 701.10b says it of doubling). */
+      triple?: true;
+      /** With double: "double ... X times": each time anew. */
+      doubleTimes?: Quantity;
       /** "for each poison counter its controller has": p and t are so much for each, creature by creature. */
       perPoison?: true }
   | { op: 'grant'; what: Ref; abilities: AbilityIR[]; dur: Duration;
@@ -1554,6 +1560,8 @@ export const GIFTS = { 'a food': 'a Food', 'a treasure': 'a Treasure', 'a tapped
 export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' | 'evoked' | 'impended' | 'plotted' | 'level2' | 'level3'
   /** Until end of turn (CR 702.171b; turn.ts takes it off). */
   | 'saddled'
+  /** An Infinity card (CR 701.64, 702.186): until it leaves the battlefield. */
+  | 'harnessed'
   /** CR 701.60: it has menace and "This creature can't block" (suspect.ts). */
   | 'suspected'
   /** A Case (CR 720.3b). */
@@ -1561,8 +1569,8 @@ export type Designation = 'ringBearer' | 'renowned' | 'monstrous' | 'prepared' |
   /** Tribute was paid as it entered (CR 702.104b). */
   | 'tributePaid';
 /** The designations the players see on a permanent (view.ts), and those they can give or take by hand (fix.ts 'mark'). */
-export const SEEN_MARKS = ['solved', 'monstrous', 'renowned', 'saddled', 'suspected', 'prepared'] as const;
-export const HAND_MARKS = ['solved', 'monstrous', 'renowned', 'saddled'] as const;
+export const SEEN_MARKS = ['solved', 'monstrous', 'renowned', 'saddled', 'suspected', 'prepared', 'harnessed'] as const;
+export const HAND_MARKS = ['solved', 'monstrous', 'renowned', 'saddled', 'harnessed'] as const;
 export type HandMark = (typeof HAND_MARKS)[number];
 
 export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' | 'defendingPlayer' | 'controllerOfIt' | 'ownerOfIt'
@@ -1759,7 +1767,7 @@ export interface ObjectFilter {
   attachedOther?: true;
   /** Of an Aura or Equipment: "attached to ~", "attached to a creature" (CR 301.5, 303.4). 'it' is settled by the reader (settleMore.ts) and matches nothing; 'that': to what the
    * instruction before was about; 'host': to what the source is attached to itself. */
-  attachedTo?: 'self' | 'creature' | /** A creature "you" control. */ 'yourCreature' | 'it' | 'that' | 'host';
+  attachedTo?: 'self' | 'creature' | /** A creature, or any permanent, "you" control. */ 'yourCreature' | 'yourPermanent' | 'it' | 'that' | 'host';
   /** "goaded": some player has goaded it (CR 701.15). In a static ability only of what can't attack, block or be blocked, never of what is goaded. */
   goaded?: true;
   /** "Face-down creature", "face-up creature" (CR 708.2): how it lies, which everyone sees. */
@@ -1956,6 +1964,8 @@ export type Quantity =
    * life gained this way" (CR 608.2c). paid: what was discarded or sacrificed to pay the ability's cost.
    */
   | { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true;
+      /** With 'excess': only what was dealt to creatures you don't control ("the creature the opponent controls"). */
+      theirs?: true;
       /** "The total mana value of cards milled this way", "the greatest ..." (greatest): of those objects, as they were (CR 608.2h). */
       by?: 'power' | 'toughness' | 'manaValue'; greatest?: true;
       /** With 'milled': "creature cards put into a graveyard this way", so none that went elsewhere instead (CR 614.6, 701.17c). */
@@ -2716,7 +2726,9 @@ export type RuleModIR =
         | 'startOver'
         /** "You gain protection from everything": can't be targeted, damaged or enchanted (CR 702.16b-e, 702.16j). */
         | 'protected';
-      filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number; from?: ZoneName[]; players?: true;
+      filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number;
+      /** In an instruction, with limitPerTurn: "you can cast only one more spell this turn": that many beyond those cast before it. */
+      more?: true; from?: ZoneName[]; players?: true;
       /** For a cast: only of a spell with mana value greater than the number of lands the caster controls. */
       overLands?: true; by?: 'opponents' | 'anyone'; owned?: true;
       /** "... during their main phases": only in the main phases of that player's own turns (CR 505.1). */
@@ -2804,6 +2816,8 @@ export type RuleModIR =
       then?: 'tapped' | 'haste';
       /** "If a spell cast this way would be put into your graveyard, exile it instead" (CR 614.1a). */
       after?: 'exile';
+      /** With the graveyard as its zone: "from any graveyard", whoever's it is. */
+      anyYard?: true;
       /** "If you cast a spell this way, that artifact enters with a finality counter on it" (CR 614.1c). */
       enterWith?: { kind: string; n: number };
       /** With then: only of a spell of this description ("If you cast an artifact spell this way"). */
@@ -2952,7 +2966,7 @@ export type RuleModIR =
    * On a card in hand, before the first turn (opening.ts, CR 103.6): it may begin the game on the battlefield, or, with
    * later, be revealed for a delayed triggered ability. notFirst: "and you're not the starting player".
    */
-  | { k: 'openingHand'; notFirst?: true; later?: { when: TriggerIR; effect: EffectIR } }
+  | { k: 'openingHand'; notFirst?: true; /** "With a luck counter on it. If you do, exile a card from your hand" (CR 103.6a, 614.1c). */ counter?: string; exiles?: true; later?: { when: TriggerIR; effect: EffectIR } }
   /** "Mana abilities of this land cost an additional 1 life to activate" (CR 601.2f, 118.8). */
   | { k: 'manaLifeCost'; n: number }
   /** "You may sacrifice any number of nonland permanents. Costs {1} less for each": asked as how many times (CR 601.2b, 601.2f). n: another amount of generic mana. */
@@ -2976,6 +2990,8 @@ export type RuleModIR =
   | { k: 'extraDie' }
   /** "For each {B} in a cost, you may pay 2 life rather than pay that mana" (CR 118.9, anyMana.ts): in every cost its controller pays. */
   | { k: 'lifeForColor'; color: Color }
+  /** "Each spell that would cost less than three mana to cast costs three mana to cast": after every other change of its cost (CR 601.2f). */
+  | { k: 'leastCost'; n: number }
   /** Assist (CR 702.132a): another player may pay up to so much of the spell's generic mana, or up to X (assist.ts). */
   | { k: 'assist'; n: number | 'x' }
   | { k: 'castOnlyIf'; cond?: ConditionIR; during?: Step[] }
@@ -2987,7 +3003,7 @@ export type RuleModIR =
 export type SkipWhat = 'turn' | 'untap' | 'upkeep' | 'draw' | 'combat';
 
 /** The rule changes that are about players; a resolving effect can make one for a while (StepIR playerRule). */
-export type PlayerRuleIR = Extract<RuleModIR, { k: 'castFrom' | 'playerCant' | 'objectCant' | 'lifeCantChange' | 'damageAsInfect' | 'damageAsWither' | 'damageUnpreventable' | 'extraLandDrops' | 'costChange' | 'flashFor' | 'nextSpell' | 'spellsHave' | 'tapMade' | 'tapBonus' | 'maxHandSize' | 'loyaltyAgain' }>;
+export type PlayerRuleIR = Extract<RuleModIR, { k: 'castFrom' | 'playerCant' | 'objectCant' | 'lifeCantChange' | 'damageAsInfect' | 'damageAsWither' | 'damageUnpreventable' | 'keepsMana' | 'extraLandDrops' | 'costChange' | 'flashFor' | 'nextSpell' | 'spellsHave' | 'tapMade' | 'tapBonus' | 'maxHandSize' | 'loyaltyAgain' }>;
 /**
  * The combat rules a resolving effect can make for a while (StepIR combatRule), said of the
  * objects the instruction names:

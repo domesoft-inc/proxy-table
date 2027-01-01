@@ -114,4 +114,27 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
     const then = rest.replace(/\btarget (?:opponent|player)\b/, 'that player').replace(/\bTarget (?:opponent|player)\b/, 'That player');
     return (shown[0] ? 'Choose target ' + (shown[0][1] as string) + '. C' + head.slice(1) : head) + rowsFor('', kinds, then.charAt(0).toUpperCase() + then.slice(1));
   }],
+  [/\bUntil end of turn, double (target [a-z ]*creature(?: you control)?)'s (power and toughness|power|toughness)( (?:X|two|three|four) times)?\./g, (_all: string, who: string, what: string, often: string | undefined) => 'Double the ' + what + ' of ' + who + (often ?? '') + ' until end of turn.'],
+  [/^(~|[A-Z][^.\n]*?) has ([a-z ]+) unless it's ((?:un)?tapped|attacking|blocking|attacking or blocking)\.$/gm, "$1 has $2 as long as it isn't $3."],
+  // Two things it is given, one of them quoted: as if it were said in one go.
+  [/\b(becomes an? \d+\/\d+ [A-Z][A-Za-z ]* (?:artifact )?creature) and gains ([a-z ]+(?:, [a-z ]+)*),? and (?=")/g, '$1 with $2 and '],
+  [/\b(spell, it enters with [^.\n]*counters? on it) and gains /g, '$1 and it gains '],
+  // CR 702.186b: what the infinity sign stands for.
+  [/^\u221e \u2014 ([^\n"]+)$/gm, 'As long as ~ is harnessed, it has "$1"'],
+  [/\bExile all opponents' graveyards\./g, "Exile each opponent's graveyard."],
+  [/\b([Tt]arget [^.\n]*\. Its controller reveals cards from the top of their library until they reveal a [a-z ]*card that shares a card type with) that permanent\./g, '$1 it.'],
+  [/\bdeals X damage to any other target and X damage to itself, where X is its power\./g, 'deals damage equal to its power to any other target and as much to itself.'],
+  [/\b([Ss]urveil 1\.) If you put an? ([a-z, ]*?)card into your graveyard this way, put (?:that card|it) into your hand\./g, '$1 Put all $2cards milled this way into your hand.'],
+  // Surveilled into the graveyard: put there from the top of the library, as by milling.
+  [/\b([Ss]urveil (?:\d+|X)\.) If you put (an? [a-z, ]*?card) into your graveyard this way, (?![^.\n]*\b(?:that card|it)\b)/g, '$1 If $2 was milled this way, '],
+  [/\bLands you control gain all basic land types until end of turn\./g, 'Lands you control become every basic land type in addition to their other types until end of turn.'],
+  [/\b([Dd]ouble|[Tt]riple) (target [a-z ]*creature(?: you control)?)'s (power and toughness|power|toughness) until end of turn\./g, '$1 the $3 of $2 until end of turn.'],
+  // "Exile all artifacts and all enchantments": one instruction about either kind (CR 608.2e: they go together).
+  [/\b([Ee]xile|[Dd]estroy) all ([a-z]+)((?:, all [a-z]+)*),? and all ([a-z]+)\./g, (all: string, verb: string, a: string, mid: string, z: string) => {
+    const kinds = [a, ...[...mid.matchAll(/all ([a-z]+)/g)].map((m) => m[1] as string), z];
+    if (!kinds.every((k) => /^(?:artifact|creature|enchantment|land|planeswalker|battle)s$/.test(k))) return all;
+    return verb + ' all ' + (kinds.length === 2 ? kinds.join(' and ') : kinds.slice(0, -1).join(', ') + ', and ' + z) + '.';
+  }],
+  // X stands for the same power in the sentence after (CR 107.3m would have it once for the whole ability).
+  [/\b(Sacrifice a creature\. When you do, [^.\n]+?) deals X damage to ([^.\n]*), where X is that creature's power\. If the sacrificed creature was (an? [A-Z][a-z]+), draw X cards\./g, "$1 deals damage equal to that creature's power to $2. If $3 was sacrificed this way, draw cards equal to the sacrificed creature's power."],
 ];

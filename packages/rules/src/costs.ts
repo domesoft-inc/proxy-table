@@ -201,6 +201,9 @@ function costChanges(state: GameState, lib: CardLibrary, spell: ObjId): CostChan
 /** How much less each permanent sacrificed for it makes a spell cost; 0 for a spell that offers no such thing. */
 const sacrificesForLess = (d: Derived): number => d.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods : [])).reduce((n, m) => ('rule' in m && m.rule.k === 'sacrificeForLess' ? m.rule.n ?? 1 : n), 0);
 
+/** "Costs three mana to cast" of what would cost less: the generic part grows by what is missing (CR 601.2f). */
+const atLeast = (generic: number, rest: readonly CostSymbol[], changes: CostChanges): number => Math.max(generic, (changes.least ?? 0) - rest.length);
+
 /** Applies cost changes to mana symbols: increases, then reductions (CR 601.2f). One result for each way a colored-only reduction may come off (reduceColored). */
 function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostChanges): CostSymbol[][] {
   const sum = split(symbols, x);
@@ -208,7 +211,7 @@ function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostCh
     if (s.kind === 'generic') sum.generic += s.n; else if (s.kind === 'x') sum.generic += x; else sum.rest.push(clone(s));
   }
   for (const s of changes.reduce) reduceBy(sum, s);
-  return reduceColored(sum, changes.colored ?? []).map((rest) => [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...rest]);
+  return reduceColored(sum, changes.colored ?? []).map((rest) => { const n = atLeast(sum.generic, rest, changes); return [...(n > 0 ? [{ kind: 'generic', n } as CostSymbol] : []), ...rest]; });
 }
 
 /**
@@ -230,7 +233,7 @@ export function changedMana(state: GameState, lib: CardLibrary, seat: Seat, d: D
     const spare = state.zones.battlefield.filter((id) => chars(state, lib, id).controller === seat && !chars(state, lib, id).types.includes('land')).length;
     if (spare > 0) reduce.push({ kind: 'generic', n: spare * sacrificesForLess(d) });
   }
-  return changes.add.length + reduce.length + (changes.colored?.length ?? 0) === 0 ? [mana] : applyChanges(mana, 0, { ...changes, reduce });
+  return changes.add.length + reduce.length + (changes.colored?.length ?? 0) === 0 && changes.least === undefined ? [mana] : applyChanges(mana, 0, { ...changes, reduce });
 }
 
 /**
@@ -484,10 +487,11 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
     // adds come from the same total, CR 119.4).
     const ways = reduceColored(sum, changes.colored ?? []);
     if (ways.length > 1) {
-      const generic: CostSymbol[] = sum.generic > 0 ? [{ kind: 'generic', n: sum.generic }] : [];
-      const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: payableWith(sd.way, [...generic, ...rest]), parts: [...base.parts, ...(changes.parts ?? [])] }, sourceOf(state, id), id, sd.x));
+      const generic = (rest: readonly CostSymbol[]): CostSymbol[] => { const n = atLeast(sum.generic, rest, changes); return n > 0 ? [{ kind: 'generic', n }] : []; };
+      const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: payableWith(sd.way, [...generic(rest), ...rest]), parts: [...base.parts, ...(changes.parts ?? [])] }, sourceOf(state, id), id, sd.x));
       if (payable) sum.rest = clone(payable);
     }
+    sum.generic = atLeast(sum.generic, sum.rest, changes);
     // "Spells that target ~ cost an additional 3 life to cast": a cost that is not mana (CR 118.8, 601.2f).
     if (changes.parts && changes.parts.length > 0) base = { ...base, parts: [...base.parts, ...clone(changes.parts)] };
   }

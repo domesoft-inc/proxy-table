@@ -317,7 +317,7 @@ function leaves(s: StepIR): Kind[] {
     case 'exileEach': return s.reveals ? [] : ['exiled'];
     case 'impulse': return !s.faceDown ? ['exiled'] : [];
     case 'searchTheirs': return s.to === 'exile' ? ['exiled'] : [];
-    case 'mill': return ['milled'];
+    case 'mill': case 'surveil': return ['milled'];
     case 'returnToHand': return ['returned'];
     case 'move': return s.to === 'hand' ? ['returned'] : s.to === 'library' && s.tally ? ['tucked'] : s.to === 'battlefield' ? ['entered'] : s.to === 'graveyard' ? ['buried'] : [];
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
@@ -335,6 +335,7 @@ function leaves(s: StepIR): Kind[] {
     case 'draw': return ['drew', 'drawn'];
     case 'shuffleInto': return ['tucked'];
     case 'damage': return ['damage', 'excess', 'dealt', 'damaged'];
+    case 'fight': return s.each ? [] : ['damage', 'excess', 'dealt', 'damaged'];
     default: return [];
   }
 }

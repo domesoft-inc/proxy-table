@@ -113,7 +113,11 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
     const host = hostOf(p);
     // "Equipped creature gets +1/+0 for each Equipment attached to it".
     if (f.attachedTo === 'host') { if (host === null || hostOf(all?.find((x) => x.obj.id === source)) !== host) return false; }
-    else if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
+    else if (f.attachedTo === 'yourCreature' || f.attachedTo === 'yourPermanent') {
+      // Said of what "you" control (CR 109.5), as it is controlled by then.
+      const on = host === null ? undefined : all?.find((x) => x.obj.id === host);
+      if (!on || you === undefined || on.controller !== you || (f.attachedTo === 'yourCreature' && !on.v.types.includes('creature'))) return false;
+    } else if (host === null || (f.attachedTo === 'creature' ? !(all?.some((x) => x.obj.id === host && x.v.types.includes('creature')) ?? false) : f.attachedTo !== 'self' || host !== source)) return false;
   }
   if (f.faceDown !== undefined && p.obj.status.faceDown !== f.faceDown) return false;
   if (f.inCombatWith || f.powerVs || f.notRef || f.sameNameAsSource || f.goaded || f.attackingYou || f.attackingFoe || f.attackingThat || f.ofEnchanted) return false;
@@ -479,7 +483,7 @@ export const staticInfo = (e: ContinuousEffect): StaticInfo | null => INFO.get(e
 function eachOwn(state: GameState, q: Quantity, all: () => readonly Printed[], you: Seat, source: ObjId): Quantity {
   if (typeof q === 'number') return q;
   if ('times' in q) return { ...q, of: eachOwn(state, q.of, all, you, source) };
-  if ('ofEach' in q && q.ofEach === 'counters') return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, p.obj.counters[q.kind] ?? 0])) };
+  if ('ofEach' in q && q.ofEach === 'counters') return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, countersOf(p.obj.counters, q.kind)])) };
   if ('ofEach' in q && q.ofEach === 'named') {
     const fits = all().filter((p) => matchesPrinted(q.filter, p, you, source, undefined, all()));
     return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, fits.filter((o) => o !== p && o.v.name !== '' && o.v.name === p.v.name).length])) };

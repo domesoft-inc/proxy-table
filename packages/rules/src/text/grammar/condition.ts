@@ -50,7 +50,7 @@ const isA: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(word('untapped'), () => ({ tapped: false })),
   map(word('attacking'), () => ({ attacking: true })),
   map(word('blocking'), () => ({ blocking: true })),
-  map(word('renowned', 'monstrous', 'prepared', 'saddled', 'suspected'), (w) => ({ designation: w as 'renowned' | 'monstrous' | 'prepared' | 'saddled' | 'suspected' })),   // CR 702.112b, 701.37b, 723.3a
+  map(word('renowned', 'monstrous', 'prepared', 'saddled', 'suspected', 'harnessed'), (w) => ({ designation: w as 'renowned' | 'monstrous' | 'prepared' | 'saddled' | 'suspected' | 'harnessed' })),   // CR 702.112b, 701.37b, 723.3a
   map(lit('a token'), () => ({ token: true })),
   map(word('legendary'), () => ({ supertypes: ['legendary' as const] })),
   map(word('nonbasic'), () => ({ not: { supertypes: ['basic' as const] } })),
@@ -398,6 +398,13 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('you have'), number, lit('or more'), filterPhrase), ([, n, , f]) => (f.f.zone === 'graveyard' && f.f.controller === 'you' && f.plural ? { c: 'compare' as const, a: { count: f.f }, cmp: '>=' as const, b: n } : null)),
   // "seven or more land cards are in your graveyard".
   map(seq(number, lit('or more'), filterPhrase, lit('are in your graveyard')), ([n, , f]) => (f.plural && f.f.controller === undefined && (f.f.zone === undefined || f.f.zone === 'graveyard') ? { c: 'compare' as const, a: { count: { ...f.f, controller: 'you' as const, zone: 'graveyard' as const } }, cmp: '>=' as const, b: n } : null)),
+  // "It has an even number of counters on it": zero is even; n is twice its half (CR 107.1a).
+  map(seq(alt(lit('~'), word('it')), lit('has an'), word('even', 'odd'), lit('number of counters on it')), ([, , is]) => {
+    const n = { countersOn: SELF, kind: '*' };
+    return { c: 'compare' as const, a: n, cmp: is === 'even' ? '=' as const : '>' as const, b: { times: 2, of: { half: n } } };
+  }),
+  // "There are seven or more cards in exile" (CR 406.1): everyone's.
+  map(seq(lit('there are'), number, lit('or more cards in exile')), ([, n]) => ({ c: 'compare' as const, a: { count: { zone: 'exile' as const } }, cmp: '>=' as const, b: n })),
   map(seq(lit('you have'), number, lit('or more opponents')), ([, n]) => ({ c: 'compare' as const, a: { players: 'opponents' as const }, cmp: '>=' as const, b: n })),
   map(seq(lit('you have'), number, lit('or more life')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '>=' as const, b: n })),
   map(seq(lit('you have'), number, lit('or less life')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'you' as const }, cmp: '<=' as const, b: n })),

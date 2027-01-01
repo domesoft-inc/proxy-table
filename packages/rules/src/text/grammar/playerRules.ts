@@ -116,6 +116,8 @@ const cantSentence = <W extends PlayerRef>(who: P<W>): P<{ who: W; cants: Cant[]
   map(seq(who, word('have', 'has', 'gain', 'gains'), word('hexproof', 'shroud')), ([w, , kw]) => ({ who: w, cants: [{ what: 'beTargeted' as const, by: kw === 'hexproof' ? 'opponents' as const : 'anyone' as const }] })),
 );
 
+const keptUnspent: P<Rule<'keepsMana'>> = map(seq(alt(map(lit("you don't lose unspent"), () => 'you' as const), map(lit("players don't lose unspent"), () => 'eachPlayer' as const)), opt(word('white', 'blue', 'black', 'red', 'green')), lit('mana as steps and phases end')), ([who, color]) =>
+    ({ k: 'keepsMana' as const, who, ...(color !== undefined ? { color: ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const)[color as 'red'] } : {}) }));
 const lifeFloor: P<Rule<'lifeCantChange'>> = map(seq(lit('damage that would reduce your life total to less than'), number, lit('reduces it to'), number, word('instead')), ([, n, , same]) =>
   (n !== same ? null : { k: 'lifeCantChange' as const, who: 'you' as const, floor: n }));
 /** "Your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof", "creatures your opponents control can be ...", then by whoever (CR 702.11). */
@@ -138,8 +140,7 @@ const lifeRule: P<RuleModIR> = alt<P<RuleModIR>[]>(
     ({ k: 'damageUnpreventable' as const, who: 'eachPlayer' as const, ...(combat ? { combat: true as const } : {}), source })),
   lifeFloor,
   // CR 106.4, 500.5; "a player", "players" are everybody.
-  map(seq(alt(map(lit("you don't lose unspent"), () => 'you' as const), map(lit("players don't lose unspent"), () => 'eachPlayer' as const)), opt(word('white', 'blue', 'black', 'red', 'green')), lit('mana as steps and phases end')), ([who, color]) =>
-    ({ k: 'keepsMana' as const, who, ...(color !== undefined ? { color: ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const)[color as 'red'] } : {}) })),
+  keptUnspent,
   map(seq(lit('if you would lose unspent mana'), punct(','), lit('that mana becomes colorless instead')), () => ({ k: 'keepsMana' as const, who: 'you' as const, colorless: true as const })),
   map(lit("damage doesn't cause you to lose life"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const, only: 'lose' as const, damageOnly: true as const })),
   map(lit("your life total can't change"), () => ({ k: 'lifeCantChange' as const, who: 'you' as const })),
@@ -509,6 +510,7 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   // "Until end of turn, damage that would reduce your life total to less than 1 reduces it to 1 instead".
   tapsThisTurn,
   map(seq(lit('until end of turn'), punct(','), lifeFloor), ([, , rule]) => [ruleStep('you', rule, 'untilEOT')]),
+  map(seq(lit('until end of turn'), punct(','), keptUnspent), ([, , rule]) => (rule.who === 'you' ? [ruleStep('you', rule, 'untilEOT')] : null)),
   // "Creature spells you cast this turn can't be countered", "spells you control can't be countered this turn" (CR 101.2).
   map(seq(filterPhrase, opt(lit('you cast')), opt(thisTurn), CANT, lit('be countered'), opt(thisTurn)), ([f, cast, before, , , after]) => {
     if (!f.plural || f.f.zone !== 'stack' || (before === undefined) === (after === undefined) || (cast !== undefined && f.f.controller !== undefined)) return null;

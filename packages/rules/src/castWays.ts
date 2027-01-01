@@ -138,7 +138,11 @@ const grantsFor = (state: GameState, seat: Seat, obj: GameObject, d: Derived): R
   grants(state, seat, obj.id).filter((e) => !e.cast?.only || fits(state, e.cast.only, d, seat, e.cast.source ?? obj.id));
 
 /** Whether seat may have to do with casting this card at all: its own, or one an effect lets it cast that lies in exile or in any graveyard, for all to see (CR 601.2a, 611.2). */
-export const mayBeCastBy = (state: GameState, seat: Seat, obj: GameObject, lib: CardLibrary): boolean => obj.owner === seat || (obj.zone === 'graveyard' && grants(state, seat, obj.id).length > 0) || (obj.zone === 'exile' && (grants(state, seat, obj.id).length > 0 || counterRules(state, lib, seat, obj).length > 0));
+export const mayBeCastBy = (state: GameState, seat: Seat, obj: GameObject, lib: CardLibrary): boolean => obj.owner === seat || (obj.zone === 'graveyard' && (grants(state, seat, obj.id).length > 0 || anyYards(state, lib, seat))) || (obj.zone === 'exile' && (grants(state, seat, obj.id).length > 0 || counterRules(state, lib, seat, obj).length > 0));
+
+/** Whether something in force lets seat cast cards of some kind from any graveyard. */
+const anyYards = (state: GameState, lib: CardLibrary, seat: Seat): boolean => leaves(state, seat).some((e) => e.rule.anyYard === true)
+  || (!nowhere(state) && ruleBoard(state, lib).mods.some((m) => m.rule.k === 'castFrom' && m.rule.anyYard === true && playerMatches(m.rule.who, m.src.controller, seat)));
 
 /** The static abilities that let seat play this exiled card for the counter on it, or as one their permanent exiled. */
 function counterRules(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): CastFrom[] {
@@ -152,7 +156,7 @@ function poolFits(state: GameState, rule: CastFrom, src: ObjId, seat: Seat, obj:
   if (rule.came !== undefined && !cameThisTurn(state, obj.id, rule.came)) return false;
   // CR 607.2a: whoever owns them; one exiled face down only for a player who may look at it (CR 406.3).
   if (rule.cards.linkedTo === 'exiled') return linkedIds(state, src, 'exiled').includes(obj.id) && (!obj.status.faceDown || canSee(state, obj, seat));
-  if (rule.counter === undefined) return obj.owner === seat;
+  if (rule.counter === undefined) return obj.owner === seat || (rule.anyYard === true && obj.zone === 'graveyard');
   return (obj.counters[rule.counter] ?? 0) > 0 && (!rule.mine || obj.exiledBy === seat) && (!rule.notOwned || obj.owner !== seat);
 }
 
@@ -221,7 +225,7 @@ const leaves = (state: GameState, seat: Seat): (PlayerRuleEffect & { rule: CastF
 function staticsFor(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, d: Derived): Allowed[] {
   const zone = obj.zone;
   if (zone !== 'graveyard' && zone !== 'library' && zone !== 'exile' && zone !== 'hand') return [];
-  if (obj.owner !== seat && zone !== 'exile') return [];
+  if (obj.owner !== seat && zone !== 'exile' && zone !== 'graveyard') return [];
   // CR 401.5: of a library only its top card, and only for a player who may see it.
   if (zone === 'library' && (topCard(state, seat) !== obj.id || !seesHidden(state, lib, seat, obj))) return [];
   const out: Allowed[] = [];
@@ -666,8 +670,9 @@ export function castableElsewhere(state: GameState, lib: CardLibrary, seat: Seat
     const abilities = chars(state, lib, o.id).abilities.map((a) => a.ir);
     if (yardKeyword(state, o, abilities) || ownZoneRule(state, lib, o, abilities)) out.push(o);
   }
+  const anyone = anyYards(state, lib, seat);
   // Another player's card in a graveyard, when an effect lets seat cast that very card (CR 601.2a).
-  for (const other of livingSeats(state)) if (other !== seat) for (const o of objectsIn(state, 'graveyard', other)) if (grants(state, seat, o.id).length > 0) out.push(o);
+  for (const other of livingSeats(state)) if (other !== seat) for (const o of objectsIn(state, 'graveyard', other)) if (grants(state, seat, o.id).length > 0 || anyone) out.push(o);
   const exiled = mods.some((m) => m.rule.zone === 'exile');
   for (const o of objectsIn(state, 'exile')) if ((o.owner === seat && (exiled || ownZoneRule(state, lib, o, chars(state, lib, o.id).abilities.map((a) => a.ir)))) || foretoldBefore(state, o, seat) || grants(state, seat, o.id).length > 0 || counterRules(state, lib, seat, o).length > 0) out.push(o);
   const top = topCard(state, seat);

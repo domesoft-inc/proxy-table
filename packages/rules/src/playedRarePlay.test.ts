@@ -132,3 +132,177 @@ describe('spells on the stack', () => {
     expect([t.life(0), t.life(1)]).toEqual([40, 34]);
   });
 });
+
+const KEY = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords;
+const warrior = (n: string) => being(n, '2/2');
+
+describe('sizes and kinds', () => {
+  it('tripled, and doubled again and again (CR 701.10b)', () => {
+    expect(explained("Triple target creature's power and toughness until end of turn.")).toBe('Triple the power and toughness of target creature until end of turn.');
+    expect(understood("Halve target creature's power until end of turn.")).toBe(false);
+    const t = playedWhole({ hands: [[spell("Triple target creature's power and toughness until end of turn."), spell("Until end of turn, double target creature's power X times.", '{X}{G}', 'Grow')], []], battlefield: [[being('Bear A', '2/3'), being('Bear B', '3/1')], []] });
+    t.cast(0, 'Test Spell', aimAt(['Bear A']));
+    t.cast(0, 'Grow', both(chosenX(3), aimAt(['Bear B'])));
+    expect([size(t, 'Bear A'), size(t, 'Bear B')]).toEqual([[6, 9], [24, 1]]);
+  });
+  it('for each counter on it, of whatever kind (CR 122.1)', () => {
+    const t = playedWhole({ battlefield: [[being('Bear A'), thing('Blade', 'Equipped creature gets +1/+1 for each counter on it.\nEquip {1}', 'Artifact — Equipment')], []] });
+    t.sc.find('Blade').attachedTo = { obj: t.sc.id('Bear A') };
+    t.sc.find('Bear A').counters = { charge: 2, shield: 1 };
+    expect(size(t, 'Bear A')).toEqual([5, 5]);
+  });
+  it('what is attached to permanents of yours (CR 109.5)', () => {
+    const aura = (n: string) => thing(n, 'Enchant creature', 'Enchantment — Aura');
+    const t = playedWhole({ battlefield: [[being('Seer', '2/2', 'Auras attached to permanents you control have umbra armor.'), warrior('Bear A'), aura('Veil A'), aura('Veil B')], [warrior('Ox')]] });
+    t.sc.find('Veil A').attachedTo = { obj: t.sc.id('Bear A') };
+    t.sc.find('Veil B').attachedTo = { obj: t.sc.id('Ox') };
+    expect([KEY(t, 'Veil A').includes('umbraArmor'), KEY(t, 'Veil B').includes('umbraArmor')]).toEqual([true, false]);
+  });
+  it('creatures that make mana, said of their sizes only', () => {
+    expect(understood('Each creature you control with a mana ability has vigilance.', false)).toBe(false);
+    const t = playedWhole({ battlefield: [[thing('Den', 'Each creature you control with a mana ability gets +2/+2.'), being('Elf', '1/1', '{T}: Add {G}.'), being('Bear A')], []] });
+    expect([size(t, 'Elf'), size(t, 'Bear A')]).toEqual([[3, 3], [2, 2]]);
+  });
+  it('an artifact is given keywords and a quoted ability in one go', () => {
+    const t = playedWhole({ hands: [[spell('Target artifact you control becomes a 9/9 Construct artifact creature and gains vigilance, indestructible, and "This creature can\'t be blocked."')], []], battlefield: [[thing('Orb', '')], []] });
+    t.cast(0, 'Test Spell', aimAt(['Orb']));
+    expect([size(t, 'Orb'), KEY(t, 'Orb').includes('indestructible'), chars(t.sc.state, t.sc.lib, t.sc.id('Orb')).abilities.some((a) => JSON.stringify(a.ir).includes('cantBeBlocked'))]).toEqual([[9, 9], true, true]);
+  });
+  it('all basic land types for a turn, and every land type (CR 305.7)', () => {
+    expect(understood('Each land with a test counter on it is every land type in addition to its other types.', false)).toBe(true);
+    const t = playedWhole({ hands: [[spell('Lands you control gain all basic land types until end of turn.')], []], battlefield: [[readCard('Hut', 'Land', '', '')], []] });
+    t.cast(0, 'Test Spell');
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Hut')).subtypes).toEqual(['Plains', 'Island', 'Swamp', 'Mountain', 'Forest']);
+  });
+});
+
+describe('when and how often', () => {
+  it('an even number of counters, and so many cards in exile', () => {
+    const lines = "can't attack or block unless it has an even number of counters on it.";
+    expect(understood("Test Probe can't attack or block unless it has a prime number of counters on it.", false)).toBe(false);
+    const t = playedWhole({ battlefield: [[being('Idol', '4/4', 'Idol ' + lines), being('Totem', '4/4', 'Totem ' + lines), being('Ghost', '1/1', "Ghost can't attack or block unless there are seven or more cards in exile.")], []] });
+    t.sc.find('Totem').counters = { charge: 1 };
+    expect(() => fight(t, [['Totem', 1 as Seat]])).toThrow();
+    expect(() => fight(t, [['Ghost', 1 as Seat]])).toThrow();
+    fight(t, [['Idol', 1 as Seat]]);
+    expect(t.life(1)).toBe(36);
+  });
+  it('hexproof unless it is attacking or blocking', () => {
+    const t = playedWhole({ battlefield: [[being('Whale', '8/8', "Whale has hexproof unless it's attacking or blocking.")], []] });
+    expect(KEY(t, 'Whale').includes('hexproof')).toBe(true);
+    t.sc.find('Whale').status.tapped = true;
+    expect(KEY(t, 'Whale').includes('hexproof')).toBe(true);
+  });
+  it('only one more spell this turn, counted from now (CR 101.2)', () => {
+    const t = playedWhole({ hands: [[spell('You can cast only one more spell this turn.'), being('Bear A'), being('Bear B')], []] });
+    t.cast(0, 'Test Spell');
+    t.cast(0, 'Bear A');
+    expect(() => t.cast(0, 'Bear B')).toThrow();
+  });
+  it('a spell costs three mana at the least (CR 601.2f)', () => {
+    const cub = (n: string) => being(n, '1/1', '', 'Creature — Bear', '{G}');
+    const t = playedWhole({ hands: [[cub('Cub A'), cub('Cub B')], []], battlefield: [[thing('Sphere', 'As long as Sphere is untapped, each spell that would cost less than three mana to cast costs three mana to cast.')], []] });
+    const paid = (name: string): number => { const had = t.sc.state.players[0]!.pool.length; t.cast(0, name); return had - t.sc.state.players[0]!.pool.length; };
+    const first = paid('Cub A');
+    t.sc.find('Sphere').status.tapped = true;
+    expect([first, paid('Cub B')]).toEqual([3, 1]);
+  });
+  it('an X that can\'t be 0 (CR 107.3a)', () => {
+    expect(explained('Mill X cards.')).not.toContain("can't be 0");
+    const t = playedWhole({ hands: [[spell("Target player mills X cards. X can't be 0.", '{X}{U}')], []], libraries: [deck(), deck()] });
+    let least: number | undefined;
+    t.cast(0, 'Test Spell', both((p) => { if (p.body.k === 'x') { least = p.body.min; return { k: 'x', x: 2 }; } return undefined; }, aimAt([1 as Seat])));
+    expect([least, zone(t, 'graveyard', 1).length]).toEqual([1, 2]);
+  });
+});
+
+describe('cards on their way', () => {
+  it('a countered spell waits in exile with time counters (CR 614.1a, 702.62)', () => {
+    const t = playedWhole({ hands: [[spell("Counter target spell. If that spell is countered this way, exile it with three time counters on it instead of putting it into its owner's graveyard. If it doesn't have suspend, it gains suspend.", '{U}', 'Later', 'Instant'), being('Bear A')], []] });
+    t.put(0, 'Bear A');
+    t.cast(0, 'Later', aimAt(['Bear A' as never]));
+    expect([t.sc.find('Bear A').zone, countersOf(t, 'Bear A', 'time'), KEY(t, 'Bear A').includes('suspend')]).toEqual(['exile', 3, true]);
+  });
+  it('that player, as a card is put into their graveyard', () => {
+    const t = playedWhole({ hands: [[spell('Target player mills three cards.')], []], libraries: [deck(), deck()], battlefield: [[thing('Urn', "Whenever a card is put into an opponent's graveyard from anywhere, that player loses 1 life.")], []] });
+    t.cast(0, 'Test Spell', aimAt([1 as Seat]));
+    expect([t.life(0), t.life(1)]).toEqual([40, 37]);
+  });
+  it('what is surveilled away comes to the hand', () => {
+    const t = playedWhole({ hands: [[spell('Surveil 1. If you put a noncreature, nonland card into your graveyard this way, put that card into your hand.')], []], libraries: [[spell('Draw a card.', '{U}', 'Ponder'), ...deck()], deck()] });
+    t.cast(0, 'Test Spell', pick('Ponder'));
+    expect(zone(t, 'hand', 0)).toEqual(['Ponder']);
+  });
+  it('one of them is chosen, and any color of mana pays for it', () => {
+    const t = playedWhole({ hands: [[spell("Exile the top two cards of target opponent's library. Choose one of them. Until the end of your next turn, you may play that card, and you may spend mana as though it were mana of any color to cast it.")], []], libraries: [deck(), deck(4, 'Foe ')] });
+    t.cast(0, 'Test Spell', both(aimAt([1 as Seat]), pick('Foe 1')));
+    expect(zone(t, 'exile', 0).sort()).toEqual(['Foe 0', 'Foe 1']);
+    t.cast(0, 'Foe 1');
+    expect(t.sc.find('Foe 1').zone).toBe('battlefield');
+    expect(() => t.cast(0, 'Foe 0')).toThrow();
+  });
+  it('a warp cost that is more than mana (CR 702.185a)', () => {
+    expect(understood('Warp—{B}, Pay 2 life.', false)).toBe(true);
+  });
+});
+
+describe('damage and what was given up', () => {
+  it('a creature deals as much to itself', () => {
+    const t = playedWhole({ hands: [[spell('Target creature you control deals X damage to any other target and X damage to itself, where X is its power.')], []], battlefield: [[being('Bear A', '3/5')], []] });
+    t.cast(0, 'Test Spell', aimAt(['Bear A'], [1 as Seat]));
+    expect([t.life(1), t.sc.find('Bear A').damage]).toEqual([37, 3]);
+  });
+  it('the creature sacrificed gives its power twice, if it was of a kind', () => {
+    const t = playedWhole({ libraries: [deck(), deck()], battlefield: [[thing('Pit', "{1}: Sacrifice a creature. When you do, Pit deals X damage to any target, where X is that creature's power. If the sacrificed creature was a Hamster, draw X cards."), being('Boo', '4/1', '', 'Creature — Hamster'), being('Bear A')], []] });
+    t.activate(0, 'Pit', 0, both(pick('Boo'), aimAt([1 as Seat])));
+    expect([t.life(1), zone(t, 'hand', 0).length]).toEqual([36, 4]);
+    t.activate(0, 'Pit', 0, both(pick('Bear A'), aimAt([1 as Seat])));
+    expect([t.life(1), zone(t, 'hand', 0).length]).toEqual([34, 4]);
+  });
+  it('all of one kind and all of another are one group', () => {
+    expect(explained('Exile all creatures, all artifacts, and all enchantments.')).toBe('Exile each creature, artifact, or enchantment.');
+    expect(understood('Exile all creatures and all but one land.')).toBe(false);
+  });
+});
+
+describe('from graveyards and out of fights', () => {
+  it('spells are cast from any graveyard, and are exiled after that (CR 601.2a, 614.1a)', () => {
+    expect(understood('You may play lands from any graveyard.')).toBe(false);
+    const t = playedWhole({ hands: [[spell('Until end of turn, you may cast instant and sorcery spells from any graveyard. If a spell cast this way would be put into a graveyard, exile it instead.')], []], libraries: [deck(), deck()], graveyards: [[], [spell('Draw a card.', '{U}', 'Ponder'), being('Foe')]] });
+    expect(() => t.cast(0, 'Ponder')).toThrow();
+    t.cast(0, 'Test Spell');
+    expect(() => t.cast(0, 'Foe')).toThrow();
+    t.cast(0, 'Ponder');
+    expect([zone(t, 'hand', 0).length, t.sc.find('Ponder').zone]).toEqual([1, 'exile']);
+  });
+  it('whole graveyards are lent for a turn, and what is left goes back (CR 400.7)', () => {
+    const t = playedWhole({ hands: [[spell("Exile all opponents' graveyards. You may cast spells from among those cards this turn, and mana of any type can be spent to cast them. At the beginning of the next end step, if any of those cards remain exiled, return them to their owners' graveyards.")], []], libraries: [deck(), deck()], graveyards: [[being('Mine')], [being('Foe A'), being('Foe B')]] });
+    t.cast(0, 'Test Spell');
+    t.cast(0, 'Foe A');
+    expect([t.sc.find('Foe A').zone, t.sc.find('Foe B').zone, t.sc.find('Mine').zone]).toEqual(['battlefield', 'exile', 'graveyard']);
+    t.d.run((s) => s.turn.step === 'cleanup' || s.turn.active === 1);
+    expect([t.sc.find('Foe A').zone, t.sc.find('Foe B').zone]).toEqual(['battlefield', 'graveyard']);
+  });
+  it('the excess damage of a fight becomes mana, which stays for the turn (CR 120.10, 500.5)', () => {
+    const t = playedWhole({ hands: [[spell("Target creature you control fights target creature an opponent controls. If the creature the opponent controls is dealt excess damage this way, add that much {R}.\nUntil end of turn, you don't lose unspent red mana as steps and phases end.")], []], libraries: [deck(), deck()], battlefield: [[being('Bear A', '5/1')], [being('Foe', '4/2')]] });
+    t.cast(0, 'Test Spell', aimAt(['Bear A'], ['Foe']));
+    const red = () => t.sc.state.players[0]?.pool.filter((u) => u.type === 'R').length;
+    expect(red()).toBe(6);
+    t.d.run((s) => s.turn.step === 'end');
+    expect([red(), t.sc.state.players[0]?.pool.length]).toEqual([6, 6]);
+  });
+  it('an infinity ability waits until its permanent is harnessed (CR 701.64a, 702.186b)', () => {
+    const t = playedWhole({ libraries: [deck(), deck()], battlefield: [[thing('Gem', '{1}: Harness Gem. (Once harnessed, its \u221e ability is active.)\n\u221e \u2014 Whenever you gain life, draw a card.'), thing('Well', '{1}: You gain 1 life.')], []] });
+    t.activate(0, 'Well', 0);
+    expect(zone(t, 'hand', 0)).toEqual([]);
+    t.activate(0, 'Gem', 0);
+    t.activate(0, 'Well', 0);
+    expect(zone(t, 'hand', 0).length).toBe(1);
+  });
+  it('mana gives the Dragon it is spent on a counter and hexproof (CR 106.6a)', () => {
+    const t = playedWhole({ pools: ['', ''], hands: [[being('Wyrm', '2/2', '', 'Creature — Dragon', '{G}')], []], battlefield: [[thing('Orb', '{T}: Add {G}. When you spend this mana to cast a Dragon creature spell, it enters with an additional +1/+1 counter on it and gains hexproof until your next turn.')], []] });
+    t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Orb'), ability: 0, choice: null });
+    t.cast(0, 'Wyrm');
+    expect([size(t, 'Wyrm'), chars(t.sc.state, t.sc.lib, t.sc.id('Wyrm')).keywords.includes('hexproof')]).toEqual([[3, 3], true]);
+  });
+});

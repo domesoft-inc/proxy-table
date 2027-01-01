@@ -218,7 +218,7 @@ export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?
 }
 
 /** A number an earlier instruction caused; null when the game cannot tell. */
-export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true; inYard?: true; types?: true; mostOfOne?: true }): number | null {
+export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; theirs?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true; inYard?: true; types?: true; mostOfOne?: true }): number | null {
   const log = run.memo.res;
   switch (q.result) {
     case 'lifeGained': return log?.lifeGained ?? 0;
@@ -236,7 +236,7 @@ export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; fil
       syncTurnLog(run.state, run.lib);
       return run.state.players.reduce((n, _p, s) => n + Math.max(0, (turnLog(run.state).cardsDrawn?.[s] ?? 0) - (log?.drawnBefore?.[s] ?? 0)), 0);
     case 'damage': return (log?.damage ?? []).reduce((a, d) => a + d.n, 0);
-    case 'excess': return (log?.damage ?? []).reduce((a, d) => a + d.excess, 0);
+    case 'excess': return (log?.damage ?? []).filter((d) => !q.theirs || ('obj' in d.to && d.creature === true && findObject(run.state, d.to.obj) !== undefined && chars(run.state, run.lib, d.to.obj).controller !== run.you)).reduce((a, d) => a + d.excess, 0);
     // "For each creature dealt damage this way": what was a creature as it was dealt it (CR 608.2h).
     case 'damaged': return new Set((log?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 && d.creature ? [d.to.obj] : []))).size;
     default: {

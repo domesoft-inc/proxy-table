@@ -2,10 +2,12 @@
 // amounts that depend on X or are divided evenly, targets counted by kicks. effects/playedLast.ts carries out what is new here.
 import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import { dividedAmong } from './chance.js';
+import { manaRun } from './cost.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
-import { ahead, alt, end, lazy, lit, map, number, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, end, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { oneOfEach as kindsApart } from './digs.js';
+import { objectRef } from './target.js';
 import { quantityPhrase } from './quantity.js';
 
 type Steps = StepIR[];
@@ -73,7 +75,37 @@ const hitCant: P<Steps> = map(seq(lit('target'), word('player', 'opponent'), lit
 const aimsAtAimed: P<Steps> = map(seq(lit('choose target spell or ability with one or more targets'), ahead(alt(punct('.'), end))), () =>
   [{ op: 'aim', what: { t: 'target', i: 0, req: { what: 'object', filter: { zone: 'stack' }, orAbility: true, withTargets: true, min: 1, max: 1, text: 'target spell or ability with one or more targets' } } }]);
 
+/** "Counter target spell. If that spell is countered this way, exile it with three time counters on it instead of putting it into its owner's graveyard. If it doesn't have suspend, it gains suspend" (CR 614.1a, 702.62). */
+const counteredInTime: P<Steps> = map(seq(word('counter'), objectRef, punct('.'), lit('if (that|the) spell is countered this way'), opt(punct(',')), lit('exile it with'), alt(map(word('a', 'an'), () => 1), number), lit('time (counter|counters) on it instead of putting it into its'), word("owner's"), word('graveyard'),
+  opt(seq(punct('.'), lit("if it doesn't have suspend"), opt(punct(',')), lit('it gains suspend')))), ([, what, , , , , n, , , , gains]): Steps | null =>
+  (what.t !== 'target' || what.req.what !== 'object' || what.req.filter?.zone !== 'stack' || what.req.orAbility ? null : [{ op: 'counter', what, exiles: true },
+    { op: 'if', cond: { c: 'result', of: 'countered' }, then: { steps: [{ op: 'suspend', what: IT, n, ...(gains ? { gain: true as const } : {}) }] } }]));
+
+/** "Target creature you control deals X damage to any other target and X damage to itself, where X is its power" (CR 115.3, 120.1). */
+const asMuchToItself: P<Steps> = map(seq(lit('target creature'), opt(lit('you control')), lit('deals damage equal to its power to any other target and as much to itself'), ahead(alt(punct('.'), end))), ([, yours]): Steps => {
+  const who: Ref = { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], ...(yours ? { controller: 'you' as const } : {}) }, min: 1, max: 1, text: 'target creature' + (yours ? ' you control' : '') } };
+  const n: Quantity = { stat: 'power', of: IT };
+  // To itself first: who it is stays what is spoken of.
+  return [{ op: 'damage', n, to: { t: 'it', itself: true }, from: who }, { op: 'damage', n, to: { t: 'target', i: 1, req: { what: 'any', filter: {}, min: 1, max: 1, apart: true, text: 'any other target' } }, from: IT }];
+});
+
+/** "Harness ~" (CR 701.64a): one already harnessed stays so. */
+const harness: P<Steps> = map(seq(word('harness'), lit('~')), () => [{ op: 'designate', what: { t: 'self' }, as: 'harnessed' }]);
+
+/** "If the creature the opponent controls is dealt excess damage this way, add that much {R}" (CR 120.10, 106.4): of what was dealt to creatures you don't control. */
+const overflowsToMana: P<Steps> = map(seq(lit('if the creature (the|an) opponent controls is dealt excess damage this way'), opt(punct(',')), lit('add that much'), manaRun), ([, , , m]): Steps | null => {
+  const s = m.length === 1 ? m[0] : undefined;
+  const n: Quantity = { result: 'excess', theirs: true };
+  return s?.kind !== 'color' ? null : [{ op: 'if', cond: { c: 'compare', a: n, cmp: '>=', b: 1 }, then: { steps: [{ op: 'addMana', choices: [[s.c]], n }] } }];
+});
+
+/** "If any of those cards remain exiled, return them to their owners' graveyards": whatever became of the others (CR 400.7). */
+const restToYards: P<Steps> = map(seq(lit('if any of those cards remain exiled'), opt(punct(',')), lit("return them to their owners' graveyards")), () => [{ op: 'move', what: IT, to: 'graveyard' }]);
+
+/** "You can cast only one more spell this turn" (CR 101.2): counted from those cast before it, this one among them. */
+const onlyMore: P<Steps> = map(seq(lit('you can cast only'), number, lit('more (spell|spells) this turn')), ([, n]) => [{ op: 'playerRule', who: 'you', rule: { k: 'playerCant', who: 'you', what: 'cast', limitPerTurn: n, more: true }, dur: 'untilEOT' }]);
+
 /** "Unless its controller pays mana equal to the greatest power among creatures you control." */
 export const unlessWorth: P<Quantity> = map(seq(lit('unless its controller pays mana equal to'), lazy(() => quantityPhrase)), ([, n]) => n);
-export const lastClauses: P<Steps>[] = [eachTucked, handOrBoard, unattachOne, dividedEvenly, theyShuffle, hitCant, aimsAtAimed];
-export const lastAcross: P<Steps> = alt(eachDigs, swapWithTop, dividedOrTwice, onePerKick, fameOrFortune);
+export const lastClauses: P<Steps>[] = [eachTucked, handOrBoard, unattachOne, dividedEvenly, theyShuffle, hitCant, aimsAtAimed, onlyMore, harness, overflowsToMana, restToYards];
+export const lastAcross: P<Steps> = alt(eachDigs, swapWithTop, dividedOrTwice, onePerKick, fameOrFortune, counteredInTime, asMuchToItself);
