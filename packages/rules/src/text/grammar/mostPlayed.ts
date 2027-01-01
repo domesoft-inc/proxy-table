@@ -1,9 +1,11 @@
 // Wordings of the most played cards that stand in no other file, each read in general (effects/mostPlayed.ts carries out what is new).
-import type { ObjectFilter, Ref, StepIR } from '../../ir.js';
+import type { AbilityIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import { CHOSEN_VALUE } from './chanceWords.js';
+import { counterKind } from './counterWords.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { quantityPhrase } from './quantity.js';
 import { objectRef } from './target.js';
 
 type Steps = StepIR[];
@@ -89,5 +91,34 @@ export const exchangeAnd = (clause: P<Steps>): P<Steps> => {
   });
 };
 
-export const mostClauses: P<Steps>[] = [atRandom, exiledUnder, castDiscarded, takesExiled];
-export const mostAcross: P<Steps> = alt(millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard);
+/** "For as long as that land has a blight counter on it, it loses all land types and abilities and has '{T}: Add {C}.'" (CR 305.7, 611.2b, 613.1). */
+export const blighted = (granted: P<unknown>): P<Steps> => map(seq(lit('for as long as that land has'), word('a', 'an'), counterKind, lit('counter on it'), punct(','), lit('it loses all land types and abilities and has'), granted), ([, , kind, , , , abilities]) =>
+  [{ op: 'become', what: { t: 'it', noun: 'land' }, dur: `whileCounter:${kind}`, mods: [
+    { layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], landTypes: true } },
+    { layer: '6', modify: { k: 'removeAbilities', which: 'all' } },
+    { layer: '6', modify: { k: 'addAbilities', abilities: abilities as AbilityIR[] } },
+  ] }]);
+
+/** "Each opponent can't block with more than one creature this combat" (CR 509.1b). */
+const fewBlockers: P<Steps> = map(seq(alt(map(lit('each opponent'), () => 'eachOpponent' as const), map(lit('each player'), () => 'eachPlayer' as const)), lit("can't block with more than"), number, word('creature', 'creatures'), alt(map(lit('this combat'), () => 'untilEndOfCombat' as const), map(lit('this turn'), () => 'untilEOT' as const))), ([who, , n, , dur]) =>
+  [{ op: 'playerRule', who, rule: { k: 'playerCant', who, what: 'blockMany', limitPerTurn: n }, dur }]);
+
+/** "Choose another target player. ~ deals damage equal to that spell's mana value to the chosen player": another than the one the event is about (CR 115.1). */
+const anotherPlayerHit: P<Steps> = map(seq(lit('choose another target player'), punct('.'), lit('~ deals'), alt(map(seq(lit('damage equal to'), quantityPhrase), ([, q]) => q), map(seq(number, word('damage')), ([n]): Quantity => n)), lit('to'), alt(lit('the chosen player'), lit('that player'))), ([, , , n]) =>
+  [{ op: 'damage', n, to: { t: 'target', i: 0, req: { what: 'player', players: 'any', notOfEvent: true, min: 1, max: 1, text: 'another target player' } } }]);
+
+/** "Goad each creature that had counters put on it this way"; "If a player does, creatures that player controls can't attack you or planeswalkers you control until your next turn": done for each player in turn, after "each player may put counters on a creature they control". */
+export const afterTheirCounters: P<Steps> = alt<P<Steps>[]>(
+  map(alt(lit('goad each creature that had counters put on it this way'), lit('goad each of those creatures')), (): Steps => [{ op: 'goad', what: { t: 'it' } }]),
+  map(seq(lit('if a player does'), punct(','), lit("creatures that player controls can't attack you or planeswalkers you control until your next turn")), (): Steps =>
+    [{ op: 'if', cond: { c: 'is', what: { t: 'it' }, filter: { types: ['creature'] } }, then: { steps: [{ op: 'combatRule', what: { t: 'each', filter: { types: ['creature'], controller: 'thatPlayer' } }, rule: { k: 'cantAttackYou', walkers: true }, dur: 'untilYourNextTurn' }] } }]),
+);
+/** Adds them to that; null when what comes before is not that. */
+export const withTheirCounters = (last: StepIR, more: Steps): StepIR | null => {
+  const may = last.op === 'eachDoes' && last.body.steps.length === 1 ? last.body.steps[0] : undefined;
+  if (last.op !== 'eachDoes' || may?.op !== 'may' || may.ifYouDo || may.ifYouDont || may.whenYouDo || may.body.steps.length !== 2 || may.body.steps[0]?.op !== 'chooses' || may.body.steps[1]?.op !== 'counters') return null;
+  return { ...last, body: { steps: [{ ...may, body: { steps: [...may.body.steps, ...more] } }] } };
+};
+
+export const mostClauses: P<Steps>[] = [atRandom, exiledUnder, castDiscarded, takesExiled, fewBlockers];
+export const mostAcross: P<Steps> = alt(millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);

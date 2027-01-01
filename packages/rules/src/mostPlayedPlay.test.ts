@@ -3,9 +3,11 @@ import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Action } from './actions.js';
 import { apply } from './engine.js';
-import { aimAt, both, countersOf, fight, pick, playedWhole, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, countNamed, fight, pick, playedWhole, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { castWays } from './castWays.js';
 import type { GameObject, GameState } from './state.js';
+import { goadedBy, ruleBoard } from './rules.js';
+import { matchesFilter } from './triggers.js';
 import { compileText } from './text/compile.js';
 import { placed } from './testing/scenario.js';
 
@@ -291,4 +293,119 @@ it('a copy of each card exiled with it, cast for nothing (CR 707.12)', () => {
   const t = playedWhole({ hands: [[gain('Now', 1)], []], graveyards: [[gain('Old', 5)], []], battlefield: [[thing('Guns', text, 'Enchantment')], []] } as never);
   t.cast(0, 'Now', both(say(true), (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) } : undefined)));
   expect([t.life(0), exiled(t)]).toEqual([46, ['Old']]);
+});
+
+it('protection from what was cast this turn (CR 702.16)', () => {
+  expect(understood('Flying, protection from spells and from permanents that were cast this turn\nMadness—Pay six {C}.', false)).toBe(true);
+  const cast = { types: ['creature' as const], enteredThisTurn: true as const, trait: { wasCast: true as const } };
+  const t2 = playedWhole({ hands: [[being('New', '2/2', '', 'Creature — Bear', '{G}')], []], battlefield: [[being('Old', '2/2')], []] });
+  t2.cast(0, 'New');
+  expect(['New', 'Old'].map((n) => matchesFilter(t2.sc.state, cast, of(t2, n), { controller: 0, source: null }, t2.sc.lib))).toEqual([true, false]);
+});
+
+it('a copy of one of those that came from a graveyard (CR 603.2c, 608.2d)', () => {
+  const text = "Whenever one or more other creatures you control enter, if they entered or were cast from a graveyard, create a token that's a copy of one of them. This ability triggers only once each turn.";
+  const t = playedWhole({ hands: [[being('Hand', '1/1'), spell('Return all creature cards from your graveyard to the battlefield.', '{B}', 'Rise')], []], graveyards: [[being('One', '3/3'), being('Two', '4/4')], []], battlefield: [[being('Diviner', '1/1', text)], []] } as never);
+  t.cast(0, 'Hand');
+  expect(countNamed(t, 'Hand')).toBe(1);
+  t.cast(0, 'Rise', pick('Two'));
+  expect([countNamed(t, 'One'), countNamed(t, 'Two')]).toEqual([1, 2]);
+});
+
+it('counters for those who want them, and what comes with them', () => {
+  const goads = 'At the beginning of your end step, each player may put two +1/+1 counters on a creature they control. Goad each creature that had counters put on it this way.';
+  const truce = "At the beginning of your upkeep, each player may put two +1/+1 counters on a creature they control. If a player does, creatures that player controls can't attack you or planeswalkers you control until your next turn.";
+  const a = playedWhole({ battlefield: [[being('Ant', '2/2', goads)], [being('Ox', '3/3')]] });
+  until(a, (s) => s.turn.step === 'end', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: p.seat === 1 } : undefined));
+  expect([countersOf(a, 'Ant'), countersOf(a, 'Ox')]).toEqual([0, 2]);
+  expect(goadedBy(a.sc.state, ruleBoard(a.sc.state, a.sc.lib), of(a, 'Ox')).size).toBe(1);
+  const b = playedWhole({ players: 3, turn: { step: 'untap', active: 0, number: 4 }, battlefield: [[being('Advokist', '1/4', truce)], [being('Ox', '3/3')], [being('Cat', '3/3')]] } as never);
+  until(b, (s) => s.turn.step === 'main1', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: p.seat === 1 } : undefined));
+  expect([countersOf(b, 'Ox'), countersOf(b, 'Cat')]).toEqual([2, 0]);
+  expect(b.sc.state.combatRules?.filter((r) => r.rule.k === 'cantAttackYou').length).toBe(1);
+});
+
+it('damage that is prevented, whatever prevents it (CR 615.13)', () => {
+  const t = playedWhole({ hands: [[being('Squire', '1/1', 'When this creature enters, prevent all damage that would be dealt to you this turn.\nWhenever damage that would be dealt to you is prevented, put that many +1/+1 counters on this creature.')], [readCard('Bolt', 'Instant', '{R}', 'Bolt deals 3 damage to any target.')]] });
+  t.cast(0, 'Squire');
+  t.d.act(0, { t: 'pass' });
+  t.cast(1, 'Bolt', aimAt([0]));
+  expect([t.life(0), countersOf(t, 'Squire')]).toEqual([40, 3]);
+  const u = playedWhole({ hands: [[], [readCard('Bolt', 'Instant', '{R}', 'Bolt deals 3 damage to any target.')]], battlefield: [[being('Squire', '1/1', 'Whenever damage that would be dealt to you is prevented, put that many +1/+1 counters on this creature.'), thing('Wall', 'If a source would deal damage to you, prevent 1 of that damage.', 'Enchantment')], []] });
+  u.d.act(0, { t: 'pass' });
+  u.cast(1, 'Bolt', aimAt([0]));
+  expect([u.life(0), countersOf(u, 'Squire')]).toEqual([38, 1]);
+});
+
+it('a copy that fades unless what it copies fades already (CR 707.9)', () => {
+  const text = "You may have this creature enter as a copy of any creature on the battlefield, except it has vanishing 3 if that creature doesn't have vanishing.";
+  const play = (model: string, ability: string): PlayTable => {
+    const t = playedWhole({ hands: [[being('Shape', '0/0', text, 'Creature — Shapeshifter', '{U}')], []], battlefield: [[], [being(model, '4/4', ability)]] });
+    t.cast(0, 'Shape', both(say(true), pick(model)));
+    return t;
+  };
+  const mine = (t: PlayTable) => t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).find((d) => d.controller === 0);
+  const plain = mine(play('Ox', ''));
+  expect([plain?.name, plain?.counters.time]).toEqual(['Ox', 3]);
+  expect(mine(play('Fader', 'Vanishing 2'))?.counters.time).toBe(2);
+});
+
+it('another player than the one who cast it (CR 115.1)', () => {
+  const text = "Whenever a player casts their first spell each turn, choose another target player. Lord deals damage equal to that spell's mana value to the chosen player.";
+  const t = playedWhole({ players: 3, hands: [[gain('Song', 1, '{2}{U}'), gain('Two', 1, '{2}{U}')], [], []], battlefield: [[readCard('Lord', 'Creature — Human', '{3}{B}', text, '5/5')], [], []] } as never);
+  let legal: unknown = null;
+  t.cast(0, 'Song', (p) => { if (p.body.k !== 'targets') return undefined; legal = p.body.legal; return { k: 'targets', chosen: [[{ player: 2 }]] }; });
+  expect(legal).toEqual([[{ player: 1 }, { player: 2 }]]);
+  t.cast(0, 'Two');
+  expect([t.life(0), t.life(1), t.life(2)]).toEqual([42, 40, 37]);
+});
+
+it('a land that loses all it was while it has such a counter (CR 305.7)', () => {
+  const text = 'Whenever this creature attacks, put a blight counter on target land. For as long as that land has a blight counter on it, it loses all land types and abilities and has "{T}: Add {C}."';
+  const t = playedWhole({ hands: [[spell('Remove all counters from target permanent.', '{0}', 'Clean')], []], battlefield: [[being('God', '5/5', text)], [land('Wood', '', 'Basic Land — Forest')]] });
+  fight(t, [['God', 1]], [], aimAt(['Wood']));
+  const d = of(t, 'Wood');
+  expect([d.subtypes, d.abilities.length, countersOf(t, 'Wood', 'blight')]).toEqual([[], 1, 1]);
+  t.cast(0, 'Clean', aimAt(['Wood']));
+  expect(of(t, 'Wood').subtypes).toEqual(['Forest']);
+});
+
+it('a player who may block with one creature only (CR 509.1b)', () => {
+  const t = playedWhole({ battlefield: [[being('Cat', '3/2', "Whenever this creature attacks, each opponent can't block with more than one creature this combat."), being('Dog', '2/2')], [being('A', '1/1'), being('B', '1/1')]] });
+  expect(() => fight(t, [['Cat', 1], ['Dog', 1]], [['A', 'Cat'], ['B', 'Dog']])).toThrow(/more than one creature/);
+  const u = playedWhole({ battlefield: [[being('Cat', '3/2', "Whenever this creature attacks, each opponent can't block with more than one creature this combat."), being('Dog', '2/2')], [being('A', '1/1'), being('B', '1/1')]] });
+  fight(u, [['Cat', 1], ['Dog', 1]], [['A', 'Dog']]);
+  expect(names(u, 'graveyard', 1)).toEqual(['A']);
+});
+
+it('mana for what the countered spell was paid with (CR 608.2h)', () => {
+  const text = 'Counter target spell. If you control a Wizard, add an amount of {C} equal to the amount of mana spent to cast that spell at the beginning of your next main phase.';
+  const t = playedWhole({ turn: { active: 1, number: 4, priority: 1 }, hands: [[readCard('Sculpt', 'Instant', '{U}', text)], [gain('Big', 9, '{3}{U}')]], battlefield: [[being('Mage', '1/1', '', 'Creature — Wizard')], []], libraries: [[being('A'), being('B')], [being('C'), being('D')]] } as never);
+  t.put(1, 'Big');
+  t.d.act(1, { t: 'pass' });
+  t.cast(0, 'Sculpt', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.state.zones.stack[0] as string }]] } : undefined));
+  expect(t.life(1)).toBe(40);
+  for (let i = 0; i < 300 && !(t.sc.state.turn.step === 'main1' && t.sc.state.turn.active === 0 && (t.sc.state.players[0]?.pool.length ?? 0) > 0); i++) { if (t.sc.state.pending) t.settle(); else t.d.act(t.sc.state.turn.priority ?? 0, { t: 'pass' }); }
+  expect((t.sc.state.players[0]?.pool ?? []).map((u) => u.type).join('')).toBe('CCCC');
+});
+
+it("one more upkeep after a player's first (CR 500.9)", () => {
+  const text = "Enchant player\nAt the beginning of enchanted player's first upkeep each turn, that player gets an additional upkeep step after this step.";
+  const t = playedWhole({ turn: { step: 'main1', active: 1, number: 4 }, hands: [[], [readCard('Haze', 'Enchantment — Aura', '{2}{U}', text)]], battlefield: [[thing('Bell', 'At the beginning of your upkeep, you gain 1 life.')], []], libraries: [[being('A'), being('B')], []] } as never);
+  t.cast(1, 'Haze', aimAt([0]));
+  until(t, (s) => s.turn.step === 'main1' && s.turn.active === 0);
+  expect([t.life(0), t.hand(0).length]).toEqual([42, 1]);
+});
+
+it('creatures that nobody paid for (CR 601.2h)', () => {
+  const text = 'Whenever Sly and/or one or more other nontoken creatures you control enter, if none of them were cast or no mana was spent to cast them, draw a card.';
+  const t = playedWhole({ hands: [[readCard('Sly', 'Legendary Creature — Ninja', '{U}{B}', text, '2/3'), being('Free', '1/1', '', 'Creature — Bear', '{0}'), being('Paid'), spell('Put a creature card from your hand onto the battlefield.', '{G}', 'Lure'), being('Lured')], []], libraries: [[being('A'), being('B')], []] } as never);
+  const left = (): number => (t.sc.state.zones.library[0] ?? []).length;
+  t.cast(0, 'Sly');
+  t.cast(0, 'Paid');
+  expect(left()).toBe(2);
+  t.cast(0, 'Free');
+  expect(left()).toBe(1);
+  t.cast(0, 'Lure', pick('Lured'));
+  expect(left()).toBe(0);
 });

@@ -31,6 +31,12 @@ function kindsNamed(said: string): readonly string[] | null {
 }
 
 export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  // So many times one symbol.
+  [/\b([Pp]ay) (two|three|four|five|six|seven|eight|nine|ten) (\{[WUBRGC]\})(?!\{)/g, (_all: string, pay: string, n: string, one: string) => pay + ' ' + one.repeat(['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'].indexOf(n) + 2)],
+  [/^(Madness)—Pay ((?:\{[^}\n]+\})+)\.?(?= *(?:\(|$))/gm, '$1 $2'],
+  // Asked of those that enter, and so of them only (CR 603.2c).
+  [/\b(Whenever one or more [^,.\n]*?) enter, if they entered or were cast from a graveyard,/g, '$1 that entered or were cast from a graveyard enter,'],
+  [/\bIf the token isn't a creature\b/g, "If that token isn't a creature"],
   // (Who draws is who puts.)
   [new RegExp('(' + ME + ")('s owner draws a card), then that player may put", 'g'), '$1$2. $1\'s owner may put'],
   // Two sentences of one Aura: what it makes of the creature, and what is left of its abilities (CR 613.1f).

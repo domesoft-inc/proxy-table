@@ -125,7 +125,7 @@ const seldom: P<TriggerIR> = alt<P<TriggerIR>[]>(
 );
 
 /** Every event of this file that is about one description. */
-export const eventsRare: P<TriggerIR> = alt<P<TriggerIR>[]>(deed, inTheirTurn, controlling, spellOfTurn, creatureDeed, attackPlayer, opposingEvent(manyOpposed), anyPlayers, manyOpponents, seldom, ownMove, gone);
+export const eventsRare: P<TriggerIR> = alt<P<TriggerIR>[]>(deed, inTheirTurn, controlling, map(seq(lit('damage that would be dealt to'), alt(map(word('you'), () => 'your' as const), map(lit('an opponent'), () => 'opponent' as const)), lit('is prevented')), ([, w]): TriggerIR => ({ ev: 'prevented', whose: w })), spellOfTurn, creatureDeed, attackPlayer, opposingEvent(manyOpposed), anyPlayers, manyOpponents, seldom, ownMove, gone);
 
 /** The words an event of either description may be about. */
 const EITHER_EVENTS: readonly TriggerIR['ev'][] = ['enters', 'dies', 'leaves', 'attacks', 'blocks', 'dealsDamage', 'tapped', 'untapped', 'becomesTarget', 'transforms', 'sacrificed'];

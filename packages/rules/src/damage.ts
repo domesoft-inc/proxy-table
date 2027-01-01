@@ -21,7 +21,7 @@ import { damagePlan, excused, orderPrompt, redirectAim, redirectEffects, redirec
 import { gainLife } from './replaceTasks.js';
 import { hasDeathtouch, hasLifelink } from './keywords.js';
 import { matchBody } from './layers.js';
-import type { CardLibrary } from './library.js';
+import { libraryFacts, type CardLibrary } from './library.js';
 import { lifeLostTo, countersForbidden, damageUnpreventable, damagedAsWither, damagedAsInfect, lifeLocked, rulesInForce } from './playerRules.js';
 import { protectedFrom } from './rules.js';
 import { seatWord } from './turnOrder.js';
@@ -150,12 +150,13 @@ function avenger(state: GameState, board: readonly Derived[], hit: Hit, target: 
 }
 
 /** "When damage is prevented this way", of a shield over a player that stops everything (CR 615.13). */
-function tellShields(state: GameState, seat: Seat, n: number, combat: boolean): void {
+function tellShields(state: GameState, lib: CardLibrary, seat: Seat, n: number, combat: boolean): void {
   for (const s of state.shields ?? []) {
     if (s.left !== undefined || !s.id || !shieldLasts(state, s) || (s.combat && !combat) || !s.seats?.includes(seat)) continue;
     emit(state, 'public', { k: 'prevented', shield: s.id, to: { player: seat }, n });
     return;   // prevented once, so by one effect
   }
+  if (libraryFacts(lib).heedsPrevented) emit(state, 'public', { k: 'prevented', shield: '', to: { player: seat }, n });
 }
 
 /**
@@ -490,7 +491,8 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     // A source that has left is what it was (CR 608.2h).
     const by = rest > 0 && !hit.reflected && !follows ? avenger(state, board, hit, target, combat) : null;
     if (by) back.push({ reflected: true, src: by, n: rest, to: hit.src.types.includes('creature') ? { obj: hit.src.id } : { player: hit.src.controller } });
-    else if (rest > 0 && !follows && 'player' in hit.to) tellShields(state, hit.to.player, rest, combat);
+    else if (rest > 0 && !follows && 'player' in hit.to) tellShields(state, lib, hit.to.player, rest, combat);
+    else if (rest > 0 && 'player' in hit.to && libraryFacts(lib).heedsPrevented) emit(state, 'public', { k: 'prevented', shield: '', to: hit.to, n: rest });
     // Damage that can't be prevented: each such effect applies all the same, prevents nothing, and puts "that many"
     // counters (CR 615.12, 615.12a); what is said "for each 1 damage prevented this way" is nothing then.
     if (hit.unpreventable && target) {

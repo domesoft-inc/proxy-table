@@ -879,6 +879,8 @@ export interface TurnState {
   laterEnd?: true;
   /** End steps still to come after this one (CR 500.9). */
   extraEnds?: number;
+  /** Upkeep steps still to come after this one (CR 500.9). */
+  extraUpkeeps?: number;
   /**
    * The step was chosen by hand by this seat: it does not pass by itself here, whatever its stops
    * say, until it moves on with a pass of its own (or the step ends).
@@ -1273,7 +1275,7 @@ export type Modification =
   | { k: 'setColors'; colors: Color[]; /** "Are the chosen color" (CR 614.12): that of the source, put in by statics.ts. */ chosenColor?: true;
       /** "All cards that aren't on the battlefield, spells, and permanents are colorless": every player's, of any kind (CR 105.3). */ elsewhere?: 'all' }                                              // 5
   | { k: 'addColors'; colors: Color[]; /** As of setColors. */ chosenColor?: true; elsewhere?: 'all' }                                              // 5
-  | { k: 'addAbilities'; abilities: AbilityIR[] }                                    // 6
+  | { k: 'addAbilities'; /** Of a copy's exceptions: not where what it copies has this keyword (CR 707.9). */ unlessHas?: string; abilities: AbilityIR[] }                                    // 6
   | { k: 'noManaCost' }                                                              // 1: a copy's exception (CR 702.129a)
   /** barred: "can't have hexproof" (CR 113.11): nothing gives it to them later either. */
   | { k: 'removeAbilities'; which: 'all' | KeywordId[]; barred?: true; /** With all: "except mana abilities" (CR 605.1). */ exceptMana?: true }                                         // 6

@@ -131,7 +131,7 @@ const countsFromSource = (w: TriggerIR): boolean => {
 };
 
 /** Events of one or more cards that move together, which effects/pick.ts finds again. */
-const KEEPS_TOGETHER: readonly string[] = ['mills', 'discards', 'leavesGraveyard', 'putIntoGraveyard'];
+const KEEPS_TOGETHER: readonly string[] = ['enters', 'mills', 'discards', 'leavesGraveyard', 'putIntoGraveyard'];
 /** Trigger events that say which player "that player" is (triggers.ts binds it), as compile.ts has them. */
 const NAMES_A_PLAYER: readonly string[] = ['cast', 'draws', 'gainsLife', 'step', 'mills', 'putIntoGraveyard'];
 export const namesPlayer = (w: TriggerIR | undefined): boolean =>

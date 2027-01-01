@@ -51,6 +51,7 @@ const phases: P<Phases> = alt<P<Phases>[]>(
 
 const extraPhase: P<Steps> = alt<P<Steps>[]>(
   map(seq(thereIs, lit('an additional end step after this step')), () => one({ op: 'extraPhase', phases: ['end'] })),
+  map(seq(alt(thereIs, lit('that player gets'), lit('you get')), lit('an additional upkeep step after this step')), () => one({ op: 'extraPhase', phases: ['upkeep'], soon: true })),
   map(seq(lit('you get'), alt(map(lit('that many'), (): Quantity => ({ bound: 'amount' })), number), lit('additional upkeep steps after this phase')), ([, n]) => one({ op: 'extraPhase', phases: ['upkeep'], n, yours: true })),
   map(seq(afterThis, opt(punct(',')), thereIs, phases), ([, , , list]) => one({ op: 'extraPhase', phases: list })),
   map(seq(thereIs, lit('an additional combat phase'), afterThis, opt(punct(',')), lit('followed by an additional main phase')), () => one({ op: 'extraPhase', phases: ['combat', 'main'] })),

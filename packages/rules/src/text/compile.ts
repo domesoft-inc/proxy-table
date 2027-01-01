@@ -935,7 +935,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const asRead = known ?? asFound;
   const nothing = thoseOfNothing(asRead, span.text);
   if (nothing !== null) return byHand(asRead, span, ['not clear: what "' + nothing + '" means: nothing is named before it'], loose);
-  const unsettled = otherThanAttached(asRead, span.text);
+  const unsettled = manaOfCountered(otherThanAttached(asRead, span.text));
   // "Enchanted player", "the monarch" and state triggers only where the engine carries them out (settleDesignations.ts).
   const either = settleThatOrController(unsettled);
   if (either === null) return unread(span.text, span, 'who "that player or that permanent\'s controller" is');
@@ -990,7 +990,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   // "Those opponents", "each opponent dealt damage": of an event about several at once; "that player" of one is nobody in particular.
   if (/"bound":"players"|"thosePlayers"/.test(JSON.stringify(unsettled)) && !(unsettled.kind === 'triggered' && unsettled.when.more?.players && (unsettled.when.ev === 'dealsDamage' || (unsettled.when.whose === undefined && !JSON.stringify(unsettled).includes('"bound":"players"'))))) return unread(span.text, span, 'which players are meant');
   if (unsettled.kind === 'triggered' && unsettled.when.more?.players && unsettled.when.ev === 'dealsDamage' && JSON.stringify(unsettled.effect).includes('"thatPlayer"')) return unread(span.text, span, 'which of the players is meant');
-  if (JSON.stringify(unsettled).includes('"bound":"castMana"') && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
+  if (JSON.stringify(unsettled).includes('"bound":"castMana"') && !('effect' in unsettled && unsettled.effect.steps.some((x) => x.op === 'counter' && x.tellMana)) && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
   const body = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
@@ -2782,3 +2782,10 @@ export function compileText(text: string, opts: { isSpell?: boolean; subtypes?: 
   return compileFace(card, null, { ...(opts.keywords ? { keywords: opts.keywords } : {}), ...(opts.names ? { names: opts.names } : {}) }).abilities;
 }
 
+/** "The amount of mana spent to cast that spell", after "counter target spell": remembered as it is countered (CR 608.2h). */
+function manaOfCountered(body: AbilityBody): AbilityBody {
+  if (!('effect' in body) || !JSON.stringify(body.effect).includes('"bound":"castMana"') || (body.kind === 'triggered' && body.when.ev === 'cast')) return body;
+  const [first, ...rest] = body.effect.steps;
+  if (first?.op !== 'counter' || first.what.t !== 'target' || first.what.req.max !== 1 || rest.some((x) => x.op === 'counter')) return body;
+  return { ...body, effect: { ...body.effect, steps: [{ ...first, tellMana: true }, ...rest] } };
+}

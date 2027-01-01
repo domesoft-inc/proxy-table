@@ -9,6 +9,7 @@ import { faceOf } from './library.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
 import { attackedLastTurn, happened, readTurnLog } from './state.js';
 import { allChars, chars } from './characteristics.js';
+import { castBy, castFromZone, enteredFrom } from './castRecord.js';
 import { chosenFor } from './chosen.js';
 import { monarchOf } from './monarch.js';
 import { matchesFilter } from './triggers.js';
@@ -38,6 +39,9 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
   }
   if (t.nameless && d.name !== '') return false;
   if (t.plusByYou && !(readTurnLog(state)?.plusPut ?? []).some((x) => x.at === d.id && x.by === you)) return false;
+  if (t.wasCast && typeof castBy(state, d.id) !== 'number') return false;
+  if (t.unpaid && (state.objects[d.id]?.castMana ?? []).length > 0) return false;
+  if (t.fromYard && enteredFrom(state, d.id) !== 'graveyard' && castFromZone(state, d.id) !== 'graveyard') return false;
   if (t.uncast && state.objects[d.id]?.kind !== 'spellCopy') return false;
   if (t.attackingHost) {
     const on = source ? state.objects[source]?.attachedTo : undefined;

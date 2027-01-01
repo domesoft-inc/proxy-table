@@ -31,7 +31,8 @@ export function becomeModText(m: Modification, verb: 'becomes' | 'is', many: boo
       return (many ? 'have' : 'has') + (m.power !== null ? ' base power ' + num(m.power) : ' base toughness ' + num(m.toughness));
     case 'setName': return be + ' named ' + m.name;
     case 'setColors': return be + ' ' + (m.chosenColor ? 'the chosen color' : m.colors.length === 5 ? 'all colors' : m.colors.length === 0 ? 'colorless' : and(m.colors.map((c) => COLOR_NAMES[c])));
-    case 'setTypes': if (m.creatureTypes && m.subtypes?.length === 0) return (many ? 'lose' : 'loses') + ' all creature types';
+    case 'setTypes': if (m.landTypes && m.subtypes?.length === 0) return (many ? 'lose' : 'loses') + ' all land types';
+      if (m.creatureTypes && m.subtypes?.length === 0) return (many ? 'lose' : 'loses') + ' all creature types';
       return be + ' ' + article(typeWords(m));
     case 'addTypes': if (m.chosen) return be + ' the chosen type in addition to ' + (many ? 'their' : 'its') + ' other types';
       return be + ' ' + article(typeWords(m)) + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
@@ -55,6 +56,7 @@ export function becomeText(mods: readonly BecomeMod[], say?: (q: Quantity) => st
     const m = (mods[i] as BecomeMod).modify;
     const { choice } = mods[i] as BecomeMod;
     if (!choice && m.k === 'setTypes' && m.creatureTypes && m.subtypes?.length === 0 && m.types === null) { out.push('loses all creature types'); continue; }
+    if (!choice && m.k === 'setTypes' && m.landTypes && m.subtypes?.length === 0) { out.push('loses all land types'); continue; }
     if (choice) {
       out.push('becomes ' + (choice.from ? choice.from.map((t) => article(t)).join(' or ') : 'the ' + (choice.k === 'color' ? (choice.some ? 'color or colors' : 'color') : choice.k === 'landType' ? 'basic land type' : 'creature type') + ' of your choice' + (choice.other ? ' other than ' + choice.other : '')) + (m.k === 'addTypes' ? ' in addition to its other types' : ''));
       continue;

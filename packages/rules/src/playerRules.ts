@@ -629,6 +629,9 @@ export function reductionAims(state: GameState, lib: CardLibrary): Seat[] {
   return out;
 }
 
+/** With how many creatures a player may block in one combat ("can't block with more than one creature"). */
+export const blockersAllowed = (state: GameState, lib: CardLibrary, seat: Seat): number => Math.min(Infinity, ...cants(state, lib, seat, 'blockMany').map(({ rule }) => rule.limitPerTurn ?? 0));
+
 /** What the reductions in force, and the spell's own, ask it to target on the battlefield: asked before the targets are chosen, to say how large X may be. */
 export function reductionTargets(state: GameState, lib: CardLibrary, spell: Derived, caster: Seat): ((x: Derived) => boolean)[] {
   const out: ((x: Derived) => boolean)[] = [];

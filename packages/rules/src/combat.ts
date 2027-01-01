@@ -21,6 +21,7 @@ import type { ConditionIR, CostIR, TriggerIR } from './ir.js';
 import { namesObjects } from './ir.js';
 import { matchBody } from './layers.js';
 import { condition } from './triggers.js';
+import { blockersAllowed } from './playerRules.js';
 import { dealDamage, shieldPick, shieldQuestion } from './damage.js';
 import { emit } from './events.js';
 import type { Enlisted } from './enlist.js';
@@ -35,7 +36,7 @@ import {
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
 import type { RuleBoard } from './rules.js';
-import { combatLimit,
+import { blockRoom, combatLimit,
   affects, attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, hasRuleOfOwn, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBeBlocked, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
   timesRuled, toldToAttack,
 } from './rules.js';
@@ -748,7 +749,8 @@ function bestBlocks(state: GameState, lib: CardLibrary, b: Board, options: reado
     need[a] ??= fewestBlockers(state, rb, at(b, a) as Derived);
     most[a] ??= mostBlockers(state, rb, at(b, a) as Derived);
   }
-  const room = combatLimit(rb, 'block') - (state.turn.combat?.blockers.length ?? 0);
+  const blocker = options[0] && at(b, options[0].id);
+  const room = blocker ? blockRoom(state, lib, rb, blocker.controller) : Infinity;
   const menace = Object.values(need).some((n) => n > 1);
   /** "Can't block alone" (CR 509.1b, 506.5). */
   const shy = new Set(options.filter((o) => hasRuleOfOwn(state, rb, 'cantBlockAlone', at(b, o.id) as Derived)).map((o) => o.id));
@@ -826,6 +828,8 @@ function blockersProblem(state: GameState, lib: CardLibrary, seat: Seat, body: P
   const rules = ruleBoard(state, lib, Object.values(b));
   const fewest = combatLimit(rules, 'block');
   if (answer.blocks.length + (state.turn.combat?.blockers.length ?? 0) > fewest) return 'No more than ' + fewest + (fewest === 1 ? ' creature' : ' creatures') + ' can block each combat.';
+  const own = blockersAllowed(state, lib, seat);
+  if (answer.blocks.length > own) return 'You can\'t block with more than ' + (own === 1 ? 'one creature' : own + ' creatures') + ' this combat.';
   // CR 702.111b, 802.4b: counted among this player's blockers only.
   for (const [a, n] of Object.entries(count)) {
     const need = fewestBlockers(state, rules, at(b, a) as Derived);

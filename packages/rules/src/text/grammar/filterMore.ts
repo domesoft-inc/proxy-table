@@ -215,6 +215,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('with mana value x'), opt(seq(word('or'), word('less', 'greater')))), ([, more]): Part => ({ manaValueX: more === undefined ? '=' : more[1] === 'less' ? '<=' : '>=' })),
   // "that entered the battlefield this turn", "that didn't enter this turn" (CR 400.7).
   map(seq(lit('that entered'), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ enteredThisTurn: true })),
+  map(seq(lit('that (was|were) cast this turn'), not(word('from'))), (): Part => ({ enteredThisTurn: true, trait: { wasCast: true } })),
+  map(lit('that entered or (was|were) cast from a graveyard'), (): Part => ({ trait: { fromYard: true } })),
   map(seq(alt(lit("that didn't enter"), lit('that did not enter')), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ not: { enteredThisTurn: true } })),
   // "each creature that attacked this turn", "creatures that player controls that didn't attack this turn" (CR 508.1).
   map(lit('that attacked this turn'), (): Part => ({ attackedThisTurn: true })),

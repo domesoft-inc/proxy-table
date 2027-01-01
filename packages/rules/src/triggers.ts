@@ -1728,6 +1728,12 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           // unless the ability speaks of the creature on the other side (CR 509.3b, 509.3d). One
           // spell or ability that targets is one event whatever it targets.
           const blockOnce = (fact.ev === 'becomesBlocked' || fact.ev === 'blocks') && !when.opposing && !when.oneOrMore;
+          if (when.more?.allAre) {
+            const all = when.more.allAre;
+            const batch = e.e.k === 'zone' ? e.e.batch : null;
+            const fits = { ...when, more: undefined };
+            if (events.some((x) => (x.e.k === 'zone' ? x.e.batch === batch : x.e.k === 'created' && batch === null) && factsOf(x, find, around).some((f) => f.ev === fact.ev && f.subject && triggerMatches(state, fits as TriggerIR, f, ctx, lib) && !matchesFilter(state, all, f.subject, ctx, lib)))) return;
+          }
           if (when.oneOrMore || blockOnce) {
             // Counters: once for each permanent they are put on. "Attacks a player other than you": once for each such player.
             const what = when.more?.players ? e.e.k : e.e.k === 'counters' ? 'c' + (fact.subject?.id ?? '') + '/' + (counterRun.get(e.seq) ?? e.seq) : when.defender !== undefined && when.defender !== 'you' && when.defender !== 'youOrYours' ? 'a' + String(fact.attacked ?? 'w' + String(fact.attackedOf)) 

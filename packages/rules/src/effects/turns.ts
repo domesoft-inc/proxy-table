@@ -58,6 +58,11 @@ export function extraPhase(run: Run, step: StepOf<'extraPhase'>): Out {
     emit(state, 'public', { k: 'note', text: 'After this step there is an extra end step (' + sourceName(run) + ').' });
     return 'next';
   }
+  if (step.soon && what === 'upkeep' && state.turn.step === 'upkeep') {
+    state.turn.extraUpkeeps = (state.turn.extraUpkeeps ?? 0) + 1;
+    emit(state, 'public', { k: 'note', text: 'After this step there is an extra upkeep step (' + sourceName(run) + ').' });
+    return 'next';
+  }
   // CR 500.10a: "you get" one in your own turn only.
   if (step.yours && state.turn.active !== run.you) return 'next';
   // After the ending phase a turn has nothing the game could go on with by itself: the players do it.

@@ -57,6 +57,7 @@ export function dropExtraPhases(state: GameState): ExtraPhase[] {
   delete state.turn.extraPhases;
   delete state.turn.extraPhase;
   delete state.turn.extraEnds;
+  delete state.turn.extraUpkeeps;
   return waiting;
 }
 

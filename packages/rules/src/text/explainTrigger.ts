@@ -128,7 +128,7 @@ export function triggerWords(w: TriggerIR, plain: (w: TriggerIR) => string, h: W
     if (e.more?.players && e.defender === 'player') out = out.replace('attack a player with', 'attack one or more players with');
     if (e.more?.players) out = out.replace(/a player other than you|an opponent|one of your opponents/, 'one or more of your opponents');
     if (e.nth !== undefined && e.ev === 'losesLife') return out;
-    if (e.more?.time?.[0] === '=' && e.ev !== 'rolls') out += e.turn === 'your' ? ' for the first time during each of your turns' : ' for the first time each turn';
+    if (e.more?.time?.[0] === '=' && e.ev !== 'rolls' && e.ev !== 'step') out += e.turn === 'your' ? ' for the first time during each of your turns' : ' for the first time each turn';
     if (e.more?.time && e.turn === 'your' && (e.more.time[0] === '=' || e.ev === 'cast')) return out;
     if ((e.during?.length ?? 0) > 2) out += ' during combat';
     return out + (e.turn === 'your' ? ' during your turn' : e.turn === 'notYours' ? " during an opponent's turn" : e.turn === 'notTheirs' ? " during a turn that isn't theirs" : '');

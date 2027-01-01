@@ -378,6 +378,8 @@ const entersHow: P<{ tapped: true; attacking?: true }> = map(seq(word('tapped'),
 const oneMore: P<{ kind: string; n: number }> = map(seq(lit('it enters with an additional'), counterKind, lit('counter on it')), ([, kind]) => ({ kind, n: 1 }));
 /** What a token is a copy of; also what was given up to pay for the ability, as it last was (CR 608.2h, 707.2). */
 const copied: P<Ref> = alt(objectRef,
+  // "One of them": of those the event was about (CR 608.2d).
+  map(alt(lit('one of them'), lit('one of those (creatures|tokens|permanents|artifacts)')), (): Ref => ({ t: 'oneOf', of: { t: 'it' } })),
   // "a copy of a creature card exiled with ~" (CR 607.2a): one of them, chosen as it is done (CR 608.2d).
   map(seq(word('a', 'an'), filterPhrase), ([, f]): Ref | null => {
     const { zone: _z, linkedTo, ...only } = f.f;

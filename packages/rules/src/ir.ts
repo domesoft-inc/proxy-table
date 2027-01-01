@@ -474,6 +474,8 @@ export type StepIR =
   /** to: "if that spell is countered this way, put it on top of its owner's library instead" (CR 701.6a). */
   /** ifTopMatches: only if the card then revealed from the top of your library has its mana value. */
   | { op: 'counter'; what: Ref; unless?: CostIR;
+      /** A later instruction speaks of the mana spent to cast that spell: remembered as it is countered (CR 608.2h). */
+      tellMana?: true;
       /** With unless: "plus an additional {1} for each Faerie you control": this much mana more for each, counted as it resolves (CR 118.12, 608.2h). */
       unlessMore?: { mana: CostSymbol[]; each: Quantity };
       /** "unless its controller pays {X}, where X is ...": the X of unless, worked out as the payment is asked (CR 107.3c, 608.2h). */
@@ -1435,6 +1437,7 @@ export type StepIR =
       n?: Quantity; yours?: true;
       /** "At the beginning of that combat, untap all creatures you control": judged as that phase begins (CR 603.7). */
       untapEach?: ObjectFilter;
+      /** Of an upkeep step: "after this step", not after the phase (CR 500.9). */ soon?: true;
       /** "After the second main phase this turn": not after the phase being played (CR 500.8). */
       after?: 'secondMain' }
   /**
@@ -1676,6 +1679,12 @@ export interface Trait {
   blocksYours?: true;
   /** "That attacked you this turn" (CR 508.1), by the turn's log. */
   attackedYou?: true;
+  /** Cast, and not put onto the battlefield (CR 601.2, castRecord.ts). */
+  wasCast?: true;
+  /** "Wasn't cast, or no mana was spent to cast it" (CR 601.2h). */
+  unpaid?: true;
+  /** "Entered or was cast from a graveyard" (CR 400.7, 601.2a). */
+  fromYard?: true;
   /** "That's attacking alone" (CR 506.5). */
   alone?: true;
   /** "Aura attached to a creature", "... to a land": what it is attached to is one now (CR 303.4). */
@@ -2423,6 +2432,8 @@ export interface TriggerMore {
   onlyThere?: true;
   /** "An opponent who controls an artifact named ~": the player the event is about controls such a permanent as it happens. */
   who?: ObjectFilter;
+  /** With oneOrMore: every one of those the event was about fits ("if none of them were cast"). */
+  allAre?: ObjectFilter;
   /** For enters: "without being played" (CR 305.1): a land put onto the battlefield by an effect. */
   notPlayed?: true;
   /** For ringTempts: only when a creature was chosen as the Ring-bearer (CR 701.54a). */
@@ -2866,7 +2877,9 @@ export type RuleModIR =
         /** "If you would lose the game, instead shuffle your hand, your graveyard and all permanents you own into your library, draw seven and your life becomes 20." */
         | 'startOver'
         /** "You gain protection from everything": can't be targeted, damaged or enchanted (CR 702.16b-e, 702.16j). */
-        | 'protected';
+        | 'protected'
+        /** "Can't block with more than one creature": than limitPerTurn in one combat (CR 509.1b). */
+        | 'blockMany';
       filter?: ObjectFilter; counterKind?: string; limitPerTurn?: number;
       /** "Each opponent who attacked with a creature this turn": only a player who did. */
       did?: 'attack' | 'spell' | /** "Attacked you or a planeswalker you control": the controller of the source. */ 'attackedYours';
@@ -3476,6 +3489,8 @@ export interface TargetReq {
   onTurn?: true;
   /** "Target player who was dealt combat damage by ~ this turn": by the source of the ability (CR 510.2). */
   hitBySelf?: true;
+  /** "Another target player" after "whenever a player casts ...": not the player the event is about. */
+  notOfEvent?: true;
   /** "Target player who lost life this turn", "target opponent who has more life than you do": only a player of whom this holds, written of 'thatPlayer' (CR 115.1). asAnnounced: "... as you activate this ability", so it is not asked again as it resolves. */
   who?: ConditionIR;
   asAnnounced?: true;

@@ -5,10 +5,11 @@
 import type { AbilityIR, ObjectFilter, Quantity, ReplacementIR, ReplacementOutcome } from '../../ir.js';
 import type { CardType, Modification, Supertype } from '../../state.js';
 import { exception, sizedAsWell, sizeException } from './copies.js';
+import { keywordAbility } from '../../ir.js';
 import { besidesTypes, subtype, SUPERTYPES } from './vocab.js';
 import { granted } from './effect.js';
 import { filterPhrase } from './filter.js';
-import { alt, lazy, lit, many, map, opt, punct, seq, tok, word, type P } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, tok, word, type P } from './kit.js';
 import { count } from './quantity.js';
 import { staticAmount } from './staticMore.js';
 
@@ -39,6 +40,8 @@ const one: P<Except> = alt<P<Except>[]>(
     (sub.plural ? null : { mods: [{ k: 'setTypes' as const, supertypes: null, types: ['artifact' as const], subtypes: [sub.subtype] }, { k: 'addAbilities' as const, abilities }] })),
   // "it's legendary and snow in addition to its other types".
   map(seq(alt(lit("it's"), word('is')), many(superWord, word('and'), 1), besidesTypes), ([, supertypes]) => ({ mods: [{ k: 'addTypes' as const, supertypes, types: [], subtypes: [] }] })),
+  // "It has vanishing 3 if that creature doesn't have vanishing" (CR 707.9).
+  map(seq(lit('it has vanishing'), number, opt(lit("if that creature doesn't have vanishing"))), ([, n, unless]) => ({ mods: [{ k: 'addAbilities' as const, abilities: [keywordAbility('vanishing', { n })], ...(unless ? { unlessHas: 'vanishing' } : {}) }] })),
   map(alt<P<Modification[]>[]>(sizedAsWell, map(alt(exception, sizeException), (mod) => [mod])), (mods) => ({ mods })),
 );
 const exceptions = map(seq(opt(punct(',')), word('except'), many(one, alt(seq(punct(','), word('and')), word('and'), punct(',')), 1)), ([, , l]) => l);

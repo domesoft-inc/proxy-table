@@ -14,6 +14,7 @@ export function rareText(w: TriggerIR, h: Words): string | null {
   const many = w.oneOrMore === true;
   const thing = w.subject === 'attached' ? 'the permanent this is attached to' : f?.nameIsSelf ? '~' : withSelf ? (many ? '~ and/or one or more ' + h.filterText(rest, true) : '~ or ' + h.aFilter(rest))
     : f ? (many ? 'one or more ' + h.filterText(f, true) : h.aFilter(f)) : 'a permanent';
+  if (w.ev === 'enters' && m.allAre) return 'Whenever ' + thing + (many ? ' enter' : ' enters') + ', if none of them were cast or no mana was spent to cast them';
   switch (w.ev) {
     case 'searches': return 'Whenever ' + who + ' search' + (s && 'es') + ' ' + their + ' library';
     case 'shuffles': return 'Whenever ' + who + ' shuffle' + s + ' ' + their + ' library';

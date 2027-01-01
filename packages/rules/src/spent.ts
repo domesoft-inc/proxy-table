@@ -9,7 +9,7 @@ import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import type { ObjectFilter } from './ir.js';
 import { matchBody } from './layers.js';
-import type { CardLibrary } from './library.js';
+import { libraryFacts, type CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, ManaUnit, ObjId, StackData } from './state.js';
 import { findObject } from './state.js';
 
@@ -25,7 +25,7 @@ function asksAboutCastMana(d: Derived): boolean {
 export function rememberCastMana(state: GameState, lib: CardLibrary, spell: StackData | null, permanent: ObjId | null): void {
   if (!spell || spell.kind !== 'spell' || permanent === null || spell.paid.mana.length === 0) return;
   const obj = findObject(state, permanent);
-  if (!obj || obj.zone !== 'battlefield' || !asksAboutCastMana(chars(state, lib, permanent))) return;
+  if (!obj || obj.zone !== 'battlefield' || (!asksAboutCastMana(chars(state, lib, permanent)) && !libraryFacts(lib).unpaid)) return;
   obj.castMana = clone(spell.paid.mana);
 }
 

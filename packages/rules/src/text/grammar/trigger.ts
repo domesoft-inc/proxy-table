@@ -1,6 +1,6 @@
 // Trigger conditions: "When ~ enters", "Whenever a creature you control dies", "At the beginning
 // of your upkeep" (CR 603.1, 603.2, 603.6, 603.10, 700.4).
-import type { ObjectFilter, TriggerIR } from '../../ir.js';
+import type { Comparison, ObjectFilter, TriggerIR, TriggerMore } from '../../ir.js';
 import type { Step } from '../../state.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, not, opt, punct, remembered, seq, word } from './kit.js';
@@ -31,7 +31,10 @@ export const subject: P<ObjectFilter> = remembered(alt<P<ObjectFilter>[]>(
 
 const underYourControl: P<'you' | 'opponent' | undefined> = opt(alt(map(lit('under your control'), () => 'you' as const), map(lit("under an opponent's control"), () => 'opponent' as const)));
 /** "Without being played" (CR 305.1): what an effect put there. */
-const notPlayed: P<Pick<TriggerIR, 'more'>> = map(opt(lit('without being played')), (y): Pick<TriggerIR, 'more'> => (y === undefined ? {} : { more: { notPlayed: true } }));
+const notPlayed: P<Pick<TriggerIR, 'more'>> = map(opt(alt(map(lit('without being played'), (): TriggerMore => ({ notPlayed: true })),
+  // Said of all of them together, as they enter (CR 603.4).
+  map(seq(punct(','), lit('if none of them were cast or no mana was spent to cast them')), (): TriggerMore => ({ allAre: { trait: { unpaid: true } } })),
+)), (more): Pick<TriggerIR, 'more'> => (more === undefined ? {} : { more }));
 const theBattlefield = opt(lit('the battlefield'));
 
 /** "enters tapped", "enters untapped", or neither said (CR 110.5b). */
@@ -352,6 +355,8 @@ const stepEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(alt(lit("the beginning of combat on each opponent's turn"), lit("the beginning of each opponent's combat step")), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'opponent' as const })),
   map(seq(lit("the beginning of each other player's"), stepName), ([, s]) => ({ ev: 'step' as const, step: s, whose: 'opponent' as const })),
   map(seq(lit("the beginning of the chosen player's"), stepName), ([, s]) => ({ ev: 'step' as const, step: s, whose: 'each' as const, player: 'chosen' as const })),
+  // "Each player's first upkeep each turn": another one that follows it is not (CR 500.9).
+  map(seq(lit('the beginning of'), whoseStep, lit('first upkeep each turn')), ([, w]) => ({ ev: 'step' as const, step: 'upkeep' as const, whose: w, more: { time: ['=', 1] as [Comparison, number] } })),
   map(seq(lit('the beginning of'), whoseStep, stepName), ([, w, s]) => ({ ev: 'step' as const, step: s, whose: w })),
   map(alt(lit('the beginning of combat on your turn'), lit('the beginning of your combat on your turn')), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'your' as const })),
   map(lit('the beginning of each combat'), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'each' as const })),

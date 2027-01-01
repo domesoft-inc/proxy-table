@@ -17,6 +17,7 @@ import type { CombatRuleEffect, Derived, GameState, ObjId, RuleEffect, Seat, Tar
 import { findObject, hasType, objectsIn, opponentsOf, readTurnLog } from './state.js';
 import { condition, quantity } from './triggers.js';
 import { chosenFor } from './chosen.js';
+import { blockersAllowed } from './playerRules.js';
 import { emblemChars } from './emblems.js';
 
 type ObjectRule = RuleEffect['rule'];
@@ -181,6 +182,10 @@ export function protectedDefenders(state: GameState, rb: RuleBoard, d: Derived):
 }
 
 /** "No more than N creatures can attack (block) each combat": the lowest such number there is (CR 508.1c, 509.1b). */
+/** How many more creatures a player may block with this combat (CR 509.1b): of all players together, and of this one. */
+export function blockRoom(state: GameState, lib: CardLibrary, rb: RuleBoard, seat: Seat, now = 0): number {
+  return Math.min(combatLimit(rb, 'block') - (state.turn.combat?.blockers.length ?? 0), blockersAllowed(state, lib, seat)) - now;
+}
 export const combatLimit = (rb: RuleBoard, of: 'attack' | 'block'): number => Math.min(Infinity, ...rb.mods.flatMap((m) => (m.rule.k === 'combatLimit' && m.rule.of === of ? [m.rule.n] : [])));
 
 /** The players who have goaded d, by a resolved effect or by a static ability (CR 701.15a-b). */
