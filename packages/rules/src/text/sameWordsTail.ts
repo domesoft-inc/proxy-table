@@ -24,6 +24,18 @@ export const SAME_TAIL: readonly Pair[] = [
   // What the target has, asked of it once it is chosen (CR 608.2h).
   [/^You gain life equal to (target creature)'s power\./gm, 'You gain life equal to the power of $1.'],
   [/^(~|This spell) deals damage to target spell's controller equal to that spell's mana value\./gm, "Choose target spell. ~ deals damage to that spell's controller equal to that spell's mana value."],
+  // Conditions said after what hangs on them, and the card told by its name again.
+  [/^Skip your (\w+) step if ([^.\n]+)\./gm, 'As long as $2, skip your $1 step.'],
+  [/^(As long as [^.\n]+, you may) play the top card of your library\./gm, '$1 play lands and cast spells from the top of your library.'],
+  [/^You may have (~|this creature) assign (?:~|this creature)'s combat damage as though (?:~|this creature) weren't blocked\./gim, "You may have $1 assign its combat damage as though it weren't blocked."],
+  [/^(As long as [^.\n]+), prevent all combat damage it would deal and it has (\w+)\./gm, '$1, prevent all combat damage that would be dealt by ~.\n$1, ~ has $2.'],
+  [/\b(equal to) the total number of ([a-z ]+ cards) you own in exile and in your graveyard\./g, '$1 the number of $2 in your graveyard plus the number of $2 you own in exile.'],
+  [/\b([Tt])he next creature card you play this turn can be played as though it had flash\./g, '$1he next creature spell you cast this turn can be cast as though it had flash.'],
+  [/^(If [^.\n]+?), rather than pay (?:~|this spell)'s mana cost, (you may [^.\n]+)\./gm, "$1, $2 rather than pay ~'s mana cost."],
+  [/\bIf a (permanent|creature) dealt damage by (?:~|this spell) would die this turn, exile it instead\./g, 'If a $1 dealt damage this way would die this turn, exile it instead.'],
+  [/^Attacking creatures become blocked\./gm, 'Each attacking creature becomes blocked.'],
+  [/\b(, then discard a card\. )If you discarded a (nonland|land|creature) card, /g, '$1If a $2 card was discarded this way, '],
+  [/^Until end of turn, whenever (target creature) deals damage, ([^.\n]+)\./gm, 'Choose $1. Whenever that creature deals damage this turn, $2.'],
   // Whose cards they are, said of the cards.
   [/\b([Tt]arget (?:player|opponent)) exiles all ((?:[a-z]+ )?cards(?: with flashback)?) from their graveyard\./g, (_all: string, who: string, what: string) => 'Exile all ' + what + ' from ' + who.toLowerCase() + "'s graveyard."],
   [/\b([Tt]arget player) untaps all ((?:basic )?[a-z]+) they control\./g, (_all: string, who: string, what: string) => 'Untap all ' + what + ' ' + who.toLowerCase() + ' controls.'],

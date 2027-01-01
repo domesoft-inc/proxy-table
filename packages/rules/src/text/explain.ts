@@ -1198,6 +1198,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const { n, player, andPermanents, what, chosenSource, combat } = s.next;
       const whom = player ? (player === 'you' ? 'you' : PLAYER_WORDS[player]) + (andPermanents ? ' and/or permanents you control' : '') : what ? refText(what) : null;
       const kind = (combat ? 'combat ' : '') + 'damage';
+      if (s.next.allTurn) return one('all ' + kind + ' that would be dealt' + (whom === null ? '' : ' to ' + whom) + ' this turn' + (s.next.by ? ' by ' + refText(s.next.by) : chosenSource ? ' by ' + chosenSourceText(chosenSource) : '') + ' is dealt to ' + refText(s.to) + ' instead');
       if (n !== undefined) {
         if (!isNum(n) && !('x' in n)) pendingX = n;
         return one('the next ' + (isNum(n) ? String(n) : 'X') + ' ' + kind + ' that would be dealt to ' + (whom ?? 'anything') + ' this turn is dealt to ' + refText(s.to) + ' instead');

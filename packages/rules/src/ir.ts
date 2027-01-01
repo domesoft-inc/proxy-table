@@ -956,7 +956,9 @@ export type StepIR =
        * of your choice would deal damage to you this turn, that damage is dealt to ~ instead" (CR 614.9): damage to these only,
        * that much (n) or all of the next time, and then no more; without next, everything of its controller's until the turn ends.
        */
-      next?: Pick<Extract<StepIR, { op: 'prevent' }>, 'n' | 'what' | 'player' | 'andPermanents' | 'chosenSource' | 'combat'> }
+      next?: Pick<Extract<StepIR, { op: 'prevent' }>, 'n' | 'what' | 'player' | 'andPermanents' | 'chosenSource' | 'combat'> & {
+        /** "All damage that would be dealt to target creature this turn is dealt to you instead": not the next only. */ allTurn?: true;
+        /** "... by target sorcery spell": only what that source would deal (CR 609.7). */ by?: Ref } }
   /** "For each player, choose friend or foe" (CR 608.2d): the controller says which of the players are friends; the others are foes. */
   | { op: 'friendOrFoe' }
   /** "Each friend ...", "each foe ...": until the next of these, "each player" is each of the players so chosen; without of, everyone again. */
@@ -1995,6 +1997,8 @@ export type Happening = 'spell' | 'noncreatureSpell' | 'instantSorcerySpell' | '
   | 'landFromExile' | 'landFromElsewhere'
   /** plusYouPut: +1/+1 counters the player put on creatures they controlled; plusOnYours: those put on permanents they controlled, by anyone (CR 122.6). */
   | 'plusYouPut' | 'plusOnYours'
+  /** +1/+1 counters the player put on creatures, whoever controlled those. */
+  | 'plusOnCreatures'
   /** playersAttacked: the players the player attacked with creatures. */
   | 'playersAttacked'
   /**

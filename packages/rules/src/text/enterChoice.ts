@@ -221,6 +221,7 @@ function placed(a: AbilityIR): boolean {
         if (m.rule.k === 'playerCant' && m.rule.what === 'activate') return [...speaksOf(m.rule, new Set())].join() === 'cardName';
         // The name a player has protection from is asked of the source (playerRules.ts qualityFits).
         if (m.rule.k === 'playerCant' && m.rule.what === 'protected') return [...speaksOf(m.rule, new Set())].join() === 'cardName';
+        if (m.rule.k === 'maxHandSize') return !speaks(m.rule.n);
         if (m.rule.k === 'playerCant') return m.rule.what === 'cast' && m.rule.who !== 'chosenPlayer';
         // Mana of the chosen colour gives more of it (mana.ts asks the source).
         if (m.rule.k === 'tapBonus') return !speaks({ ...m.rule, chosenColor: undefined });

@@ -42,7 +42,7 @@ export function staticAmount(q: Quantity): boolean {
   if (of?.linkedTo === 'crafted') return Object.keys(of).every((k) => k === 'linkedTo' || k === 'zone' || k === 'types' || k === 'subtypes');
   if ('count' in q && q.count.linkedTo === 'exiled') return q.of === undefined && Object.keys(q.count).every((k) => k === 'linkedTo' || k === 'zone' || k === 'types' || k === 'subtypes');
   // Cards in exile are open to all but those face down, and those have no owner's word to count by (CR 406.3).
-  if ('count' in q && q.count.zone === 'exile') return q.of === undefined && Object.keys(q.count).every((k) => k === 'zone' || (k === 'not' && JSON.stringify(q.count.not) === '{"owner":"you"}'));
+  if ('count' in q && q.count.zone === 'exile') return q.of === undefined && Object.keys(q.count).every((k) => k === 'zone' || (k === 'not' && JSON.stringify(q.count.not) === '{"owner":"you"}')) || (q.of === undefined && q.count.controller === 'you' && printed(q.count));
   if ('countersAmong' in q) return printed(q.countersAmong);
   // Of one player only when it is the one chosen for the source (chosen.ts); nothing else can be told without the stack.
   if ('count' in q && q.of !== undefined && !(q.of.t === 'player' && q.of.p === 'chosenPlayer' && !q.counters)) return false;

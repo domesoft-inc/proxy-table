@@ -13,7 +13,7 @@ import type { EffectIR } from './ir.js';
 import { effectText } from './text/explain.js';
 import type { AtOnce } from './atOnce.js';
 import { runAtOnce } from './atOnce.js';
-import { amountShields, covers, fromChosen, plan, shieldLasts } from './shields.js';
+import { ALL_OF_IT, amountShields, covers, fromChosen, plan, shieldLasts } from './shields.js';
 import type { DamagePlan, OrderAsk } from './replace.js';
 import { damagePlan, excused, orderPrompt, redirectAim, redirectEffects, redirectsFrom, sourceFits, useShieldCounter } from './replace.js';
 import { gainLife } from './replaceTasks.js';
@@ -216,7 +216,7 @@ function movedElsewhere(state: GameState, lib: CardLibrary, board: readonly Deri
       if (!covers(state, x.next, { ...hit, unpreventable: undefined }, target, combat)) continue;
       const dest: Target = x.toSeat !== undefined ? { player: x.toSeat } : { obj: x.to };
       const { id: _id, left: _left, ...rest } = x.next;
-      list.push({ key: x.next.id, to: dest, next: x.next, like: JSON.stringify([dest, rest]), words: (x.next.nextTime ? 'all of it' : 'the next ' + left + ' damage') + ' is dealt to ' + nameOf(dest) + ' instead' });
+      list.push({ key: x.next.id, to: dest, next: x.next, like: JSON.stringify([dest, rest]), words: (x.next.nextTime || left > ALL_OF_IT / 2 ? 'all of it' : 'the next ' + left + ' damage') + ' is dealt to ' + nameOf(dest) + ' instead' });
     }
     (state.redirects ?? []).forEach((r, i) => {
       const key = 'all' + i;

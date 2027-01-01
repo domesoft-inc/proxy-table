@@ -248,6 +248,7 @@ const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(youHave, word('attacked'), opt(lit('with a creature')), lit('this turn')), () => once('attack', 'you')),
   map(seq(youHave, lit('attacked with'), atLeast, lit('creatures this turn')), ([, , n]) => ({ ...once('attack', 'you'), n })),
   map(alt(lit('a card left your graveyard this turn'), lit('one or more cards left your graveyard this turn')), () => once('cardLeftGraveyard', 'you')),
+  map(seq(youHave, word('put'), alt(lit('a +1/+1 counter'), lit('one or more +1/+1 counters')), lit('on a creature this turn')), () => once('plusOnCreatures', 'you')),
   map(seq(youHave, word('put'), alt(lit('a counter'), lit('one or more counters')), lit('on a creature this turn')), () => once('counterOnCreature', 'you')),
   map(seq(lit('an opponent has cast'), word('a', 'an'), spellKind, lit('this turn')), ([, , what]) => once(what, 'opponent')),
   map(lit('no creatures attacked this turn'), () => ({ c: 'not' as const, cond: once('attack', 'anyone') })),

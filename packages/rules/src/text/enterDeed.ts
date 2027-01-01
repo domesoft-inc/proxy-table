@@ -3,7 +3,7 @@
 import type { AbilityIR } from '../ir.js';
 import { isAutomatic } from '../effects/automatic.js';
 
-const WITH = /^~ enters with ((?:an?|two|three|four|five|X|a number of) (?:additional )?\S+(?: [a-z]+)? counters?) on (?:it|~)( .+|\. If .+)$/i;
+const WITH = /^~ enters with ((?:an?|two|three|four|five|X|a number of) (?:additional )?\S+(?: [a-z]+)? counters?) on (?:it|~)((?! if (?:~|it) ) .+|\. If .+)$/i;
 const AS = /^as ~ enters(,| or is turned face up,) (.+)$/i;
 
 /** "It becomes your choice of a 3/3 creature, a 2/2 creature with flying, or a 1/6 creature with defender": one of them, as it enters. */
