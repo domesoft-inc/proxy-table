@@ -1089,6 +1089,14 @@ export function moveAll(run: Run, ids: readonly ObjId[], to: ZoneName, cause: Mo
   return zones.moveObjects(run.state, run.lib, reqs, momentOf(run, cause + to)).flatMap((r) => (r.k === 'moved' && r.obj !== null ? [r.obj, ...(r.also ?? [])] : []));
 }
 
+/** The same for objects that go to different places at the same time, in one event (CR 608.2c): what became of each that arrived, by the id it had. */
+export function moveEach(run: Run, moves: readonly { id: ObjId; to: ZoneName; over?: Partial<MoveRequest> }[], cause: MoveRequest['cause']): Map<ObjId, ObjId[]> {
+  const there = moves.filter(({ id }) => findObject(run.state, id) !== undefined);
+  const reqs = there.map(({ id, to, over }) => { const goes = goesTo(run.state, run.lib, id, to); return makeMoveRequest(id, goes, cause, { ...(goes === to ? over : {}), ...asItEnters(run) }); });
+  const results = reqs.length === 0 ? [] : zones.moveObjects(run.state, run.lib, reqs, momentOf(run, cause + there.map((m) => m.to).join()));
+  return new Map(results.flatMap((r, i): [ObjId, ObjId[]][] => (r.k === 'moved' && r.obj !== null ? [[there[i]?.id as ObjId, [r.obj, ...(r.also ?? [])]]] : [])));
+}
+
 export const topOf = (state: GameState, seat: Seat, n: number): ObjId[] => (n <= 0 ? [] : zoneList(state, 'library', seat).slice(-n).reverse());
 
 /** Lets a seat see cards it is looking at (CR 701.20e), and says so, which also makes the action final. A card in a hand is seen only until the resolution is over (CR 701.20a, hidden.ts). */
