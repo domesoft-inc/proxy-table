@@ -15,6 +15,8 @@ import { COLOURS, type Angle, type Part, type Seen, type TableSet } from './set.
 import './tables.css';
 
 const n = (x: number): string => x.toLocaleString('en-US');
+/** How long a table may take to answer your last move after you got up. */
+const ANSWER_MS = 1500;
 const TELL_MS = 3200;
 /** What lies on a table, and the names over it, are lower than this; its sign is higher. */
 const CLEAR = 1.75;
@@ -103,7 +105,14 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
       dress();
     }, 1000);
     let closed = false;
-    s.play = (move) => table?.say({ t: 'table', a: 'move', move });
+    /** A move the table has not answered yet. */
+    let asked = false;
+    /** Set when you get up before that answer: what is left to do then. */
+    let leaving: (() => void) | null = null;
+    s.play = (move) => {
+      asked = true;
+      table?.say({ t: 'table', a: 'move', move });
+    };
     s.again = () => {
       draw();
       dress();
@@ -169,6 +178,14 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
         together: (on) => void (together = on),
         lost: () => s.tell('The connection dropped. Sitting back down…'),
         heard(msg) {
+          asked = false;
+          if (closed) {
+            if (msg.t !== 'tableError') {
+              state = msg;
+              keepChips();
+            }
+            return leaving?.();
+          }
           if (msg.t === 'tableError') {
             deny();
             return s.tell(msg.text);
@@ -177,6 +194,7 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
         },
       });
     }
+    const mapOf = (at: TableState): unknown => (at.view as { map?: unknown } | null)?.map;
     function hear(msg: TableState): void {
       const before = state;
       const was = { ...s };
@@ -189,7 +207,7 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
       if (before && JSON.stringify(before.view) !== JSON.stringify(msg.view)) {
         if (!set.hand && !set.keeps) s.ui = {};
         // A new game: only how the hand is sorted stays.
-        else if (before.phase === 'lobby' && msg.phase === 'playing') s.ui = s.ui.byColour ? { byColour: true } : {};
+        else if (msg.phase === 'playing' && (before.phase === 'lobby' || mapOf(before) !== mapOf(msg))) s.ui = s.ui.byColour ? { byColour: true } : {};
         if (was.v && s.v) set.sound ? set.sound(was, s) : clink();
       }
       if (s.mine && !was.mine && before) bell();
@@ -404,9 +422,17 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
         clearInterval(clock);
         clearTimeout(quiet);
         hand.style.cursor = '';
-        table?.say({ t: 'table', a: 'leave' });
-        table?.close();
-        if (game.cash) after(() => (profile().pokerChips ? act({ k: 'pokerCash' }) : undefined));
+        const off = (): void => {
+          clearTimeout(late);
+          leaving = null;
+          table?.say({ t: 'table', a: 'leave' });
+          table?.close();
+          if (game.cash) after(() => (profile().pokerChips ? act({ k: 'pokerCash' }) : undefined));
+        };
+        // Chips just bet are still counted as yours until the table has said so.
+        const late = game.cash && asked ? setTimeout(() => leaving?.(), ANSWER_MS) : undefined;
+        if (late === undefined) off();
+        else leaving = off;
         playing = false;
         seen = bare();
         draw();
