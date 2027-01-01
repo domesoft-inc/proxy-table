@@ -120,3 +120,11 @@ describe('what a permanent makes of the spells of its controller', () => {
     expect([t.life(0), chars(t.sc.state, t.sc.lib, t.sc.find('Test Elk').id).types.includes('enchantment'), chars(t.sc.state, t.sc.lib, t.sc.find('Test Cow').id).types.includes('enchantment')]).toStrictEqual([41, true, false]);
   });
 });
+
+describe('what the same effect did before counts as done this turn (CR 608.2h)', () => {
+  it('"you may discard a card. Then you get an experience counter for each player who discarded a card this turn"', () => {
+    const t = playedWhole({ hands: [[readCard('Test Spark', 'Sorcery', '{R}', 'You may discard a card. Then you get an experience counter for each player who discarded a card this turn.'), basic('Forest')], []] });
+    t.cast(0, 'Test Spark', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
+    expect(t.sc.state.players[0]?.counters).toStrictEqual({ experience: 1 });
+  });
+});
