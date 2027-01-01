@@ -55,3 +55,12 @@ it('bloodthirst given to a spell, {H} in a mana cost, and a mana value of one mo
   t.cast(0, 'Test Gnat');
   expect([countersOf(t, 'Test Gnat'), countersOf(t, 'Test Ascent', 'soul')]).toEqual([3, 2]);
 });
+
+it('a target becomes a copy of the exiled card picked, and the source stays what it is', () => {
+  const net = written('Test Net', 'Artifact', '{1}', 'When Test Net enters, exile target creature until Test Net leaves the battlefield.\n{0}: Target creature you control becomes a copy of a creature card exiled with Test Net.');
+  const t = tableOf([[ox('Test Ox')], [ox('Test Giant', 7, 7)]], { hands: [[net], []] });
+  t.cast(0, 'Test Net', aimAt(['Test Giant']));
+  const id = t.sc.id('Test Ox');
+  t.activate(0, 'Test Net', nthActivated(t, 'Test Net'), aimAt(['Test Ox']));
+  expect([chars(t.sc.state, t.sc.lib, id).name, chars(t.sc.state, t.sc.lib, id).power, now(t, 'Test Net').types]).toEqual(['Test Giant', 7, ['artifact']]);
+});

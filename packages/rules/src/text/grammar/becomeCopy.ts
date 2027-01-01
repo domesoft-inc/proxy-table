@@ -44,8 +44,8 @@ const becomes: P<Copy> = map(
     const each = what.t === 'each' && (what.filter.zone ?? 'battlefield') === 'battlefield' && what.of === undefined && !('saidIt' in what);
     const one = (r: Ref): boolean => r.t === 'self' || r.t === 'it' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.max === 1 && r.req.what === 'object');
     if (!(each || one(what)) || !(one(of) || of.t === 'oneOf') || (what.t === of.t && what.t !== 'target')) return null;
-    // The pick is "it" from then on, so only ~ can be what becomes the copy.
-    if (of.t === 'oneOf' && what.t !== 'self') return null;
+    // The pick among yours is "it" from then on, so only ~ can be what becomes that copy; a target is still known beside an exiled card picked.
+    if (of.t === 'oneOf' && what.t !== 'self' && (of.of.t === 'each' || what.t !== 'target')) return null;
     if (lead !== undefined && tail !== undefined) return null;
     const said = except ? except[2] : [];
     if (said.filter((x) => x === 'name').length > 1) return null;
