@@ -1,7 +1,7 @@
 // Instructions told of another player in the third person ("that player searches their library",
 // "discards their hand", "sacrifices all creatures they control"), and a subject that carries on
 // over a comma ("that player loses 3 life, searches ..., then shuffles"), CR 608.2c.
-import type { PlayerRef, Quantity, StepIR } from '../../ir.js';
+import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P } from './kit.js';
@@ -20,6 +20,10 @@ const ONE_PLAYER: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetO
 /** Verbs that go on with the subject of the clause before: "..., searches", "..., then shuffles". */
 const CARRIED_VERBS: ReadonlySet<string> = new Set(['searches', 'shuffles', 'discards', 'draws', 'loses', 'gains', 'sacrifices', 'mills', 'creates', 'scries', 'surveils', 'puts', 'returns', 'gets', 'exiles']);
 
+/** "Target player" and "target opponent" as a reference, by the name steps told to a player have for them. */
+export const aimedPlayer = (r: Extract<Ref, { t: 'target' }>): 'targetPlayer' | 'targetOpponent' | undefined =>
+  (r.req.what !== 'player' ? undefined : r.req.text === 'target player' ? 'targetPlayer' : r.req.text === 'target opponent' ? 'targetOpponent' : undefined);
+
 /**
  * The words of the player a step was told of, as tokens placed at offset at, when the token after
  * them is a verb that carries that subject on; null otherwise. A clause that then reads with them
@@ -31,10 +35,13 @@ export function carriedSubject(before: StepIR | undefined, verb: Token | undefin
   if (before.op === 'sacrifice' && before.byController) return lex(PLAYER_WORDS.controllerOfIt).map((tk) => ({ ...tk, from: at, to: at }));
   // "Target opponent creates a Treasure token and loses 1 life": whose token it is.
   if (before.op === 'token') return before.under === undefined || before.under === 'you' ? null : lex(PLAYER_WORDS[before.under]).map((tk) => ({ ...tk, from: at, to: at }));
-  // "The owner of target permanent shuffles it into their library, then draws a card": the verb in the third person is the owner's.
-  if (before.op === 'shuffleInto' && before.what.t === 'target') return lex(PLAYER_WORDS.ownerOfIt).map((tk) => ({ ...tk, from: at, to: at }));
-  // "Target opponent loses 2 life, gets a poison counter, then mills six cards": who got it.
-  if (before.op === 'counters' && before.on.t === 'target' && before.on.req.what === 'player') return lex(before.on.req.text).map((tk) => ({ ...tk, from: at, to: at }));
+  // "The owner of target permanent shuffles it into their library, then draws two cards": that owner.
+  if (before.op === 'shuffleInto' && (before.what.t === 'target' || before.what.t === 'it')) return lex(PLAYER_WORDS.ownerOfIt).map((tk) => ({ ...tk, from: at, to: at }));
+  // "Target opponent gets a poison counter, then mills six cards": the player who got it.
+  if (before.op === 'counters') {
+    const p = before.on.t === 'player' ? before.on.p : before.on.t === 'target' ? aimedPlayer(before.on) : undefined;
+    return p === undefined || p === 'you' ? null : lex(PLAYER_WORDS[p]).map((tk) => ({ ...tk, from: at, to: at }));
+  }
   if (!('who' in before) || before.who === undefined || before.who === 'you' || before.op === 'may' || before.op === 'pay') return null;
   return lex(PLAYER_WORDS[before.who]).map((tk) => ({ ...tk, from: at, to: at }));
 }

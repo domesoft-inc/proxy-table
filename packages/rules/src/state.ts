@@ -160,6 +160,8 @@ export interface TokenDef {
   values: CopiableValues;
   /** The other face of a double-faced token (CR 111.10i, 701.27); turning it over puts each in the other's place. */
   back?: CopiableValues;
+  /** With back: values are those of its back face, which is up (CR 707.8a). */
+  up?: 'back';
   def: DefKey | null;
 }
 
@@ -323,6 +325,10 @@ export interface GameObject {
   zone: ZoneName;
   /** Which face is up (CR 712). */
   face: 'front' | 'back';
+  /** Of the copy of a double-faced permanent spell: its face that is not up (CR 707.10g). */
+  copyBack?: CopiableValues;
+  /** The timestamp it got as it last transformed (CR 613.7g, 701.27f). */
+  turnedAt?: number;
   /** A split card on the stack, or looked at as it would be cast: only the half that face names (CR 709.3b). Absent on anything else. */
   half?: true;
   /** Layer 1 (CR 707.2): set when the object is a copy. null: values come from the def or tokenDef. */
@@ -1667,8 +1673,8 @@ export interface MoveRequest {
   enterPaid?: true;
   /** What the controller of the object answered so far about the order of the replacement effects on this move (CR 616.1; replace.ts). */
   replPicks?: number[];
-  /** The replacement effects of permanents that leave in the same event: they still apply to it, however the moves are carried out one by one (CR 614.4; zones.ts moveObjects). */
-  wereThere?: { key: string; source: ObjId; controller: Seat; name: string; rep: ReplacementIR }[];
+  /** The replacement effects of permanents that leave in the same event, and of what is attached to one of them (on): they still apply to it, however the moves are carried out one by one (CR 614.4; zones.ts moveObjects). */
+  wereThere?: { key: string; source: ObjId; controller: Seat; name: string; rep: ReplacementIR; on?: ObjId }[];
   /** A replacement effect of this permanent is why the object goes to exile, and its card speaks of what it exiled (CR 607.2a; linked.ts). */
   linkTo?: ObjId;
   /** To a library, by "shuffle it into its owner's library instead": it is shown, and the library is shuffled once the move is done (CR 701.24). */
@@ -2024,9 +2030,11 @@ export function emptyPaid(): PaidRecord {
   return { mana: [], life: 0, tax: 0, tapped: [], sacrificed: [], discarded: [], exiled: [], returned: [] };
 }
 
-/** Stack data with nothing chosen yet. */
 /** The binding of a triggered ability that holds the X announced for the spell it speaks of (CR 107.3k, 107.3m). */
 export const ANNOUNCED_X = 'announcedX';
+/** The binding of a delayed trigger that would transform something: the timestamp at which it was made (CR 701.27f). */
+export const MADE_AT = 'madeAt';
+/** Stack data with nothing chosen yet. */
 
 export function makeStackData(init: { kind: StackKind; text: string; confidence: Confidence } & Partial<StackData>): StackData {
   return {

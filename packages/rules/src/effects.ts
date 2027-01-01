@@ -210,7 +210,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     if (out === 'next') memo.q.shift();
     else memo.q.splice(0, 1, ...out);
     // "{2}{W}: Choose a color. ...": an ability writes what was chosen into the instructions still to come (CR 608.2d).
-    if (step.op === 'chooseValue' && out === 'next' && (run.st.kind !== 'spell' || step.kind)) memo.q = pinChosen(memo.q, chosenOf(findObject(state, run.obj.id)), step.kind);
+    if (step.op === 'chooseValue' && out === 'next') memo.q = pinChosen(memo.q, chosenOf(findObject(state, run.obj.id)), step.kind);
     memo.sub = 0;
     memo.scr = null;
     if (!findObject(state, run.obj.id) && !goesOn(run, before)) {

@@ -26,7 +26,8 @@ import { settleDestruction, type Saves } from '../destruction.js';
 import { moveNoted, resultLog, vanished } from './results.js';
 import { ableToEnter, asMade, asTurned, auraHosts, auraMayGoOn, auraMayGoOnPlayer, thenEnchant } from './aside.js';
 import { ordersOf, tuck } from './tuck.js';
-import { attach, turnOver, turnUpsideDown } from './permanents.js';
+import { hasOtherFace, boundToDay } from '../dayNight.js';
+import { attach, turnUpsideDown } from './permanents.js';
 import { exileLinked } from './linked.js';
 import { noteLinks } from '../linked.js';
 import { movedTo, playersOfRef, sourceDerived } from './context.js';
@@ -299,6 +300,8 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
       for (const id of ones) extra[id] = { ...(extra[id] ?? over.counters), [x.kind]: (extra[id] ?? over.counters)?.[x.kind] === undefined ? n : ((extra[id] ?? over.counters)?.[x.kind] as number) + n };
     }
   }
+  // CR 712.14a: a card without another face to enter with stays where it is.
+  if (step.transformed) ids = ids.filter((id) => hasOtherFace(state, run.lib, getObject(state, id)));
   // CR 303.4f-g: an Aura that is not told what it goes on enchants what its controller chooses, or stays where it is.
   const next = memo.q[1];
   let hosts: Map<ObjId, Target | null> | null = null;
@@ -332,9 +335,7 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   const onto = new Map([...hosts ?? []].flatMap(([id, to]): [string, Target][] => (to === null ? [] : [[getObject(state, id).card ?? id, to]])));
   // Put into a hand is "returned to your hand this way" for what follows (CR 608.2c).
   const there = onBattlefield(state, ids);
-  const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : step.to === 'battlefield' ? moveNoted(run, 'entered', ids, 'battlefield', 'effect', over, (id) => (extra[id] ? { counters: extra[id] } : {})) : end !== null && tucked && ids.length > 1 ? tuck(run, [...tucked.filter((id) => ids.includes(id)), ...ids.filter((id) => !tucked.includes(id))], end, step.tally ? 'tucked' : undefined) : step.tally && step.to === 'library' ? moveNoted(run, 'tucked', ids, 'library', 'effect', over) : step.to === 'graveyard' ? moveNoted(run, 'buried', ids, 'graveyard', 'effect', over) : moveAll(run, ids, step.to, 'effect', over);
-  // Turned over as it enters (CR 712.14a): what is attached is its other face.
-  if (step.transformed) for (const id of moved) turnOver(run, id);
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : step.to === 'battlefield' ? moveNoted(run, 'entered', ids, 'battlefield', 'effect', over, (id) => ({ ...(extra[id] ? { counters: extra[id] } : {}), ...(step.transformed && !boundToDay(state, run.lib, id) ? { face: 'back' as const } : {}) })) : end !== null && tucked && ids.length > 1 ? tuck(run, [...tucked.filter((id) => ids.includes(id)), ...ids.filter((id) => !tucked.includes(id))], end, step.tally ? 'tucked' : undefined) : step.tally && step.to === 'library' ? moveNoted(run, 'tucked', ids, 'library', 'effect', over) : step.to === 'graveyard' ? moveNoted(run, 'buried', ids, 'graveyard', 'effect', over) : moveAll(run, ids, step.to, 'effect', over);
   for (const id of onto.size === 0 ? [] : moved) {
     const to = onto.get(getObject(state, id).card ?? id);
     if (to && 'obj' in to) attach(state, run.lib, id, to.obj);

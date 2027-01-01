@@ -40,6 +40,8 @@ export interface FilterEnv {
   amount?: (q: Quantity) => number | null;
   /** Whether a permanent is goaded, when the rules in force are at hand (rules.ts affects). */
   goaded?: (d: Derived) => boolean;
+  /** What the source was attached to, where the event that asks has just taken it away (CR 614.4). */
+  host?: ObjId;
   /** "That player", for the effect that asks. */
   that?: () => Seat | undefined;
 }
@@ -227,7 +229,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   }
   if (f.manaValueIs && (d.manaValue % 2 === 0) !== (f.manaValueIs === 'even')) return false;
   if (f.damagedBySource) {
-    const on = source === null ? null : f.damagedBySource === 'host' ? state.objects[source]?.attachedTo : { obj: source };
+    const on = source === null ? null : f.damagedBySource === 'host' ? (env?.host !== undefined ? { obj: env.host } : state.objects[source]?.attachedTo) : { obj: source };
     if (!on || !('obj' in on) || !damagedSoFar(state, d.id).includes(on.obj)) return false;
   }
   if (f.powerIs) {

@@ -42,13 +42,22 @@ function attachedOf(s: StepIR): Ref | null {
   return on?.t === 'equipped' || on?.t === 'enchanted' ? on : null;
 }
 
+/** "Target creature deals damage equal to its power", "target creature gets +X/+X, where X is its power": said of the target, in a sentence about it, so its amounts stay as they were read. */
+function ofTheAimed(s: StepIR, out: StepIR): StepIR {
+  const about = s.op === 'damage' ? s.from : s.op === 'pump' ? s.what : undefined;
+  if (about?.t !== 'target') return out;
+  const [read, now] = [s as unknown as Rec, { ...(out as unknown as Rec) }];
+  for (const k of ['n', 'p', 't']) if (k in read) now[k] = read[k];
+  return now as unknown as StepIR;
+}
+
 /** Walks the instructions until one acts on something; returns whether one did. */
 function own(e: EffectIR, them: boolean): { e: EffectIR; acted: boolean } {
   let acted = false;
   const steps = e.steps.map((s): StepIR => {
     if (acted) return s;
     let out: StepIR = them && s.op === 'damage' && plainIt(s.to) ? { ...s, to: { t: 'bound', name: 'player' } } : s;
-    out = named(out, attachedOf(s) ?? { t: 'self' });
+    out = ofTheAimed(s, named(out, attachedOf(s) ?? { t: 'self' }));
     let inside = false;
     const rec = { ...(out as unknown as Rec) };
     for (const k of INNER) {
