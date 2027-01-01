@@ -206,3 +206,31 @@ export function settleLoneTarget(body: AbilityBody): AbilityBody {
   });
   return { ...body, effect: declined({ ...body.effect, steps }) };
 }
+
+/** "... deals 2 damage to target creature. It deals ..." (never "that creature deals"). */
+const IT_DEALS = /\bdamage (?:equal to [^.]* )?to [^.]*?(?:\. (?:then )?|,? (?:and|then|and then) )it (?:also )?deals\b/i;
+
+/**
+ * "{T}: ~ deals 2 damage to target creature. It deals damage equal to its power to itself": the one that dealt the damage before goes on
+ * dealing, not what was damaged, which the engine holds as "it" (CR 608.2c). Null when it was something else than ~ that dealt
+ * it, or a spell, which has no power and can't be dealt damage: whom the sentence means is not told.
+ */
+export function settleDealer(body: AbilityBody, words: string): AbilityBody | null {
+  if (!('effect' in body) || !IT_DEALS.test(words)) return body;
+  let clear = true;
+  const walk = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s, i): StepIR => {
+    const before = e.steps[i - 1];
+    if (s.op === 'damage' && s.from !== undefined && plainIt(s.from) && before?.op === 'damage' && !before.withNext) {
+      const own = before.from === undefined || before.from.t === 'self' || (plainIt(before.from) && body.kind === 'triggered' && events(body.when).every((w) => w.filter?.nameIsSelf === true));
+      if (!own || body.kind === 'spell') { clear = false; return s; }
+      const { from: _it, ...rest } = named(s, { t: 'self' }) as Extract<StepIR, { op: 'damage' }>;
+      return rest;
+    }
+    const rec = { ...(s as unknown as Rec) };
+    for (const k of INNER) if ((rec[k] as EffectIR | undefined)?.steps) rec[k] = walk(rec[k] as EffectIR);
+    if (Array.isArray(rec['modes'])) rec['modes'] = (rec['modes'] as EffectIR[]).map(walk);
+    return rec as unknown as StepIR;
+  }) });
+  const effect = walk(body.effect);
+  return clear ? { ...body, effect } as AbilityBody : null;
+}

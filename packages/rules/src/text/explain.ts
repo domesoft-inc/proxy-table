@@ -1731,6 +1731,11 @@ export function chainText(all: readonly StepIR[]): string {
 const ofExiled = (text: string, before: StepIR | undefined): string =>
   (before?.op === 'exile' && before.what.t === 'target' && before.what.req.filter?.zone === 'graveyard' && /^each /.test(text) ? text.replace(/, where X is its (mana value|power|toughness)$/, ", where X is that card's $1") : text);
 
+/** "~ deals 2 damage to target creature. That creature deals ...": the one damaged, for "it deals" would be the one that dealt it (settleItself.ts settleDealer). */
+const damagedDeals = (text: string, s: StepIR, before: StepIR | undefined): string =>
+  (s.op === 'damage' && s.from?.t === 'it' && before?.op === 'damage' && !before.withNext
+    ? text.replace(/^it deals/, 'that ' + (before.to.t === 'target' && before.to.req.filter?.types?.join() === 'creature' ? 'creature' : 'permanent') + ' deals') : text);
+
 /** An effect: one sentence per step, "If you do" after a may. */
 export function effectText(e: EffectIR, ofMany = false): string {
   const from = e.steps.findIndex((s) => s.op === 'side');
@@ -1749,7 +1754,7 @@ export function effectText(e: EffectIR, ofMany = false): string {
     const s = steps[i] as StepIR;
     const r = stepText(s, steps[i + 1], steps[i + 2]);
     // Unread words are kept exactly as written, capitals included.
-    let text = s.op === 'manual' ? r.text : cap(ofExiled(many ? saidOfMany(r.text) : r.text, steps[i - 1]));
+    let text = s.op === 'manual' ? r.text : cap(damagedDeals(ofExiled(many ? saidOfMany(r.text) : r.text, steps[i - 1]), s, steps[i - 1]));
     many = actsOnMany(s, many);
     if (text !== '') sentences.push(text);
     i += r.used;
