@@ -108,3 +108,15 @@ describe('a token that only the card of its name describes', () => {
     expect(read(names)).toStrictEqual([conf]);   // (CR 111.4: where nobody knows what it is, the players make it.)
   });
 });
+
+describe('what a permanent makes of the spells of its controller', () => {
+  it('"nonland permanents you control and permanent spells you control are enchantments": the spell is one as it is cast, an instant is not (CR 611.3a, 613.1d)', () => {
+    const arcade = readCard('Test Arcade', 'Enchantment', '{4}{W}', 'Nonland permanents you control and permanent spells you control are enchantments in addition to their other types.');
+    const hears = readCard('Test Parlor', 'Artifact', '{2}', 'Whenever you cast an enchantment spell, you gain 1 life.');
+    const t = playedWhole({ battlefield: [[arcade, hears], [hears]], hands: [[bear('Test Elk'), readCard('Test Spark', 'Instant', '{R}', 'Draw a card.')], [bear('Test Cow')]], libraries: [wood(5), wood(5)] });
+    t.cast(0, 'Test Spark');
+    expect(t.life(0)).toBe(40);
+    t.cast(0, 'Test Elk');
+    expect([t.life(0), chars(t.sc.state, t.sc.lib, t.sc.find('Test Elk').id).types.includes('enchantment'), chars(t.sc.state, t.sc.lib, t.sc.find('Test Cow').id).types.includes('enchantment')]).toStrictEqual([41, true, false]);
+  });
+});
