@@ -50,6 +50,15 @@ describe('one permanent for mana and for the rest of a cost', () => {
     for (const both of [[...one, more], [more, ...one]]) expect(plays(table(maker(cost), ...both))).toBe(true);
   });
 
+  it('one that is tapped and sacrificed for mana is one creature less, not two', () => {
+    const both = readCard('Husk', 'Creature — Plant', '{1}', '{T}, Sacrifice this creature: Add {C}.', '1/1');
+    const cost = '{1}, Tap an untapped creature you control';
+    expect(plays(table(maker(cost), both))).toBe(false);
+    const t = table(maker(cost), both, plain('Cat'));
+    expect(plays(t)).toBe(true);
+    expect([left(t), t.sc.find('Cat').status.tapped]).toStrictEqual([['Cat', 'Maker'], true]);
+  });
+
   it('two that are alike: both are used', () => {
     const t = table(maker('{1}, Sacrifice another artifact'), coin('Coin 1'), coin('Coin 2'));
     expect(plays(t)).toBe(true);
@@ -83,6 +92,15 @@ describe('one permanent for mana and for the rest of a cost', () => {
     const t = both(2);
     expect(plays(t)).toBe(true);
     expect(t.sc.find('Maker').counters.charge ?? 0).toBe(0);
+  });
+
+  it('two abilities that take the same counters: what one may not use is there for the other', () => {
+    const take = 'Remove a charge counter from this artifact';
+    const store = readCard('Maker', 'Artifact', '{1}', '{G}{G}{G}{C}{C}{C}, ' + take + ': You gain 1 life.\n' + take + ': Add {G}.\n' + take + ': Add {C}.');
+    const t = table(store, readCard('Thorn', 'Artifact', '{1}', '{T}, Pay 2 life: Add {G}.'));
+    t.sc.find('Maker').counters.charge = 6;
+    t.activate(0, 'Maker', 0);
+    expect([t.life(0), t.sc.find('Maker').counters.charge ?? 0]).toStrictEqual([start - 2 + 1, 0]);
   });
 
   it('a source that sacrifices itself for mana does not also sacrifice itself for the cost', () => {

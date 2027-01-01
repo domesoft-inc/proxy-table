@@ -783,3 +783,24 @@ describe('what a loop tells', () => {
   });
 });
 
+
+describe('a loop that leaves something behind each round', () => {
+  it.each([
+    ['prevention shields', '{0}: Prevent the next 1 damage that would be dealt to you this turn. You gain 1 life.', (s: { shields?: unknown[] }) => s.shields?.length],
+    ['regeneration shields', '{0}: Regenerate target creature. You gain 1 life.', (s: { objects: Record<string, { regeneration?: { n: number } }> }) => Object.values(s.objects).reduce((n, o) => n + (o.regeneration?.n ?? 0), 0)],
+  ] as const)('has all of its %s after many repeats, as by hand', (_name, text, count) => {
+    const t = table({ battlefield: put(readCard('Ward Mite', 'Artifact', '{1}', text), creature('Test Cow', '{1}', 1, 1)) });
+    const cow = t.sc.id('Test Cow');
+    const use = (): void => {
+      const id = t.sc.id('Ward Mite');
+      t.d.act(0, viewFor(t.sc.state, t.sc.lib, 0).myActions.find((h) => h.action.t === 'activate' && h.obj === id)!.action);
+      for (let p = t.sc.state.pending?.prompts[0]; p; p = t.sc.state.pending?.prompts[0]) t.d.act(0, { t: 'answer', prompt: p.id, answer: p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: cow }]] } : p.default });
+      t.settle(1);
+    };
+    for (let i = 0; i < 3; i++) use();
+    t.propose(600);
+    t.reply(1, true);
+    expect(t.lines.at(-1)).toBe('The loop was repeated 600 times.');
+    expect([t.life()[0], count(t.sc.state as never)]).toEqual([643, 603]);
+  });
+});

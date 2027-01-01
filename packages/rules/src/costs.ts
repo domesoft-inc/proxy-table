@@ -933,7 +933,8 @@ function usedBy(taps: readonly { source: ObjId; ability: number }[], sources: re
     const s = sources.find((x) => x.source === tap.source && x.ability === tap.ability);
     if (!s) continue;
     if (s.sacrifice) plus(used.gone, s.source, 1);
-    if (s.tap) plus(used.turned, s.source, 1);
+    // (One that is sacrificed as it is tapped is counted once, as gone.)
+    else if (s.tap) plus(used.turned, s.source, 1);
     for (const c of s.takes) plus(used.counters, counterKey(s.source, c.kind), c.n);
     used.mill += s.mill;
   }

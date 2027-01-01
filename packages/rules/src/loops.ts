@@ -812,6 +812,13 @@ const canLeap = (delta: Record<string, number>): boolean => {
 };
 const makes = (delta: Record<string, number>): boolean => Object.keys(delta).some((k) => /^.(token|mana)\|/.test(k));
 
+/**
+ * What resolved effects have left behind, besides what a board counts: shields, and rules for players, combat and damage. Counting
+ * rounds does not make more of these, so a loop that changes them is played.
+ */
+const leftBehind = (s: GameState): string => JSON.stringify([s.shields, s.redirects, s.replacements, s.usedReplacements, s.ruleEffects, s.playerRules, s.combatRules, s.untilMonarch,
+  s.zones.battlefield.flatMap((id) => { const r = (s.objects[id] as GameObject).regeneration; return r ? [[id, r]] : []; })]);
+
 /** How often a loop may be repeated from here. */
 function mostTimes(state: GameState, delta: Record<string, number>): number {
   if (!canLeap(delta)) return MAX_PLAYED;
@@ -941,7 +948,7 @@ function leap(start: GameState, lib: CardLibrary, perform: Perform, run: LoopRun
   /** The table one ordinary round later, or null when the round was not like the ones before. */
   const next = (s: GameState): GameState | null => {
     const after = copyOf(s);
-    if (playRound(after, lib, perform, run, null) !== null || !sameDelta(run.delta, deltaOf(board(s), board(after)))) return null;
+    if (playRound(after, lib, perform, run, null) !== null || !sameDelta(run.delta, deltaOf(board(s), board(after))) || leftBehind(s) !== leftBehind(after)) return null;
     const change = deltaOf(board(s, true), board(after, true));
     exactly ??= change;
     return change !== null && sameDelta(change, exactly) ? after : null;

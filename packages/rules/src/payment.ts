@@ -307,10 +307,9 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
   srcs.push(...poolSrcs);
   if (extra.poolOnly) return srcs;
   const byObj = new Map<ObjId, { details: ManaSourceDetail[]; src: Src }>();
-  for (const given of manaSourcesDetailed(state, lib, seat)) {
-    const limit = extra.limit?.(given.source, given.ability) ?? Infinity;
-    if (limit <= 0) continue;
-    const detail = limit < given.times ? { ...given, times: limit } : given;
+  const limitOf = (x: ManaSourceDetail): number => extra.limit?.(x.source, x.ability) ?? Infinity;
+  for (const detail of manaSourcesDetailed(state, lib, seat)) {
+    if (limitOf(detail) <= 0) continue;
     if (extra.exclude?.includes(detail.source)) continue;
     // A card drawn, scry, a die: a payment does not set that off by itself; the player may (CR 605.3a).
     if (!detail.plain) continue;
@@ -325,6 +324,8 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
     for (const produce of detail.produces) entry.src.modes.push({ ability: detail.ability, produce, level: detail.dear ? 2 : detail.rider ? 1 : 0, life: detail.life, hurt: detail.riderLife, toll: detail.life + Math.max(detail.riderLife, detail.rider ? 1 : 0), snow: detail.snow });
   }
   const perms = [...byObj.values()].flatMap((e) => {
+    /** Abilities that may not be used for the first use of this permanent, where they are limited. */
+    const notFirst = new Set<number>();
     // Abilities that take the same counters share what there is of them: together they are used as often as the counters allow.
     const kindOf = (x: ManaSourceDetail): string | null => (x.times > 1 && x.takes.length === 1 ? x.takes[0]!.kind : null);
     const further = e.details.flatMap((x, i): Src[] => {
@@ -335,10 +336,19 @@ function buildSources(state: GameState, lib: CardLibrary, seat: Seat, target: Pa
       const n = (y: ManaSourceDetail): number => y.takes[0]?.n ?? 1;
       const most = Math.max(...same.map(n));
       const times = same.length === 1 ? x.times : Math.max(1, Math.floor(Math.min(...same.map((y) => y.times * n(y))) / most));
-      const of = new Set(same.map((y) => y.ability));
-      return Array.from({ length: Math.min(MAX_AGAIN, times - 1) }, (): Src => ({ ...e.src, rank: [...e.src.rank], modes: e.src.modes.filter((m) => of.has(m.ability)) }));
+      const uses = Math.min(MAX_AGAIN + 1, times);
+      // A limit is that ability's own: it may be used for so many of the uses, and what it leaves is there for the others.
+      let at = 0;
+      const allowed = same.map((y) => {
+        const from = at;
+        const limit = Math.min(limitOf(y), uses);
+        if (limit < uses) at += limit;
+        return { ability: y.ability, may: (use: number): boolean => (((use - from) % uses) + uses) % uses < limit };
+      });
+      for (const a of allowed) if (!a.may(0)) notFirst.add(a.ability);
+      return Array.from({ length: uses - 1 }, (_, k): Src => ({ ...e.src, rank: [...e.src.rank], modes: e.src.modes.filter((m) => allowed.some((a) => a.ability === m.ability && a.may(k + 1))) }));
     });
-    return [e.src, ...further];
+    return [notFirst.size === 0 ? e.src : { ...e.src, modes: e.src.modes.filter((m) => !notFirst.has(m.ability)) }, ...further].filter((s) => s.modes.length > 0);
   });
   for (const s of perms) {
     s.modes.sort((a, b) => a.level - b.level || a.toll - b.toll || new Set(a.produce).size - new Set(b.produce).size);
