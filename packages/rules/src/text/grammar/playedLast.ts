@@ -87,7 +87,7 @@ const asMuchToItself: P<Steps> = map(seq(lit('target creature'), opt(lit('you co
   const who: Ref = { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'], ...(yours ? { controller: 'you' as const } : {}) }, min: 1, max: 1, text: 'target creature' + (yours ? ' you control' : '') } };
   const n: Quantity = { stat: 'power', of: IT };
   // To itself first: who it is stays what is spoken of.
-  return [{ op: 'damage', n, to: { t: 'it', itself: true }, from: who }, { op: 'damage', n, to: { t: 'target', i: 1, req: { what: 'any', filter: {}, min: 1, max: 1, apart: true, text: 'any other target' } }, from: IT }];
+  return [{ op: 'damage', n, to: { t: 'it', itself: true }, from: who, withNext: true }, { op: 'damage', n, to: { t: 'target', i: 1, req: { what: 'any', filter: {}, min: 1, max: 1, apart: true, text: 'any other target' } }, from: IT }];
 });
 
 /** "~ isn't a creature until end of turn" (CR 205.1b, 611.2a). */

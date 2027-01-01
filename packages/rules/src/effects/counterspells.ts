@@ -377,6 +377,8 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     if (parts.some((p) => p.k === 'life' && p.n === null)) return MANUAL('Pay the life the card says, or not (the engine could not work out how much).');
     cost = { ...cost, parts: parts as CostIR['parts'] };
   }
+  // "Its controller may pay X life" of a spell with an {X}: the X it was cast with (CR 107.3i).
+  if (run.st.x !== null && cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object' && 'x' in p.n)) cost = { ...cost, parts: withX({ parts: cost.parts }, run.st.x).parts };
   if (step.joined) return payJoined(run, cost, seats, answers);
   // "You may pay {X}" with nothing that says what X is: the payer chooses it (CR 107.3f).
   if ((cost.mana ?? []).some((s) => s.kind === 'x')) {

@@ -960,7 +960,7 @@ export type StepIR =
       own?: 'power' | 'toughness';
       /** "Target player puts a +1/+1 counter on each creature they control": the player on.of names puts them, for what asks who did (CR 122.6). */
       byThem?: true }                                                                     // CR 122
-  | { op: 'token'; /** It is an investigation (CR 701.16a): so many times as n says. */ investigate?: true; /** "Create a Clue token and a Food token": more of them, created at the same time (CR 608.2c, 111.2). */ also?: { spec: TokenSpec; n: Quantity }[]; /** "For each of them, create a copy of it": one for each thing copyOf names. */ every?: true; spec: TokenSpec; n: Quantity; under?: PlayerRef; tapped?: true; attacking?: true;
+  | { op: 'token'; /** It is an investigation (CR 701.16a): so many times as n says. */ investigate?: true; /** "You and that player each create a Food token": at the same time as the tokens of the instruction before it (CR 608.2f). */ withLast?: true; /** "Create a Clue token and a Food token": more of them, created at the same time (CR 608.2c, 111.2). */ also?: { spec: TokenSpec; n: Quantity }[]; /** "For each of them, create a copy of it": one for each thing copyOf names. */ every?: true; spec: TokenSpec; n: Quantity; under?: PlayerRef; tapped?: true; attacking?: true;
       /** "attacking defending player": with attacking, the player the source attacks, never a planeswalker or battle it attacks (CR 508.4, 506.2). */
       attackingPlayer?: true;
       /** "that's attacking that opponent": with attacking, who the token attacks (CR 508.4). */
@@ -2627,6 +2627,11 @@ export interface TriggerMore {
    * of them there are (CR 603.2c). How many is the binding 'players'; who they are, 'player' and 'alsoPlayer1' on.
    */
   players?: true;
+  /**
+   * With oneOrMore: "one or more players discard one or more cards", "one or more cards are milled": one event however many
+   * players did it. Without it ("a player discards one or more cards") it is one for each player who did (CR 603.2c).
+   */
+  asOne?: true;
   /** For tapped: "you tap an untapped creature an opponent controls": by an effect of the ability's controller (CR 701.26a). */
   byYou?: true;
   /** For explores: what card was revealed ("explores a land card", CR 701.44a); none was of an empty library. */
