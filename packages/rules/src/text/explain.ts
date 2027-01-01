@@ -183,7 +183,8 @@ export function filterText(f: ObjectFilter, many = false): string {
     const { anyOf, ...rest } = f;
     return [...(f.other ? [many ? 'other' : 'another'] : []), ...adjectives(rest), list(anyOf.map((g) => filterText(g, many)), many ? 'and' : 'or'), ...suffixes(rest, many)].join(' ');
   }
-  return [...(f.other ? [many ? 'other' : 'another'] : []), ...adjectives(f), nounOf(f, many), ...suffixes(f, many)].join(' ');
+  const other = f.other || (f.sharesTypeWith !== undefined && f.notRef !== undefined && JSON.stringify(f.notRef) === JSON.stringify(f.sharesTypeWith));
+  return [...(other ? [many ? 'other' : 'another'] : []), ...adjectives(f), nounOf(f, many), ...suffixes(f, many)].join(' ');
 }
 
 /** "land cards", "instant or sorcery cards", "creature cards with mana value 3 or less": cards of a kind, several of them. */
@@ -1496,7 +1497,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return one(top + '. You may ' + (s.revealTaken ? 'reveal ' : 'put ') + what + ' from among them' + (s.revealTaken ? ' and put ' + (s.take === 1 ? 'it' : 'them') : '') + where + (s.attacking ? ' and attacking' : '') + '. Put the rest ' + last + short);
       }
       if (s.filter && !any && !s.revealTaken && (s.all || s.must || s.tapped || s.rest === 'hand' || s.take !== 1)) {
-        const which = s.all ? 'all ' + cardsOfKind(s.filter) : s.take === 1 ? aFilter(s.filter).replace(/ ?cards?$/, '') + ' card' : (isNum(s.take) ? 'up to ' + s.take + ' ' : 'any number of ') + cardsOfKind(s.filter);
+        const which = s.all ? 'all ' + cardsOfKind(s.filter) : s.take === 1 ? (s.filter.sharesTypeWith || s.filter.kinOf || s.filter.not?.kinOf) ? article(cardWords(s.filter, false)) : aFilter(s.filter).replace(/ ?cards?$/, '') + ' card' : (isNum(s.take) ? 'up to ' + s.take + ' ' : 'any number of ') + cardsOfKind(s.filter);
         return one(top + (s.all || s.must ? ', put ' : ', you may put ') + which + ' from among them' + where + (s.attacking ? ' and attacking' : '') + ' and '
           + (s.rest === 'bottom' ? 'the rest on the bottom of your library' + (s.random ? ' in a random order' : s.order ? ' in any order' : '') : s.rest === 'graveyard' ? 'the rest into your graveyard' : s.rest === 'hand' ? 'the rest into your hand' : 'the rest on top of your library' + (s.order ? ' in any order' : '')) + short);
       }

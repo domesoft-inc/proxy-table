@@ -341,8 +341,18 @@ const targetAlike: P<Ref> = map(seq(target, word('and'), alt(lit('all other'), l
 const targetColored: P<Ref> = map(seq(target, lit('and each other'), filterPhrase, lit('that shares a color with it')), ([r, , f]): Ref | null =>
   (r.t !== 'target' || r.req.what !== 'object' || r.req.max !== 1 || r.req.min !== 1 || (r.req.filter?.zone ?? 'battlefield') !== 'battlefield' || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.other || f.plural ? null : { ...r, alike: f.f, share: 'color' }));
 
+/**
+ * "Enchanted creature and other creatures that share a creature type with it", "it and other creatures you control that
+ * share a creature type with it each", "that creature and each other creature ...": the one and its kin (CR 205.3m), all at once.
+ */
+const oneAndItsKin: P<Ref> = map(seq(alt(enchantedRef('creature'), map(lit('equipped creature'), (): Ref => ({ t: 'equipped' })), itRef), word('and'), alt(lit('each other'), lit('all other'), word('other')), filterPhrase, opt(word('each'))), ([one, , how, f]): Ref | null => {
+  const { sharesTypeWith: of, ...kin } = f.f;
+  return of?.t !== 'it' || f.f.cardTypes || (kin.zone ?? 'battlefield') !== 'battlefield' || kin.other || kin.notRef || f.plural !== (how !== 'each other') ? null
+    : { t: 'several', of: [one, { t: 'each', filter: sortFilter({ ...kin, sharesTypeWith: one, notRef: one }) }] };
+});
+
 /** What an instruction acts on. */
-export const objectRef: P<Ref> = (t, i, c) => selfAndAnother(t, i, c) ?? oneRef(t, i, c);
+export const objectRef: P<Ref> = (t, i, c) => selfAndAnother(t, i, c) ?? oneAndItsKin(t, i, c) ?? oneRef(t, i, c);
 /** The same where "~ and target creature" are two things said apart ("exchange control of ~ and target creature"). */
 export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
   theChosen,

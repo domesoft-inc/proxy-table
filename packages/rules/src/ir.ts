@@ -1724,6 +1724,8 @@ export interface ObjectFilter {
   dealtDamageTo?: Ref; // Never a player: "that dealt damage to you this turn" is hasDealtDamage.
   /** "that shares a creature type with it" (CR 205.3m, 702.73a). */
   sharesTypeWith?: Ref;
+  /** "that shares a creature type with a creature you control (or a creature card in your graveyard)": with any object that fits one of these, on the battlefield or in a graveyard (CR 205.3m). */
+  kinOf?: ObjectFilter[];
   /** "with the same name as that spell" (CR 201.2a): what has no name shares none (708.2). */
   sharesNameWith?: Ref;
   /** With sharesTypeWith: "shares a card type with it" (CR 205.2a), not a creature type. */

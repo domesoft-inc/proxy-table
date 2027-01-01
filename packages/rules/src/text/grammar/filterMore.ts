@@ -71,6 +71,11 @@ const owner: P<Ref> = alt<P<Ref>[]>(
   map(lit("equipped creature's"), (): Ref => ({ t: 'equipped' })),
   map(lit("enchanted creature's"), (): Ref => ({ t: 'enchanted' })),
 );
+/** One kind of thing a card can share a creature type with. */
+const kinGroup: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+  map(lit('a creature you control'), (): ObjectFilter => ({ types: ['creature'], controller: 'you' })),
+  map(lit('a creature card in your graveyard'), (): ObjectFilter => ({ types: ['creature'], controller: 'you', zone: 'graveyard' })),
+);
 /** The other object named whole: "than ~", "than it", "by that creature". */
 const other: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), (): Ref => ({ t: 'self' })),
@@ -210,6 +215,11 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(word('with'), stat, than, owner, stat), ([, s, cmp, of, ofStat]): Part => ({ powerVs: versus(s, cmp, of, ofStat) })),
   // ("The sacrificed creature": as it last was, quantity.ts SACRIFICED; settleMore.ts says where that is known.)
   map(seq(alt(lit('that (share|shares) a creature type with'), lit('that (share|shares) at least one creature type with')), alt(other, map(lit('the sacrificed (creature|permanent)'), (): Ref => ({ t: 'bound', name: 'sacrificed' })))), ([, ref]): Part => ({ sharesTypeWith: ref })),
+  // "that shares a creature type with a creature you control or a creature card in your graveyard", "that doesn't ..." (CR 205.3m).
+  map(seq(alt(map(lit('that shares a creature type with'), () => true), map(lit("that doesn't share a creature type with"), () => false)), kinGroup, opt(map(seq(word('or'), kinGroup), ([, g]) => g))), ([shares, a, b]): Part => {
+    const kinOf = b ? [a, b] : [a];
+    return shares ? { kinOf } : { not: { kinOf } };
+  }),
   // "with the same name as that spell", "that have the same name as it" (CR 201.2a).
   map(seq(alt(lit('with the same name as'), lit('that (have|has) the same name as')), alt(other, thatOne)), ([, ref]): Part => (ref.t === 'self' ? { sameNameAsSource: true } : { sharesNameWith: ref })),
   map(seq(alt(lit("that don't have the same name as"), lit("that doesn't have the same name as")), alt(other, thatOne)), ([, ref]): Part => ({ not: { sharesNameWith: ref } })),
