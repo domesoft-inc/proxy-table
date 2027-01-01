@@ -6,6 +6,7 @@ import { aimAt, both, fight, option, playedWhole, readCard, say, written } from 
 import type { PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
+import { viewFor } from './view.js';
 
 const woods = (): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
 const libraries = (): CardSpec[][] => [woods(), woods()];
@@ -52,4 +53,19 @@ it('"if a creature card is put into a graveyard this way, return it. Sacrifice i
   expect(there(t).sort()).toStrictEqual(['Test Cub', 'Test Stone Ox']);
   advance(t, (s) => s.turn.active === 1);
   expect(there(t)).toStrictEqual(['Test Stone Ox']);
+});
+
+it('"whenever a face-down creature you control dies, exile it if it\'s an instant or sorcery card. You may cast that card": that one, and no creature card', () => {
+  const play = (top: (i: number) => CardSpec): [string[], string[]] => {
+    const t = playedWhole({
+      libraries: [Array.from({ length: 9 }, (_x, i) => top(i)), woods()], battlefield: [[readCard('Test Pursuit', 'Enchantment', '{3}', 'Whenever a face-down creature you control dies, exile it if it\'s an instant or sorcery card. You may cast that card until the end of your next turn.')], []],
+      hands: [[readCard('Test Mask', 'Sorcery', '{0}', 'Manifest the top card of your library.'), readCard('Test Flood', 'Sorcery', '{0}', 'Destroy all creatures.')], []],
+    });
+    t.cast(0, 'Test Mask');
+    t.cast(0, 'Test Flood');
+    const can = viewFor(t.sc.state, t.sc.lib, 0).myActions.flatMap((h) => (h.action.t === 'cast' ? t.names([h.action.obj]) : []));
+    return [t.names(t.sc.state.zones.exile), can];
+  };
+  expect(play((i) => readCard('Test Spell ' + i, 'Instant', '{0}', 'You gain 1 life.'))).toStrictEqual([['Test Spell 0'], ['Test Spell 0']]);
+  expect(play((i) => readCard('Test Ox ' + i, 'Creature — Ox', '{0}', '', '1/1'))).toStrictEqual([[], []]);
 });

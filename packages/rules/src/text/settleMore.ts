@@ -288,16 +288,21 @@ const otherSacrifices = /\b(?:each|target|that) (?:other )?(?:opponent|player)s?
  * "~ deals X damage to each creature and each player", "that creature gets +X/+X and you lose X life, where X is that card's
  * mana value": one X, worked out before either happens (CR 608.2c, 608.2h). After the first instruction "it" is what that was about.
  */
-function oneNumber(value: unknown): unknown {
+function putRight(value: unknown): unknown {
   if (typeof value !== 'object' || value === null) return value;
-  if (Array.isArray(value)) return value.map(oneNumber);
-  const rec = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, oneNumber(v)]));
+  if (Array.isArray(value)) return value.map(putRight);
+  const rec = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, putRight(v)]));
   if (!Array.isArray(rec.steps)) return rec;
   const steps = rec.steps as Record<string, unknown>[];
   for (let i = 0; i + 1 < steps.length; i++) {
     const [a, b] = [steps[i], steps[i + 1]] as [Record<string, unknown>, Record<string, unknown>];
     const about = (a.what ?? a.to) as Ref | undefined;
     const n = JSON.stringify(a.op === 'pump' ? a.p : a.n);
+    // "Exile it if it's an instant or sorcery card. You may cast that card ...": the card exiled, so of no other (CR 608.2c).
+    const then = a.op === 'if' && a.otherwise === undefined ? (a.then as { steps: Record<string, unknown>[] }).steps : [];
+    if (b.op === 'mayCast' && (b.what as Ref).t === 'it' && then.length === 1 && then[0]?.op === 'exile' && (then[0].what as Ref).t === 'it') {
+      return { ...rec, steps: [...steps.slice(0, i), { ...a, then: { steps: [...then, ...steps.slice(i + 1)] } }] };
+    }
     if ((a.op !== 'pump' && a.op !== 'damage') || a.from !== undefined || b.from !== undefined || about === undefined || about.t === 'it' || about.t === 'player') continue;
     if (/^\{"stat":"\w+","of":\{"t":"it"[^{}]*\}\}$/.test(n ?? '') && JSON.stringify(b.n) === n) steps[i + 1] = { ...b, n: { ...(b.n as object), again: true } };
   }
@@ -305,7 +310,7 @@ function oneNumber(value: unknown): unknown {
 }
 
 export function settleMore<T extends { kind: string }>(told: T, text = ''): T | null {
-  const body = 'effect' in told ? { ...told, effect: oneNumber(told.effect) } : told;
+  const body = 'effect' in told ? { ...told, effect: putRight(told.effect) } : told;
   const settled = settleFields(body, text);
   if (settled === null || settled.kind !== 'triggered') return settled;
   // "Whenever a creature you control dies, return another target card from your graveyard": other than that creature.

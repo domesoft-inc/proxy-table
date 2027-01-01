@@ -293,7 +293,9 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
     case 'targeted': return (run.obj.stack?.targets[cond.i]?.length ?? 0) > 0;
     case 'is': {
       // What the instruction speaks of, as it is now or last was (CR 608.2h); nothing there, nothing true.
-      const d = derivedOf(run, cond.what);
+      // "If it's an instant or sorcery card", of a face-down creature that died: the card as it lies there, which it was not before (CR 708.9).
+      const card = cond.filter.types?.every((ty) => ty === 'instant' || ty === 'sorcery') ? objectsOf(run, cond.what).find((id) => findObject(run.state, id)?.zone === 'graveyard') : undefined;
+      const d = card === undefined ? derivedOf(run, cond.what) : chars(run.state, run.lib, card);
       if (!d) return false;
       const { zone: _z, ...f } = cond.filter;
       return matchBody(run.state, f, d, run.you, run.self, filterEnv(run));
