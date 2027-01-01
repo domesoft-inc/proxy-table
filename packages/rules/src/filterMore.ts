@@ -149,7 +149,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const n = countersOf(d.counters, f.counters.kind);
     if (f.counters.n ? !compare(n, f.counters.n[0], f.counters.n[1]) : n < 1) return false;
   }
-  if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib)) return false;
+  if (f.trait && !hasTrait(state, f.trait, d, you, env?.lib, again, env?.all)) return false;
   if (f.damaged && !(d.zone === 'battlefield' && d.damage > 0)) return false;
   // CR 702.112b: a designation is the permanent's own, not part of what is computed.
   if (f.designation && !(state.objects[d.id]?.designations ?? []).includes(f.designation)) return false;

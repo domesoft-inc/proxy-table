@@ -1599,6 +1599,20 @@ export interface Trait {
   adventure?: true;
   /** "With base power and toughness 1/1" (CR 208.4b). */
   base?: [number, number];
+  /** "That blocked this turn", "that blocked or was blocked (by a Zombie) this turn" (CR 509.1): by the turn's log; by: what it fought, as that is or last was. */
+  fought?: { as: 'blocker' | 'either'; by?: ObjectFilter };
+  /** "With the greatest power among creatures on the battlefield": of all those there, no other has more, or less (CR 208). */
+  most?: { stat: 'power' | 'toughness' | 'manaValue'; least?: true };
+  /** "Transformed permanents": its other face is up (CR 712.1). */
+  transformed?: true;
+  /** "Cast from a graveyard" (CR 601.2a): said of a spell. */
+  castFrom?: 'graveyard' | 'exile';
+  /** "That targets a player" (CR 115.1): said of a spell. */
+  targetsPlayer?: true;
+  /** "The second spell cast this turn", by anyone (CR 601.2i): said of a spell. */
+  nthCast?: number;
+  /** "Snow and Zombie creatures", "with a name": none here has an empty name. */
+  nameless?: true;
 }
 
 export interface ObjectFilter {

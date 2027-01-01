@@ -26,8 +26,10 @@ const PRINTED: ReadonlySet<string> = new Set([
   // baseEither: base values are set below the layer this counts for (CR 613.4).
   'keyword', 'zone', 'not', 'counters', 'damaged', 'colorCount', 'attached', 'attachedBy', 'attachedTo', 'anyOf', 'baseEither', 'owner', 'commander', 'xCost', 'faceDown',
 ]);
+/** The traits statics.ts tells from copiable values. */
+const SEEN_TRAITS: ReadonlySet<string> = new Set(['transformed', 'nameless', 'colorsAll', 'symbol', 'notYours']);
 const printed = (f: ObjectFilter): boolean =>
-  Object.keys(f).every((k) => PRINTED.has(k)) && (f.not === undefined || printed(f.not)) && (f.anyOf ?? []).every(printed) && f.controller !== 'defendingPlayer';
+  Object.keys(f).every((k) => PRINTED.has(k) || (k === 'trait' && Object.keys(f.trait ?? {}).every((x) => SEEN_TRAITS.has(x)))) && (f.not === undefined || printed(f.not)) && (f.anyOf ?? []).every(printed) && f.controller !== 'defendingPlayer';
 
 /** How many cards somebody has in hand is known to all (CR 402.3); how many of a kind is not, and a size would tell. */
 const handSize = (f: ObjectFilter): boolean => f.zone === 'hand' && Object.keys(f).every((k) => k === 'zone' || k === 'controller');

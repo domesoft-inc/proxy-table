@@ -26,6 +26,7 @@ export function moreAdjective(tk: Token): Part | null {
   // CR 700.6, 700.9.
   if (tk.w === 'historic') return { anyOf: HISTORIC };
   if (tk.w === 'modified') return { anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'itsController' }] };
+  if (tk.w === 'transformed') return { trait: { transformed: true } };   // CR 712.1
   if (tk.w === 'kicked') return { trait: { kicked: true } };   // CR 702.33d
   if (tk.w === 'suspected') return { designation: 'suspected' };   // CR 701.60b
   if (tk.w === 'goaded') return { goaded: true };
@@ -121,6 +122,14 @@ const keywordList = many(keywordName, alt(seq(punct(','), word('and'), punct('/'
 export const traitSuffix: P<Part> = alt<P<Part>[]>(
   map(twoColors, ([, , a, , b]): Part => ({ trait: { colorsAll: [a, b] } })),
   map(lit('that (has|have) an adventure'), (): Part => ({ trait: { adventure: true } })),
+  map(seq(alt(map(lit('that blocked or (was|were) blocked'), () => true), map(lit('that blocked'), () => false)), opt(seq(lit('by'), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null)), lit('this turn')), ([either, by]): Part | null =>
+    (by && (by[2].plural || (by[2].f.zone ?? 'battlefield') !== 'battlefield' || !either) ? null : { trait: { fought: { as: either ? 'either' : 'blocker', ...(by ? { by: by[2].f } : {}) } } })),
+  map(seq(lit('with the'), word('greatest', 'highest', 'least', 'lowest'), alt(map(word('power', 'toughness'), (w) => w as 'power' | 'toughness'), map(lit('mana value'), () => 'manaValue' as const)), lit('among creatures on the battlefield')), ([, w, stat]): Part =>
+    ({ trait: { most: { stat, ...(w === 'least' || w === 'lowest' ? { least: true as const } : {}) } } })),
+  map(seq(lit('cast from'), alt(map(lit('a graveyard'), () => 'graveyard' as const), map(word('exile'), () => 'exile' as const))), ([, castFrom]): Part => ({ trait: { castFrom } })),
+  map(lit('that targets a player'), (): Part => ({ trait: { targetsPlayer: true } })),
+  map(seq(alt(word("that's"), lit('that is')), word('the'), alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3)), lit('spell cast this turn')), ([, , nthCast]): Part => ({ trait: { nthCast } })),
+  map(lit("that (don't|doesn't) have a name"), (): Part => ({ trait: { nameless: true } })),
   map(alt(lit("you don't own"), lit("but don't own")), (): Part => ({ trait: { notYours: true } })),
   map(seq(lit('with one or more'), colorWord, lit('mana symbols in (its|their) mana (cost|costs)')), ([, c]): Part => ({ trait: { symbol: c } })),
   map(seq(lit('with base power and toughness'), tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] as [number, number] : null))), ([, base]): Part => ({ trait: { base } })),

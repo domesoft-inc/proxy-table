@@ -16,7 +16,7 @@
 //  - Who "you" is for a static ability is its permanent's base controller, corrected for
 //    stored control effects that name the permanent (CR 613.1b).
 import type { Color } from '@proxytable/shared';
-import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Quantity, StaticIR } from './ir.js';
+import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Trait, Quantity, StaticIR } from './ir.js';
 import { askedTypes, creatureTypesOf, howManyDevoured, isOfSubtype } from './creatureTypes.js';
 import { keywordsOfKind, worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
@@ -53,6 +53,14 @@ export function quickController(state: GameState, obj: GameObject): Seat {
 }
 
 interface Printed { obj: GameObject; v: CopiableValues; controller: Seat; commander?: boolean }
+
+/** The traits copiable values can tell (text/grammar/staticMore.ts SEEN_TRAITS); with any other nothing fits. */
+function traitPrinted(t: Trait, p: Printed, you: Seat): boolean {
+  const { transformed, nameless, colorsAll, symbol, notYours, ...others } = t;
+  if (Object.keys(others).length > 0) return false;
+  return (!transformed || p.obj.face === 'back') && (!nameless || p.v.name === '') && (colorsAll ?? []).every((c) => p.v.colors.includes(c)) && (!notYours || p.obj.owner !== you)
+    && (symbol === undefined || p.v.manaCost.some((s) => JSON.stringify(s).includes('"' + symbol + '"')));
+}
 
 /** A filter against copiable values (no layers): enough for the conditions and counts of static abilities. */
 function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | null, that?: Seat, all?: readonly Printed[]): boolean {
@@ -108,6 +116,7 @@ function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | 
   }
   if (f.faceDown !== undefined && p.obj.status.faceDown !== f.faceDown) return false;
   if (f.inCombatWith || f.powerVs || f.notRef || f.sameNameAsSource || f.goaded || f.attackingYou || f.attackingFoe || f.attackingThat) return false;
+  if (f.trait && !traitPrinted(f.trait, p, you)) return false;
   if (f.xCost && !v.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.anyOf && !f.anyOf.some((g) => matchesPrinted(g, p, you, source, that, all))) return false;
   return true;

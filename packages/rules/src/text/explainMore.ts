@@ -3,7 +3,7 @@
 // reads them back. explain.ts adds them to its adjectives and suffixes.
 import { NO_BASIC_LAND } from './grammar/filterMore.js';
 import type { ObjectFilter, Ref } from '../ir.js';
-import { quantityText } from './explain.js';
+import { filterText, quantityText } from './explain.js';
 import { KEYWORDS } from '../keywords.js';
 import { COLOR_NAMES } from './grammar/vocab.js';
 
@@ -32,6 +32,7 @@ export function moreAdjectives(f: ObjectFilter): string[] {
   const either = eitherWord(f);
   if (either !== null) out.push(either);
   if (f.trait?.kicked) out.push('kicked');
+  if (f.trait?.transformed) out.push('transformed');
   if (f.designation) out.push(f.designation);
   if (f.commander !== undefined && f.types) out.push(f.commander ? 'commander' : 'noncommander');
   if (f.linkedTo === 'chosen') out.push('chosen');
@@ -55,6 +56,12 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   const { trait } = f;
   if (trait?.colorsAll) out.push((many ? 'that are ' : "that's ") + 'both ' + trait.colorsAll.map((c) => COLOR_NAMES[c]).join(' and '));
   if (trait?.notYours) out.push(f.controller === 'you' ? "but don't own" : "you don't own");
+  if (trait?.fought) out.push('that ' + (trait.fought.as === 'blocker' ? 'blocked' : (many ? 'blocked or were' : 'blocked or was') + ' blocked') + (trait.fought.by ? ' by a ' + filterText(trait.fought.by) : '') + ' this turn');
+  if (trait?.most) out.push('with the ' + (trait.most.least ? 'least ' : 'greatest ') + (trait.most.stat === 'manaValue' ? 'mana value' : trait.most.stat) + ' among creatures on the battlefield');
+  if (trait?.castFrom) out.push('cast from ' + (trait.castFrom === 'exile' ? 'exile' : 'a graveyard'));
+  if (trait?.targetsPlayer) out.push('that targets a player');
+  if (trait?.nthCast !== undefined) out.push("that's the " + (['first', 'second', 'third', 'fourth'][trait.nthCast - 1] ?? trait.nthCast + 'th') + ' spell cast this turn');
+  if (trait?.nameless) out.push("that " + (many ? "don't" : "doesn't") + ' have a name');
   if (trait?.base) out.push('with base power and toughness ' + trait.base.join('/'));
   if (trait?.adventure) out.push(many ? 'that have an Adventure' : 'that has an Adventure');
   if (trait?.symbol) out.push('with one or more ' + COLOR_NAMES[trait.symbol] + ' mana symbols in its mana cost');

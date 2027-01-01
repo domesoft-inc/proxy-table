@@ -34,6 +34,8 @@ export const amount: P<Quantity> = alt<P<Quantity>[]>(
   // "five times X damage"
   map(seq(number, lit('times x')), ([n]) => (n > 2 ? { times: n, of: { x: true as const } } : null)),
   number,
+  // "~ deals X plus 2 damage", "X minus one tokens" (CR 107.1b).
+  map(seq(word('x'), word('plus', 'minus'), number), ([, sign, n]): Quantity => ({ minus: [{ x: true }, sign === 'plus' ? 0 - n : n] })),
   map(word('x'), () => ({ x: true as const })),
   map(lit('twice x'), () => ({ times: 2, of: { x: true as const } })),
   // "you gain half X life ... Round down each time" (CR 107.1a): only where the text says how it is rounded.
