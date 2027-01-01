@@ -87,7 +87,7 @@ describe('a performance', () => {
     const s: Stage = {
       play: (pcm) => (log.push('play ' + pcm.length), Promise.resolve()),
       show: (line) => void log.push(line ? 'show ' + line.who : 'end'),
-      wait: (ms) => (ms === 6_000 ? new Promise(() => {}) : Promise.resolve()),
+      wait: (ms) => (ms === 1_000 ? new Promise(() => {}) : Promise.resolve()),
     };
     return { s, log };
   };
@@ -102,6 +102,12 @@ describe('a performance', () => {
       await perform(lines, voiced(lines, say), 0, s, () => true);
       expect(log).toEqual(['show jarvis', 'show veronica', 'end']);
     }
+  });
+  it('does not hold the words back for a voice that is late', async () => {
+    const { s, log } = stage();
+    s.wait = () => Promise.resolve();
+    await perform(lines, voiced(lines, () => new Promise(() => {})), 0, s, () => true);
+    expect(log).toEqual(['show jarvis', 'show veronica', 'end']);
   });
   it('stops in the middle when the booth is closed', async () => {
     const { s, log } = stage();

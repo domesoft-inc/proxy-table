@@ -25,7 +25,10 @@ same lines at the same moment. `docs/PLAYING.md` has the page for players.
 ## Time
 
 The server sends the lines `leadMs` before they are due and works out how long they take from their length.
-An app uses that head start to make the voice, so that all of them begin together.
+An app uses that head start to make the voice, so that all of them begin together. A voice that is more
+than a second late is left out, and the words are shown by themselves.
+
+A game is followed while the booth is closed too, so that one opened later knows what has happened.
 
 ## The voices
 

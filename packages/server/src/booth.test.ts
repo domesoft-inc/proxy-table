@@ -2,7 +2,8 @@
 // come one after another, and nothing is said once it is closed or the room is gone. Invented cards only.
 import { describe, expect, it } from 'vitest';
 import type { AnyClientMsg, AnyServerMsg } from '@proxytable/shared';
-import { BOOTH_LEAD_MS, sayingMs } from './booth.js';
+import { BOOTH_LEAD_MS, RoomBooth, sayingMs } from './booth.js';
+import { ManualClock } from './clock.js';
 import { defaultMove, lastView, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
 import type { Peer, Room } from './rooms.js';
 import { boot, connect } from './testkit.js';
@@ -105,6 +106,20 @@ describe('the booth', () => {
     const after = t.watcher.said.length;
     t.clock.advance(120_000);
     expect(t.watcher.said).toHaveLength(after);
+  });
+
+  it('knows what happened before it was opened', () => {
+    const clock = new ManualClock(), told: AnyServerMsg[] = [];
+    const booth = new RoomBooth({ timers: clock, now: () => clock.now(), dice: () => 0, names: () => ['Ann', 'Bob'], tell: (m) => void told.push(m) });
+    const elder = { id: 'o1', controller: 0, kind: 'card', def: { name: 'Zz Elder' }, rules: { types: [], commander: true, token: false } };
+    const view = { t: 'rulesView', view: { battlefield: [elder], players: [0, 1].map((seat) => ({ seat, life: 40, status: 'playing' })) } } as unknown as AnyServerMsg;
+    const cast = { t: 'rulesEvents', events: [{ e: { k: 'cast', obj: 'o1', controller: 0 } }] } as unknown as AnyServerMsg;
+    booth.watch([cast], () => [view]);
+    booth.watch([cast], () => [view]);
+    expect(told).toEqual([]);
+    booth.choose({ on: true });
+    booth.watch([cast], () => [view]);
+    expect(JSON.stringify(told)).toMatch(/third/);
   });
 
   it('is not offered where there is no rules engine', () => {

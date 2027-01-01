@@ -26,6 +26,8 @@ export interface Line { voice: Voice; text: string; moment: Moment }
 export interface BoothOptions { dice(): number; names: readonly string[]; clean?: boolean }
 
 interface Thing { name: string; controller: Seat; types: readonly string[]; mv: number; commander: boolean; token: boolean }
+/** Something that left the table. `fought`: in combat, so nobody's doing in particular. */
+interface Gone { thing: Thing; by: Thing | null; fought: boolean }
 const HOW_MANY = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
 const ORDINAL = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 
@@ -50,7 +52,7 @@ export class Booth {
   private lastKiller = new Map<Seat, Seat>();
   private alive = 0;
 
-  constructor(private readonly players: number) { this.alive = players; }
+  constructor(private readonly players: number) {}
 
   /** Once: a story does not get better for being told every turn. */
   private once(what: string, gap = Infinity): boolean {
@@ -75,7 +77,10 @@ export class Booth {
     const say = (m: Omit<Moment, 'turn'>): void => void out.push({ ...m, turn: this.turn });
     const life = (s: Seat): number => view.players[s]?.life ?? 0;
     this.look(view);
-    const gone: { thing: Thing; by: Thing | null; chosen: boolean }[] = [];
+    // Counted from the table every time, so that an action taken back does not leave it wrong.
+    this.alive = view.players.filter((p) => p.status === 'playing').length + events.filter((ev) => ev.e.k === 'lost' || ev.e.k === 'left').length;
+    const gone: Gone[] = [];
+    const hurt = new Map<ObjId, { by: Thing | null; combat: boolean }>();
     const made = new Map<Seat, number>();
     const drained = new Map<ObjId, Set<Seat>>();
     for (const ev of events) {
@@ -85,7 +90,11 @@ export class Booth {
           const l = e.lki;
           const thing: Thing = { name: l.faceDown ? '' : l.name, controller: l.controller, types: l.types, mv: l.manaValue, commander: l.commander, token: l.kind === 'token' };
           if (e.new !== null && !l.faceDown && l.name !== '' && l.kind !== 'ability') this.things.set(e.new, { ...thing, controller: e.from === 'battlefield' ? e.seat : thing.controller });
-          if (e.from === 'battlefield' && e.to !== 'battlefield' && e.cause !== 'sacrifice' && e.cause !== 'fix' && view.players[l.controller]?.status === 'playing') gone.push({ thing, by: ev.source ? this.things.get(ev.source) ?? null : null, chosen: ev.source !== undefined });
+          if (e.from === 'battlefield' && e.to !== 'battlefield' && e.cause !== 'sacrifice' && e.cause !== 'fix' && view.players[l.controller]?.status === 'playing') {
+            // What dies of damage dies by the rules, with no source of its own: the damage has one.
+            const wound = ev.source === undefined ? hurt.get(e.old) : undefined;
+            gone.push({ thing, by: ev.source ? this.things.get(ev.source) ?? null : wound && !wound.combat ? wound.by : null, fought: wound?.combat === true });
+          }
           break;
         }
         case 'step':
@@ -120,6 +129,7 @@ export class Booth {
         case 'created': made.set(e.controller, (made.get(e.controller) ?? 0) + 1); break;
         case 'draw': if (e.n >= 3) say({ kind: 'draw', heat: Math.min(6, e.n), a: e.seat, n: e.n }); break;
         case 'life':
+          if (e.delta < 0 && e.cause !== 'damage') this.blame(e.seat, e.cause === 'loss' && ev.source ? this.things.get(ev.source)?.controller : undefined);
           if (e.cause === 'loss' && e.delta < 0 && ev.source) (drained.get(ev.source) ?? drained.set(ev.source, new Set()).get(ev.source)!).add(e.seat);
           break;
         case 'block': {
@@ -129,7 +139,10 @@ export class Booth {
           break;
         }
         case 'damage': {
-          if (!('player' in e.to) || !e.combat) break;
+          if ('obj' in e.to) { hurt.set(e.to.obj, { by: this.things.get(e.src) ?? null, combat: e.combat }); break; }
+          if (!('player' in e.to)) break;
+          this.blame(e.to.player, this.things.get(e.src)?.controller);
+          if (!e.combat) break;
           const a = this.things.get(e.src)?.controller, v = e.to.player;
           if (a === undefined) break;
           const key = a + '>' + v, c = this.combat.get(key) ?? { a, v, n: 0 };
@@ -138,15 +151,15 @@ export class Booth {
           if (e.n === 1 && !by.token) this.pecks.set(peck, pecks);                       // the same small thing, one damage at a time
           if (e.n === 1 && !by.token && pecks >= 4 && this.once('pest' + peck)) say({ kind: 'pest', heat: 6, a, v, c: spoken(by.name, by.commander), n: pecks });
           this.combat.set(key, c);
-          this.lastKiller.set(v, a);
           this.lastHurt.set(v, this.turn);
           break;
         }
-        case 'lost': {
+        case 'lost':
+        case 'left': {
           this.combat.clear();
           this.alive -= 1;
-          const a = this.lastKiller.get(e.seat);
-          if (this.alive > 1) say({ kind: a === undefined || e.why === 'conceded' ? 'outAlone' : 'out', heat: 10, v: e.seat, n: this.alive, ...(a === undefined ? {} : { a }) });
+          const a = e.why === 'life' || e.why === 'commanderDamage' ? this.lastKiller.get(e.seat) : undefined;
+          if (this.alive > 1) say({ kind: a === undefined ? 'outAlone' : 'out', heat: 10, v: e.seat, n: this.alive, ...(a === undefined ? {} : { a }) });
           if (this.alive === 2) {
             const [x, y] = view.players.filter((p) => p.status === 'playing');
             if (x && y) say({ kind: 'headsUp', heat: 9, a: x.seat, life: x.life, b: y.seat, n: y.life });
@@ -166,12 +179,21 @@ export class Booth {
     return out;
   }
 
-  private graves(gone: { thing: Thing; by: Thing | null; chosen: boolean }[], say: (m: Omit<Moment, 'turn'>) => void): void {
+  /** Who made a player lose life last; nobody, when it was the player's own doing or cannot be told. */
+  private blame(victim: Seat, by: Seat | undefined): void {
+    if (by === undefined || by === victim) this.lastKiller.delete(victim);
+    else this.lastKiller.set(victim, by);
+  }
+
+  private graves(gone: Gone[], say: (m: Omit<Moment, 'turn'>) => void): void {
     const real = gone.filter((g) => g.thing.name && !g.thing.token);
     const by = gone.find((g) => g.by)?.by ?? null;
     if (gone.length >= 4 && new Set(gone.map((g) => g.thing.controller)).size >= 2) {
-      if (by) say({ kind: 'wipe', heat: 10, a: by.controller, k: spoken(by.name, by.commander), n: gone.length });
-      return;
+      // A big fight is no board wipe.
+      if (by || !gone.some((g) => g.fought)) {
+        say({ kind: 'wipe', heat: 10, n: gone.length, ...(by?.name ? { a: by.controller, k: spoken(by.name, by.commander) } : {}) });
+        return;
+      }
     }
     for (const g of real) {
       if (!g.by || g.by.controller === g.thing.controller) continue;
@@ -221,8 +243,9 @@ export class Talker {
   private sinceBest = 99;
   constructor(private readonly o: BoothOptions) {}
 
-  private pick(from: readonly string[], key: string): string | null {
-    const all = from.map((t, i) => [t, i] as const).filter(([t]) => !this.o.clean || !t.startsWith('!'));
+  private pick(from: readonly string[], key: string, m: Moment): string | null {
+    // Nor a line about who did it, or with what, when that cannot be told.
+    const all = from.map((t, i) => [t, i] as const).filter(([t]) => (!this.o.clean || !t.startsWith('!')) && (m.a !== undefined || !t.includes('{a}')) && (m.k !== undefined || !t.includes('{k}')));
     const fresh = all.filter(([t]) => this.sinceBest > 9 || !t.includes('fucked'));
     const ok = fresh.length > 0 ? fresh : all;
     if (ok.length === 0) return null;
@@ -245,11 +268,11 @@ export class Talker {
 
   /** The call, and Veronica's answer when she has one: always to the big ones, now and then to the rest. */
   lines(m: Moment): Line[] {
-    const call = this.pick(CALLS[m.kind], 'j' + m.kind);
+    const call = this.pick(CALLS[m.kind], 'j' + m.kind, m);
     const out: Line[] = call === null ? [] : [{ voice: 'jarvis', text: this.fill(call, m), moment: m }];
     const back = ROASTS[m.kind];
     if (back && this.o.dice() < (m.heat >= 8 ? 1 : m.heat >= 5 ? 0.7 : 0.25)) {
-      const text = this.pick(back, 'v' + m.kind);
+      const text = this.pick(back, 'v' + m.kind, m);
       if (text !== null) out.push({ voice: 'veronica', text: this.fill(text, m), moment: m });
     }
     return out;

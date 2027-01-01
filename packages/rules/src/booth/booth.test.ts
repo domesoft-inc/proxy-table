@@ -5,6 +5,9 @@ import { apply, defaultAnswer, waitingOn } from '../engine.js';
 import { decide, newMemory } from '../bot/index.js';
 import { basic, commander, creature, sorcery, type CardSpec } from '../testing/scenario.js';
 import { newTable } from '../testing/table.js';
+import type { SeatView } from '../contracts.js';
+import type { GameEvent } from '../events.js';
+import type { Seat } from '../state.js';
 import { eventsFor, viewFor } from '../view.js';
 import { Booth, Director, spoken, Talker, type Kind, type Moment } from './index.js';
 import { CALLS, ROASTS } from './lines.js';
@@ -59,6 +62,48 @@ describe('what it notices', () => {
   });
   it('says nothing of a card the table was never shown', () => {
     for (const m of game.moments) for (const card of [m.c, m.k]) if (card) expect(game.seen).toContain(card);
+  });
+});
+
+describe('who did it', () => {
+  // Hand-made tables, with only what the booth looks at.
+  const thing = (id: string, controller: Seat) => ({ id, controller, kind: 'card', def: { name: id + ' Ox' }, rules: { types: ['Creature'], commander: false, token: false, pt: [2, 2] } });
+  const field = [0, 1, 2, 3].flatMap((s) => [thing('a' + s, s), thing('b' + s, s)]);
+  const table = (out: Seat[] = []) => ({ battlefield: field, players: [0, 1, 2, 3].map((seat) => ({ seat, life: 20, status: out.includes(seat) ? 'lost' : 'playing' })) }) as unknown as SeatView;
+  const ev = (e: object, source?: string) => ({ e, ...(source ? { source } : {}) }) as unknown as GameEvent;
+  const hit = (src: string, player: Seat, combat: boolean) => ev({ k: 'damage', src, to: { player }, n: 5, combat, commander: null });
+  const wound = (src: string, obj: string, combat = false) => ev({ k: 'damage', src, to: { obj }, n: 13, combat, commander: null });
+  const dies = (id: string, controller: Seat, source?: string) => ev({ k: 'zone', from: 'battlefield', to: 'graveyard', old: id, new: null, seat: controller, cause: 'sba', lki: { name: id + ' Ox', controller, types: ['Creature'], manaValue: 2, commander: false, kind: 'card', faceDown: false } }, source);
+  const exits = (b: Booth, events: GameEvent[], out: Seat[]) => b.feed(events, table(out)).filter((m) => m.kind === 'out' || m.kind === 'outAlone' || m.kind === 'headsUp');
+
+  it('tells of a player who concedes or leaves, and counts on from there', () => {
+    const b = new Booth(4);
+    b.feed([hit('a0', 1, true)], table());
+    expect(exits(b, [ev({ k: 'left', seat: 1, why: 'conceded' })], [1])).toMatchObject([{ kind: 'outAlone', v: 1, n: 3 }]);
+    expect(exits(b, [ev({ k: 'left', seat: 2, why: 'left' })], [1, 2])).toMatchObject([{ kind: 'outAlone', v: 2, n: 2 }, { kind: 'headsUp', a: 0, b: 3 }]);
+  });
+  it('credits whoever hurt a player last, however they did it, and nobody when that is not known', () => {
+    const dead = ev({ k: 'lost', seat: 1, why: 'life' });
+    const after = (...events: GameEvent[]) => { const b = new Booth(4); b.feed([hit('a0', 1, true)], table()); return exits(b, [...events, dead], [1])[0]; };
+    expect(after()).toMatchObject({ kind: 'out', a: 0 });
+    expect(after(hit('a2', 1, false))).toMatchObject({ kind: 'out', a: 2 });
+    expect(after(ev({ k: 'life', seat: 1, delta: -3, cause: 'loss' }, 'a3'))).toMatchObject({ kind: 'out', a: 3 });
+    expect(after(ev({ k: 'life', seat: 1, delta: -3, cause: 'payment' }))).toMatchObject({ kind: 'outAlone' });
+    expect(after(hit('a1', 1, false))).toMatchObject({ kind: 'outAlone' });
+    const b = new Booth(4);
+    b.feed([hit('a0', 1, true)], table());
+    expect(exits(b, [ev({ k: 'lost', seat: 1, why: 'drewFromEmpty' })], [1])).toMatchObject([{ kind: 'outAlone' }]);
+  });
+  it('knows a board wipe by damage, and one without a source, from a big fight', () => {
+    const all: [string, Seat][] = [['b0', 0], ['b1', 1], ['b2', 2], ['b3', 3]];
+    const wipes = (events: GameEvent[]) => new Booth(4).feed(events, table()).filter((m) => m.kind === 'wipe');
+    expect(wipes(all.map(([id, s]) => dies(id, s, 'a0')))).toMatchObject([{ a: 0, n: 4 }]);
+    expect(wipes([...all.map(([id]) => wound('a2', id)), ...all.map(([id, s]) => dies(id, s))])).toMatchObject([{ a: 2, k: 'a2 Ox', n: 4 }]);
+    expect(wipes([...all.map(([id]) => wound('a2', id, true)), ...all.map(([id, s]) => dies(id, s))])).toEqual([]);
+    const nobody = wipes(all.map(([id, s]) => dies(id, s)));
+    expect(nobody).toHaveLength(1);
+    const t = new Talker({ dice: dice(4), names: NAMES });
+    for (let i = 0; i < 6; i++) expect(t.lines(nobody[0]!).map((l) => l.text).join(' ')).not.toMatch(/somebody|a card/);
   });
 });
 

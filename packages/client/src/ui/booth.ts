@@ -4,11 +4,11 @@
 import './booth.css';
 import type { AnyServerMsg, BoothLine, BoothOptions, ClientMsg } from '@proxytable/shared';
 import { audioContext } from '../audio/context.js';
-import { gainFor } from '../audio/volumes.js';
+import { gainFor, VOLUMES_KEY } from '../audio/volumes.js';
 import { pieces, SAMPLE_RATE } from '../booth/model.js';
 import { createVoices, voicesWanted, wantVoices, type Say, type Voices } from '../booth/voice.js';
 import { onLeftRoom, onServerMessage } from '../net/serverBus.js';
-import { getPref, setPref } from '../prefs.js';
+import { getPref, onPref, setPref } from '../prefs.js';
 import { h, setText } from './dom.js';
 import { registerSettingsSection } from './settingsDialog.js';
 import { registerTableFeature } from './tableFeatures.js';
@@ -19,8 +19,8 @@ export const CAPTIONS_PREF = 'booth.captions';
 const BEAT_MS = { jarvis: 350, veronica: 750 } as const;
 /** How long words without a voice stay up. */
 const readMs = (text: string): number => 1_200 + text.length * 60;
-/** A voice later than this does not come any more: the words are shown by themselves. */
-const LATE_MS = 6_000;
+/** A voice this much later than it was due does not come any more: the words are shown by themselves. */
+const LATE_MS = 1_000;
 
 /** The sound of each line, in pieces, still being made. */
 export type Made = Promise<Float32Array | null>[][];
@@ -60,19 +60,21 @@ export async function perform(lines: readonly BoothLine[], made: Made, leadMs: n
   stage.show(null);
 }
 
-function playPcm(pcm: Float32Array, playing: Set<AudioBufferSourceNode>): Promise<void> {
+type Playing = Map<AudioBufferSourceNode, GainNode>;
+const loudness = (): number => gainFor('booth') * 1.6;
+
+function playPcm(pcm: Float32Array, playing: Playing): Promise<void> {
   const context = audioContext();
-  const volume = gainFor('booth');
   const lasts = (pcm.length / SAMPLE_RATE) * 1000;
-  // Silent, it still takes its time, so that the captions keep up with what the others hear.
-  if (!context || context.state !== 'running' || volume === 0 || pcm.length === 0) return new Promise((done) => setTimeout(done, lasts));
+  // Without sound it still takes its time, so that the captions keep up with what the others hear.
+  if (!context || context.state !== 'running' || pcm.length === 0) return new Promise((done) => setTimeout(done, lasts));
   const buffer = context.createBuffer(1, pcm.length, SAMPLE_RATE);
   buffer.getChannelData(0).set(pcm);
   const source = context.createBufferSource(), gain = context.createGain();
-  gain.gain.value = volume * 1.6;
+  gain.gain.value = loudness();
   source.buffer = buffer;
   source.connect(gain).connect(context.destination);
-  playing.add(source);
+  playing.set(source, gain);
   return new Promise((done) => {
     source.onended = () => {
       playing.delete(source);
@@ -123,11 +125,17 @@ const check = (label: string, on: boolean, change: (on: boolean) => void): HTMLE
 /** The host's two boxes, for the waiting room and the settings; hidden where there is no booth to open. */
 export function boothSwitches(frame: 'div.booth-switches' | 'section.ptl-card.ptl-boothcard' = 'div.booth-switches', ...head: HTMLElement[]): { element: HTMLElement; destroy(): void } {
   const open = h('input', { type: 'checkbox' }), clean = h('input', { type: 'checkbox' });
-  const tell = (m: Partial<BoothOptions>): void => void send?.({ t: 'booth', ...m } as unknown as ClientMsg);
+  const unsent = h('p.muted', { role: 'alert', hidden: true }, 'Not connected, so that was not changed.');
+  const tell = (m: Partial<BoothOptions>): void => {
+    if (send?.({ t: 'booth', ...m } as unknown as ClientMsg)) return;
+    draw();
+    unsent.hidden = false;
+  };
   open.addEventListener('change', () => tell({ on: open.checked }));
   clean.addEventListener('change', () => tell({ clean: clean.checked }));
-  const element = h(frame, null, ...head, h('label.check', null, open, 'J.A.R.V.I.S. and Veronica commentate this game'), h('label.check', null, clean, 'Keep it clean (no swearing)'));
+  const element = h(frame, null, ...head, h('label.check', null, open, 'J.A.R.V.I.S. and Veronica commentate this game'), h('label.check', null, clean, 'Keep it clean (no swearing)'), unsent);
   const draw = (): void => {
+    unsent.hidden = true;
     element.hidden = options === null || !host;
     open.checked = options?.on === true;
     clean.checked = options?.clean === true;
@@ -160,13 +168,16 @@ registerTableFeature(({ root }) => {
   const name = h('b'), words = h('span');
   const caption = h('div.booth', { role: 'status', hidden: true }, name, words);
   root.append(caption);
-  const playing = new Set<AudioBufferSourceNode>();
+  const playing: Playing = new Map();
+  const offVolumes = onPref(VOLUMES_KEY, () => {
+    for (const gain of playing.values()) gain.gain.value = loudness();
+  });
   let voices: Voices | null = null;
   let gone = false;
   let last: Promise<void> = Promise.resolve();
   const going = (): boolean => !gone && options?.on === true;
   const stop = (): void => {
-    for (const source of playing) source.stop();
+    for (const source of playing.keys()) source.stop();
     playing.clear();
     voices?.close();
     voices = null;
@@ -198,6 +209,7 @@ registerTableFeature(({ root }) => {
     destroy() {
       gone = true;
       off();
+      offVolumes();
       watching.delete(closed);
       stop();
       caption.remove();

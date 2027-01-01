@@ -7,7 +7,7 @@ import { Booth, Director, Talker } from '@proxytable/rules/booth';
 import type { TimerId, Timers } from './clock.js';
 
 /** How long before it is heard a line is sent. Making the voice takes an ordinary computer about this long. */
-export const BOOTH_LEAD_MS = 3_500;
+export const BOOTH_LEAD_MS = 5_000;
 /** The breath between two things they have to say. */
 const BREATH_MS = 900;
 /** About as long as it takes to say, pauses and all. */
@@ -49,7 +49,6 @@ export class RoomBooth {
 
   /** What a watcher is about to be sent: the events, and the table as it is after them. */
   watch(messages: readonly AnyServerMsg[], table: () => readonly AnyServerMsg[]): void {
-    if (!this.options.on) return;
     if (messages.some((m) => m.t === 'rulesUndone')) this.director.clear();
     const events = messages.flatMap((m) => (m.t === 'rulesEvents' ? (m.events as GameEvent[]) : []));
     if (events.length === 0) return;
@@ -57,7 +56,10 @@ export class RoomBooth {
     if (view?.t !== 'rulesView') return;
     const seen = view.view as SeatView;
     this.booth ??= new Booth(seen.players.length);
-    this.director.add(this.booth.feed(events, seen), this.room.now());
+    // It follows a game it does not talk about too: opened later, it knows what has happened.
+    const moments = this.booth.feed(events, seen);
+    if (!this.options.on) return;
+    this.director.add(moments, this.room.now());
     this.next();
   }
 

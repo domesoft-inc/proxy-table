@@ -37,12 +37,20 @@ async function load(): Promise<Ready> {
 
 const voicesOf = (who: BoothVoice): Promise<(readonly [Float32Array, number])[]> => {
   let made = speakers.get(who);
-  if (!made) speakers.set(who, (made = Promise.all(SPEAKERS[who].of.map(async ([id, share]) => [new Float32Array(await voiceFile(VOICE_FILES[id], defaultStore())), share] as const))));
+  if (!made) {
+    made = Promise.all(SPEAKERS[who].of.map(async ([id, share]) => [new Float32Array(await voiceFile(VOICE_FILES[id], defaultStore())), share] as const));
+    speakers.set(who, made);
+    // It is tried again with the next line: the network may be back by then.
+    made.catch(() => speakers.delete(who));
+  }
   return made;
 };
 
 async function say(who: BoothVoice, text: string): Promise<Float32Array> {
-  const { session, speller } = await (ready ??= load());
+  const { session, speller } = await (ready ??= load().catch((error: unknown) => {
+    ready = null;
+    throw error;
+  }));
   const ids = numbersOf(speller.say(text));
   if (ids.length === 0) return new Float32Array();
   const out = await session.run({
@@ -65,9 +73,6 @@ scope.onmessage = ({ data }) => {
       const pcm = await say(data.who, data.text);
       scope.postMessage({ did: 'say', id: data.id, pcm }, [pcm.buffer]);
     } catch {
-      // It is tried again with the next line: the network may be back by then.
-      ready = null;
-      speakers.clear();
       scope.postMessage({ did: 'say', id: data.id, pcm: null });
     }
   });

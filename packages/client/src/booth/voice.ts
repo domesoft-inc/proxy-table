@@ -75,6 +75,7 @@ const INSTALL_AFTER_MS = 20_000;
 export function installVoicesLater(make: () => Worker = start, later: (fn: () => void, ms: number) => unknown = setTimeout): void {
   if (!isDesktopApp() || !voicesWanted()) return;
   later(() => {
+    if (!voicesWanted()) return;
     try {
       const worker = make();
       worker.onmessage = worker.onerror = () => worker.terminate();
