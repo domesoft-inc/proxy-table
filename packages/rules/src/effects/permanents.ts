@@ -130,16 +130,17 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
   if (step.oneOf && abilities.length > 1) {
     // "Gains your choice of flying, vigilance, or lifelink" (CR 608.2d): chosen now, in front of everyone.
     const names = abilities.map((a) => (a.kind === 'keyword' ? (a.kw === 'protection' && a.filter?.colors?.length === 1 ? 'protection from ' + COLOR_WORDS[a.filter.colors[0] ?? 'W'] : a.kw === 'protection' && a.filter?.colorless ? 'protection from colorless' : a.kw === 'protection' && a.filter?.types?.join() === 'artifact' ? 'protection from artifacts' : KEYWORDS[a.kw].name.toLowerCase()) : a.span.text));
+    const chooser = step.chooser && ids[0] !== undefined ? getObject(state, ids[0]).controller : run.you;
     if (!answers && ids.length > 0) {
       return askFor(run, makePrompt(state, {
-        seat: run.you, for: run.obj.id, title: 'choosing an ability',
+        seat: chooser, for: run.obj.id, title: 'choosing an ability',
         body: { k: 'chooseType', options: names, free: false, text: 'Choose which one it gains.' }, default: { k: 'chooseType', type: names[0] as string },
       }));
     }
     const a = answers?.[0];
     const at = Math.max(0, a && a.k === 'chooseType' ? names.indexOf(a.type) : 0);
     abilities = abilities.slice(at, at + 1);
-    if (ids.length > 0) emit(state, 'public', { k: 'choice', seat: run.you, text: names[at] as string });
+    if (ids.length > 0) emit(state, 'public', { k: 'choice', seat: chooser, text: names[at] as string });
   }
   // "Choose a color. ... gain protection from the chosen color": it is named outright from now on (CR 611.2c); none chosen, none given.
   if (abilities.some((a) => a.kind === 'keyword' && a.kw === 'protection' && a.filter?.chosenColor)) {

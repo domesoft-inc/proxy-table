@@ -65,6 +65,11 @@ const inTheTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('a player discarded a card'), thisTurn), () => did('cardDiscarded', 'anyone')),
   // CR 700.11: a permanent card was put into your graveyard from anywhere.
   map(seq(lit('you descended'), thisTurn), () => did('descended', 'you')),
+  // "A creature you controlled left the battlefield this turn": by what it was as it left (turnFacts.ts).
+  map(seq(word('a', 'an'), filterPhrase, alt(lit('you controlled left the battlefield'), lit('left the battlefield under your control')), thisTurn), ([, f]): ConditionIR | null => {
+    const { zone, controller, ...filter } = f.f;
+    return f.plural || Object.keys(filter).length === 0 || (zone ?? 'battlefield') !== 'battlefield' || controller !== undefined ? null : { c: 'compare', a: { turned: 'left', filter, who: 'you' }, cmp: '>=', b: 1 };
+  }),
   map(seq(alt(lit('a permanent you controlled left the battlefield'), lit('a permanent left the battlefield under your control')), thisTurn), () => did('leftBattlefield', 'you')),
 );
 

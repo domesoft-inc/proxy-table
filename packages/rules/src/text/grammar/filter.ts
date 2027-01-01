@@ -21,6 +21,7 @@ type Adj =
   | { tapped: boolean } | { attacking: true } | { blocking: true } | { token: boolean } | { supertype: Supertype }
   | { color: Color } | { colorless: true } | { nonType: CardType } | { nonSuper: Supertype } | { nonColor: Color }
   | { nonSub: string }
+  | { nonCombat: 'attacking' | 'blocking' }
   /** "red or green", "white, blue, or black": at least one of them. */
   | { colorsAny: Color[] }
   | { more: Partial<ObjectFilter> };
@@ -45,6 +46,7 @@ const adjectiveWord: P<Adj> = tok((tk) => {
   const non = /^non-?([a-z]+)$/.exec(w);
   if (non) {
     const rest = non[1] as string;
+    if (rest === 'attacking' || rest === 'blocking') return { nonCombat: rest };   // CR 508.1k, 509.1g
     if (CARD_TYPES.includes(rest as CardType)) return { nonType: rest as CardType };
     if ((SUPERTYPES as readonly string[]).includes(rest)) return { nonSuper: rest as Supertype };
     const c = COLOR_WORDS[rest];
@@ -476,6 +478,7 @@ export const filterPhrase: P<{ f: ObjectFilter; plural: boolean }> = remembered(
     else if ('nonSuper' in a) next = addNot(f, { supertypes: [a.nonSuper] });
     else if ('nonColor' in a) next = addNot(f, { colors: [a.nonColor] });
     else if ('nonSub' in a) next = addNot(f, { subtypes: [a.nonSub] });
+    else if ('nonCombat' in a) next = addNot(f, { [a.nonCombat]: true });
     else if ('more' in a) next = (a.more.anyOf && f.anyOf) || (a.more.trait && f.trait) || (a.more.not && f.not) ? null : { ...f, ...a.more };
     if (next === null) return null;
     f = next;
@@ -565,16 +568,16 @@ const lastIsCreature = (n: Noun): ObjectFilter[] | null => {
 };
 
 /** What a spell is aimed at: "a creature", "a permanent you control" (CR 115.1). Of the battlefield only. */
-const aimedAt: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, { f, plural }]) => {
+const aimedAt: P<ObjectFilter> = alt(map(lit('~'), (): ObjectFilter => ({ nameIsSelf: true })), map(seq(word('a', 'an'), filterPhrase), ([, { f, plural }]) => {
   const { zone, ...rest } = f;
   return plural || (zone !== undefined && zone !== 'battlefield') || rest.commander ? null : sortFilter(rest);
-});
+}));
 
 /** Fields in one fixed order, so equal filters are equal JSON. */
 export function sortFilter(f: ObjectFilter): ObjectFilter {
   const order: (keyof ObjectFilter)[] = ['types', 'subtypes', 'allTypes', 'allSubtypes', 'supertypes', 'colors', 'colorless', 'not', 'controller', 'tapped',
     'other', 'token', 'attacking', 'blocking', 'blocked', 'commander', 'owner', 'keyword', 'power', 'toughness', 'manaValue', 'zone', 'onStack', 'nameIsSelf', 'namedAsSelf', 'sameNameAsSource', 'name',
-    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'plain', 'colorCount', 'inCombatWith', 'dealtDamageTo', 'wasDealtDamage', 'hasDealtDamage', 'powerVs', 'sharesTypeWith', 'kinOf', 'sharesNameWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'faceDown', 'designation', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'manaValueYard', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'mvWithinSourcePower', 'mvWithinIt', 'unlikeYourAuras', 'typeOfExiled', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'pairedWithSource', 'unpaired', 'crewedSource'];
+    'attached', 'attachedBy', 'attachedKind', 'attachedTo', 'counters', 'damaged', 'plain', 'colorCount', 'inCombatWith', 'foughtIt', 'dealtDamageTo', 'wasDealtDamage', 'hasDealtDamage', 'powerVs', 'sharesTypeWith', 'kinOf', 'sharesNameWith', 'cardTypes', 'notRef', 'anyOf', 'manaValueX', 'manaValueVs', 'goaded', 'faceDown', 'designation', 'xCost', 'enteredThisTurn', 'baseEither', 'basePower', 'powerIs', 'parity', 'diedThisTurn', 'manaValueAmong', 'manaValueYard', 'attackingYou', 'attackingFoe', 'attackingThat', 'chosenType', 'chosenColor', 'chosenName', 'linkedTo', 'mvWithinSourcePower', 'mvWithinIt', 'unlikeYourAuras', 'typeOfExiled', 'onSource', 'notFromHand', 'noManaSpent', 'targetsYou', 'pairedWithSource', 'unpaired', 'crewedSource'];
   const out: Record<string, unknown> = {};
   // "Each other creature that shares a creature type with it": other than it, which need not be the source.
   if (f.sharesNameWith && f.other && !f.notRef) { const { other: _o, ...rest } = f; return sortFilter({ ...rest, notRef: f.sharesNameWith }); }

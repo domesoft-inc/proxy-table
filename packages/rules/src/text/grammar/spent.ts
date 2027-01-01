@@ -7,14 +7,17 @@
 import type { Color } from '@proxytable/shared';
 import type { ConditionIR, Quantity } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, seq, tok, word } from './kit.js';
+import { ahead, alt, lit, map, number, opt, seq, tok, word } from './kit.js';
 import { colorWord } from './vocab.js';
 import { filterPhrase } from './filter.js';
 
 type Spent = Extract<Quantity, { spent: unknown }>;
 
 /** One mana symbol that names a type of mana: {W}, {U}, {B}, {R}, {G} or {C}. */
-const manaType: P<Color | 'C'> = tok((tk) => (tk.k === 'sym' && ['W', 'U', 'B', 'R', 'G', 'C'].includes(tk.s) ? (tk.s as Color | 'C') : null));
+const manaType: P<Color | 'C' | 'snow'> = (t, i, c) => symbolType(t, i, c) ?? wordType(t, i, c);
+/** "Red mana", "snow mana" and {S} (CR 107.4h): the mana a snow permanent made. */
+const wordType: P<Color | 'C' | 'snow'> = alt<P<Color | 'C' | 'snow'>[]>(map(seq(colorWord, ahead(word('mana'))), ([c]) => c), map(seq(word('snow'), ahead(word('mana'))), () => 'snow' as const), tok((tk) => (tk.k === 'sym' && tk.s === 'S' ? 'snow' as const : null)));
+const symbolType: P<Color | 'C'> = tok((tk) => (tk.k === 'sym' && ['W', 'U', 'B', 'R', 'G', 'C'].includes(tk.s) ? (tk.s as Color | 'C') : null));
 
 /** What the mana paid for: the spell this object is or was, or this very ability. */
 const paidFor: P<'this' | 'source' | 'spell'> = alt<P<'this' | 'source' | 'spell'>[]>(
@@ -27,7 +30,7 @@ const paidFor: P<'this' | 'source' | 'spell'> = alt<P<'this' | 'source' | 'spell
 const spentWord = opt(word('spent', 'used', 'use'));
 
 /** "{W}{W}": the same symbol twice. */
-const twoOf: P<Color | 'C'> = map(seq(manaType, manaType), ([a, b]) => (a === b ? a : null));
+const twoOf: P<Color | 'C'> = map(seq(symbolType, symbolType), ([a, b]) => (a === b ? a : null));
 
 /** "for each {R} spent to activate this ability", "for each mana spent to cast it". */
 export const forEachSpent: P<Quantity> = alt<P<Quantity>[]>(

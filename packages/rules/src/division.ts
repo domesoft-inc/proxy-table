@@ -22,16 +22,16 @@ import type { GameObject, GameState, Seat, StackData, Target } from './state.js'
 import { findObject, opponentsOf } from './state.js';
 import { itOf, quantity } from './triggers.js';
 
-type Divided = Extract<StepIR, { op: 'damage' | 'counters' }> & { divide: true };
+type Divided = Extract<StepIR, { op: 'damage' | 'counters' | 'prevent' }> & { divide: true; n: Quantity };
 
 /** The instruction of the stack object that divides an amount among targets, with the number of its target requirement; one at most is read. */
 function dividedStep(steps: readonly StepIR[], lists: ModeLists): { step: Divided; i: number } | null {
   // "You may sacrifice an artifact. If you do, ~ deals 4 damage divided as you choose ...": announced with the ability itself (CR 603.3d).
   const all = (list: readonly StepIR[]): StepIR[] => list.flatMap((s) => [s, ...(s.op === 'may' ? [...all(s.body.steps), ...all(s.ifYouDo?.steps ?? [])] : s.op === 'pay' ? all(s.then?.steps ?? []) : [])]);
   for (const s of all(chosenSteps(steps, lists))) {
-    if ((s.op !== 'damage' && s.op !== 'counters') || s.divide !== true) continue;
-    const ref: Ref = s.op === 'damage' ? s.to : s.on;
-    if (ref.t === 'target') return { step: s as Divided, i: ref.i };
+    if ((s.op !== 'damage' && s.op !== 'counters' && s.op !== 'prevent') || s.divide !== true) continue;
+    const ref = s.op === 'damage' ? s.to : s.op === 'prevent' ? s.what : s.on;
+    if (ref?.t === 'target') return { step: s as Divided, i: ref.i };
   }
   return null;
 }

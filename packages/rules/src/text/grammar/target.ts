@@ -297,6 +297,15 @@ export const severalTargets: P<Ref> = map(seq(target, many(map(seq(alt(seq(punct
   return more.length > 0 && of.every((r) => r.t === 'target' && r.req.what === 'object') ? { t: 'several', of } : null;
 });
 
+/** "Each other creature that player controls", "other creatures its controller controls", said of a permanent just spoken of: other than that one, and of who controls or last controlled it (CR 608.2c, 608.2h). */
+const othersOfIts: P<Ref> = map(
+  seq(opt(word('each', 'all')), word('other'), filterPhrase, opt(alt(lit('that player controls'), lit('its controller controls'), lit('they control')))),
+  ([, , f, said]): Ref | null => {
+    const { controller, zone, ...rest } = f.f;
+    return (zone ?? 'battlefield') !== 'battlefield' || rest.notRef || (said === undefined) === (controller === undefined) || (controller !== undefined && controller !== 'thatPlayer' && controller !== 'controllerOfIt') ? null
+      : { t: 'each', filter: sortFilter({ ...rest, controller: 'controllerOfIt', notRef: { t: 'it' } }) };
+  });
+
 /** "Auras", "white Auras you own", "Equipment", "permanents" before "attached to ...". */
 const attachments: P<ObjectFilter> = map(filterPhrase, ({ f: { zone, ...f }, plural }) => ((plural || f.subtypes?.join() === 'Equipment') && (zone === undefined || zone === 'battlefield') && f.attached === undefined ? f : null));
 /** "Target creature and all Auras attached to it", "any number of target creatures and all Auras attached to them", "all Auras attached to target permanent you own" (CR 301.5, 303.4): found as the instruction is carried out. */
@@ -475,6 +484,7 @@ export const oneRef: P<Ref> = remembered(alt<P<Ref>[]>(
   itsControllers,
   othersOfItsColor,
   theyControl,
+  othersOfIts,
   eachRef,
   itRef,
   topOfYard,
@@ -512,6 +522,7 @@ export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   map(lit('that player'), () => ({ t: 'bound' as const, name: 'player' })),
   map(lit('~'), () => ({ t: 'self' as const })),
   theyControl,
+  othersOfIts,
   eachRef,
   // "deals 1 damage to itself": the one that deals it, also when a trigger or an earlier instruction spoke of something else (CR 608.2h).
   map(word('itself'), () => ({ t: 'it' as const, itself: true as const })),

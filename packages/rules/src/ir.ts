@@ -422,6 +422,7 @@ export type StepIR =
       keepIt?: true;
       /** On the first of the two instructions one sentence becomes, whatever its source: all of it is dealt at the same time (CR 608.2f), one event for "whenever ~ deals damage" (603.2c). */
       withNext?: true;
+      /** With from "it": "they each deal damage equal to their power to ...", every one of them its own, as from a group. */ fromAll?: true;
       /**
        * "to another creature chosen at random": of what to describes, the generator picks one for
        * each source, never the source itself; the damage is dealt all at once (CR 120.1).
@@ -542,6 +543,10 @@ export type StepIR =
   /** "Reveal any number of green cards in your hand": those chosen just before are shown to everyone (CR 701.20a). */
   | { op: 'revealCards'; what: Ref }
   /** "Move any number of +1/+1 counters from ~ onto other creatures": the controller divides them among from and every other creature (what stays on from is not moved) (CR 122.5, 608.2d). */
+  /** "Put up to X +1/+0 counters on ~. This ability can't cause the total number of +1/+0 counters on ~ to be greater than four" (CR 122.1, 608.2d): how many is chosen now. */
+  /** "The top creature card of your graveyard": the last of those that fit that was put there; nobody chooses it (CR 404.2). */
+  | { op: 'edgeCard'; who: PlayerRef; filter: ObjectFilter; to: 'hand' | 'battlefield' }
+  | { op: 'windUp'; kind: string; n: Quantity; total: number }
   | { op: 'spreadCounters'; from: Ref; kind: string; onto: ObjectFilter }
   /**
    * A payment inside an effect (CR 118.12). The player may pay cost: if they do, then is carried
@@ -579,7 +584,7 @@ export type StepIR =
    * Look at (reveal: show everyone) the top n cards of a library; put up to take of them (matching
    * filter, when given) into to, and the rest on the bottom, on top or into the graveyard (CR 701.20).
    */
-  | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; /** library: back on top of it. graveyard: into it, the others where rest says. exile: face up. */ to: 'hand' | 'battlefield' | 'library' | 'graveyard' | 'exile'; rest: 'bottom' | 'top' | 'graveyard' | 'hand'; reveal?: true;
+  | { op: 'dig'; who: PlayerRef; n: Quantity; take: Quantity; filter?: ObjectFilter; /** library: back on top of it. graveyard: into it, the others where rest says. exile: face up. */ to: 'hand' | 'battlefield' | 'library' | 'graveyard' | 'exile'; rest: 'bottom' | 'top' | 'graveyard' | 'hand' | 'exile'; reveal?: true;
       /** "A creature card and/or a land card from among them": up to one of each of these, filter being any of them; one card stands for one of them only. */
       oneOf?: ObjectFilter[];
       /** Whose library, when who looks at it is another player: "that player's", "target opponent's". The cards go back to it, or to that player's graveyard. */
@@ -608,7 +613,7 @@ export type StepIR =
    * Exile the top n cards of a library; who may play them for the duration ("impulse draw").
    * untilEndOfYourNextTurn: through the cleanup step of that player's next turn (CR 611.2b, 514.2).
    */
-  | { op: 'impulse'; who: PlayerRef; n: Quantity; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'permanent' | 'whileSource' | 'whileYouControlSource';
+  | { op: 'impulse'; who: PlayerRef; n: Quantity; dur: 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'untilYourNextEndStep' | 'untilYourNextUpkeep' | 'permanent' | 'whileSource' | 'whileYouControlSource';
       /** Whose library: "that player's", "target opponent's". Absent: that of who may play them. */
       of?: Ref;
       /** "Mana of any type can be spent to cast it"; 'color': "as though it were mana of any color", so not for {C} (CR 609.4b). castOnly: "cast", so no lands. */
@@ -886,7 +891,9 @@ export type StepIR =
       perPoison?: true }
   | { op: 'grant'; what: Ref; abilities: AbilityIR[]; dur: Duration;
       /** "gains your choice of flying, vigilance, or lifelink": one of abilities, chosen by the controller as the instruction runs (CR 608.2d). */
-      oneOf?: true }
+      oneOf?: true;
+      /** With oneOf: "of its controller's choice": whoever controls the one object chooses. */
+      chooser?: 'itsController' }
   /** "You and target opponent each reveal the top card of your library": each loses life equal to the mana value of the other's card, then each puts their own into their hand (CR 701.20a, 202.3). */
   | { op: 'revealSwap'; who: PlayerRef; whoRef?: Ref }
   /** "Clash with an opponent" (CR 701.30): that one and the controller; whether the controller won is the 'clashWon' binding (1 or 0) for the condition after it. */
@@ -915,6 +922,8 @@ export type StepIR =
   /** all: "you and that opponent each gain control of all creatures the other controls until end of turn": everything of both, at once (CR 701.12b does not ask it: nothing is exchanged). */
   | { op: 'exchangeControl'; a: Ref; b?: Ref; all?: Extract<Duration, 'untilEOT'> }
   /** "Exchange life totals with target opponent", "exchange your life total with ~'s toughness" (CR 701.12c, 701.12g). */
+  /** "Exchange your hand and graveyard" (CR 701.12f). */
+  | { op: 'exchangeZones'; zones: ['hand' | 'graveyard' | 'library', 'hand' | 'graveyard' | 'library'] }
   | { op: 'exchangeLife'; who: PlayerRef; whoRef?: Ref; with: /** "Two target players exchange life totals": the two that whoRef names. */ { both: true } | { who: PlayerRef; whoRef?: Ref } | { stat: 'power' | 'toughness'; of: Ref } }
   /**
    * What permanents are is changed for a while (CR 611.2, 613.1d-f, 613.4): "becomes a 3/3 Golem
@@ -943,6 +952,10 @@ export type StepIR =
   | { op: 'prevent'; combat?: true; what?: Ref; side?: 'to' | 'by' | 'both';
       /** "Prevent the next 3 damage": a shield that is used up as it prevents (CR 615.7); every damage when absent. */
       n?: Quantity;
+      /** "The next 1 damage to each creature you control": a shield of n for every one of them, not one for all (CR 615.7). */
+      apiece?: true;
+      /** "... to any number of targets, divided as you choose": as damage.divide (CR 601.2d); what is one target requirement. */
+      divide?: true;
       /** Damage that would be dealt to these players ("to you"); what may name player targets too ("any target"). */
       player?: PlayerRef;
       /** With player: "to you and/or permanents you control", one shield for the player and everything they control. */
@@ -1222,7 +1235,7 @@ export type StepIR =
   /** "Untap the chosen permanents you control. Tap the chosen permanents you don't control." */
   | { op: 'tapByControl'; each: Ref[] }
   /** "Change the target of target spell with a single target": you choose a different legal one if there is one (CR 115.7a). */
-  | { op: 'changeTarget'; what: Ref; /** "... to ~": that is the new target, where it may be one (CR 115.7b); of several targets the controller says which is changed. */ to?: Ref }
+  | { op: 'changeTarget'; what: Ref; /** "The new target must be a creature", "... a player", "to another creature". */ must?: ObjectFilter | 'player'; /** "... to ~": that is the new target, where it may be one (CR 115.7b); of several targets the controller says which is changed. */ to?: Ref }
   /** "You may choose new targets for target spell" (CR 115.7d): the controller of the effect may, for a spell or an ability on the stack; each stays that is not changed. */
   | { op: 'newTargets'; what: Ref }
   | { op: 'choosePlayer'; from: 'opponent' | 'any'; /** "A player with the most life or tied for most life". */ mostLife?: true;
@@ -1629,6 +1642,14 @@ export type Comparison = '<' | '<=' | '=' | '>=' | '>' | '!=';
  * controller of the ability. zone defaults to the battlefield.
  */
 export interface Trait {
+  /** "That's blocking a creature you control" (CR 509.1g). */
+  blocksYours?: true;
+  /** "That attacked you this turn" (CR 508.1), by the turn's log. */
+  attackedYou?: true;
+  /** "That's attacking alone" (CR 506.5). */
+  alone?: true;
+  /** "Aura attached to a creature", "... to a land": what it is attached to is one now (CR 303.4). */
+  on?: 'creature' | 'land' | 'permanent';
   /** "A kicked spell" (CR 702.33d): said of a spell on the stack. */
   kicked?: true;
   /** "That's both red and white": every one of these colours (CR 105.2). */
@@ -1812,6 +1833,8 @@ export interface ObjectFilter {
   colorCount?: [Comparison, number];
   /** "blocking or blocked by ~": in combat against what the reference names (CR 509.1g). */
   inCombatWith?: Ref;
+  /** With inCombatWith: at any time this turn, by the turn's log ("that blocked or was blocked by it this turn"); blocked: only what it blocked ("that was blocked by that creature"). */
+  foughtIt?: 'either' | 'blocked' | 'blocker';
   /**
    * "with power greater than ~'s power", "with toughness less than its power": its own stat
    * (power when absent) against a stat of what of names (the same stat when ofStat is absent), CR 208.
@@ -2045,7 +2068,7 @@ export type Quantity =
    * activate this ability; 'source': to cast the permanent that is the source ("the amount of
    * mana spent to cast it" in an enters ability), which is nothing when it was not cast.
    */
-  | { spent: Color | 'C' | 'any' | 'colors'; /** spell: the spell "it" is, on the stack or resolved since. */ of: 'this' | 'source' | 'spell'; /** Of 'this': only mana that a permanent like this made ("mana from Treasures"). */ from?: ObjectFilter };
+  | { spent: Color | 'C' | 'any' | 'colors' | 'snow'; /** spell: the spell "it" is, on the stack or resolved since. */ of: 'this' | 'source' | 'spell'; /** Of 'this': only mana that a permanent like this made ("mana from Treasures"). */ from?: ObjectFilter };
 
 /** A condition: an intervening "if" (CR 603.4) or "as long as" (CR 611.3a). */
 /** What the turn's log counts (state.ts TurnLog). */
@@ -2147,6 +2170,8 @@ export type TurnFactIR =
   | { k: 'enlisted'; what: Ref }
   /** also: "the first or second time": either of the two. */
   | { k: 'resolved'; nth: number; also?: number }
+  /** "If this ability has been activated four or more times this turn": so many times of this object, whoever did it (CR 602.2). */
+  | { k: 'activated'; n: number }
   /**
    * "a creature or planeswalker an opponent controlled was dealt excess damage this turn" (CR 120.10):
    * a permanent of one of these types, controlled so as the damage was dealt, was dealt more than
@@ -2163,6 +2188,8 @@ export type ConditionIR =
   /** "if its controller is poisoned" (CR 122.1f): of the spell or permanent referred to. */
   | { c: 'controllerPoisoned'; what: Ref }
   | { c: 'yourTurn' }
+  /** "If you were the starting player" (CR 103.1). */
+  | { c: 'startingPlayer' }
   /** "As long as the top card of your library is a Goblin card" (CR 401.6, 404.2): only a static ability asks, and the cards that print it show that card. */
   | { c: 'topCard'; zone: 'library' | 'graveyard'; filter: ObjectFilter }
   /** "As long as red is the most common color among all permanents or is tied for most common" (CR 105.2): no color of any of them is had by more. */

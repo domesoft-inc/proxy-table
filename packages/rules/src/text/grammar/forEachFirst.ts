@@ -1,8 +1,9 @@
 // "For each land you control, draw a card", "for each creature exiled this way, its controller draws a card":
 // the number said before the instruction. It is the instruction once with that number.
-import type { Quantity, StepIR } from '../../ir.js';
+import type { Quantity, Ref, ResultOf, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { lit, not, opt, punct, seq } from './kit.js';
+import { alt, lit, map, not, opt, punct, seq, word } from './kit.js';
+import { filterPhrase, sortFilter } from './filter.js';
 import { forEach } from './quantity.js';
 import { forEachThisWay } from './thisWay.js';
 
@@ -14,6 +15,8 @@ function times(steps: Steps, n: Quantity): StepIR | null {
   const s = steps.length === 1 ? steps[0] : undefined;
   if (!s || !DOES.includes(s.op) || !('n' in s) || s.n !== 1) return null;
   // "Put a +1/+1 counter on that creature": each of the things counted, which is not the same.
+  // "~ deals 1 damage to that land's controller": to each of their controllers, which eachOne below says.
+  if (s.op === 'damage' && JSON.stringify(s.to).includes('controllerOfIt')) return null;
   if (/"t":"(?:it|each)"|"by":|"divide"|"upTo"|"max":(?!1\b)/.test(JSON.stringify(s))) return null;
   return { ...s, n } as StepIR;
 }
@@ -35,4 +38,18 @@ export const forEachFirst = (clause: P<Steps>): P<Steps> => (t, i, c) => {
     return { v: [{ op: 'eachDoes', who: 'eachPlayer', body: { steps: [{ ...one, who: 'thatPlayer', n: { ...n, filter: { ...(n.filter ?? {}), controller: 'thatPlayer' } } } as StepIR] } }], i: rest.i };
   }
   return whose === undefined || whose === 'you' || whose === 'eachOpponent' || whose === 'eachPlayer' ? { v: [one], i: rest.i } : null;
+};
+
+const OBJECTS: readonly string[] = ['destroyed', 'sacrificed', 'died', 'exiled', 'returned', 'tapped', 'untapped', 'milled', 'discarded'];
+/** "For each of those tokens, ...", "for each land destroyed this way, ...", "for each attacking creature, ...": what is done once for each, of which the words after it speak (StepIR eachOne, CR 608.2c). */
+export const forEachDo: P<Ref> = alt<P<Ref>[]>(
+  map(seq(lit('for each of'), alt(word('them'), lit('those (creatures|tokens|permanents|cards|lands|artifacts)')), punct(',')), (): Ref => ({ t: 'it' })),
+  map(seq(forEachThisWay, punct(',')), ([q]): Ref | null => (typeof q === 'object' && 'result' in q && OBJECTS.includes(q.result) && Object.keys(q).every((k) => k === 'result' || k === 'filter') && q.filter?.controller === undefined
+    ? { t: 'result', of: q.result as ResultOf, ...(q.filter ? { only: q.filter } : {}) } : null)),
+  map(seq(lit('for each'), filterPhrase, punct(',')), ([, f]): Ref | null => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || !f.f.types ? null : { t: 'each', filter: sortFilter(f.f) })),
+);
+/** Whether what is done speaks of the one thing it is done for, and of nothing the loop would change: a player told to draw or discard as "you" would be that thing's controller (effects/inTurn.ts). */
+export const ofEachOne = (steps: Steps): boolean => {
+  const said = JSON.stringify(steps);
+  return /"t":"it"|OfIt"/.test(said) && !said.includes('"op":"manual"') && !said.includes('"t":"target"') && !steps.some((s) => (s.op === 'draw' || s.op === 'discard') && s.who === 'you');
 };

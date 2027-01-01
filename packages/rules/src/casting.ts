@@ -48,7 +48,7 @@ import {
 import { ownWords } from './ownWords.js';
 import { costText, effectText } from './text/explain.js';
 import { syncTurnLog, collect, condition, itOf, quantity as amountOf } from './triggers.js';
-import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
+import { chosenModes, noModeLeft, noteActivated, noteModes } from './turnFacts.js';
 import type { Prompt } from './prompts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
@@ -1046,6 +1046,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         }
         // CR 602.5b, 606.3: remember once-per-turn abilities on the source.
         // An ability with a number of times a turn is noted every time (restrictions.ts counts them).
+        if (st.ability) noteActivated(state, st);
         const counted = st.ability?.kind === 'activated' && (st.ability.perTurn !== undefined || st.ability.loyalty !== undefined || asksHowOften(st.ability));
         if (source && st.abilityIndex !== null && (counted || (limited && !source.usedAbilities.includes(st.abilityIndex)))) source.usedAbilities.push(st.abilityIndex);
         // "If you didn't activate a loyalty ability of a planeswalker this turn."
