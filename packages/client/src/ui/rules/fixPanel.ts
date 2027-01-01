@@ -1,12 +1,16 @@
 // The fix tool: one window for every correction the engine has (fixOps.ts). Anything the engine got
 // wrong, or cannot do yet, is put right here; each fix is logged for everyone and can be undone.
-import type { FixKind, Target } from '@proxytable/rules';
+import type { DungeonName, FixKind, HandMark, Target } from '@proxytable/rules';
 import { h, setChildren, symbolEl } from '../dom.js';
 import { escapeLayer } from '../escape.js';
 import type { RulesController } from './controller.js';
 import { buildFixOp, FIX_FORMS, FIX_KINDS, initialValue, KEYWORDS, STEP_LIST, ZONES, type FieldSpec } from './fixOps.js';
 import { withTokenReader } from './tokenText.js';
 import { objName, seatName, STEP_LABEL, type Names } from './words.js';
+
+const MARKS: readonly HandMark[] = ['solved', 'monstrous', 'renowned', 'saddled', 'harnessed'];
+/** The dungeons of the rules (packages/rules dungeons.ts), which this screen knows by name alone. */
+const DUNGEONS: readonly DungeonName[] = ['Lost Mine of Phandelver', 'Dungeon of the Mad Mage', 'Tomb of Annihilation', 'Undercity'];
 
 export interface FixPreset {
   kind: FixKind;
@@ -112,6 +116,16 @@ export function fieldControl(field: FieldSpec, values: Record<string, unknown>, 
       break;
     case 'step':
       control = select(STEP_LIST.map((s) => ({ value: s, label: STEP_LABEL[s as keyof typeof STEP_LABEL] ?? s })), String(value ?? 'main1'), set);
+      break;
+    case 'dayNight':
+      control = select([{ value: 'day', label: 'day' }, { value: 'night', label: 'night' }, { value: '', label: 'neither' }], String(value ?? ''), (v) => set(v === '' ? null : v));
+      break;
+    case 'mark':
+      control = select(MARKS.map((m) => ({ value: m, label: m })), String(value ?? 'solved'), set);
+      break;
+    case 'dungeon':
+    case 'dungeonOrNone':
+      control = select([...(field.kind === 'dungeonOrNone' ? [{ value: '', label: '(none)' }] : []), ...DUNGEONS.map((n) => ({ value: n, label: n }))], String(value ?? ''), (v) => set(v === '' ? null : v));
       break;
     case 'target':
     case 'targetOrNone':

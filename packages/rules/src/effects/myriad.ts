@@ -69,7 +69,7 @@ export function myriad(run: Run, _step: StepOf<'myriad'>, answers: Answer[] | nu
   }
   if (out.length === 0) return 'next';
   run.memo.them = [];
-  return [...out, { op: '_myriadExile' }];
+  return [{ op: '_loop', at: 'start' }, ...out, { op: '_loop', at: 'end' }, { op: '_myriadExile' }];
 }
 
 /** One of the tokens: made as any token copy is, attacking what was chosen, and counted with the ones before it. */

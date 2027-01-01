@@ -1,14 +1,14 @@
 // Instructions told of another player in the third person ("that player searches their library",
 // "discards their hand", "sacrifices all creatures they control"), and a subject that carries on
 // over a comma ("that player loses 3 life, searches ..., then shuffles"), CR 608.2c.
-import type { PlayerRef, Quantity, StepIR } from '../../ir.js';
+import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
-import { filterPhrase } from './filter.js';
+import { anotherOr, bareSearch, filterPhrase } from './filter.js';
 import { PLAYER_WORDS, player } from './player.js';
-import { amount, count, whereLetter } from './quantity.js';
+import { amount, count, thatMany, whereLetter } from './quantity.js';
 
 type Steps = StepIR[];
 
@@ -18,7 +18,11 @@ const SEARCHERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 
 const ONE_PLAYER: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer'];
 
 /** Verbs that go on with the subject of the clause before: "..., searches", "..., then shuffles". */
-const CARRIED_VERBS: ReadonlySet<string> = new Set(['searches', 'shuffles', 'discards', 'draws', 'loses', 'gains', 'sacrifices', 'mills', 'creates', 'scries', 'surveils', 'puts', 'returns', 'gets']);
+const CARRIED_VERBS: ReadonlySet<string> = new Set(['searches', 'shuffles', 'discards', 'draws', 'loses', 'gains', 'sacrifices', 'mills', 'creates', 'scries', 'surveils', 'puts', 'returns', 'gets', 'exiles']);
+
+/** "Target player" and "target opponent" as a reference, by the name steps told to a player have for them. */
+export const aimedPlayer = (r: Extract<Ref, { t: 'target' }>): 'targetPlayer' | 'targetOpponent' | undefined =>
+  (r.req.what !== 'player' ? undefined : r.req.text === 'target player' ? 'targetPlayer' : r.req.text === 'target opponent' ? 'targetOpponent' : undefined);
 
 /**
  * The words of the player a step was told of, as tokens placed at offset at, when the token after
@@ -27,12 +31,31 @@ const CARRIED_VERBS: ReadonlySet<string> = new Set(['searches', 'shuffles', 'dis
  */
 export function carriedSubject(before: StepIR | undefined, verb: Token | undefined, at: number): Token[] | null {
   if (!before || !verb || verb.k !== 'word' || !CARRIED_VERBS.has(verb.w)) return null;
+  // "Target creature's controller sacrifices it and draws a card": that player, not you (CR 608.2c).
+  if (before.op === 'sacrifice' && before.byController) return lex(PLAYER_WORDS.controllerOfIt).map((tk) => ({ ...tk, from: at, to: at }));
+  // "Target opponent creates a Treasure token and loses 1 life": whose token it is.
+  if (before.op === 'token') return before.under === undefined || before.under === 'you' ? null : lex(PLAYER_WORDS[before.under]).map((tk) => ({ ...tk, from: at, to: at }));
+  // "The owner of target permanent shuffles it into their library, then draws two cards": that owner.
+  if (before.op === 'shuffleInto' && (before.what.t === 'target' || before.what.t === 'it')) return lex(PLAYER_WORDS.ownerOfIt).map((tk) => ({ ...tk, from: at, to: at }));
+  // "Target opponent gets a poison counter, then mills six cards": the player who got it.
+  if (before.op === 'counters') {
+    const p = before.on.t === 'player' ? before.on.p : before.on.t === 'target' ? aimedPlayer(before.on) : undefined;
+    return p === undefined || p === 'you' ? null : lex(PLAYER_WORDS[p]).map((tk) => ({ ...tk, from: at, to: at }));
+  }
   if (!('who' in before) || before.who === undefined || before.who === 'you' || before.op === 'may' || before.op === 'pay') return null;
   return lex(PLAYER_WORDS[before.who]).map((tk) => ({ ...tk, from: at, to: at }));
 }
 
-/** "a", "two", "up to two": finding fewer is always allowed in a library nobody else sees (CR 701.23b). */
-const searchCount: P<Quantity> = alt<P<Quantity>[]>(map(seq(lit('up to'), amount), ([, n]) => n), count);
+/** "... and loses 1 life", "..., then discards a card": more is told of the player the words before it named. */
+export const goesOn: P<unknown> = seq(opt(punct(',')), opt(word('and')), opt(word('then')), word(...CARRIED_VERBS));
+/** Verbs only somebody else is told by: an order to you never reads "loses 1 life". */
+const OF_OTHERS: ReadonlySet<string> = new Set(['searches', 'shuffles', 'discards', 'draws', 'loses', 'gains', 'mills', 'creates', 'scries', 'surveils', 'sacrifices']);
+/** An instruction in the third person with nobody named, read as though you were told. */
+export const takenForYou = (verb: Token | undefined, read: readonly StepIR[]): boolean => verb?.k === 'word' && OF_OTHERS.has(verb.w)
+  && read.some((s) => (s.op === 'token' ? s.under === undefined || s.under === 'you' : 'who' in s && s.who === 'you'));
+
+/** "a", "two", "up to two". */
+const searchCount: P<{ n: Quantity; upTo?: true }> = alt<P<{ n: Quantity; upTo?: true }>[]>(map(seq(lit('up to'), amount), ([, n]) => ({ n, upTo: true as const })), map(count, (n) => ({ n })));
 
 const putWhere = alt(
   map(seq(lit('onto the battlefield'), opt(word('tapped'))), ([, tapped]) => ({ to: 'battlefield' as const, tapped: tapped !== undefined })),
@@ -44,8 +67,9 @@ export const search: P<Steps> = map(
   seq(opt(player), word('search', 'searches'), lit('(your|their) library for'), searchCount, filterPhrase, opt(whereLetter),
     opt(seq(opt(punct(',')), opt(word('and')), word('reveal', 'reveals'), word('it', 'them', 'that'))), opt(punct(',')), opt(word('and')),
     word('put', 'puts'), word('it', 'them', 'that', 'those'), opt(word('card', 'cards')), putWhere),
-  ([p, verb, , n0, f, letter, reveal, , , , , , where]): Steps | null => {
+  ([p, verb, , said, f, letter, reveal, , , , , , where]): Steps | null => {
     const who = p ?? 'you';
+    const n0 = said.n;
     // "for up to X basic land cards, where X is ..., put them": the X is what was said here.
     const isX = typeof n0 === 'object' && 'x' in n0;
     if (letter && !(isX && letter.letter === 'x')) return null;
@@ -55,13 +79,15 @@ export const search: P<Steps> = map(
     const filter = { ...f.f };
     if (filter.zone === undefined || filter.zone === 'library') delete filter.zone;
     else return null;
-    return [{ op: 'search', who, filter, to: where.to, n, ...(reveal ? { reveal: true as const } : {}), ...(where.tapped ? { tapped: true as const } : {}) }];
+    return [{ op: 'search', who, filter, to: where.to, n, ...(reveal ? { reveal: true as const } : {}), ...(where.tapped ? { tapped: true as const } : {}), ...bareSearch(filter, said.upTo) }];
   },
 );
 
 export const shuffle: P<Steps> = alt<P<Steps>[]>(
   // "You may have that player shuffle": the choice is yours, the library theirs.
   map(seq(lit('have that player'), word('shuffle', 'shuffles'), opt(alt(lit('that library'), lit('their library')))), (): Steps => [{ op: 'shuffle', who: 'thatPlayer' }]),
+  // "You may have that player shuffle", once "you may have" is read.
+  map(lit('that player shuffle'), (): Steps => [{ op: 'shuffle', who: 'thatPlayer' }]),
   map(seq(player, word('shuffles'), opt(lit('their library'))), ([p]): Steps | null => (p === 'you' ? null : [{ op: 'shuffle', who: p }])),
   map(alt(lit('shuffle your library'), lit('shuffle')), (): Steps => [{ op: 'shuffle', who: 'you' }]),
 );
@@ -95,6 +121,9 @@ export const given: P<Given> = alt<P<Given>[]>(
   map(seq(count, filterPhrase, lit('of their choice that (share|shares) a'), word('card', 'creature'), lit('type with it')), ([n, f, , kind]): Given | null =>
     (f.f.sharesTypeWith ? null : { filter: { ...f.f, sharesTypeWith: { t: 'bound', name: 'sacrificed' }, ...(kind === 'card' ? { cardTypes: true as const } : {}) }, n })),
   map(seq(count, filterPhrase, opt(alt(lit('they control'), lit('of their choice')))), ([n, f]): Given => ({ filter: f.f, n })),
+  // "Sacrifices that many permanents of their choice": as many as the event, or what was just done, says (compile.ts settleAmount).
+  map(seq(thatMany, filterPhrase, opt(alt(lit('they control'), lit('of their choice')))), ([n, f]): Given | null => (f.plural ? { filter: f.f, n } : null)),
+  map(anotherOr, (filter): Given => ({ filter, n: 1 })),
   map(seq(word('another'), filterPhrase), ([, f]): Given | null => (f.plural ? null : { filter: { ...f.f, other: true }, n: 1 })),
 );
 
@@ -111,15 +140,16 @@ export const playerSacrifices: P<Steps> = map(
     if (p === undefined && verb !== 'sacrifice') return null;
     const out: Steps = [];
     for (const g of [first, ...(more ? [more[1]] : [])]) {
-      // "all" is read only of another player: of yourself it is "sacrifice each ...", another clause.
-      if (g.all && who === 'you') return null;
+      // "all" of yourself only where it says whose: "sacrifice all creatures you control".
+      if (g.all && who === 'you' && g.filter.controller !== 'you') return null;
       if (g.all || g.share || more) {
         // Their own permanents only (CR 701.21a): a filter that names anybody else's is not read.
         const c = g.filter.controller;
         if (c !== undefined && !(who === 'you' ? c === 'you' : c === 'thatPlayer')) return null;
         if (g.filter.zone !== undefined && g.filter.zone !== 'battlefield') return null;
       }
-      out.push({ op: 'playerSacrifices', who, filter: g.filter, n: g.n, ...(g.all ? { all: true as const } : {}), ...(g.greatest ? { greatest: g.greatest } : {}), ...(g.greatestOf ? { greatestOf: g.greatestOf } : {}), ...(g.share ? { share: g.share } : {}) });
+      const { controller: _mine, ...bare } = g.filter;
+      out.push({ op: 'playerSacrifices', who, filter: g.all && who === 'you' ? bare : g.filter, n: g.n, ...(g.all ? { all: true as const } : {}), ...(g.greatest ? { greatest: g.greatest } : {}), ...(g.greatestOf ? { greatestOf: g.greatestOf } : {}), ...(g.share ? { share: g.share } : {}) });
     }
     return out;
   },

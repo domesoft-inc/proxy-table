@@ -4,6 +4,7 @@ export * from './challenges.js';
 export * from './levels.js';
 export { BETS, CASINO_GAMES, SYMBOLS, payout, type CasinoGame, type CasinoStats, type GameStats, type Spin } from './casino.js';
 export { handPays, handValue, isNatural, shuffled, type Hand, type Outcome } from './blackjack.js';
+export { ANVIL, JACKPOTS, OGRE_CELLS, OGRE_REELS, OGRE_ROWS, OGRE_SYMBOLS, OGRE_TRIGGER, ogreRound, WHEEL, WILD, type Jackpot, type OgreRound, type OgreSpin, type Stomp, type Wedge } from './ogre.js';
 export { PEGS, PLINKO, PLINKO_FRAME_S, PLINKO_PAYS, PLINKO_SLOTS, type BallAt, type Drop } from './plinko.js';
 export { MARKETS, TRAITS, WAGER_STATS, lifeRanges, marketOf, rangesFor, type Market, type MarketGroup, type Range, type Theme, type Trait, type WagerStat } from './markets.js';
 export { CURVE, SCOUT_LETTERS, noForm, normalizeScout, scoutDeck, scoutForm, wagerStats, type DeckScout, type FormScout, type PlayedGame, type Scout, type ScoutCard } from './scout.js';
@@ -12,6 +13,10 @@ export { MARBLE_LENGTHS, MOST_MARBLES, marbleLength, marbleBet, marblePays, type
 export { MINE_SIZES, around, layField, sweep, type MineField, type MineSize } from './mines.js';
 export { CARDS_KEPT, ITEM_CHANCE, MAX_DROPS, MONEY_CHANCE, SCORE_PER_CARD, SCRATCH_THEMES, SCRATCH_TIERS, THEMED_CHANCE, dropCard, type Prize, type ScratchCard, type ScratchTheme } from './scratch.js';
 export { WHEEL_BETS, WHEEL_PRIZES, hiloPays, winningRanks, type Guess, type HiLo } from './games.js';
+export { FIRST_GROUP, ROULETTE_GROUPS, ROULETTE_SPOTS, WHEEL_NUMBERS, isPocket, rouletteColour, roulettePays, rouletteStake, spinRoulette, type RouletteBet } from './roulette.js';
+export { POKER_PAYS, pokerRank, pokerWin, type PokerHand } from './poker.js';
+export { ARCADE, HORSES, HORSE_MOST, arcadeChest, arcadePays, arcadeStars, horseBet, horsePays, isArcade, type ArcadeGame } from './arcade.js';
+export { CLAW_COST, clawOdds, type Grab } from './claw.js';
 export * from './profile.js';
 export * from './state.js';
 export * from './stats.js';

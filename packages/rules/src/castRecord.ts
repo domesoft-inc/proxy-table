@@ -29,6 +29,15 @@ export function castBy(state: GameState, id: ObjId): Seat | false | null {
   return null;
 }
 
+/** The zone this permanent entered from (CR 400.7), the stack for a spell that resolved; null for a token, or when the events that would say are no longer kept. */
+export function enteredFrom(state: GameState, id: ObjId): ZoneName | null {
+  for (let i = state.events.length - 1; i >= 0; i--) {
+    const b = state.events[i]?.e;
+    if (b?.k === 'zone' && b.new === id && b.to === 'battlefield') return b.from;
+  }
+  return null;
+}
+
 /** The zone the spell this permanent was had been cast from (CR 601.2a); null when it was not cast, or the events that would say are no longer kept. */
 export function castFromZone(state: GameState, id: ObjId): ZoneName | null {
   if (typeof castBy(state, id) !== 'number') return null;

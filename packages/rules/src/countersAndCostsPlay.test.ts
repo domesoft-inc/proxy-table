@@ -81,7 +81,7 @@ describe('counters moved and put (CR 122.5, 701.68)', () => {
     expect(['Test Ox', 'Their Ox', 'Their Elk'].map((n) => countersOf(t, n, '+1/+1'))).toStrictEqual([0, 1, 1]);
   });
   it('near misses stay with the players', () => {
-    for (const text of ['When this creature enters, put a shield counter on a creature an opponent controls.', 'Whenever this creature attacks, move a counter from each creature you control onto this creature.', "Target creature with defender can attack this turn as though it didn't have reach.", 'Put a -1/-1 counter on a creature you control: Draw a card.']) {
+    for (const text of ['When this creature enters, put a shield counter on a creature an opponent controls.', 'Whenever this creature attacks, move a counter from each creature you control onto this creature.', "Target creature with defender can attack this turn as though it didn't have reach.", 'Put a -1/-1 counter on a creature an opponent controls: Draw a card.']) {
       expect(read(text), text).not.toStrictEqual(['understood']);
     }
   });

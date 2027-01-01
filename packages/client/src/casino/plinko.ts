@@ -1,9 +1,10 @@
 // Plinko: balls fall through the pegs into slots, one at a time or many at once. The profile works
 // out each whole fall and pays before the screen shows it.
 import { PEGS, PLINKO, PLINKO_FRAME_S, PLINKO_PAYS, PLINKO_SLOTS, type Drop } from '@proxytable/shared';
-import { act } from '../progress/profile.js';
+import { act, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
+import type { Machine } from './machine.js';
 import { betRow, n, openRoom, type Room } from './room.js';
 import { blip, chips, jingle, ping, plop, womp } from './sound.js';
 
@@ -18,8 +19,11 @@ const APART_MS = 110;
 const left = (x: number): number => (x / PLINKO.width) * 100;
 const top = (y: number): number => (y / PLINKO.height) * 100;
 
-export function openPlinko(root: HTMLElement, onClose: () => void): void {
-  interface Ball { result: Drop; bet: number; step: number; element: HTMLElement }
+/** What the board in the hall shows: each ball's number and place, and how many have landed and where the last did. */
+export interface PlinkoLook { balls: number[][]; hits: number[] }
+
+export function openPlinko(root: HTMLElement, onClose: () => void, machine?: Machine): () => void {
+  interface Ball { id: number; result: Drop; bet: number; step: number; element: HTMLElement }
   let balls: Ball[] = [];
   /** Asked for and not yet let go. */
   let waiting = 0;
@@ -30,6 +34,15 @@ export function openPlinko(root: HTMLElement, onClose: () => void): void {
   /** One ball is paid for at a time, in the order asked. */
   let queue: Promise<void> = Promise.resolve();
   let pinged = 0;
+  let dropped = 0;
+  let hits = [0, 0];
+  const tell = (): void => machine?.show({
+    balls: balls.map(({ id, result, step }) => {
+      const { x, y } = result.path[Math.min(step, result.path.length - 1)]!;
+      return [id, Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+    }),
+    hits,
+  } satisfies PlinkoLook);
   const board = make('div', 'cs-plinko');
   const pegs = PEGS.map(({ x, y }) => {
     const peg = make('i', 'cs-peg');
@@ -67,6 +80,7 @@ export function openPlinko(root: HTMLElement, onClose: () => void): void {
   room.said.textContent = 'Pick a bet and drop a ball.';
   room.play.append(board, batch, bets.element);
   room.draw();
+  tell();
 
   const place = (ball: Ball, x: number, y: number): void => ball.element.setAttribute('style', `left: ${left(x)}%; top: ${top(y)}%; width: ${left(PLINKO.ballR * 2)}%`);
 
@@ -81,6 +95,8 @@ export function openPlinko(root: HTMLElement, onClose: () => void): void {
     const { result, bet } = ball;
     ball.element.remove();
     balls = balls.filter((b) => b !== ball);
+    hits = [hits[0]! + 1, result.slot];
+    tell();
     plop();
     run.won += result.win;
     const slot = slots[result.slot]!;
@@ -118,6 +134,7 @@ export function openPlinko(root: HTMLElement, onClose: () => void): void {
       peg.classList.add('lit');
       room.after(160, () => peg.classList.remove('lit'));
     }
+    tell();
     if (!balls.length) {
       clearInterval(fall);
       fall = undefined;
@@ -125,9 +142,12 @@ export function openPlinko(root: HTMLElement, onClose: () => void): void {
   }
 
   async function release(bet: number): Promise<void> {
-    const came = await act({ k: 'plinko', bet });
+    // The profile has already paid for the balls still falling, which the player has not seen yet.
+    const unseen = balls.reduce((sum, b) => sum + b.result.win, 0);
+    const came = profile().rolls - unseen < bet ? { reason: 'Not enough Pizza Rolls for that bet.' } : await act({ k: 'plinko', bet });
     waiting -= 1;
-    const result = came.drop;
+    if (room.closed) return;
+    const result = 'drop' in came ? came.drop : undefined;
     if (!result) {
       // No money, or no profile: what was still to come is dropped from the list.
       room.said.textContent = came.reason ?? 'That did not go through.';
@@ -136,7 +156,7 @@ export function openPlinko(root: HTMLElement, onClose: () => void): void {
     }
     run.balls += 1;
     run.staked += bet;
-    const ball: Ball = { result, bet, step: 0, element: make('div', 'cs-ball') };
+    const ball: Ball = { id: ++dropped, result, bet, step: 0, element: make('div', 'cs-ball') };
     balls.push(ball);
     board.append(ball.element);
     held();
@@ -167,4 +187,5 @@ export function openPlinko(root: HTMLElement, onClose: () => void): void {
       });
     }
   }
+  return () => room.leave();
 }

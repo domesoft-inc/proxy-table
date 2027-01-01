@@ -116,7 +116,7 @@ describe('several targets at once', () => {
 
 describe('what stays by hand', () => {
   const understood = (text: string): boolean => readings(written('Odd', 'Instant', '{U}', text)).every((c) => c === 'understood');
-  it.each(['Counter target activated or triggered ability from a creature source.', 'Return target creature or spell with a counter to its owner\'s hand.'])('%s', (text) => { expect(understood(text)).toBe(false); });
+  it.each(['Counter target activated or triggered ability from a tapped creature source.', 'Return target creature or spell with a counter to its owner\'s hand.'])('%s', (text) => { expect(understood(text)).toBe(false); });
   it('says it back', () => {
     expect(explainAbility(FORBID.extra[0]!)).toContain('target spell, activated ability, or triggered ability');
     expect(explainAbility(readCard('Both', 'Instant', '{U}', 'Exile target creature and target land.').extra[0]!)).toContain('target creature and target land');

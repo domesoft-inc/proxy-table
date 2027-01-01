@@ -224,17 +224,19 @@ describe('new targets for a copy whose target is gone (CR 707.10c)', () => {
     return t;
   };
 
-  it('the player is asked whether to change them, and may then aim the copy at something legal', () => {
+  it('the player may aim the copy at something legal; the target it has is offered as one that may stay', () => {
     const t = table();
-    t.settle(both(say(true), retarget([1])));
-    expect(t.asked.map((p) => p.title)).toContain('deciding about the targets of a copy');
+    const jabB = Object.values(t.sc.state.objects).flatMap((o) => (o.stack ? o.stack.targets : []));
+    t.settle(retarget([1]));
+    const asked = t.asked.find((p) => p.title === NEW_TARGETS);
+    expect(asked?.body.k === 'targets' && asked.body.now).toStrictEqual([jabB.find((l) => l.length === 1 && 'obj' in l[0]! && !t.sc.state.objects[l[0].obj])]);
     expect(t.life(1)).toBe(39);
   });
 
-  it('or keeps them: the copy then does nothing (CR 608.2b)', () => {
+  it('or keeps it: the copy then does nothing (CR 115.7d, 608.2b)', () => {
     const t = table();
-    t.settle(say(false));
-    expect(t.asked.some((p) => p.title === NEW_TARGETS)).toBe(false);
+    t.settle();
+    expect(t.asked.some((p) => p.title === NEW_TARGETS)).toBe(true);
     expect(t.life(1)).toBe(40);
     expect(Object.values(t.sc.state.objects).some((o) => o.kind === 'spellCopy')).toBe(false);
   });
@@ -361,5 +363,29 @@ describe('a token that is a copy, with exceptions (CR 707.9, 707.2)', () => {
     expect(tokens(t)).toHaveLength(3);
     expect(of(t, card(t, 'Test Coven')).supertypes).toStrictEqual(['legendary']);
     expectInvariants(t.sc.state, t.sc.lib);
+  });
+});
+
+describe('the copy of a spell with an exception (CR 707.9)', () => {
+  const chief = () => written('Test Chief', 'Legendary Creature — Elf', '{G}', 'Trample', { pt: '3/3' });
+  const board = (t: PlayTable) => t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.types.includes('creature')).map((d) => [d.name, d.supertypes.includes('legendary'), d.power, [...d.subtypes].sort().join(' '), [...d.colors].join('')]);
+  it('is no legend, so both stay', () => {
+    const t = playTable({ hands: [[chief()], []], battlefield: [[readCard('Test Mirror', 'Artifact', '{3}', "Whenever you cast a creature spell, you may copy it, except the copy isn't legendary. Do this only once each turn. (The copy becomes a token.)")], []] });
+    t.cast(0, 'Test Chief', say(true));
+    expect(board(t)).toStrictEqual([['Test Chief', false, 3, 'Elf', 'G'], ['Test Chief', true, 3, 'Elf', 'G']]);
+  });
+  it('has another size, type or color, which its own copies have too (CR 707.3)', () => {
+    const t = playTable({ hands: [[vanilla('Test Hog')], []], battlefield: [[readCard('Test Pool', 'Enchantment', '{3}', 'Whenever you cast an artifact or creature spell, copy it, except the copy is a 1/1 Fish creature in addition to its other types.')], []] });
+    t.cast(0, 'Test Hog');
+    expect(board(t)).toStrictEqual([['Test Hog', false, 1, 'Beast Fish', 'G'], ['Test Hog', false, 2, 'Beast', 'G']]);
+  });
+  it('is red whatever the spell is', () => {
+    const t = playTable({ battlefield: [[readCard('Test Prism', 'Artifact', '{3}', 'Whenever you cast an instant spell, copy it, except the copy is red. You may choose new targets for the copy.')], []], hands: [[sip()], []], libraries: [deck(), []] });
+    t.put(0, 'Test Sip');
+    playUntil(t, (s) => copiesOnStack(s).length === 1 && !s.pending);
+    expect(t.sc.state.zones.stack.map((id) => chars(t.sc.state, t.sc.lib, id).colors)).toStrictEqual([['U'], ['R']]);
+  });
+  it.each(["Whenever you cast a creature spell, copy it, except the copy has that name.", "Whenever you cast a creature spell, copy it, except the copy isn't blue.", "Copy it, except."])('is left by hand when the exception is not known: %s', (text) => {
+    expect(written('Test Odd', 'Enchantment', '{1}', text).extra.every((a) => a.conf === 'understood')).toBe(false);
   });
 });

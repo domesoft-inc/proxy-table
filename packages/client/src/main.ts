@@ -12,6 +12,7 @@ import type { CardIndex } from './data/cardIndex.js';
 import type { Rescan } from './data/rescan.js';
 import { defaultStore } from './data/kvStore.js';
 import { loadTokenArt } from './data/tokenArt.js';
+import { listenForF11 } from './ui/fullScreen.js';
 import { isDesktopApp, setKnownHosts } from './net/serverAddress.js';
 import { createSeatStore } from './net/seatStore.js';
 import { startCosmetics } from './store/apply.js';
@@ -119,6 +120,7 @@ async function profileBacking(): Promise<ProfileBacking> {
 }
 
 export async function startApp(root: HTMLElement): Promise<void> {
+  if (isDesktopApp()) listenForF11();
   const params = new URLSearchParams(location.search);
   const demo = import.meta.env.DEV && params.has('demo');
   // The demo file (demo/fileDemo.ts) says so itself: a file's address cannot be relied on to carry it.

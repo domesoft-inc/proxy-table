@@ -3,8 +3,9 @@
 import { CARD_KINDS, CATEGORY_IDS, CHESTS, chestId, SLOTS, TIERS, WHEEL_KINDS, isCardKind, isWheelKind, itemEntry, rollChest, type LookKind, type Category, type Look, type WheelKind } from './catalog.js';
 import { DUEL_PAYS, type Level } from '../battleship.js';
 import { deal, handOf, handPays, hit, stand, type Hand, type Outcome } from './blackjack.js';
-import { BETS, CASINO_GAMES, payout, spinReels, tally, type CasinoStats, type Spin } from './casino.js';
+import { BETS, CASINO_GAMES, POKER_TABLES, payout, spinReels, tally, type CasinoStats, type Spin } from './casino.js';
 import { dropBall, type Drop } from './plinko.js';
+import { ogreRound, type OgreRound } from './ogre.js';
 import { NOUGHTS_PAYS, type NoughtsFoe } from '../noughts.js';
 import { mineSize } from './mines.js';
 import { PARLAY, PARLAY_LEGS, WAGERS_OPEN, chance, legOf, quoteParlay, timesFor, wagerPays, wagerXp, wasPlayed, won as wagerWon, type GameFacts, type Leg, type OddsAsk, type Pick as WagerPick, type TableAsk, type Wager } from './wagers.js';
@@ -13,6 +14,10 @@ import { MOST_MARBLES, marbleBet, marbleLength, marblePays, type MarbleLength, t
 import { CARDS_KEPT, cardOf, cardsFor, cellsFor, dropCard, prizeOf, SCRATCH_TIERS, type Prize, type ScratchCard } from './scratch.js';
 import { FEATURED_ODDS, featuredEnds, featuredItem } from './featured.js';
 import { WHEEL_BETS, WHEEL_PRIZES, guessHiLo, hiloOf, startHiLo, turnWheel, type Guess, type HiLo } from './games.js';
+import { isPocket, roulettePays, rouletteStake, spinRoulette, type RouletteBet } from './roulette.js';
+import { dealPoker, drawPoker, pokerOf, pokerWin, type PokerHand } from './poker.js';
+import { ARCADE, HORSES, arcadeChest, arcadePays, arcadeStars, horseBet, horsePays, isArcade, pickHorse, type ArcadeGame } from './arcade.js';
+import { CLAW_COST, clawOdds, type Grab } from './claw.js';
 import { normalizeMatches, type MatchRecord } from './history.js';
 import { isPlayerId } from './people.js';
 import { templateOf, type Challenge, type DeckProfile } from './challenges.js';
@@ -53,10 +58,14 @@ export interface Profile extends Progress {
   duelStake?: { round: string; bet: number; over: boolean };
   /** The stake down at a table with friends. */
   tableStake?: { round: string; bet: number; over: boolean };
+  /** The chips in front of you at a poker table. They come back when you get up, or at the next visit. */
+  pokerChips?: { table: (typeof POKER_TABLES)[number]; chips: number };
   /** Scratch cards dropped by games and not yet scratched, oldest first; absent when none ever were. */
   scratchCards?: ScratchCard[];
   /** The run of higher or lower being played, or the last one. */
   hilo?: HiLo;
+  /** The hand of video poker being played, or the last one. */
+  poker?: PokerHand;
   /** Bets on a game of Magic not yet settled; absent when there are none. */
   wagers?: Wager[];
   /** The number of the last wager placed, so that none is ever used twice. */
@@ -65,6 +74,8 @@ export interface Profile extends Progress {
   featuredWon?: number;
   /** The marble race being run, or the last one. */
   marbleRace?: MarbleRace;
+  /** The arcade game being played: paid for and not yet scored. */
+  arcade?: ArcadeGame;
   /** What was saved that this version does not know; absent when there is nothing. */
   kept?: Kept;
 }
@@ -265,12 +276,14 @@ export function normalizeProfile(raw: unknown): Profile {
   if (isPlayerId(r.id)) out.id = r.id;
   const run = hiloOf(r.hilo);
   if (run) out.hilo = run;
+  const poker = pokerOf(r.poker);
+  if (poker) out.poker = poker;
   if (Array.isArray(r.scratchCards)) out.scratchCards = r.scratchCards.flatMap((c) => cardOf(c) ?? []).slice(-CARDS_KEPT);
   for (const game of CASINO_GAMES) {
     const saved = record(r.casinoStats)[game];
     if (saved === undefined) continue;
     const s = record(saved);
-    out.casinoStats = { ...out.casinoStats, [game]: { plays: count(s.plays), spent: count(s.spent), gained: count(s.gained), ...(count(s.money) ? { money: count(s.money) } : {}), ...(count(s.items) ? { items: count(s.items) } : {}) } };
+    out.casinoStats = { ...out.casinoStats, [game]: { plays: count(s.plays), spent: count(s.spent), gained: count(s.gained), ...(count(s.money) ? { money: count(s.money) } : {}), ...(count(s.items) ? { items: count(s.items) } : {}), ...(count(s.best) ? { best: count(s.best) } : {}) } };
   }
   const wagers = (Array.isArray(r.wagers) ? r.wagers : []).flatMap((raw): Wager[] => {
     const w = record(raw);
@@ -290,6 +303,7 @@ export function normalizeProfile(raw: unknown): Profile {
   if (length && count(marbles.marbles) >= 2) out.marbleRace = { bet: count(marbles.bet), marbles: count(marbles.marbles), length: length.id, over: marbles.over === true };
   const hand = handOf(r.blackjack);
   if (hand) out.blackjack = hand;
+  if (isArcade(r.arcade)) out.arcade = r.arcade;
   const duel = record(r.duelStake);
   if (typeof duel.round === 'string' && Number.isSafeInteger(duel.bet) && (duel.bet as number) > 0) {
     out.duelStake = { round: duel.round, bet: duel.bet as number, over: duel.over === true };
@@ -298,6 +312,9 @@ export function normalizeProfile(raw: unknown): Profile {
   if (typeof stake.round === 'string' && Number.isSafeInteger(stake.bet) && (stake.bet as number) > 0) {
     out.tableStake = { round: stake.round, bet: stake.bet as number, over: stake.over === true };
   }
+  const stack = record(r.pokerChips);
+  const at = POKER_TABLES.find((t) => t === stack.table);
+  if (at && Number.isSafeInteger(stack.chips) && (stack.chips as number) >= 0) out.pokerChips = { table: at, chips: stack.chips as number };
   const same = Object.entries(record(r.same)).filter((e): e is [string, string] => typeof e[1] === 'string');
   if (same.length) out.same = Object.fromEntries(same);
   for (const [id, extra] of Object.entries(record(r.copies))) {
@@ -349,6 +366,10 @@ export type ProfileAction =
   /** `hand` and `cards`: which hand and how far into it, so that a move is never made twice. */
   | { k: 'bj'; move: 'hit' | 'stand' | 'double'; hand: number; cards: number }
   /** The stake for a hand with friends: `bet` is the whole of it, so doubling takes only the rest. */
+  /** Chips bought at a poker table, what is left of them as it is played, and getting up with the rest. */
+  | { k: 'pokerBuy'; table: (typeof POKER_TABLES)[number]; amount: number }
+  | { k: 'pokerStack'; chips: number }
+  | { k: 'pokerCash' }
   | { k: 'bjTable'; round: string; bet: number }
   | { k: 'bjTableEnd'; round: string; outcome: Outcome }
   | { k: 'duelStake'; round: string; bet: number }
@@ -357,6 +378,7 @@ export type ProfileAction =
   /** The computer was beaten at Battleship or air hockey. */
   | { k: 'duelBot'; level: Level }
   | { k: 'plinko'; bet: number }
+  | { k: 'ogre'; bet: number }
   | { k: 'scratch'; card: string }
   | { k: 'mines'; size: string; won: boolean }
   | { k: 'ttt'; beat: NoughtsFoe }
@@ -378,7 +400,19 @@ export type ProfileAction =
   | { k: 'hilodeal'; bet: number }
   /** `run` and `step`: which run and how far into it, as for blackjack. */
   | { k: 'hilo'; move: Guess | 'cash'; run: number; step: number }
-  | { k: 'wheel'; bet: number };
+  | { k: 'wheel'; bet: number }
+  /** `at`: the number a table shared with others came to. */
+  | { k: 'roulette'; bets: readonly RouletteBet[]; at?: number }
+  | { k: 'pokerDeal'; bet: number }
+  /** `hand`: which hand, so that it is never drawn to twice. */
+  | { k: 'pokerDraw'; held: readonly boolean[]; hand: number }
+  /** The claw closed on this item's capsule, or on nothing. */
+  | { k: 'claw'; item: string | null }
+  /** Pays for a play. */
+  | { k: 'arcade'; game: ArcadeGame }
+  /** `run`: which play, so that none is paid out twice. */
+  | { k: 'arcadeEnd'; game: ArcadeGame; run: number; score: number }
+  | { k: 'horses'; bet: number; horse: number };
 
 export interface ActionResult {
   ok: boolean;
@@ -392,10 +426,18 @@ export interface ActionResult {
   /** How the slot machine came out. */
   spin?: Spin;
   drop?: Drop;
+  /** A round of Ogre Stomp. */
+  ogre?: OgreRound;
   /** What a scratch card showed and gave. */
   scratched?: { cells: string[]; prize: Prize; win: number; item?: string };
   /** The place the Wheel of Fortune stopped at (an index of WHEEL_PRIZES). */
   wheel?: number;
+  /** The number the ball fell on, and what came back. */
+  roulette?: { at: number; win: number };
+  claw?: Grab;
+  /** What an arcade game's score brought. */
+  prize?: number;
+  horses?: { winner: number; win: number };
   /** The featured item, when the spin won it. */
   featured?: string;
 }
@@ -444,6 +486,30 @@ function tableEnd(p: Profile, { round, outcome }: Extract<ProfileAction, { k: 'b
   p.tableStake = { ...had, over: true };
   p.rolls += paid;
   tally(p, 'blackjack', 0, 0, paid);
+  return { ok: true };
+}
+
+export const POKER_BUY = { least: 100, most: 5000 };
+function pokerBuy(p: Profile, { table, amount }: Extract<ProfileAction, { k: 'pokerBuy' }>): ActionResult {
+  if (!POKER_TABLES.includes(table) || !Number.isSafeInteger(amount) || amount < POKER_BUY.least || amount > POKER_BUY.most) return no('That is not a buy-in.');
+  if (p.pokerChips && p.pokerChips.table !== table) return no('You still have chips at another table.');
+  if (p.rolls < amount) return no('Not enough Pizza Rolls for that.');
+  tally(p, table, p.pokerChips ? 0 : 1, amount, 0);
+  p.rolls -= amount;
+  p.pokerChips = { table, chips: (p.pokerChips?.chips ?? 0) + amount };
+  return { ok: true };
+}
+function pokerStack(p: Profile, { chips }: Extract<ProfileAction, { k: 'pokerStack' }>): ActionResult {
+  if (!p.pokerChips || !Number.isSafeInteger(chips) || chips < 0) return no('You have no chips on a table.');
+  p.pokerChips = { ...p.pokerChips, chips };
+  return { ok: true };
+}
+function pokerCash(p: Profile): ActionResult {
+  const had = p.pokerChips;
+  if (!had) return no('You have no chips on a table.');
+  delete p.pokerChips;
+  p.rolls += had.chips;
+  tally(p, had.table, 0, 0, had.chips);
   return { ok: true };
 }
 
@@ -500,6 +566,16 @@ function stake(p: Profile, bet: number): ActionResult | null {
   if (p.rolls < bet) return no('Not enough Pizza Rolls for that bet.');
   p.rolls -= bet;
   return null;
+}
+
+function ogre(p: Profile, bet: number, random: () => number): ActionResult {
+  const refused = stake(p, bet);
+  if (refused) return refused;
+  const round = ogreRound(bet, random);
+  p.rolls += round.win;
+  // A slot machine like the other: they share their running totals.
+  tally(p, 'slots', 1, bet, round.win);
+  return { ok: true, ogre: round };
 }
 
 function plinko(p: Profile, bet: number, random: () => number): ActionResult {
@@ -669,6 +745,85 @@ function wheel(p: Profile, bet: number, now: number, random: () => number): Acti
   return { ok: true, wheel: at, ...(lucky ? { featured: item.id } : {}) };
 }
 
+function roulette(p: Profile, action: Extract<ProfileAction, { k: 'roulette' }>, random: () => number): ActionResult {
+  const bet = rouletteStake(action.bets);
+  if (bet === null || (action.at !== undefined && !isPocket(action.at))) return no('That is not a bet.');
+  if (p.rolls < bet) return no('Not enough Pizza Rolls for those bets.');
+  const at = action.at ?? spinRoulette(random);
+  const win = roulettePays(action.bets, at);
+  p.rolls += win - bet;
+  tally(p, 'roulette', 1, bet, win);
+  return { ok: true, roulette: { at, win } };
+}
+
+function dealVideoPoker(p: Profile, bet: number, random: () => number): ActionResult {
+  if (p.poker && p.poker.came === undefined) return no('Finish the hand first.');
+  const refused = stake(p, bet);
+  if (refused) return refused;
+  p.poker = dealPoker(bet, random);
+  tally(p, 'poker', 1, bet, 0);
+  return { ok: true };
+}
+
+function drawVideoPoker(p: Profile, action: Extract<ProfileAction, { k: 'pokerDraw' }>): ActionResult {
+  if (!p.poker || p.poker.came !== undefined || action.hand !== (p.casinoStats?.poker?.plays ?? 0)) return no('That hand has moved on.');
+  p.poker = drawPoker(p.poker, action.held);
+  const win = pokerWin(p.poker);
+  p.rolls += win;
+  tally(p, 'poker', 0, 0, win);
+  return { ok: true };
+}
+
+/** Whether an item can still be won from a capsule: not when it is owned, except a card item. */
+export const inCapsules = (p: Profile, item: { id: string; category: Category }): boolean => isCardKind(item.category) || !ownsItem(p, item.id);
+
+function claw(p: Profile, id: string | null, random: () => number): ActionResult {
+  const item = id === null ? undefined : itemEntry(id);
+  if (id !== null && (!item || !inCapsules(p, item))) return no('That capsule is empty.');
+  if (p.rolls < CLAW_COST) return no('Not enough Pizza Rolls for a grab.');
+  p.rolls -= CLAW_COST;
+  const won = !!item && random() < 1 / clawOdds(item.rarity);
+  if (won) grantItem(p, item.id);
+  tally(p, 'claw', 1, CLAW_COST, 0, won ? { items: 1 } : {});
+  return { ok: true, claw: { won, slip: won ? 1 : random() } };
+}
+
+function arcade(p: Profile, game: ArcadeGame): ActionResult {
+  if (!isArcade(game)) return no('There is no such game.');
+  const { cost } = ARCADE[game];
+  if (p.rolls < cost) return no('Not enough Pizza Rolls for a play.');
+  p.rolls -= cost;
+  p.arcade = game;
+  tally(p, game, 1, cost, 0);
+  return { ok: true };
+}
+
+function arcadeEnd(p: Profile, { game, run, score }: Extract<ProfileAction, { k: 'arcadeEnd' }>): ActionResult {
+  const stats = p.casinoStats?.[game];
+  if (!stats || p.arcade !== game || run !== stats.plays || !Number.isFinite(score)) return no('That play is over.');
+  delete p.arcade;
+  const stars = arcadeStars(game, score);
+  const prize = arcadePays(game, stars);
+  p.rolls += prize;
+  if (arcadeChest(stars)) p.chests = [...p.chests, 'chest-universal'];
+  tally(p, game, 0, 0, prize);
+  const best = Math.max(stats.best ?? 0, Math.round(score));
+  if (best) p.casinoStats![game]!.best = best;
+  return { ok: true, prize };
+}
+
+function horses(p: Profile, bet: number, horse: number, random: () => number): ActionResult {
+  if (!HORSES[horse]) return no('There is no such horse.');
+  if (!horseBet(bet)) return no('That is not a bet.');
+  if (p.rolls < bet) return no('Not enough Pizza Rolls for that bet.');
+  p.rolls -= bet;
+  const winner = pickHorse(random);
+  const win = winner === horse ? Math.floor(bet * horsePays(horse)) : 0;
+  p.rolls += win;
+  tally(p, 'horses', 1, bet, win);
+  return { ok: true, horses: { winner, win } };
+}
+
 function setSame(p: Profile, entries: [string, string][]): void {
   if (entries.length) p.same = Object.fromEntries(entries);
   else delete p.same;
@@ -718,12 +873,20 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return duelEnd(p, action);
     case 'duelBot':
       return duelBot(p, action.level);
+    case 'pokerBuy':
+      return pokerBuy(p, action);
+    case 'pokerStack':
+      return pokerStack(p, action);
+    case 'pokerCash':
+      return pokerCash(p);
     case 'bjTable':
       return tableStake(p, action);
     case 'bjTableEnd':
       return tableEnd(p, action);
     case 'plinko':
       return plinko(p, action.bet, random);
+    case 'ogre':
+      return ogre(p, action.bet, random);
     case 'marbleStart':
       return marbleStart(p, action);
     case 'marbleEnd':
@@ -772,6 +935,20 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return playHiLo(p, action, random);
     case 'wheel':
       return wheel(p, action.bet, now, random);
+    case 'roulette':
+      return roulette(p, action, random);
+    case 'pokerDeal':
+      return dealVideoPoker(p, action.bet, random);
+    case 'pokerDraw':
+      return drawVideoPoker(p, action);
+    case 'claw':
+      return claw(p, action.item, random);
+    case 'arcade':
+      return arcade(p, action.game);
+    case 'arcadeEnd':
+      return arcadeEnd(p, action);
+    case 'horses':
+      return horses(p, action.bet, action.horse, random);
     case 'merge':
       if (action.from === action.into) return no('That is the same player.');
       setSame(p, [...Object.entries(p.same ?? {}).filter(([from]) => from !== action.into && from !== action.from), [action.from, action.into]]);

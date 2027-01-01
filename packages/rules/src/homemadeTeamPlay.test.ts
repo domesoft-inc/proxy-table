@@ -254,7 +254,7 @@ it('mana of any type changes the type and never the amount (CR 609.4b)', () => {
   const way = { cost: 'normal', label: '', anyMana: true } as const;
   expect(payableWith(way, [{ kind: 'phyrexian', options: [2] }])).toStrictEqual([{ kind: 'phyrexian', options: [2] }]);
   expect(payableWith(way, [{ kind: 'phyrexian', options: [2, 'W'] }])).toStrictEqual([{ kind: 'phyrexian', options: [2, 'W', 'U', 'B', 'R', 'G', 'C'] }]);
-  expect(payableWith(way, [{ kind: 'color', c: 'R' }, { kind: 'hybrid', options: [2, 'W'] }, { kind: 'generic', n: 1 }])).toStrictEqual([{ kind: 'generic', n: 3 }]);
+  expect(payableWith(way, [{ kind: 'color', c: 'R' }, { kind: 'hybrid', options: [2, 'W'] }, { kind: 'generic', n: 1 }])).toStrictEqual([{ kind: 'generic', n: 3, typed: 2 }]);
 });
 
 it('mana of any type pays the kicker too (CR 601.2f, 609.4b)', () => {

@@ -3,12 +3,13 @@
 import { BOTS, HAND_SPEED, RINK, botAim, newRink, reach, rinkWinner, runRink, type Point, type Rink } from '@proxytable/shared';
 import { button, make } from '../progress/ui.js';
 import { openDuel, type DuelGameScreen } from './duel.js';
+import type { Machine } from './machine.js';
 import { horn, puck, rail } from './sound.js';
 
 const SEND_MS = 45;
 
 /** The table on screen. Each player sees their own end at the bottom. */
-function rinkView(seat: () => 0 | 1, moved: (to: Point) => void): { element: HTMLCanvasElement; paint(rink: Rink): void } {
+function rinkView(seat: () => 0 | 1, moved: (to: Point) => void, machine?: Machine, table?: () => string | undefined): { element: HTMLCanvasElement; paint(rink: Rink): void } {
   const canvas = make('canvas', 'cs-rink');
   canvas.width = RINK.width;
   canvas.height = RINK.height;
@@ -23,6 +24,7 @@ function rinkView(seat: () => 0 | 1, moved: (to: Point) => void): { element: HTM
     canvas.setPointerCapture?.(e.pointerId);
     point(e);
   });
+  if (machine) machine.to = (x, y) => moved(reach(seat(), { x, y }));
   let score = [0, 0];
   /** Where the puck was and which way it went, to hear what it hit. */
   let was: { x: number; y: number; dx: number; dy: number } | null = null;
@@ -30,6 +32,9 @@ function rinkView(seat: () => 0 | 1, moved: (to: Point) => void): { element: HTM
     element: canvas,
     paint(rink) {
       const mine = seat();
+      const at = ({ x, y }: Point): number[] => [Math.round(x), Math.round(y)];
+      const id = table?.();
+      machine?.show({ ...(id ? { table: id } : { foe: true }), seat: mine, rink: [...at(rink.puck), ...at(rink.mallets[0]), ...at(rink.mallets[1])], score: rink.score });
       if (rink.score[0] > score[0]!) horn(mine === 0);
       else if (rink.score[1] > score[1]!) horn(mine === 1);
       score = [...rink.score];
@@ -93,12 +98,12 @@ function rinkView(seat: () => 0 | 1, moved: (to: Point) => void): { element: HTM
 }
 
 const screen: DuelGameScreen = {
-  computer(level, stage, said, won, again) {
+  computer(level, stage, said, won, again, machine) {
     const rink = newRink();
     let target: Point = { x: RINK.width / 2, y: RINK.height - 80 };
     let was = Date.now();
     let time = 0;
-    const view = rinkView(() => 0, (to) => void (target = to));
+    const view = rinkView(() => 0, (to) => void (target = to), machine);
     const rematch = button('cs-spin cs-again', 'Play again', again);
     rematch.hidden = true;
     stage.append(view.element, rematch);
@@ -123,19 +128,21 @@ const screen: DuelGameScreen = {
     return () => clearInterval(timer);
   },
 
-  friend(friend, stage, said) {
+  friend(friend, stage, said, machine) {
     let sent = 0;
     const view = rinkView(() => friend.table?.seat ?? 0, (to) => {
       if (friend.table?.phase !== 'playing' || Date.now() - sent < SEND_MS) return;
       sent = Date.now();
       friend.say({ a: 'paddle', x: Math.round(to.x), y: Math.round(to.y) });
-    });
+    }, machine, () => friend.table?.id);
+    if (machine) view.paint(newRink());
     stage.append(view.element);
     return {
       ready: () => ({}),
       show(table) {
         if (table.phase === 'playing') said.textContent = `Drag your mallet. First to ${RINK.to} wins.`;
         if (table.rink) view.paint(table.rink);
+        else if (machine) view.paint(newRink());
       },
       rink: (rink) => view.paint(rink),
       stop() {},
@@ -143,6 +150,6 @@ const screen: DuelGameScreen = {
   },
 };
 
-export function openAirHockey(root: HTMLElement, onClose: () => void): void {
-  openDuel(root, onClose, 'airhockey', 'Air Hockey', `Drag your mallet. First to ${RINK.to} goals wins.`, screen);
+export function openAirHockey(root: HTMLElement, onClose: () => void, machine?: Machine): () => void {
+  return openDuel(root, onClose, 'airhockey', 'Air Hockey', `Drag your mallet. First to ${RINK.to} goals wins.`, screen, machine);
 }

@@ -2,9 +2,8 @@
 // the board behind them, sparks and fireworks, a camera that eases after the leader, and the broadcast
 // graphics of marbleHud.ts over the top. Drawn at the screen's own resolution, whatever the canvas's
 // size there. Reads the race, never changes it (but takes the hits it has shown).
-import type { Section } from './marbleCourse.js';
-import { beating, discR, aim, barAt, discAt, gone, type Race } from './marbleSim.js';
-import { MORE } from './marbleMore.js';
+import { EXTRA, FORK, type Section } from './marbleCourse.js';
+import { arcAt, beating, discR, aim, barAt, discAt, gone, type Race } from './marbleSim.js';
 import { blank, cap, glow, iron, marble, shell, skin, stud, type Sprite } from './marbleArt.js';
 import { drawBanner, drawHud } from './marbleHud.js';
 
@@ -13,24 +12,30 @@ export const WIDE = 1280;
 export const HIGH = 720;
 /** As many pixels as are ever painted across. */
 const MOST_PIXELS = 3840;
+/** As many rows as are painted for the hall's screen. */
+const MOST_HALL = 1440;
 /** A picture that takes longer than this, again and again, is painted with fewer pixels. */
-const SLOW_MS = 24;
+const SLOW_MS = 14;
 
 /** Someone's marble in a race: what it is called on the course, and its colour. */
 export interface Backer { marble: number; label: string; colour: string }
 
 const HUES = 16;
+/** Dots across a marble of a crowd. */
+const CELL = 64;
+/** More marbles than this are a crowd: drawn plainer, or there are too many to draw in time. */
+const CROWD = 200;
 const hueOf = (i: number): number => Math.round((i * 137.5) % 360);
 const colourOf = (i: number): string => `hsl(${hueOf(i % HUES)},88%,52%)`;
 const accentOf = (i: number): string => `hsl(${(hueOf(i % HUES) + 45) % 360},100%,72%)`;
-/** What the contraptions of marbleMore.ts are called, or lit. */
-const from = <T>(pick: (c: (typeof MORE)[keyof typeof MORE]) => T): Record<keyof typeof MORE, T> =>
-  Object.fromEntries(Object.entries(MORE).map(([kind, c]) => [kind, pick(c)])) as Record<keyof typeof MORE, T>;
-const TITLES: Record<Section, string> = { ...from((c) => c.title), pegs: 'PEG FOREST', ramps: 'THE SLIDES', windmills: 'WINDMILLS', bumpers: 'BUMPER ALLEY', hammers: 'HAMMER TIME', belts: 'CONVEYORS', springs: 'SPRINGBOARDS', portals: 'PORTALS', fans: 'WIND TUNNEL', vortex: 'WHIRLPOOL', sliders: 'SHIFTING FLOORS',
+/** What the contraptions of the other files are called, or lit. */
+const from = <T>(pick: (c: (typeof EXTRA)[string]) => T): Record<string, T> =>
+  Object.fromEntries(Object.entries(EXTRA).map(([kind, c]) => [kind, pick(c)]));
+const TITLES: Record<Section, string> = { ...from((c) => c.title), [FORK]: 'THE FORK: LEFT OR RIGHT?', pegs: 'PEG FOREST', ramps: 'THE SLIDES', windmills: 'WINDMILLS', bumpers: 'BUMPER ALLEY', hammers: 'HAMMER TIME', belts: 'CONVEYORS', springs: 'SPRINGBOARDS', fans: 'WIND TUNNEL', vortex: 'WHIRLPOOL', sliders: 'SHIFTING FLOORS',
   gears: 'GEAR WORKS', funnel: 'THE FUNNEL', flippers: 'FLIPPERS', seesaws: 'SEESAWS', bumpercars: 'BUMPER CARS', orbits: 'ORBITERS', roulette: 'ROULETTE', pistons: 'PISTONS', boosters: 'BOOST PADS', repulsors: 'REPULSORS',
   goo: 'SLIME PIT', moon: 'MOON GRAVITY', cannons: 'CANNONS', trampolines: 'TRAMPOLINES', giantwheel: 'THE BIG WHEEL', trapdoors: 'TRAPDOORS', diamonds: 'DIAMOND FIELD', sawblades: 'BUZZSAWS', pachinko: 'PACHINKO' };
 /** Each section's light, as a hue. */
-const LIGHT: Record<Section, number> = { ...from((c) => c.hue), pegs: 42, ramps: 205, windmills: 14, bumpers: 320, hammers: 0, belts: 130, springs: 80, portals: 270, fans: 185, vortex: 235, sliders: 25,
+const LIGHT: Record<Section, number> = { ...from((c) => c.hue), [FORK]: 52, pegs: 42, ramps: 205, windmills: 14, bumpers: 320, hammers: 0, belts: 130, springs: 80, fans: 185, vortex: 235, sliders: 25,
   gears: 35, funnel: 210, flippers: 340, seesaws: 160, bumpercars: 55, orbits: 290, roulette: 355, pistons: 15, boosters: 95, repulsors: 5,
   goo: 110, moon: 250, cannons: 20, trampolines: 195, giantwheel: 300, trapdoors: 30, diamonds: 175, sawblades: 0, pachinko: 45 };
 
@@ -54,7 +59,7 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
   let g = context!;
   /** The share of the screen's pixels painted: less on a machine that cannot keep up. */
   let detail = 1;
-  let pace = 16;
+  let pace = 8;
   /** The soft parts of the sky, the board's honeycomb and the dark corners, painted small or once. */
   const haze = context ? blank(320, 180) : null;
   const honey = context ? honeycomb() : null;
@@ -71,13 +76,23 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
   /** What is on screen now, on the course. */
   let view = { top: 0, height: HIGH };
   const trails = new Map<number, [number, number][]>();
-  const small: Sprite[] = [];
-  function shrunk(from: Sprite): Sprite {
-    const made = from && blank(32, 32);
+  /** For a crowd: each colour of marble once, small, and at the end a shadow, all on one sheet. */
+  let sheet: Sprite = null;
+  function crowdSheet(): Sprite {
+    const made = blank(CELL * (HUES + 1), CELL);
     if (!made) return null;
-    made[1].drawImage(from!, 0, 0, 32, 32);
-    return made[0];
+    const [c, pen] = made;
+    for (let k = 0; k < HUES; k++) {
+      const one = marble(colourOf(k), accentOf(k), k);
+      if (one) pen.drawImage(one, k * CELL + 1, 1, CELL - 2, CELL - 2);
+    }
+    pen.fillStyle = 'rgba(0,0,0,0.36)';
+    pen.beginPath();
+    pen.arc((HUES + 0.5) * CELL, CELL / 2, CELL / 2 - 1, 0, TURN);
+    pen.fill();
+    return c;
   }
+  const fromSheet = (cell: number, x: number, y: number, r: number): void => g.drawImage(sheet!, cell * CELL, 0, CELL, CELL, x - r, y - r, r * 2, r * 2);
 
   /** Adds a soft light over whatever is there. */
   function light(x: number, y: number, r: number, hue: number, strength = 1): void {
@@ -136,6 +151,38 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
     line(x1, y1, x2, y2, thick, `hsl(${hue},${62 + lit * 30}%,${34 + lit * 32}%)`);
     line(x1, y1 - thick * 0.14, x2, y2 - thick * 0.14, thick * 0.56, `hsl(${hue},${78 + lit * 20}%,${54 + lit * 30}%)`);
     line(x1, y1 - thick * 0.29, x2, y2 - thick * 0.29, thick * 0.17, `hsla(${hue},100%,93%,0.92)`);
+  }
+
+  /** A rail bent round (x, y): a curved ramp, or what is left of a drum. */
+  function bend(x: number, y: number, r: number, from: number, to: number, thick: number, hue: number, lit = 0): void {
+    g.lineCap = 'round';
+    ring(x + 6, y + 11, r, 'rgba(0,0,0,0.42)', thick + 2, from, to);
+    g.globalCompositeOperation = 'lighter';
+    ring(x, y, r, `hsla(${hue},100%,58%,${0.12 + lit * 0.3})`, thick * 2.4, from, to);
+    g.globalCompositeOperation = 'source-over';
+    ring(x, y, r, `hsl(${hue},60%,12%)`, thick + 3, from, to);
+    ring(x, y, r, `hsl(${hue},${62 + lit * 30}%,${34 + lit * 32}%)`, thick, from, to);
+    ring(x, y - thick * 0.14, r, `hsl(${hue},${78 + lit * 20}%,${54 + lit * 30}%)`, thick * 0.56, from, to);
+    ring(x, y - thick * 0.29, r, `hsla(${hue},100%,93%,0.92)`, thick * 0.17, from, to);
+  }
+
+  function arcs(race: Race, near: (y: number, by?: number) => boolean, hueAt: (y: number) => number): void {
+    const t = race.time;
+    for (const arc of race.arcs) {
+      if (!near(arc.y, arc.r + (arc.bob?.reach ?? 0) + 30)) continue;
+      const at = arcAt(arc, t);
+      const hue = arc.kind === 'spring' ? 84 : hueAt(arc.y);
+      const [from, to] = [at.angle - arc.half, at.angle + arc.half];
+      if (gone(arc, t)) {
+        g.setLineDash([8, 10]);
+        ring(at.x, at.y, arc.r, 'rgba(255,200,110,0.35)', 4, from, to);
+        g.setLineDash([]);
+        continue;
+      }
+      bend(at.x, at.y, arc.r, from, to, arc.kind === 'drum' ? 14 : 12, hue, Math.max(0, 1 - (t - arc.struck) / 0.25));
+      // Studs at the cuts, so that the way in is seen coming.
+      for (const end of [from, to]) knob(at.x + Math.cos(end) * arc.r, at.y + Math.sin(end) * arc.r, arc.kind === 'drum' ? 9 : 6.5, arc.kind === 'drum' ? 45 : hue);
+    }
   }
 
   /** A round knob of metal, with its shadow. */
@@ -292,10 +339,10 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
     g.textBaseline = 'middle';
     for (const s of race.sections) {
       if (!near(s.y, 60)) continue;
-      const hue = LIGHT[s.kind];
+      const hue = LIGHT[s.kind]!;
       const x = race.width / 2;
       g.font = `900 italic 28px ${FONT}`;
-      const half = g.measureText(TITLES[s.kind]).width / 2 + 28;
+      const half = Math.min(race.width - 60, g.measureText(TITLES[s.kind]!).width) / 2 + 28;
       light(x, s.y, half, hue, 0.35);
       for (const way of [-1, 1]) {
         const fadeOut = g.createLinearGradient(x + way * half, 0, way < 0 ? 0 : race.width, 0);
@@ -306,12 +353,12 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
       g.lineJoin = 'round';
       g.strokeStyle = `hsla(${hue},100%,55%,0.35)`;
       g.lineWidth = 9;
-      g.strokeText(TITLES[s.kind], x, s.y);
+      g.strokeText(TITLES[s.kind]!, x, s.y, race.width - 60);
       g.strokeStyle = `hsl(${hue},90%,45%)`;
       g.lineWidth = 3.5;
-      g.strokeText(TITLES[s.kind], x, s.y);
+      g.strokeText(TITLES[s.kind]!, x, s.y, race.width - 60);
       g.fillStyle = `hsl(${hue},100%,93%)`;
-      g.fillText(TITLES[s.kind], x, s.y);
+      g.fillText(TITLES[s.kind]!, x, s.y, race.width - 60);
     }
   }
 
@@ -472,25 +519,6 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
         }
         g.globalCompositeOperation = 'source-over';
         light(z.x, z.y, 34, 265, 0.9);
-      } else if (z.kind === 'portal') {
-        for (const [x, y, hue] of [[z.x, z.y, 275], [z.tx, z.ty, 28]] as const) {
-          if (!near(y, 80)) continue;
-          const lit = Math.max(0, 1 - (t - z.struck) / 0.4);
-          light(x, y, z.r * (2.1 + lit), hue, 0.9);
-          circle(x, y, z.r * 0.82, 'rgba(6,2,18,0.9)');
-          g.globalCompositeOperation = 'lighter';
-          for (let k = 0; k < 6; k++) {
-            const a = t * (2.5 + k * 0.6) + k;
-            ring(x, y, z.r * (0.2 + k * 0.12), `hsla(${hue + k * 6},100%,70%,0.75)`, 3, a, a + 2.6);
-          }
-          g.globalCompositeOperation = 'source-over';
-          ring(x, y, z.r + 3, '#dfe6ff', 4);
-          ring(x, y, z.r + 7, `hsl(${hue},100%,62%)`, 3);
-          for (let k = 0; k < 6; k++) {
-            const a = -t * 1.4 + (k / 6) * TURN;
-            circle(x + Math.cos(a) * (z.r + 12), y + Math.sin(a) * (z.r + 12), 3, `hsl(${hue},100%,85%)`);
-          }
-        }
       } else {
         if (!near(z.y, 90)) continue;
         const way = aim(z, t);
@@ -706,12 +734,11 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
     }
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
-    const rolling = count <= 400;
-    // For a crowd: each colour once more, small.
-    if (!rolling && !small.length) for (let k = 0; k < HUES; k++) small.push(shrunk(marble(colourOf(k), accentOf(k), k)));
+    const rolling = count <= CROWD;
+    if (!rolling) sheet ??= crowdSheet();
     const over = shell();
     // Every shadow first, so that none lies on another marble.
-    if (count <= 800) {
+    if (rolling) {
       g.fillStyle = 'rgba(0,0,0,0.36)';
       g.beginPath();
       for (let i = 0; i < count; i++) {
@@ -720,6 +747,8 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
         g.arc(x[i]! + 4, y[i]! + 7, big, 0, TURN);
       }
       g.fill();
+    } else if (sheet && count <= 1500) {
+      for (let i = 0; i < count; i++) if (near(y[i]!)) fromSheet(HUES, x[i]! + 3, y[i]! + 5, big);
     }
     for (let i = 0; i < count; i++) {
       if (!near(y[i]!)) continue;
@@ -727,9 +756,9 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
       // Falling hard, it glows.
       if (count <= 60 && vy[i]! > 260) light(x[i]!, y[i]!, big * 2.6, hueOf(kind), Math.min(0.6, (vy[i]! - 260) / 500));
       if (rolling) {
-        stamp(skin(colourOf(kind), accentOf(kind), kind), x[i]!, y[i]!, big, x[i]! / r + i);
+        stamp(skin(colourOf(kind), accentOf(kind), kind), x[i]!, y[i]!, big, race.turn[i]! + i);
         stamp(over, x[i]!, y[i]!, big * 1.03);
-      } else stamp(small[kind]!, x[i]!, y[i]!, big);
+      } else if (sheet) fromSheet(kind, x[i]!, y[i]!, big);
     }
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -746,7 +775,7 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
       if (!near(y[i]!)) continue;
       const size = Math.max(big, 9 / scale);
       light(x[i]!, y[i]!, size * 3.4, 45, 0.55);
-      stamp(skin(colour, '#ffffff', 1), x[i]!, y[i]!, size, x[i]! / r + i);
+      stamp(skin(colour, '#ffffff', 1), x[i]!, y[i]!, size, race.turn[i]! + i);
       stamp(over, x[i]!, y[i]!, size * 1.03);
       // A turning ring marks it out in any crowd.
       for (let k = 0; k < 3; k++) ring(x[i]!, y[i]!, size + 5 / scale, colour, 3 / scale, race.time * 3 + (k * TURN) / 3, race.time * 3 + (k * TURN) / 3 + 1.4);
@@ -845,6 +874,7 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
       const now = Date.now();
       const dt = Math.min(0.05, (now - (was || now)) / 1000);
       was = now;
+      const began = performance.now();
       if (race !== shown) {
         shown = race;
         camera = null;
@@ -856,12 +886,14 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
       }
       // The picture is as sharp as the screen showing it.
       const ratio = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
-      const cssW = canvas.clientWidth || WIDE;
-      const cssH = canvas.clientHeight || HIGH;
-      if (dt > 0 && !idle) pace += (dt * 1000 - pace) * 0.05;
+      // On the hall's great screen the canvas itself is not laid out: as many dots as the window is high.
+      const hall = !canvas.clientWidth;
+      const tall = hall ? Math.max(HIGH, Math.min(MOST_HALL, innerHeight * ratio)) / ratio : 0;
+      const cssW = hall ? (tall * WIDE) / HIGH : canvas.clientWidth;
+      const cssH = hall ? tall : canvas.clientHeight;
       if (pace > SLOW_MS && detail > 0.5) {
         detail = Math.max(0.5, detail - 0.15);
-        pace = 16;
+        pace = 8;
       }
       const sharp = Math.min(ratio, MOST_PIXELS / cssW) * detail;
       const w = Math.round(cssW * sharp);
@@ -893,16 +925,16 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
 
       const middle = view.top + height / 2;
       const here = race.sections.find((s) => middle < s.y + s.height) ?? race.sections.at(-1);
-      const hue = here ? LIGHT[here.kind] : 225;
+      const hue = here ? LIGHT[here.kind]! : 225;
       const sectionAt = (y: number): number => {
-        for (const s of race.sections) if (y < s.y + s.height) return LIGHT[s.kind];
+        for (const s of race.sections) if (y < s.y + s.height) return LIGHT[s.kind]!;
         return 45;
       };
 
       for (const hit of race.hits.splice(0)) {
         if (!near(hit.y)) continue;
-        const colour = hit.kind === 'portal' ? 280 : hit.kind === 'spring' || hit.kind === 'boost' ? 85 : hit.kind === 'hammer' || hit.kind === 'cannon' ? 28 : hit.kind === 'saw' ? 200 : 320;
-        burst(hit.x, hit.y, colour, hit.kind === 'portal' || hit.kind === 'cannon' ? 18 : 9, 170);
+        const colour = hit.kind === 'spring' || hit.kind === 'boost' ? 85 : hit.kind === 'hammer' || hit.kind === 'cannon' ? 28 : hit.kind === 'saw' ? 200 : 320;
+        burst(hit.x, hit.y, colour, hit.kind === 'cannon' ? 18 : 9, 170);
         shockwave(hit.x, hit.y, colour, 26);
         if (hit.kind === 'hammer' || hit.kind === 'cannon') shake = 1;
       }
@@ -922,6 +954,7 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
       signs(race, near);
       zones(race, near);
       if (near(race.finish, 280)) finishGate(race);
+      arcs(race, near, sectionAt);
       bars(race, near, sectionAt);
       discs(race, near, sectionAt);
       marbles(race, backers, near, scale / sharp);
@@ -930,6 +963,8 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
       g.setTransform(1, 0, 0, 1, 0, 0);
       if (dusk) g.drawImage(dusk, 0, 0, w, h);
       if (idle) return;
+      // The painting's own time: how often it is asked for says nothing of this machine.
+      pace += (performance.now() - began - pace) * 0.05;
 
       const backed = (i: number): Backer | undefined => backers.find((b) => b.marble === i);
       drawHud({
@@ -941,8 +976,8 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
           const b = backed(i);
           return b ? marble(b.colour, '#ffffff', 1) : marble(colourOf(i), accentOf(i), i % HUES);
         },
-        section: here ? { title: TITLES[here.kind], hue } : null,
-        hueOf: (kind) => LIGHT[kind],
+        section: here ? { title: TITLES[here.kind]!, hue } : null,
+        hueOf: (kind) => LIGHT[kind]!,
       });
       finder(race, backers[0], w, h, across, scale);
       if (words !== banner) {

@@ -70,6 +70,6 @@ describe('manifest', () => {
     const t = playTable({ hands: [[spell('Test Fog', 'Each player manifests the top card of their library.')], []], libraries: [[basic('Plains')], [basic('Island')]] });
     t.cast(0, 'Test Fog');
     expect(['Plains', 'Island'].map((n) => [t.sc.find(n).zone, t.sc.find(n).controller, t.sc.find(n).status.faceDown])).toStrictEqual([['battlefield', 0, true], ['battlefield', 1, true]]);
-    expect(read('Manifest two cards from your hand.')).not.toContain('understood');
+    expect(read('Manifest two cards from your graveyard.')).not.toContain('understood');
   });
 });

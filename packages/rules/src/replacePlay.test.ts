@@ -7,7 +7,7 @@ import type { GameEvent } from './events.js';
 import { isAutomatic } from './effects.js';
 import type { Prompt } from './prompts.js';
 import { aimAt, both, fight, playTable, written, type Chooser, readCard, countersOf } from './testing/play.js';
-import { basic, placed } from './testing/scenario.js';
+import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 import { withoutSpans } from './text/testing.js';
@@ -31,6 +31,13 @@ const onField = (t: T, name: string): number => t.sc.all(name, { zone: 'battlefi
 const zoneOf = (t: T, name: string): string => t.sc.find(name).zone;
 
 const bolt = (n = 3, name = 'Test Bolt') => readCard(name, 'Instant', '{R}', name + ' deals ' + n + ' damage to any target.');
+
+/** Across the table: something that makes something of each ..., so that more of them is not plainly better and the order is asked for (ruling 9b, plainlyBetter.ts). */
+const envy = (event: string) => readCard('Test Envy', 'Enchantment', '{W}', event + ', you draw a card.');
+const MORE_COUNTERS = 'Whenever one or more +1/+1 counters are put on a creature';
+const MORE_LIFE = 'Whenever an opponent gains life';
+const MORE_TOKENS = 'Whenever an opponent creates a token';
+const spare = (): CardSpec[] => Array.from({ length: 9 }, (_x, i) => basic('Forest', 'Deep Wood ' + i));
 
 describe('"instead" of dying (CR 614.1a, 614.6)', () => {
   const mourner = () => readCard('Test Mourner', 'Creature — Soldier', '{1}', 'When Test Mourner dies, you gain 5 life.', '2/2');
@@ -196,7 +203,7 @@ describe('tokens (CR 111.1, 614.1a)', () => {
   });
 
   describe('doubling and "plus an additional": the player creating them says which applies first (CR 616.1)', () => {
-    const table = () => playTable({ hands: [[muster()], []], battlefield: [[banner(), captain()], []] });
+    const table = () => playTable({ hands: [[muster()], []], battlefield: [[banner(), captain()], [envy(MORE_TOKENS)]], libraries: [spare(), spare()] });
 
     it('doubling first: four Bears and one Soldier', () => {
       const t = table();
@@ -245,7 +252,7 @@ describe('counters (CR 122.6, 614.1a)', () => {
   });
 
   describe('doubling and "plus one": the controller of the creature says which applies first (CR 616.1)', () => {
-    const table = () => playTable({ hands: [[], [growth()]], battlefield: [[gardener(), doubler(), plain('My Guard', '2/2')], []] });
+    const table = () => playTable({ hands: [[], [growth()]], battlefield: [[gardener(), doubler(), plain('My Guard', '2/2')], [envy(MORE_COUNTERS)]], libraries: [spare(), spare()] });
 
     it('plus one first: (2 + 1) x 2 = 6', () => {
       const t = table();
@@ -371,7 +378,7 @@ describe('life and cards (CR 119.9, 121.6, 614.11)', () => {
   });
 
   it('two effects on one gain: the player gaining says which applies first, both ways (CR 616.1)', () => {
-    const table = () => playTable({ hands: [[salve()], []], battlefield: [[chalice(), font()], []] });
+    const table = () => playTable({ hands: [[salve()], []], battlefield: [[chalice(), font()], [envy(MORE_LIFE)]], libraries: [spare(), spare()] });
     const a = table();
     a.cast(0, 'Test Salve', all(payPlan, first(/Test Chalice/)));
     expect(orders(a).map((p) => p.seat)).toStrictEqual([0]);
@@ -383,7 +390,7 @@ describe('life and cards (CR 119.9, 121.6, 614.11)', () => {
 
   it('lifelink with two effects on the gain asks too, before anything else happens', () => {
     const healer = readCard('Test Healer', 'Creature — Cleric', '{W}', 'Lifelink', '2/2');
-    const t = playTable({ battlefield: [[chalice(), font(), healer], []] });
+    const t = playTable({ battlefield: [[chalice(), font(), healer], [envy(MORE_LIFE)]], libraries: [spare(), spare()] });
     fight(t, [['Test Healer', 1]], [], first(/Test Font/));
     expect(orders(t).map((p) => p.seat)).toStrictEqual([0]);
     expect(t.life(0)).toBe(45);
@@ -472,7 +479,7 @@ describe('the questions follow the stage rule, and the rarer places counters are
 
   it('a question about counters asked again is the same question', () => {
     const growth = readCard('Test Growth', 'Instant', '{G}', 'Put two +1/+1 counters on target creature.');
-    const t = playTable({ hands: [[growth], []], battlefield: [[gardener(), doubler(), plain('My Guard', '2/2')], []] });
+    const t = playTable({ hands: [[growth], []], battlefield: [[gardener(), doubler(), plain('My Guard', '2/2')], [envy(MORE_COUNTERS)]], libraries: [spare(), spare()] });
     t.d.act(0, { t: 'cast', obj: t.sc.id('Test Growth'), face: 'front' });
     untilOrder(t, all(payPlan, aimAt(['My Guard'])));
     expect(countersOf(t, 'My Guard')).toBe(0);
@@ -485,7 +492,7 @@ describe('the questions follow the stage rule, and the rarer places counters are
 
   it('a permanent entering with counters under two such effects: it is there with its own counters, its controller is asked at once, and the rest follows', () => {
     const sprout = readCard('Test Sprout', 'Creature — Plant', '{G}', 'Test Sprout enters with two +1/+1 counters on it.', '0/0');
-    const t = playTable({ hands: [[sprout], []], battlefield: [[gardener(), doubler()], []] });
+    const t = playTable({ hands: [[sprout], []], battlefield: [[gardener(), doubler()], [envy(MORE_COUNTERS)]], libraries: [spare(), spare()] });
     t.cast(0, 'Test Sprout', all(payPlan, first(/Test Gardener/)));
     expect(orders(t).map((p) => p.seat)).toStrictEqual([0]);
     expect([zoneOf(t, 'Test Sprout'), countersOf(t, 'Test Sprout')]).toStrictEqual(['battlefield', 6]);
@@ -571,7 +578,7 @@ describe('what the reader takes and what it leaves (grammar/replacement.ts)', ()
     // Two kinds in one line do not make a pair.
     ['If one or more +1/+1 counters would be put on a creature you control, twice that many charge counters are put on it instead.', false],
     // Other destinations, and what the sentence does not finish.
-    ['If a creature you control would die, return it to its owner\'s hand instead.', false],
+    ['If a creature you control would die, return it to your opponent\'s hand instead.', false],
     ['If a creature you control would die, instead return it to the battlefield transformed.', false],
     ['If you would draw a card, draw a card instead.', false],
     ['If you would gain life, you gain that much life plus X instead.', false],

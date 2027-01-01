@@ -73,8 +73,8 @@ describe('mana for a spell or an ability "of the chosen type" (CR 106.6)', () =>
     expect(JSON.stringify(a)).not.toContain('"manual"');
   });
 
-  it('two different descriptions are not one restriction: the line stays with the players', () => {
+  it('two different descriptions are two purposes; with no type chosen on the card the line still stays with the players', () => {
     const a = one('{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type or activate an ability of an artifact source of the chosen type.');
-    expect([a.conf, isAutomatic(a)]).toStrictEqual(['none', false]);
+    expect([a.conf, isAutomatic(a)]).toStrictEqual(['partial', false]);
   });
 });

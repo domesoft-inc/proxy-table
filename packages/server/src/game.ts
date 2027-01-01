@@ -39,7 +39,7 @@ type AnytimeMsg = 'chat' | 'die' | 'undo' | 'join' | 'deck' | 'start' | 'setting
 /** Answered by the transport (server.ts); one that reaches the game is an unknown message. */
 type TransportMsg = 'leave' | 'playmat' | 'back' | 'create' | 'rooms' | 'share' | 'point' | 'mirror' | 'pov' | 'ding' | 'bot' | 'ready' | 'bookie' | 'whisper' | 'myLevel' | 'matchReceipt';
 /** Rules rooms only; routed to the room's RulesHost. */
-type RulesMsg = 'rulesCards' | 'rulesOverrides' | 'rules' | 'rulesActFor' | 'rulesWhy';
+type RulesMsg = 'rulesCards' | 'rulesOverrides' | 'rules' | 'rulesOutside' | 'rulesActFor' | 'rulesWhy';
 type InGameMsg = Exclude<AnyClientMsg['t'], AnytimeMsg | TransportMsg | RulesMsg>;
 
 // Every message type has a handler in one of these two tables, or the file does not compile.
@@ -263,6 +263,9 @@ export class Game {
         return false;
       case 'rules':
         rules.act(seat, m);
+        return false;
+      case 'rulesOutside':
+        rules.outside(seat, m);
         return false;
       case 'rulesWhy':
         rules.why(seat, m);
