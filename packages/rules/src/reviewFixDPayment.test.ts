@@ -46,3 +46,13 @@ describe('where mana of any type may pay', () => {
     expect([may(table('{W}', 1, []), 'Test Gift'), may(table('{U}', 1, []), 'Test Gift')]).toStrictEqual([true, false]);
   });
 });
+
+it('generic mana alone takes the first units that may pay it, and looks at each only once (CR 106.6)', () => {
+  let looked = 0;
+  const unit = (barred: boolean): Unit => ({ type: 'G', snow: false, get restriction() { looked += 1; return barred ? { k: 'notGeneric' as const } : null; } });
+  const units = [unit(true), ...Array.from({ length: 300 }, () => unit(false))];
+  const [req] = requirementsOf([{ kind: 'generic', n: 300 }], 0);
+  expect(assignUnits(req!, units)).toStrictEqual(Array.from({ length: 300 }, (_x, i) => i + 1));
+  expect(looked).toBeLessThan(2000);
+  expect(assignUnits(requirementsOf([{ kind: 'generic', n: 301 }], 0)[0]!, units)).toBeNull();
+});
