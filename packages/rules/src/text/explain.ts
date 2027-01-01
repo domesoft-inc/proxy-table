@@ -225,6 +225,8 @@ function aFilter(f: ObjectFilter): string {
 function targetText(req: TargetReq): string {
   const vs = req.filter?.manaValueVs;
   const text = req.text.replace(/\bup to x\b/, 'up to X').replace(/\bmana value x\b/, 'mana value X');
+  // "Up to X target cards, where X is the number of ...": a number that is counted, said at the end of the sentence.
+  if (req.upTo !== undefined && !isNum(req.upTo) && !('x' in req.upTo) && /\bup to X\b/.test(text)) pendingX = req.upTo;
   return vs === undefined || !/mana value X/.test(text) ? text : text.replace(/mana value X(?: or (?:less|greater))?/, 'mana value ' + (vs.cmp === '<=' ? 'less than or equal to ' : vs.cmp === '>=' ? 'greater than or equal to ' : 'equal to ') + quantityText(vs.n).replace('that many', 'that amount'));
 }
 
@@ -536,6 +538,10 @@ function timesText(q: Quantity): string {
   return 'X';
 }
 
+/** "Bolster X", "the top X cards": an amount that is counted is X, which the end of the sentence says ("where X is ..."). */
+const counted = (q: Quantity): string => (timesX(q) !== null ? amountText(q) : timesText(q));
+const countedCards = (q: Quantity): string => (isNum(q) || 'x' in q || timesX(q) !== null ? cardsText(q) : timesText(q) + ' cards');
+
 /** "A Hero spell from your hand", of the cards there one of which may be cast. */
 function oneFromHand(f: ObjectFilter): string {
   const { zone: _z, controller: _c, ...what } = f;
@@ -567,10 +573,13 @@ function cardsOf(f: ObjectFilter, n: Quantity, upTo: boolean): string {
  * nonland card in your graveyard"), or one you make, or chance makes, for each of them. null for one said elsewhere.
  */
 function othersChoiceText(s: Extract<StepIR, { op: 'chooses' }>, next?: StepIR): { text: string; used: number } | null {
-  if (s.who === 'you' || s.kinds || s.among || s.aside || s.greatest || s.atMost || s.n === 99 || typeof s.n !== 'number') return null;
+  if (s.who === 'you' || s.kinds || s.among || s.aside || s.greatest || s.atMost || typeof s.n !== 'number') return null;
+  // "Each opponent may put any number of creature cards from their hand onto the battlefield."
+  const all = s.n === 99;
+  if (all && !(s.upTo && s.filter.zone === 'hand' && next?.op === 'move' && next.to === 'battlefield')) return null;
   const told = s.by === 'you' || s.random === true;
   const inCards = s.filter.zone === 'graveyard' || s.filter.zone === 'hand';
-  const what = inCards ? cardsOf(s.filter, s.n, s.upTo === true && !s.whole) : (s.upTo && !s.whole ? 'up to ' + countText(s.n) + ' ' : s.n === 1 ? '' : countText(s.n) + ' ') + (s.n === 1 && !s.upTo ? aFilter(s.filter) : filterText(s.filter, s.n !== 1));
+  const what = all ? 'any number of ' + cardsOf(s.filter, 2, false).replace(/^two /, '') : inCards ? cardsOf(s.filter, s.n, s.upTo === true && !s.whole) : (s.upTo && !s.whole ? 'up to ' + countText(s.n) + ' ' : s.n === 1 ? '' : countText(s.n) + ' ') + (s.n === 1 && !s.upTo ? aFilter(s.filter) : filterText(s.filter, s.n !== 1));
   const whose = told ? "that player's" : 'their';
   const where = s.filter.zone === 'graveyard' ? (s.filter.controller === 'you' ? ' in your graveyard' : s.any ? ' in a graveyard' : ' in ' + whose + ' graveyard') : s.filter.zone === 'hand' ? ' from ' + whose + ' hand'
     : s.any || s.filter.controller ? '' : told ? ' that player controls' : ' they control';
@@ -637,7 +646,7 @@ function tokenText(spec: TokenSpec, n: Quantity, tapped?: true, attacking?: true
   const ta = attacking ? (many ? ' that are ' : " that's ") + (tapped ? 'tapped and ' : '') + 'attacking' : '';
   const tappedWord = tapped && !attacking ? 'tapped ' : '';
   const how = (tapped ? 'tapped ' : '') + (tapped && attacking ? 'and ' : '') + (attacking ? 'attacking ' : '');
-  if (spec.copyOf) return (n === 1 ? (how === '' ? 'a ' : article(how)) + "token that's a copy of " : countText(n) + ' ' + how + 'tokens that are copies of ') + refText(spec.copyOf) + exceptText(spec.except?.mods, n !== 1);
+  if (spec.copyOf) return (n === 1 ? (how === '' ? 'a ' : article(how)) + "token that's a copy of " : countText(n) + ' ' + how + 'tokens that are copies of ') + refText(spec.copyOf) + exceptText(spec.except?.mods, n !== 1) + (spec.except?.halve ? (spec.except.mods.length > 0 ? ' and' : ', but') + ' with half its power and half its toughness, rounded up each time' : '');
   if (spec.predefined) return (count === 'a' && !tappedWord ? article(spec.predefined).split(' ')[0] : count) + ' ' + tappedWord + spec.predefined + ' ' + (many ? 'tokens' : 'token') + ta + tail;
   if (spec.power === undefined && spec.name && spec.types.length === 0) return count + ' ' + tappedWord + spec.name + ' ' + (many ? 'tokens' : 'token') + ta + tail;
   const colors = spec.colors.length === 0 ? 'colorless' : list(spec.colors.map((c: Color) => COLOR_NAMES[c]), 'and');
@@ -1328,7 +1337,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'extraTurn': case 'extraPhase': case 'endTurn': case 'endCombat': case 'skip': case 'removeFromCombat':
       return one(turnStepText(s, { ref: refText, player: (p) => PLAYER_WORDS[p], chain: (e) => chainText(e.steps) }));
     case 'chooses': {
-      if (s.least && next?.op === 'counters' && next.on.t === 'it') return { text: 'bolster ' + amountText(next.n), used: 2 };
+      if (s.least && next?.op === 'counters' && next.on.t === 'it') return { text: 'bolster ' + counted(next.n), used: 2 };
       const taken = s.aside ? takeAsideText(s, next, filterText, article) : null;
       if (taken !== null) return { text: taken, used: 2 };
       if (s.kinds) {
@@ -1552,14 +1561,14 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return one((s.dur === 'untilEOT' ? 'until end of turn, ' : '') + 'you may ' + (mine ? 'play cards you own exiled with ~' : narrowText(s, s.play ? 'play' : 'cast', 'cards exiled with ~')) + (s.free ? ' without paying ' + (s.uses === 1 ? 'its mana cost' : 'their mana costs') : ''));
       }
       return one('you may ' + (s.play ? 'play ' : 'cast ') + (s.what.t === 'result' && s.what.of === 'exiled' ? 'the cards exiled this way' + (s.what.yours === 'not' ? ' that other players own' : '') : refText(s.what)) + (s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilYourNextTurn' ? ' until your next turn' : s.dur === 'untilEndOfYourNextTurn' ? ' until the end of your next turn' : tiedWords(s.dur) ?? ' for as long as it remains exiled') + (s.free ? (s.what.t === 'result' ? ' without paying their mana costs' : ' without paying its mana cost') : '') + (s.less ? '. Spells you cast this way cost ' + costText({ mana: s.less, parts: [] }) + ' less to cast' : '') + (s.anyMana ? ', and ' + anyManaWords(s.anyMana) + ' it' : '') + (s.after ? '. If that spell would be put into a graveyard, ' + (s.after === 'exile' ? 'exile it instead' : "put it on the bottom of its owner's library instead") : ''));
-    case 'dealOut': return one('look at the top ' + cardsText(s.n) + ' of your library, then ' + s.to.map((z) => (z === 'hand' ? 'put one of them into your hand' : z === 'bottom' ? 'put one of them on the bottom of your library' : z === 'graveyard' ? 'put one of them into your graveyard' : 'exile one of them')).join(', '));
+    case 'dealOut': return one('look at the top ' + countedCards(s.n) + ' of your library, then ' + s.to.map((z) => (z === 'hand' ? 'put one of them into your hand' : z === 'bottom' ? 'put one of them on the bottom of your library' : z === 'graveyard' ? 'put one of them into your graveyard' : 'exile one of them')).join(', '));
     case 'digTheirs': {
       const it = s.take === 1 ? 'one of them' : s.take === 'any' ? 'any number of them' : timesText(s.take) + ' of them';
       const own = s.who === 'thatPlayer' ? "that player's" : PLAYER_WORDS[s.who] + "'s";
-      return one('look at the top ' + (isNum(s.n) || 'x' in s.n || timesX(s.n) !== null ? cardsText(s.n) : ((pendingX = s.n), 'X cards')) + ' of ' + own + ' library, ' + (s.to === 'exile' ? 'exile ' + it + (s.faceDown ? ' face down' : '') : 'put ' + it + (s.to === 'graveyard' ? " into that player's graveyard" : ' on the bottom of that library in any order'))
+      return one('look at the top ' + countedCards(s.n) + ' of ' + own + ' library, ' + (s.to === 'exile' ? 'exile ' + it + (s.faceDown ? ' face down' : '') : 'put ' + it + (s.to === 'graveyard' ? " into that player's graveyard" : ' on the bottom of that library in any order'))
         + (s.rest === 'stay' ? '' : ', then put the rest ' + (s.rest === 'graveyard' ? "into that player's graveyard" : s.rest === 'top' ? 'back on top of that library in any order' : 'on the bottom of that library in ' + (s.rest === 'bottom' ? 'any' : 'a random') + ' order')));
     }
-    case 'hideaway': return one('look at the top ' + cardsText(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
+    case 'hideaway': return one('look at the top ' + countedCards(s.n) + ' of your library, exile one face down, then put the rest on the bottom of your library in a random order');
     case 'colorShield': return one('choose a color. Another target creature you control gains toxic 1 and hexproof from that color until end of turn. It can\'t be blocked by creatures of that color this turn');
     case 'uncounterable': return one(refText(s.what) + " can't be countered");
     case 'grantRebound': return one('it gains rebound');
@@ -2804,7 +2813,7 @@ function plainReplacementText(r: ReplacementIR): string {
 export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string {
   const name = KEYWORDS[a.kw].name;
   if (a.kw === 'partnerWith') return 'Partner with ' + (a.arg ?? '');
-  if (a.ownManaCost) return name + ' for its mana cost';
+  if (a.ownManaCost) return name + ' for its mana cost' + (a.cost && a.cost.parts.length > 0 ? ' and ' + costText({ parts: a.cost.parts }).replace(/^[A-Z]/, (c) => c.toLowerCase()) : '');
   if (a.kw === 'prototype' && a.cost) return 'Prototype ' + costText(a.cost) + ' \u2014 ' + (a.arg ?? '');
   if (a.kw === 'gift') return 'Gift ' + (a.arg !== undefined && Object.hasOwn(GIFTS, a.arg) ? GIFTS[a.arg as keyof typeof GIFTS] : 'a card');
   if (a.kw === 'splice' && a.cost) return 'Splice onto ' + (a.filter?.subtypes ? 'Arcane' : 'instant or sorcery') + (a.cost.parts.length === 0 && !a.cost.tap ? ' ' : '—') + costText(a.cost);
@@ -2846,12 +2855,15 @@ function onlyIfText(c: ConditionIR): string {
 }
 
 /** One ability in canonical card English. What it exiles says nothing about the ability it is quoted in, nor about the next one. */
+/** "No cards in your library", not "0 or fewer"; "half the creatures", not "one in 2 of them". */
+const plainNumbers = (text: string): string => text.replace(/(?<![\d.])0 or fewer\b/g, 'no').replace(/\bone in 2 of the\b/g, 'half the').replace(/\bis level(?=\d)/g, 'is level ');
+
 export function explainAbility(a: AbilityIR): string {
   const outer = exiledCards;
   exiledCards = false;
   try {
     // ("An indestructible counter", "Mercenaries", whichever sentence says it.)
-    return abilityText(a).replace(/\b(a|A) (?=[aeiou][a-z]* counter\b)/g, '$1n ').replace(/\b(Mercenar|All|[Ss]orcer)ys\b/g, '$1ies');
+    return plainNumbers(abilityText(a)).replace(/\b(a|A) (?=[aeiou][a-z]* counter\b)/g, '$1n ').replace(/\b(Mercenar|All|[Ss]orcer)ys\b/g, '$1ies');
   } finally {
     exiledCards = outer;
   }

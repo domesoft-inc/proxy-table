@@ -80,6 +80,10 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     if (a.k === 'change') return head + 'twice that many of those tokens are created instead';
     return head + 'those tokens plus ' + w.token(a.token, a.n).replace(/^an? /, 'an additional ') + ' are created instead';
   }
+  // "If one or more tokens would be created under your control, that many 3/3 ... tokens are created instead."
+  if (r.event === 'token' && a.k === 'otherTokens' && m.what === undefined && m.player === 'you' && a.tokens.length === 1) {
+    return 'If one or more tokens would be created under your control, that many of these are created instead: ' + w.token(a.tokens[0]!, 1);
+  }
   // "If you would create a Clue, Food, or Treasure token, instead create one of each."
   if (r.event === 'token' && a.k === 'otherTokens' && m.what !== undefined && m.what !== 'self') {
     const made = a.tokens.map((t) => w.token(t, 1));
