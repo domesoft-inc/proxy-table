@@ -609,7 +609,7 @@ export type StepIR =
       poisoned?: number;
       /** No permission for a while: the cards are played as this effect resolves (a castNow follows, CR 608.2g). */
       now?: true;
-      /** With now: the source remembers them as "exiled with ~" (CR 607.2a). */
+      /** The source remembers them as "exiled with ~" (CR 607.2a). */
       linked?: true;
       /** "You may play that card without paying its mana cost" (CR 118.9). */
       free?: true;
@@ -1497,6 +1497,8 @@ export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 
   | 'revealed'
   /** Put into a library by a move that keeps count (StepIR move tally): "then draw that many cards". */
   | 'tucked'
+  /** Put into a graveyard by a move (StepIR move): "then ~ deals that much damage". */
+  | 'buried'
   /** Put onto the battlefield by a move (StepIR move): "if you put a Cave onto the battlefield this way". */
   | 'entered';
 /** Amounts an instruction of the resolving effect really caused (CR 119, 120.10, 122). */

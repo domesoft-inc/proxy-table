@@ -124,3 +124,15 @@ it('"there are three counters on it" after counters put on the card itself', () 
   t.cast(0, 'Test Cow'); t.settle();
   expect([t.sc.find('Test Host').zone, t.sc.find('Test Cow').zone]).toEqual(['graveyard', 'battlefield']);
 });
+
+it('"if there are cards exiled with ~, put them into their owner\'s graveyard, then ~ deals that much damage": as many as went there', () => {
+  const t = table([host("When ~ enters, draw a card.\nWhenever you cast a spell, exile the top card of your library. You may play that card for as long as it remains exiled.\nAt the beginning of your end step, if there are cards exiled with ~, put them into their owner's graveyard, then ~ deals that much damage to each opponent.")],
+    [creature('Test Elk', '{G}', 2, 2), creature('Test Cow', '{G}', 2, 2)]);
+  const before = t.life(1);
+  t.cast(0, 'Test Elk'); t.settle(); t.cast(0, 'Test Cow'); t.settle();
+  expect(t.sc.state.zones.exile).toHaveLength(2);
+  nextTurn(t);
+  expect([before - t.life(1), t.sc.state.zones.exile.length]).toEqual([2, 0]);
+  nextTurn(t); nextTurn(t);   // Nothing there at the next end step of theirs.
+  expect(before - t.life(1)).toBe(2);
+});

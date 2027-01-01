@@ -519,6 +519,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\beach player returns to their hand all cards they own exiled with ~/g, "return all cards exiled with ~ to their owners' hands"],
   [/\bput each card exiled with ~ into its owner's hand/g, "return all cards exiled with ~ to their owners' hands"],
   [/\bchoose a card at random exiled with ~ and put (?:that card|it)\b/g, 'put a card exiled with ~ at random'],
+  [/\bif there are cards exiled with ~, put them into their (owner's graveyard|owners' graveyards)/g, 'if there are one or more cards exiled with ~, put all cards exiled with ~ into their $1'],
   // ("... one of them", "put them": of the cards, which nothing else in the sentence would say.)
   [/\bif (?:a card is|there are cards) exiled with ~(?![^\n]*\b(?:them|those|it|they)\b)/g, 'if there are one or more cards exiled with ~'],
   [/\bput a card you own exiled with ~ into your hand/g, "return a card you own exiled with ~ to its owner's hand"],
