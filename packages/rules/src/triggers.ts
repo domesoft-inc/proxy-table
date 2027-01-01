@@ -621,6 +621,7 @@ interface Fact {
   /** For a die: what it showed, and how many sides it has; for a clash: whether that player won. For damage: TriggerMore amount. */
   result?: number;
   sides?: number;
+  natural?: number;
   won?: boolean;
   total?: number;
   /** For a cast: which of that player's spells this turn it is (1 for the first). */
@@ -1086,7 +1087,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'coin':
       return b.won ? [{ ...base, ev: 'winsFlip', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }] : [];
     case 'roll':
-      return [{ ...base, ev: 'rolls', subject: null, player: b.seat, result: b.result, sides: b.sides, bindings: { player: { player: b.seat }, amount: { n: b.result }, rolled: { n: b.result } } }];
+      return [{ ...base, ev: 'rolls', subject: null, player: b.seat, result: b.result, sides: b.sides, natural: b.natural ?? b.result, bindings: { player: { player: b.seat }, amount: { n: b.result }, rolled: { n: b.result } } }];
     case 'dungeonDone':
       return [{ ...base, ev: 'completesDungeon', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'designation':
@@ -1350,7 +1351,7 @@ function plainMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, l
     const by = fact.bindings.targeter;
     if (!by || !('obj' in by) || findObject(state, by.obj)?.stack?.kind !== 'spell') return false;
   }
-  if (when.result !== undefined && (fact.result === undefined || !compare(fact.result, when.result[0], when.result[1]))) return false;
+  if (when.result !== undefined && (fact.result === undefined || !compare(when.more?.natural ? fact.natural ?? fact.result : fact.result, when.result[0], when.result[1]))) return false;
   if (when.byActivated) {
     const by = fact.bindings.targeter;
     if (!by || !('obj' in by) || findObject(state, by.obj)?.stack?.kind !== 'activated') return false;

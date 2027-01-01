@@ -353,9 +353,11 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
 
   // Everything below happens at the same moment (CR 704.3): what changes in place first, then
   // every move together, then the losses.
+  // What leaves in this check is remembered as it was before any of it happened, with its counters of both kinds (CR 704.8).
+  const leaving = new Set(found.moves.map((m) => m.obj));
   for (const { obj: id, n } of found.cancel) {
     const obj = findObject(state, id);
-    if (!obj) continue;
+    if (!obj || leaving.has(id)) continue;
     for (const kind of ['+1/+1', '-1/-1']) {
       const left = (obj.counters[kind] ?? 0) - n;
       if (left > 0) obj.counters[kind] = left;

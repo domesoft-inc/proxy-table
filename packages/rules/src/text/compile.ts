@@ -1023,6 +1023,8 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const loneShare = (v: unknown): boolean => v !== null && typeof v === 'object'
     && (((v as { t?: unknown }).t === 'target' && (v as { i?: unknown }).i === 0 && (v as { req?: TargetReq }).req?.shareWithPrevious === true) || Object.values(v).some(loneShare));
   if (loneShare(numbered)) return unread(span.text, span, '"shares a card type with it" is read only after another target');
+  // "Up to X target cards ..., where X is the number of permanents target opponent controls": how many there may be hangs on a target not chosen yet (CR 601.2c).
+  if (countsOnTarget(numbered)) return unread(span.text, span, 'how many targets there are hangs on another target');
   if (numbered.kind === 'triggered' && strayLki(numbered.effect.steps)) return unread(span.text, span, 'what "it was" speaks of');
   const draft = { ...numbered, conf: 'understood', span } as AbilityIR;
   const conf = confidenceOf(draft);
@@ -1037,6 +1039,10 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const out = { ...numbered, conf, span } as AbilityIR;
   return why.length > 0 ? { ...out, why: why.join('; ') } : out;
 }
+
+/** Whether how many targets there may be is itself told by a target. */
+const countsOnTarget = (v: unknown): boolean => v !== null && typeof v === 'object'
+  && (((v as { t?: unknown }).t === 'target' && /"t":"target"/.test(JSON.stringify((v as { req?: TargetReq }).req?.upTo ?? null))) || Object.values(v).some(countsOnTarget));
 
 /** What asks the turn's log only at one moment: "if an opponent cast a blue spell this turn, you may pay {R} rather than ...", counters something enters with. */
 function turnedAsItHappens(ir: AbilityIR): boolean {

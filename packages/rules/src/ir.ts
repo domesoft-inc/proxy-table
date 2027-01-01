@@ -2492,6 +2492,8 @@ export interface TriggerMore {
   atBattle?: true;
   /** For rolls: "a die's highest natural result". For clashes: "you clash and win". */
   highest?: true;
+  /** For rolls: "a natural 20", by what the die shows, before anything is added or taken away (CR 706.2). */
+  natural?: true;
   won?: true;
   /** For attacks: nothing else attacks the player it attacks ("attacks a player alone", CR 508.1). */
   onlyThere?: true;

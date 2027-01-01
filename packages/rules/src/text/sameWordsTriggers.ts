@@ -67,7 +67,6 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/\b([Ww]henever a permanent) owned by another player is put into\b/g, "$1 you don't own is put into"],
   [/\b([Ww]henever) (an? [a-z ]*spell) is cast during your turn\b/g, '$1 a player casts $2 during your turn'],
   [/\bduring your main phase, that Mount or Vehicle\b/g, 'during your main phase, that permanent'],
-  [/\b([Ww]hen) you roll a natural 20\b/g, '$1 you roll a 20'],
   [/\bput a card you put into your graveyard this way into your hand\b/g, 'put that card into your hand'],
   [/\b(put|return) the exiled card into its owner's hand\b/g, "return the exiled card to its owner's hand"],
   [/\b([Ww]hen ~ attacks), exile it at end of combat, then return it\b/g, '$1, at end of combat, exile it, then return it'],
@@ -131,6 +130,7 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   // What was revealed or exiled from the top of that player's library is theirs, so "their hand" is its owner's (CR 108.3, 400.3).
   [/\b((?:that|defending) player reveals the top card of their library\. If it's an? [a-z]+ card), that player puts (?:it|that card) into their hand\b/g, "$1, return it to its owner's hand"],
   [/\b(that player (?:exiles|reveals) the top card of their library\. If it's an? [a-z]+ card), (?:that|the) player puts (?:it|that card) onto the battlefield\./g, "$1, put it onto the battlefield under its owner's control."],
+  [/\bif (?:this card|~) is the only creature card in your graveyard, you may return (?:this card|~) to the battlefield\b/g, "if there are no other creature cards in your graveyard, you may return this card from your graveyard to the battlefield"],   // (Said so, it works from there: CR 113.6.)
   [/\bif (?:this card|~) is the only creature card in your graveyard, /g, "if there are no other creature cards in your graveyard, "],
   // (Only planeswalkers have loyalty abilities, CR 606.1.)
   [/\bif you've activated a loyalty ability this turn\b/g, "if you've activated a loyalty ability of a planeswalker this turn"],
@@ -188,10 +188,10 @@ export const SAME_AS_TOO: readonly [RegExp, string | ((...found: string[]) => st
   [/\btap all untapped creatures that share a creature type with it or untap all tapped creatures that share a creature type with it\b/g, "you may tap all untapped creatures that share a creature type with it. Or else, untap all tapped creatures that share a creature type with it"],
   [/\b(defending player sacrifices a creature) of their choice that's blocking it\b/g, '$1 blocking it'],
   [/\byou may pay (\{\d+\}|\d+ life) and exile it\. If you do, create\b/g, 'you may pay $1. If you do, exile it. If a card is exiled this way, create'],
-  // What is searched for is asked about before instead of after: nothing changes in between.
+  // What is searched for is asked about before instead of after: nothing changes in between. (Never as an "if" right after the event, which would be a condition to trigger at all, CR 603.4.)
   [/\bsearch your library for (an? [^.,]+ card) and reveal it\. If (an opponent controls more lands than you), put it onto the battlefield tapped\. Otherwise, put it into your hand\. Then shuffle\b/g, 'if $2, search your library for $1, put it onto the battlefield tapped, then shuffle. Otherwise, search your library for $1, reveal it, put it into your hand, then shuffle'],
-  [/\byou may search your library for (an? [^.,]+ card), reveal it, then shuffle and put that card on top\. If you control (an? [A-Z][a-z]+), put that card onto the battlefield tapped instead\b/g, "if you don't control $2, you may search your library for $1, reveal it, then shuffle and put that card on top. If you control $2, you may search your library for $1, put it onto the battlefield tapped, then shuffle"],
-  [/\byou may search your library for (an? [^.,]+ card), reveal it, then shuffle\. Put that card into your hand if you control (an? [A-Z][a-z]+)\. Otherwise, put that card on top of your library\b/g, "if you don't control $2, you may search your library for $1, reveal it, then shuffle and put that card on top. If you control $2, you may search your library for $1, reveal it, put it into your hand, then shuffle"],
+  [/\byou may search your library for (an? [^.,]+ card), reveal it, then shuffle and put that card on top\. If you control (an? [A-Z][a-z]+), put that card onto the battlefield tapped instead\b/g, "you may search your library for $1, reveal it, then shuffle and put that card on top. If you control $2, instead you may search your library for $1, put it onto the battlefield tapped, then shuffle"],
+  [/\byou may search your library for (an? [^.,]+ card), reveal it, then shuffle\. Put that card into your hand if you control (an? [A-Z][a-z]+)\. Otherwise, put that card on top of your library\b/g, "you may search your library for $1, reveal it, then shuffle and put that card on top. If you control $2, instead you may search your library for $1, reveal it, put it into your hand, then shuffle"],
   // (It triggers once each turn: several at one time make no difference.)
   [/^(Whenever one or more \+1\/\+1 counters are put on )one or more ([A-Z][a-z]+)s (you control, [^\n.]+\. This ability triggers only once each turn\.)/gm, '$1a $2 $3'],
   [/\bIf a card is put into exile this way\b/g, 'If a card is exiled this way'],

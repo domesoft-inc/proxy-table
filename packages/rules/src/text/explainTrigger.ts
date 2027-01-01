@@ -72,7 +72,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
       if (w.causedBy) return (w.itself ? 'When' : 'Whenever') + ' a spell or ability an opponent controls causes you to discard ' + (w.itself ? '~' : card(false));
       if (w.cycling) return 'Whenever ' + who + ' cycle' + s + ' ' + card(false);
       return 'Whenever ' + who + ' discard' + s + ' ' + card(w.oneOrMore === true);
-    case 'rolls': return 'Whenever ' + who + ' roll' + s + ' a ' + (w.result ? w.result[1] + (w.result[0] === '>=' ? ' or higher' : w.result[0] === '<=' ? ' or lower' : '') : 'die');
+    case 'rolls': return 'Whenever ' + who + ' roll' + s + (w.more?.natural ? ' a natural ' : ' a ') + (w.result ? w.result[1] + (w.result[0] === '>=' ? ' or higher' : w.result[0] === '<=' ? ' or lower' : '') : 'die');
     case 'winsFlip': return 'Whenever ' + who + ' win' + s + ' a coin flip';
     case 'getsCounters': return 'Whenever ' + who + ' get' + s + ' one or more ' + (w.counter === 'energy' ? '{E}' : w.counter + ' counters');
     case 'countersPut':

@@ -22,7 +22,6 @@ describe('read', () => {
     "Choose target permanent an opponent controls. Search that player's library for a card with the same name and put it onto the battlefield under your control. Then that player shuffles.",
     "Target creature gets +2/+2 until end of turn. If it's an enchantment creature or legendary creature, instead put a +1/+1 counter on it and it gets +1/+1 until end of turn.",
     'Target creature gets +2/+2 until end of turn. Clash with an opponent. If you win, that creature gets an additional +2/+2 and gains trample until end of turn.',
-    'Return up to X target cards from your graveyard to your hand, where X is the number of black permanents target opponent controls as you cast this spell.',
     "Return target creature card from your graveyard to the battlefield. Then if it isn't your main phase, draw a card.",
     'Put target creature on top of its owner\'s library, then fateseal 2.',
   ])('%s', (text) => expect(readings(written('Test Spell', 'Sorcery', '{B}', text))).toEqual(['understood']));
@@ -31,6 +30,9 @@ describe('read', () => {
     'Kicker {1}\nPrevent the next 2 damage that would be dealt to any target this turn. If this spell was kicked, prevent the next 4 damage that would be dealt to that permanent or player this turn instead.',
     'Kicker {1}{G}\nTarget creature gains trample until end of turn. Whenever that creature deals combat damage this turn, if this spell was kicked, you gain life equal to that damage.',
   ])('%s', (text) => expect(readings(written('Test Spell', 'Instant', '{B}', text))).toEqual(['understood', 'understood']));
+  it('not how many targets there are by what another target controls: X was always 0 (CR 601.2c)', () => {
+    expect(readings(written('Test Spell', 'Sorcery', '{B}', 'Return up to X target cards from your graveyard to your hand, where X is the number of black permanents target opponent controls as you cast this spell.'))).toEqual(['none']);
+  });
   it('of permanents', () => {
     expect(readings(written('Test Host', 'Creature — Bear', '{B}', 'Pay 1 life: Until end of turn, whenever target creature you control deals combat damage to a creature, destroy the damaged creature.', { pt: '1/1' }))).toEqual(['understood']);
     expect(readings(written('Test Host', 'Creature — Bear', '{B}', "{1}: ~ deals 1 damage to target creature that's blocking it.", { pt: '1/1' }))).toEqual(['understood']);
