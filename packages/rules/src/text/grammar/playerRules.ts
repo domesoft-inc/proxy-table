@@ -246,8 +246,8 @@ function countable(q: Quantity): boolean {
   if ('countersOn' in q) return q.countersOn.t === 'self';
   if ('ofSpell' in q || 'playerCounters' in q) return true;
   if ('happened' in q || 'playersWho' in q || 'countersAmong' in q || 'commanderCasts' in q || 'startingLife' in q || 'commandersValue' in q) return true;
-  // "Where X is ~'s power": of the permanent that says so, as it is now.
-  if ('stat' in q) return q.of.t === 'self';
+  // "Where X is ~'s power", "equipped creature's power": of the permanent that says so, or that it is attached to, as it is now.
+  if ('stat' in q) return q.of.t === 'self' || q.of.t === 'equipped' || q.of.t === 'enchanted';
   if ('cards' in q) return q.of === 'you';
   if ('lifeOf' in q) return q.lifeOf === 'you';
   if ('times' in q) return countable(q.of);

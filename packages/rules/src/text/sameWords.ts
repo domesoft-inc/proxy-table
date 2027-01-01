@@ -125,6 +125,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b([Cc]reate (?:an?|X|[a-z]+) (?:tapped )?\d+\/\d+ )([^.,\n"]*?\bcreature tokens?\b[^.,\n"]*?) that(?:'s| are) all colors\b/g, '$1white, blue, black, red, and green $2'],
   // "... token named Cloud Sprite. It has flying and "..."": what it has, said in its own sentence (CR 111.3).
   [/\b([Cc]reates? an? [^.\n"]*? creature token named [^.,\n"]+)\. It has ((?:[a-z][a-z ,]* )?"[^"\n]+")(?=\s*(?:$|[A-Z(]))/gm, '$1 with $2.'],
+  // A creature deals no combat damage to itself (CR 510.1): "another" says nothing here.
+  [/^If another creature would deal combat damage to equipped creature, it deals double that damage to equipped creature instead\.$/gm, 'If a creature would deal combat damage to equipped creature, it deals double that damage instead.'],
   [/\btwo times X\b/g, 'twice X'],
   [/(\bEach opponent) may discard a card\. If they don't, they lose (\d+) life\./g, '$1 loses $2 life unless they discard a card.'],
   // "That creature" is the one the Aura was on as it left.

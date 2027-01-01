@@ -899,7 +899,10 @@ function finish(asRead: AbilityBody, span: Span, extraWhy?: string, loose = fals
   if (unsettled.kind === 'triggered' && JSON.stringify(unsettled).includes('"bound":"timesPaid"') && !((unsettled.when.ev === 'enters' || unsettled.when.ev === 'cast') && unsettled.when.filter?.nameIsSelf === true)) return unread(span.text, span, 'how often what was kicked');
   // "The amount of life you gained": of the event that says so, and of no other (CR 603.2, 608.2h).
   const life = /\b(?:amount of|each 1) life you (gained|lost)\b(?! this turn)/i.exec(span.text)?.[1];
-  if (life !== undefined && !(unsettled.kind === 'triggered' && unsettled.when.ev === (life === 'gained' ? 'gainsLife' : 'losesLife') && unsettled.when.whose === 'your' && !unsettled.when.or)) return unread(span.text, span, 'which life was ' + life);
+  const ofThatLife = (x: AbilityBody): boolean => x.kind === 'triggered' && x.when.ev === (life === 'gained' ? 'gainsLife' : 'losesLife') && x.when.whose === 'your' && !x.when.or;
+  // (Said inside an ability something is given: of that ability's own event.)
+  const handed = unsettled.kind === 'static' && !/\blife you (?:gained|lost)\b/i.test(span.text.replace(/"[^"]*"/g, '')) ? unsettled.mods.flatMap((m) => ('modify' in m && m.modify.k === 'addAbilities' ? m.modify.abilities : [])) : [];
+  if (life !== undefined && !ofThatLife(unsettled) && !(handed.length > 0 && handed.every(ofThatLife))) return unread(span.text, span, 'which life was ' + life);
   // "Whenever you cast a spell ..., ~ deals that much damage": how much only an equal mana value or a count of targets says (triggers.ts castBindings).
   if (unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.aimed && unsettled.when.filter?.manaValueVs?.cmp !== '='
     && /"(?:n|p|t)":\{"bound":"amount"\}/.test(JSON.stringify({ ...unsettled.effect.steps[0], body: null, ifYouDo: null, then: null, otherwise: null, cost: null }))) return unread(span.text, span, 'how much "that much" is');
