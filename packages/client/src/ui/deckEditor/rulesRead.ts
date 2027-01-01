@@ -2,7 +2,7 @@
 // works it out on the server (packages/server/src/game/rules/cards.ts): the same compiler, the same
 // three verdicts, the same Commander deck check. Nothing here is sent anywhere.
 import type { Card, CardRef, RulesCard, RulesCardReport } from '@proxytable/shared';
-import { checkDeck, compileCard, defKey, explainAbility, isAutomatic, learnKeywords, learnNames, makeDef, makeLibrary, type AbilityIR, type CardDef, type DefKey, type WireCard } from '@proxytable/rules';
+import { cardIsAutomatic, checkDeck, compileCard, defKey, explainAbility, learnKeywords, learnNames, makeDef, makeLibrary, type AbilityIR, type CardDef, type DefKey, type WireCard } from '@proxytable/rules';
 import { deckCardData, type CardSource } from '../../net/rulesCards.js';
 
 const OWNER = 0;
@@ -70,7 +70,7 @@ function report(def: CardDef): RulesCardReport {
   return {
     name: def.name,
     reading: abilities.every((a) => a.conf === 'understood') ? 'full' : abilities.every((a) => a.conf === 'none') ? 'none' : 'partly',
-    automatic: abilities.every(isAutomatic),
+    automatic: cardIsAutomatic(def),
     token: def.isToken,
     abilities: abilities.map((a) => ({ text: a.span.text, conf: a.conf, reads: explained(a) })),
     notes: [...(def.compiled?.notes ?? [])],

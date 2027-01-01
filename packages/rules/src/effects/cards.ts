@@ -87,7 +87,7 @@ function winInstead(run: Run, seat: Seat): void {
   if (!isPlaying(state, seat) || !playerOf(state, seat).wonByDraw) return;
   delete playerOf(state, seat).wonByDraw;
   if (cantWin(state, lib, seat)) return;
-  eliminatePlayers(state, lib, opponentsOf(state, seat).map((o) => ({ seat: o, why: 'effect' as const })));
+  eliminatePlayers(state, lib, opponentsOf(state, seat).map((o) => ({ seat: o, why: 'effect' as const, won: true as const })));
 }
 
 export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = null): Out {
@@ -750,7 +750,8 @@ function finishDig(run: Run, step: Extract<StepIR, { op: 'dig' }>, seat: Seat, t
   } else if (step.rest === 'top' && step.order && rest.length > 1) {
     // The first chosen on top; each is a new object, so the look ends here (CR 400.7, 401.4).
     tuck(run, rest, 'top');
-  } else if (step.rest === 'graveyard' || step.rest === 'hand') moveAll(run, rest, step.rest, 'effect');
+  } else if (step.rest === 'graveyard') moveNoted(run, 'milled', rest, 'graveyard', 'effect');   // "each card put into your graveyard this way" (results.ts)
+  else if (step.rest === 'hand') moveAll(run, rest, step.rest, 'effect');
   memo.them = moved;
   const short = step.shortProliferates ? Math.max(0, (whole(quantity(run, step.take)) ?? 0) - moved.length) : 0;
   if (short > 0) return Array.from({ length: short }, () => ({ op: 'proliferate' as const }));

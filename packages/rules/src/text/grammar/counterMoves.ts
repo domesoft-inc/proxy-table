@@ -2,7 +2,7 @@
 // permanents the instruction before put counters on.
 import type { Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase } from './filter.js';
 import { itRef, objectRef, target } from './target.js';
@@ -43,4 +43,17 @@ const takeSome: P<Steps> = map(
       : (kind !== undefined && !m.upTo && m.n !== undefined) || (from.t === 'each' && m.n !== undefined) ? null
         : [{ op: 'takeCounters', from, ...(kind !== undefined ? { kind } : {}), ...m }]));
 
-export const counterMoves: P<Steps> = alt(putThose, moveAny, chooseAmong, takeSome);
+/** One thing that has counters, and how the next words speak of it. */
+const oneHolder = (on: Ref): on is Extract<Ref, { t: 'target' }> => on.t === 'target' && on.req.max === 1 && (on.req.what === 'object' || (on.req.what === 'any' && on.req.permanent === true));
+const sameHolder = alt(map(lit('that permanent or player'), () => 'any' as const), map(alt(lit('that permanent'), word('it')), () => 'object' as const));
+/** "For each kind of counter on target permanent or player, give that permanent or player another counter of that kind". */
+const moreOfEach: P<Steps> = map(seq(lit('for each kind of counter on'), target, punct(','), alt(
+  map(seq(word('give'), sameHolder, lit('another counter of that kind')), ([, h]) => h), map(seq(lit('put another counter of that kind on'), sameHolder), ([, h]) => h))), ([, on, , h]) =>
+  (oneHolder(on) && on.req.what === h ? [{ op: 'anotherCounter', on, each: true }] : null));
+/** "Choose a counter on target permanent. Put an additional counter of that kind on that permanent" (CR 608.2d): two sentences, one instruction. */
+export const chosenKindMore: P<Steps> = map(seq(lit('choose a counter on'), target, punct('.'), alt(
+  map(seq(word('give'), sameHolder, lit('another counter of that kind')), ([, h]) => h),
+  map(seq(word('put'), alt(word('another'), lit('an additional')), lit('counter of that kind on'), sameHolder), ([, , , h]) => h))), ([, on, , h]) =>
+  (oneHolder(on) && on.req.what === h ? [{ op: 'anotherCounter', on }] : null));
+
+export const counterMoves: P<Steps> = alt(putThose, moveAny, chooseAmong, takeSome, moreOfEach);

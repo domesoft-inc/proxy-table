@@ -109,7 +109,9 @@ export const aboutAttached: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(attachedWords, lit('attacked this turn')), ([what]) => ({ c: 'attacked' as const, what })),
   map(seq(attachedWords, alt(lit("didn't attack this turn"), lit('did not attack this turn'))), ([what]) => ({ c: 'not' as const, cond: { c: 'attacked' as const, what } })),
   map(seq(lit('~ is'), word('equipped', 'attached'), word('to'), word('a', 'an'), filterPhrase), ([, how, , , f]) =>
-    (f.plural || f.f.controller !== undefined ? null : { c: 'is' as const, what: { t: how === 'equipped' ? 'equipped' as const : 'enchanted' as const }, filter: withoutZone(f.f) })),
+    (f.plural || (f.f.controller !== undefined && f.f.controller !== 'you') ? null : { c: 'is' as const, what: { t: how === 'equipped' ? 'equipped' as const : 'enchanted' as const }, filter: withoutZone(f.f) })),
+  map(seq(lit("~ isn't attached to"), word('a', 'an'), filterPhrase), ([, , f]) =>
+    (f.plural || (f.f.controller !== undefined && f.f.controller !== 'you') ? null : { c: 'not' as const, cond: { c: 'is' as const, what: { t: 'enchanted' as const }, filter: withoutZone(f.f) } })),
 );
 
 /** "~ is tapped", "~ has flying", "~ has three or more charge counters on it". */
@@ -121,6 +123,7 @@ const aboutSelf: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('~ is attacking or'), opt(lit('~ is')), word('blocking')), () => ({ c: 'any' as const, conds: [{ attacking: true as const }, { blocking: true as const }].map((filter) => ({ c: 'is' as const, what: SELF, filter })) })),
   map(seq(lit('~'), doesntHave, keywordName), ([, , kw]) => ({ c: 'not' as const, cond: { c: 'is' as const, what: SELF, filter: { keyword: kw } } })),
   map(seq(lit('~'), word('is'), isA), ([, , filter]) => ({ c: 'is' as const, what: SELF, filter })),
+  map(seq(lit('~'), alt(lit("isn't"), lit('is not')), isA), ([, , filter]) => ({ c: 'not' as const, cond: { c: 'is' as const, what: SELF, filter } })),
   map(seq(lit('~ has'), soMany, counterKind, onIt), ([, n, kind]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind }, cmp: n[0], b: n[1] })),
   map(seq(lit('~ has'), atLeast, someCounters), ([, n]) => ({ c: 'compare' as const, a: { countersOn: SELF, kind: '*' }, cmp: n[0], b: n[1] })),
   map(seq(lit('there are no'), counterKind, word('counter', 'counters'), lit('on ~')), ([, kind]) => noCounter(SELF, kind)),

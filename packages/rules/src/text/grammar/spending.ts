@@ -9,7 +9,7 @@
 import type { ObjectFilter, SpendRestrictionIR } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, opt, punct, seq, word } from './kit.js';
+import { alt, lit, many, map, not, opt, punct, seq, word } from './kit.js';
 import { filterPhrase } from './filter.js';
 import { subtype } from './vocab.js';
 
@@ -40,19 +40,31 @@ const spellsSaid: P<SpendRestrictionIR> = alt<P<SpendRestrictionIR>[]>(
     return types.length > 0 && subtypes.length > 0 ? { k: 'spells' as const, filter: { anyOf: [{ types }, { subtypes }] } } : null;
   }),
   map(seq(opt(word('a')), word('kicked'), spellWord), () => ({ k: 'spells' as const, kicked: true as const })),
+  map(seq(opt(word('a')), lit('face-down'), spellWord), () => ({ k: 'spells' as const, faceDown: true as const })),
+  map(seq(opt(word('a')), spellWord, lit('from anywhere other than your hand')), () => ({ k: 'spells' as const, elsewhere: true as const })),
   map(seq(opt(word('a')), spellWord, fromZone), ([, , from]) => ({ k: 'spells' as const, from })),
   map(seq(opt(word('a', 'an')), filterPhrase), ([, r]) => {
     const f = r.f.zone === 'stack' ? bare(r.f) : null;
     return f && Object.keys(f).length > 0 ? { k: 'spells' as const, filter: f } : null;
   }),
 );
+/** What is no spell and no plain ability: the special actions (CR 116.2), and the abilities called by another name. */
+const specialSaid: P<SpendRestrictionIR> = alt<P<SpendRestrictionIR>[]>(
+  map(alt(lit('foretell cards'), lit('foretell a card from your hand')), () => ({ k: 'abilities' as const, sort: 'foretell' as const })),
+  map(alt(lit('unlock doors'), lit('unlock a door')), () => ({ k: 'abilities' as const, sort: 'unlock' as const })),
+  map(alt(lit('turn permanents face up'), lit('turn a permanent face up')), () => ({ k: 'abilities' as const, sort: 'turnUp' as const })),
+  map(alt(lit('turn creatures face up'), lit('turn a creature face up')), () => ({ k: 'abilities' as const, sort: 'turnUp' as const, filter: { types: ['creature' as const] } })),
+  map(lit('gain a class level'), () => ({ k: 'abilities' as const, sort: 'classLevel' as const })),
+  map(alt(lit('activate power-up abilities'), lit('activate a power-up ability')), () => ({ k: 'abilities' as const, sort: 'powerUp' as const })),
+  map(alt(lit('pay a disturb cost'), lit('pay disturb costs')), () => ({ k: 'spells' as const, disturb: true as const })),
+);
 /** "activate an ability", "activate abilities of artifact sources": of anything, or of sources of one description. */
-const abilitiesSaid: P<SpendRestrictionIR> = alt<P<SpendRestrictionIR>[]>(map(seq(word('activate'), alt(lit('an equip ability'), lit('equip abilities'))), () => ({ k: 'abilities' as const, equip: true as const })), sourceAsSpell(map(seq(word('activate'), alt(lit('an ability'), word('abilities')), opt(seq(word('of'), opt(word('a', 'an')), filterPhrase))), ([, , of]): SpendRestrictionIR | null => {
+const abilitiesSaid: P<SpendRestrictionIR> = alt<P<SpendRestrictionIR>[]>(map(seq(word('activate'), alt(lit('an equip ability'), lit('equip abilities'))), () => ({ k: 'abilities' as const, sort: 'equip' as const })), specialSaid, sourceAsSpell(map(seq(word('activate'), alt(lit('an ability'), word('abilities')), opt(seq(word('of'), opt(word('a', 'an')), filterPhrase))), ([, , of]): SpendRestrictionIR | null => {
   if (!of) return { k: 'abilities' };
   const f = bare(of[2].f);
   return f && Object.keys(f).length > 0 ? { k: 'abilities', filter: f } : null;
 })));
-const orElse = alt(seq(opt(punct(',')), word('or', 'and'), opt(word('to'))));
+const orElse = alt(seq(opt(punct(',')), word('or', 'and'), opt(word('to'))), seq(punct(','), not(word('or', 'and'))));
 /** Purposes one after another, of which any will do: "cast an Elf spell or activate an ability of an Elf source", "cast instant spells, or activate abilities". */
 const purposes: P<SpendRestrictionIR> = map(seq(alt<P<SpendRestrictionIR>[]>(map(seq(word('cast'), spellsSaid), ([, r]) => r), abilitiesSaid), many(seq(orElse, opt(word('cast')), alt<P<SpendRestrictionIR>[]>(abilitiesSaid, spellsSaid)))), ([first, more]): SpendRestrictionIR =>
   (more.length === 0 ? first : { k: 'oneOf', of: [first, ...more.map((m) => m[2])] }));
@@ -117,6 +129,7 @@ export const moreRestrictions: P<SpendRestrictionIR>[] = [
   map(seq(lit("this mana can't be spent to cast"), alt<P<{ filter?: ObjectFilter; from?: 'hand' }>[]>(
     map(seq(opt(word('a')), spellWord, lit('from your hand')), () => ({ from: 'hand' as const })),
     map(seq(opt(word('a', 'an')), filterPhrase), ([, r]) => { const f = r.f.zone === 'stack' ? bare(r.f) : null; return f && Object.keys(f).length > 0 ? { filter: f } : null; }),
+    map(word('spells'), () => ({})),
   )), ([, not]): SpendRestrictionIR => ({ k: 'notSpells', ...not })),
   // Any other list of purposes, read last: what the wordings above say in one description stays as they say it.
   map(seq(HEAD, purposes), ([, r]) => r),

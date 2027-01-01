@@ -66,6 +66,8 @@ export function staticAmount(q: Quantity): boolean {
   if ('lifeOf' in q) return q.lifeOf === 'you';
   if ('countersOn' in q) return q.countersOn.t === 'self';
   if ('happened' in q || 'startingLife' in q) return true;
+  // "The number of creatures that entered under your control this turn": by what each was as it entered (statics.ts).
+  if ('turned' in q) return q.turned === 'entered' && (q.who === 'you' || q.who === 'anyone') && q.greatest === undefined && Object.keys(q.filter).every((k) => ['types', 'allTypes', 'supertypes', 'subtypes'].includes(k));
   if ('times' in q) return staticAmount(q.of);
   if ('minus' in q) return staticAmount(q.minus[0]) && staticAmount(q.minus[1]);
   return false;

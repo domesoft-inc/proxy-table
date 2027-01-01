@@ -22,17 +22,18 @@ import { amountNow, branchNow, colorsOf, isAmongMana, isLandsMana, landsCouldPro
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { countersOf } from './filterMore.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
+import { disturbCost } from './castWays.js';
 import { devotion } from './statics.js';
 import { clone } from './clone.js';
 import { identity } from './commander.js';
 import type { ManaSource, Outcome, Refusal } from './contracts.js';
-import { LIFE_BARRED, reducedActivation } from './costs.js';
+import { LIFE_BARRED, noteSource, reducedActivation } from './costs.js';
 import { plainRider, riderLife, runRider } from './manaRider.js';
 import { addsMana } from './text/grammar/addsMana.js';
 import { exert } from './exert.js';
 import { NO_ENERGY, energyOf, payEnergy } from './energy.js';
 import { emit } from './events.js';
-import type { AbilityOf, AmongMana, EachColorMana, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from './ir.js';
+import type { AbilityOf, AbilitySort, AmongMana, EachColorMana, LandsMana, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
 import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task, ZoneName, TaskOf } from './state.js';
 import type { Json } from './state.js';
@@ -408,11 +409,34 @@ export function restrictionWith(r: SpendRestrictionIR, c: Chosen): SpendRestrict
   return { ...r, filter: fill(r.filter) };
 }
 
+/** Whether an ability is of the sort a cost change, or a spending restriction, names. */
+export function isOfSort(ir: AbilityOf<'activated'>, sort: AbilitySort | 'turnUp' | 'classLevel' | undefined): boolean {
+  switch (sort) {
+    // A special action is no ability, though it is written as one (CR 116.2): only a change that names it means it.
+    case undefined: return ir.special === undefined;
+    case 'unlock': case 'plot': case 'foretell': return ir.special?.k === sort;
+    // Turning a permanent face up for any cost (CR 116.2b), and gaining a level of a Class (CR 717.2).
+    case 'turnUp': return ir.special?.k === 'turnUp';
+    case 'classLevel': { const first = ir.effect.steps[0]; return first?.op === 'designate' && /^level\d/.test(first.as); }
+    // CR 702.37b: a megamorph cost is a morph cost; a disguise cost is not.
+    case 'morph': return ir.special?.k === 'turnUp' && /\((?:mega)?morph\b/.test(ir.span.text);
+    case 'cycling': return ir.cost.parts.some((p) => p.k === 'discard' && p.cycling === true);
+    case 'equip': return isEquip(ir);
+    case 'exhaust': return ir.exhaust === true;
+    case 'powerUp': return ir.powerUp === true;
+    case 'loyalty': return ir.loyalty !== undefined;
+    case 'ninjutsu': return ir.shown === true && /^(?:commander )?ninjutsu\b/i.test(ir.span.text);
+  }
+}
+
 /** What a payment is for: the object on the stack and the thing it counts as for a restriction. */
-export interface PayTarget { kind: 'spell' | 'ability'; d: Derived | null; /** An ability with {X} in its activation cost. */ xCost?: boolean; /** The zone a spell is cast from. */ from?: ZoneName | null; /** The spell is kicked (CR 702.33d). */ kicked?: boolean; /** An equip ability (CR 702.6a). */ equip?: boolean }
+export interface PayTarget { kind: 'spell' | 'ability'; d: Derived | null; /** An ability with {X} in its activation cost. */ xCost?: boolean; /** The zone a spell is cast from. */ from?: ZoneName | null; /** The spell is kicked (CR 702.33d). */ kicked?: boolean; /** The ability, or the special action written as one. */ ir?: AbilityOf<'activated'>; /** Cast for its disturb cost (CR 702.146a). */ disturb?: boolean }
 
 /** Whether it is an equip ability. */
 export const isEquip = (ir: AbilityOf<'activated'>): boolean => /^equip\b/i.test(ir.span.text) && ir.effect.steps[0]?.op === 'attach';
+
+/** Whether a spell was cast for its disturb cost: the back face of a card that has it, from a graveyard (CR 702.146a). */
+const isDisturbed = (state: GameState, lib: CardLibrary, obj: GameObject): boolean => obj.face === 'back' && obj.stack?.castFrom === 'graveyard' && disturbCost(state, lib, obj) !== null;
 
 /** The target for forObj: a spell is itself, an ability is its source as it was (CR 113.7a). null: not known. */
 export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | null): PayTarget | null {
@@ -421,9 +445,9 @@ export function payTargetOf(state: GameState, lib: CardLibrary, forObj: ObjId | 
   if (!obj) return null;
   if (obj.stack && obj.stack.kind !== 'spell') {
     const ir = obj.stack.ability;
-    return { kind: 'ability', d: obj.stack.sourceLki, xCost: ir?.kind === 'activated' && (ir.cost.mana ?? []).some((s) => s.kind === 'x'), equip: ir?.kind === 'activated' && isEquip(ir) };
+    return { kind: 'ability', d: obj.stack.sourceLki, xCost: ir?.kind === 'activated' && (ir.cost.mana ?? []).some((s) => s.kind === 'x'), ...(ir?.kind === 'activated' ? { ir } : {}) };
   }
-  return { kind: 'spell', d: obj.kind === 'ability' ? null : chars(state, lib, forObj), from: obj.stack?.castFrom ?? null, kicked: wasKicked(obj) };
+  return { kind: 'spell', d: obj.kind === 'ability' ? null : chars(state, lib, forObj), from: obj.stack?.castFrom ?? null, kicked: wasKicked(obj), disturb: isDisturbed(state, lib, obj) };
 }
 
 /**
@@ -441,8 +465,10 @@ export function maySpend(unit: ManaUnit, target: PayTarget | null): boolean {
   const fits = (filter: ObjectFilter | undefined): boolean => filter === undefined || (target.d !== null && spendUnderstood(filter) && matchesFilter(filter, target.d));
   if (r.k === 'xCosts') return target.kind === 'ability' ? target.xCost === true : target.d !== null && target.d.manaCost.some((s) => s.kind === 'x');
   if (r.k === 'notSpells') return target.kind !== 'spell' || (r.from !== undefined && target.from !== r.from) || (target.d !== null && r.filter !== undefined && spendUnderstood(r.filter) && !matchesFilter(r.filter, target.d));
-  if (r.k === 'spells') return target.kind === 'spell' && fits(r.filter) && (!r.kicked || target.kicked === true) && (r.from === undefined || target.from === r.from) && (!r.notOwned || (target.d !== null && target.d.owner !== target.d.controller));
-  if (r.k === 'abilities') return target.kind === 'ability' && fits(r.filter) && (!r.equip || target.equip === true);
+  if (r.k === 'spells') return target.kind === 'spell' && fits(r.filter) && (!r.disturb || target.disturb === true) && (!r.faceDown || target.d?.faceDown === true) && (!r.elsewhere || (target.from !== undefined && target.from !== null && target.from !== 'hand')) && (!r.kicked || target.kicked === true) && (r.from === undefined || target.from === r.from) && (!r.notOwned || (target.d !== null && target.d.owner !== target.d.controller));
+  // A special action is no ability (CR 116.2): only a restriction that names it lets its mana pay for it.
+  if (r.k === 'abilities') return target.kind === 'ability' && fits(r.filter) && (target.ir === undefined ? r.sort === undefined : isOfSort(target.ir, r.sort));
+  if (target.ir?.special) return false;
   // "to cast artifact spells or activate abilities": the abilities may be anything's.
   if (r.anyAbility && target.kind === 'ability') return true;
   return fits(r.filter);
@@ -584,6 +610,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   const id = obj.id;
   // Costs (CR 602.2b, 118.3), then the mana.
   const spending = info.mana ? poolFor(state, lib, seat, info.mana, d, info.life) : null;
+  noteSource(state, seat, d);
   if (spending) { const p = playerOf(state, seat); p.pool = p.pool.filter((_u, i) => !spending.units.includes(i)); }
   if (info.tap) { obj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: id }); }
   if (info.untap) { obj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: id }); }

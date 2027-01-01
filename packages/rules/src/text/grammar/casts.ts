@@ -18,6 +18,7 @@ import type { ZoneName } from '../../state.js';
 import type { ConditionIR, CostIR, CostPart, ObjectFilter, Quantity, Ref, RuleModIR, StaticIR, StepIR, TriggerIR } from '../../ir.js';
 import { keywordAbility } from '../../ir.js';
 import { leaveForKind } from './leaveForKind.js';
+import { colorWord } from './vocab.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, opt, punct, not, number, seq, tok, word } from './kit.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
@@ -290,6 +291,8 @@ export const castSpellRules: P<StaticRead>[] = [
     return off?.kind === 'generic' ? { mods: [rule({ k: 'sacrificeForLess', ...(off.n === 1 ? {} : { n: off.n }), part })] } : null;
   }),
   // CR 118.8: an additional cost its caster may leave unpaid. The cost is read whole or not at all.
+  // "Spend only black mana on X.": of the spell's own cost (costs.ts genericOf).
+  map(seq(lit('spend only'), colorWord, opt(seq(lit('and/or'), colorWord)), lit('mana on x')), ([, a, b]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], only: { part: 'x', colors: [a, ...(b ? [b[1]] : [])] } } })] })),
   map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may pay'), manaRun), ([, , , , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], mana }, optional: true })] })),
   map(seq(lit('as an additional cost to cast'), thisSpell, punct(','), lit('you may'), cost), ([, , , , c]) => ({ mods: [rule({ k: 'additionalCost', cost: c, optional: true })] })),
   // CR 118.9: another cost of mana for the card, on a condition; the condition is read or the line is not.

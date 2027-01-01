@@ -10,7 +10,7 @@
 // kept with the spell, whatever cost it was cast for (CR 702.143c).
 import { clone } from './clone.js';
 import { emit } from './events.js';
-import type { AbilityIR, AbilityOf, ConditionIR, Quantity, StepIR } from './ir.js';
+import type { AbilityIR, AbilityOf, ConditionIR, ObjectFilter, Quantity, StepIR } from './ir.js';
 import { dataSpan } from './ir.js';
 import { chars } from './characteristics.js';
 import type { CardLibrary } from './library.js';
@@ -60,6 +60,7 @@ export function castHow(obj: GameObject | undefined, c: Extract<ConditionIR, { c
   const marks = obj.designations ?? [];
   if ('yourMain' in c) return obj.stack?.castInMain === true;
   if ('foretold' in c) return obj.stack?.foretold === true || marks.includes(FORETOLD);
+  if ('controlled' in c) return (obj.stack?.asCast?.[controlledKey(c.controlled)] ?? 0) > 0 || marks.includes(controlledKey(c.controlled));
   if ('paid' in c) return obj.stack?.way?.tag === c.paid || marks.includes(PAID + c.paid);
   // A copy of a spell was not cast (CR 707.10), unless an effect had the copy itself cast (CR 707.12).
   return obj.stack ? (obj.kind === 'card' || obj.stack.castCopy === true) && obj.stack.castFrom === c.from : marks.includes(CAST_FROM + c.from);
@@ -72,6 +73,11 @@ export function castHow(obj: GameObject | undefined, c: Extract<ConditionIR, { c
 export const settleCastInMain = (obj: GameObject, steps: StepIR[]): StepIR[] =>
   steps.flatMap((s): StepIR[] => (s.op === 'if' && s.cond.c === 'castHow' && 'yourMain' in s.cond ? (castHow(obj, s.cond) ? s.then : s.otherwise)?.steps ?? [] : [s]));
 
+/** What a card asks was controlled as it was cast, as the spell keeps it (StackData asCast) and as the permanent it becomes does (designations). */
+const controlledKey = (f: ObjectFilter): string => 'controlledAsCast:' + JSON.stringify(f);
+export const controlledMarks = (asCast: Record<string, number> | undefined): string[] =>
+  Object.entries(asCast ?? {}).flatMap(([key, n]) => (key.startsWith('controlledAsCast:') && n > 0 ? [key] : []));
+
 const CAST_FROM = 'castFrom:';
 const PAID = 'paidCost:';
 /** The mark of a permanent whose own abilities ask whether that cost was paid ("if its prowl cost was paid"). */
@@ -81,7 +87,7 @@ export const paidMarks = (tag: string | undefined, abilities: string): string[] 
 export const castMarks = (from: ZoneName | null | undefined, foretold: boolean | undefined, asked = ''): string[] =>
   [...(from === 'exile' || from === 'graveyard' || (from && asked.includes('"castHow","from":"' + from + '"')) ? [CAST_FROM + from] : []), ...(foretold ? [FORETOLD] : [])];
 
-/** "The greatest power among creatures you control as you cast ~" (Quantity asCast): worked out as the spell becomes cast. */
+/** "The greatest power among creatures you control as you cast ~" (Quantity asCast), "if you controlled a Dragon as you cast ~": worked out as the spell becomes cast. */
 export function noteAsCast(state: GameState, lib: CardLibrary, obj: GameObject): void {
   const st = obj.stack;
   if (!st || st.kind !== 'spell') return;
@@ -93,7 +99,15 @@ export function noteAsCast(state: GameState, lib: CardLibrary, obj: GameObject):
       if (n !== null) (st.asCast ??= {})[JSON.stringify(q)] = n;
       return;
     }
+    if ('c' in x && x.c === 'castHow' && 'controlled' in x) {
+      const f = x.controlled as ObjectFilter;
+      (st.asCast ??= {})[controlledKey(f)] = amountAround(state, lib, { count: { ...f, controller: 'you' } }, { controller: obj.controller, source: obj.id }) ?? 0;
+      return;
+    }
     for (const v of Object.values(x)) look(v);
   };
-  for (const a of chars(state, lib, obj.id).abilities) if (a.ir.kind === 'spell') look(a.ir.effect);
+  for (const a of chars(state, lib, obj.id).abilities) {
+    if (a.ir.kind === 'spell') look(a.ir.effect);
+    else if (JSON.stringify(a.ir).includes('"controlled":')) look(a.ir);
+  }
 }

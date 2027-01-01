@@ -31,6 +31,8 @@ const playersWho: P<Quantity> = map(
 
 /** A plain amount: a number, a number word, or X. */
 export const amount: P<Quantity> = alt<P<Quantity>[]>(
+  // "five times X damage"
+  map(seq(number, lit('times x')), ([n]) => (n > 2 ? { times: n, of: { x: true as const } } : null)),
   number,
   map(word('x'), () => ({ x: true as const })),
   map(lit('twice x'), () => ({ times: 2, of: { x: true as const } })),
@@ -117,6 +119,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the amount of damage dealt'), ahead(alt(punct('.', ','), end))), () => ({ bound: 'amount' })),
   map(seq(alt(lit('the amount of damage'), lit('the damage')), alt(lit('~'), word('it')), lit('dealt to that player')), () => ({ bound: 'amount' })),
   map(seq(lit('the difference between'), lazy(() => plainQuantity), word('and'), lazy(() => plainQuantity)), ([, a, , b]) => ({ minus: [a, b] as [Quantity, Quantity], abs: true as const })),
+  map(lit("the difference between those players' life totals"), () => ({ lifeGap: true as const })),
   map(lit('the difference'), () => ({ bound: DIFFERENCE })),
   map(lit('the number of card types among cards in your graveyard'), () => ({ cardTypesIn: 'you' as const })),
   map(lit("the number of card types among cards in your opponents' graveyards"), () => ({ cardTypesIn: 'opponents' as const })),
@@ -185,6 +188,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('your life total'), () => ({ lifeOf: 'you' as const })),
   map(lit('the total amount of noncombat damage dealt to your opponents this turn'), () => ({ happened: 'noncombatTaken' as const, who: 'opponents' as const })),
   map(lit('the highest life total among your opponents'), () => ({ opponentsLife: 'highest' as const })),
+  map(lit('the highest life total among all players'), () => ({ opponentsLife: 'highest' as const, all: true as const })),
+  map(lit('the lowest life total among all players'), () => ({ opponentsLife: 'lowest' as const, all: true as const })),
   // Cards known to be there by everyone, whatever they are (CR 402.3, 406.3).
   // Face down cards there have no mana value (CR 406.3a, 708.2).
   map(lit('the greatest mana value among cards in exile'), () => ({ total: 'manaValue' as const, of: { zone: 'exile' as const, faceDown: false }, greatest: true as const })),
@@ -281,6 +286,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each opponent you attacked'), opt(lit('this turn')), not(word('this', 'last', 'with'))), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
   map(lit('for each (player|opponent) being attacked'), () => ({ players: 'attacked' as const })),
   map(seq(lit('for each'), playersWho), ([, q]) => q),
+  map(seq(lit("for each card you've drawn this turn"), not(word('this', 'last', 'with'))), () => ({ happened: 'cardDrawn' as const, who: 'you' as const })),
   lazy(() => forEachTurned),
   // Of each permanent a static ability changes (static.ts): "for each time it has attacked this turn" (CR 508.1).
   map(lit('for each time (it|they) (has|have) attacked this turn'), () => ({ timesAttacked: 'each' as const })),

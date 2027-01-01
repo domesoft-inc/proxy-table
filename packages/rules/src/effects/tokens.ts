@@ -1,4 +1,5 @@
 // Creating tokens (CR 111, 707.2).
+import { byGiver } from '../statics.js';
 import { chooseAttacked } from './attackWhat.js';
 import { PREDEFINED_TOKENS } from '../builtin.js';
 import { chars } from '../characteristics.js';
@@ -112,7 +113,8 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     const named = linked ?? [run.obj.owner, run.you].flatMap((seat) => [defByName(lib, seat, spec.name as string), defByName(lib, seat, spec.name + ' Token')]).find((d) => d !== undefined);
     return named && named.faces[0] ? { values: clone(faceValues(named.faces[0])) as CopiableValues, def: named.key } : null;
   }
-  return statedToken(lib, spec, how, (q) => statOf(run, q));
+  const made = statedToken(lib, spec, how, (q) => statOf(run, q));
+  return made === null || run.self === null ? made : byGiver(made, run.self);
 }
 
 /** The card definition of the spell, or of the source of the ability, that is resolving; undefined when it has none. */

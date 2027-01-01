@@ -231,7 +231,8 @@ function placed(a: AbilityIR): boolean {
       // "Whenever the chosen player ...": the event's own player is asked from the source (enchantPlayer.ts eventPlayerIs).
       return !speaksOf({ ...event, when: { ...a.when, player: undefined } }, new Set()).has('player');
     }
-    case 'activated': return !speaks(a.cost) && !speaks(a.cond);
+    // The color its mana must have is asked from the source (costs.ts genericOf).
+    case 'activated': return !speaks({ ...a.cost, only: undefined }) && !speaks(a.cond);
     case 'spell': return true;
     // What enters, as the permanent that made the choice sees it (replace.ts).
     case 'replacement': return !speaks({ ...a, rep: { ...a.rep, match: null } }) && (!speaks(a.rep.match) || ((a.rep.event === 'enter' || (a.rep.event === 'triggerFires' && !speaks(a.rep.match.cause)) || a.rep.event === 'damage') && (a.rep.event === 'damage' || !speaksOf(a.rep.match, new Set()).has('player'))));

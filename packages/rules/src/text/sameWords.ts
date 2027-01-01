@@ -117,6 +117,24 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(you may behold an? (\w+)\.[^]*?)If an? \2 was beheld\b/g, "$1If this spell's additional cost was paid"],
   [/\b(behold an? \w+\.[^]*?\bequal to )the power of the creature you chose or the card you revealed\b/g, "$1the beheld card's power"],
   [/\b(behold an? \w+\.[^]*?\bdeals )damage equal to the power of that card or creature instead\./g, "$1X damage instead, where X is the beheld card's power."],
+  // "Spells you cast this turn that are white and/or blue": the colors said first.
+  [/\bSpells you cast this turn that are (white|blue|black|red|green) and\/or (white|blue|black|red|green) cost /g, '$1 or $2 spells you cast this turn cost '],
+  // "Its base power and toughness become 4/2": it has them from then on, or for as long as is said (CR 613.4b).
+  [/\b(you may have )([^.,\n"]+?)'s base power and toughness become (\d+\/\d+)(?! or\b)/g, '$1$2 have base power and toughness $3'],
+  [/(^|[.,:] )([^.,:\n"]+?)'s base power and toughness become (\d+\/\d+)(?! or\b)/gm, '$1$2 has base power and toughness $3'],
+  // "It's still a land" of a land a sentence with "may" turned into a creature (CR 205.1b).
+  [/\b(you may have target land you control become an? \d+\/\d+ [^.,\n"]*?creature(?: with [a-z ]+?)?)( until end of turn)\. It's still a land\./g, '$1 in addition to its other types$2.'],
+  // "A token that's all colors" (CR 105.2).
+  [/\b([Cc]reate (?:an?|X|[a-z]+) (?:tapped )?\d+\/\d+ )([^.,\n"]*?\bcreature tokens?\b[^.,\n"]*?) that(?:'s| are) all colors\b/g, '$1white, blue, black, red, and green $2'],
+  // "... token named Cloud Sprite. It has flying and "..."": what it has, said in its own sentence (CR 111.3).
+  [/\b([Cc]reates? an? [^.\n"]*? creature token named [^.,\n"]+)\. It has ((?:[a-z][a-z ,]* )?"[^"\n]+")(?=\s*(?:$|[A-Z(]))/gm, '$1 with $2.'],
+  // A creature deals no combat damage to itself (CR 510.1): "another" says nothing here.
+  [/^If another creature would deal combat damage to equipped creature, it deals double that damage to equipped creature instead\.$/gm, 'If a creature would deal combat damage to equipped creature, it deals double that damage instead.'],
+  // One who may not pay did not create that token either: the two cases said apart (CR 608.2c).
+  [/\byou may pay ((?:\{[^{}]+\})+) if (~|this [a-z]+) is attached to a creature you control\. If you do, create a token that's a copy of that creature\. If you didn't create a token this way, ([^.\n"]+)\./g,
+    "$3 if $2 isn't attached to a creature you control. If $2 is attached to a creature you control, you may pay $1. If you do, create a token that's a copy of enchanted creature. If you don't, $3."],
+  // Which of them, and how many, is all one to a cost (CR 601.2f).
+  [/^(Spells your opponents cast that target )one or more commanders you control( cost \{\d+\} more to cast\.)/gm, '$1a commander you control$2'],
   [/\btwo times X\b/g, 'twice X'],
   [/(\bEach opponent) may discard a card\. If they don't, they lose (\d+) life\./g, '$1 loses $2 life unless they discard a card.'],
   // "That creature" is the one the Aura was on as it left.
@@ -630,6 +648,33 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // An effect with no end said lasts as long as the thing is there (CR 611.2a).
   // "It" and "those tokens" only where the line names such a thing before.
   [/((?<=\b(?:creature|artifact|permanent|token)s?\b[^\n]*)[.] (?=It |That |Those )|(?:^|[.] )(?=Creatures ))(It|That creature|That artifact|Those tokens|Creatures you control) (gains?) (haste|indestructible|flying|trample|hexproof|lifelink|vigilance|menace|deathtouch)\.(?= |$)/gm, '$1$2 $3 $4 for the rest of the game.'],
+  // What a token has, said in a sentence of its own (CR 111.3).
+  [/\b([Cc]reate [^.\n"]*? tokens?)(?: (with [^.\n"]*))?\. (?:It has|They have) (?=")/g, (_all: string, made: string, also: string | undefined) => made + (also ? ' ' + also + ' and ' : ' with ')],
+  // "..., create three Spawn tokens with "...". Otherwise, create one of those tokens."
+  [/\b(create )(?:two|three|four) ([^."\n]*? token)s( with "[^"\n]*")?(\.?) Otherwise, create one of those tokens\./g, (all: string, make: string, token: string, has: string | undefined) => all.replace(/create one of those tokens\.$/, make + (/^(?:[aeiou]|8|11|18)/i.test(token) ? 'an ' : 'a ') + token + (has ?? '') + (has ? '' : '.'))],
+  // "Exile all artifacts, creatures, and lands from the battlefield, all cards from all graveyards, and all cards from all hands."
+  [/\bExile (all [^.\n"]*?) from the battlefield, all cards from all graveyards, and all cards from all hands\./g, 'Exile $1. Exile all graveyards. Exile all hands.'],
+  // "For each card discarded this way, creatures you control get +1/+0 until end of turn": how often, said first.
+  [/\bFor each ([a-z ]+ this way), (?:creatures you control get) (\+\d+\/\+\d+) until end of turn\./g, 'Creatures you control get $2 until end of turn for each $1.'],
+  // A mana ability is never a target (CR 605.3b).
+  [/\b([Cc]ounter target spell) or ability(?= unless |\.)/g, '$1, activated ability, or triggered ability'],
+  // "Each opponent may search their library ... Then each player who searched their library this way shuffles."
+  [/\b(Each (?:opponent|player|other player) may search their library for [^.\n"]+?),? and put (it|that card) (onto the battlefield(?: tapped)?|into their hand)\. Then each player who searched their library this way shuffles\./gi, '$1, put $2 $3, then shuffle.'],
+  [/\b(Search target (?:opponent|player)'s library for [^.\n"]+)\. Put that card (onto the battlefield[^.\n"]*)\. (?=Then that player shuffles\.)/g, '$1 and put that card $2. '],
+  // What is counted of the card alone may wait for the shuffle.
+  [/\b(Search target (?:opponent|player)'s library for a card and exile it\.) (You gain life equal to its mana value\.) Then that player shuffles\./g, '$1 Then that player shuffles. $2'],
+  [/\bUnless any player pays (\{[^.,\n"]+\}), (\w)/g, (_all: string, cost: string, next: string) => 'Any player may pay ' + cost + '. If no one does, ' + next],
+  [/\bPut (one|two|three|X) cards? from among them into your hand\b/g, 'Put $1 of them into your hand'],
+  [/\bhas base power and toughness (\d+\/\d+), gains ([a-z ]+), and is an? ([A-Z][a-z]+)\./g, 'becomes a $3 with base power and toughness $1 and gains $2.'],
+  [/\b([Tt]arget (?:creature|permanent)[^.\n"]*?) can't be the target of spells or abilities your opponents control this turn\./g, '$1 gains "This permanent can\'t be the target of spells or abilities your opponents control" until end of turn.'],
+  [/\bThen that creature gets (\+\d+\/\+\d+) until end of turn and fights (?=(?:up to one )?target )/g, 'That creature gets $1 until end of turn. It fights '],
+  [/\bbecomes (white|blue|black|red|green) and gets (\+\d+\/\+\d+) until end of turn\./g, 'gets $2 until end of turn. It becomes $1 until end of turn.'],
+  [/\bexcept those creatures aren't legendary\b/g, "except it isn't legendary"],
+  [/\bEach creature you control other than the chosen creature becomes a copy of that creature\b/g, 'Each other creature you control becomes a copy of it'],
+  [/\b([Ee]ach player returns all )(white|blue|black|red|green) and all (white|blue|black|red|green) creature cards /g, '$1$2 or $3 creature cards '],
+  [/\bLook at twice X cards from the top of your library\./g, 'Look at the top twice X cards of your library.'],
+  // Two things said of the spell and its damage at once (CR 101.2, 615.12).
+  [/^([^\n]*\bdeals? [^\n]*\bdamage\b[^\n]*\.)\n(?:[A-Z][a-z ]+ — )?(If [^,\n]+), this spell can't be countered and the damage can't be prevented\.$/gm, "$1 $2, the damage can't be prevented.\n$2, this spell can't be countered."],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

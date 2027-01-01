@@ -104,8 +104,8 @@ describe('a target and all others with its name (CR 201.2)', () => {
   ])('%s', (text) => {
     expect(hit(text)).toStrictEqual(['Test Bear']);
   });
-  it('only what that word names: not the others of one player, not with two targets', () => {
-    for (const text of ['Exile target creature and all other creatures its controller controls with the same name as that creature.', 'Exile up to two target creatures and all other creatures with the same name as that creature.']) {
+  it('only what that word names: not the others of another player said so, not with two targets', () => {
+    for (const text of ['Exile target creature and all other creatures target player controls with the same name as that creature.', 'Exile up to two target creatures and all other creatures with the same name as that creature.']) {
       expect(written('Test Odd', 'Sorcery', '{3}', text).extra.every(isAutomatic)).toBe(false);
     }
   });

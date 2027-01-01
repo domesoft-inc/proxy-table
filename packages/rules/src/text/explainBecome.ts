@@ -55,7 +55,7 @@ export function becomeText(mods: readonly BecomeMod[], say?: (q: Quantity) => st
     const { choice } = mods[i] as BecomeMod;
     if (!choice && m.k === 'setTypes' && m.creatureTypes && m.subtypes?.length === 0 && m.types === null) { out.push('loses all creature types'); continue; }
     if (choice) {
-      out.push('becomes ' + (choice.from ? choice.from.map((t) => article(t)).join(' or ') : 'the ' + (choice.k === 'color' ? 'color' : choice.k === 'landType' ? 'basic land type' : 'creature type') + ' of your choice' + (choice.other ? ' other than ' + choice.other : '')) + (m.k === 'addTypes' ? ' in addition to its other types' : ''));
+      out.push('becomes ' + (choice.from ? choice.from.map((t) => article(t)).join(' or ') : 'the ' + (choice.k === 'color' ? (choice.some ? 'color or colors' : 'color') : choice.k === 'landType' ? 'basic land type' : 'creature type') + ' of your choice' + (choice.other ? ' other than ' + choice.other : '')) + (m.k === 'addTypes' ? ' in addition to its other types' : ''));
       continue;
     }
     if (m.k === 'setTypes' || m.k === 'addTypes') {

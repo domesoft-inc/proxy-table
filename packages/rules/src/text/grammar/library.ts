@@ -10,7 +10,7 @@
 //    creatures", "exile X cards from your graveyard", "choose a creature an opponent controls".
 // effect.ts lists libraryClauses among its clauses and libraryAcross among the instructions that
 // run over a full stop. Whatever these do not read whole stays unread.
-import type { ObjectFilter, PlayerRef, Quantity, StepIR } from '../../ir.js';
+import type { EffectIR, ObjectFilter, PlayerRef, Quantity, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { ahead, alt, end, lazy, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
@@ -567,6 +567,28 @@ const shownIfItFits: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
 const topShown: P<Steps> = map(
   seq(opt(lit('you may')), lit('look at the top card of your library'), punct('.'), shownIfItFits, punct(','), lit('you may reveal it'), punct('.'), lit('if you do'), punct(','), (t: Parameters<P<Steps>>[0], i: number, c: Parameters<P<Steps>>[2]) => LATER.clause?.(t, i, c) ?? null, ahead(alt(punct('.'), end))),
   ([, , , filter, , , , , , steps]): Steps => [{ op: 'dig', who: 'you', n: 1, take: 1, filter, to: 'library', rest: 'top', revealTaken: true }, { op: 'if', cond: { c: 'result', of: 'revealed' }, then: { steps } }]);
+/**
+ * "Look at the top card of your library. If it's a land card, you may reveal it and put it into your hand. If you don't put
+ * the card into your hand, you may put it into your graveyard.": the last sentence is done when the card did not fit, too
+ * (CR 608.2c).
+ */
+const ofTop = alt(word('it'), lit('the card'), lit('that card'));
+const topTaken: P<{ body: StepIR[]; said: P<unknown> }> = alt(
+  map(seq(lit('reveal it'), word('and'), word('put'), ofTop, lit('into your hand')), () => ({ body: [{ op: 'look', who: 'you', zone: 'library', n: 1, reveal: true }, { op: 'move', what: { t: 'it' }, to: 'hand' }] as StepIR[], said: seq(word('put'), ofTop, lit('into your hand')) })),
+  map(seq(word('put'), ofTop, lit('onto the battlefield'), opt(word('tapped'))), ([, , , tapped]) => ({ body: [{ op: 'move', what: { t: 'it' }, to: 'battlefield', ...(tapped ? { tapped: true } : {}) }] as StepIR[], said: seq(word('put'), ofTop, lit('onto the battlefield')) })),
+  map(seq(word('cast'), ofTop, lit('without paying its mana cost')), () => ({ body: [{ op: 'castNow', what: { t: 'it' }, free: true }] as StepIR[], said: seq(word('cast'), ofTop) })),
+);
+export const topOrElse: P<Steps> = (t, i, c) => {
+  const head = seq(map(alt(lit('look at'), word('reveal')), (w) => w === 'reveal'), lit('the top card of your library'), punct('.'), shownIfItFits, punct(','), lit('you may'), topTaken, punct('.'), lit("if you don't"))(t, i, c);
+  if (!head) return null;
+  const [reveal, , , filter, , , { body, said }] = head.v;
+  const tail = seq(opt(said), punct(','), opt(lit('you may')), word('put'), ofTop, alt(map(lit('into your graveyard'), () => false), map(lit('on the bottom of your library'), () => true)), ahead(alt(punct('.'), end)))(t, head.i, c);
+  if (!tail) return null;
+  const put: StepIR = tail.v[5] ? { op: 'move', what: { t: 'it' }, to: 'library', pos: 'bottom' } : { op: 'move', what: { t: 'it' }, to: 'graveyard' };
+  const other: EffectIR = { steps: [tail.v[2] ? { op: 'may', who: 'you', body: { steps: [put] } } : put] };
+  return { i: tail.i, v: [{ op: 'look', who: 'you', zone: 'library', n: 1, ...(reveal ? { reveal: true as const } : {}) },
+    { op: 'if', cond: { c: 'is', what: { t: 'it' }, filter }, then: { steps: [{ op: 'may', who: 'you', body: { steps: body }, ifYouDont: other }] }, otherwise: other }] };
+};
 /** "You may look at the top four cards of your library. If you do, reveal up to one land card from among them, then put that card on top of your library and the rest on the bottom in a random order": not looking leaves them where they are. */
 const oneBackOnTop: P<Steps> = map(
   seq(lit('you may look at the top'), amount, lit('cards of your library'), punct('.'), lit('if you do'), punct(','), lit('reveal up to one'), filterPhrase, lit('from among them'), punct(','), opt(word('then')),

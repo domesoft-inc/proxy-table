@@ -5,6 +5,7 @@ import { chars } from '../characteristics.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { IT_OWNER, askFor, moveAll, objectsAfterCost, objectsOf, onBattlefield, playersOfRef, withoutObject } from './context.js';
+import { moveNoted } from './results.js';
 import { makePrompt } from '../agenda.js';
 import type { Answer } from '../prompts.js';
 
@@ -14,7 +15,7 @@ export function shuffleInto(run: Run, step: Extract<StepIR, { op: 'shuffleInto' 
     // The player does this, or nobody does when they are no legal target any more (CR 608.2b).
     const seat = playersOfRef(run, step.by)[0];
     if (seat === undefined) return 'next';
-    moveAll(run, objectsOf(run, step.what), 'library', 'effect');
+    moveNoted(run, 'tucked', objectsOf(run, step.what), 'library', 'effect');
     const then = { op: '_shuffleLibraries' as const, seats: [seat] };
     return state.pending ? [then] : shuffleLibraries(run, then);
   }
@@ -34,7 +35,8 @@ export function shuffleInto(run: Run, step: Extract<StepIR, { op: 'shuffleInto' 
     run.st.bindings[IT_OWNER] = { player: was.owner };
   }
   const there = onBattlefield(state, ids);
-  moveAll(run, ids, 'library', 'effect');
+  // ("The number of cards shuffled into your library this way", CR 608.2c.)
+  moveNoted(run, 'tucked', ids, 'library', 'effect');
   // Shuffled away: no object is "it" now, but "its controller" is still who last controlled it (CR 608.2h).
   memo.them = there;
   // A move that waits on a choice (a commander's owner saying whether it goes to the command zone

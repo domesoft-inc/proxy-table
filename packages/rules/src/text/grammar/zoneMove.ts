@@ -62,6 +62,9 @@ const theirGraveyard: P<Move['what']> = map(alt(
   map(lit("target opponent's graveyard"), () => ({ players: 'opponent' as const, text: 'target opponent' })),
 ), (who) => ({ t: 'each' as const, filter: { zone: 'graveyard' as const }, of: { t: 'target' as const, i: 0, req: { what: 'player' as const, players: who.players, min: 'min' in who ? who.min : 1, max: 'max' in who ? who.max : 1, text: who.text } } }));
 
+/** Whose hand: the targeted player's, or opponent's. */
+const whoseHand: P<'player' | 'opponent'> = alt(map(lit("target player's"), () => 'player' as const), map(lit("target opponent's"), () => 'opponent' as const));
+
 /** The chooser's own is what "chooses" means: the words "you control" are not said twice. */
 const theirOwn = ({ controller: _c, ...f }: Extract<Move['what'], { t: 'each' }>['filter']) => f;
 
@@ -113,6 +116,12 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
     (!f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : [{ op: 'exile', what: { t: 'each', filter: f.f } }, { op: 'exile', what: { t: 'each', filter: { zone: 'graveyard' } } }])),
   map(seq(word('exile'), opt(lit('all cards from')), wholeGraveyards), ([, , what]): Steps => [{ op: 'exile', what }]),
   map(seq(word('exile'), opt(lit('all cards from')), theirGraveyard), ([, , what]): Steps => [{ op: 'exile', what }]),
+  // "Exile all cards from target player's hand and graveyard", "... from all hands and graveyards": everything that is there.
+  map(seq(word('exile'), opt(lit('all cards from')), whoseHand, word('hand'), opt(lit('and graveyard'))), ([, , who, , both]): Steps => [
+    { op: 'exile', what: { t: 'each', filter: { zone: 'hand' }, of: { t: 'target', i: 0, req: { what: 'player', players: who === 'opponent' ? 'opponent' : 'any', min: 1, max: 1, text: 'target ' + who } } } },
+    ...(both ? [{ op: 'exile' as const, what: { t: 'each' as const, filter: { zone: 'graveyard' as const }, of: { t: 'bound' as const, name: 'player' as const } } }] : [])]),
+  map(seq(word('exile'), opt(lit('all cards from')), alt(map(lit("all opponents'"), () => true), map(lit("your opponents'"), () => true), map(word('all'), () => false)), word('hands'), opt(lit('and graveyards'))), ([, , theirs, , both]): Steps =>
+    (['hand', ...(both ? ['graveyard'] : [])] as ('hand' | 'graveyard')[]).map((zone) => ({ op: 'exile', what: { t: 'each', filter: { zone, ...(theirs ? { controller: 'opponent' as const } : {}) } } }))),
   // "Exile all creature cards from target player's graveyard."
   map(seq(lit('exile all'), filterPhrase, word('from'), theirGraveyard), ([, f, , what]): Steps | null =>
     (!f.plural || f.f.zone !== undefined || f.f.controller !== undefined || what.t !== 'each' ? null : [{ op: 'exile', what: { ...what, filter: sortFilter({ ...f.f, zone: 'graveyard' }) } }])),

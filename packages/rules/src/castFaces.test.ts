@@ -5,8 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Action } from './actions.js';
 import { apply, legalActions } from './engine.js';
-import { makeLibrary } from './library.js';
-import { playTable, written, type PlayTable } from './testing/play.js';
+import { cardIsAutomatic } from './effects.js';
+import { makeLibrary, type CardDef } from './library.js';
+import { playTable, readCard, written, type PlayTable } from './testing/play.js';
 import { asCommander, basic, creature, type CardSpec } from './testing/scenario.js';
 
 /** The same two-faced card as a modal double-faced card (the layout word of the Cockatrice card database). */
@@ -143,6 +144,12 @@ describe('card data too sloppy to cast from', () => {
     // The table can still put it where it belongs.
     t.d.act(0, { t: 'fix', op: { op: 'move', obj: id, to: 'battlefield', pos: 'top', controller: 0, tapped: false } });
     expect(t.sc.find('Typeless Thing').zone).toBe('battlefield');
+  });
+
+  it('and is not said to be played by the game itself, however well its text is read; a token without a type is no such card', () => {
+    const t = playTable({ hands: [[readCard('Typeless Tale', 'Hero', '{1}', '{T}: Draw a card.'), readCard('Plain Tale', 'Sorcery', '{1}', 'Draw a card.')], []] });
+    const def = (name: string): CardDef => Object.values(t.sc.lib.defs).find((d) => d.name === name) as CardDef;
+    expect([cardIsAutomatic(def('Typeless Tale')), cardIsAutomatic(def('Plain Tale')), cardIsAutomatic({ ...def('Typeless Tale'), isToken: true })]).toStrictEqual([false, true, true]);
   });
 
   it('a token listed as a card is neither cast nor played (CR 108.2b, 111.1)', () => {

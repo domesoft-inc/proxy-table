@@ -6,7 +6,7 @@ import { noteBend } from '../bends.js';
 import * as costs from '../costs.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { matchesFilter } from '../mana.js';
-import type { CostIR, EffectIR, Ref, StepIR } from '../ir.js';
+import type { ConditionIR, CostIR, EffectIR, Ref, StepIR } from '../ir.js';
 import { namesObjects } from '../ir.js';
 import type { CardLibrary } from '../library.js';
 import { planPayment } from '../payment.js';
@@ -15,6 +15,7 @@ import { emit } from '../events.js';
 import { ruledUncounterable } from '../playerRules.js';
 import type { Answer, Prompt } from '../prompts.js';
 import { removeFromStack } from '../stack.js';
+import { condition } from '../triggers.js';
 import { costText as wholeCost, payQuestion, payText } from '../text/explain.js';
 import type { GameState, ObjId, Seat } from '../state.js';
 import { findObject, getObject, isPlaying, readTurnLog, turnLog, zoneList } from '../state.js';
@@ -28,7 +29,11 @@ import { began, noteCountered } from './results.js';
 
 /** CR 101.2: whether the spell says it can't be countered (a rule on the spell itself). */
 export function cantBeCountered(state: GameState, lib: CardLibrary, id: ObjId): boolean {
-  return findObject(state, id)?.stack?.uncounterable === true || chars(state, lib, id).abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'cantBeCountered'))
+  const spell = findObject(state, id);
+  const x = spell?.stack?.x;
+  // "If X is 5 or more, this spell can't be countered": as it is now, of its controller (CR 608.2h).
+  const holds = (c: ConditionIR | undefined): boolean => c === undefined || (spell !== undefined && condition(state, lib, c, { controller: spell.controller, source: id, lib, ...(typeof x === 'number' ? { x } : {}) }) === true);
+  return spell?.stack?.uncounterable === true || chars(state, lib, id).abilities.some((a) => a.ir.kind === 'static' && holds(a.ir.cond) && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'cantBeCountered'))
     || ruledUncounterable(state, lib, id);   // "spells can't be countered" of another object
 }
 

@@ -56,8 +56,8 @@ export { eventsFor } from './view.js';
  * one working-out of the board. answer must not change the state. rules.ts.
  */
 export { withOneBoard } from './rules.js';
-/** isAutomatic(ability): whether the engine carries out the whole ability with nothing left to resolve by hand. effects.ts. */
-export { isAutomatic } from './effects.js';
+/** isAutomatic(ability): whether the engine carries out the whole ability with nothing left to resolve by hand. cardIsAutomatic(def): the same of the whole card, which must be one that can be played. effects.ts. */
+export { cardIsAutomatic, isAutomatic } from './effects.js';
 
 /**
  * castDuringResolution(state, lib, seat, card, { free, via }, resume, declined): casts a card while a

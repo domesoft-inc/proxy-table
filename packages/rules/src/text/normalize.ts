@@ -364,7 +364,7 @@ export function replaceSelf(s: string, names: SelfNames): string {
   if (out.includes('~')) out = out.replace(TITLE_AFTER_SELF, '~');
   // "the ~" and "~ ~" from a name used with its article or twice over.
   // (But "if ... was spent to cast ~, ~ enters with ..." says it twice: the comma ends the condition.)
-  out = out.replace(/\bthe ~/gi, '~').replace(/(\bto cast )?~(?:\s*,?\s+~)+/g, (all, cast: string | undefined, at: number, src: string) => ((cast !== undefined && /^to cast ~, ~$/i.test(all)) || (all === '~, ~' && src.slice(0, at).endsWith('named ')) ? all : (cast ?? '') + '~'));
+  out = out.replace(/\bthe ~/gi, '~').replace(/(\b(?:to|as you) cast )?~(?:\s*,?\s+~)+/g, (all, cast: string | undefined, at: number, src: string) => ((cast !== undefined && /^(?:to|as you) cast ~, ~$/i.test(all)) || (all === '~, ~' && src.slice(0, at).endsWith('named ')) ? all : (cast ?? '') + '~'));
   // A card of two ("Ash and Ember deal combat damage"): one object all the same (CR 201.5).
   out = out.replace(/\b(when(?:ever)? ~) (deal|attack|enter|die|block|become)\b(?=[ ,])/gi, '$1 $2s');
   if (!/\b(?:he|she|him|his|her)/i.test(out)) return out;

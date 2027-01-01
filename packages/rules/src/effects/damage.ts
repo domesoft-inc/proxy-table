@@ -21,6 +21,7 @@ import type { Derived, ObjId, Target, PreventionShield, Seat } from '../state.js
 import { hasType } from '../state.js';
 import { noteActed } from './acted.js';
 import type { Out, Run, StepOf } from './context.js';
+import { holdsNow } from './flow.js';
 import { makePrompt } from '../agenda.js';
 import { MANUAL, askFor, chosenOf, derivedOf, lostTarget, objectsOf, players, playersMeant, quantity, sourceDerived, speakOf, whole } from './context.js';
 import { began, resultLog } from './results.js';
@@ -171,7 +172,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   if (step.from?.t === 'target' && step.to.t === 'each' && step.to.filter.notRef?.t === 'it') memo.them = [src.id];
   const objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? sources.map((from) => from.id) : said ? [] : objectsOf(run, step.to);
   memo.them = spokenBefore;
-  const fixed = step.unpreventable ? { unpreventable: true as const } : {};
+  const fixed = step.unpreventable || (step.unpreventableIf && holdsNow(run, step.unpreventableIf) === true) ? { unpreventable: true as const } : {};
   // "To another creature chosen at random": one pick for each source, made once (a question about shields runs this again).
   if (step.random && !memo.random) {
     memo.random = {};

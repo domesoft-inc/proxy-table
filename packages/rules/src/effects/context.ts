@@ -7,7 +7,7 @@ import { effectSteps, isLegalTarget, sourceDerivedOf, targetSlots } from '../cas
 import { ENLISTED } from '../enlist.js';
 import type { Modal } from '../modes.js';
 import { modeLists } from '../modes.js';
-import { allChars, chars, controllerOf } from '../characteristics.js';
+import { allChars, chars, controllerOf, countedChars } from '../characteristics.js';
 import { chosenFor } from '../chosen.js';
 import { goesTo } from '../castWays.js';
 import { TIMES_PAID } from '../copyKeywords.js';
@@ -25,7 +25,7 @@ import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, partOf, findObject, getObject, isPlaying, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
+import { apnapOrder, partOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
@@ -124,7 +124,7 @@ export interface Memo {
   nobody?: true;
   hits?: ObjId[];
   /** The process "repeat this process" speaks of, and how often it was repeated (effects/clash.ts). */
-  process?: { body: EffectIR; times: number; /** How often it is still to be repeated, when that was said beforehand. */ left?: number };
+  process?: { body: EffectIR; times: number; /** What "it" was as it began. */ them?: ObjId[]; /** How often it is still to be repeated, when that was said beforehand. */ left?: number };
   /** The order chosen for the cards the next instruction puts into a library, the one nearest the top first (effects/tuck.ts). */
   tuck?: ObjId[];
   /** What got the most votes (effects/vote.ts). */
@@ -242,7 +242,22 @@ export function objectsOf(run: Run, ref: Ref): ObjId[] {
 function sameNamed(run: Run, ids: readonly ObjId[], filter: ObjectFilter): ObjId[] {
   const { state, lib } = run;
   const names = new Set(ids.map((id) => chars(state, lib, id).name).filter((n) => n !== ''));
-  return allChars(state, lib, 'battlefield').filter((d) => !ids.includes(d.id) && names.has(d.name) && matchBody(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+  return allChars(state, lib, filter.zone === 'graveyard' ? 'graveyard' : 'battlefield').filter((d) => !ids.includes(d.id) && names.has(d.name) && matchBody(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+}
+
+/** Every other permanent of that description with the mana value of one of these (CR 202.3). */
+function sameValued(run: Run, ids: readonly ObjId[], filter: ObjectFilter): ObjId[] {
+  const { state, lib } = run;
+  const values = new Set(ids.map((id) => chars(state, lib, id).manaValue));
+  return allChars(state, lib, 'battlefield').filter((d) => !ids.includes(d.id) && values.has(d.manaValue) && matchBody(state, filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+}
+
+/** What "and all other ..." after a target adds to it. */
+function alikeTo(run: Run, aim: readonly ObjId[], ref: Extract<Ref, { t: 'target' }>, alike: ObjectFilter): ObjId[] {
+  const more = (ref.share === 'color' ? sameColored : ref.share === 'manaValue' ? sameValued : sameNamed)(run, aim, alike);
+  if (!ref.theirs) return more;
+  const whose = new Set(aim.map((id) => chars(run.state, run.lib, id).controller));
+  return more.filter((id) => whose.has(chars(run.state, run.lib, id).controller));
 }
 
 /** Every other permanent of that description that shares a color with one of these; what is colorless shares none (CR 105.2, 105.2c). */
@@ -269,7 +284,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     // CR 201.5a.
     case 'giver': return ref.id !== undefined && findObject(state, ref.id)?.zone === 'battlefield' ? [ref.id] : [];
     case 'self': { const now = run.self ?? openly(state, run.memo.card) ?? becameOf(run); return now !== null ? [now] : []; }
-    case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...(ref.share === 'color' ? sameColored : sameNamed)(run, aim, ref.alike)] : aim; }
+    case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...alikeTo(run, aim, ref, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
       // The card the cost exiled, while it is where the cost put it (CR 400.7j, 608.2h).
@@ -692,7 +707,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (seen === null) return null;
     const zone = seen.filter.zone ?? 'battlefield';
     const theirs = q.of ? playersOfRef(run, q.of) : null;
-    const found = allChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
+    const found = countedChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
     if (q.counters) return found.reduce((n, d) => n + statFor(d, 'counters'), 0);
     return q.distinct ? differentNames(found.map((d) => d.name)) : q.sameName ? mostOfAName(found.map((d) => d.name)) : found.length;
   }
@@ -721,7 +736,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('total' in q) {
     const seen = spokenOf(run, q.of);
     if (seen === null) return null;
-    const of = allChars(run.state, run.lib, seen.filter.zone ?? 'battlefield').filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
+    const of = countedChars(run.state, run.lib, seen.filter.zone ?? 'battlefield').filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
     const each = of.map((d) => statFor(d, q.total));
     return q.greatest ? (each.length > 0 ? Math.max(...each) : 0) : each.reduce((a, b) => a + b, 0);
   }
@@ -754,7 +769,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (seen === null) return null;
     if (q.cast) syncTurnLog(run.state, run.lib);
     const cast = q.cast ? (readTurnLog(run.state)?.asCast ?? []).filter((d) => d.controller === run.you) : [];
-    return new Set([...cast, ...allChars(run.state, run.lib, seen.filter.zone ?? 'battlefield')
+    return new Set([...cast, ...countedChars(run.state, run.lib, seen.filter.zone ?? 'battlefield')
       .filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)))].flatMap((d) => d.colors)).size;
   }
   if ('colorsOf' in q) {
@@ -800,6 +815,10 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('poisonOf' in q) { const s = players(run, q.poisonOf)[0]; return s === undefined ? null : run.state.players[s]?.poison ?? 0; }
   if ('playersPoisoned' in q) return opponentsOf(run.state, run.you).filter((s) => (run.state.players[s]?.poison ?? 0) >= q.playersPoisoned).length;
   if ('poisonShortOf' in q) { const s = run.st.targets.flat().flatMap((t) => ('player' in t ? [t.player] : []))[0]; return s === undefined ? 0 : Math.max(0, q.poisonShortOf - (run.state.players[s]?.poison ?? 0)); }
+  if ('lifeGap' in q) {
+    const two = run.st.targets.map((_t, i) => chosenAt(run, i).flatMap((t) => ('player' in t ? [t.player] : []))).find((seats) => seats.length === 2);
+    return two ? Math.abs((run.state.players[two[0] as Seat]?.life ?? 0) - (run.state.players[two[1] as Seat]?.life ?? 0)) : 0;
+  }
   if ('poisonOnOpponents' in q) return opponentsOf(run.state, run.you).reduce((n, s) => n + (run.state.players[s]?.poison ?? 0), 0);
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;
@@ -821,7 +840,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('artifactManaSpent' in q) return run.st.paid.mana.filter((u) => u.artifact).length;
   // Said of each permanent a static ability changes (layers.ts), never by an effect.
   if ('timesAttacked' in q || 'ofEach' in q || 'ofSpell' in q) return null;
-  if ('opponentsLife' in q) return Math.max(0, ...opponentsOf(run.state, run.you).map((s) => run.state.players[s]?.life ?? 0));
+  if ('opponentsLife' in q) return lifeAmong(run.state, run.you, q);
   if ('devoured' in q) return howManyDevoured((run.self !== null ? findObject(run.state, run.self)?.devoured : undefined) ?? run.st.sourceLki?.devoured, q.devoured);
   const b = run.st.bindings[q.bound];
   // How often its source has mutated, or had when it left (CR 608.2h).

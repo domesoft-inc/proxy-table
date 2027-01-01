@@ -73,6 +73,10 @@ export const forEachThisWay: P<Quantity> = alt<P<Quantity>[]>(
   map(seq(lit('for each'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? null : withFilter({ result: of }, n.f))),
   map(seq(lit('for each'), inThatHand), ([, filter]) => ({ result: 'revealed' as const, filter })),
   map(seq(lit('for each card type among'), noun, done, THIS_WAY), ([, n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), types: true as const } : null)),
+  // "For each card drawn this way", "for each card (you) put into your hand this way", "for each card shuffled into your library this way".
+  map(alt(lit('for each card drawn this way'), lit('for each card you drew this way')), () => ({ result: 'drawn' as const })),
+  map(seq(lit('for each'), noun, opt(word('you')), lit('put into your hand'), THIS_WAY), ([, n]) => (n.plural ? null : withFilter({ result: 'returned' as const }, n.f))),
+  map(seq(lit('for each'), noun, lit('shuffled into your library'), THIS_WAY), ([, n]) => (n.plural ? null : withFilter({ result: 'tucked' as const }, n.f))),
   map(lit('for each player who drew a card this way'), () => ({ result: 'drew' as const })),
   map(seq(lit('for each'), opt(counterKind), lit('counter removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
   map(seq(lit('for each 1 life'), opt(word('you')), word('gained'), THIS_WAY), () => ({ result: 'lifeGained' as const })),
@@ -101,6 +105,9 @@ export const amountThisWay: P<Quantity> = alt<P<Quantity>[]>(
     ([, s, , n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), ...s } : null)),
   // "The greatest number of cards a player discarded this way": of all players the one who discarded most (CR 608.2h).
   map(seq(lit('the greatest number of cards a player discarded'), THIS_WAY), () => ({ result: 'discarded' as const, mostOfOne: true as const })),
+  map(alt(lit('the number of cards drawn this way'), lit('the number of cards you drew this way')), () => ({ result: 'drawn' as const })),
+  map(seq(lit('the number of'), noun, opt(word('you')), lit('put into your hand'), THIS_WAY), ([, n]) => (n.plural ? withFilter({ result: 'returned' as const }, n.f) : null)),
+  map(seq(lit('the number of'), noun, lit('shuffled into your library'), THIS_WAY), ([, n]) => (n.plural ? withFilter({ result: 'tucked' as const }, n.f) : null)),
   map(seq(lit('the number of'), milledThere), ([, n]) => (n.plural ? milled(n.f) : null)),
   map(seq(lit('the number of'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? withFilter({ result: of }, n.f) : null)),
   map(seq(lit('the number of'), opt(counterKind), lit('counters removed'), THIS_WAY), () => ({ result: 'countersRemoved' as const })),
@@ -163,12 +170,13 @@ export const conditionThisWay: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('a', 'an'), noun, word('dies', 'died'), THIS_WAY), ([, n]) => (n.plural ? null : { c: 'result' as const, of: 'died' as const, filter: sortFilter({ ...(n.f ?? {}), zone: 'battlefield' as const }) })),
   map(seq(alt(word('it'), seq(word('that'), word('creature', 'permanent'))), word('dies', 'died'), THIS_WAY), () => ({ c: 'result' as const, of: 'died' as const, filter: { name: THAT_ONE } })),
   map(seq(word('a', 'an'), noun, isWas, done, THIS_WAY), ([, n, , of]) => (n.plural ? null : withFilter({ c: 'result' as const, of }, n.f))),
-  // "If two nonland cards that share a color were milled this way".
-  map(seq(word('two'), opt(word('nonland')), lit('cards that share a'), alt(map(word('color'), () => 'colors' as const), map(lit('card type'), () => 'types' as const)), lit('were milled this way')), ([, nonland, , shared]) =>
-    ({ c: 'result' as const, of: 'milled' as const, ...(nonland ? { filter: { not: { types: ['land' as const] } } } : {}), shared })),
   map(seq(orMore, noun, isWas, done, THIS_WAY), ([n, nn, , of]) => withFilter({ c: 'result' as const, of, n }, nn.f)),
   // "If you put two or more +1/+1 counters on creatures this way".
   map(seq(lit('you put'), number, lit('or more +1/+1 counters on creatures this way')), ([, n]) => ({ c: 'compare' as const, a: { result: 'countersPut' as const }, cmp: '>=' as const, b: n })),
+  // "If two cards that share a color were milled this way", "if two or more of those cards have the same name" (said of what was just exiled).
+  map(seq(number, opt(lit('or more')), noun, lit('that share'), alt(map(lit('a color'), () => 'color' as const), map(lit('a card type'), () => 'cardType' as const), map(lit('all their card types'), () => 'allCardTypes' as const)), isWas, done, THIS_WAY),
+    ([n, , nn, , share, , of]) => (n < 2 || !nn.plural ? null : withFilter({ c: 'result' as const, of, n: ['>=', n] as [Comparison, number], share }, nn.f))),
+  map(seq(number, lit('or more of those cards have the same name')), ([n]) => (n < 2 ? null : { c: 'result' as const, of: 'exiled' as const, n: ['>=', n] as [Comparison, number], share: 'name' as const })),
   map(seq(word('no'), noun, isWas, done, THIS_WAY), ([, n, , of]) => ({ c: 'not' as const, cond: withFilter({ c: 'result' as const, of }, n.f) })),
   map(seq(theOne, done, THIS_WAY), ([, of]) => ({ c: 'result' as const, of, filter: { name: THAT_ONE } })),
   // "If you didn't put a card into your hand this way", "if you put a Town card into your hand this way" (effects/cards.ts dig, a move to a hand).
@@ -308,13 +316,14 @@ function leaves(s: StepIR): Kind[] {
     case 'castNow': return ['cast'];
     case 'revealCards': return ['revealed'];
     case 'look': return s.reveal ? ['revealed'] : [];
-    case 'dig': return s.to === 'hand' ? ['returned'] : s.to === 'exile' ? ['exiled'] : s.to === 'library' && s.rest === 'top' ? ['revealed'] : [];
+    case 'dig': return s.to === 'hand' ? ['returned', ...(s.rest === 'graveyard' ? ['milled' as const] : [])] : s.to === 'exile' ? ['exiled'] : s.to === 'library' && s.rest === 'top' ? ['revealed'] : [];
     case 'revealUntil': return [...(s.exiles ? [] : ['revealed' as const]), ...(s.exiles || s.to === 'exile' || s.rest === 'exile' ? ['exiled' as const] : [])];
     case 'gainLife': return ['lifeGained'];
     case 'loseLife': return ['lifeLost'];
     case 'takeCounters': return ['countersRemoved'];
     case 'counters': return s.remove ? ['countersRemoved'] : s.divide ? [] : ['countersPut'];
-    case 'draw': return ['drew'];
+    case 'draw': return ['drew', 'drawn'];
+    case 'shuffleInto': return ['tucked'];
     case 'damage': return ['damage', 'excess', 'dealt', 'damaged'];
     default: return [];
   }
@@ -355,7 +364,7 @@ function spoken(v: unknown, out: { node: Record<string, unknown>; kind: Kind; st
 }
 
 /** The kind of payment that does the same to something as an instruction would. */
-const PAID_AS: Partial<Record<Kind, CostIR['parts'][number]['k']>> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', beheld: 'reveal' };
+const PAID_AS: Partial<Record<Kind, CostIR['parts'][number]['k']>> = { discarded: 'discard', sacrificed: 'sacrifice', exiled: 'exile', revealed: 'reveal', beheld: 'reveal' };
 
 /** The event that is the same deed. */
 const EVENT_DID: Partial<Record<Kind, TriggerIR['ev']>> = { discarded: 'discards', milled: 'mills', sacrificed: 'sacrificed' };
