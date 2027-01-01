@@ -581,6 +581,8 @@ export type StepIR =
       joined?: true;
       /** "Where X is less than or equal to the amount of life you gained", "X can't be greater than ...": the X chosen is at most this (CR 107.3f). */
       most?: Quantity;
+      /** "Pay its mana cost": the mana cost of the source as the payment is offered, over and above cost; without one it cannot be paid (CR 118.6, 202.1b). */
+      ownMana?: true;
       /** "pay one or more {E}": the X of cost is at least this, or nothing is paid. */
       least?: 1;
       /** "pay any amount of {R}": the {X} of cost is that much mana of this color; the amount paid is "that much" in what follows. */
@@ -1028,7 +1030,7 @@ export type StepIR =
    * n: "flip a coin three times", that many flips. The flips won are the 'flipsWon' binding
    * ("for each flip you won") for the rest of the effect.
    */
-  | { op: 'flip'; win?: EffectIR; lose?: EffectIR; n?: Quantity; /** "until you lose a flip": how many were won is counted (CR 705). */ untilLost?: true; /** "... or choose to stop flipping". */ stop?: true; /** "If you lose a flip, ~ has no effect": then none counts as won. */ wasted?: true }
+  | { op: 'flip'; /** Who flips and wins or loses (CR 705.1), the controller unless said. */ who?: PlayerRef; win?: EffectIR; lose?: EffectIR; n?: Quantity; /** "until you lose a flip": how many were won is counted (CR 705). */ untilLost?: true; /** "... or choose to stop flipping". */ stop?: true; /** "If you lose a flip, ~ has no effect": then none counts as won. */ wasted?: true }
   /**
    * "Roll a d20" (CR 706.1): the controller rolls one die with that many sides. The result is the
    * 'rolled' binding ("the result") for the rest of the effect; a results table (CR 706.3) is read
@@ -1586,7 +1588,7 @@ export type DoneByEach = 'discarded' | 'sacrificed';
 /** Of a search: only cards that have the name one of these has (CR 201.2); each: "for each of those permanents, a card with the same name as that permanent", so no more of a name than there are of them. */
 export interface NamesOf { of: Ref; each?: true }
 
-export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 'exiled' | 'milled' | 'returned' | 'tapped' | 'untapped' | 'died'
+export type ResultOf = 'destroyed' | 'sacrificed' | 'discarded' | 'countered' | 'exiled' | 'milled' | 'returned' | 'tapped' | 'untapped' | 'goaded' | 'died'
   /** Cast by "you may cast that card" while the effect resolves (StepIR castNow, CR 608.2g). */
   | 'cast'
   /** Chosen or revealed by behold (CR 701.4a). */

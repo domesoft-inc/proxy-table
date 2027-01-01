@@ -24,7 +24,7 @@ const done: P<ResultOf> = alt<P<ResultOf>[]>(
   map(word('revealed'), () => 'revealed' as const),
   // Of permanents: from the battlefield (CR 700.4); a card milled or discarded is said so.
   map(alt(lit('put into a graveyard'), lit('that died')), () => 'died' as const),
-  map(word('untapped'), () => 'untapped' as const), map(word('tapped'), () => 'tapped' as const),
+  map(word('untapped'), () => 'untapped' as const), map(word('tapped'), () => 'tapped' as const), map(word('goaded'), () => 'goaded' as const),
   map(seq(word('returned'), opt(alt(lit("to its owner's hand"), lit("to their owners' hands"), lit("to their owner's hand"), lit('to your hand')))), () => 'returned' as const),
 );
 
@@ -335,6 +335,7 @@ function leaves(s: StepIR): Kind[] {
     case 'move': return s.to === 'hand' ? ['returned'] : s.to === 'library' && s.tally ? ['tucked'] : s.to === 'battlefield' ? ['entered'] : s.to === 'graveyard' ? ['buried'] : [];
     case 'tap': return s.orUntap ? ['tapped', 'untapped'] : ['tapped'];
     case 'untap': return ['untapped'];
+    case 'goad': return ['goaded'];
     case 'castNow': return ['cast'];
     case 'revealCards': return ['revealed'];
     case 'look': return s.reveal ? ['revealed'] : [];

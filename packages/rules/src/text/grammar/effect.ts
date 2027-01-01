@@ -52,7 +52,7 @@ import { zoneMoves } from './zoneMove.js';
 import { tailClauses } from './tailConditions.js';
 import { moreClauses } from './others.js';
 import { fewAcross, tailFew } from './tailFew.js';
-import { tailLast } from './tailLast.js';
+import { paidAcross, tailLast } from './tailLast.js';
 import { moreAcross, tailMore, whenSourceGoes } from './tailMore.js';
 import { wholeAcross } from './tailWhole.js';
 import { wholeClauses, wholeMore } from './tailWholeMore.js';
@@ -1184,7 +1184,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(lazy(() => moreAcross), lazy(() => fewAcross), lazy(() => wholeAcross), lazy(() => wholeMore), lazy(() => wholeNames), lazy(() => wholeSums), secretFirst, lastAcross, eachBack, lazy(() => oneOfTwo), lazy(() => oneOfSeveral), lazy(() => changesAimed), lazy(() => windsUp), lazy(() => drawnOnes), lazy(() => inTurnsPut), outsideOrExiled, topOrElse, handOrYard, chosenKindMore, lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => theyBecomeAcross), copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(lazy(() => moreAcross), lazy(() => fewAcross), lazy(() => paidAcross), lazy(() => wholeAcross), lazy(() => wholeMore), lazy(() => wholeNames), lazy(() => wholeSums), secretFirst, lastAcross, eachBack, lazy(() => oneOfTwo), lazy(() => oneOfSeveral), lazy(() => changesAimed), lazy(() => windsUp), lazy(() => drawnOnes), lazy(() => inTurnsPut), outsideOrExiled, topOrElse, handOrYard, chosenKindMore, lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => theyBecomeAcross), copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -2517,9 +2517,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     // What follows a coin flip (CR 705).
     const wasted = at(t, s, seq(lit('if you lose a flip'), opt(punct(',')), lit('~ has no effect')), c);
     if (wasted !== null && at(t, s, seq(lit('if you lose a flip'), opt(punct(',')), lit('~ has no effect'), end), c) !== null && continues((l) => (l.op === 'flip' && l.stop && !l.wasted ? { ...l, wasted: true } : null))) return;
-    const won = at(t, s, seq(lit('if you win the flip'), opt(punct(','))), c);
+    const won = at(t, s, seq(lastOne?.op === 'flip' && lastOne.who ? seq(word('if'), alt(word('they'), lit('that player')), lit('(win|wins) the flip')) : lit('if you win the flip'), opt(punct(','))), c);
     if (won !== null && continues((l) => (l.op === 'flip' && !l.win && l.n === undefined && !l.untilLost ? { ...l, win: body(won) } : null))) return;
-    const lost = at(t, s, seq(lit('if you lose the flip'), opt(punct(','))), c);
+    const lost = at(t, s, seq(lastOne?.op === 'flip' && lastOne.who ? seq(word('if'), alt(word('they'), lit('that player')), lit('(lose|loses) the flip')) : lit('if you lose the flip'), opt(punct(','))), c);
     if (lost !== null && continues((l) => (l.op === 'flip' && !l.lose && l.n === undefined && !l.untilLost ? { ...l, lose: body(lost) } : null))) return;
     // "You may flip a coin. If you win the flip, ...": of the coin flipped once you have said yes.
     const offered = won !== null || lost !== null ? out.steps[out.steps.length - 1] : undefined;

@@ -40,4 +40,21 @@ const attackerLoses: P<StepIR[]> = map(seq(opt(word('the')), lit('attacking play
 /** "Double its controller's life total" (CR 119.10). */
 const doublesTheirs: P<StepIR[]> = map(lit("double its controller's life total"), (): StepIR[] => [{ op: 'gainLife', who: 'controllerOfIt', n: { lifeOf: 'controllerOfIt' } }]);
 
-export const tailLast: P<StepIR[]>[] = [strongestOfOne, razedUnless, exilesSome, attackerLoses, doublesTheirs];
+/** "Sacrifice ~ unless you pay its mana cost" (CR 118.12a, 202.1): what it has printed or been given as its mana cost then. */
+const ownCost: P<StepIR[]> = map(lit('sacrifice ~ unless you pay its mana cost'), (): StepIR[] => [{ op: 'pay', who: 'you', cost: { parts: [] }, ownMana: true, otherwise: { steps: [{ op: 'sacrifice', what: { t: 'self' } }] } }]);
+
+/** "Unattach enchanted Equipment", "if it's an Equipment, unattach it" (CR 701.3d). */
+const offIt: P<StepIR[]> = map(alt(map(lit('unattach enchanted equipment'), (): Ref => ({ t: 'enchanted' })), map(lit('unattach it'), () => IT)), (from): StepIR[] => [{ op: 'unattach', from, itself: true }]);
+
+/** "That player may choose any number of tapped blue creatures they control and pay {4} for each creature chosen this way. If the player does, untap those creatures": paid so many times over, then that many of them. */
+const untapsPaid: P<StepIR[]> = map(seq(lit('that player may choose any number of tapped'), filterPhrase, lit('they control'), lit('and pay'), cost, lit('for each creature chosen this way'), punct('.'), word('if'), alt(lit('the player'), lit('that player'), word('they')), word('does', 'do'), punct(','), lit('untap those creatures')),
+  ([, f, , , price]): StepIR[] | null => {
+    const what = f.f;
+    if (!f.plural || what.controller !== undefined || what.zone !== undefined || what.types?.join() !== 'creature' || price.parts.length > 0) return null;
+    const tapped = sortFilter({ ...what, tapped: true });
+    return [{ op: 'pay', who: 'thatPlayer', cost: price, times: {}, most: { count: { ...tapped, controller: 'thatPlayer' } }, then: { steps: [{ op: 'chooses', who: 'thatPlayer', filter: tapped, n: { x: true } }, { op: 'untap', what: IT }] } }];
+  });
+
+/** Those that run over a full stop (effect.ts acrossSentences). */
+export const paidAcross: P<StepIR[]> = untapsPaid;
+export const tailLast: P<StepIR[]>[] = [ownCost, offIt, strongestOfOne, razedUnless, exilesSome, attackerLoses, doublesTheirs];

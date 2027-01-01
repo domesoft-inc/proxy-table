@@ -334,6 +334,13 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
     return step.then?.steps ?? 'next';
   };
   let cost = step.cost;
+  if (step.ownMana) {
+    const source = run.self === null ? undefined : findObject(state, run.self);
+    const mana = source ? chars(state, run.lib, source.id).manaCost : null;
+    if (!mana) return step.otherwise?.steps ?? 'next';
+    // (X is 0 but on the stack, CR 107.3g.)
+    cost = withX({ ...cost, mana: [...mana, ...(cost.mana ?? [])] }, 0);
+  }
   if (step.x !== undefined) {
     // "pay {X}, where X is ...": worked out as the payment is offered (CR 107.3c, 608.2h).
     const x = whole(quantity(run, step.x));
@@ -459,6 +466,7 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
   if (seat === undefined || !payable(least)) return refusal();
   const life = cost.parts.some((p) => p.k === 'life' && typeof p.n === 'object');
   const most = step.most === undefined ? null : whole(quantity(run, step.most));
+  if (most !== null && most < least) return refusal();
   let max = least;
   while (max < Math.min(most ?? Infinity, times?.max ?? (life ? 9999 : 99)) && payable(max + 1)) max += 1;
   const a = answers?.[0];

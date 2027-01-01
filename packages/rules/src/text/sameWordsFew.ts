@@ -91,6 +91,22 @@ export const SAME_FEW: readonly Pair[] = [
   [/\b(that player discards )cards equal to the damage\b/g, '$1that many cards'],
   [/^(At the beginning of enchanted (?:land|permanent)'s controller's upkeep, )destroy that land unless\b/gm, '$1destroy enchanted land unless'],
   [/\bdeal damage to (any target) equal to the number of times that spell was kicked\b/g, 'deal damage equal to the number of times it was kicked to $1'],
+  // One number worked out as the payment is offered (CR 107.3c).
+  [/\bunless (they|you) pay \{1\} for each (\S+) counter on ~(?=[.,])/g, 'unless $1 pay {X}, where X is the number of $2 counters on ~'],
+  [/\bYou may pay \{2\} for each (\S+) counter on (?:it|~)\./g, 'You may pay {X}, where X is twice the number of $1 counters on ~.'],
+  [/^(.*\bunless you pay )\{(\d+)\}\. This cost is reduced by \{2\} for each basic land type among lands you control\./gm, '$1{X}, where X is $2 minus twice the number of basic land types among lands you control.'],
+  [/\b(that player draws an additional card for each \S+ counter on ~, then ~ deals damage to )the player equal to the number of cards they drew this way\./g, '$1that player equal to the number of cards drawn this way.'],
+  // A Role can only be attached to a creature (CR 303.7).
+  [/\b([Ff]or each [A-Z]\S+) (you control, create a [^.]* Role token attached to )that [A-Z][a-z]+\./g, '$1 creature $2it.'],
+  [/\bThen for each ([A-Z]\S+ creature you control, create a [^.]* Role token attached to it\.)/g, 'For each $1'],
+  [/\b(You may pay \{X\}, where X is )(the number of \S+ counters on )it\. (If you don't, (?:tap|sacrifice) ~ and )it deals X damage to you\./g, '$1$2~. $3it deals damage to you equal to $2~.'],
+  [/(~ deals \d+ damage to you) and attacks this turn if able\./g, '$1. ~ attacks this turn if able.'],
+  [/\b(Its owner shuffles it into their library), then investigates\./g, '$1. Its owner investigates.'],
+  [/\b(At the beginning of your upkeep, you may put )another( \+1\/\+1 counter on (?:~|this creature)\.)/g, '$1a$2'],
+  [/\b(If they don't, )they( lose)( \d+ life and you draw a card\.)/g, '$1that player$2s$3'],
+  // CR 702.24a, given to others.
+  [/\bhave "[Cc]umulative upkeep (\{[^"]*\})\.?"/g, 'have "At the beginning of your upkeep, put an age counter on ~. Then sacrifice ~ unless you pay $1 for each age counter on ~."'],
+  [/\bhas "[Cc]umulative upkeep (\{[^"]*\})\.?"/g, 'has "At the beginning of your upkeep, put an age counter on ~. Then sacrifice ~ unless you pay $1 for each age counter on ~."'],
   // What is not done is said first, and then what comes of it (CR 118.12a).
   [/\bthat player may exile a card from their graveyard\. If that player doesn't, creatures that player controls can't attack you this turn(?=\.)/g, "creatures that player controls can't attack you this turn unless that player exiles a card from their graveyard"],
   [/\btarget opponent may exile a card from their graveyard\. If that player doesn't, (you may draw a card|draw a card)(?=\.)/g, '$1 unless target opponent exiles a card from their graveyard'],
