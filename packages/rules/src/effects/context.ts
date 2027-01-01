@@ -595,7 +595,8 @@ export function derivedOf(run: Run, ref: Ref): Derived | null {
   // graveyard is spoken of as the card it is.
   if (ref.t === 'it' && id !== undefined && here && here.zone !== 'battlefield') {
     const since = announced(run);
-    const was = since === null ? null : leftAs(run.state, id, since);
+    // A spell returned to a hand or exiled is still the spell it was: its X counts (CR 202.3e).
+    const was = since === null ? null : leftAs(run.state, id, since) ?? leftAs(run.state, id, since, 'stack');
     if (was) return was;
   }
   const gone = ref.t === 'it' && id === undefined ? goneOne(run) : null;
@@ -650,14 +651,14 @@ export const IT_OWNER = 'itOwner';
 /**
  * A permanent as it last was on the battlefield, by the id it had there or the id of what it
  * became, from the event of its leaving (CR 608.2h). since: only if it left after the event with
- * that number. state.events is a ring: a leaving that fell off it is not known any more.
+ * that number. from: as it last was there instead. state.events is a ring: a leaving that fell off it is not known any more.
  */
-export function leftAs(state: GameState, id: ObjId, since = -1): Derived | null {
+export function leftAs(state: GameState, id: ObjId, since = -1, from: 'battlefield' | 'stack' = 'battlefield'): Derived | null {
   for (let i = state.events.length - 1; i >= 0; i--) {
     const ev = state.events[i];
     if (!ev || ev.seq <= since) break;
     const b = ev.e;
-    if (b.k === 'zone' && b.from === 'battlefield' && (b.old === id || b.new === id)) return b.lki;
+    if (b.k === 'zone' && b.from === from && (b.old === id || b.new === id)) return b.lki;
   }
   return null;
 }

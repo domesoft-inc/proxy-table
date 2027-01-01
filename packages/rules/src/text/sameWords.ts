@@ -639,6 +639,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/(\| )Create a (\d+\/\d+ [^.|\n]*? creature) token( with [^.|\n]*)?\.(\n[^|\n]*\| )Create (two|three) of those tokens\.(?:(\n[^|\n]*\| )Create (two|three) of those tokens\.)?/g, (_all, bar = '', what, more = '', next, n, last, m) =>
     bar + 'Create a ' + what + ' token' + more + '.' + next + 'Create ' + n + ' ' + what + ' tokens' + more + '.' + (last === undefined ? '' : last + 'Create ' + m + ' ' + what + ' tokens' + more + '.')],
   // Said shorter than elsewhere (CR 608.2c).
+  [/\b(Return target spell or [a-z ]*permanent(?: an opponent controls| you don't control)? to its owner's hand)\. You may cast (a|an instant or sorcery) spell with equal or lesser mana value from\b/g, '$1. You may cast $2 spell with mana value less than or equal to its mana value from'],
   [/\b(Counter target (?:[a-z]+ )?spell)\. You may cast (a|an instant or sorcery) spell with equal or lesser mana value from\b/g, "$1. You may cast $2 spell with mana value less than or equal to that spell's mana value from"],
   [/\bChoose up to one creature\. Destroy the rest\./g, 'Choose up to one creature. Destroy all other creatures.'],
   [/\b(You may (?:sacrifice|discard|pay|exile) [^.\n]*\. If you do, [^.\n]*\.) Otherwise, /g, "$1 If you don't, "],
