@@ -4,6 +4,7 @@ import { profile, resetLocal, changeLocal } from '../progress/profile.js';
 import { asFake } from '../testing/fakeDom.js';
 import { useFakeDom } from '../testing/tableKit.js';
 import { openCasino } from './casino.js';
+import { deal } from './sound.js';
 
 // Every sound, as the games' own timers may ring any of them after a test is done.
 vi.mock('./sound.js');
@@ -39,6 +40,24 @@ describe('the casino', () => {
     el.find('back', (x) => x.textContent === '← Back').click();
     expect(el.textContent).toContain('Slot machine');
     vi.restoreAllMocks();
+  });
+});
+
+describe('higher or lower', () => {
+  it('deals once, with the sound of a card', async () => {
+    resetLocal();
+    changeLocal((p) => void (p.rolls = 100));
+    vi.mocked(deal).mockClear();
+    const root = document.createElement('div');
+    openCasino(root, () => {});
+    const el = asFake(root);
+    const press = (name: string) => el.find(name, (x) => x.classList.contains(name)).click();
+    press('cs-game-hilo');
+    press('cs-deal');
+    await settle();
+    expect(el.textContent).toContain('Higher or lower?');
+    expect(el.textContent).not.toContain('Finish the run first.');
+    expect(deal).toHaveBeenCalledTimes(1);
   });
 });
 

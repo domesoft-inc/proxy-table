@@ -17,7 +17,6 @@ import {
   eventsFor,
   makeLibrary,
   canSee,
-  knownSource,
   newGame,
   seedFrom,
   setupEvents,
