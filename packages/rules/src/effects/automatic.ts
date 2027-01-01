@@ -56,6 +56,7 @@ export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested
     case 'counters': return fixed && (rep.match.player === 'you' || rep.match.what !== undefined || rep.match.by !== undefined);
     case 'life': return (fixed && rep.match.life === 'gain') || a.k === 'loseInstead';
     case 'draw': return a.k === 'drawInstead' || (a.k === 'instead' && fullyAutomatic(a.effect.steps)) || (fixed && a.by === 0);
+    case 'lose': return a.k === 'instead' && fullyAutomatic(a.effect.steps);
     case 'mill': return fixed;
     case 'triggerFires': return fixed;
     case 'proliferate': return a.k === 'change' && a.times === 2;
@@ -100,7 +101,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     if (s.op === 'delayed' || s.op === 'eachDoes' || s.op === 'eachOne') return stepsOk(s.body.steps);
     if (s.op === 'addMana') return s.restriction?.k !== 'manual';
     if (s.op === 'combatRule') return !('cost' in s.rule) || payableByEngine(s.rule.cost);
-    if (s.op === 'replace') return replacementApplied(s.rep) && (s.rep.event === 'zoneChange' ? s.what !== undefined || (s.rep.match.what !== undefined && s.rep.match.what !== 'self') || s.rep.match.anywhere === 'yours' : s.rep.event === 'damage' || s.rep.event === 'token' || (s.rep.event === 'draw' && s.once === true));
+    if (s.op === 'replace') return replacementApplied(s.rep) && (s.rep.event === 'zoneChange' ? s.what !== undefined || (s.rep.match.what !== undefined && s.rep.match.what !== 'self') || s.rep.match.anywhere === 'yours' : s.rep.event === 'damage' || s.rep.event === 'token' || ((s.rep.event === 'draw' || s.rep.event === 'lose') && s.once === true));
     return true;
   });
   switch (a.kind) {

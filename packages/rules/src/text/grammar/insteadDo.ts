@@ -171,5 +171,27 @@ export const nextDraw: P<StepIR[]> = (t, i, c) => {
   return { v: [{ op: 'replace', rep: { event: 'draw', match: { player: 'you' }, apply: { k: 'instead', effect: { steps } } }, dur: 'untilEOT', once: true }], i: t.length };
 };
 
+// --- losing the game ------------------------------------------------------------------------------
+
+/** What takes the place of losing: the instructions after "instead", the new life total among them. */
+const keepsOn = (t: Toks, i: number, c: ParseCtx): StepIR[] | null => {
+  const steps = rest(t, i, c, false);
+  const words = JSON.stringify(steps ?? []);
+  if (!steps || !steps.every((s) => s.op === 'draw' || s.op === 'setLife' || (s.op === 'exile' && s.what.t === 'self'))) return null;
+  return steps.some((s) => s.op === 'setLife') && !/"bound"|"x":true/.test(words) ? steps : null;
+};
+/** "If you would lose the game, instead exile ~ and your life total becomes 1" (CR 104.3, 614.1a). One that stays would be asked again without end. */
+const wouldLose: P<Rep> = (t, i, c) => {
+  const head = seq(lit('if you would lose the game'), comma, word('instead'))(t, i, c);
+  const steps = head ? keepsOn(t, head.i, c) : null;
+  return steps?.some((s) => s.op === 'exile') ? { v: { event: 'lose', match: { player: 'you' }, apply: { k: 'instead', effect: { steps } } }, i: t.length } : null;
+};
+/** "The next time you would lose the game this turn, instead draw seven cards and your life total becomes 1": once, by the effect that makes it. */
+export const nextLoss: P<StepIR[]> = (t, i, c) => {
+  const head = seq(lit('the next time you would lose the game this turn'), comma, word('instead'))(t, i, c);
+  const steps = head ? keepsOn(t, head.i, c) : null;
+  return steps ? { v: [{ op: 'replace', rep: { event: 'lose', match: { player: 'you' }, apply: { k: 'instead', effect: { steps } } }, dur: 'untilEOT', once: true }], i: t.length } : null;
+};
+
 /** Read after every older form: these take all the words that are left. */
-export const insteadDo: P<Rep> = alt<P<Rep>[]>(prevented, turned, draws);
+export const insteadDo: P<Rep> = alt<P<Rep>[]>(prevented, turned, draws, wouldLose);

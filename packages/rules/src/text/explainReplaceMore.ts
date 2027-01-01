@@ -28,6 +28,7 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
     const event = 'If ' + (m.source === undefined ? '' : sourceText(m.source, w) + ' would deal ') + (m.combat === true ? 'combat ' : m.combat === false ? 'noncombat ' : '') + 'damage' + (m.source === undefined ? ' would be dealt' : '') + damageTo(r, w);
     return event + (a.k === 'change' ? ', instead ' : ', prevent that damage and ') + does + (a.k === 'prevent' && a.ofPrevented ? ' (as many as the damage prevented this way)' : '');
   }
+  if (r.event === 'lose' && a.k === 'instead') return 'If you would lose the game, instead ' + a.effect.steps.map((s) => low(effect({ steps: [s] }))).join(' and ');
   if (r.event === 'draw' && a.k === 'instead') {
     const whom = m.player === 'you' ? 'you' : m.player === 'eachOpponent' ? 'an opponent' : 'a player';
     const first = a.effect.steps[0];

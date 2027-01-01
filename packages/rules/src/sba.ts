@@ -154,7 +154,7 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
     if (p.life <= 0 && !cantLoseToLife(state, lib, p.seat)) lose('life', '704.5a');
     else if (p.wonByDraw && !cantWin(state, lib, p.seat)) {
       // They win, so the others lose (CR 104.2b): "can't lose" does not stop a win, "can't win" does.
-      for (const o of opponentsOf(state, p.seat)) found.losers.push({ seat: o, why: 'effect', rule: '704.5b' });
+      for (const o of opponentsOf(state, p.seat)) found.losers.push({ seat: o, why: 'effect', won: true, rule: '704.5b' });
     } else if (p.drewFromEmpty) lose('drewFromEmpty', '704.5b');
     else if (p.poison >= 10) lose('poison', '704.5c');
     else if (Object.values(p.commanderDamage).some((n) => n >= state.settings.commanderDamageLoss)) lose('commanderDamage', '704.6c');
@@ -363,13 +363,15 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
     emit(state, 'public', { k: 'attach', obj: id, to: null, ...(from !== undefined ? { from } : {}) });
   }
   clearFlags();
+  // What stands in for losing may be on a permanent that leaves in this very check (CR 704.3, 614.1).
+  const before = found.losers.length > 0 && found.moves.length > 0 ? characteristics.allChars(state, lib, 'battlefield') : undefined;
   for (const id of found.protect) chooseProtector(state, lib, id);
   if (found.moves.length > 0) {
     const requests: MoveRequest[] = found.moves.map((m) =>
       makeMoveRequest(m.obj, m.to, m.cause, { commanderChoiceMade: m.to === 'command' }));
     zones.moveObjects(state, lib, requests);
   }
-  if (found.losers.length > 0) eliminatePlayers(state, lib, found.losers);
+  if (found.losers.length > 0) eliminatePlayers(state, lib, found.losers, before);
 
   if (state.result === null) {
     const choices: Task[] = found.legend

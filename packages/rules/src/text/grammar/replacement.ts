@@ -28,7 +28,7 @@ import { condition } from './condition.js';
 import type { Changed, Recipient } from './damageInstead.js';
 import { aSource, damageReplacements, dealsInstead, preventsAll, recipient } from './damageInstead.js';
 import { predefinedList, tokenPhrase } from './token.js';
-import { insteadDo, nextDraw } from './insteadDo.js';
+import { insteadDo, nextDraw, nextLoss } from './insteadDo.js';
 import { moreFirst, moreReplacements } from './replacementMore.js';
 
 type Rep = ReplacementIR;
@@ -341,4 +341,4 @@ const dealsThisTurn: P<Steps> = alt<P<Steps>[]>(
 /** "Until end of turn, if one or more tokens would be created under your control, twice that many ... instead." */
 const tokensForNow: P<Steps> = map(seq(lit('until end of turn'), comma, lazy(() => tokensCreated)), ([, , rep]): Steps => forNow(rep, 'untilEOT'));
 
-export const replacementClauses: P<Steps>[] = [tokensForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, yardThisTurn, lazy(() => nextDraw), leavesForExile, leavesInstead, dealsThisTurn];
+export const replacementClauses: P<Steps>[] = [tokensForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, yardThisTurn, lazy(() => nextDraw), lazy(() => nextLoss), leavesForExile, leavesInstead, dealsThisTurn];

@@ -914,7 +914,7 @@ const deedText = (c: CostIR): string => ((c.mana ?? []).length > 0 || c.tap || c
 
 function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
   const one = (text: string): { text: string; used: number } => ({ text, used: 1 });
-  if (s.op === 'replace' && s.once) return one(replacementText(s.rep).replace(/^If you would draw a card/, 'the next time you would draw a card this turn'));
+  if (s.op === 'replace' && s.once) return one(replacementText(s.rep).replace(/^If you would draw a card/, 'the next time you would draw a card this turn').replace(/^If you would lose the game/, 'the next time you would lose the game this turn'));
   if (s.op === 'replace') return one(replaceStep(s, REPLACE_WORDS));
   // Dice, coins, random picks, chosen values and divided amounts (explainChance.ts).
   const chance = chanceStep(s, { filter: filterText, ref: refText, amount: (q) => (!isNum(q) && 'bound' in q ? amountText(q) : timesText(q)), each: amountTail, dur: durText, who });

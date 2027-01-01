@@ -2900,7 +2900,9 @@ export type ReplacedEvent = 'mill' | 'zoneChange' | 'damage' | 'enter' | 'draw' 
   /** "If you would proliferate, proliferate twice instead" (CR 701.34, 614.1a): change with times. */
   | 'proliferate'
   /** "Look at an additional two cards each time you surveil" (CR 701.25a), "if a creature you control would explore, instead it explores, then it explores again" (CR 701.44a): change with by or times, or instead. */
-  | 'surveil' | 'explore';
+  | 'surveil' | 'explore'
+  /** "If you would lose the game, instead ..." (CR 104.3, 614.1a): by a rule or an effect, never by conceding (CR 104.3a). */
+  | 'lose';
 
 /** Which events of that kind it applies to. Every field given must hold. */
 /** What made an ability trigger, for "causes a triggered ability to trigger" (CR 603.2d). cast: casting or copying; combatDamage: dealing it to a player; youGainLife: this effect's controller gaining life, whatever the filter says. */

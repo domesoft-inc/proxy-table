@@ -376,6 +376,15 @@ export function revealsAtRandom(state: GameState, lib: CardLibrary, seat: Seat):
 }
 
 /** The effects on this player's scry (CR 701.22, 614.1a): more cards looked at, or something else in its place. */
+/**
+ * What happens in the place of this player losing the game (CR 104.3, 614.1a): one effect, and where there are several one
+ * that is spent by it or ends with the turn before one of a permanent. board: the permanents as they were before the loss.
+ */
+export function insteadOfLosing(state: GameState, lib: CardLibrary, seat: Seat, board?: readonly Derived[]): Applicable | undefined {
+  const all = effectsOn(state, lib, 'lose', board).filter((c) => c.rep.apply.k === 'instead' && seatFits(state, lib, c, seat));
+  return all.find((c) => state.replacements.some((e) => e.id === c.key)) ?? all[0];
+}
+
 export const scryEffects = (state: GameState, lib: CardLibrary, seat: Seat): Applicable[] => effectsOn(state, lib, 'scry').filter((c) => (c.rep.apply.k === 'instead' || c.rep.apply.k === 'change') && seatFits(state, lib, c, seat));
 
 /** How many more cards this player looks at as they surveil (CR 614.1a): every such effect adds its own, so their order does not matter. */
