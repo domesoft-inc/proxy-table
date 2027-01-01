@@ -73,16 +73,21 @@ const inSomeDeck = (state: GameState, lib: CardLibrary): boolean => Object.value
 
 /**
  * The questions before the first turn: true while one waits, false when the game can begin. t.asked is whose
- * question it is and t.exiling which of the two; with no answers there, that question is asked again (agenda.ts).
+ * question it is and t.exiling which of the two; with no answers there, that question is asked again (agenda.ts),
+ * or for the first time once what the cards used had to ask is settled.
  */
 export function openingActions(state: GameState, lib: CardLibrary, t: BeginTask): boolean {
   const { asked, exiling, ...rest } = t;
   if (asked === undefined) return inSomeDeck(state, lib) && askNext(state, lib, rest, null);
   if (!state.pending) return exiling === undefined ? askCards(state, lib, rest, asked) : askExile(state, lib, rest, asked, exiling);
   const chosen = (takeAnswers(state).answers[0] as AnswerOf<'chooseObjects'> | undefined)?.objs ?? [];
-  if (exiling === undefined) return askExile(state, lib, rest, asked, chosen.filter((id) => use(state, lib, asked, id)).length);
-  for (const id of chosen) zones.moveObject(state, lib, makeMoveRequest(id, 'exile', 'effect'));
-  return askNext(state, lib, rest, asked);
+  const depth = state.agenda.length;
+  let due = 0;
+  if (exiling === undefined) due = chosen.filter((id) => use(state, lib, asked, id)).length;
+  else for (const id of chosen) zones.moveObject(state, lib, makeMoveRequest(id, 'exile', 'effect'));
+  // What a card chooses as it enters comes first (CR 614.12): this goes on beneath it, before the next player or the first turn.
+  if (state.pending || state.agenda.length > depth) { state.agenda.splice(depth, 0, { ...rest, asked, exiling: due }); return true; }
+  return askExile(state, lib, rest, asked, due);
 }
 
 /** Asks the player after this one in turn order, the first of them for null; false when there is none. */

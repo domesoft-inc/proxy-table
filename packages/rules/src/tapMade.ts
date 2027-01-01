@@ -2,20 +2,25 @@
 // produces three times as much of that mana instead", "If a land is tapped for mana, it produces {B} instead of any
 // other type". It changes the ability's own mana; what other abilities add to it (RuleModIR tapBonus) stays as it is.
 import { allChars } from './characteristics.js';
+import { emblemChars } from './emblems.js';
 import type { RuleModIR } from './ir.js';
 import { matchBody } from './layers.js';
 import { libraryFacts, type CardLibrary } from './library.js';
 import type { Derived, GameState, ManaType, ObjId, Seat } from './state.js';
 import { COLORS } from './state.js';
+import { condition } from './triggers.js';
 
 type TapMade = Extract<RuleModIR, { k: 'tapMade' }>;
 
-/** The rules of kind k in force: what permanents say, and what resolved effects made for a while. */
+/** The rules of kind k in force: what permanents and emblems say (CR 114.4) while the condition they say it under holds (CR 611.3a), and what resolved effects made for a while. field: the permanents, where the caller has them. */
 export function manaRules<K extends 'tapMade' | 'tapBonus'>(state: GameState, lib: CardLibrary, k: K, field?: readonly Derived[]): { rule: Extract<RuleModIR, { k: K }>; src: Derived | null; controller: Seat; source: ObjId | null }[] {
   type Of = Extract<RuleModIR, { k: K }>;
   return [
-    ...(field ?? allChars(state, lib, 'battlefield')).flatMap((src) => src.abilities.flatMap((a) =>
-      (a.ir.kind !== 'static' ? [] : a.ir.mods.flatMap((m) => ('rule' in m && m.rule.k === k ? [{ rule: m.rule as Of, src, controller: src.controller, source: src.id }] : []))))),
+    ...[...(field ?? allChars(state, lib, 'battlefield')), ...emblemChars(state, lib)].flatMap((src) => src.abilities.flatMap(({ ir }) => {
+      if (ir.kind !== 'static') return [];
+      const said = ir.mods.flatMap((m) => ('rule' in m && m.rule.k === k ? [{ rule: m.rule as Of, src, controller: src.controller, source: src.id }] : []));
+      return said.length > 0 && ir.cond && condition(state, lib, ir.cond, { controller: src.controller, source: src.id }) !== true ? [] : said;
+    })),
     ...(state.playerRules ?? []).flatMap((e) => (e.rule.k === k ? [{ rule: e.rule as RuleModIR as Of, src: null, controller: e.controller, source: e.source }] : [])),
   ];
 }

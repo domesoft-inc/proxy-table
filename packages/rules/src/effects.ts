@@ -98,6 +98,7 @@ import { keepOnePerColor, xOfExiled, vault, animate, stationCharge, pair, warpEx
 import { link } from './effects/linked.js';
 import { ENTER_REVEAL } from './enterReveal.js';
 import { PILE_ORDER } from './pileOrder.js';
+import { SHUFFLE } from './zones.js';
 import { vote } from './effects/vote.js';
 import { secretly } from './effects/secretly.js';
 import { auraInYard } from './auraYard.js';
@@ -111,6 +112,8 @@ import { meld } from './meld.js';
 
 /** The questions of the zones module that a permanent's controller answers as it enters (enterChoice.ts, enterReveal.ts, keywordEnters.ts). */
 const AS_ENTERS: ReadonlySet<string> = new Set(['enterChoice', ENTER_REVEAL, 'riot', PILE_ORDER]);
+/** What an instruction leaves to be done as soon as it is over: a library shuffled (zones.ts shuffleLater), cards drawn instead of life gained (replaceTasks.ts drawsLater). */
+const leftToDo = (name: string): boolean => name === SHUFFLE || name === 'replUntap';   // (Asked as it runs: zones.ts and this file import each other.)
 
 /** What "~" is while a spell or ability resolves: the spell, the ability's source, or null when that is gone (CR 400.7). */
 function ownObject(state: GameState, id: ObjId, st: StackData, card?: ObjId | null): ObjId | null {
@@ -179,6 +182,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
       memo.pre = null;
     }
     const below = state.agenda.length;
+    const queued = (is: (name: string) => boolean): boolean => state.agenda.slice(below).some((x) => x.k === 'custom' && x.module === 'zones' && is((x as { name?: string }).name ?? ''));
     run.blind = null;
     // "If you can't, ..." next (ConditionIR couldNot): whether this instruction changes anything is kept for it.
     const next = memo.q[1];
@@ -198,9 +202,9 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     if (watched) {
       // An instruction that became others (a choice, a part by hand) is not judged here: the controller says.
       const judged = out === 'next' && run.blind === null && findObject(state, run.obj.id) !== undefined;
-      // Its work may still wait for an answer (the order of two effects on the counters, CR 616.1):
+      // Its work may still wait for an answer (the order of two effects on the counters, CR 616.1), or be left to do:
       // memo.pre stays, and the "if" compares with it once that is done.
-      const waits = judged && state.pending !== null;
+      const waits = judged && (state.pending !== null || queued(leftToDo));
       memo.did = judged && !waits ? fingerprint(state, run.obj.id) !== memo.pre : null;
       if (!waits) memo.pre = null;
     }
@@ -228,8 +232,8 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     // A permanent this instruction put onto the battlefield has a choice to make as it enters (a card
     // to reveal, a color to choose: CR 614.12): that is settled before the instructions after this one,
     // which could change what there is to choose from.
-    const entering = state.agenda.slice(below).some((x) => x.k === 'custom' && x.module === 'zones' && AS_ENTERS.has((x as { name?: string }).name ?? ''));
-    if (state.pending || entering) {
+    // So is what this instruction left to do: the next one finds the cards drawn and the library shuffled (CR 608.2c).
+    if (state.pending || queued((name) => AS_ENTERS.has(name)) || queued(leftToDo)) {
       // Another module asked on the way (a commander's owner choosing its zone, CR 903.9b):
       // carry on beneath whatever it queued, once that is answered.
       state.agenda.splice(below, 0, { ...t, memo: memo as unknown as Record<string, Json> });

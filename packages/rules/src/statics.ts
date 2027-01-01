@@ -30,7 +30,7 @@ import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, Lo
 import { paidExtra, wasKicked } from './kicker.js';
 import { LAYERS, countersOnPlayers, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, lifeAmong, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, whereIs, yourNumber } from './state.js';
 import { beganNumber, isPrime, turnFact, turnedObjects } from './turnFacts.js';
-import { kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
+import { countsParty, kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { hasBlessing, hasStory } from './blessing.js';
 import { emblemIds } from './emblems.js';
 import { commanderColors } from './commander.js';
@@ -673,8 +673,8 @@ function abilityEffects(
     if (modify.k === 'addPT' && /"(?:timesAttacked|ofEach)"/.test(JSON.stringify(modify))) modify = { k: 'addPT', power: eachOwn(state, modify.power, everyone, you, obj.id), toughness: eachOwn(state, modify.toughness, everyone, you, obj.id) };
     else if (modify.k === 'addPT' || (modify.k === 'setPT' && !ofEach(modify.power))) {
       // CR 613.4: a number that depends on the game is worked out each time.
-      const p = modify.power === null ? null : quantityPrinted(state, modify.power, everyone(), you, obj.id, undefined, lib);
-      const t = modify.toughness === null ? null : quantityPrinted(state, modify.toughness, everyone(), you, obj.id, undefined, lib);
+      const side = (q: Quantity | null): Quantity | null => (q === null || countsParty(q) ? q : quantityPrinted(state, q, everyone(), you, obj.id, undefined, lib));
+      const [p, t] = [side(modify.power), side(modify.toughness)];
       if ((modify.power !== null && p === null) || (modify.toughness !== null && t === null)) continue;
       modify = modify.k === 'addPT' ? { k: 'addPT', power: p ?? 0, toughness: t ?? 0 } : { k: 'setPT', power: p, toughness: t };
     }

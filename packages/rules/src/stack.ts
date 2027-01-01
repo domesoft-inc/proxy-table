@@ -82,8 +82,8 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
     }
   }
   // Rebound and buyback both say where the spell goes: its controller has said which applies (CR 616.1).
-  // CR 702.140c: a mutating spell merges instead of entering, on top or underneath.
-  const over = t.phase === 'finish' && t.memo.merging === true ? takeAnswer(state, 'yesNo').yes : null;
+  // CR 702.140c: a mutating spell merges instead of entering, on top or underneath. (At stage 0 the question was dropped to be asked again, agenda.ts.)
+  const over = t.phase === 'finish' && t.stage > 0 && t.memo.merging === true ? takeAnswer(state, 'yesNo').yes : null;
   const host = t.phase === 'finish' && obj ? mutatesWith(state, obj) : null;
   if (host && obj) {
     if (over === null) { askOver(state, lib, obj, host, { ...t, stage: 1, memo: { ...t.memo, merging: true } }); return; }

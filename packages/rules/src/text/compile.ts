@@ -2678,16 +2678,19 @@ const OVERLOAD_LINE = /^overload\b/i;
 /**
  * A spell with overload (CR 702.96a): its text is read a second time with "each" for "target", which
  * is what it does when that cost was paid. A text that does not read whole that way leaves the
- * overload line by hand, and the spell itself as it reads.
+ * overload line by hand, and the spell itself as it reads. So is the text of a card with splice, which
+ * an overloaded spell may have as well (CR 702.47b); one that does not read that way is only not spliced onto such a spell (splice.ts).
  */
 function withOverload(face: CompiledFace & { notes: string[] }, card: Card, file: OverrideFile | null | undefined, opts: CompileOptions): CompiledFace & { notes: string[] } {
   const at = face.abilities.findIndex((a) => a.kind === 'keyword' && a.kw === 'overload' && a.conf === 'understood');
-  if (at < 0) return face;
+  const splices = at < 0 && face.abilities.some((a) => a.kind === 'keyword' && a.kw === 'splice' && a.conf === 'understood') && /"t":"target"/.test(JSON.stringify(face.abilities));
+  if (at < 0 && !splices) return face;
   const text = card.text.split(/\r?\n/).map((l) => (OVERLOAD_LINE.test(l) ? '' : l.replace(/\btarget\b/g, 'each').replace(/\bTarget\b/g, 'Each'))).join('\n');
   const each = compileFace({ ...card, text }, file, opts).abilities;
   const own = face.abilities.filter((a) => a.kind === 'spell');
   const line = face.abilities[at] as AbilityIR;
-  if (own.length === 0 || each.length !== face.abilities.length - 1 || each.some((a) => a.conf !== 'understood') || each.filter((a) => a.kind === 'spell').length !== own.length || /"t":"target"/.test(JSON.stringify(each))) {
+  if (own.length === 0 || each.length !== face.abilities.length - (splices ? 0 : 1) || each.some((a) => a.conf !== 'understood') || each.filter((a) => a.kind === 'spell').length !== own.length || /"t":"target"/.test(JSON.stringify(each))) {
+    if (splices) return face;
     const abilities = face.abilities.map((a, i) => (i === at ? unread(line.span.text, line.span, 'the text with "each" for "target" was not read') : a));
     return { ...face, abilities, summary: abilities.reduce<Confidence>((acc, a) => minConfidence(acc, a.conf), 'understood') };
   }
@@ -2739,7 +2742,7 @@ export function compileFace(printed: Card, file?: OverrideFile | null, opts: Com
   if (twice) return twice;
   const face = mayhemOfLands(landsHaveNoMadness(withEntwine(inOtherWords(compileFaceAsPrinted(card, file, opts), card, file, opts)), card.typeLine), card.typeLine);
   const done = /\bforag(?:e|ing)\b/i.test(card.text) ? { ...face, abilities: foraging(face.abilities) } : face;
-  return /^overload\b/im.test(card.text) ? withOverload(done, card, file, opts) : done;
+  return /^(?:overload|splice)\b/im.test(card.text) ? withOverload(done, card, file, opts) : done;
 }
 
 /** Whether it speaks of the mana spent on a spell outside a "whenever you cast a spell" it hands to something: an emblem (CR 114.2) or a permanent; that one was held to it by itself. */

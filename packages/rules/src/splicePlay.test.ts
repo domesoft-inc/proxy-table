@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { aimAt, countersOf, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
-import { creature } from './testing/scenario.js';
+import { artifact, creature } from './testing/scenario.js';
 import { SPLICE_TITLE } from './promptTitles.js';
 
 // Splice (CR 702.47).
@@ -47,5 +47,29 @@ describe('splice (CR 702.47)', () => {
   it('is read with a cost that is no mana, and only onto what the rules name', () => {
     expect(readings(written('Test Rite', 'Instant — Arcane', '{B}', 'Draw a card.\nSplice onto Arcane—Exile four cards from your graveyard.'))).toStrictEqual(['understood', 'understood']);
     expect(readings(written('Test Rite', 'Instant — Arcane', '{B}', 'Splice onto creature {1}{B}'))).not.toContain('understood');
+  });
+});
+
+describe('spliced onto an overloaded spell (CR 702.47b, 702.96a)', () => {
+  const burst = readCard('Test Burst', 'Instant — Arcane', '{U}', "Tap target creature you don't control.\nOverload {1}{U}");
+  const chill = readCard('Test Chill', 'Instant — Arcane', '{U}', 'Test Chill deals 1 damage to target creature.\nSplice onto Arcane {U}');
+  const swap = readCard('Test Swap', 'Instant — Arcane', '{U}', 'Exchange control of target artifact you control and target artifact an opponent controls.\nSplice onto Arcane {U}');
+  const cast = (over: boolean, ...hand: string[]) => {
+    const t = playTable({ hands: [[burst, chill, swap, lore]], battlefield: [[ox, artifact('Test Cog', '{1}')], [creature('Test Elk', '{1}', 2, 3), creature('Test Cow', '{1}', 2, 3), artifact('Test Cup', '{1}')]] });
+    let offered: string[] = [];
+    t.cast(0, 'Test Burst', (p, x) => {
+      if (p.title === SPLICE_TITLE && p.body.k === 'chooseObjects') { offered = x.names(p.body.from).sort(); return { k: 'chooseObjects', objs: hand.map((n) => x.sc.id(n)) }; }
+      if (p.body.k === 'modes' && p.title === 'choosing how to cast a spell') return { k: 'modes', modes: [p.body.texts.findIndex((s) => /overload/i.test(s) === over)] };
+      return p.body.k === 'targets' ? { k: 'targets', chosen: over ? [] : [[{ obj: x.sc.id('Test Elk') }], ...(hand.includes('Test Chill') ? [[{ obj: x.sc.id('Test Cow') }]] : [])] } : undefined;
+    });
+    return { offered, hurt: ['Test Ox', 'Test Elk', 'Test Cow'].map((n) => t.sc.find(n).damage), tapped: ['Test Elk', 'Test Cow'].map((n) => t.sc.find(n).status.tapped), life: t.life(0) };
+  };
+  it('the spliced text says "each" for "target" too', () => {
+    expect(cast(true, 'Test Chill')).toMatchObject({ hurt: [1, 1, 1], tapped: [true, true], life: 40 });
+    expect(cast(false, 'Test Chill')).toMatchObject({ hurt: [0, 0, 1], tapped: [true, false], life: 40 });
+  });
+  it('a text that targets nothing is added as it is, and one that makes no sense with "each" is not offered', () => {
+    expect(cast(true, 'Test Lore')).toMatchObject({ offered: ['Test Chill', 'Test Lore'], life: 45 });
+    expect(cast(false, 'Test Lore').offered).toStrictEqual(['Test Chill', 'Test Lore', 'Test Swap']);
   });
 });
