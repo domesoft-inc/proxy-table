@@ -6,7 +6,7 @@
   "type": "module",
   "description": "Proxy Table: a browser-based online Magic tabletop that reads Cockatrice custom sets.",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.15"
   },
   "workspaces": [
     "packages/*",
