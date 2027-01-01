@@ -68,6 +68,7 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
       if (m.source !== undefined && (m.source === 'self' ? hit.src.id !== src.id : !sourceFits(state, m.source, hit.src, src.controller, src.id))) continue;
       if (m.recipient !== undefined && (m.recipient === 'player') !== ('player' in hit.to)) continue;
       if (m.theirSide && !('player' in hit.to ? hit.to.player !== src.controller : target !== null && target.controller !== src.controller)) continue;
+      if (m.sideOf !== undefined && ('player' in hit.to ? hit.to.player : target?.controller) !== m.sideOf) continue;
       if (m.chosenSide) {
         const seat = chosenFor(state, src.id, src).player;
         if (seat === undefined || ('player' in hit.to ? hit.to.player : target?.controller) !== seat) continue;

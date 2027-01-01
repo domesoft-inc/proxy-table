@@ -42,8 +42,10 @@ export const givenPartWorks = (m: Extract<import('../ir.js').AbilityIR, { kind: 
  * instead must be a pair it carries out, with numbers it can work out. "You may ... instead" is
  * applied only where somebody is asked: untapping instead of drawing (replaceTasks.ts).
  */
-export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested: (abs: readonly import('../ir.js').AbilityIR[]) => boolean = () => true): boolean {
+export function replacementApplied(rep: import('../ir.js').ReplacementIR, nested: (abs: readonly import('../ir.js').AbilityIR[]) => boolean = () => true, lasting = false): boolean {
   const a = rep.apply;
+  // "That player" is settled as an effect begins (effects/replace.ts); a static ability has nobody behind the words.
+  if (rep.match.sideOf !== undefined && !lasting) return false;
   if (rep.optional && a.k === 'entersWithCounters') return rep.match.what === 'self';
   if (rep.optional && a.k !== 'entersAsCopy') return rep.event === 'draw' && (a.k === 'untapInstead' || a.k === 'revealKindInstead');
   const fixed = a.k === 'change' && typeof a.by === 'number';
@@ -109,7 +111,7 @@ export function isAutomatic(a: import('../ir.js').AbilityIR): boolean {
     if (s.op === 'delayed' || s.op === 'eachDoes' || s.op === 'eachOne') return stepsOk(s.body.steps);
     if (s.op === 'addMana') return s.restriction?.k !== 'manual';
     if (s.op === 'combatRule') return !('cost' in s.rule) || payableByEngine(s.rule.cost);
-    if (s.op === 'replace') return replacementApplied(s.rep) && (s.rep.event === 'zoneChange' ? s.what !== undefined || (s.rep.match.what !== undefined && s.rep.match.what !== 'self') || s.rep.match.anywhere === 'yours' : s.rep.event === 'damage' || s.rep.event === 'token' || (s.rep.event === 'enter' && s.rep.apply.k === 'entersTapped' && s.rep.match.what !== 'self') || ((s.rep.event === 'draw' || s.rep.event === 'lose') && s.once === true));
+    if (s.op === 'replace') return replacementApplied(s.rep, undefined, true) && (s.rep.event === 'zoneChange' ? s.what !== undefined || (s.rep.match.what !== undefined && s.rep.match.what !== 'self') || s.rep.match.anywhere === 'yours' : s.rep.event === 'damage' || s.rep.event === 'token' || (s.rep.event === 'enter' && s.rep.apply.k === 'entersTapped' && s.rep.match.what !== 'self') || ((s.rep.event === 'draw' || s.rep.event === 'lose') && s.once === true));
     return true;
   });
   switch (a.kind) {

@@ -471,4 +471,26 @@ describe('a hit on a player or a planeswalker, cards cast from the hand or a mil
     };
     expect([life(true), life(false)]).toEqual([41, 38]);
   });
+  it('double damage to that player and what is theirs until your next turn', () => {
+    const side = 'if a source would deal damage to that player or a permanent that player controls, it deals double that damage instead.';
+    expect(compileText(side[0]!.toUpperCase() + side.slice(1)).every(isAutomatic)).toBe(false);
+    const cub = being('Cub', '2/2', 'Whenever ~ deals combat damage to a player, until your next turn, ' + side);
+    const gun = thing('Gun', '{T}: ~ deals 3 damage to any target.');
+    for (const [victim, left] of [[1, 32], [0, 37]] as const) {
+      const t = playedWhole({ battlefield: [[cub, gun], [being('Wall', '0/9')]] } as never);
+      fight(t, [['Cub', 1]]);
+      t.activate(0, 'Gun', 0, aimAt([victim]));
+      expect(t.life(victim)).toBe(left);
+    }
+    const u = playedWhole({ battlefield: [[cub, gun], [being('Wall', '0/9')]] } as never);
+    fight(u, [['Cub', 1]]);
+    u.activate(0, 'Gun', 0, aimAt(['Wall']));
+    expect(u.sc.find('Wall').damage).toBe(6);
+  });
+  it('an additional counter for each instant and sorcery spell cast this turn', () => {
+    const t = playedWhole({ hands: [[spell('You gain 1 life.'), being('Student', '1/1', "Student enters with an additional +1/+1 counter on him for each instant and sorcery spell you've cast this turn.")], []] } as never);
+    t.cast(0, 'Test Spell');
+    t.cast(0, 'Student');
+    expect(size(t, 'Student')).toEqual([2, 2]);
+  });
 });

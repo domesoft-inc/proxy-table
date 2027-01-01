@@ -566,6 +566,7 @@ function damageFits(state: GameState, lib: CardLibrary, c: Applicable, hit: Repl
     if (!('player' in hit.to) || !seatFits(state, lib, c, hit.to.player)) return false;
   }
   if (m.theirSide && !('player' in hit.to ? hit.to.player !== c.controller : target !== null && target.controller !== c.controller)) return false;
+  if (m.sideOf !== undefined && ('player' in hit.to ? hit.to.player : target?.controller) !== m.sideOf) return false;
   if (m.chosenSide) {
     const seat = chosenFor(state, c.source, c.src).player;
     if (seat === undefined || ('player' in hit.to ? hit.to.player : target?.controller) !== seat) return false;

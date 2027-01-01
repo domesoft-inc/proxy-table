@@ -3060,6 +3060,8 @@ export interface EventFilter {
   orYou?: true;
   /** Damage: "to the chosen player or a permanent they control": the player chosen for this permanent (chosen.ts). */
   chosenSide?: true;
+  /** Damage: "to that player or a permanent that player controls", of an effect that lasts: who that is is settled as it begins (effects/replace.ts writes the seat, CR 611.2c). */
+  sideOf?: 'thatPlayer' | number;
   /** Damage: only damage to the permanent the source is attached to ("equipped creature", CR 301.5). */
   toAttached?: true;
   /** Damage: only what the permanent the source is attached to would deal. */

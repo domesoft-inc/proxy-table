@@ -216,6 +216,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(Exile the top \w+ cards of your library\. )(Until the end of your next turn, you may play those cards)\. If this spell was cast from a graveyard, you may play cards this way without paying their mana costs\./g, '$1If this spell was cast from a graveyard, until the end of your next turn, you may play those cards without paying their mana costs. Otherwise, until the end of your next turn, you may play those cards.'],
   // Two descriptions of one card looked for, the other way round.
   [/\bcreature card that shares a creature type with the sacrificed creature and has mana value equal to 1 plus that creature's mana value\. Put that card onto the battlefield, then shuffle\./g, "creature card with mana value equal to 1 plus the sacrificed creature's mana value that shares a creature type with the sacrificed creature, put it onto the battlefield, then shuffle."],
+  // "An additional" of its own beginning is that many more (CR 614.1c).
+  [/(?<=^|\n)(~ enters with )an additional (loyalty|\+1\/\+1) counter on (?:it|him|her|them) for each instant and sorcery spell you've cast this turn(?=\.)/g, "$1a $2 counter on it for each instant and sorcery spell you've cast this turn"],
   // Two bans in one sentence, each with its time.
   [/^(.*?)Players can't lose life this turn and players can't lose the game or win the game this turn\./gm, "$1Players can't lose life this turn. Players can't lose the game or win the game this turn."],
   // What is turned down can't be turned up: the condition says nothing more (CR 708.8).
