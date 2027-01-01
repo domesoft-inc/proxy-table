@@ -386,3 +386,12 @@ it('"if {R} was spent to cast this spell, it deals ...", "it deals 2 damage to e
   const dealt = u.cast(0, 'Test Strife').flatMap(({ e }) => (e.k === 'damage' ? [e.src] : []));
   expect([u.life(0), u.life(1), dealt.length, new Set(dealt).size]).toStrictEqual([40, 38, 2, 1]);
 });
+
+it('"target creature an opponent controls deals damage equal to its power to that player": its controller (CR 608.2c)', () => {
+  const t = playedWhole({
+    libraries: libraries(), battlefield: [[], [bear('Test Brute', '5/5')]],
+    hands: [[readCard('Test Tyrant', 'Creature — Human', '{R}', 'When this creature enters, target creature an opponent controls deals damage equal to its power to that player.', '3/3')], []],
+  });
+  t.cast(0, 'Test Tyrant', aimAt(['Test Brute']));
+  expect([t.life(0), t.life(1)]).toStrictEqual([40, 35]);
+});

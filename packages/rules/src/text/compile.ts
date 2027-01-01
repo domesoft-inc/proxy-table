@@ -630,8 +630,11 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
   const theirs = body.kind === 'triggered' && body.when.filter?.controller === 'opponent' && !body.when.oneOrMore && !body.when.or;
   // "... deals 1 damage to that player": the same, where the player is what is dealt damage.
   const [hit] = body.effect.steps;
-  if (theirs && body.kind === 'triggered' && ['dies', 'enters', 'leaves'].includes(body.when.ev) && hit?.op === 'damage' && hit.to.t === 'bound' && hit.to.name === 'player') {
-    return settleThatPlayer({ ...body, effect: { ...body.effect, steps: [{ ...hit, to: { t: 'player', p: 'controllerOfIt' } }, ...body.effect.steps.slice(1)] } });
+  // "When ~ enters, target creature an opponent controls deals damage equal to its power to that player": its controller, as what entered names no player.
+  const dealerOnly = body.kind === 'triggered' && !body.when.or && body.when.filter?.nameIsSelf === true && body.when.player === undefined && ['dies', 'enters', 'leaves'].includes(body.when.ev)
+    && hit?.op === 'damage' && hit.from?.t === 'target' && hit.from.req.max === 1 && hit.from.req.filter?.controller === 'opponent';
+  if ((theirs || dealerOnly) && body.kind === 'triggered' && ['dies', 'enters', 'leaves'].includes(body.when.ev) && hit?.op === 'damage' && hit.to.t === 'bound' && hit.to.name === 'player') {
+    return settleThatPlayer({ ...body, effect: { ...body.effect, steps: [{ ...hit, to: { t: 'player', p: 'controllerOfIt', ...(dealerOnly && hit.from?.t === 'target' ? { of: hit.from } : {}) } }, ...body.effect.steps.slice(1)] } });
   }
   // "Whenever a creature enchanted player controls enters, that player loses 1 life": that one player. With a target to choose it may be somebody else.
   const named = body.kind === 'triggered' && (body.when.ev === 'enters' || body.when.ev === 'dies') ? body.when.player : undefined;
