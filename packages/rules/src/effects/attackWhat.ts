@@ -6,7 +6,7 @@ import { attackable, defenderFor } from '../combat.js';
 import { makePrompt } from '../agenda.js';
 import type { Answer } from '../prompts.js';
 import { chars } from '../characteristics.js';
-import type { GameState, ObjId, Target } from '../state.js';
+import type { GameState, ObjId, Seat, Target } from '../state.js';
 import type { CardLibrary } from '../library.js';
 import { clone } from '../clone.js';
 import { findObject, hasType, opponentsOf } from '../state.js';
@@ -41,11 +41,11 @@ export function putAttacking(state: GameState, lib: CardLibrary, ids: readonly O
 }
 
 /** Has the controller of these creatures asked next what they attack, when there is a choice. */
-export function chooseAttacked(run: Run, ids: readonly ObjId[]): void {
+export function chooseAttacked(run: Run, ids: readonly ObjId[], only?: Seat): void {
   const { state, lib, memo } = run;
   const attackers = state.turn.combat?.attackers.filter((a) => ids.includes(a.id)) ?? [];
   if (attackers.length === 0) return;
-  const others = attackable(state, lib).filter((t) => attackers.some((a) => !same(a.target, t)));
+  const others = attackable(state, lib).filter((t) => attackers.some((a) => !same(a.target, t)) && (only === undefined || defenderFor(state, lib, t) === only));
   if (others.length === 0) return;
   memo.q.splice(1, 0, { op: '_attackWhat', ids: attackers.map((a) => a.id), others });
 }

@@ -190,7 +190,7 @@ export type EventBody =
   | { k: 'gameOver'; winners: Seat[]; draw: boolean }
   | { k: 'shuffle'; seat: Seat }
   /** A player flipped a coin for a spell or ability (CR 705); won: they won the flip. */
-  | { k: 'coin'; seat: Seat; won: boolean }
+  | { k: 'coin'; seat: Seat; /** null: coins nobody wins or loses (CR 705.2). */ won: boolean | null }
   /** Players clashed (CR 701.30): who revealed a card, and who won, if anybody. */
   | { k: 'clash'; seats: Seat[]; won: Seat | null }
   /** A player rolled a die for a spell or ability (CR 706.1): sides is the kind of die, result the number it showed. */
@@ -287,7 +287,7 @@ export type EventBody =
   /** A door of a Room was unlocked (CR 709.5). */
   | { k: 'unlocked'; obj: ObjId; door: number; /** With this both doors are unlocked (CR 709.5i). */ full?: true }
   /** A crew ability of this permanent resolved. */
-  | { k: 'crewed'; obj: ObjId }
+  | { k: 'crewed'; obj: ObjId; /** How many creatures were tapped for it. */ n?: number }
   /** A manual correction (docs section 5.4); always public. */
   | { k: 'fix'; seat: Seat; op: FixOp };
 

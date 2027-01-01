@@ -88,7 +88,7 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
   }
   const cardsOf = (seat: Seat): ObjId[] => (some !== undefined ? zoneList(state, 'hand', seat).filter((id) => taken.includes(id)) : step.zone === 'hand' ? [...zoneList(state, 'hand', seat)] : topOf(state, seat, n));
   // Who looks: everyone for a reveal, the controller for "look at target opponent's ...", else the player themself.
-  const looker = (seat: Seat): Seat => (step.by === 'you' ? run.you : step.by === 'targetOpponent' ? players(run, 'targetOpponent')[0] ?? seat : seat);
+  const looker = (seat: Seat): Seat => (step.by === 'you' ? run.you : step.by !== undefined ? players(run, step.by)[0] ?? seat : seat);
   if (step.reorder && seats.length > 1) {
     memo.them = [];
     return MANUAL('Each of those players looks at the cards and puts them back in any order.');
@@ -150,9 +150,12 @@ export function look(run: Run, step: StepOf<'look'>, answers: Answer[] | null): 
     }));
   }
   const asksAnyway = next !== undefined && (((next.op === 'may' || next.op === 'chooses') && next.who === 'you') || (next.op === 'if' && asksAbout(run, next)));
-  if (step.reveal || theirs.length === 0 || asksAnyway) return 'next';
+  // (Another player who looks at your cards is the one who has seen them.)
+  const sees = looker(first);
+  const sorts = step.by === 'thatPlayer' && next?.op === 'piles' && next.maker === undefined;
+  if (step.reveal || theirs.length === 0 || sorts || (asksAnyway && sees === run.you)) return 'next';
   return askFor(run, makePrompt(state, {
-    seat: run.you, title: 'looking at cards', private: true,
+    seat: sees, title: 'looking at cards', private: true,
     body: { k: 'chooseObjects', from: theirs, min: 0, max: 0, text: 'You are looking at these cards. Go on when you have seen them.' },
     default: { k: 'chooseObjects', objs: [] },
   }));

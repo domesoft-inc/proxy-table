@@ -16,6 +16,7 @@ import { emit } from '../events.js';
 import { allChars } from '../characteristics.js';
 import { isPlaying } from '../state.js';
 import { gainLife } from '../replaceTasks.js';
+import { ruleBoard } from '../rules.js';
 import { lifeLocked } from '../playerRules.js';
 import type { Derived, ObjId, Target, PreventionShield, Seat } from '../state.js';
 import { hasType } from '../state.js';
@@ -39,7 +40,10 @@ export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: A
   began(run, step.op === 'gainLife' ? 'lifeGained' : 'lifeLost');
   if (n === 0) return 'next';
   const attackers = (seat: Seat): number => (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && a.target.player === seat).length;
-  return changeLives(run, step.op === 'gainLife', players(run, step.who, step.whoRef).map((seat) => ({ seat, n: step.op === 'loseLife' && step.perAttacker ? n * attackers(seat) : n })), answers);
+  // "You gain life rather than lose life from radiation" (CR 729.1a).
+  const heals = step.op === 'loseLife' && step.radiation === true && ruleBoard(state, run.lib).mods.some((m) => m.rule.k === 'radHeals' && m.src.controller === run.you);
+  if (heals) began(run, 'lifeGained');
+  return changeLives(run, step.op === 'gainLife' || heals, players(run, step.who, step.whoRef).map((seat) => ({ seat, n: step.op === 'loseLife' && step.perAttacker ? n * attackers(seat) : n })), answers);
 }
 
 /** "For each creature, its controller loses 1 life": what it comes to for each player, changed at once (effects/loop.ts). */

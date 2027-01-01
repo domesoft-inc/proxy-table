@@ -82,6 +82,18 @@ export function exchangeControl(run: Run, step: StepOf<'exchangeControl'>): Out 
     memo.them = [...first, ...theirs];
     return 'next';
   }
+  // "Exchange control of ~ and that spell" (CR 701.12, 112.2): the spell, and the permanent it becomes, are the other's from then on.
+  const spell = step.b === undefined ? undefined : objectsOf(run, step.b).map((id) => getObject(state, id)).find((o) => o.zone === 'stack' && o.stack?.kind === 'spell');
+  const mine = spell && first.length === 1 ? getObject(state, first[0] as string) : undefined;
+  if (spell && mine && !step.then) {
+    const [from, to] = [spell.controller, controllerOf(state, lib, mine)];
+    if (from === to || !mayTake(state, lib, mine, from) || !mayTake(state, lib, spell, to)) { memo.them = []; return step.otherwise ? step.otherwise.steps : 'next'; }
+    spell.controller = to;
+    emit(state, 'public', { k: 'control', obj: spell.id, from, to });
+    giveControl(state, lib, [{ obj: mine.id, to: from }], { source: run.self, controller: run.you, duration: 'permanent' });
+    memo.them = [spell.id];
+    return 'next';
+  }
   const both = step.b === undefined ? first : [...first, ...here(objectsOf(run, step.b))];
   const wanted = step.b === undefined ? first.length === 2 : first.length === 1 && both.length === 2;
   const [a, b] = both;

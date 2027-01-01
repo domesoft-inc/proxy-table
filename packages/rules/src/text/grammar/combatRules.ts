@@ -10,7 +10,7 @@ import { duration } from './duration.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { itRef, objectRef, target } from './target.js';
 import { effectIf } from './condition.js';
-import { keywordName, LANDWALKS } from './vocab.js';
+import { keywordName, LANDWALKS, subtype } from './vocab.js';
 import { forEach, whereX } from './quantity.js';
 import { staticAmount } from './staticMore.js';
 
@@ -303,6 +303,8 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
       const dur = one(d);
       return dur === null || dur.startsWith('whileCounter:') ? null : [step(what, { k: 'cantAttackYou', ...(whose === 'yours' ? { walkers: true as const } : {}) }, dur)];
     }),
+    // "Creatures they control can't attack Jaces you control this turn."
+    map(seq(lit("can't attack"), subtype, lit('you control this turn')), ([, s]) => (lead !== undefined ? null : [step(what, { k: 'cantAttackYou', only: sortFilter({ subtypes: [s.subtype] }) }, 'untilEOT')])),
     // "... for as long as it has a vow counter on it" (CR 611.2b).
     map(seq(cantAttackYours, lit('for as long as (it|they) (has|have)'), word('a', 'an'), counterKind, lit('counter on (it|them)')), ([whose, , , kind]) =>
       (lead !== undefined || what.t === 'each' ? null : [{ ...step(what, { k: 'cantAttackYou', ...(whose === 'yours' ? { walkers: true as const } : {}) }, 'permanent'), whileCounter: kind } as StepIR])),

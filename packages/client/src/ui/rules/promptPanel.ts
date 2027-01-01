@@ -286,7 +286,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
       return payWindow(c, b);
     case 'orderTriggers':
       return [
-        h('p', null, 'Order your triggered abilities. The first goes on the stack first, so it resolves last.'),
+        h('p', null, (c.prompt.title === 'ordering the copies' ? 'Order the copies.' : 'Order your triggered abilities.') + ' The first goes on the stack first, so it resolves last.'),
         h(
           'ol.r-order',
           null,
@@ -309,7 +309,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
       const all = btn('Attack with everything', () => (draft.attackAll(), c.redraw()), 'small', 'Every creature that can attack does (B)');
       all.dataset.key = 'B';
       return [
-        h('p', null, 'Click the creatures that attack.' + (aiming ? ' They attack the player marked ⚔ (Aimed at, below): click another seat or name to aim the next ones there.' : '') + (b.must.length > 0 ? ' Some must attack if able.' : '')),
+        h('p', null, 'Click the creatures that attack.' + (aiming ? ' They attack the player marked ⚔ (Aimed at, below): click another seat or name to aim the next ones there.' : '') + (b.together ? ' When one attacks, all that can must.' : b.must.length > 0 ? ' Some must attack if able.' : '')),
         aiming
           ? h(
               'div.r-chips.r-aim',

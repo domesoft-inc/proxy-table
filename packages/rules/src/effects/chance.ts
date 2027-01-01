@@ -76,6 +76,8 @@ export function roll(run: Run, step: StepOf<'roll'>, answers: Answer[] | null = 
   const { state } = run;
   const settle = (result: number): 'next' => {
     run.st.bindings.rolled = { n: result };
+    // "The result is greater than the damage dealt": what "that much" was before.
+    if (run.st.bindings.amount && JSON.stringify(run.memo.q).includes('"beforeRoll"')) run.st.bindings.beforeRoll = run.st.bindings.amount;
     // "That much", "that many" right after a roll is the result: the number said last.
     run.st.bindings.amount = { n: result };
     return 'next';

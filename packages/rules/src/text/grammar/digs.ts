@@ -82,7 +82,7 @@ export const oneOfEach: P<ObjectFilter[]> = (t, i, c) => {
 type To = 'hand' | 'battlefield' | 'graveyard' | 'library' | 'exile';
 type Rest = { rest: Dig['rest']; random?: true; order?: true; shuffle?: true };
 /** What is taken, before it is known how many cards are looked at: all, any number, or a number of them. */
-interface Take { /** Several on top of the library, "in any order". */ ordered?: true; take: Quantity | 'any' | 'every'; filter?: ObjectFilter; oneOf?: ObjectFilter[]; to: To; tapped?: true; attacking?: true; shown?: true; must?: true;
+interface Take { /** Several on top of the library, "in any order". */ ordered?: true; take: Quantity | 'any' | 'every'; filter?: ObjectFilter; oneOf?: ObjectFilter[]; to: To; tapped?: true; attacking?: true | 'thatPlayer'; shown?: true; must?: true;
   /** "with mana value X or less from among them, where X is ...": said after what is taken (CR 107.3c). */
   x?: Quantity }
 
@@ -99,7 +99,7 @@ const to: P<Where> = alt<P<Where>[]>(
   map(lit('into your hand'), () => ({ to: 'hand' as const })),
   map(lit('into your graveyard'), () => ({ to: 'graveyard' as const })),
   map(seq(opt(word('back')), lit('on top of your library'), opt(lit('in any order'))), ([, , ordered]) => ({ to: 'library' as const, ...(ordered ? { ordered: true as const } : {}) })),
-  map(seq(lit('onto the battlefield'), opt(seq(word('tapped'), opt(lit('and attacking'))))), ([, how]) => ({ to: 'battlefield' as const, ...(how ? { tapped: true as const } : {}), ...(how?.[1] ? { attacking: true as const } : {}) })),
+  map(seq(lit('onto the battlefield'), opt(seq(word('tapped'), opt(alt(map(lit('and attacking that player'), () => 'thatPlayer' as const), map(lit('and attacking'), () => true as const)))))), ([, how]) => ({ to: 'battlefield' as const, ...(how ? { tapped: true as const } : {}), ...(how?.[1] ? { attacking: how[1] } : {}) })),
 );
 const may: P<boolean> = map(opt(lit('you may')), (m) => m !== undefined);
 const one: P<Quantity> = alt(map(word('one'), () => 1 as Quantity), amount);
@@ -158,7 +158,7 @@ function made(h: Head, t: Take, r: Rest): Dig | null {
   if ((t.must && (!h.reveal || t.oneOf)) || t.to === r.rest || (t.to === 'library' && (r.rest === 'top' || (t.take !== 1 && !(t.ordered && r.rest === 'graveyard')))) || (t.oneOf && h.n === 1)) return null;
   const { shuffle: _s, ...where } = r;
   return {
-    op: 'dig', who: 'you', n: h.n, take: t.take === 'any' || t.take === 'every' ? h.n : t.take, to: t.to, ...where, ...(t.filter ? { filter: t.filter } : {}), ...(t.oneOf ? { oneOf: t.oneOf } : {}), ...(t.tapped ? { tapped: true as const } : {}), ...(t.attacking ? { attacking: true as const } : {}),
+    op: 'dig', who: 'you', n: h.n, take: t.take === 'any' || t.take === 'every' ? h.n : t.take, to: t.to, ...where, ...(t.filter ? { filter: t.filter } : {}), ...(t.oneOf ? { oneOf: t.oneOf } : {}), ...(t.tapped ? { tapped: true as const } : {}), ...(t.attacking ? { attacking: t.attacking } : {}),
     ...(h.reveal ? { reveal: true as const } : t.shown ? { revealTaken: true as const } : {}), ...(t.must ? { must: true as const } : {}),
   };
 }

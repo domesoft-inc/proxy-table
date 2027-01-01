@@ -4,7 +4,7 @@ import { chooseAttacked } from './attackWhat.js';
 import { PREDEFINED_TOKENS } from '../builtin.js';
 import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
-import type { Quantity, Ref, StepIR, TokenSpec } from '../ir.js';
+import type { AbilityIR, Quantity, Ref, StepIR, TokenSpec } from '../ir.js';
 import type { CardDef } from '../library.js';
 import { defByName, faceOf, faceValues, findDef, hasBack, printedValues } from '../library.js';
 import { statedToken, tokenBaseName } from '../tokenDefs.js';
@@ -121,7 +121,11 @@ function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
     return named && named.faces[0] ? { values: clone(faceValues(named.faces[0])) as CopiableValues, def: named.key } : null;
   }
   const made = statedToken(lib, spec, how, (q) => statOf(run, q));
-  return made === null || run.self === null ? made : byGiver(made, run.self);
+  if (made === null || run.self === null) return made;
+  const by = run.self;
+  // (What an Equipment token gives by an ability of its own has the token for its giver, not what made it.)
+  const gives = (ir: AbilityIR): boolean => ir.kind === 'static' && ir.mods.some((m) => 'modify' in m && m.modify.k === 'addAbilities');
+  return { ...made, values: { ...made.values, abilities: made.values.abilities.map((ir) => (gives(ir) ? ir : byGiver(ir, by))) } };
 }
 
 /** The card definition of the spell, or of the source of the ability, that is resolving; undefined when it has none. */

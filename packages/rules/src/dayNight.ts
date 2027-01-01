@@ -8,6 +8,7 @@
 //    actions are checked and as the designation changes. A card with daybound that enters while it is
 //    night enters with its back face up (zones.ts, entersAtNight).
 //  - The players correct it with a fix (setDayNightByFix), like any other state.
+import { deedAfterEntering } from './enterDeed.js';
 import { allChars, chars } from './characteristics.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
@@ -46,6 +47,7 @@ export function showOtherFace(state: GameState, lib: CardLibrary, id: ObjId): vo
   // CR 306.5b speaks only of entering: a permanent that turns into a planeswalker has no loyalty
   // counters, and its controller is asked rather than have it die at once (CR 704.5i).
   if (top) loyaltyAfterTransform(state, lib, id);
+  deedAfterEntering(state, lib, id, 'transforms');
 }
 
 /** CR 702.145b, 702.145e: a permanent with either ability transforms only by it. */

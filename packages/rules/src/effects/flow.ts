@@ -91,7 +91,7 @@ export const asksAbout = (run: Run, step: StepOf<'if'>): boolean => lookingAt(ru
 interface Flips { done: number; won: number; /** The coins of the first time this turn come up heads. */ sure: boolean; open?: 'coin' | 'more' }
 
 /** Whether the player who flips has flipped a coin this turn (the turn's log has each flip). */
-const flippedBefore = (run: Run, seat: Seat): boolean => (readTurnLog(run.state)?.flips ?? []).includes(seat);
+export const flippedBefore = (run: Run, seat: Seat): boolean => (readTurnLog(run.state)?.flips ?? []).includes(seat);
 
 export function flip(run: Run, step: StepOf<'flip'>, answers: Answer[] | null = null): Out {
   const { state } = run;
