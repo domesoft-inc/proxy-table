@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Pure logic shared by server and client: Cockatrice parsing, mana, affordability, deck parsing, protocol types.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./tables": "./src/tables/index.ts"
   },
   "dependencies": {
     "fast-xml-parser": "^5.12.1"

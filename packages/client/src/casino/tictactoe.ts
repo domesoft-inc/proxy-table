@@ -1,5 +1,6 @@
 // Tic-tac-toe: against the computer, two on this screen, or a friend through the game server.
 import './casino.css';
+import { knownName, type Machine } from './machine.js';
 import { NOUGHTS_PAYS, type NoughtsFoe, blankNoughts, botMove, outcome, play, toMove, versionProtocol, winningLine, type Mark, type Noughts, type NoughtsServerMsg } from '@proxytable/shared';
 import { findServer } from '../net/serverAddress.js';
 import { act, myPlayerId } from '../progress/profile.js';
@@ -15,7 +16,7 @@ const THINK_MS = 450;
 let passing = '';
 const playerId = (): string => myPlayerId() ?? (passing ||= `guest-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`);
 
-export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
+export function openTicTacToe(root: HTMLElement, onClose: () => void, machine?: Machine): () => void {
   const page = make('div', 'pg-page cs-scene cs-ttt-room');
   const body = make('div', 'cs-pool');
   let socket: WebSocket | null = null;
@@ -30,15 +31,22 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
     clearTimeout(thinking);
     socket?.close();
     socket = null;
+    bare();
+  }
+  /** The table that was left, or went, is no longer there to join. */
+  function bare(): void {
+    delete machine?.press;
+    machine?.show({ seat: 0, board: '.........', line: [] });
   }
 
+  const close = (): void => {
+    leave();
+    page.remove();
+    onClose();
+  };
   const head = make('div', 'pg-head');
   head.append(
-    button('st-btn', '← Back', () => {
-      leave();
-      page.remove();
-      onClose();
-    }),
+    button('st-btn', '← Back', close),
     make('h1', 'cs-neon', 'Tic-Tac-Toe'),
     make('span'),
   );
@@ -68,6 +76,7 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
 
   /** The board on screen. `press` is a click on a place; `again` starts another game. */
   function boardView(press: (at: number) => void, again: () => void) {
+    if (machine) machine.press = (at) => void (cells[at]?.disabled || press(at));
     const players = make('p', 'cs-said');
     const said = make('p', 'cs-said');
     said.setAttribute('aria-live', 'polite');
@@ -82,8 +91,10 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
       element,
       players,
       said,
-      show(board: Noughts, words: string, myTurn: boolean): void {
+      /** `at`: the friends' table and the seat there. */
+      show(board: Noughts, words: string, myTurn: boolean, at: { table?: string; seat: number; foe?: boolean } = { seat: 0 }): void {
         const line = winningLine(board);
+        machine?.show({ ...at, board: board.map((mark) => mark || '.').join(''), line: line ?? [] });
         cells.forEach((cell, at) => {
           cell.textContent = board[at]!;
           cell.className = `cs-nought ${board[at] === 'O' ? 'o' : 'x'} ${line?.includes(at) ? 'won' : ''}`;
@@ -150,7 +161,7 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
       table.players.textContent = careless === null
         ? `X ${score.mine} · O ${score.theirs} · draws ${score.draws}`
         : `You ${score.mine} · computer ${score.theirs} · draws ${score.draws}`;
-      table.show(board, words, !botsTurn());
+      table.show(board, words, !botsTurn(), { seat: 0, foe: careless !== null });
       if (botsTurn()) thinking = setTimeout(() => move(botMove(board, careless!, Math.random)), THINK_MS);
     }
 
@@ -160,7 +171,7 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
 
   // ---- against a friend ------------------------------------------------------------------------
 
-  async function online(): Promise<void> {
+  async function online(join?: string): Promise<void> {
     leave();
     const mine = view;
     const status = make('p', 'cs-said', 'Looking for the game server…');
@@ -185,7 +196,7 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
     nameBox.placeholder = 'Your name';
     const list = make('div', 'cs-tables');
     const lobby = make('section', 'cs-board cs-pool-menu');
-    const say = (msg: object): void => socket?.send(JSON.stringify({ t: 'ttt', ...msg }));
+    const say = (msg: object): void => void (socket && socket.readyState !== 0 && socket.send(JSON.stringify({ t: 'ttt', ...msg })));
     const named = (): string | null => {
       const typed = nameBox.value.trim();
       if (!typed) status.textContent = 'Type your name first.';
@@ -197,7 +208,7 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
     }), list);
 
     /** The table this screen sits at, to go back to after a dropped line. */
-    let sitting: { id: string; name: string } | null = null;
+    let sitting: { id: string; name: string } | null = join ? { id: join, name: knownName() } : null;
     let table: ReturnType<typeof boardView> | null = null;
     /** A game seen being played here, so that its end pays once and a finished one found again does not. */
     let live = false;
@@ -219,7 +230,7 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
       table.players.textContent = `You (${msg.mark}) against ${other ? `${other}${msg.here[1 - msg.seat] ? '' : ' (disconnected)'}` : 'nobody yet'}`;
       const words = done === 'draw' ? 'A draw.' : done ? (done === msg.mark ? 'You win!' : `${other || 'They'} wins.`)
         : !other ? 'Waiting for someone to play against.' : myTurn ? 'Your turn.' : `${other}'s turn.`;
-      table.show(msg.board, words, myTurn);
+      table.show(msg.board, words, myTurn, { table: msg.id, seat: msg.seat });
       if (live && done === msg.mark) pay('friend', table.said);
       live = !done && !!other;
     }
@@ -261,6 +272,7 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
           if (msg.text === 'That table is gone.' && sitting) {
             sitting = null;
             table = null;
+            bare();
             body.replaceChildren(lobby, button('st-btn', 'Cancel', menu));
             say({ a: 'list' });
           }
@@ -275,5 +287,7 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void): void {
     connect();
   }
 
-  menu();
+  if (machine?.join) void online(machine.join);
+  else menu();
+  return close;
 }
