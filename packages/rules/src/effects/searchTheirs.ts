@@ -11,7 +11,7 @@ import { makePrompt } from '../agenda.js';
 import type { ObjId } from '../state.js';
 import { zoneList } from '../state.js';
 import * as zones from '../zones.js';
-import type { Out, Run, StepOf } from './context.js';
+import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, moveAll, players, quantity, showTo, whole } from './context.js';
 import { moveNoted } from './results.js';
 import { ableToEnter } from './aside.js';
@@ -53,10 +53,14 @@ export function searchTheirs(run: Run, step: StepOf<'searchTheirs'>, answers: An
   const moved = step.to === 'exile' ? moveNoted(run, 'exiled', chosen, 'exile', 'effect', step.faceDown ? { faceDown: true, onlyFor: [run.you] } : {})
     : step.to === 'battlefield' ? moveAll(run, ableToEnter(run, chosen, run.you), 'battlefield', 'effect', { controller: run.you, ...(step.tapped ? { tapped: true } : {}) })
       : moveAll(run, chosen, step.to, 'effect');
-  if ((step.zones ?? ['library']).includes('library')) zones.shuffleLibrary(state, lib, seat);
+  // A card that waits for an answer (what is given for its entering, a commander's zone) is still there: the library is shuffled, which
+  // makes every card of it a new object, once it has gone (CR 701.24a).
+  const shuffles = (step.zones ?? ['library']).includes('library');
+  const later: QStep[] = shuffles && state.pending ? [{ op: '_shuffleLibraries', seats: [seat] }] : [];
+  if (shuffles && later.length === 0) zones.shuffleLibrary(state, lib, seat);
   memo.them = moved;
-  if (!step.draws || fromHand === 0) return 'next';
+  if (!step.draws || fromHand === 0) return later.length > 0 ? later : 'next';
   // "That player" is now whose cards these were, for the draw and whatever follows.
   run.st.bindings.player = { player: seat };
-  return step.draws === 'zombies' ? [{ op: 'token', n: fromHand, under: 'thatPlayer', spec: { colors: ['B'], supertypes: [], types: ['creature'], subtypes: ['Zombie'], power: 2, toughness: 2, abilities: [] } }] : [{ op: 'draw', who: 'thatPlayer', n: fromHand }];
+  return step.draws === 'zombies' ? [...later, { op: 'token', n: fromHand, under: 'thatPlayer', spec: { colors: ['B'], supertypes: [], types: ['creature'], subtypes: ['Zombie'], power: 2, toughness: 2, abilities: [] } }] : [...later, { op: 'draw', who: 'thatPlayer', n: fromHand }];
 }

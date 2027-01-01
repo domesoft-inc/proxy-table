@@ -22,6 +22,8 @@ export interface GameEvent {
   e: EventBody;
   /** The card that made it happen (the source of a resolving effect or of damage); the log names it. */
   source?: ObjId;
+  /** Done as this permanent entered: it was not there yet to see it (CR 603.6d, 614.12). */
+  asEnters?: ObjId;
   /** What the log says of the moment itself, which may be gone by the time the line is written. */
   was?: EventDetail;
 }

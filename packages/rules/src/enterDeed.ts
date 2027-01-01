@@ -16,6 +16,6 @@ export function deedAfterEntering(state: GameState, lib: CardLibrary, id: ObjId,
   const d = chars(state, lib, id);
   for (const { ir } of d.abilities) {
     if (ir.kind !== 'replacement' || ir.conf !== 'understood' || ir.rep.apply.k !== 'asEnters' || ir.rep.match.what !== 'self' || ((ir.rep.apply.at ?? 'enters') !== at && !(at === 'turnedUp' && ir.rep.apply.orTurnedUp))) continue;
-    runAtOnce(state, lib, { by: d.controller, source: id, src: d, steps: ir.rep.apply.effect.steps, bindings: { it: { obj: id } }, ...(obj.announcedX === undefined ? {} : { x: obj.announcedX }), text: d.name + ': ' + ir.span.text });
+    runAtOnce(state, lib, { by: d.controller, source: id, src: d, steps: ir.rep.apply.effect.steps, bindings: { it: { obj: id } }, ...(obj.announcedX === undefined ? {} : { x: obj.announcedX }), ...(at === 'enters' ? { entering: true as const } : {}), text: d.name + ': ' + ir.span.text });
   }
 }

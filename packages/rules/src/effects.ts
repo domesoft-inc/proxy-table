@@ -54,7 +54,7 @@ import { windUp } from './effects/windUp.js';
 import { exchangeZones } from './effects/exchangeZones.js';
 import { become } from './effects/become.js';
 import { unlock } from './effects/doors.js';
-import { anotherCounter, counters, doubleCounters, doubleMana, loseMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
+import { anotherCounter, counters, doubleCounters, doubleMana, gotCounters, loseMana, moveCounters, proliferate, spreadCounters } from './effects/counters.js';
 import { takeCounters } from './effects/takeCounters.js';
 import { makeTokens, tokenAt } from './effects/tokens.js';
 import { mana } from './effects/mana.js';
@@ -191,6 +191,7 @@ export function runEffects(state: GameState, lib: CardLibrary, t: TaskOf<'resolv
     // Whatever this instruction did, this spell or ability's card did it.
     const source = run.st.kind === 'spell' ? run.obj.id : run.st.source;
     if (source !== null) for (const ev of eventsSince(state, before)) ev.source ??= source;
+    if (run.st.asEnters !== undefined) for (const ev of eventsSince(state, before)) ev.asEnters = run.st.asEnters;
     if (out === 'asked') return;
     if (FINDS.has(step.op) && run.blind === null) memo.none = memo.them.length === 0;
     if (watched) {
@@ -374,7 +375,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   ownerTucks,
   friendOrFoe, side,
   redirect,
-  _shuffleLibraries: shuffleLibraries,
+  _shuffleLibraries: shuffleLibraries, _gotCounters: gotCounters,
   becomeCopy,
   encore, _encoreToken: encoreToken,
   discover: cascade,

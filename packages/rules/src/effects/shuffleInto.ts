@@ -2,7 +2,7 @@
 import type { StepIR } from '../ir.js';
 import type { ObjId, Seat } from '../state.js';
 import { apnapOrder, getObject } from '../state.js';
-import { tuck } from './tuck.js';
+import { tuckBoth } from './tuck.js';
 import { chars } from '../characteristics.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
@@ -77,7 +77,7 @@ function eachOwnerTucks(run: Run, step: StepOf<'ownerTucks'>, answers: Answer[] 
     if (part === 'top') { now.top.push(...said); part = 'bottom'; } else { now.bottom.push(...said, ...from.filter((id) => !said.includes(id))); at += 1; part = 'top'; }
   }
   const there = onBattlefield(state, all);
-  memo.them = [...tuck(run, now.top, 'top'), ...tuck(run, now.bottom, 'bottom'), ...withoutObject(state, there)];
+  memo.them = [...tuckBoth(run, now), ...withoutObject(state, there)];
   return 'next';
 }
 

@@ -25,7 +25,7 @@ export function turnStepText(s: TurnStep, w: TurnWords): string {
     }
     case 'extraPhase':
       if (s.n !== undefined) return 'you get ' + w.amount(s.n) + ' additional ' + s.phases[0] + ' steps after this phase';
-      if (s.soon) return 'there is an additional upkeep step after this step';
+      if (s.soon) return (s.yours ? 'you get' : 'there is') + ' an additional upkeep step after this step';
       if (s.phases[0] === 'end') return 'there is an additional end step after this step';
       if (s.untapEach || s.after) return (s.after ? 'after the second main phase this turn, there is ' : 'after this phase, there is ') + phasesText(s.phases) + (s.untapEach ? '. At the beginning of that combat, untap ' + w.ref({ t: 'each', filter: s.untapEach }) : '');
       if (s.sent) return 'after this phase, there is ' + phasesText(s.phases) + '. Each of those creatures attacks that combat if able, and not you or planeswalkers you control';

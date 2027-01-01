@@ -16,7 +16,7 @@ import type { CardKey, Derived, MoveRequest, ObjId, Seat, Target, ZoneName } fro
 import { findObject, getObject, makeMoveRequest, turnLog } from '../state.js';
 import * as zones from '../zones.js';
 import type { Run } from './context.js';
-import { THOSE, filterEnv, momentOf, players, spokenOf } from './context.js';
+import { THOSE, asItEnters, filterEnv, momentOf, players, spokenOf } from './context.js';
 import { syncTurnLog } from '../triggers.js';
 
 /** The kinds an executor records; 'died' is worked out from them (CR 700.4). */
@@ -117,7 +117,7 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
   const before = there.map((id) => ({ lki: clone(chars(state, lib, id)), card: findObject(state, id)?.card ?? null }));
   // "Put your commander into your hand from the command zone": to have it stay there is no choice worth asking about, and its owner's standing "yes" must not undo the effect (CR 903.9b).
   const home = (id: ObjId): Partial<MoveRequest> => (findObject(state, id)?.zone === 'command' ? { commanderChoiceMade: true } : {});
-  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, { ...home(id), ...(goes === to ? { ...over, ...own(id) } : {}) }); }), momentOf(run, of + to));
+  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, { ...home(id), ...(goes === to ? { ...over, ...own(id) } : {}), ...asItEnters(run) }); }), momentOf(run, of + to));
   const log = resultLog(run);
   const arrived: ObjId[] = [];
   results.forEach((r, i) => {
@@ -268,10 +268,12 @@ export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, you
     if (handed.length > 0) return handed.filter((id) => (filter === undefined || matchBody(run.state, filter, chars(run.state, run.lib, id), run.you, run.self, filterEnv(run))) && (yours === undefined || (findObject(run.state, id)?.owner === run.you) === (yours === true)));
   }
   // "A creature card put into a graveyard this way": a land that was a creature for a while is none there.
-  const items = card && filter ? (resultItems(run, of) ?? []).filter((x) => x.now !== null && findObject(run.state, x.now) !== undefined && matchBody(run.state, filter, chars(run.state, run.lib, x.now), run.you, run.self, filterEnv(run))) : resultItems(run, of, filter) ?? [];
+  const items = resultItems(run, of, card ? undefined : filter) ?? [];
   for (const x of items) {
     for (const id of x.now === null ? [] : withOthers(run.state, [x.now])) {
       const o = findObject(run.state, id);
+      // (Each card of a permanent that several stood for is judged by itself.)
+      if (o && card && filter && !matchBody(run.state, filter, chars(run.state, run.lib, id), run.you, run.self, filterEnv(run))) continue;
       if (!o || o.zone !== x.to || (yours !== undefined && (o.owner === run.you) !== (yours === true))) continue;
       if (!out.includes(o.id)) out.push(o.id);
     }

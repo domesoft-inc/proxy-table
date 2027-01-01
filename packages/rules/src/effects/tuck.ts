@@ -2,9 +2,9 @@
 // chooses the order in which they will lie and does not reveal it. So the question is private, the cards are
 // moved in an order that says nothing, and only then take their places (bottom.ts arrange).
 import { makePrompt } from '../agenda.js';
-import { arrange } from '../bottom.js';
+import { arrangeCards, arrangeLater } from '../bottom.js';
 import type { Answer } from '../prompts.js';
-import type { ObjId, Seat } from '../state.js';
+import type { CardKey, MoveRequest, ObjId, Seat } from '../state.js';
 import { findObject, getObject, isPlaying } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { askFor, chosenOf, moveAll } from './context.js';
@@ -38,12 +38,24 @@ export function order(run: Run, step: StepOf<'_order'>, answers: Answer[] | null
 
 /** Puts these cards into their owners' libraries, the first nearest the top; what is seen of it does not tell the order. noted: counted for "that many" after it (results.ts). Returns them as they lie. */
 export function tuck(run: Run, ids: readonly ObjId[], pos: 'top' | 'bottom', noted?: 'tucked'): ObjId[] {
+  return tuckBoth(run, pos === 'top' ? { top: ids, bottom: [] } : { top: [], bottom: ids }, noted);
+}
+
+/** The same of some that go on top and others that go on the bottom: all of them at once (CR 608.2f). */
+export function tuckBoth(run: Run, to: { top: readonly ObjId[]; bottom: readonly ObjId[] }, noted?: 'tucked'): ObjId[] {
   const { state } = run;
-  const keys = ids.map((id) => findObject(state, id)?.card ?? null);
-  const first = [...ids].sort();
-  const moved = noted ? moveNoted(run, noted, first, 'library', 'effect', { pos }) : moveAll(run, first, 'library', 'effect', { pos });
-  const at = (id: ObjId): number => keys.indexOf(getObject(state, id).card);
-  const lying = [...moved].sort((a, b) => at(a) - at(b));
-  for (const seat of new Set(lying.map((id) => getObject(state, id).owner))) arrange(state, seat, lying.filter((id) => getObject(state, id).owner === seat));
-  return lying;
+  const cardsOf = (ids: readonly ObjId[]): CardKey[] => ids.flatMap((id) => findObject(state, id)?.card ?? []);
+  const groups = [cardsOf(to.top), cardsOf(to.bottom)];
+  const keys = groups.flat();
+  const first = [...to.top, ...to.bottom].sort();
+  const own = (id: ObjId): Partial<MoveRequest> => ({ pos: to.top.includes(id) ? 'top' : 'bottom' });
+  // Beneath what the moves ask, and beneath the task that waits for a question already open (agenda.ts).
+  const below = state.agenda.length - (state.pending ? 1 : 0);
+  const moved = noted ? moveNoted(run, noted, first, 'library', 'effect', {}, own) : moveAll(run, first, 'library', 'effect', {}, own);
+  // A commander whose owner is asked where it goes (CR 903.9b) takes its place among the others once that is said.
+  const went = new Set(moved.map((id) => getObject(state, id).card));
+  if (state.pending && groups.some((g) => g.length > 1 && g.some((k) => !went.has(k)))) arrangeLater(state, below, groups);
+  const at = (id: ObjId): number => keys.indexOf(getObject(state, id).card as CardKey);
+  for (const g of groups) arrangeCards(state, g);
+  return [...moved].sort((a, b) => at(a) - at(b));
 }
