@@ -9,6 +9,7 @@
 import { TRIBUTE, runTribute } from './tribute.js';
 import { winsOnEmptyDraw } from './rules.js';
 import { comeApart } from './merged.js';
+import { ARRANGE, runArrange } from './bottom.js';
 import { PILE_ORDER, orderPile, runPileOrder } from './pileOrder.js';
 import { partAlone } from './library.js';
 import { BESTOWED, unattach, isBestowed } from './bestow.js';
@@ -1017,6 +1018,7 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PROTECTOR) return runProtector(state, lib, t as Task);
   if ((t as Task).k === 'custom') {
     const name = (t as Task & { name?: string }).name;
+    if (name === ARRANGE) return runArrange(state, t as Task);
     if (name === PILE_ORDER) return runPileOrder(state, lib, t as Task);
     if (name === TRIBUTE) return runTribute(state, lib, t as Task);
     if (name === MIRACLE) return runMiracle(state, lib, t as Task);
