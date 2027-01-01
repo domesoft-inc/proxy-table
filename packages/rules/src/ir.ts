@@ -1223,7 +1223,14 @@ export type StepIR =
    * voted for; the objects with the most votes, all that are tied, are "them" afterwards (nothing when
    * nobody voted), and 'votesCast' is how many votes there were. upTo: a player may vote for nothing.
    */
-  | { op: 'vote'; options?: string[]; filter?: ObjectFilter; upTo?: true; secret?: true }
+  | { op: 'vote'; options?: string[]; filter?: ObjectFilter; upTo?: true; secret?: true;
+      /** "Votes for a player", "for another player": what is voted for is one of them. */ players?: 'any' | 'another' }
+  /**
+   * "Each player secretly chooses a number, then those numbers are revealed": all of them asked at once, in private,
+   * and nothing said before the last answer is in (CR 101.4a, 608.2d). What each chose is Quantity said: the number, or
+   * the place of the word in options. whoRef: the one who chooses besides you ("you and target opponent each ...").
+   */
+  | { op: 'secretly'; who: 'eachPlayer' | 'eachOpponent' | 'you'; whoRef?: Ref; number?: { min: number; max?: number }; options?: string[] }
   /** "Each creature that convoked this spell connives": the body is done for each of them, one after the other; in it the bound "it" (and "them") is that one (CR 608.2c). */
   | { op: 'eachOne'; what: Ref; body: EffectIR }
   /**
@@ -1452,7 +1459,7 @@ export type Ref =
   /** What the source is attached to. noun: the card's word for it when that is not "creature" ("enchanted land"), for the explanation; the engine takes whatever it is attached to. */
   | { t: 'enchanted' | 'equipped'; noun?: 'permanent' | 'land' | 'artifact' | 'planeswalker' }
   /** "each creature with the most votes or tied for most votes": what the vote before chose (CR 701.38). */
-  | { t: 'voted'; /** Only those of them that are this ("each creature" of a vote for permanents). */ only?: ObjectFilter }
+  | { t: 'voted'; /** Each thing that got a vote, not only what got the most. */ any?: true; /** Only those of them that are this ("each creature" of a vote for permanents). */ only?: ObjectFilter }
   /** "Each creature that convoked this spell": those still there (CR 702.51c). */
   | { t: 'convoked' }
   /** "An Equipment that was attached to ~", after ~ left the battlefield: what was attached to the source as it left and is still there (CR 603.10a, 608.2h). */
@@ -1650,7 +1657,7 @@ export interface ObjectFilter {
   blocked?: boolean;
   commander?: boolean;
   /** "Your commander" (CR 903.3d): one you own, whoever controls it. */
-  owner?: 'you';
+  owner?: 'you' | 'thatPlayer';
   keyword?: KeywordId;
   power?: [Comparison, number];
   toughness?: [Comparison, number];
@@ -1842,6 +1849,11 @@ export type Quantity =
   | { lifeOf: PlayerRef }
   /** "An opponent has three or more poison counters" (CR 122.1f). */
   | { poison: PlayerRef }
+  /**
+   * After StepIR secretly: what that player chose, or the highest or lowest of it. After a vote for players or things: how many
+   * votes that one got; with option, how many votes for that word the player cast.
+   */
+  | { said: 'thatPlayer' | 'you' | 'it' | 'most' | 'least'; option?: string; /** Votes received, for the words of it. */ votes?: true }
   /** "For each unspent mana you have" (CR 106.4). */
   | { unspentMana: 'you' }
   /** "for each of that spell's colors": how many colours what of names has, none for a colourless one (CR 105.2, 202.2). */

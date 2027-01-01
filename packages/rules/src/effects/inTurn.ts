@@ -20,6 +20,7 @@ import { actOf } from '../text/settleInTurn.js';
 import { doesNothing } from './idle.js';
 import { askFor, leftAs, objectsOf, players } from './context.js';
 import { doneAs, resultLog } from './results.js';
+import { holdsNow } from './flow.js';
 
 const DID: QStep = { op: '_inTurn', at: 'did' };
 /** The instructions with a note, once they are done, that this player did it. */
@@ -59,8 +60,11 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
   const { cond, did } = step;
   if (cond) syncTurnLog(state, lib);
   const doers = (step.act ? memo.doersOf?.[step.act] : memo.doers) ?? [];
+  // What each chose in secret, or the votes for each, only this effect knows (Quantity said).
+  const spoken = cond !== undefined && JSON.stringify(cond).includes('"said":');
   const seats = inOrder(run, step, players(run, step.who, step.whoRef)).filter((s) => (did === undefined || doers.includes(s) === did)
-    && (!cond || condition(state, lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, that: s, player: s }) === true));
+    && (!cond || (spoken ? speakingOf(run, s, () => holdsNow(run, cond)) === true : condition(state, lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, that: s, player: s }) === true)));
+
   const before = run.st.bindings.player ?? null;
   const offer = step.body.steps[0];
   const said: boolean[] = Array.isArray(memo.scr) ? (memo.scr as boolean[]).slice() : [];

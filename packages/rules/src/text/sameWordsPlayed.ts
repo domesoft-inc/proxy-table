@@ -68,6 +68,9 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   [/\b(Take an extra turn after this one\.) Skip the untap step of that turn\./g, '$1 You skip your next untap step.'],
   // Targets that differ, with the limit on each said first (together.ts).
   [/\bReturn from your graveyard to the battlefield any number of target ([a-z ]+ cards) that each have a different mana value X or less\./g, 'Return any number of target $1 with mana value X or less with different mana values from your graveyard to the battlefield.'],
+  // Chosen in secret and shown in the next breath.
+  [/(\bsecretly chooses? [^.\n]*)\. Then those (choices|numbers) are revealed\./g, '$1, then those $2 are revealed.'],
+  [/(\bsecretly votes? [^.\n]*)\. Then those votes are revealed\./g, '$1, then those votes are revealed.'],
   // A counter put on or taken off: one of the two, chosen as it is done.
   [/\bPut (an? [a-z+\-/0-9]+ counter) on (target [^.,\n]+) or remove one from it\./g, (_all: string, counter: string, what: string) => 'Choose ' + what + '. Choose put or remove: | 1 | Put ' + counter + ' on that permanent. | 2 | Remove ' + counter + ' from that permanent.'],
   // Whoever is dealt the damage also gets the thing that deals it.

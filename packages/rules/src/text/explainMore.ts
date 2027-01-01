@@ -52,6 +52,7 @@ function countersText(c: NonNullable<ObjectFilter['counters']>): string {
 export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) => string): string[] {
   const out: string[] = [];
   if (f.owner === 'you') out.push('you own');
+  if (f.owner === 'thatPlayer') out.push('that player owns');
   const { trait } = f;
   if (trait?.colorsAll) out.push((many ? 'that are ' : "that's ") + 'both ' + trait.colorsAll.map((c) => COLOR_NAMES[c]).join(' and '));
   if (trait?.notYours) out.push(f.controller === 'you' ? "but don't own" : "you don't own");

@@ -18,7 +18,7 @@ import { KEYWORDS } from '../keywords.js';
 import { keywordActionWords } from './grammar/keywordsMore.js';
 import { endureWords, secondOffer } from './grammar/offers.js';
 import { eitherWord, moreAdjectives, moreSuffixes } from './explainMore.js';
-import { chanceCondition, chanceEach, chanceQuantity, chanceStep } from './explainChance.js';
+import { saidText, secretCondition, chanceCondition, chanceEach, chanceQuantity, chanceStep } from './explainChance.js';
 import { ROLLED_OTHER } from './grammar/chanceWords.js';
 import { castAsideText, pilesText, putRestText, takeAsideText } from './explainAside.js';
 import { chosenVerbText, lookText, revealUntilText, wideChoiceText, wideSearchText } from './explainLibrary.js';
@@ -253,7 +253,8 @@ function refText(r: Ref): string {
     case 'encoded': return 'the encoded card';
     case 'wasAttached': return article(filterText(r.filter)) + ' that was attached to ~';
     case 'convoked': return 'each creature that convoked ~';
-    case 'voted': return 'each ' + (r.only ? filterText(r.only) : 'of those') + ' with the most votes or tied for most votes';
+    case 'voted': if (r.any) return 'each of those with one or more votes';
+      return 'each ' + (r.only ? filterText(r.only) : 'of those') + ' with the most votes or tied for most votes';
     case 'several': return list(r.of.map(refText), 'and');
     case 'dealt': return (r.creature ? 'a creature' : 'a permanent') + ' dealt damage this way';
     case 'result': return 'each ' + resultNoun(r.of, r.only, false, r.card) + ' this way' + (r.yours === 'not' ? ' that another player owns' : r.yours ? ' from your graveyard' : '');
@@ -318,6 +319,7 @@ export function quantityText(q: Quantity): string {
   if ('total' in q && q.total === 'counters') return 'the number of counters among ' + filterText(q.of, true);
   if ('total' in q && q.greatest && q.of.zone === 'exile' && q.of.faceDown === false) return 'the greatest mana value among cards in exile';
   if ('total' in q) return (q.greatest ? 'the greatest ' : 'the total ') + (q.total === 'manaValue' ? 'mana value' : q.total) + (q.greatest ? ' among ' : ' of ') + filterText(q.of, true) + (q.also ? ' and ' + filterText(q.also, true) : '');
+  if ('said' in q) return saidText(q);
   if ('poison' in q) return q.poison === 'you' ? 'the number of poison counters you have' : 'the number of poison counters that player has';
   if ('unspentMana' in q) return 'the number of unspent mana you have';
   if ('lifeOf' in q) return q.lifeOf === 'you' ? 'your life total' : "that player's life total";
@@ -983,7 +985,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
   const action = keywordActionWords(s, amountText) ?? endureWords(s, amountText);
   if (action !== null) return one(action);
   switch (s.op) {
-    case 'roll': case 'chooseValue': case 'vote': return one(s.op);
+    case 'roll': case 'chooseValue': case 'vote': case 'secretly': return one(s.op);
     case 'damage': {
       const src = s.from ? refText(s.from) + ' deals' : '~ deals';
       const eq = equalTo(s.n);
@@ -1121,7 +1123,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     }
     case 'revealSwap': return one('you and ' + PLAYER_WORDS[s.who] + " each reveal the top card of your library, each lose life equal to the mana value of the other player's card, and each put the card you revealed into your hand");
     case 'clash': return one('clash with ' + PLAYER_WORDS[s.who]);
-    case 'process': if (s.times !== undefined) return one('repeat the following ' + (typeof s.times === 'number' ? s.times : 'x' in s.times ? 'X' : 'X plus one') + ' times: ' + chainText(s.body.steps));
+    case 'process': if (typeof s.times === 'object' && 'said' in s.times) return one('for each ' + (s.times.option ?? '') + ' vote ' + (s.times.said === 'you' ? 'you' : 'that player') + ' cast, ' + chainText(s.body.steps));
+      if (s.times !== undefined) return one('repeat the following ' + (typeof s.times === 'number' ? s.times : 'x' in s.times ? 'X' : 'X plus one') + ' times: ' + chainText(s.body.steps));
       return one(chainText(s.body.steps));
     case 'again': return one('repeat this process' + (s.once ? ' once' : ''));
     case 'exileEach': if (s.who === 'you' && s.total !== undefined) return one('exile cards from the top of your library until you have exiled cards with total mana value ' + s.total + ' or greater');
@@ -1246,7 +1249,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
         return one(chainText(s.body.steps).replace('that player', whom).replaceAll('that player controls', 'they control').replaceAll("that player's", 'their').replaceAll('that player lost', 'they lost'));
       }
       const whom = s.who.startsWith('eachBut') ? PLAYER_WORDS[s.who] : 'each ' + (s.who === 'attackingOpponent' ? 'opponent attacking that player' : s.who === 'eachOpponent' ? 'opponent' : 'player') + (s.did === undefined ? '' : s.act ? ' who ' + s.act + ' something this way' : s.did ? ' who does' : " who doesn't");
-      return one((s.order === 'youFirst' ? 'starting with you, ' : s.order === 'youLast' ? 'starting with the next opponent in turn order, ' : '') + 'for ' + whom + (s.cond ? ' of whom this is true: ' + conditionText({ c: 'forPlayer', who: 'thatPlayer', cond: s.cond }) : '') + ', ' + chainText(s.body.steps));
+      return one((s.order === 'youFirst' ? 'starting with you, ' : s.order === 'youLast' ? 'starting with the next opponent in turn order, ' : '') + 'for ' + whom + (s.cond ? (secretCondition(s.cond) !== null ? ' who ' + secretCondition(s.cond) : ' of whom this is true: ' + conditionText({ c: 'forPlayer', who: 'thatPlayer', cond: s.cond })) : '') + ', ' + chainText(s.body.steps));
     }
     case 'may':
       {

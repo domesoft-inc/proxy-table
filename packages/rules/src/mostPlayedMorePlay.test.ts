@@ -1,7 +1,9 @@
 // Wordings of much-played cards, read from invented text and played (text/sameWordsPlayed.ts and what it leads to).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { getObject } from './state.js';
+import { decide, newMemory } from './bot/index.js';
+import { getObject, type Seat } from './state.js';
+import { viewFor } from './view.js';
 import { aimAt, both, countersOf, fight, pick, playedWhole, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 
 const size = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
@@ -167,5 +169,62 @@ describe('words of one sentence and its neighbours (text/sameWordsPlayed.ts)', (
     expect(JSON.stringify(chars(t.sc.state, t.sc.lib, t.sc.id('Ox A')))).toMatch(/sorcery/i);
     const heads = t.cast(0, 'Test Spell', aimAt([1])).filter((e) => e.e.k === 'coin' && e.e.won).length;
     expect((t.sc.state.turn.skips ?? []).length).toBe(heads);
+  });
+});
+
+describe('choices made in secret and shown together (effects/secretly.ts, CR 101.4a)', () => {
+  const wheel = spell("Each player secretly chooses a number 0 or greater, then all players reveal those numbers simultaneously and determine the highest and lowest numbers revealed this way. Test Spell deals damage equal to the highest number to each player who chose that number. Each player who didn't choose the lowest number discards their hand, then draws seven cards.");
+  const names = (...ns: number[]): Chooser => (p) => (p.title === 'choosing in secret' ? { k: 'chooseNumber', n: ns[p.seat] as number } : undefined);
+  const many = (n: number) => Array.from({ length: n }, (_x, i) => being('Card ' + i));
+  it('the highest is dealt damage, all but the lowest discard and draw', () => {
+    const t = playedWhole({ players: 3, hands: [[wheel, being('Old')], [being('Theirs')], [being('Last')]], libraries: [many(9), many(9), many(9)] });
+    t.cast(0, 'Test Spell', names(5, 3, 0));
+    expect([0, 1, 2].map((s) => [t.life(s), zone(t, 'hand', s).length])).toEqual([[35, 7], [40, 7], [40, 1]]);
+  });
+  it('all are asked at once, and nobody else sees or is told a number before the last is in', () => {
+    const seen = [7, 2].map((n) => {
+      const t = playedWhole({ players: 3, hands: [[wheel], [], []], libraries: [many(9), many(9), many(9)] });
+      t.put(0, 'Test Spell');
+      while (!t.sc.state.pending) t.d.pass(t.sc.state.turn.priority as Seat);
+      expect(t.sc.state.pending.prompts.map((p) => p.seat).sort()).toEqual([0, 1, 2]);
+      const mine = t.sc.state.pending.prompts.find((p) => p.seat === 1)?.id as string;
+      const { events } = t.d.act(1, { t: 'answer', prompt: mine, answer: { k: 'chooseNumber', n } });
+      expect(events.filter(({ e }) => e.k === 'choice')).toEqual([]);
+      return [0, 2, null].map((s) => JSON.stringify(viewFor(t.sc.state, t.sc.lib, s as Seat | null)));
+    });
+    expect(seen[0]).toEqual(seen[1]);
+  });
+  it('the computer player answers it', () => {
+    const t = playedWhole({ hands: [[wheel], []], libraries: [many(9), many(9)] });
+    let asked = 0;
+    t.cast(0, 'Test Spell', (p) => {
+      if (p.title !== 'choosing in secret') return undefined;
+      const move = decide(viewFor(t.sc.state, t.sc.lib, p.seat), newMemory(), { level: 'steady', own: () => undefined, dice: () => 0.5 });
+      if (move?.t === 'answer') asked++;
+      return move?.t === 'answer' ? move.answer : undefined;
+    });
+    expect(asked).toBe(2);
+  });
+  it('one of two words, and what all or some of them chose', () => {
+    const text = 'Each opponent secretly chooses quiet or loud, then the choices are revealed. If each opponent chose quiet, Test Spell deals 4 damage to each of them. If each opponent chose loud, Test Spell deals 8 damage to each of them. Otherwise, Test Spell deals 12 damage to each opponent who chose quiet.';
+    for (const [a, b, lives] of [['quiet', 'quiet', [36, 36]], ['loud', 'loud', [32, 32]], ['quiet', 'loud', [28, 40]]] as const) {
+      const t = playedWhole({ players: 3, hands: [[spell(text)], [], []] });
+      t.cast(0, 'Test Spell', (p) => (p.title === 'choosing in secret' ? { k: 'chooseType', type: p.seat === 1 ? a : b } : undefined));
+      expect([t.life(1), t.life(2)]).toEqual(lives);
+    }
+  });
+  it('votes for players and for things are counted for each of them', () => {
+    const t = playedWhole({ players: 3, hands: [[spell('Each player secretly votes for another player, then those votes are revealed. For each vote an opponent received, Test Spell deals 2 damage to that player and each creature that player controls. For each vote you received, draw a card.'),
+      spell("Each player secretly votes for a creature you don't control, then those votes are revealed. For each creature with one or more votes, put that many stun counters on it, then tap it.", '{U}', 'Test Trap')], [], []],
+    battlefield: [[], [being('Ox A', '5/5')], [being('Ox B', '5/5')]], libraries: [many(3), many(3), many(3)] });
+    t.cast(0, 'Test Trap', (p) => (p.title === 'voting' ? { k: 'chooseObjects', objs: [t.sc.id(p.seat === 1 ? 'Ox B' : 'Ox A')] } : undefined));
+    expect(['Ox A', 'Ox B'].map((n) => countersOf(t, n, 'stun'))).toEqual([2, 1]);
+    t.cast(0, 'Test Spell', (p) => (p.title === 'voting' ? { k: 'choosePlayer', seat: p.seat === 1 ? 0 : 1 } : undefined));
+    expect([t.life(1), t.life(2), zone(t, 'hand', 0).length]).toEqual([36, 40, 1]);
+  });
+  it('a permanent of the voter, and a turn, for each vote', () => {
+    const t = playedWhole({ players: 3, hands: [[spell('Starting with you, each player votes for hours or coins. For each hours vote, take an extra turn after this one. For each coins vote, choose a permanent owned by the voter and gain control of it.')], [], []], battlefield: [[], [being('Ox A')], [being('Ox B')]] });
+    t.cast(0, 'Test Spell', (p) => (p.title === 'voting' ? { k: 'chooseType', type: p.seat === 0 ? 'hours' : 'coins' } : undefined));
+    expect([t.sc.state.turn.extraTurns.length, ...['Ox A', 'Ox B'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).controller)]).toEqual([1, 0, 0]);
   });
 });
