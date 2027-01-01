@@ -703,7 +703,7 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return { ok: true, pull: { item: item.id, duplicate: !grantItem(p, item.id) } };
     }
     case 'pickDraft':
-      return pickDraft(p, action.index, action.chest) ? { ok: true } : no('That chest is not on offer.');
+      return pickDraft(p, action.index, action.chest, random) ? { ok: true } : no('That chest is not on offer.');
     case 'refresh':
       return refreshChallenge(p, action.key, now, random) ? { ok: true } : no('No refresh left for that.');
     case 'spin':

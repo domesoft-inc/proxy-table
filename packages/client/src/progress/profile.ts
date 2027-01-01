@@ -221,20 +221,21 @@ export const act = (action: ProfileAction): Promise<ActionResult> => {
   /** The id of the draft chosen from; null: there was none there. */
   let offer: string | null | undefined;
   return settled((p) => {
+    let at = 0;
+    const random = (): number => (draws[at++] ??= Math.random());
     if (action.k === 'pickDraft') {
       // From the offer the player chose from, by its id, wherever it is by now: not from another
       // that has moved up to its place since the other copy took it, however alike.
       const ids = nameDrafts(p);
       if (offer === undefined) offer = ids[action.index] ?? null;
-      return applyAction(p, { ...action, index: offer === null ? -1 : ids.indexOf(offer) }, now, Math.random);
+      return applyAction(p, { ...action, index: offer === null ? -1 : ids.indexOf(offer) }, now, random);
     }
     if (action.k === 'equip') {
       const is = Object.values(p.equipped).some((ids) => ids.includes(action.item));
       if (on === is) return { ok: true };
       on = !is;
     }
-    let at = 0;
-    return applyAction(p, action, now, () => (draws[at++] ??= Math.random()));
+    return applyAction(p, action, now, random);
   }, (result) => !result.ok);
 };
 
