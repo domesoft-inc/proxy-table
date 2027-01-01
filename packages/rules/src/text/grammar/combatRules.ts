@@ -103,7 +103,6 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     map(lit('can only attack alone'), () => [rule({ k: 'attacksAlone', affected: who })]),
     map(lit("can't attack alone"), () => [rule(notAlone(who))]),
     map(lit("can't block alone"), () => [rule({ k: 'cantBlockAlone', affected: who })]),
-    map(lit("can't be turned face up"), () => [rule({ k: 'cantTurnUp', affected: who })]),
     map(lit('can block as though (it|they) were untapped'), () => [rule({ k: 'blocksTapped', affected: who })]),
     map(lit('must be blocked if able'), () => [rule({ k: 'mustBeBlocked', affected: who })]),
     // CR 508.1g, 509.1d: costs to attack and to block.
