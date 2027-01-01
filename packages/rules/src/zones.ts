@@ -21,7 +21,7 @@ import type { MoveResult, StackAbilityInit, ZonesModule } from './contracts.js';
 import type { Visibility } from './events.js';
 import { emit } from './events.js';
 import type { Applicable, AlsoIs } from './replace.js';
-import { takesDraw, drawEffects, drawingEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
+import { describeEffect, takesDraw, drawEffects, drawingEffects, dredgeable, enteredTogether, enteringChanges, enteringLoyalty, leavingEffects, orderPrompt, replaceEntering, replaceLeaving, revealsInstead, stripCounters, untapInstead, markUsed, tokenPlan } from './replace.js';
 import { askUntapInstead, deferDraw, drawCount, drawsLater, gainLife, isReplaceTask, putCounters, runReplaceTask } from './replaceTasks.js';
 import { riotAfterEntering, runDevour, runReadAhead, runRiot } from './keywordEnters.js';
 import { chooseAfterEntering, runEnterChoice } from './enterChoice.js';
@@ -51,6 +51,7 @@ import { drawsAllowed, enterForbidden, keptFromOwnTriggers, lifeLocked } from '.
 import { becomeDayNight, entersAtNight } from './dayNight.js';
 import { PROTOTYPED } from './prototype.js';
 import { enterPayers, enterPrice, exiledInstead, pricePrompt } from './enterInstead.js';
+import { moreIsBetter } from './plainlyBetter.js';
 import { MIRACLE, miracleDrawn, offerMiracle, runMiracle } from './miracle.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -953,23 +954,65 @@ function resumeDraw(state: GameState, lib: CardLibrary, seat: Seat, n: number, p
   if (more > 0) emit(state, 'public', { k: 'draw', seat, n: more });
 }
 
-export const draw: ZonesModule['draw'] = (state, lib, seat, n) => {
-  let count = Math.max(0, Math.floor(n));
-  const without = drawsWithout(state);
-  // "Instead you and that player each draw a card" before "plus one", where both would apply. The order is the choice of the player who draws, the one affected (CR 616.1), never of whoever controls
-  // either effect; the two orders differ in nothing but how many cards that player gets, so the order that gives more is taken without asking.
-  const whole = count > 0 ? drawingEffects(state, lib, seat, without) : [];
-  const shared = whole.find((c) => c.rep.apply.k === 'eachDrawsOne');
-  let other: Applicable | null = null;
-  if (shared && count > 1) { count = 1; other = shared; markUsed(state, shared); }
-  for (const c of whole) if (c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number') { count += c.rep.apply.by; markUsed(state, c); }
-  if (shared && !other && count > 1) { count = 1; other = shared; markUsed(state, shared); }
-  const drawn = drawCards(state, lib, seat, count, [], 0, false, without);
+export const draw: ZonesModule['draw'] = (state, lib, seat, n) => drawTogether(state, lib, seat, Math.max(0, Math.floor(n)), drawsWithout(state), []);
+
+/** The custom task that asks which effect on all the cards an instruction has a player draw applies first, and then draws them. */
+const DRAWING = 'drawing';
+
+/**
+ * All the cards one instruction has a player draw, after the effects on them as one event (CR 614.11): "that many
+ * cards plus one", "instead you and that player each draw a card". Two of those in either order may give a different
+ * number, or give a card to another player: the player who would draw says which comes first (CR 616.1), but is not asked
+ * where more cards are plainly better for them (the owners' ruling 9b, plainlyBetter.ts). used: the effects this draw has
+ * had already, also as another player's: what one of them has a player draw is not changed by the same one again
+ * (CR 614.5), so two players' effects cannot hand draws to each other without end.
+ */
+function drawTogether(state: GameState, lib: CardLibrary, seat: Seat, n: number, used: readonly string[], picks: readonly number[]): ObjId[] {
+  let count = n;
+  let asked = 0;
+  let left = count > 0 ? drawingEffects(state, lib, seat, used).filter((c) => c.rep.apply.k === 'eachDrawsOne' || (c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number')) : [];
+  const most = left.reduce((sum, c) => sum + (c.rep.apply.k === 'change' ? Number(c.rep.apply.by) : 0), count);
+  const applied: Applicable[] = [];
+  const others: Seat[] = [];
+  while (left.length > 0) {
+    const shares = count > 1 ? left.filter((c) => c.rep.apply.k === 'eachDrawsOne') : [];
+    const more = left.filter((c) => c.rep.apply.k === 'change');
+    // Sharing first and adding then gives the most cards.
+    let next = shares[0] ?? more[0];
+    if (!next) break;
+    if (shares.length > 1 || (shares.length > 0 && more.length > 0 && !(zoneList(state, 'library', seat).length >= most && moreIsBetter(state, lib, seat, { k: 'draw' })))) {
+      const offered = [...shares, ...more];
+      const pick = picks[asked];
+      if (pick === undefined) {
+        const t: Task = { k: 'custom', module: 'zones', name: DRAWING, stage: 0, memo: { seat, n, used: [...used], picks: [...picks] } };
+        // Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top.
+        if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
+        else ask(state, orderPrompt(state, { seat, options: offered.map((c) => describeEffect(c) + ' (' + count + ' cards you would draw)') }), { ...t, stage: 1 });
+        return [];
+      }
+      asked += 1;
+      next = offered[pick] ?? next;
+    }
+    applied.push(next);
+    left = left.filter((c) => c !== next);
+    if (next.rep.apply.k === 'change') count += Number(next.rep.apply.by);
+    else { count = 1; others.push(next.controller); }
+  }
+  for (const c of applied) markUsed(state, c);
+  const drawn = drawCards(state, lib, seat, count, [], 0, false, used);
   // One public event: everyone knows how many cards were drawn, only the owner which (CR 121.1).
   emit(state, 'public', { k: 'draw', seat, n: drawn.length });
-  if (other && isPlaying(state, other.controller)) draw(state, lib, other.controller, 1);
+  for (const other of others) if (isPlaying(state, other)) drawTogether(state, lib, other, 1, [...used, ...applied.map((c) => c.key)], []);
   return drawn;
-};
+}
+
+function runDrawing(state: GameState, lib: CardLibrary, t: Task): void {
+  const picks = Array.isArray(t.memo.picks) ? (t.memo.picks as Json[]).filter((x): x is number => typeof x === 'number') : [];
+  const answer = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
+  if (answer?.k === 'replacement') picks.push(answer.choice);
+  const seat = Number(t.memo.seat);
+  if (isPlaying(state, seat)) drawTogether(state, lib, seat, Number(t.memo.n), keysOf(t.memo.used), picks);
+}
 
 /** The custom task that shuffles the library of memo.seat, once a move into it is settled (CR 701.24a). */
 export const SHUFFLE = 'shuffle';
@@ -1035,6 +1078,7 @@ export const runTask: ZonesModule['runTask'] = (state, lib, t) => {
   if ((t as Task).k === 'custom' && (t as Task & { name?: string }).name === PROTECTOR) return runProtector(state, lib, t as Task);
   if ((t as Task).k === 'custom') {
     const name = (t as Task & { name?: string }).name;
+    if (name === DRAWING) return runDrawing(state, lib, t as Task);
     if (name === PILE_ORDER) return runPileOrder(state, lib, t as Task);
     if (name === TRIBUTE) return runTribute(state, lib, t as Task);
     if (name === MIRACLE) return runMiracle(state, lib, t as Task);

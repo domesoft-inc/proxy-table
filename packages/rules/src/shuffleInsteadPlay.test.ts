@@ -53,7 +53,7 @@ describe('play', () => {
     const t = playTable({ hands: [[mill], []], libraries: [[giant, ...filler(6)], []] });
     const shown = t.cast(0, 'Test Grind').filter((e) => e.e.k === 'reveal');
     expect(shown.map((e) => e.was?.shown)).toStrictEqual([[t.sc.card('Test Giant').def]]);
-    expect(say(t.sc.state, t.sc.lib, shown[0]!)).toContain('Test Giant');
+    expect(say(t.sc.state, t.sc.lib, shown[0]!, ['Ada', 'Ben'])).toContain('Test Giant');
     expect(t.sc.find('Test Giant').revealedTo).toStrictEqual([]);
   });
   it('its owner chooses when another effect would exile it (CR 616.1)', () => {

@@ -185,6 +185,7 @@ function outcomeWords(rep: ReplacementIR): string {
     case 'otherTokens': return a.tokens.map((t) => t.name ?? (t.subtypes.join(' ') || 'token')).join(', ') + ' tokens are created instead';
     case 'also': return 'an additional ' + (a.token.name ?? (a.token.subtypes.join(' ') || 'token')) + ' token as well';
     case 'prevent': return 'damage is prevented';
+    case 'eachDrawsOne': return 'you and the player who controls it each draw one card instead';
     case 'loseInstead': return a.draws ? 'that many cards are drawn instead' : 'that much life is lost instead';
     case 'instead':
       if (rep.event === 'explore') return 'scry 1, then it explores';
