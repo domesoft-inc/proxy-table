@@ -183,7 +183,7 @@ export function namedPlayerEvent(base: P<TriggerIR>): P<TriggerIR> {
     const as = [...t.slice(0, i), wordTok('a', t[i] as Token), wordTok('player', t[i + 1] as Token), ...t.slice(i + 2 + more)];
     const r = base(as, i, c);
     // Only an event the reader took as "a player does ...": one of that player's own doing.
-    if (!r || r.v.whose !== 'each' || r.v.or || r.v.subject !== undefined || r.v.ev === 'dealsDamage' || r.v.ev === 'dealtDamage') return null;
+    if (!r || r.v.whose !== 'each' || r.v.or || r.v.subject !== undefined || r.v.ev === 'dealsDamage' || (r.v.ev === 'dealtDamage' && !r.v.toPlayer)) return null;
     // (An enchanted "player" that attacks is a creature of the card's own.)
     if (r.v.ev === 'attacks' && r.v.defender === undefined) return null;
     return { v: { ...r.v, player: who }, i: r.i + more };

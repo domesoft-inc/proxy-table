@@ -493,4 +493,13 @@ describe('a hit on a player or a planeswalker, cards cast from the hand or a mil
     t.cast(0, 'Student');
     expect(size(t, 'Student')).toEqual([2, 2]);
   });
+  it('enchanted player is dealt damage', () => {
+    const wound = thing('Wound', 'Enchant player\nWhenever enchanted player is dealt damage, they lose half their life, rounded up.', 'Enchantment — Aura');
+    for (const [seat, left] of [[1, 18], [0, 37]] as const) {
+      const t = playedWhole({ hands: [[wound], []], battlefield: [[thing('Gun', '{T}: ~ deals 3 damage to any target.')], []] } as never);
+      t.cast(0, 'Wound', aimAt([1]));
+      t.activate(0, 'Gun', 0, aimAt([seat]));
+      expect(t.life(seat)).toBe(left);
+    }
+  });
 });
