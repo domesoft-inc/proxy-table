@@ -167,6 +167,7 @@ const ofOneThing: P<ConditionIR> = alt<P<ConditionIR>[]>(
 /** "this is the second time this ability has resolved this turn" (CR 608.2h). Without "this turn" the words are left unread: over which time is the card's author's to say. */
 const resolved: P<ConditionIR> = map(seq(lit('this is the'), ordinal, opt(seq(word('or'), ordinal)), lit('time this ability'), alt(lit('has resolved'), word('resolved', 'resolves')), thisTurn), ([, nth, second]) => fact({ k: 'resolved', nth, ...(second ? { also: second[1] } : {}) }));
 /** "If it's the third time", after a sentence that asked it with all the words. */
+const activatedOften: P<ConditionIR> = map(seq(lit('this ability has been activated'), number, lit('or more times'), thisTurn), ([, n]) => fact({ k: 'activated', n }));
 const timesAgain: P<ConditionIR> = map(seq(lit("it's the"), ordinal, word('time')), ([, nth]) => fact({ k: 'resolved', nth }));
 const resolvedAgain: P<ConditionIR> = (t, i, c) => (c.times ? timesAgain(t, i, c) : null);
 
@@ -247,7 +248,7 @@ const rolledOrGrew: P<ConditionIR> = map(seq(youHave, alt<P<ConditionIR>[]>(
   map(lit('put one or more +1/+1 counters on ~'), () => fact({ k: 'gotCounter', what: SELF, plusByYou: true })),
 ), thisTurn), ([, c]) => c);
 
-export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(rolledOrGrew, lastTurn, ofTheTurn, youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, resolvedAgain, entered, itsStat, itsStatIs, excess, ofOneThing, enlistedCondition, cheaperThanSacrificed,
+export const turnFactCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(rolledOrGrew, lastTurn, ofTheTurn, youDid, wasDealt, gotCounter, dealtDamage, inCombat, resolved, activatedOften, resolvedAgain, entered, itsStat, itsStatIs, excess, ofOneThing, enlistedCondition, cheaperThanSacrificed,
   map(lit('this did not put it there'), () => ({ c: 'is' as const, what: { t: 'it' as const }, filter: { notPutByMe: true as const } })));
 
 /** "the number of cards you drew this turn", "the number of cards you've drawn this turn". */

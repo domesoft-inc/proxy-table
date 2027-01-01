@@ -485,7 +485,7 @@ export const nextCastThisTurn: P<TriggerIR> = (t, i, c) => {
  */
 export const watchedThisTurn: P<{ when: TriggerIR; on: Ref; dur?: 'endOfCombat' }> = alt(map(
   seq(word('when', 'whenever'), alt(thatRef('creature', 'permanent', 'planeswalker', 'artifact', 'land', 'token'), map(word('it'), (): Ref => ({ t: 'it', noun: 'permanent' }))),
-    alt(map(word('dies'), () => 'dies' as const), map(lit('becomes tapped'), () => 'tapped' as const)), lit('this turn')),
+    alt(map(word('dies'), () => 'dies' as const), map(lit('leaves the battlefield'), () => 'leaves' as const), map(lit('becomes tapped'), () => 'tapped' as const)), lit('this turn')),
   ([, on, ev]) => ({ when: { ev }, on })),
   // "Whenever either of those creatures deals combat damage to a player this combat": of a group, whichever did.
   map(seq(word('whenever'), lit('(any|either|one) of those creatures deals combat damage to a player this'), word('turn', 'combat')),
@@ -507,9 +507,9 @@ const A_CREATURE = lex('a creature');
  * "whenever that creature attacks the monarch this turn, ...": any event a creature can be the
  * subject of, watched on those permanents alone for that long (CR 603.7b-c).
  */
-export const watchedFor: P<{ when: TriggerIR; on: Ref; dur: 'untilEOT' | 'untilYourNextTurn'; fought?: true }> = (t, i, c) => {
+export const watchedFor: P<{ when: TriggerIR; on: Ref; dur: 'untilEOT' | 'untilYourNextTurn'; fought?: true; once?: true }> = (t, i, c) => {
   const first = seq(alt(map(lit('until your next turn'), () => 'untilYourNextTurn' as const), map(lit('until end of turn'), () => 'untilEOT' as const)), opt(punct(',')))(t, i, c);
-  const head = seq(word('whenever'), watchedOnes)(t, first?.i ?? i, c);
+  const head = seq(word('whenever', 'when'), watchedOnes)(t, first?.i ?? i, c);
   if (!head) return null;
   const said = [...A_CREATURE, ...t.slice(head.i)];
   const r = oneEvent(said, 0, c);
@@ -521,7 +521,7 @@ export const watchedFor: P<{ when: TriggerIR; on: Ref; dur: 'untilEOT' | 'untilY
     if (!end) return null;
     i2 = end.i;
   }
-  return { v: { when, on: head.v[1].on, dur: first?.v[0] ?? 'untilEOT', ...(head.v[1].fought ? { fought: true as const } : {}) }, i: i2 };
+  return { v: { when, on: head.v[1].on, dur: first?.v[0] ?? 'untilEOT', ...(head.v[0] === 'when' ? { once: true as const } : {}), ...(head.v[1].fought ? { fought: true as const } : {}) }, i: i2 };
 };
 
 /** The attacked ones that are one player: "that player" is who is attacked ("whenever equipped creature attacks a player, ... that player ..."). */

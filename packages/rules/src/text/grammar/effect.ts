@@ -24,7 +24,7 @@ import { excessSentence, spillsOver } from './excess.js';
 import { cantRegenerate, neverRegenerated } from './noRegeneration.js';
 import { lastingLonger, saidOfThisTurn, untilNextLead } from './untilNextTurn.js';
 import { durationFirst } from './durationFirst.js';
-import { forEachFirst } from './forEachFirst.js';
+import { forEachDo, forEachFirst, ofEachOne } from './forEachFirst.js';
 import { targetsIn } from './saidBefore.js';
 import { duration } from './duration.js';
 import { sortFilter, filterPhrase } from './filter.js';
@@ -51,7 +51,7 @@ import { ifYouDid, joinTokenFollowers, tokenHaving } from './namedTokens.js';
 import { zoneMoves } from './zoneMove.js';
 import { tailClauses } from './tailConditions.js';
 import { moreClauses } from './others.js';
-import { oneOfTwo, tailSpells } from './tailSpells.js';
+import { oneOfSeveral, oneOfTwo, drawnOnes, inTurnsPut, windsUp, tailSpells } from './tailSpells.js';
 import { controlClauses } from './control.js';
 import { gainsByItsCost, gainsInYard, nextAffinity, nextSpellHas } from './givenKeywords.js';
 import { castClauses, castPermission, castsAcross, gainsFlashback, ifYardExile, ownGraveyardCard } from './casts.js';
@@ -73,7 +73,7 @@ import { comesBackLater, comesBackThen, exiledOne, laterClauses, laterDelayedWhe
 import { chanceClauses, chanceSentences, rollTable } from './chance.js';
 import { keywordActions } from './keywordsMore.js';
 import { digOf, digs, sinkOf } from './digs.js';
-import { changesTarget } from './changeTarget.js';
+import { changesAimed, changesTarget } from './changeTarget.js';
 import { outsideOffer, outsideOrExiled, outsideTold } from './outside.js';
 import { afterEither, calledOff, deed, eitherPay, mayEither, offerActions, unlessEither } from './offers.js';
 import { reselects, reselectsEach, saidOfThatPlayer, temptingClauses } from './tempting.js';
@@ -610,8 +610,8 @@ const phasesOut: P<Steps> = alt(
 );
 
 /** "Destroy all Auras and Equipment attached to target creature": the creature is the target, what is on it is not (CR 115.1). */
-const strips: P<Steps> = map(seq(word('destroy'), word('all'), filterPhrase, lit('attached to'), target), ([, , f, , to]): Steps | null =>
-  (!f.plural || f.f.attachedTo || to.t !== 'target' || to.req.what !== 'object' || to.req.max !== 1 || to.req.min !== 1 ? null : [{ op: 'aim', what: to }, { op: 'destroy', what: { t: 'each', filter: { ...f.f, attachedTo: 'that' } } }]));
+const strips: P<Steps> = map(seq(word('destroy', 'return'), word('all'), filterPhrase, lit('attached to'), target, opt(lit("to their (owners'|owner's) hands"))), ([verb, , f, , to, home]): Steps | null =>
+  ((verb === 'return') !== (home !== undefined) || (!f.plural && f.f.subtypes?.join() !== 'Equipment') || f.f.attachedTo || to.t !== 'target' || to.req.what !== 'object' || to.req.max !== 1 || to.req.min !== 1 ? null : [{ op: 'aim', what: to }, { op: verb === 'return' ? 'returnToHand' : 'destroy', what: { t: 'each', filter: { ...f.f, attachedTo: 'that' } } }]));
 const unattachAll: P<Steps> = alt(
   map(seq(lit('unattach all equipment from'), objectRef), ([, from]) => one({ op: 'unattach', from })),
   map(lit('unattach ~'), () => one({ op: 'unattach', from: { t: 'self' }, itself: true })),
@@ -1144,7 +1144,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(secretFirst, eachBack, lazy(() => oneOfTwo), outsideOrExiled, topOrElse, handOrYard, chosenKindMore, lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => theyBecomeAcross), copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(secretFirst, eachBack, lazy(() => oneOfTwo), lazy(() => oneOfSeveral), lazy(() => changesAimed), lazy(() => windsUp), lazy(() => drawnOnes), lazy(() => inTurnsPut), outsideOrExiled, topOrElse, handOrYard, chosenKindMore, lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => theyBecomeAcross), copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -2262,6 +2262,16 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       }
       return { steps };
     };
+    // "For each of those tokens, you may attach an Equipment you control to it", "for each land destroyed this way, ~ deals 1 damage to its
+    // controller unless they pay {2}": once for each of them, with the sentence after it where that says what happens otherwise (CR 608.2c).
+    const loop = forEachDo(t, s, c);
+    if (loop && loop.i < e && chain(text, toks, s, e, c).some((x) => x.op === 'manual')) {
+      const more = at(all, e, seq(punct('.'), alt(lit("if (they|you) don't"), lit("if that player doesn't"), lit('if you (win|lose) the flip')), punct(',')), c);
+      let end = e;
+      if (more !== null) { end = more; while (end < to && at(all, end, punct('.'), c) === null) end++; }
+      const done = effectBody(text, toks, c, loop.i, end);
+      if (Object.keys(done).every((k) => k === 'steps') && ofEachOne(done.steps)) { out.steps.push({ op: 'eachOne', what: loop.v, body: { steps: done.steps } }); if (end > e) skipTo = end; return; }
+    }
     // "At the beginning of the next end step, if you control a Forest, draw a card", "..., destroy that creature if it attacked this turn"
     // (CR 603.4, 603.7): looked at as it would trigger, unless it is of the thing spoken of, and as it resolves.
     const waitsIf = (when: Extract<StepIR, { op: 'delayed' }>['when'], i: number): StepIR | null => {
@@ -2689,8 +2699,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (ever && ever.i < e) { out.steps.push({ op: 'delayed', when: ever.v[0].when, on: ever.v[0].on, watch: 'object', body: body(ever.i) }); return; }
     const those = out.steps.length > 0 ? seq(watchedFor, opt(punct(',')))(t, s, c) : null;
     if (those && those.i < e) {
-      const { when, on, dur, fought } = those.v[0];
-      const step: StepIR = { op: 'delayed', when, on, watch: 'object', body: body(those.i), dur };
+      const { when, on, dur, fought, once } = those.v[0];
+      const step: StepIR = { op: 'delayed', when, on, watch: 'object', body: body(those.i), dur, ...(once ? { once } : {}) };
       if (!fought) { out.steps.push(step); return; }
       // "Whenever a creature that fought this way dies this turn": only where they did fight.
       const did = last?.op === 'may' ? last.body.steps : out.steps;
@@ -2741,6 +2751,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const nextTurnToo = seq(untilNextTurnWhenever, opt(punct(',')))(t, s, c);
     if (nextTurnToo && nextTurnToo.i < e) { out.steps.push({ op: 'delayed', when: nextTurnToo.v[0], body: body(nextTurnToo.i), dur: 'untilEndOfYourNextTurn' }); return; }
     // Delayed triggers (CR 603.7): the moment first or last in the sentence.
+    // "At this turn's next end of combat, ...": with no combat left this turn, never (CR 603.7b).
+    const thisCombat = at(t, s, seq(lit("at this turn's next end of combat"), opt(punct(','))), c);
+    if (thisCombat !== null && thisCombat < e) { out.steps.push({ op: 'delayed', when: { ev: 'step', step: 'endCombat', whose: 'each' }, body: body(thisCombat), dur: 'untilEOT', once: true }); return; }
     const first = seq(delayedWhen, opt(punct(',')))(t, s, c);
     // "At the beginning of the next end step, reveal cards from the top of your library until ..., put ..., then shuffle": one instruction of several parts, read whole.
     const firstAll = first && first.i < e ? acrossSentences(all, first.i, c) : null;

@@ -22,7 +22,7 @@ import { findObject, isPlaying } from '../state.js';
 /** The most coins one instruction flips: each is a line in the log. */
 const MAX_FLIPS = 100;
 import { damagedObjects, dealtLike, mostDealtTo, resultItems, resultObjects } from './results.js';
-import { resolvedTimes, turnFact } from '../turnFacts.js';
+import { activatedTimes, resolvedTimes, turnFact } from '../turnFacts.js';
 
 /** What a spell that is on the stack no more targeted, from the last event that announced it; nothing when it had no target. */
 function lastTargets(state: GameState, id: ObjId): Target[] {
@@ -318,6 +318,10 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       if (cond.fact.k === 'resolved') {
         const n = resolvedTimes(run.state, run.st);
         return n === null ? null : n === cond.fact.nth || n === cond.fact.also;
+      }
+      if (cond.fact.k === 'activated') {
+        const n = activatedTimes(run.state, run.st);
+        return n === null ? null : n >= cond.fact.n;
       }
       return turnFact(run.state, cond.fact, {
         controller: run.you,

@@ -373,6 +373,7 @@ function conditionPrinted(state: GameState, c: ConditionIR, all: readonly Printe
       const top = topCardOf(state, lib, you, c.zone);
       return top !== null && matchesPrinted(c.filter, top, you, source, that);
     }
+    case 'startingPlayer': return state.turn.startingPlayer === you;
     case 'yourTurn': return state.turn.active === you;
     case 'extraTurn': return state.turn.extra !== undefined;
     case 'sparedYou': case 'beenAttacked': case 'sameNamed': return null;

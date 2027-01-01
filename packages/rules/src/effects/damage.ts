@@ -114,7 +114,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const { state, lib, memo } = run;
   let n = whole(quantity(run, step.n));
   // "Each Dragon you control deals 1 damage to ...": every one of them deals it, at the same time (CR 120.1, 608.2c).
-  const group = step.from?.t === 'each' || (step.from?.t === 'target' && step.from.req.max > 1) ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
+  const group = step.from?.t === 'each' || (step.fromAll && step.from) || (step.from?.t === 'target' && step.from.req.max > 1) ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
   // None of them is there: nothing deals damage, and nothing was dealt "this way" (what an instruction before dealt is forgotten).
   if (group !== null && group.length === 0 && run.blind == null) {
     began(run, 'damage');
@@ -433,7 +433,18 @@ const riders = (run: Run, step: StepOf<'prevent'>): Pick<PreventionShield, 'afte
 export function prevent(run: Run, step: StepOf<'prevent'>, answers: Answer[] | null = null): Out {
   const { state, memo } = run;
   if (step.chosenSource) return againstChosen(run, step, step.chosenSource, answers);
+  if (step.divide && step.what) {
+    const shares = dividedShares(state, run.lib, run.obj, step.what);
+    if (shares === null) return MANUAL('Prevent the damage, divided as the card says (the engine could not tell how it was divided).');
+    for (const { to, n } of shares) guard(run, step, n, 'obj' in to ? [to.obj] : [], 'player' in to ? [to.player] : []);
+    return 'next';
+  }
   if (step.n !== undefined) return shield(run, step, step.n);
+  if (step.nextTime) {
+    const objs = step.what ? objectsOf(run, step.what) : [];
+    guard(run, step, ALL_OF_IT, objs, [...(step.player ? players(run, step.player) : []), ...(step.what ? playersMeant(run, step.what) : [])]);
+    return 'next';
+  }
   // CR 615.1: lasts for this turn; shields of earlier turns are dropped as a new one is made.
   const now = step.what ? objectsOf(run, step.what) : null;
   // "By creatures", "to creatures you control": it changes no characteristic, so one that comes later is under it too (CR 611.2c).
@@ -481,15 +492,32 @@ function shield(run: Run, step: StepOf<'prevent'>, amount: Quantity): Out {
   if (n === null) return MANUAL('Prevent that damage (the engine could not work out how much).');
   const objs = step.what ? objectsOf(run, step.what) : [];
   const seats = [...(step.player ? players(run, step.player) : []), ...(step.what ? playersMeant(run, step.what) : [])];
-  if (n <= 0 || (objs.length === 0 && seats.length === 0)) return 'next';
+  if (step.apiece) {
+    for (const id of objs) guard(run, step, n, [id], []);
+    for (const seat of seats) guard(run, step, n, [], [seat]);
+    memo.them = objs;
+  } else guard(run, step, n, objs, seats);
+  return 'next';
+}
+/** The sources a shield is against: those of a description, or this very permanent. The chosen type is what it is now. */
+function sourcesOf(run: Run, step: StepOf<'prevent'>): Pick<PreventionShield, 'sources'> {
+  if (!step.nextTime || !step.sources) return {};
+  const { nameIsSelf, chosenType, ...rest } = step.sources;
+  if (nameIsSelf) return { sources: { filter: {}, you: run.you, only: run.self ?? '' } };
+  if (!chosenType) return { sources: { filter: clone(rest), you: run.you } };
+  const type = chosenFor(run.state, run.self, run.st.sourceLki).types?.[0];
+  return { sources: { filter: type === undefined ? { colors: [] } : { ...clone(rest), subtypes: [type] }, you: run.you } };
+}
+function guard(run: Run, step: StepOf<'prevent'>, n: number, objs: ObjId[], seats: Seat[]): void {
+  const { state, memo } = run;
+  if (n <= 0 || (objs.length === 0 && seats.length === 0)) return;
   const id = newId(state, 'sh', (x) => (state.shields ?? []).some((s) => s.id === x));
   state.shields = [...(state.shields ?? []).filter((s) => shieldLasts(state, s)), {
     turn: state.turn.number, combat: step.combat === true, objs, side: 'to', left: n, id,
-    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: step.andPermanents } : {}), ...riders(run, step),
+    ...(seats.length > 0 ? { seats } : {}), ...(step.andPermanents ? { withPermanents: step.andPermanents } : {}), ...(step.nextTime ? { nextTime: true as const } : {}), ...sourcesOf(run, step), ...riders(run, step),
   }];
   memo.shield = id;
   if (objs.length > 0) memo.them = objs;
-  return 'next';
 }
 
 /** CR 119.5: the player gains or loses what makes their life total that number; one who can't do that keeps theirs. */

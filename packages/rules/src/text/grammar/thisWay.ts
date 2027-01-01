@@ -23,7 +23,7 @@ const done: P<ResultOf> = alt<P<ResultOf>[]>(
   map(word('exiled'), () => 'exiled' as const), map(word('milled'), () => 'milled' as const),
   map(word('revealed'), () => 'revealed' as const),
   // Of permanents: from the battlefield (CR 700.4); a card milled or discarded is said so.
-  map(lit('put into a graveyard'), () => 'died' as const),
+  map(alt(lit('put into a graveyard'), lit('that died')), () => 'died' as const),
   map(word('untapped'), () => 'untapped' as const), map(word('tapped'), () => 'tapped' as const),
   map(seq(word('returned'), opt(alt(lit("to its owner's hand"), lit("to their owners' hands"), lit("to their owner's hand"), lit('to your hand')))), () => 'returned' as const),
 );

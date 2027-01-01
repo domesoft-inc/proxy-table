@@ -445,6 +445,8 @@ export { chosen as chosenAmong, howMany as chosenHowMany };
  * nonland card from it. Exile that card.": chosen as the effect resolves among the cards shown (CR 608.2d).
  */
 /** "That player discards that card", "they discard it": what was just chosen (CR 701.9). */
+/** The card just chosen. */
+const thatOne = alt(lit('that card'), lit('the chosen card'), word('it'));
 const discardsIt = seq(alt(lit('that player discards'), lit('they discard'), lit('the player discards')), alt(lit('that card'), word('it')));
 /** "... then discards a card at random": one more, from what is left of the hand. */
 const andOneMore = seq(punct(','), lit('then discards a card at random'));
@@ -471,10 +473,17 @@ const fromShownHand: P<Steps> = map(seq(lazy(() => shownHand), opt(elseDone)), (
   return picks?.op === 'chooses' && picks.upTo && last?.op === 'discard' ? [...steps, { op: 'if', cond: { c: 'not', cond: { c: 'result', of: 'discarded' } }, then: { steps: other } }] : null;
 });
 const shownHand: P<Steps> = map(
-  seq(looks, stop, alt(map(lit('you may'), () => true), map(opt(word('you')), () => false)), alt<P<{ f: { f: ObjectFilter; plural: boolean }; yard?: true; until?: true; done: 'exile' | 'exileAndDraw' | 'discard' | 'discardTwice' }>[]>(
+  seq(looks, stop, alt(map(lit('you may'), () => true), map(opt(word('you')), () => false)), alt<P<{ f: { f: ObjectFilter; plural: boolean }; yard?: true; until?: true; done: 'exile' | 'exileAndDraw' | 'discard' | 'discardTwice' | 'shuffle' | 'third' | 'bottom' | 'top' }>[]>(
     // Exiled by you: a sentence after it is one more instruction, not what becomes of the card.
     map(seq(word('exile'), word('a', 'an'), filterPhrase, lit('from it'), opt(untilLeaves)), ([, , f, , until]) => ({ f, done: 'exile' as const, ...(until === undefined ? {} : { until: true as const }) })),
     map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), alt(stop, word('and')), word('exile'), alt(lit('that card'), word('it')), opt(untilLeaves)), ([, , f, , , , , until]) => ({ f, done: 'exile' as const, ...(until === undefined ? {} : { until: true as const }) })),
+    // "That player shuffles that card into their library", "... puts that card into their library third from the top", "... on the bottom of their library".
+    map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('from it'), stop, lit('that player'), alt(
+      map(seq(word('shuffles'), thatOne, lit('into their library')), () => 'shuffle' as const),
+      map(seq(word('puts'), thatOne, lit('into their library third from the top')), () => 'third' as const),
+      map(seq(word('puts'), thatOne, lit('on the bottom of their library')), () => 'bottom' as const),
+      map(seq(word('puts'), thatOne, lit('on top of their library')), () => 'top' as const),
+      map(seq(word('exiles'), thatOne, ahead(alt(punct('.'), end))), () => 'exile' as const))), ([, , f, , , , done]) => ({ f, done })),
     // "... a nonland card from that player's graveyard or hand and exile it": their graveyard besides (CR 608.2d).
     map(seq(word('choose'), word('a', 'an'), filterPhrase, lit('or hand'), alt(stop, word('and')), word('exile'), alt(lit('that card'), word('it'))), ([, , f]) => {
       const { zone, controller, ...rest } = f.f;
@@ -487,7 +496,8 @@ const shownHand: P<Steps> = map(
     const filter = cardOnly(f.f);
     if (shown.length !== 1 || hand?.op !== 'look' || hand.zone !== 'hand' || f.plural || filter === null) return null;
     const who = hand.who;
-    const does: StepIR = done === 'exile' ? { op: 'exile', what: { t: 'it' }, ...(until ? { until: 'sourceLeaves' as const } : {}) }   // CR 610.3: back to that hand
+    const does: StepIR = done === 'shuffle' ? { op: 'shuffleInto', what: { t: 'it' } } : done === 'third' || done === 'bottom' || done === 'top' ? { op: 'move', what: { t: 'it' }, to: 'library', pos: done === 'third' ? 2 : done }
+      : done === 'exile' ? { op: 'exile', what: { t: 'it' }, ...(until ? { until: 'sourceLeaves' as const } : {}) }   // CR 610.3: back to that hand
       : done === 'exileAndDraw' ? { op: 'exile', what: { t: 'it' }, thenDraw: who } : { op: 'discard', who, n: 1, what: { t: 'it' } };
     return [hand, { op: 'chooses', who: 'you', filter, n: 1, ...(may ? { upTo: true as const } : {}), among: true, ...(yard ? { orYard: true as const } : {}) }, does, ...(done === 'discardTwice' ? [{ op: 'discard' as const, who, n: 1, random: true as const }] : [])];
   },

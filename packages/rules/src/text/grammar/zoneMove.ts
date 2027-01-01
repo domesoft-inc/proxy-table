@@ -179,6 +179,8 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
     ...(['hand', 'graveyard'] as const).map((zone): StepIR => ({ op: 'move', what: { t: 'each', filter: who === 'you' ? { zone, controller: 'you' } : { zone } }, to: 'library' })),
     { op: 'shuffle', who },
   ]),
+  map(seq(lit('each player shuffles'), opt(lit('their hand and')), lit('all permanents they own into their library')), ([, hand]): Steps => [
+    ...(hand ? [{ op: 'move' as const, what: { t: 'each' as const, filter: { zone: 'hand' as const } }, to: 'library' as const }] : []), { op: 'move', what: { t: 'each', filter: {} }, to: 'library' }, { op: 'shuffle', who: 'eachPlayer' }]),
   // "Shuffle any number of target cards from your graveyard into your library" (CR 701.24): one shuffle for all of them.
   map(seq(word('shuffle'), objectRef, lit('into your library')), ([, what]): Steps | null => (yourYard(what) ? [{ op: 'shuffleInto', what }] : null)),
   // "Shuffle ~ and your graveyard into your library": one shuffle for all of them; ~ goes to its owner's library wherever it is (CR 400.3, 701.24).
