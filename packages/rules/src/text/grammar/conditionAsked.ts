@@ -1,5 +1,6 @@
 // Conditions a triggered ability asks with "if" right after its event (CR 603.4): of the object the event was about ("it"),
 // of the turn, of who is attacked, and of the cards the source has exiled.
+import { RING_BEARER_YOURS } from './tempting.js';
 import type { ConditionIR, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, number, seq, tok, word } from './kit.js';
@@ -12,7 +13,6 @@ const it: P<Ref> = map(alt(word('it', 'he', 'she'), lit('that (creature|permanen
 const not = (cond: ConditionIR): ConditionIR => ({ c: 'not', cond });
 const isIt = (filter: ObjectFilter): ConditionIR => ({ c: 'is', what: IT, filter });
 const more = (stat: 'power' | 'toughness'): ConditionIR => ({ c: 'compare', a: { stat, of: IT }, cmp: '>', b: { stat, of: SELF } });
-const exiledHere: Quantity = { count: { linkedTo: 'exiled', zone: 'exile' } };
 
 /** "1/1" of "that creature is 1/1". */
 const size: P<[number, number]> = tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] : null));
@@ -21,8 +21,6 @@ const size: P<[number, number]> = tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.
 export const largerThanSource: P<ConditionIR> = map(seq(alt<P<unknown>[]>(word('its'), lit("that creature's")), lit("power is greater than ~ 's power or"), alt<P<unknown>[]>(word('its'), lit("that creature's")), lit("toughness is greater than ~ 's toughness")), () => ({ c: 'any', conds: [more('power'), more('toughness')] }));
 
 export const askedConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
-  // "If there are cards exiled with ~": still in exile (CR 607.2a).
-  map(alt(lit('there are cards exiled with ~'), lit('there are cards exiled with it')), () => ({ c: 'compare', a: exiledHere, cmp: '>=', b: 1 })),
   map(alt(lit("it's an opponent's turn"), lit("it is an opponent's turn")), () => not({ c: 'yourTurn' })),
   // "Whenever a creature an opponent controls attacks, if you're the defending player" (CR 506.2, 508.5).
   map(alt(lit("you're the defending player"), lit('you are the defending player')), () => ({ c: 'forPlayer', who: 'defendingPlayer', cond: not({ c: 'opponentOfYou' }) })),
@@ -34,7 +32,10 @@ export const askedConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(it, word('has', 'had'), lit('greater power or toughness than ~')), () => ({ c: 'any', conds: [more('power'), more('toughness')] })),
   map(seq(it, word('has', 'had'), alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const)), lit('greater than'), lazy(() => quantityPhrase)), ([, , stat, , b]) =>
     (JSON.stringify(b).includes('"t":"it"') ? null : { c: 'compare', a: { stat, of: IT }, cmp: '>', b })),
-  map(seq(it, alt(lit("doesn't have"), lit("didn't have")), keywordName), ([, , kw]) => not(isIt({ keyword: kw }))),
+  // "Unless ~ is your Ring-bearer" (CR 701.54a).
+  map(lit('~ is your ring-bearer'), () => ({ c: 'is' as const, what: { t: 'self' as const }, filter: RING_BEARER_YOURS })),
+  // ("If it doesn't have suspend, it gains suspend" is read whole: suspend.ts.)
+  map(seq(it, alt(lit("doesn't have"), lit("didn't have")), keywordName), ([, , kw]) => (kw === 'suspend' ? null : not(isIt({ keyword: kw })))),
   map(seq(alt<P<unknown>[]>(word("it's", "he's", "she's"), lit('it is'), lit('that creature is')), word('modified')), () =>
     isIt({ anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'itsController' }] })),
   // "If that creature was dealt excess damage this turn" (CR 120.10).

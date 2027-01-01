@@ -213,7 +213,7 @@ const sizedBase: P<BecomeMod[]> = map(seq(word('has', 'have'), lit('base power a
 /** "can't have its power or toughness increased": nothing adds to them in layer 7c from then on. */
 const noGrowth: P<BecomeMod[]> = map(lit("can't have (its|their) power or toughness increased"), () => [{ layer: '7c' as const, modify: { k: 'noIncrease' as const } }]);
 /** "and gains flying", said with something else of the same objects (alone it is effect.ts's own grant). */
-const gainsKeywords: P<BecomeMod[]> = map(seq(word('gain', 'gains', 'has', 'have'), keywordList), ([, ks]) => [gains(ks.map((kw) => ({ kw })))]);
+const gainsKeywords: P<BecomeMod[]> = map(seq(word('gain', 'gains', 'has', 'have'), keywordItems), ([, ks]) => [gains(ks)]);
 const setColor = (verb: P<string>): P<BecomeMod[]> =>
   alt<P<BecomeMod[]>[]>(
     // "~ is all colors", "all Slivers are colorless" (CR 105.2).
@@ -345,6 +345,10 @@ const besideWhatItIs: P<BecomeMod[]> = map(spec, (s) => (s.keeps === null ? null
 const itsA: P<Steps> = map(seq(whatIs, alt(colorAndType, besideWhatItIs), opt(seq(word('and'), word('has', 'have'), lit('no abilities')))), ([, mods, none]) =>
   [become({ t: 'it' }, none ? [...mods, { layer: '6', modify: { k: 'removeAbilities', which: 'all' } }] : mods, undefined)]);
 
+/** "It has flying and is an Angel in addition to its other types.": an ability and a type more (CR 205.1b, 613.1f). */
+const hasAndIs: P<Steps> = map(seq(alt(word('it'), lit('that creature')), word('has'), keywordList, word('and'), word('is'), besideWhatItIs), ([, , ks, , , mods]) =>
+  [become({ t: 'it' }, [...mods, gains(ks.map((kw) => ({ kw })))], undefined)]);
+
 /** "They're Zombies in addition to their other types.": of several objects just moved. */
 const theyreAlso: P<Steps> = map(seq(lit("they're"), (t, i, c) => { const r = subtype(t, i, c); return r && r.v.plural ? r : null; }, lit('in addition to their other types')), ([, s]): Steps =>
   [become({ t: 'it' }, [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [s.subtype] } }], undefined)]);
@@ -388,7 +392,7 @@ export function settleBecome<T extends { kind: string }>(body: T | null): T | nu
   return steps === null ? body : ({ ...body, effect: { ...b.effect, steps } } as T);
 }
 
-export const becomeClauses: P<Steps>[] = [said(false), pumpAnd, switchPT, butItIs, itsA, theyreAlso, itsGoaded];
+export const becomeClauses: P<Steps>[] = [said(false), pumpAnd, switchPT, butItIs, itsA, hasAndIs, theyreAlso, itsGoaded];
 
 /** "~ becomes a 2/2 red and white Clown creature until end of turn. It's still a land.": two sentences, one instruction. */
 /** "Choose a creature type other than Wall. Target creature becomes that type until end of turn." (CR 205.3m, 608.2d): the choice is part of the change. */

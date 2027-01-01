@@ -322,6 +322,16 @@ export function purpose(run: Run, many: boolean, from: readonly ObjId[] = [], se
 /** Instructions that bring something new to speak of: a card chosen, found or revealed, a token made. */
 const NAMES_NEW: ReadonlySet<string> = new Set(['chooses', 'search', 'token', 'revealUntil', 'dig', 'look', 'castNow']);
 
+/** An instruction that was to bring something new to speak of, or that was said of a target: what "it" is once it has been carried out. */
+const namesAnother = (s: StepIR): boolean => NAMES_NEW.has(s.op) || [('what' in s ? s.what : undefined), ('on' in s ? s.on : undefined)].some((r) => typeof r === 'object' && 't' in r && r.t === 'target' && r.req.what === 'object');
+/**
+ * "You may pay {2}. If you do, create a token. Exile that token at the beginning of the next end step": not paid, there is no
+ * such token (CR 608.2c), and never the permanent or the event's creature that was "it" before the offer.
+ */
+export function nothingToSpeakOf(run: Run, skipped: EffectIR | undefined): void {
+  if (skipped?.steps.some(namesAnother)) run.memo.them = [];
+}
+
 /** What the others read of a "you may" while it is decided. */
 export const MAY_TITLE = 'deciding whether to do something optional';
 
@@ -355,6 +365,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   if (!answers && doesNothing(run, step.body, (step.ifYouDo ?? step.whenYouDo) !== undefined)) {
     if (step.ifYouDont) return ofThem(run, step.who, seat, step.ifYouDont.steps);
     if (step.body.steps.some((x) => NAMES_NEW.has(x.op))) run.memo.them = [];
+    nothingToSpeakOf(run, step.ifYouDo);
     return 'next';
   }
   if (step.said !== undefined) answers = [{ k: 'yesNo', yes: step.said }];
@@ -370,6 +381,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
     // and never the permanent or the event's creature that was "it" before the offer. ("If you don't, ..." still speaks of that one.)
     if (step.ifYouDont) return ofThem(run, step.who, seat, step.ifYouDont.steps);
     if (step.body.steps.some((s) => NAMES_NEW.has(s.op))) run.memo.them = [];
+    nothingToSpeakOf(run, step.ifYouDo);
     return 'next';
   }
   if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;

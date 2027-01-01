@@ -167,6 +167,8 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "if it had no time counters on it": as it last was on the battlefield (CR 603.10a).
   map(seq(word('it'), word('has', 'had'), word('no'), counterKind, word('counters'), lit('on it')),
     ([, , , kind]): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'it' }, kind }, cmp: '=', b: 0 })),
+  // "Then if there are three or more charge counters on it" (CR 122.1).
+  map(seq(alt(lit('there are'), lit('there is')), soMany, counterKind, word('counter', 'counters'), lit('on it')), ([, n, kind]): ConditionIR => ({ c: 'compare', a: { countersOn: { t: 'it' }, kind }, cmp: n[0], b: n[1] })),
   // "If you spent mana from a Treasure to activate this ability" (spent.ts).
   spentCondition,
   // "If the result equals the chosen number", "if the result is 10 or greater": after a roll (chanceWords.ts).

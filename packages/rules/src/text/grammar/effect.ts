@@ -1248,6 +1248,9 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "It gains haste" with no time said: for as long as it is there (CR 611.2a).
   map(seq(alt(lit('it gains haste'), lit('they gain haste')), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
   map(seq(lit('that creature gains haste'), ahead(alt(punct('.'), end))), () => one({ op: 'grant', what: { t: 'it', noun: 'creature' }, abilities: [keywordAbility('haste')], dur: 'permanent' })),
+  // "That creature gains menace, deathtouch, and haste": several of them, the same.
+  map(seq(alt(map(seq(word('it'), word('gains')), () => false), map(seq(word('they'), word('gain')), () => false), map(lit('that creature gains'), () => true)), keywordItems, ahead(alt(punct('.'), end))), ([noun, ks]) =>
+    (ks.length < 2 ? null : one({ op: 'grant', what: { t: 'it', ...(noun ? { noun: 'creature' as const } : {}) }, abilities: ks.map(kwAbility), dur: 'permanent' }))),
   // "Gain half X life, rounded down" (CR 107.1a).
   map(seq(opt(word('you')), lit('gain half x life'), punct(','), word('rounded'), word('down', 'up')), ([, , , , way]) => one({ op: 'gainLife', who: 'you', n: { half: { x: true }, ...(way === 'up' ? { up: true as const } : {}) } })),
   map(seq(player, lit('loses half their life'), punct(','), word('rounded'), word('down', 'up')), ([p, , , , way]) => (p !== 'targetPlayer' && p !== 'targetOpponent' ? null : one({ op: 'loseLife', who: p, n: { half: { lifeOf: p }, ...(way === 'up' ? { up: true as const } : {}) } }))),
@@ -2147,7 +2150,19 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       if (turn && turn.i < e) return { steps: [{ op: 'delayed', when: turn.v[0], body: { steps: chain(text, toks, turn.i, e, c) }, dur: 'untilEOT' }] };
       // "If this spell was kicked, whenever a creature you control dies this turn, draw a card."
       const lasting = i > s ? seq(ahead(word('whenever')), delayedThisTurn, opt(punct(',')))(t, i, c) : null;
-      return { steps: lasting && lasting.i < e ? [{ op: 'delayed', when: lasting.v[1], body: { steps: chain(text, toks, lasting.i, e, c) }, dur: 'untilEOT' }] : chain(text, toks, i, e, c) };
+      if (lasting && lasting.i < e) return { steps: [{ op: 'delayed', when: lasting.v[1], body: { steps: chain(text, toks, lasting.i, e, c) }, dur: 'untilEOT' }] };
+      const steps = chain(text, toks, i, e, c);
+      // "If you do, discard a card unless ~ entered this turn": one instruction, and what calls it off (CR 608.2c).
+      if (steps.some((x) => x.op === 'manual')) {
+        for (let u = i + 1; u < e; u++) {
+          const so = unlessSo(t, u, c);
+          if (!so || so.i !== e) continue;
+          const before = chain(text, toks, i, u, c);
+          if (before.length === 1 && calledOff(before) && !JSON.stringify(so.v).includes('"who":"thatPlayer"')) return { steps: [{ op: 'if', cond: so.v, then: { steps: before } }] };
+          break;
+        }
+      }
+      return { steps };
     };
     // "At the beginning of the next end step, if you control a Forest, draw a card", "..., destroy that creature if it attacked this turn"
     // (CR 603.4, 603.7): looked at as it would trigger, unless it is of the thing spoken of, and as it resolves.
