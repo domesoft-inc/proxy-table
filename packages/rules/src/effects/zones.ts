@@ -19,11 +19,11 @@ import { grantCast } from '../castWays.js';
 import { apnapOrder, findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
-import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsAfterCost, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
+import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsAfterCost, objectsOf, onBattlefield, players, playersMeant, quantity, whole, withoutObject } from './context.js';
 import { asEntering, orderPrompt } from '../replace.js';
 import { settleDestruction, type Saves } from '../destruction.js';
 import { moveNoted, resultLog, vanished } from './results.js';
-import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
+import { ableToEnter, asTurned, auraHosts, auraMayGoOn, auraMayGoOnPlayer, thenEnchant } from './aside.js';
 import { ordersOf, tuck } from './tuck.js';
 import { attach, turnOver, turnUpsideDown } from './permanents.js';
 import { exileLinked } from './linked.js';
@@ -284,11 +284,18 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   if (step.attachTo) {
     // CR 303.4i: an Aura that can't enchant what it would be attached to stays where it is; with nothing there, so does any Aura.
     const host = objectsOf(run, step.attachTo).find((id) => getObject(state, id).zone === 'battlefield');
-    const seatOf = (id: ObjId): Seat => over.controller ?? getObject(state, id).owner;
-    hosts = new Map(ids.map((id): [ObjId, Target | null] => (host !== undefined && auraMayGoOn(run, id, seatOf(id), host) ? [id, { obj: host }] : [id, null])));
-    ids = ids.filter((id) => hosts?.get(id) !== null || !chars(state, run.lib, id).subtypes.includes('Aura'));
+    // "... attached to target opponent" (CR 303.4, 702.5d).
+    const player = step.attachTo.t === 'target' && step.attachTo.req.what === 'player' ? playersMeant(run, step.attachTo)[0] : undefined;
+    const as = (id: ObjId): Run => (step.transformed ? asTurned(run, id, over.controller ?? getObject(state, id).owner) : run);
+    const goesOn = (id: ObjId): Target | null => {
+      const seat = over.controller ?? getObject(state, id).owner;
+      if (host !== undefined) return auraMayGoOn(as(id), id, seat, host) ? { obj: host } : null;
+      return player !== undefined && auraMayGoOnPlayer(as(id), id, seat, player) ? { player } : null;
+    };
+    hosts = new Map(ids.map((id): [ObjId, Target | null] => [id, goesOn(id)]));
+    ids = ids.filter((id) => hosts?.get(id) !== null || !chars(as(id).state, run.lib, id).subtypes.includes('Aura'));
   } else if (step.to === 'battlefield' && step.pick === undefined && next?.op !== 'attach' && next?.op !== 'delayed') {
-    const said = auraHosts(run, ids, (id) => over.controller ?? getObject(state, id).owner, answers, [], step.creatureHostsOnly);
+    const said = auraHosts(run, ids, (id) => over.controller ?? getObject(state, id).owner, answers, [], step.creatureHostsOnly, step.transformed ? (id, seat) => asTurned(run, id, seat) : undefined);
     if (said === 'asked') return said;
     if (said.size > 0) { hosts = said; ids = ids.filter((id) => said.get(id) !== null); }
   }
@@ -305,6 +312,8 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   // Put into a hand is "returned to your hand this way" for what follows (CR 608.2c).
   const there = onBattlefield(state, ids);
   const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : step.to === 'battlefield' ? moveNoted(run, 'entered', ids, 'battlefield', 'effect', over) : end !== null && tucked && ids.length > 1 ? tuck(run, [...tucked.filter((id) => ids.includes(id)), ...ids.filter((id) => !tucked.includes(id))], end, step.tally ? 'tucked' : undefined) : step.tally && step.to === 'library' ? moveNoted(run, 'tucked', ids, 'library', 'effect', over) : moveAll(run, ids, step.to, 'effect', over);
+  // Turned over as it enters (CR 712.14a): what is attached is its other face.
+  if (step.transformed) for (const id of moved) turnOver(run, id);
   for (const id of onto.size === 0 ? [] : moved) {
     const to = onto.get(getObject(state, id).card ?? id);
     if (to && 'obj' in to) attach(state, run.lib, id, to.obj);
@@ -317,7 +326,6 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   if (step.to === 'battlefield' && step.attacking && !(step.asReturned && !run.st.paid.attacked)) enterAttacking(run, moved, step.asReturned ? run.st.paid.attacked : whom);
   if (step.to === 'battlefield' && step.attacking && !step.asReturned && !whom) chooseAttacked(run, moved);
   if (step.flipped) for (const id of moved) turnUpsideDown(run, id);
-  if (step.transformed) for (const id of moved) turnOver(run, id);
   // CR 702.167c: what was exiled to pay for the craft ability is what it was crafted with.
   if (step.transformed && step.what.t === 'self' && moved[0] !== undefined) {
     noteLinks(state, moved[0], 'crafted', run.st.paid.exiled.filter((id) => id !== run.st.source).flatMap((id) => movedTo(run, id) ?? []).flatMap((o) => (o.zone === 'exile' ? [o.id] : [])));
