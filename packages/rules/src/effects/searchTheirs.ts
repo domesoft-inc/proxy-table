@@ -43,7 +43,7 @@ export function searchTheirs(run: Run, step: StepOf<'searchTheirs'>, answers: An
     const max = Math.min(n, held(may).length);
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.obj.id, title: "searching another player's cards", private: true,
-      body: { k: 'chooseObjects', from: may, min: must, max, text: 'Choose ' + (max === may.length ? 'any number' : must === max ? String(max) : 'up to ' + max) + ' of these to ' + (step.to === 'exile' ? 'exile' : step.to === 'graveyard' ? "put into that player's graveyard" : 'put onto the battlefield under your control') + '.' },
+      body: { k: 'chooseObjects', from: may, min: must, max, text: 'Choose ' + (must === max && max > 0 ? String(max) : max === may.length ? 'any number' : 'up to ' + max) + ' of these to ' + (step.to === 'exile' ? 'exile' : step.to === 'graveyard' ? "put into that player's graveyard" : 'put onto the battlefield under your control') + '.' },
       default: { k: 'chooseObjects', objs: may.slice(0, max) },
     }));
   }
