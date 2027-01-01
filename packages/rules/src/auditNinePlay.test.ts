@@ -2,7 +2,7 @@
 // invented cards, on a table that throws as soon as anything is left to the players.
 import { expect, it } from 'vitest';
 import { advance } from './testing/advance.js';
-import { aimAt, both, option, playedWhole, readCard, written } from './testing/play.js';
+import { aimAt, both, fight, option, playedWhole, readCard, say, written } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
@@ -31,4 +31,25 @@ it('"target player draws a card at the beginning of the next turn\'s upkeep": th
   t.cast(0, 'Test Token Gift', both(option(0), aimAt([1])));
   advance(t, (s) => s.turn.active === 1 && s.turn.step === 'draw');
   expect([t.hand(0).length, t.hand(1).length]).toStrictEqual([0, 2]);
+});
+
+it('"draw that many cards and add that much {R}" after a discard: the cards discarded, not the damage dealt (CR 608.2c)', () => {
+  const t = playedWhole({
+    libraries: libraries(), hands: [[bear('Test One'), bear('Test Two'), bear('Test Three')], []],
+    battlefield: [[written('Test Warleader', 'Creature — Minotaur', '{3}', 'Whenever Test Warleader deals combat damage to a player, you may discard any number of cards. If you do, draw that many cards and add that much {R}. Until end of turn, you don\'t lose this mana as steps and phases end.', { pt: '5/5' })], []],
+  });
+  fight(t, [['Test Warleader', 1]], [], (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 2) } : say(true)(p, t)));
+  expect([t.life(1), t.names(t.sc.state.zones.graveyard[0]!).length, t.hand(0).length, t.sc.state.players[0]!.pool.length]).toStrictEqual([35, 2, 3, 2]);
+});
+
+it('"if a creature card is put into a graveyard this way, return it. Sacrifice it at ...": a creature that stayed is not sacrificed', () => {
+  const t = playedWhole({
+    libraries: libraries(), battlefield: [[written('Test Stone Ox', 'Creature — Ox', '{1}', 'Indestructible', { pt: '2/2' }), bear('Test Cub')], []],
+    hands: [[1, 2].map((n) => readCard('Test Wrong Way ' + n, 'Sorcery', '{B}', 'Destroy target creature. If a creature card is put into a graveyard this way, return it to the battlefield under your control. Sacrifice it at the beginning of your next end step.')), []] as never,
+  });
+  t.cast(0, 'Test Wrong Way 1', aimAt(['Test Stone Ox']));
+  t.cast(0, 'Test Wrong Way 2', aimAt(['Test Cub']));
+  expect(there(t).sort()).toStrictEqual(['Test Cub', 'Test Stone Ox']);
+  advance(t, (s) => s.turn.active === 1);
+  expect(there(t)).toStrictEqual(['Test Stone Ox']);
 });

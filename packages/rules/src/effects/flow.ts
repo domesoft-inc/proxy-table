@@ -61,6 +61,9 @@ export function ifStep(run: Run, step: StepOf<'if'>, answers: Answer[] | null): 
       body: { k: 'yesNo', text: 'Is this true? ' + (step.cond.c === 'manual' ? step.cond.text : step.cond.c === 'couldNot' ? 'what the card said to do just before could not be done' : step.cond.c === 'unpaid' ? 'the player did not pay' : 'the condition of this effect') }, default: { k: 'yesNo', yes: false },
     }));
   }
+  // "If a creature card is put into a graveyard this way, return it to the battlefield. Sacrifice it at ...": none returned, so
+  // there is none to sacrifice, and never the creature that was to be destroyed and was not (CR 608.2c).
+  if (!holds && !step.otherwise && step.cond.c === 'result' && step.then.steps.some((s) => s.op === 'move' && s.what.t === 'it')) run.memo.them = [];
   const [taken, other] = holds ? [step.then.steps, step.otherwise?.steps ?? []] : [step.otherwise?.steps ?? [], step.then.steps];
   // "Look at the top card of your library. If it's a land card, you may ...": a question for a land card alone would tell
   // everybody what it is (CR 400.2, 701.20e, hidden.ts). Whoever looks at another card is told to go on, which to the others is the same.

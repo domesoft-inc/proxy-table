@@ -61,7 +61,7 @@ import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
 import { settleCastX, settleLinkedX, strayCostX, strayX, ownX, xOfItself } from './linkedX.js';
-import { amountOfCondition, settleAmount } from './settleAmount.js';
+import { amountOfCondition, oneNumber, settleAmount } from './settleAmount.js';
 import { settleBackup } from './settleBackup.js';
 import { settleCast } from './settleCast.js';
 import { settleExiled } from './settleExiled.js';
@@ -1018,7 +1018,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   const subject = settleSubject(told);
   if (subject === null) return unread(span.text, span, 'which creature connives');
   const designated = settleDesignations(settleMore(settleThatPlayer(chooseCommander(subject)), span.text));
-  const more = designated === null ? null : amountOfCondition(designated);
+  const more = designated === null ? null : oneNumber(amountOfCondition(designated));
   // Dice, random picks, chosen values and divided amounts, checked as a whole (settleChance.ts).
   const cast = more === null ? null : settleCast(more);
   const chance = more === null || cast === null || settleAmount(more) === null || settleExiled(more) === null ? null : settleChance(cast);
