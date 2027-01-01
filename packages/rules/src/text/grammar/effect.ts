@@ -2118,7 +2118,7 @@ function saidOfReflexive(steps: StepIR[]): StepIR[] {
 }
 
 /** "If it entered under your control" (conditionAsked.ts). */
-const ENTERED_YOURS = JSON.stringify({ controller: 'you' });
+const ENTERED_YOURS = JSON.stringify({ trait: { enteredYours: true } });
 /** What is said of a permanent once it is there: "it gains haste", "put a +1/+1 counter on it". */
 const saidOfIt = (s: StepIR): boolean => ((s.op === 'grant' || s.op === 'pump' || s.op === 'become') && s.what.t === 'it') || (s.op === 'counters' && s.on.t === 'it')
   || (s.op === 'if' && s.cond.c === 'is' && s.cond.what.t === 'it' && JSON.stringify(s.cond.filter) === ENTERED_YOURS);

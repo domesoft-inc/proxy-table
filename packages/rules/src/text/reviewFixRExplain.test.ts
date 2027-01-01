@@ -90,3 +90,15 @@ describe('when an ability may be activated is explained in words that are read a
   ])('%s', (text) => { expect(last(again(CAT, '{1}: Draw a card. ' + text))).toContain('Activate only'); });
   it('of a suspended card', () => { expect(again(CAT, 'Suspend 3—{1}{U}\n{1}: Draw a card. Activate only if ~ is suspended.')).toMatch(/suspended/); });
 });
+
+describe('counters that one instruction puts are explained as one instruction', () => {
+  it.each([
+    'Put two +1/+1 counters and a flying or lifelink counter on target creature.',
+    'Put two +1/+1 counters on target creature. Put a flying or lifelink counter on it.',
+    'Put a +1/+1 counter and your choice of an indestructible, lifelink, or vigilance counter on target creature.',
+  ])('%s', (text) => { again('Sorcery', text); });
+});
+
+it('"if it entered under your control" is said so', () => {
+  expect(again('Enchantment', 'Whenever a creature enters, if it entered under your control, draw a card.')).toContain('if it entered under your control');
+});

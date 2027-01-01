@@ -204,7 +204,7 @@ export type EventBody =
    */
   | { k: 'random'; seat: Seat; what: 'mode' | 'discard' | 'reveal'; obj: ObjId | null; text?: string; n?: number }
   /** A player chose a value for a resolving spell or ability ("choose a number", "your choice of ...", CR 608.2d): text is the choice in words. */
-  | { k: 'choice'; seat: Seat; text: string }
+  | { k: 'choice'; seat: Seat; text: string; /** A choice made between two parts of one instruction: what is done before and after it is done together (triggers.ts). */ within?: true }
   /** How a spell or ability on the stack divides its amount among its targets (CR 601.2d): amounts[i] goes to among[i]. */
   | { k: 'divided'; obj: ObjId; controller: Seat; among: Target[]; amounts: number[] }
   /** A player chose a player for a resolving spell or ability ("choose an opponent", CR 608.2d). */

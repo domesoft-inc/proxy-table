@@ -199,7 +199,7 @@ function rowsOfSteps(toks: readonly Token[], c: ParseCtx, from: number, to: numb
     if (then.length === 0) return null;
     const r: Quantity = { bound: ROLLED };
     const cond: ConditionIR = words ? choseWord(k) : m.from === hi && !(open && m.to === null) ? { c: 'compare', a: r, cmp: '=', b: hi }
-      : m.from === 1 && !low ? { c: 'compare', a: r, cmp: '<=', b: hi }
+      : m.from === 1 && !low && !open ? { c: 'compare', a: r, cmp: '<=', b: hi }
         : m.to === null || (hi === sides && !open) ? { c: 'compare', a: r, cmp: '>=', b: m.from }
           : { c: 'all', conds: [{ c: 'compare', a: r, cmp: '>=', b: m.from }, { c: 'compare', a: r, cmp: '<=', b: hi }] };
     found.push({ cond, then: { steps: then } });
@@ -315,7 +315,7 @@ const counterChoice: P<Steps> = map(
     if (new Set(kinds).size !== kinds.length) return null;
     // After the first instruction "it" is what got the counter: the same target is not asked for twice.
     const again: Ref = first && (on.t === 'target' || on.t === 'each' || on.t === 'oneOf') ? { t: 'it' } : on;
-    const chosen: StepIR = { op: 'counters', kind: kinds[0] as string, n: 1, on: again, kinds };
+    const chosen: StepIR = { op: 'counters', kind: kinds[0] as string, n: 1, on: again, kinds, ...(first ? { withLast: true as const } : {}) };
     return first ? [{ op: 'counters', kind: first[1], n: first[0], on }, chosen] : [chosen];
   },
 );

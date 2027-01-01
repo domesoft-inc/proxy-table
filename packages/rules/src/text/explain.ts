@@ -1166,7 +1166,10 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.own) return one('put a number of ' + s.kind + ' counters on ' + refText(s.on) + ' equal to its own ' + s.own);
       // "Put two +1/+1 counters on ~ for each ...": the number before "for each" is said too.
       const single = s.n === 1 || (amountTail(s.n) !== '' && eachTimes(s.n) === 1);
-      return one('put ' + (single ? article(s.kind) : countText(amountTail(s.n) !== '' ? eachTimes(s.n) : s.n) + ' ' + s.kind) + ' ' + (single ? 'counter' : 'counters') + ' on ' + refText(s.on) + amountTail(s.n));
+      const put = 'put ' + (single ? article(s.kind) : countText(amountTail(s.n) !== '' ? eachTimes(s.n) : s.n) + ' ' + s.kind) + ' ' + (single ? 'counter' : 'counters');
+      // "Put two +1/+1 counters and your choice of a flying or lifelink counter on ...": one instruction (grammar/chance.ts).
+      if (next?.op === 'counters' && next.withLast && next.kinds) return { text: put + ' and your choice of ' + article(list(next.kinds, 'or')) + ' counter on ' + refText(s.on) + amountTail(s.n), used: 2 };
+      return one(put + ' on ' + refText(s.on) + amountTail(s.n));
     }
     // CR 701.16a.
     case 'token': return one(s.investigate && s.under === undefined && s.also === undefined && s.n === 1 ? 'investigate' : createText(s));
@@ -2356,6 +2359,7 @@ export function conditionText(c: ConditionIR): string {
     }
     case 'is': {
       if (c.filter.notPutByMe) return 'this did not put it there';
+      if (c.filter.trait?.enteredYours) return 'it entered under your control';
       const f = c.filter;
       if (f.anyOf && (c.what.t === 'it' || c.what.t === 'equipped' || c.what.t === 'enchanted') && Object.keys(f).length === 1) return f.anyOf.map((g) => conditionText({ ...c, filter: g })).reduce((a, b) => a + ' or ' + b.replace(/^(?:it's|(?:enchanted|equipped) \w+ is) /, ''));
       const keys = Object.keys(f);
