@@ -324,7 +324,7 @@ function attachAny(run: Run, step: StepOf<'attach'>, answers: Answer[] | null): 
 }
 
 export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] | null): Out {
-  const { state, lib } = run;
+  const { state, lib, memo } = run;
   if (step.any) return attachAny(run, step, answers);
   // "Attach any number of target Equipment you control to target creature you control", "attach all Equipment on the battlefield to it": every one of them.
   if (step.pick === undefined && (step.what.t === 'each' || (step.what.t === 'target' && step.what.req.max > 1))) {
@@ -350,6 +350,8 @@ export function attachStep(run: Run, step: StepOf<'attach'>, answers: Answer[] |
     const chosen = chosenOf(answers, 0).find((id) => from.includes(id)) ?? from[0];
     if (open === step.what) what = chosen; else to = chosen;
   }
+  // "Attach it to target creature you control. That creature gains shroud": the creature is what was spoken of last, also when nothing could be attached to it (CR 608.2c).
+  if (step.to.t === 'target' && (step.what.t === 'it' || step.what.t === 'self')) memo.them = objectsOf(run, step.to);
   if (what === undefined || to === undefined || what === to) return 'next';
   attach(state, lib, what, to);
   return 'next';

@@ -145,3 +145,25 @@ describe('an Aura put from the hand "attached to it" goes on what the text speak
     expect([t.sc.find('Test Wrap', { zone: 'battlefield' }).attachedTo]).toStrictEqual([{ obj: t.sc.id('Test Shrike') }]);
   });
 });
+
+describe('"attach it to target creature you control. That creature ..." is said of the creature (CR 608.2c)', () => {
+  const made = (then: string): PlayTable => {
+    const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Blade', 'Artifact — Equipment', '{1}', 'When this Equipment enters, attach it to target creature you control. ' + then + '\nEquip {1}')], []], battlefield: [[readCard('Test Sneak', 'Creature — Assassin', '{B}', '', '2/2')], [bear('Test Foe')]] });
+    t.sc.find('Test Sneak').status.tapped = true;
+    t.cast(0, 'Test Blade', aimAt(['Test Sneak'], ['Test Foe']));
+    expect(t.sc.find('Test Blade').attachedTo).toStrictEqual({ obj: t.sc.id('Test Sneak') });
+    expect(of(t, 'Test Blade').keywords).toStrictEqual(['equip']);
+    return t;
+  };
+  it('a keyword', () => {
+    expect(of(made('That creature gains shroud until end of turn.'), 'Test Sneak').keywords).toStrictEqual(['shroud']);
+    expect(of(made('If that creature is an Assassin, it gains deathtouch until end of turn.'), 'Test Sneak').keywords).toStrictEqual(['deathtouch']);
+  });
+  it('untapping', () => {
+    expect(made('Untap that creature.').sc.find('Test Sneak').status.tapped).toBe(false);
+  });
+  it('the damage it deals', () => {
+    const t = made("That creature deals damage equal to its power to up to one target creature you don't control.");
+    expect(t.names(t.sc.state.zones.graveyard[1] ?? [])).toStrictEqual(['Test Foe']);
+  });
+});
