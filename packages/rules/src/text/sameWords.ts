@@ -114,6 +114,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(you may behold an? (\w+)\.[^]*?)If an? \2 was beheld\b/g, "$1If this spell's additional cost was paid"],
   [/\b(behold an? \w+\.[^]*?\bequal to )the power of the creature you chose or the card you revealed\b/g, "$1the beheld card's power"],
   [/\b(behold an? \w+\.[^]*?\bdeals )damage equal to the power of that card or creature instead\./g, "$1X damage instead, where X is the beheld card's power."],
+  // "Spells you cast this turn that are white and/or blue": the colors said first.
+  [/\bSpells you cast this turn that are (white|blue|black|red|green) and\/or (white|blue|black|red|green) cost /g, '$1 or $2 spells you cast this turn cost '],
   [/\btwo times X\b/g, 'twice X'],
   [/(\bEach opponent) may discard a card\. If they don't, they lose (\d+) life\./g, '$1 loses $2 life unless they discard a card.'],
   // "That creature" is the one the Aura was on as it left.

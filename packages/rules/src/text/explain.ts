@@ -176,6 +176,12 @@ export function filterText(f: ObjectFilter, many = false): string {
   }
   // "A card named A or B": what is looked for by either name.
   if (Object.keys(f).join() === 'anyOf' && f.anyOf?.every((g) => Object.keys(g).join() === 'name')) return (many ? 'cards' : 'card') + ' named ' + list(f.anyOf.map((g) => g.name ?? ''), 'or');
+  // "Creatures you control that are Zombies or tokens": two sorts of things, one of them tokens (grammar/filter.ts twoSorts).
+  if (f.anyOf?.length === 2 && f.anyOf.some((g) => g.token === true && Object.keys(g).length === 1)) {
+    const { anyOf, ...rest } = f;
+    const said = anyOf.map((g) => (g.token ? (many ? 'tokens' : 'a token') : many ? filterText(g, true) : aFilter(g)));
+    return filterText(rest, many) + (many ? ' that are ' : " that's ") + list(said, 'or');
+  }
   if (ownWords(f)) return list((f.anyOf ?? []).map((g) => aFilter(g)), 'or');
   if (Object.keys(f).join() === 'designation' && f.designation === 'ringBearer') return many ? 'Ring-bearers' : 'Ring-bearer';
   // "Auras, Equipment, and modified creatures you control": kinds side by side, one of them described further.
@@ -2636,6 +2642,7 @@ function costChangeText(r: Extract<RuleModIR, { k: 'costChange' }>, turn: boolea
   const end = turn && cast === '' ? ' this turn' : '';
   const per = r.per;
   if (per === undefined) return subject + ' ' + amount + dir + ' to cast' + end + (r.coloredOnly ? '. This effect reduces only the amount of colored mana you pay' : '');
+  if (typeof per === 'object' && 'x' in per) return subject + ' {X}' + dir + ' to cast' + end;
   if (typeof per === 'object' && 'ofSpell' in per) return subject + ' ' + amount + dir + ' to cast for each ' + (per.ofSpell === 'named' ? 'card with its name in your graveyard' : per.ofSpell === 'exiledTypes' ? 'card type it shares with cards exiled with ~' : filterText(per.filter) + ' its caster controls');
   if (typeof per === 'object' && 'targets' in per) return subject + ' ' + amount + dir + ' to cast for each target beyond the first';
   if (typeof per === 'object' && 'happened' in per && per.happened === 'creatureAttacked') return subject + ' ' + amount + dir + ' to cast for each creature that attacked this turn';
