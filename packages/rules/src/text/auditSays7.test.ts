@@ -32,6 +32,13 @@ describe('explanations say the whole line', () => {
     ['differently named', 'Creature — Bear', 'This spell costs {X} less to cast, where X is the number of differently named lands you control.', '~ costs {1} less to cast for each differently named land you control.'],
     ['none at all', 'Artifact', '{T}: Draw a card. Activate only if you have no cards in hand.', '{T}: Draw a card. Activate only if you have no cards in hand.'],
   ])('%s', (_what, type, text, words) => expect(says(type, text)).toBe(words));
+  it.each([
+    ['one card put back on top', 'Creature — Bear', 'You may reveal this card from your opening hand. If you do, at the beginning of your first upkeep, look at the top four cards of your library. You may put one of those cards back on top of your library. Exile the rest.', 'You may put one of them back on top of your library. Exile the rest.'],
+    ['a number of counters told after', 'Sorcery', 'Distribute X +1/+1 counters among any number of creatures you control, where X is the amount of {S} spent to cast this spell.', 'Distribute X +1/+1 counters among any number of creatures you control, where X is the amount of snow mana spent to cast it.'],
+    ['the next time only', 'Creature — Bear', '{3}: The next time this creature would deal damage to you this turn, prevent that damage. Any player may activate this ability.', '{3}: The next time ~ would deal damage to you this turn, prevent that damage. Any player may activate this ability.'],
+    ['what the new target must be', 'Creature — Bear', '{U}: Change the target of target spell or ability that targets only this creature. The new target must be a creature.', '{U}: Change the target of target spell or ability that targets only ~. The new target must be a creature.'],
+    ['until an upkeep', 'Artifact', '{3}, {T}: Exile the top card of your library. Until the beginning of your next upkeep, you may play that card.', '{3}, {T}: Exile the top card of your library, you may play it until the beginning of your next upkeep.'],
+  ])('%s', (_what, type, text, words) => expect(says(type, text)).toContain(words));
   it('a copy with half its size', () => {
     expect(says('Sorcery', "Destroy target creature. If that creature dies this way, its controller creates two tokens that are copies of that creature, except their power is half that creature's power and their toughness is half that creature's toughness. Round up each time."))
       .toContain('with half its power and half its toughness, rounded up each time');
