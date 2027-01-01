@@ -69,3 +69,13 @@ it('"whenever a face-down creature you control dies, exile it if it\'s an instan
   expect(play((i) => readCard('Test Spell ' + i, 'Instant', '{0}', 'You gain 1 life.'))).toStrictEqual([['Test Spell 0'], ['Test Spell 0']]);
   expect(play((i) => readCard('Test Ox ' + i, 'Creature — Ox', '{0}', '', '1/1'))).toStrictEqual([[], []]);
 });
+
+it('"put a counter on enchanted creature if it ... . Otherwise, remove a counter from it": from the creature', () => {
+  const t = playedWhole({
+    libraries: [woods(), woods()], battlefield: [[readCard('Test Elk', 'Creature — Elk', '{0}', '', '2/2')], []],
+    hands: [[readCard('Test Shape', 'Enchantment — Aura', '{0}', 'Enchant creature\nWhen Test Shape enters, put three +1/+1 counters on enchanted creature.\nAt the beginning of your upkeep, put a +1/+1 counter on enchanted creature if it has power 9 or greater. Otherwise, remove a +1/+1 counter from it.')], []],
+  });
+  t.cast(0, 'Test Shape', aimAt(['Test Elk']));
+  advance(t, (s) => s.turn.number > 3 && s.turn.active === 0 && s.turn.step === 'draw');
+  expect(t.sc.find('Test Elk').counters['+1/+1']).toBe(2);
+});
