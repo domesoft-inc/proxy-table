@@ -1692,6 +1692,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
     if (targetForbidden(state, lib, target, obj)) return false;   // CR 702.11d, 702.18: a player with hexproof or shroud
     if (req.what === 'object') return false;
     if (req.onTurn && target.player !== state.turn.active) return false;
+    if (req.hitBySelf) { syncTurnLog(state, lib); if (!turnLog(state).combatDamagedPlayers?.[sourceOf(obj) ?? '']?.includes(target.player)) return false; }
     const who = req.players ?? 'any';
     return who === 'any' || (who === 'you') === (target.player === you);
   }
@@ -1701,7 +1702,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
   if (req === null) return true;
   if (req.what === 'player') return false;
   // A spell is a spell whatever it is made of; an ability on the stack is none (CR 112.1).
-  if (req.orAbility && it.zone === 'stack' && it.kind === 'ability') return (!req.singleTargetSpell || it.stack?.targets.flat().length === 1) && !targetForbidden(state, lib, target, obj);
+  if (req.orAbility && it.zone === 'stack' && it.kind === 'ability') return (!req.singleTargetSpell || it.stack?.targets.flat().length === 1) && (!req.withTargets || (it.stack?.targets.flat().length ?? 0) > 0) && !targetForbidden(state, lib, target, obj);
   // "target spell or creature": whichever filter is about the zone it is in (CR 115.2).
   if (req.or) {
     const { or, orToo, ...plain } = req;
@@ -1727,6 +1728,7 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
   } else if (!matchesFilter(state, d, filter, you, sourceOf(obj), targetEnv(state, lib, obj))) return false;
   // CR 702.11b hexproof, 702.18a shroud, 702.16b protection from the spell or the ability's source.
   if (req.singleTargetSpell && findObject(state, d.id)?.stack?.targets.flat().length !== 1) return false;
+  if (req.withTargets && (findObject(state, d.id)?.stack?.targets.flat().length ?? 0) === 0) return false;
   const seen = d.keywords.includes('hexproof') && d.controller !== you && ignoresHexproof(state, lib, you, d) ? { ...d, keywords: d.keywords.filter((k) => k !== 'hexproof') } : d;
   return untargetable(state, seen, you, sourceDerivedOf(state, lib, obj)) === null && !targetForbidden(state, lib, target, obj);
 }

@@ -261,6 +261,7 @@ function whoseOk(whose: TriggerIR['whose'], player: Seat, ctx: Ctx): boolean {
 export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: Ctx): number | null {
   if (typeof q === 'number') return q;
   if ('x' in q) return ctx.x ?? null;
+  if ('xFrom' in q) return ctx.x === undefined ? null : quantity(state, lib, ctx.x >= q.xFrom ? q.then : q.otherwise, ctx);
   if ('count' in q && q.sameName) return mostOfAName(characteristics.countedChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)).map((d) => d.name));
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
   if ('turned' in q) return turnedCount(state, lib, q, ctx);
@@ -509,7 +510,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.
     case 'halfLife': return apnapOrder(state).some((s) => (state.players[s]?.life ?? 0) * 2 <= state.settings.startingLife);
     // CR 702.174: likewise the promised gift; one that was declined is not promised.
-    case 'castHow': return ctx.source === null ? null : castHow(findObject(state, ctx.source), c);
+    case 'castHow': return ctx.source === null ? null : castHow(state, findObject(state, ctx.source), c);
     case 'playerIs': return playerIs(state, ctx.that ?? ctx.controller, c.as);
     case 'attackingPlayer': return attackingPlayer(state, ctx.it ? ctx.it.id : ctx.source, c.as);
     case 'playerChosen': return null;

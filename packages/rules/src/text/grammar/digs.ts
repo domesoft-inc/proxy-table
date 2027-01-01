@@ -62,7 +62,7 @@ const kind: P<Kind> = (t, i, c) => {
 
 const andOr = alt(seq(punct(','), opt(alt(seq(word('and'), punct('/'), word('or')), word('and')))), seq(word('and'), punct('/'), word('or')));
 /** "a creature card and/or a land card", "an Angel card, a Demon card, and/or a Dragon card": up to one of each. */
-const oneOfEach: P<ObjectFilter[]> = (t, i, c) => {
+export const oneOfEach: P<ObjectFilter[]> = (t, i, c) => {
   const item = map(seq(word('a', 'an'), filterPhrase), ([, k]) => (k.plural ? null : bare(k.f)));
   const out: ObjectFilter[] = [];
   let at = i;

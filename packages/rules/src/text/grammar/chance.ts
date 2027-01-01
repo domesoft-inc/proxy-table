@@ -299,7 +299,7 @@ const wordsOf = (t: readonly Token[], from: number, to: number): string =>
   t.slice(from, to).map((tk) => (tk.k === 'word' ? tk.w : tk.k === 'num' ? String(tk.n) : tk.k === 'punct' ? tk.p : tk.k === 'pt' ? tk.p + '/' + tk.t : '')).join(' ').replace(/ ,/g, ',').replace(/ \/ /g, '/');
 
 /** The targets of a divided amount: "any number of targets" (CR 115.4), "... target creatures and/or players", "... target creatures". */
-const dividedAmong: P<Ref> = (t, i, c) => {
+export const dividedAmong: P<Ref> = (t, i, c) => {
   const body: P<TargetReq> = alt<P<TargetReq>[]>(
     map(seq(among, word('targets')), ([n]) => req('any', n)),
     map(seq(among, word('target'), lit('creatures , players , and / or planeswalkers')), ([n]) => req('any', n, { filter: { types: ['creature', 'planeswalker'] } })),

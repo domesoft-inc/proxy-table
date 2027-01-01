@@ -173,6 +173,9 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? sources.map((from) => from.id) : said ? [] : objectsOf(run, step.to);
   memo.them = spokenBefore;
   const fixed = step.unpreventable || (step.unpreventableIf && holdsNow(run, step.unpreventableIf) === true) ? { unpreventable: true as const } : {};
+  // Divided evenly among what is still a legal target (CR 107.1a, 608.2b).
+  const among = step.evenly ? objs.length + playersMeant(run, step.to).length : 1;
+  const evenly = (x: number): number => (step.evenly ? Math.floor(x / Math.max(1, among)) : x);
   // "To another creature chosen at random": one pick for each source, made once (a question about shields runs this again).
   if (step.random && !memo.random) {
     memo.random = {};
@@ -188,8 +191,8 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     const id = struck?.[from.id];
     return id === undefined ? [] : [{ src: from, to: { obj: id }, n: amountOf(from), ...fixed }];
   }) : shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
-    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: amountOf(from), ...fixed })),
-    ...(theirOwn ? [from.controller] : playersMeant(run, step.to)).map((seat) => ({ src: from, to: { player: seat }, n: amountOf(from), ...fixed })),
+    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: evenly(amountOf(from)), ...fixed })),
+    ...(theirOwn ? [from.controller] : playersMeant(run, step.to)).map((seat) => ({ src: from, to: { player: seat }, n: evenly(amountOf(from)), ...fixed })),
   ]);
   // CR 120.10: what would have been enough, as each permanent is before the damage: lethal damage
   // for a creature, the loyalty of a planeswalker, the defense of a battle.

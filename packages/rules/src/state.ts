@@ -581,6 +581,8 @@ export interface StackData {
   left?: true;
   /** A copy that is itself cast and paid for: a prepare spell (CR 723.3c). A copy of that spell is not. */
   castCopy?: true;
+  /** The name it was cast with, of a spell that asks about others of its name (foretell.ts noteAsCast). */
+  ownName?: string;
 }
 
 /** How a spell is being cast (StackData.way, castWays.ts). */
@@ -746,6 +748,8 @@ export interface PlayerState {
   dungeonRuns?: number;
   /** Their speed, 1 to 4 (CR 702.179; speed.ts); absent while they have none. */
   speed?: number;
+  /** How often they have cast a spell of this name this game: of spells that ask about it only (foretell.ts noteAsCast). */
+  castNames?: Record<string, number>;
   /** The number of the last turn in which their speed went up by itself (CR 702.179d). */
   spedUp?: number;
   /** Designations a player keeps for the rest of the game: 'cityBlessing' (CR 702.131c), 'enduringStory' (CR 702.195b). Absent when there is none. */

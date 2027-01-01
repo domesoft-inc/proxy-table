@@ -240,6 +240,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   }),
   // "with the same name as that spell", "that have the same name as it" (CR 201.2a).
   map(seq(alt(lit('with the same name as'), lit('that (have|has) the same name as')), alt(other, thatOne)), ([, ref]): Part => (ref.t === 'self' ? { sameNameAsSource: true } : { sharesNameWith: ref })),
+  map(lit("that doesn't have the same name as another permanent you control"), (): Part => ({ loneName: true })),
   map(seq(alt(lit("that don't have the same name as"), lit("that doesn't have the same name as")), alt(other, thatOne)), ([, ref]): Part => ({ not: { sharesNameWith: ref } })),
   map(seq(lit('that (share|shares) a card type with'), other), ([, ref]): Part => ({ sharesTypeWith: ref, cardTypes: true })),
   // "... a permanent type": not kindred (CR 110.4).

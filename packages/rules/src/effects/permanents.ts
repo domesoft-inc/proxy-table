@@ -261,11 +261,12 @@ export function unattachStep(run: Run, step: StepOf<'unattach'>): Out {
   const hosts = new Set(objectsOf(run, step.from));
   // "Unattach ~": the thing named comes off what it is on (CR 701.3d).
   if (step.itself) {
+    const offs = [...hosts].flatMap((id) => { const on = getObject(state, id).attachedTo; return on && 'obj' in on ? [on.obj] : []; });
     for (const id of hosts) {
       if (canUnattach(state, lib, id)) unattach(state, getObject(state, id));
     }
     // "..., then transform it": what was just named, not what the event was about (CR 608.2c).
-    run.memo.them = [...hosts];
+    run.memo.them = step.thenHost ? offs : [...hosts];
     return 'next';
   }
   for (const id of state.zones.battlefield) {

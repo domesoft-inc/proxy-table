@@ -73,6 +73,7 @@ const looks: P<Steps> = alt<P<Steps>[]>(
   map(seq(player, word('reveals'), topN, lit('their library')), ([who, , n]): Steps | null => (ONE.includes(who) ? [fields(who, 'library', n, { reveal: true })] : null)),
   // Hands (CR 402.3).
   map(seq(lit('look at'), theirs('hand')), ([, who]): Steps => [fields(who, 'hand', 0, { by: 'you' })]),
+  map(seq(lit('look at'), atRandom, word('in'), theirs('hand')), ([, n, , who]): Steps => [{ ...fields(who, 'hand', 0, { by: 'you' }), random: n }]),
   map(seq(player, word('reveals'), lit('their hand')), ([who]): Steps | null => (who === 'you' ? null : [fields(who, 'hand', 0, { reveal: true })])),
   // "Target opponent reveals a card at random from their hand", "reveal a card at random from your hand".
   map(seq(player, word('reveals'), atRandom, lit('from their hand')), ([who, , n]): Steps | null => (ONE.includes(who) ? [{ ...fields(who, 'hand', 0, { reveal: true }), random: n }] : null)),

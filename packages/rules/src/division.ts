@@ -11,6 +11,7 @@ import { makePrompt } from './agenda.js';
 import { effectSteps, isLegalTarget, targetSlots } from './casting.js';
 import { emit } from './events.js';
 import { clone } from './clone.js';
+import { TIMES_PAID } from './copyKeywords.js';
 import type { Quantity, Ref, StepIR, TargetReq, TotalStat } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Prompt } from './prompts.js';
@@ -43,6 +44,11 @@ function dividedStep(steps: readonly StepIR[], lists: ModeLists): { step: Divide
 function totalOf(state: GameState, lib: CardLibrary, obj: GameObject, st: StackData, n: Quantity): number | null {
   if (typeof n === 'number') return Math.max(0, Math.floor(n));
   if ('x' in n) return st.x ?? 0;
+  if ('xFrom' in n) return totalOf(state, lib, obj, st, (st.x ?? 0) >= n.xFrom ? n.then : n.otherwise);
+  if ('times' in n) { const v = totalOf(state, lib, obj, st, n.of); return v === null ? null : v * n.times; }
+  // "Another target for each time it was kicked": how often that cost was paid is settled before targets are (CR 601.2b).
+  if ('bound' in n && n.bound === TIMES_PAID && st.kind === 'spell') return st.times ?? 0;
+  if ('minus' in n && !n.abs) { const [a, b] = n.minus; const v = totalOf(state, lib, obj, st, a); return v === null || typeof b !== 'number' ? null : Math.max(0, v - b); }
   // "Where X is the greatest power among creatures you control as you cast this spell": what it is while the spell is announced (CR 601.2d).
   if ('asCast' in n) { const v = quantity(state, lib, n.asCast, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib }); return v === null ? null : Math.max(0, Math.floor(v)); }
   if ('bound' in n) { const b = st.bindings[n.bound]; return b && 'n' in b ? Math.max(0, Math.floor(b.n)) : null; }

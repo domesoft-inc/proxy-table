@@ -31,6 +31,12 @@ function kindsNamed(said: string): readonly string[] | null {
 }
 
 export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  // The same for a while: until when, said first.
+  [/\b(Until your next turn), (target player [^.\n]*?)can't cast ([a-z ]*spells)\./g, (_all: string, until: string, who: string, what: string) => who.charAt(0).toUpperCase() + who.slice(1) + "can't cast " + what + ' ' + until.charAt(0).toLowerCase() + until.slice(1) + '.'],
+  // One chooses, and it is done by them: two sentences.
+  [/\b([Tt]arget opponent chooses an? [a-z ]*permanent they control) and returns it to its owner's hand\./g, "$1. Return it to its owner's hand."],
+  [/\bIf the token is an? (Aura|creature|artifact|land)\b/g, (_all: string, what: string) => "If it's " + (/^[Aa]/.test(what) ? 'an ' : 'a ') + what],
+  [/\bSpells?,? or ability with one or more targets\b/g, 'spell or ability with one or more targets'],
   [/\b(Each (?:opponent|player)) with no cards in hand (?=loses|gains|draws)/g, '$1 who has no cards in hand '],
   [new RegExp('\\bPut (' + COUNTER + '(?: and ' + COUNTER + ')?) on (that creature|it) and (' + COUNTER + '(?: and ' + COUNTER + ')?) on (~|this [A-Za-z]+)\\.', 'g'), 'Put $1 on $2. Put $3 on $4.'],
   [/^As long as enchanted creature is attacking alone, it can't be blocked\./gm, "Enchanted creature can't be blocked as long as it's attacking alone."],

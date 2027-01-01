@@ -8,6 +8,7 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { amount, count, forEach } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { objectRef, target, severalTargets } from './target.js';
+import { ORDINAL_WORDS } from './vocab.js';
 
 type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
@@ -94,6 +95,9 @@ function inYourYard(of: readonly Ref[]): Ref[] | null {
 /** Target cards of your own graveyard: "your library" is then their owner's (CR 400.3). */
 const yourYard = (what: Ref): boolean => what.t === 'target' && what.req.what === 'object' && what.req.filter?.zone === 'graveyard' && what.req.filter.controller === 'you';
 
+/** "Third from the top", as a place in a library counted from 0 (CR 401.7). */
+const fromTop: P<number> = map(seq(word(...ORDINAL_WORDS.slice(1)), lit('from the top')), ([w]) => ORDINAL_WORDS.indexOf(w));
+
 export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "Target player puts all the cards from their graveyard on the bottom of their library in a random order" (CR 401.4).
   map(seq(target, word('puts'), alt(lit('all the cards from their graveyard'), lit('all cards from their graveyard'), lit('their graveyard')), lit('on the bottom of their library'), opt(lit('in a random order'))), ([whose, , , , random]): Steps | null =>
@@ -132,8 +136,7 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   // "Exile all cards from target player's library, then that player shuffles their hand into their library."
   map(seq(word('exile'), opt(lit('all cards from')), alt(map(lit("target player's library"), () => 'any' as const), map(lit("target opponent's library"), () => 'opponent' as const))), ([, , players]): Steps => [{ op: 'exile', what: { t: 'each', filter: { zone: 'library' }, of: { t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } } } }]),
   map(lit('that player shuffles their hand into their library'), (): Steps => [{ op: 'move', what: { t: 'each', filter: { zone: 'hand' }, of: { t: 'bound', name: 'player' } }, to: 'library' }, { op: 'shuffle', who: 'thatPlayer' }]),
-  map(seq(word('put'), objectRef, alt(lit("into its owner's library third from the top"), lit('into your library third from the top'))), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 2 }]),
-  map(seq(word('put'), objectRef, alt(lit("into its owner's library second from the top"), lit('into your library second from the top'))), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 1 }]),
+  map(seq(word('put'), objectRef, alt(lit("into its owner's library"), lit('into your library')), fromTop), ([, what, , pos]): Steps => [{ op: 'move', what, to: 'library', pos }]),
   // A card that calls its creature "she" or "he" reads as "into ~ owner's library" (normalize.ts).
   map(seq(word('put'), objectRef, lit("into ~ owner's library third from the top")), ([, what]): Steps => [{ op: 'move', what: what.t === 'self' ? { t: 'it' } : what, to: 'library', pos: 2 }]),
   map(seq(word('put'), objectRef, lit("into its owner's library beneath the rolled number of cards")), ([, what]): Steps => [{ op: 'move', what, to: 'library', pos: 'rolled' }]),

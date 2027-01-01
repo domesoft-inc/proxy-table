@@ -86,7 +86,7 @@ export function chanceStep(s: StepIR, w: ChanceWords): string | null {
       if (s.keep) return 'roll two d' + s.sides + (s.keep === 'choose' ? ' and choose one result' : ' and ignore the lower roll');
       if (s.add !== undefined || s.subtract !== undefined) return 'roll a d' + s.sides + (s.add !== undefined ? ' and add ' + w.amount(s.add) : ' and subtract ' + w.amount(s.subtract ?? 0));
       return s.n === undefined ? 'roll a d' + s.sides : 'roll ' + w.amount(s.n) + ' d' + s.sides;
-    case 'secretly': return (s.whoRef ? 'you and target opponent each secretly choose ' : s.who === 'eachOpponent' ? 'each opponent secretly chooses ' : 'each player secretly chooses ') + (s.options ? orList(s.options) : 'a number') + ', then those choices are revealed';
+    case 'secretly': return (s.whoRef ? 'you and target opponent each secretly choose ' : (s.who === 'eachOpponent' ? 'each opponent ' : 'each player ') + (s.aloud ? '' : 'secretly ') + 'chooses ') + (s.options ? orList(s.options) : 'a number') + ', then those choices are revealed';
     case 'vote': return (s.secret ? 'each player secretly votes for ' : 'starting with you, each player votes for ') + (s.players ? (s.players === 'another' ? 'another player' : 'a player') : s.options ? orList(s.options) : (s.upTo ? 'up to one ' : 'a ') + w.filter(s.filter ?? {})) + (s.secret ? ', then those votes are revealed' : '');
     case 'chooseValue':
       if (s.of === 'cardName') return 'choose ' + nameKindText(s.kind);

@@ -488,7 +488,8 @@ const described: P<ObjectFilter> = map(alt(map(seq(ahead(word('another')), filte
 /** "If it doesn't have the same name as another creature you control or a creature card in your graveyard": of the one object the event was about (CR 201.2a). */
 const sameNamed: P<ConditionIR> = map(seq(lit("if it doesn't have the same name as"), described, many(map(seq(word('or'), described), ([, f]) => f))), ([, first, more]) => ({ c: 'not', cond: { c: 'sameNamed', among: [first, ...more] } }));
 export const ifCond: P<ConditionIR> = alt(sameNamed, map(seq(word('if'), condition, many(map(seq(word('and'), condition), ([, c]) => c))), ([, c, more]): ConditionIR => (more.length === 0 ? c : { c: 'all', conds: [c, ...more] })));
-export const effectIf: P<ConditionIR> = map(seq(word('if'), effectCondition), ([, c]) => c);
+/** "If this spell was cast from your hand and you control a Forest": both, each read whole (CR 608.2c). */
+export const effectIf: P<ConditionIR> = map(seq(word('if'), effectCondition, many(map(seq(word('and'), condition, ahead(punct(','))), ([, c]) => c))), ([, c, more]) => (more.length === 0 ? c : { c: 'all', conds: [c, ...more] }));
 /** "As long as you control a Desert or there is a Desert card in your graveyard", "as long as it's your turn and you control an Army". */
 const joined: P<ConditionIR> = (t, i, c) => {
   const first = alt(condition, aboutSelfAsIt)(t, i, c);

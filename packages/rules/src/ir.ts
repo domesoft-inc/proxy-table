@@ -408,6 +408,8 @@ export type StepIR =
        * each target getting at least 1.
        */
       divide?: true;
+      /** "Divided evenly, rounded down, among ...": n is the whole amount, shared as it is dealt among what to still names then (CR 107.1a). */
+      evenly?: true;
       /**
        * On the first of the two instructions one sentence becomes when its source is "it" ("it deals 1
        * damage to each creature and each opponent"): what it damages does not become "it", so the
@@ -1018,7 +1020,7 @@ export type StepIR =
   /** "X is the mana value of that card": X in the cost is not chosen but read off the exiled card (CR 107.3i). Does nothing itself. */
   | { op: 'xOfExiled' }
   | { op: 'exiledToGrave' }  // "Otherwise, you may put a face-up exiled card they own into their graveyard"
-  | { op: 'unattach'; from: Ref; itself?: true }                                                       // CR 701.3d: all Equipment
+  | { op: 'unattach'; from: Ref; itself?: true; /** With itself: what it came off is "that creature" from here on. */ thenHost?: true }                                                       // CR 701.3d: all Equipment
   /**
    * "Each player chooses a creature type", "each player chooses a color" (CR 101.4), and what those choices single out, which
    * the next instruction is about ("it"): the creature cards in graveyards that are of a type chosen, the creatures that are
@@ -1232,7 +1234,7 @@ export type StepIR =
    * and nothing said before the last answer is in (CR 101.4a, 608.2d). What each chose is Quantity said: the number, or
    * the place of the word in options. whoRef: the one who chooses besides you ("you and target opponent each ...").
    */
-  | { op: 'secretly'; who: 'eachPlayer' | 'eachOpponent' | 'you'; whoRef?: Ref; number?: { min: number; max?: number }; options?: string[] }
+  | { op: 'secretly'; who: 'eachPlayer' | 'eachOpponent' | 'you'; whoRef?: Ref; number?: { min: number; max?: number }; options?: string[]; /** Not in secret: one after the other in turn order, each knowing what was chosen before (CR 101.4). */ aloud?: true }
   /** "Each creature that convoked this spell connives": the body is done for each of them, one after the other; in it the bound "it" (and "them") is that one (CR 608.2c). */
   | { op: 'eachOne'; what: Ref; body: EffectIR }
   /**
@@ -1282,6 +1284,8 @@ export type StepIR =
       plus?: true;
       /** With a filter in the hand: "from your hand or graveyard", their own graveyard as well. With among: the graveyard of the player whose hand was shown. */
       orYard?: true;
+      /** With a filter in the hand: "a card from their hand or a permanent they control", what they control as well. */
+      orBoard?: true;
       /** "with total mana value 4 or less": what those chosen have between them (CR 608.2d). */
       atMost?: { stat: TotalStat; n: Quantity };
       /** "with the greatest mana value among creatures they control": only among those tied for it (of a group). */
@@ -1694,6 +1698,8 @@ export interface ObjectFilter {
   crewedSource?: true;
   /** Not paired with another creature (CR 702.95b). */
   unpaired?: true;
+  /** "That doesn't have the same name as another permanent you control": no other permanent of its controller has its name (CR 201.2a); one with no name shares none. */
+  loneName?: true;
   /** "with a different name than each Aura you control". */
   unlikeYourAuras?: true;
   /** "Share a card type with the exiled card": with a card the source exiled (CR 607.2a). */
@@ -1753,7 +1759,7 @@ export interface ObjectFilter {
   attachedOther?: true;
   /** Of an Aura or Equipment: "attached to ~", "attached to a creature" (CR 301.5, 303.4). 'it' is settled by the reader (settleMore.ts) and matches nothing; 'that': to what the
    * instruction before was about; 'host': to what the source is attached to itself. */
-  attachedTo?: 'self' | 'creature' | 'it' | 'that' | 'host';
+  attachedTo?: 'self' | 'creature' | /** A creature "you" control. */ 'yourCreature' | 'it' | 'that' | 'host';
   /** "goaded": some player has goaded it (CR 701.15). In a static ability only of what can't attack, block or be blocked, never of what is goaded. */
   goaded?: true;
   /** "Face-down creature", "face-up creature" (CR 708.2): how it lies, which everyone sees. */
@@ -1904,6 +1910,8 @@ export type Quantity =
   | { times: number; of: Quantity }
   /** "Draws 2ˣ cards": two to the power of the X announced (CR 107.3a). */
   | { twoToX: true }
+  /** "X damage ... If X is 6 or more, twice X damage instead": one amount from that X on, another below it (CR 107.3a). */
+  | { xFrom: number; then: Quantity; otherwise: Quantity }
   /** How much of it happened this turn: "the number of creatures that died this turn", "the life you gained this turn". */
   /** "the number of opponents who control more creatures than you": the players of a group a condition about "that player" holds for (see 'forPlayer'). */
   | { playersWho: ConditionIR; among: 'opponents' | 'all' }
@@ -2232,6 +2240,8 @@ export type ConditionIR =
   /** "~ was cast from exile" (from), "~ was foretold" (CR 702.143c): how the spell the source is, or was, had been cast (foretell.ts). */
   | { c: 'castHow'; from: ZoneName } | { c: 'castHow'; foretold: true }
   /** "If you cast this spell during your main phase": noted as it was cast (StackData.castInMain). */
+  /** "You've cast another spell named ~ this game": another than this one, whatever became of it. */
+  | { c: 'castHow'; namesake: true }
   | { c: 'castHow'; yourMain: true }
   /** "~'s surge cost was paid": the way it was cast (StackData.way.tag). */
   | { c: 'castHow'; paid: string }
@@ -3275,6 +3285,8 @@ export interface TargetReq {
   sameOwner?: true;
   /** "Target opponent whose turn it is": only the active player (CR 102.1). */
   onTurn?: true;
+  /** "Target player who was dealt combat damage by ~ this turn": by the source of the ability (CR 510.2). */
+  hitBySelf?: true;
   min: number;
   max: number;
   /** "Up to X target creatures": the most is this amount as the targets are chosen (CR 601.2c, 603.3d; division.ts announcedReqs), and max only bounds it. */
@@ -3288,6 +3300,8 @@ export interface TargetReq {
   exactly?: true;
   /** "target spell with a single target" (CR 115.7). */
   singleTargetSpell?: true;
+  /** "target spell or ability with one or more targets". */
+  withTargets?: true;
   /**
    * "another target creature", "up to two other target players", said after an earlier "target" of
    * the same spell or ability: none of the targets chosen for the requirements before this one
