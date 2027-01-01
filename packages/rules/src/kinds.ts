@@ -24,7 +24,7 @@ export function kindsAmong(kind: KindCounted, all: readonly OfKind[]): number {
     return all.some(everyCreatureType) ? Math.max(CREATURE_TYPES, written.size) : written.size;
   }
   if (kind === 'cardType') return new Set(all.flatMap((d) => d.types ?? [])).size;
-  if (kind === 'planeswalkerType') return new Set(all.flatMap((d) => { if (!(d.types ?? []).includes('planeswalker')) return []; const beings = creatureTypesOf(d); return d.subtypes.filter((s) => !beings.includes(s)); })).size;
+  if (kind === 'planeswalkerType') return new Set(all.flatMap((d) => { if (!(d.types ?? []).includes('planeswalker')) return []; const beings = creatureTypesOf(d); return d.subtypes.map((s) => s.toLowerCase()).filter((s) => !beings.includes(s)); })).size;
   if (kind === 'manaCost') return new Set(all.flatMap((d) => (d.manaCost?.length ? [d.manaCost.map((s) => JSON.stringify(s)).sort().join('')] : []))).size;
   if (kind === 'colorPair') return new Set(all.flatMap((d) => (d.colors?.length === 2 ? [[...d.colors].sort().join('')] : []))).size;
   if (kind === 'power') return new Set(all.flatMap((d) => (typeof d.power === 'number' ? [d.power] : []))).size;
