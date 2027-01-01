@@ -189,7 +189,7 @@ export function settleThat(said: Body): Settled {
   if (first && first.op !== 'damage' && (!b.when || NO_OBJECT_EVENTS.has(b.when.ev)) && !b.cost?.parts.some((p) => 'what' in p && p.what.t !== 'self')) b.effect = { ...b.effect, steps: [amountOfTarget(first, false), ...b.effect.steps.slice(1)] };
   // An activated ability, and a trigger on a step of the turn, with nothing spoken of before: "it" is their own source ("{B}: If ~ is untapped, put a +1/+1 counter on it").
   const mine = (b as { kind: string }).kind === 'activated' ? !hasObjects(b.cost) : b.when !== undefined && [b.when, ...(b.when.or ?? [])].every((w) => w.ev === 'step');
-  if (!(mine ? /"noun":|"saidIt":|"t":"it"/ : /"noun":|"saidIt":/).test(JSON.stringify(b.effect))) return { body: b, unclear: null };
+  if (!(mine ? /"noun":|"saidIt":|"t":"it"/ : /"noun":|"saidIt":|"spellTargets"/).test(JSON.stringify(b.effect))) return { body: b, unclear: null };
   let unclear: string | null = null;
   let recalled = false;
   /** "Whenever ~ deals damage, ... that creature": said of what it damaged (TriggerIR.damagedIt). */
@@ -259,6 +259,14 @@ export function settleThat(said: Body): Settled {
     }
     // "~ and that creature": the other one is never ~ itself.
     if (rec.t === 'several' && Array.isArray(rec.of) && (rec.of as Rec[])[0]?.t === 'self') return { ...rec, of: own(rec.of, { ...st, cur: { ref: null, kinds: null, self: true } }, later) };
+    // "Counter target spell. Discard a card. If that spell targeted a creature you control": the spell the effect named, which has left the stack (CR 608.2h).
+    if (rec.c === 'spellTargets' && (rec.what as Rec).t === 'it') {
+      if (st.cur && st.cur.ref?.t !== 'target' && fits('spell', st.cur.kinds) !== 'no' && !cardsOnly(st.cur)) return rec;
+      const spells = [...new Map(st.seen.filter((a) => a.ref !== null && !a.self && !(later && a.ref.t === 'target') && fits('spell', a.kinds) === 'yes').map((a) => [JSON.stringify(a.ref), a.ref])).values()];
+      if (spells.length === 1) return { ...rec, what: spells[0] };
+      if (st.any) unclear ??= 'which spell it asks the targets of';
+      return rec;
+    }
     if (rec.t === 'it' && typeof rec.noun === 'string') return resolve(rec.noun as ThatNoun, st, later, rec.each === true);
     // "That creature's controller": the engine knows the controller of "it" only.
     if (rec.t === 'player' && typeof rec.noun === 'string') {

@@ -3,7 +3,7 @@
 // its controller's graveyard, hand, and library for any number of cards with the same name as that
 // spell and exile them." You look and choose; the cards and the shuffle are that player's.
 import { allChars, chars } from '../characteristics.js';
-import { isNamed, namesIn, withinNames } from '../sameNames.js';
+import { isNamed, namesIn, sharesName, withinNames } from '../sameNames.js';
 import { matchBody } from '../layers.js';
 import { searchedCards, searchForbidden } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
@@ -29,7 +29,7 @@ export function searchTheirs(run: Run, step: StepOf<'searchTheirs'>, answers: An
   const limits = step.namesOf === undefined ? undefined : namesIn(run, step.namesOf);
   const seen = where.includes('library') ? searchedCards(state, lib, run.you, seat) : [];
   const fits = (zone: 'library' | 'hand' | 'graveyard'): ObjId[] => allChars(state, lib, zone)
-    .filter((d) => d.owner === seat && (zone !== 'library' || seen.includes(d.id)) && (named === undefined || (named !== '' && d.name.toLowerCase() === named)) && (limits === undefined || isNamed(limits, d.name))
+    .filter((d) => d.owner === seat && (zone !== 'library' || seen.includes(d.id)) && (named === undefined || sharesName(d.name, named)) && (limits === undefined || isNamed(limits, d.name))
       && (memo.nameKind === undefined || !step.filter.chosenName || matchBody(state, memo.nameKind, d, seat, run.self, filterEnv(run)))
       && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id);
   const from = where.flatMap(fits);
@@ -43,7 +43,7 @@ export function searchTheirs(run: Run, step: StepOf<'searchTheirs'>, answers: An
     const max = Math.min(n, held(may).length);
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.obj.id, title: "searching another player's cards", private: true,
-      body: { k: 'chooseObjects', from: may, min: must, max, text: 'Choose ' + (max === may.length ? 'any number' : must === max ? String(max) : 'up to ' + max) + ' of these to ' + (step.to === 'exile' ? 'exile' : step.to === 'graveyard' ? "put into that player's graveyard" : 'put onto the battlefield under your control') + '.' },
+      body: { k: 'chooseObjects', from: may, min: must, max, text: 'Choose ' + (must === max && max > 0 ? String(max) : max === may.length ? 'any number' : 'up to ' + max) + ' of these to ' + (step.to === 'exile' ? 'exile' : step.to === 'graveyard' ? "put into that player's graveyard" : 'put onto the battlefield under your control') + '.' },
       default: { k: 'chooseObjects', objs: may.slice(0, max) },
     }));
   }

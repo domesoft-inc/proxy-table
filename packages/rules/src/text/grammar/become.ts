@@ -325,11 +325,10 @@ const ofChoice: P<BecomeMod[]> = map(seq(word('become', 'becomes'), alt<P<Become
 function fitsChoice(what: Ref, mods: readonly BecomeMod[]): boolean {
   const f = what.t === 'target' ? what.req.filter : what.t === 'each' ? what.filter : undefined;
   const lands = mods.some((m) => m.choice?.k === 'landType' || (m.modify.k === 'setTypes' && m.modify.landTypes));
-  // (A colour is given to a spell as well, CR 105.3.)
-  if (!lands) return mods.every((m) => !m.choice || m.choice.k === 'color') ||  f?.zone === undefined || f.zone === 'battlefield';
+  // (A colour is given to a spell as well, CR 105.3. A card in a graveyard or anywhere else is not changed: effects/become.ts.)
+  if (!lands) return f?.zone === undefined || f.zone === 'battlefield' || (f.zone === 'stack' && mods.every((m) => !m.choice || m.choice.k === 'color'));
   // "That land becomes a Swamp": it says what it speaks of.
   if (what.t === 'it' && what.noun === 'land') return true;
-  // (Of a card in a graveyard nothing but its color is changed here: effects/become.ts.)
   return f !== undefined && (f.zone ?? 'battlefield') === 'battlefield' && ((f.types?.join() === 'land') || (f.types === undefined && f.subtypes !== undefined && f.subtypes.every((s) => LAND_SUBTYPES.has(s.toLowerCase()))));
 }
 
@@ -451,8 +450,10 @@ export const becomeClauses: P<Steps>[] = [said(false), pumpAnd, switchPT, switch
 
 /** "~ becomes a 2/2 red and white Clown creature until end of turn. It's still a land.": two sentences, one instruction. */
 /** "Choose a creature type other than Wall. Target creature becomes that type until end of turn." (CR 205.3m, 608.2d): the choice is part of the change. */
-const becomesThat: P<Steps> = map(seq(opt(word('you')), lit('choose a creature type'), opt(map(seq(lit('other than'), subtype), ([, s]) => s.subtype)), punct('.'), objectRef, word('become', 'becomes'), lit('that type'), opt(duration)), ([, , other, , what, , , dur]): Steps =>
-  [become(what, [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true }, choice: { k: 'creatureType', ...(other === undefined ? {} : { other }) } }], dur)]);
+const becomesThat: P<Steps> = map(seq(opt(word('you')), lit('choose a creature type'), opt(map(seq(lit('other than'), subtype), ([, s]) => s.subtype)), punct('.'), objectRef, word('become', 'becomes'), lit('that type'), opt(duration)), ([, , other, , what, , , dur]): Steps | null => {
+  const mods: BecomeMod[] = [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true }, choice: { k: 'creatureType', ...(other === undefined ? {} : { other }) } }];
+  return fitsChoice(what, mods) ? [become(what, mods, dur)] : null;
+});
 export const becomeAcross: P<Steps> = alt(map(seq(said(true), opt(punct('.')), stillA), ([steps]) => steps), becomesThat);
 
 // ---------------------------------------------------------------------------------------------

@@ -37,7 +37,7 @@
 import type { CostSymbol } from '@proxytable/shared';
 import { manaSourcesDetailed, maySpend, payTargetOf, type ManaSourceDetail, type PayTarget } from './mana.js';
 import { asPaid } from './anyMana.js';
-import { lifeBarred } from './playerRules.js';
+import { lifeBarred, lifeLocked } from './playerRules.js';
 import type { CostIR } from './ir.js';
 import type { PaymentModule } from './contracts.js';
 import type { CardLibrary } from './library.js';
@@ -442,7 +442,9 @@ function plan(
   // Where no life may be paid for spells and abilities, a Phyrexian symbol takes its mana (CR 107.4f, 601.2h).
   const all = buildSources(state, lib, seat, target, extra);
   const every = requirementsOf(symbols, x, all.some(paysTyped));
-  const reqs = !extra.free && every.some((r) => r.life > 0) && lifeBarred(state, lib) ? every.filter((r) => r.life === 0) : every;
+  // So it does where the player's life total can't change, for a cost of any kind (CR 119.8).
+  const noLife = every.some((r) => r.life > 0) && ((!extra.free && lifeBarred(state, lib)) || lifeLocked(state, lib, seat, 'lose', 'payment'));
+  const reqs = noLife ? every.filter((r) => r.life === 0) : every;
   const pool = playerOf(state, seat).pool;
   const poolOrder = all.filter((s) => s.pool >= 0).map((s) => s.pool);
 

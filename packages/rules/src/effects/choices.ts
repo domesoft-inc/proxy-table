@@ -28,7 +28,7 @@ import { doesNothing } from './idle.js';
 import { doneAs } from './results.js';
 import { ofGreatest } from './zones.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole, ofThem } from './context.js';
+import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole, byWhoWasOffered, ofThem } from './context.js';
 import { chainText } from '../text/explain.js';
 import { namedWords } from '../ownWords.js';
 import { bareVerb } from '../text/explainBecome.js';
@@ -446,7 +446,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);
   const then: QStep[] = (step.ifYouDo?.steps ?? []).map(byIt);
   if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}), ...(step.tallyOf ? { tallyOf: step.tallyOf } : {}) });
-  return [...step.body.steps, ...ifNotPut(act, step.ifYouDont), ...ofThem(run, step.who, seat, gate(step.again === undefined ? then : [...then, step]))];
+  return [...byWhoWasOffered(run, step.who, seat, step.body.steps), ...ifNotPut(act, step.ifYouDont), ...ofThem(run, step.who, seat, gate(step.again === undefined ? then : [...then, step]))];
 }
 
 /**
@@ -565,8 +565,8 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   }
   if (step.kinds) return choosesOfEachKind(run, step, step.kinds, answers);
   const n = whole(quantity(run, step.n));
-  // "Each player ..." / "each opponent ...": one after the other in turn order (groupChooses); one player's choice, also "up to", is below.
-  if (n !== null && (step.who === 'eachPlayer' || step.who === 'eachOpponent' || (step.greatest !== undefined && step.who === 'targetOpponent'))) return groupChooses(run, step, n, answers);
+  // "Each player ..." / "each opponent ...": one after the other in turn order (groupChooses), which also keeps to those of the greatest power or mana value, whoever's they are; one player's choice, also "up to", is below.
+  if (n !== null && (step.who === 'eachPlayer' || step.who === 'eachOpponent' || (step.greatest !== undefined && !step.any && !step.among && !step.outOf && !step.aside))) return groupChooses(run, step, n, answers);
   const seat = players(run, step.who, step.whoRef)[0];
   // An X nothing paid for and nothing defined (the text defines it somewhere the reader did not follow): by hand, not zero.
   const noX = step.any === true && typeof step.n === 'object' && 'x' in step.n && (run.st.x === undefined || run.st.x === null);

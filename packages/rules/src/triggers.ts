@@ -1656,14 +1656,16 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
   // Counters of several kinds put on one permanent one after the other are one putting of
   // "one or more counters" (proliferate, CR 701.34); the same kind again is another.
   const counterRun = new Map<number, number>();
+  /** The place of the event before this one, past a choice made within one instruction ("two +1/+1 counters and a flying or lifelink counter"). */
+  const before = (k: number): number => { let at = k - 1; for (let x = events[at]?.e; x?.k === 'choice' && x.within; x = events[at]?.e) at--; return at; };
   events.forEach((e, k) => {
-    const prev = events[k - 1];
+    const prev = events[before(k)];
     const same = prev !== undefined && e.e.k === 'counters' && prev.e.k === 'counters' && 'obj' in e.e.on && 'obj' in prev.e.on && e.e.on.obj === prev.e.on.obj
       && e.e.kind !== prev.e.kind && Math.sign(e.e.delta) === Math.sign(prev.e.delta);
     counterRun.set(e.seq, same ? counterRun.get(prev.seq) ?? prev.seq : e.seq);
   });
   /** Counters put on one permanent after another, with nothing in between: one instruction's, for "on one or more creatures". */
-  const counterStart = (e: GameEvent): number => { let k = events.indexOf(e); while (events[k - 1]?.e.k === 'counters') k--; return events[k]?.seq ?? e.seq; };
+  const counterStart = (e: GameEvent): number => { let k = events.indexOf(e); while (events[before(k)]?.e.k === 'counters') k = before(k); return events[k]?.seq ?? e.seq; };
   let added = 0;
   const once = new Set<string>();
   // For an ability with several events: which of them an event fitted first (CR 603.2c: one event, one trigger).

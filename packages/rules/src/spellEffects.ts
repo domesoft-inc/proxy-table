@@ -13,6 +13,7 @@ export function carryToPermanent(state: GameState, spell: ObjId, permanent: ObjI
   }
   // CR 609.7a: a permanent spell chosen as the source of damage is also the permanent it becomes.
   for (const s of state.shields ?? []) if (s.from?.id === spell) s.from = { ...s.from, id: permanent };
+  for (const r of state.redirects ?? []) if (r.next?.from?.id === spell) r.next = { ...r.next, from: { ...r.next.from, id: permanent } };
 }
 
 /** Whether an object is a spell on the stack that an effect may be fixed on (a card or a copy, not an ability). */

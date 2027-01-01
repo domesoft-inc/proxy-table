@@ -28,6 +28,7 @@ import type { FilterEnv } from './filterMore.js';
 import { countersAmong, hasMore, matchesMore, kindOnStack } from './filterMore.js';
 import { chosenFor, chosenOf } from './chosen.js';
 import { linkedValues } from './linked.js';
+import { countsParty, partySize } from './kinds.js';
 import { creatureTypesOf, everyCreatureType, shareCreatureType } from './creatureTypes.js';
 import { expandKeywords } from './builtin.js';
 import { applyBestow } from './bestow.js';
@@ -213,6 +214,8 @@ export function matchBody(state: GameState, f: ObjectFilter, d: Derived, control
 
 const TYPES = 1, SUBTYPES = 2, SUPERTYPES = 4, COLORS = 8, ABILITIES = 16, POWER = 32, TOUGHNESS = 64, CONTROLLER = 128, NAME = 256, VALUE = 512;
 
+/** "Equipment attached to creatures you control": what the host is, or whose, decides (CR 301.5, 303.4). */
+const asksHost = (f: ObjectFilter): boolean => f.attachedTo === 'yourCreature' || f.attachedTo === 'yourPermanent' || f.attachedTo === 'creature' || f.attachedTo === 'land';
 /** The characteristics a filter looks at. */
 function readsOf(f: ObjectFilter): number {
   let m = 0;
@@ -230,20 +233,23 @@ function readsOf(f: ObjectFilter): number {
   if (f.powerVs) m |= POWER | TOUGHNESS;
   if (f.sameNameAsSource) m |= NAME;
   if (f.loneName || f.unlikeYourAuras) m |= NAME | CONTROLLER;
+  // (What it is attached to is asked for its types and its controller.)
+  if (asksHost(f)) m |= TYPES | (f.attachedTo === 'yourCreature' || f.attachedTo === 'yourPermanent' ? CONTROLLER : 0);
   if (f.kinOf) m |= f.kinOf.reduce((n, g) => n | readsOf(g), TYPES | SUBTYPES);
   for (const g of f.anyOf ?? []) m |= readsOf(g);
   if (f.not) m |= readsOf(f.not);
   return m;
 }
-/** Whether a filter compares a permanent with the others there: "that doesn't have the same name as another permanent you control". */
-const asksOthers = (f: ObjectFilter): boolean => f.loneName === true || f.unlikeYourAuras === true || f.kinOf !== undefined || (f.anyOf ?? []).some(asksOthers) || (f.not !== undefined && asksOthers(f.not));
+/** Whether a filter looks at other permanents than the one it judges: "that doesn't have the same name as another permanent you control", "attached to a creature you control". */
+const asksOthers = (f: ObjectFilter): boolean => asksHost(f) || f.loneName === true || f.unlikeYourAuras === true || f.kinOf !== undefined || (f.anyOf ?? []).some(asksOthers) || (f.not !== undefined && asksOthers(f.not));
 const readsAffected = (a: ContinuousEffect['affected']): number => ('filter' in a ? readsOf(a.filter) | (a.fits ? readsOf(a.fits) : 0) : 0);
 
-/** "For each other creature that shares a creature type with it", "for each Equipment attached to it": counted anew for each permanent (Quantity ofEach). */
-const countsBoard = (q: Quantity): boolean => typeof q === 'object' && ('ofEach' in q ? q.ofEach === 'kin' || q.ofEach === 'attached' || q.ofEach === 'others' : 'times' in q && countsBoard(q.of));
-const asksBoard = (m: Modification): m is Extract<Modification, { k: 'addPT' }> => m.k === 'addPT' && (countsBoard(m.power) || countsBoard(m.toughness));
+/** "For each other creature that shares a creature type with it", "for each Equipment attached to it": counted anew for each permanent (Quantity ofEach). "For each creature in your party": of what the creatures are once the layers of types are done (CR 613.4, 700.8). */
+const countsBoard = (q: Quantity | null): boolean => typeof q === 'object' && q !== null && (countsParty(q) || ('ofEach' in q ? q.ofEach === 'kin' || q.ofEach === 'attached' || q.ofEach === 'others' : 'times' in q && countsBoard(q.of)));
+const asksBoard = (m: Modification): m is Extract<Modification, { k: 'addPT' | 'setPT' }> => (m.k === 'addPT' || m.k === 'setPT') && (countsBoard(m.power) || countsBoard(m.toughness));
 function boardCount(pass: Pass, e: ContinuousEffect, d: Derived, q: Quantity): Quantity {
   if (typeof q !== 'object') return q;
+  if ('party' in q) return partySize(pass.bf.filter((x) => x.controller === e.controller && x.types.includes('creature')));
   if ('times' in q) return countsBoard(q) ? { ...q, of: boardCount(pass, e, d, q.of) } : q;
   if (!('ofEach' in q) || (q.ofEach !== 'kin' && q.ofEach !== 'attached' && q.ofEach !== 'others')) return q;
   const mine = q.ofEach === 'kin' ? (x: Derived) => x.id !== d.id && shareCreatureType(x, d) : q.ofEach === 'others' ? (x: Derived) => x.id !== d.id : (x: Derived) => x.attachedTo !== null && 'obj' in x.attachedTo && x.attachedTo.obj === d.id;
@@ -769,7 +775,7 @@ function runLayers(
         if (m.k === 'removeAbilities' && d.abilities.some((a) => a.origin.k === 'rule' && a.origin.rule.startsWith('counter:') && (m.which === 'all' || (a.ir.kind === 'keyword' && m.which.includes(a.ir.kw))))) d.partial = true;
         const had = d.abilities;
         applyMod(waitsForAll(m) ? { ...p.e, modify: activatedNow(pass, p.e, d) } : asksQuality(m) ? { ...p.e, modify: withQualities(pass, p.e, d) }
-          : asksBoard(m) ? { ...p.e, modify: { ...m, power: boardCount(pass, p.e, d, m.power), toughness: boardCount(pass, p.e, d, m.toughness) } } : p.e, d, pass.retype, held);
+          : asksBoard(m) ? { ...p.e, modify: { ...m, power: m.power && boardCount(pass, p.e, d, m.power), toughness: m.toughness && boardCount(pass, p.e, d, m.toughness) } as typeof m } : p.e, d, pass.retype, held);
         // CR 113.11: an effect does not give what a permanent can't have, not even for the time until the end of the layer.
         if (m.k !== 'removeAbilities' && barred.length > 0 && d.abilities !== had) {
           const never = barred.flatMap((b) => (b.e.modify.k === 'removeAbilities' && b.e.modify.which !== 'all' && affectedBy(pass, b, index).includes(d) ? b.e.modify.which as readonly string[] : []));

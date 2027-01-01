@@ -333,7 +333,9 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       // A spell that has left the stack since targeted what it last did there (CR 608.2h): its targets were announced.
       const there = objectsOf(run, cond.what).filter((id) => findObject(run.state, id)?.stack);
       const about = cond.what.t === 'it' ? run.st.bindings.it : cond.what.t === 'bound' ? run.st.bindings[cond.what.name] : undefined;
-      const list = there.length === 0 && about && 'obj' in about ? lastTargets(run.state, about.obj) : there.flatMap((id) => findObject(run.state, id)?.stack?.targets ?? []).flat();
+      // (A target of this effect, such as the spell it has countered: as it was announced, whatever is spoken of since.)
+      const aimed = cond.what.t === 'target' ? (run.st.targets[cond.what.i] ?? []).flatMap((t) => ('obj' in t ? lastTargets(run.state, t.obj) : [])) : null;
+      const list = there.length === 0 && aimed ? aimed : there.length === 0 && about && 'obj' in about ? lastTargets(run.state, about.obj) : there.flatMap((id) => findObject(run.state, id)?.stack?.targets ?? []).flat();
       return list.some((t) => ('player' in t ? cond.player === true : findObject(run.state, t.obj)?.zone === 'battlefield' && matchBody(run.state, cond.filter, chars(run.state, run.lib, t.obj), run.you, run.self, filterEnv(run))));
     }
     case 'playerChosen': return run.st.bindings.player !== undefined;
