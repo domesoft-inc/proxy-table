@@ -10,8 +10,6 @@ import type { Scout } from './scout.js';
 export const WAGERS_OPEN = 20;
 /** The most picks in one parlay. */
 export const PARLAY_LEGS = 10;
-export const MOST_TIMES = 200;
-export const MOST_PARLAY_TIMES = 500;
 /** The kind of a bet made of several picks. */
 export const PARLAY = 'parlay';
 
@@ -217,10 +215,12 @@ export function chance(ask: OddsAsk, matches: readonly MatchRecord[]): number {
   return ranges[pick]!.guess === 0 ? 0 : blend(fell[pick]!, of, guess);
 }
 
-/** What a win pays, times the bet: a tenth less than fair, never under 1.01 nor over the most. */
-export function timesFor(p: number, most = MOST_TIMES): number {
-  return Math.max(1.01, Math.min(most, Math.floor(90 / p) / 100));
-}
+/** What a win pays, times the bet: a tenth less than fair, never under 1.01. There is no most: a wild bet pays as it deserves. */
+export const timesFor = (p: number): number => Math.max(1.01, Math.floor(90 / p) / 100);
+
+/** The odds as shown: the big ones without their hundredths, and from a million on in short. */
+export const sayTimes = (times: number): string =>
+  `${times < 1000 ? times : times < 1e6 ? Math.floor(times).toLocaleString('en-US') : times < 1e15 ? times.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 }) : times.toExponential(1).replace('e+', 'e')}×`;
 
 /* ------------------------------------------------------------------ parlays */
 
@@ -288,7 +288,7 @@ export function quoteParlay(picks: readonly Pick[], table: TableAsk, matches: re
     all *= p + (1 - p) * most;
     apart *= p;
   }
-  return { p: all, times: timesFor(all, MOST_PARLAY_TIMES), linked: all > apart * 1.35 };
+  return { p: all, times: timesFor(all), linked: all > apart * 1.35 };
 }
 
 /* ------------------------------------------------------------------ judging */
@@ -368,8 +368,14 @@ export function legOf({ kind, seat, foe, pick }: Pick, { names, startingLife }: 
   return { kind, seat: whole ? 0 : seat, ...(foe === undefined ? {} : { foe, foeName: names[foe] ?? '' }), name: whole ? '' : (names[seat] ?? ''), pick, startingLife, players: names.length };
 }
 
-/** A winning bet's pay, the stake included. In hundredths, as 1.15 as a fraction would pay a roll short. */
-export const wagerPays = (w: { amount: number; times: number }): number => Number((BigInt(w.amount) * BigInt(Math.round(w.times * 100))) / 100n);
+/**
+ * A winning bet's pay, the stake included. In hundredths, as 1.15 as a fraction would pay a roll short.
+ * Nine quadrillion is as far as a purse can count to the roll; no more than that is paid at once.
+ */
+export function wagerPays(w: { amount: number; times: number }): number {
+  const pay = (BigInt(w.amount) * BigInt(Math.round(w.times * 100))) / 100n;
+  return pay > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(pay);
+}
 
 /** The XP that comes with winnings: a tenth of what the winning bets pay. */
 export const wagerXp = (paid: number): number => Math.floor(paid / 10);

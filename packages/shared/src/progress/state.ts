@@ -24,6 +24,8 @@ export interface Progress {
   chests: string[];
   /** Drafts waiting to be picked: three chest ids each. */
   drafts: string[][];
+  /** Drafts earned beyond DRAFTS_KEPT: dealt one by one as the others are picked. */
+  owed?: number;
   /**
    * An id for each waiting draft, at its position: what tells two offers of the same chests apart.
    * Absent when no draft waits; a profile saved before there were ids is given them when read.
@@ -93,6 +95,13 @@ export function nameDrafts(p: Progress, make: (at: number) => string = (at) => `
   return ids;
 }
 
+/** The most drafts written out at once: one great win can be worth tens of thousands. The rest are `owed`. */
+const DRAFTS_KEPT = 500;
+/** The most levels told one by one. */
+const LEVELS_TOLD = 1000;
+
+export const draftsWaiting = (p: Progress): number => p.drafts.length + (p.owed ?? 0);
+
 /** A chest saved when every theme had six tiers. */
 const chestId = (id: string): string => (CHESTS.some((c) => c.id === id) ? id : (CHESTS.find((c) => id.startsWith(`${c.id}-`))?.id ?? FIRST_CHEST));
 
@@ -125,11 +134,13 @@ function addXp(p: Progress, amount: number, random: () => number): LevelUp[] {
       up.chest = FIRST_CHEST;
       p.chests.push(FIRST_CHEST);
     } else if (p.level % 2 === 0) {
-      up.draft = draft(random);
-      p.drafts.push(up.draft);
+      if (p.drafts.length < DRAFTS_KEPT) {
+        up.draft = draft(random);
+        p.drafts.push(up.draft);
+      } else p.owed = (p.owed ?? 0) + 1;
     }
     if (boardSize(p.level) > boardSize(p.level - 1)) up.newChallenge = true;
-    ups.push(up);
+    if (ups.length < LEVELS_TOLD) ups.push(up);
   }
   fillBoard(p, random);
   // Last, so that everything dealt above comes out as it did before drafts had ids.
@@ -202,12 +213,17 @@ export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, r
 }
 
 /** Takes draft `index` and keeps one of its chests. */
-export function pickDraft(p: Progress, index: number, chestId: string): boolean {
+export function pickDraft(p: Progress, index: number, chestId: string, random: () => number = Math.random): boolean {
   if (!p.drafts[index]?.includes(chestId)) return false;
   const ids = nameDrafts(p);
   p.drafts.splice(index, 1);
   ids.splice(index, 1);
-  if (ids.length === 0) delete p.draftIds;
+  if (p.owed) {
+    p.drafts.push(draft(random));
+    nameDrafts(p, () => `owed-${p.owed}`);
+    if (--p.owed === 0) delete p.owed;
+  }
+  if (p.drafts.length === 0) delete p.draftIds;
   p.chests.push(chestId);
   return true;
 }

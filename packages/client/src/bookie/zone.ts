@@ -4,7 +4,7 @@
 // hears only whether they are done (server bookie.ts) and the lobby says when it is over.
 import './zone.css';
 import {
-  CURVE, MARKETS, PARLAY_LEGS, WAGERS_OPEN, chance, clash, describePick, describeWager, hasSportsbook, legOf, marketOf, quoteParlay, rangesFor, specials, timesFor, unhinged, wagerPays,
+  CURVE, MARKETS, PARLAY_LEGS, WAGERS_OPEN, chance, clash, describePick, describeWager, hasSportsbook, legOf, marketOf, quoteParlay, rangesFor, sayTimes, specials, timesFor, unhinged, wagerPays,
   type BookieMsg, type CardRef, type ClientMsg, type Market, type MarketGroup, type Scout, type TableAsk, type Trait, type Wager, type WagerPick,
 } from '@proxytable/shared';
 import { testRefill } from '../casino/refill.js';
@@ -81,6 +81,8 @@ const SCOUTED: readonly (readonly [Trait, string])[] = [
 
 const n = (value: number): string => value.toLocaleString('en-US');
 const percent = (p: number): string => (p <= 0 ? '–' : p < 0.01 ? '<1%' : `${Math.round(p * 100)}%`);
+/** The same, with the long shots told apart. */
+const longShot = (p: number): string => (p > 0 && p < 0.01 ? `1 in ${1 / p < 1e15 ? n(Math.round(1 / p)) : (1 / p).toExponential(1).replace('e+', 'e')}` : percent(p));
 /** A share of games already played, where none is an answer. */
 const rate = (won: number, of: number): string => `${Math.round((won / of) * 100)}%`;
 const tenth = (x: number): string => n(Math.round(x * 10) / 10);
@@ -267,7 +269,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
     el.setAttribute('aria-label', `${describePick(legOf(pick, table()))}: ${percent(p)}, pays ${timesFor(p)} times`);
     const fill = make('span', 'bz-fill');
     fill.setAttribute('style', `--at: ${Math.round(p * 100)}%`);
-    el.append(make('span', 'bz-label', label), fill, make('span', 'bz-p', percent(p)), make('b', 'bz-times', p ? `${timesFor(p)}×` : '–'));
+    el.append(make('span', 'bz-label', label), fill, make('span', 'bz-p', percent(p)), make('b', 'bz-times', p ? sayTimes(timesFor(p)) : '–'));
     return el;
   }
 
@@ -448,7 +450,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
         const box = make('section', 'bz-panel');
         box.append(
           make('h2', '', 'How a parlay works'),
-          make('p', 'bz-about', `Put two to ${PARLAY_LEGS} picks on the slip from any page. They ride on one stake, and every one of them must come in. The odds multiply, up to 500×. Picks that go together, such as one player’s damage and attacks, pay less than two that have nothing to do with each other.`),
+          make('p', 'bz-about', `Put two to ${PARLAY_LEGS} picks on the slip from any page. They ride on one stake, and every one of them must come in. The odds multiply, and there is no top to what they pay. Picks that go together, such as one player’s damage and attacks, pay less than two that have nothing to do with each other.`),
         );
         const cards = make('div', 'bz-cards');
         cards.append(...ready().map(specialCard));
@@ -583,7 +585,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
     picks.forEach((pick, i) => {
       const line = make('div', 'bz-leg');
       const words = make('span');
-      words.append(make('b', '', describePick(legOf(pick, table()))), make('small', '', `${percent(odds[i]!)} · ${timesFor(odds[i]!)}×`));
+      words.append(make('b', '', describePick(legOf(pick, table()))), make('small', '', `${percent(odds[i]!)} · ${sayTimes(timesFor(odds[i]!))}`));
       const drop = button('bz-x', '✕', () => {
         picks = picks.filter((p) => p !== pick);
         note = '';
@@ -599,7 +601,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
         if (all.reason) out.push(make('p', 'bz-warn', (picks.flatMap((a, i) => picks.slice(0, i).map((b) => clash(a, b))).find(Boolean) ?? all.reason)));
         else {
           const sum = make('div', 'bz-sum');
-          sum.append(make('span', '', 'Combined pay'), make('b', '', `${all.times}×`), make('span', '', 'Chance they all come in'), make('b', '', percent(all.p)));
+          sum.append(make('span', '', 'Combined pay'), make('b', '', sayTimes(all.times)), make('span', '', 'Chance they all come in'), make('b', '', longShot(all.p)));
           out.push(sum);
           if (all.linked) out.push(make('p', 'bz-about', 'Some of these picks go together, so the pay is lower than the odds multiplied.'));
         }
@@ -647,7 +649,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
       for (const w of bets) {
         const line = make('div', 'bz-leg placed');
         const words = make('span');
-        words.append(make('b', '', describeWager(w)), make('small', '', `${n(w.amount)} at ${w.times}× · pays ${n(wagerPays(w))}`));
+        words.append(make('b', '', describeWager(w)), make('small', '', `${n(w.amount)} at ${sayTimes(w.times)} · pays ${n(wagerPays(w))}`));
         const drop = button('bz-x', '✕', () => void act({ k: 'wagerCancel', id: w.id }).then(() => state && draw()));
         drop.disabled = !canBet();
         drop.setAttribute('aria-label', `Take back: ${describeWager(w)}`);
@@ -675,7 +677,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
       draw();
     });
     el.disabled = !canBet();
-    el.append(make('b', '', s.name), make('span', '', s.about), make('strong', '', `${odds.times}×`), make('small', '', percent(odds.p)));
+    el.append(make('b', '', s.name), make('span', '', s.about), make('strong', '', sayTimes(odds.times)), make('small', '', longShot(odds.p)));
     return el;
   }
 

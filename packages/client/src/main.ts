@@ -15,7 +15,7 @@ import { loadTokenArt } from './data/tokenArt.js';
 import { isDesktopApp, setKnownHosts } from './net/serverAddress.js';
 import { createSeatStore } from './net/seatStore.js';
 import { startCosmetics } from './store/apply.js';
-import { hasCasino, hasStoreKey, itemEntry } from '@proxytable/shared';
+import { draftsWaiting, hasCasino, hasStoreKey, itemEntry } from '@proxytable/shared';
 import { browserBacking, onProfile, myPlayerId, noteBotGame, openProfile, payGameSaved, practiceReceipt, profile, profileState, type ProfileBacking } from './progress/profile.js';
 import { button, challengeBoard, make, xpBar } from './progress/ui.js';
 import { testLevels } from './progress/testLevels.js';
@@ -79,7 +79,7 @@ export function progression(openShop: () => void, openDeckEditor: () => void) {
       const say = (): void => {
         const { profile: p, problem } = profileState();
         const items = p.owned.filter((id) => itemEntry(id)).length;
-        const waiting = p.chests.length + p.drafts.length;
+        const waiting = p.chests.length + draftsWaiting(p);
         purse.textContent = `${p.rolls.toLocaleString('en-US')} Pizza Rolls · ${items.toLocaleString('en-US')} items${hasCasino(p) && p.scratchCards?.length ? ` · ${p.scratchCards.length} scratch card${p.scratchCards.length > 1 ? 's' : ''}` : ''}${waiting ? ` · ${waiting} chest${waiting > 1 ? 's' : ''} waiting` : ''}`;
         note.textContent = problem ?? '';
         note.hidden = !problem;

@@ -7,7 +7,7 @@ import { BETS, CASINO_GAMES, payout, spinReels, tally, type CasinoStats, type Sp
 import { dropBall, type Drop } from './plinko.js';
 import { NOUGHTS_PAYS, type NoughtsFoe } from '../noughts.js';
 import { mineSize } from './mines.js';
-import { MOST_PARLAY_TIMES, MOST_TIMES, PARLAY, PARLAY_LEGS, WAGERS_OPEN, chance, legOf, quoteParlay, timesFor, wagerPays, wagerXp, wasPlayed, won as wagerWon, type GameFacts, type Leg, type OddsAsk, type Pick as WagerPick, type TableAsk, type Wager } from './wagers.js';
+import { PARLAY, PARLAY_LEGS, WAGERS_OPEN, chance, legOf, quoteParlay, timesFor, wagerPays, wagerXp, wasPlayed, won as wagerWon, type GameFacts, type Leg, type OddsAsk, type Pick as WagerPick, type TableAsk, type Wager } from './wagers.js';
 import { marketOf } from './markets.js';
 import { MOST_MARBLES, marbleBet, marbleLength, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
 import { CARDS_KEPT, cardOf, cardsFor, cellsFor, dropCard, prizeOf, SCRATCH_TIERS, type Prize, type ScratchCard } from './scratch.js';
@@ -248,6 +248,7 @@ export function normalizeProfile(raw: unknown): Profile {
     games: count(r.games),
     chests: chestIds(r.chests),
     drafts: offers.map((o) => o.chests),
+    ...(count(r.owed) ? { owed: count(r.owed) } : {}),
     board: challenges.slice(0, boardSize(count(r.level))),
     refresh: { left: refresh.left === undefined ? REFRESHES : Math.min(REFRESHES, count(refresh.left)), since: typeof refresh.since === 'number' ? refresh.since : null },
     deck: deckOf(r.deck),
@@ -276,7 +277,7 @@ export function normalizeProfile(raw: unknown): Profile {
     const legs = w.kind === PARLAY && Array.isArray(w.legs) ? w.legs.map(legSaved) : null;
     if (legs && (legs.length < 2 || legs.length > PARLAY_LEGS || legs.includes(null))) return [];
     const own = legs ? { kind: PARLAY, seat: 0, name: '', pick: 0, startingLife: count(w.startingLife), players: count(w.players) } : legSaved(w);
-    if (!own || typeof w.room !== 'string' || typeof w.times !== 'number' || !(w.times >= 1.01 && w.times <= (legs ? MOST_PARLAY_TIMES : MOST_TIMES))) return [];
+    if (!own || typeof w.room !== 'string' || typeof w.times !== 'number' || !(w.times >= 1.01 && Number.isFinite(w.times * 100))) return [];
     return [{ id: count(w.id), room: w.room, ...own, amount: count(w.amount), times: w.times, ...(count(w.locked) ? { locked: count(w.locked) } : {}), ...(legs ? { legs: legs as Leg[] } : {}) }];
   });
   if (wagers.length) out.wagers = wagers.slice(0, WAGERS_OPEN);
@@ -555,7 +556,7 @@ function wagerEnd(p: Profile, back: (wager: Wager) => number | null): ActionResu
   for (const wager of p.wagers ?? []) {
     const pay = back(wager);
     if (pay === null) left.push(wager);
-    else p.rolls += pay;
+    else p.rolls = Math.min(Number.MAX_SAFE_INTEGER, p.rolls + pay);
   }
   if (left.length) p.wagers = left;
   else delete p.wagers;

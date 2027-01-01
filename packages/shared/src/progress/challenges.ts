@@ -193,8 +193,10 @@ export function fits(t: Template, deck: DeckProfile | null): boolean {
 }
 
 export const BOARD_SIZE = 3;
+/** The most challenges on the board, which grows with the level: past this nobody could read it. */
+const MOST_CHALLENGES = 100;
 /** How many challenges the board holds: the first three, and one more for every ten levels. */
-export const boardSize = (level: number): number => BOARD_SIZE + Math.floor(level / 10);
+export const boardSize = (level: number): number => Math.min(MOST_CHALLENGES, BOARD_SIZE + Math.floor(level / 10));
 /** The most a challenge dealt at this level is worth: 1,000 up to level 10, another 1,000 for every ten levels after. */
 export const capFor = (level: number): number => Math.min(MAX_XP, Math.max(1, Math.ceil(level / 10)) * 1000);
 /** The share of that cap each slot on the board is dealt from: one quick, one middling, one hard. */

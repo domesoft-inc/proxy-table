@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, freshProfile, normalizeProfile, type ProfileAction } from './profile.js';
+import { applyAction, freshProfile, normalizeProfile, type Profile, type ProfileAction } from './profile.js';
 import type { AdvancedStats } from './advanced.js';
 import { MARKETS } from './markets.js';
-import { grantXp } from './state.js';
+import { draftsWaiting, grantXp, pickDraft } from './state.js';
 import { noForm, normalizeScout, scoutDeck, scoutForm, type PlayedGame, type Scout, type ScoutCard } from './scout.js';
-import { chance, clash, describeWager, legOf, quoteParlay, rangesFor, specials, timesFor, unhinged, wagerPays, won, type GameFacts, type OddsAsk, type Pick, type TableAsk, type Wager } from './wagers.js';
+import { chance, clash, describeWager, legOf, quoteParlay, rangesFor, sayTimes, specials, timesFor, unhinged, wagerPays, won, type GameFacts, type OddsAsk, type Pick, type TableAsk, type Wager } from './wagers.js';
 
 const random = () => 0.5;
 const ask: OddsAsk = { kind: 'winner', seat: 0, pick: 0, names: ['Ann', 'Bo'], mine: 0, startingLife: 20 };
@@ -111,6 +111,26 @@ it('drops a saved wager with odds no bet is ever given', () => {
   const wager = { id: 1, room: 'r', kind: 'winner', seat: 0, pick: 0, amount: 1, times: 1e308, startingLife: 20 };
   expect(normalizeProfile({ ...freshProfile(), wagers: [{ ...wager, times: 2 }] }).wagers).toHaveLength(1);
   expect(normalizeProfile({ ...freshProfile(), wagers: [wager] }).wagers).toBeUndefined();
+});
+
+it('honors a one in a million parlay in full, with every chest its levels bring', () => {
+  const times = timesFor(1e-6);
+  expect(times).toBe(900_000);
+  let p: Profile = { ...freshProfile(), level: 10, wagers: [{ id: 1, room: 'r', kind: 'winner', seat: 0, name: 'Ann', pick: 0, startingLife: 20, players: 2, amount: 1_200_000, times }] };
+  p = normalizeProfile(JSON.parse(JSON.stringify(p)));
+  applyAction(p, { k: 'wagerSettle', room: 'r', final: true, facts: { winner: 0, life: [20, 0], turns: 9, seconds: 60, stats: [null, null] } }, 0, random);
+  expect(p.rolls).toBe(1_080_000_000_000);
+  expect(p.level).toBeGreaterThan(40_000);
+  const waiting = draftsWaiting(p);
+  expect(waiting).toBe(Math.floor(p.level / 2) - 5);
+  expect(JSON.stringify(p).length).toBeLessThan(200_000);
+  p = normalizeProfile(JSON.parse(JSON.stringify(p)));
+  expect(pickDraft(p, 0, p.drafts[0]![0]!)).toBe(true);
+  expect([draftsWaiting(p), p.drafts.length, new Set(p.draftIds).size]).toEqual([waiting - 1, 500, 500]);
+});
+it('pays no more than a purse can count', () => {
+  expect(wagerPays({ amount: 1e9, times: 1e20 })).toBe(Number.MAX_SAFE_INTEGER);
+  expect([1.8, 5143.2, 3_200_000].map(sayTimes)).toEqual(['1.8×', '5,143×', '3.2M×']);
 });
 
 /* ------------------------------------------------------------------ every market, parlays, scouting */
