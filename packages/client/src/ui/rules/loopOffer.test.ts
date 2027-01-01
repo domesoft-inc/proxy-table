@@ -102,6 +102,15 @@ describe('the offer to repeat a loop', () => {
     expect(box.elements().some((x) => x.tagName.toLowerCase() === 'input')).toBe(false);
   });
 
+  it('says why it asks about a draw again, and only then', () => {
+    for (const again of [false, true]) {
+      const body = { k: 'yesNo' as const, text: 'x', pick: true as const, loop: { by: 1, times: 0, steps: LOOP.steps, changes: [], draw: true as const, ...(again ? { again: true as const } : {}) } };
+      const t = mountRulesView(seatView({ myPrompt: prompt(body, { k: 'yesNo', yes: true }) }));
+      expect(t.dock().textContent.includes('Nobody stopped the loop for three rounds')).toBe(again);
+      t.close();
+    }
+  });
+
   it('lets the one who can stop a loop that never ends say how often it runs first', () => {
     const body = { k: 'yesNo' as const, text: 'x', pick: true as const, loop: { by: 0, times: 500, steps: LOOP.steps, changes: [], draw: true as const } };
     const t = mountRulesView(seatView({ myPrompt: prompt(body, { k: 'yesNo', yes: true }) }));

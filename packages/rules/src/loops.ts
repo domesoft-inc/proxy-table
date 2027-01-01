@@ -14,7 +14,7 @@
 //
 // A loop of nothing but triggers, that brings no one closer to losing, makes the game a draw unless a
 // player stops it (CR 104.4b, 733.4): everyone is asked, since only they know what they could do. One who
-// can stop it may say how often it runs first.
+// can stop it may say how often it runs first. When they then let three more rounds go by, everyone is asked again.
 //
 // Object ids are new each round, so an action is remembered by what its objects are (role), and the
 // table by counts of what is on it (board).
@@ -720,22 +720,27 @@ export function propose(state: GameState, seat: Seat, action: ActionOf<'loop'>):
 export function askDraw(state: GameState, holder: Seat, { delta, round, steps }: EndlessRound): void {
   const changes = words(delta);
   const most = mostTimes(state, delta);
-  emit(state, 'public', { k: 'note', text: 'A loop that never ends: the game is a draw unless somebody stops it.' });
-  const text = 'This loop never ends. ' + steps.join(' ') + ' Yes agrees that the game is a draw. No says that you can stop it, at once or after as many times as you say.';
+  // Somebody said they could stop it, and had their chances.
+  const again = (state.loops?.stops?.length ?? 0) > 0;
+  emit(state, 'public', { k: 'note', text: again ? 'Nobody stopped the loop for ' + ROUNDS + ' rounds: everyone is asked again. The game is a draw unless somebody stops it.' : 'A loop that never ends: the game is a draw unless somebody stops it.' });
+  const text = (again ? 'Nobody stopped this loop for ' + ROUNDS + ' rounds, and it never ends. ' : 'This loop never ends. ') + steps.join(' ') + ' Yes agrees that the game is a draw. No says that you can stop it, at once or after as many times as you say.';
   const asked = livingSeats(state).map((s) => makePrompt(state, {
     seat: s, title: 'a loop that never ends', default: { k: 'yesNo', yes: true },
-    body: { k: 'yesNo', text, pick: true, loop: { by: holder, times: most, steps, changes, draw: true } },
+    body: { k: 'yesNo', text, pick: true, loop: { by: holder, times: most, steps, changes, draw: true, ...(again ? { again: true as const } : {}) } },
   }));
   // Shown anew three times before anyone is asked again.
   state.loops = { place: place(state), entries: [], proposal: { seat: holder, times: most, endless: { delta, round } } };
   ask(state, asked, { ...task({ k: 'custom', module: 'loops', name: 'draw' }), stage: 1 }, 'parallel');
 }
 
-/** After an action: asks about a draw when it was the third round of a loop that never ends. Whether it did. */
+/**
+ * After an action: asks about a draw when it was the third round of a loop that never ends. Whether it did. The rounds are
+ * counted from the last answer, and nothing passes for those who said they can stop it: they had a chance in each.
+ */
 export function offerDraw(state: GameState): boolean {
   const track = state.loops;
   const holder = state.turn.priority;
-  if (!track?.found?.endless || track.ask !== undefined || track.stops?.some((s) => isPlaying(state, s)) || holder === null || state.pending !== null || state.agenda.length > 0 || state.stage !== 'playing') return false;
+  if (!track?.found?.endless || track.ask !== undefined || holder === null || state.pending !== null || state.agenda.length > 0 || state.stage !== 'playing') return false;
   const round = track.entries.slice(-track.found.period);
   askDraw(state, holder, { delta: track.found.delta, round, steps: [...new Set(round.flatMap((e) => e.said))] });
   return true;
@@ -775,7 +780,7 @@ export function runTask(state: GameState, _lib: CardLibrary, t: TaskOf<'custom'>
       finishGame(state, []);
       return;
     }
-    // Everyone who can stop it said so once: nobody is asked again about this loop, and they have every chance once the first had theirs.
+    // They have every chance once the first had theirs; when three rounds go by all the same, everyone is asked again (offerDraw).
     track.stops = limits.flatMap((x, i) => (x < Infinity ? [(prompts[i] as Prompt).seat] : []));
     if (least > 0 && proposal.endless && prompts.every((p) => isPlaying(state, p.seat))) {
       // So many rounds first (CR 733.2b), then their chance.

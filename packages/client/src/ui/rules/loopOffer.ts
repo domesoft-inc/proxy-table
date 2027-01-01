@@ -57,12 +57,13 @@ function respondAfter(most: number, typed: TypedNumber, words = { before: 'Or le
 export function loopQuestion(names: Names, loop: NonNullable<Extract<PromptBody, { k: 'yesNo' }>['loop']>, option: (label: string, answer: Answer) => HTMLElement, typed: TypedNumber): HTMLElement[] {
   if (loop.draw) {
     return [
+      loop.again ? h('p', null, 'Nobody stopped the loop for three rounds, so everyone is asked again.') : null,
       h('p', null, 'This loop goes on by itself, and nothing in it ends the game. It is a draw unless somebody can stop it.'),
       ...describeLoop(names, loop.steps, loop.changes),
       h('p.r-loop-each', null, 'The game ends in a draw when everyone agrees. If you can stop the loop, play goes on to your next chance to act, at once or after as many repeats as you type.'),
       h('div.r-prompt-actions', null, option('I can stop it now', { k: 'yesNo', yes: false }), option('Agree to a draw', { k: 'yesNo', yes: true })),
       ...(loop.times > 0 ? respondAfter(loop.times, typed, { before: 'Or repeat it', button: 'I stop it after that', label: 'How many times before you stop it' }) : []),
-    ];
+    ].filter((x) => x !== null);
   }
   return [
     h('p', null, seatName(names, loop.by) + ' has an infinite loop and wants to repeat this loop ' + (loop.times === 1 ? 'once' : whole(loop.times) + ' times') + ':'),

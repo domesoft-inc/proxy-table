@@ -638,17 +638,62 @@ describe('a loop that never ends', () => {
     expect(t.sc.state.stage).toBe('over');
   });
 
-  it('goes on for one who can stop it, and does not ask again', () => {
-    const t = sprout(3);
+  /** The rounds (tokens made) until everyone is asked again. */
+  const untilAsked = (t: ReturnType<typeof table>): number => {
+    const before = saprolings(t);
+    expect(asked(t)).toBe(false);
+    spin(t);
+    expect(asked(t)).toBe(true);
+    return saprolings(t) - before;
+  };
+  const question = (t: ReturnType<typeof table>) => {
+    const body = t.sc.state.pending!.prompts[0]!.body;
+    return body.k === 'yesNo' ? body.loop : undefined;
+  };
+
+  it.each([false, true])('goes on for one who can stop it, and asks everyone again when they let three rounds go by (settings pass: %s)', (quiet) => {
+    const t = sprout(3, quiet);
     start(t);
     spin(t);
-    t.reply(1, false);
-    expect(t.sc.state.pending).toBeNull();
-    expect(t.sc.state.stage).toBe('playing');
-    for (let i = 0; i < 60; i++) {
-      t.settle(1, 1);
-      expect(asked(t)).toBe(false);
+    expect(question(t)!.again).toBeUndefined();
+    // As often as they say so: wrong or not, there is always a way to the draw.
+    for (let time = 0; time < 3; time++) {
+      t.reply(1, false);
+      expect([t.sc.state.pending, t.sc.state.stage]).toEqual([null, 'playing']);
+      const rounds = untilAsked(t);
+      expect([rounds >= 3, rounds <= 4]).toEqual([true, true]);
+      expect(t.sc.state.pending!.prompts.map((p) => p.seat)).toEqual([0, 1, 2]);
+      expect(question(t)).toMatchObject({ draw: true, again: true });
     }
+    for (const seat of [0, 1, 2]) t.reply(seat, true);
+    expect(t.sc.state.result).toEqual({ winners: [], draw: true });
+  });
+
+  it('counts the three rounds anew after a number said first, also when nobody says anything else', () => {
+    for (const n of [7, 5000]) {
+      const t = withAltar(true);
+      const before = saprolings(t);
+      t.reply(0, false, n);
+      t.reply(1, true);
+      expect(saprolings(t) - before).toBe(n);
+      const rounds = untilAsked(t);
+      expect([rounds >= 3, rounds <= 4]).toEqual([true, true]);
+      for (const seat of [0, 1]) t.reply(seat, true);
+      expect(t.sc.state.result).toEqual({ winners: [], draw: true });
+    }
+  });
+
+  it('counts them anew when the one who can stop it does something else first', () => {
+    const t = withAltar(true);
+    t.reply(0, false);
+    t.d.pass(0);
+    t.d.pass(0);
+    // One of the tokens, not what makes them: the loop goes on.
+    const altarId = t.sc.id('Bone Altar');
+    t.d.act(0, viewFor(t.sc.state, t.sc.lib, 0).myActions.find((h) => h.obj === altarId)!.action);
+    const p = t.sc.state.pending!.prompts[0]!;
+    t.d.act(0, { t: 'answer', prompt: p.id, answer: { k: 'chooseObjects', objs: [t.sc.state.zones.battlefield.find((id) => t.sc.state.objects[id]!.kind === 'token')!] } });
+    expect(untilAsked(t)).toBeGreaterThanOrEqual(3);
   });
 
   const altar = readCard('Bone Altar', 'Artifact', '{3}', 'Sacrifice a creature: Add {C}{C}.');
@@ -688,15 +733,17 @@ describe('a loop that never ends', () => {
     expectInvariants(t.sc.state, t.sc.lib);
   });
 
-  it('stops for the one who can stop it each round, though their settings pass, and never asks them again', () => {
+  it('stops for the one who can stop it each round, though their settings pass, also after they were asked again', () => {
     const t = withAltar(true);
     t.reply(0, false);
     for (let i = 0; i < 12; i++) {
+      if (asked(t)) t.reply(0, false);
       expect([asked(t), t.sc.state.turn.priority]).toEqual([false, 0]);
       const before = saprolings(t);
       t.d.pass(0);
       expect(saprolings(t)).toBe(before + 1);
     }
+    if (asked(t)) t.reply(0, false);
     sacrificeMound(t);
     t.settle(1);
     expect([t.sc.state.zones.stack.length, t.sc.state.result]).toEqual([0, null]);
@@ -705,8 +752,8 @@ describe('a loop that never ends', () => {
   it('holds nobody up when a number is said after all and somebody responds at once', () => {
     const t = withAltar(true);
     t.reply(0, false);
-    for (let i = 0; i < 12 && !t.offer(); i++) t.d.pass(0);
-    t.d.act(0, { t: 'loop', id: t.offer()!.id, times: 10 });
+    spin(t);
+    t.reply(0, false, 10);
     t.reply(1, false);
     expect(t.sc.state.loops?.hold).toBeUndefined();
   });

@@ -1533,7 +1533,7 @@ export interface LoopTrack {
   run?: LoopRun;
   /** Who wants to respond, until they have acted: no setting passes for them. */
   ask?: Seat[];
-  /** Who said they can stop a loop that never ends: they get each chance to, and nobody is asked about it again, while it goes on. */
+  /** Who said they can stop a loop that never ends: they get each chance to while it goes on, and everyone is asked again after three rounds in which nobody did. */
   stops?: Seat[];
   /** While a loop that goes on by itself is played: no setting passes for anybody. */
   hold?: true;
