@@ -359,6 +359,7 @@ function lastKnown(state: GameState, lib: CardLibrary, id: ObjId): Derived {
   const lki = clone(chars(state, lib, id));
   const attack = state.turn.combat?.attackers.find((a) => a.id === id);
   if (attack) lki.leftAttacking = true;
+  if (state.turn.combat?.blockers.some((b) => b.id === id)) lki.leftBlocking = true;
   if (attack?.target && 'player' in attack.target) lki.leftAttacked = attack.target.player;
   // The engine keeps no copiable values of an object that is gone; that they were another's is kept (CR 707.2).
   const obj = findObject(state, id);

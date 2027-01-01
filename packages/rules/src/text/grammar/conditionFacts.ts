@@ -35,6 +35,7 @@ const nobodys = (f: ObjectFilter): ConditionIR => not({ c: 'controls', filter: s
 
 export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // Delirium: card types are counted once each (CR 205.2a).
+  map(seq(lit('there are'), atLeast, lit('basic land types among lands'), alt(map(lit('you control'), () => 'you' as const), map(lit('that player controls'), () => 'thatPlayer' as const))), ([, [cmp, n], , controller]) => compare({ kindsAmong: { types: ['land'], controller, zone: 'battlefield' }, kind: 'basicLandType' }, cmp, n)),
   map(seq(lit('there are'), atLeast, lit('card types among cards in your graveyard')), ([, [cmp, n]]) => compare({ cardTypesIn: 'you' }, cmp, n)),
   // Different mana values (CR 202.3).
   map(seq(lit('there are'), atLeast, lit('mana values among'), yardCards), ([, [cmp, n], , f]) => compare({ kindsAmong: f, kind: 'manaValue' }, cmp, n)),

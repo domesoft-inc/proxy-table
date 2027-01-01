@@ -170,6 +170,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of colors'), thatRef('spell', 'card', 'creature', 'permanent'), word('is')), ([, of]) => ({ colorsOf: of })),
   // "the amount of mana spent to cast that spell" of a cast trigger (triggers.ts CAST_MANA; compile.ts keeps it to those).
   map(alt(lit("the number of cards you've discarded this turn"), lit('the number of cards you discarded this turn')), () => ({ happened: 'cardDiscarded' as const, who: 'you' as const })),
+  // "That excess damage", of the event that says so (CR 120.10).
+  map(lit('that excess damage'), (): Quantity => ({ bound: 'amount' })),
   // "The amount of life you gained", of the event of this trigger; "this turn" is another amount (settleAmount.ts keeps it to an event with one).
   map(seq(lit('the amount of life you'), word('gained', 'lost'), not(lit('this turn'))), () => ({ bound: 'amount' })),
   // "3 minus the number of cards in their hand": never less than nothing (CR 107.1b).

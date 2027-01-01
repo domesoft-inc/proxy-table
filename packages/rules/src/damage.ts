@@ -381,6 +381,7 @@ function noteExcess(state: GameState, obj: GameObject, target: Derived, src: Der
   if (forBattle !== null) before.set(obj.id + '/defense', forBattle);
   const over = (forCreature !== null && total > forCreature) || (forWalker !== null && total > forWalker) || (forBattle !== null && total > forBattle);
   if (!over) return;
+  before.set(obj.id + '/over', Math.max(...[forCreature, forWalker, forBattle].map((x) => (x === null ? 0 : total - x))));
   const list = (turnLog(state).excess ??= []);
   // One entry for a permanent and who controlled it. Dealt excess damage again as something more (a
   // creature that has become an artifact too), it is remembered as each of the types it was then.
@@ -562,6 +563,8 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       }
     }
   }
+  // CR 120.10: once for each permanent, however many sources dealt it damage at this time.
+  for (const [key, x] of sofar) if (key.endsWith('/over')) { const id = key.slice(0, -5); if (findObject(state, id)) emit(state, 'public', { k: 'acted', obj: id, act: 'dealtExcess', x, combat }); }
   if (shielded) useShields(state, lib, board, hits, shielded, gained, back);
   for (const id of guarded) useShieldCounter(state, id);
   for (const t of taken.values()) {

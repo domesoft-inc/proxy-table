@@ -150,7 +150,7 @@ export function matchesFilter(state: GameState, f: ObjectFilter, d: Derived, ctx
   const combat = state.turn.combat;
   if (f.attacking !== undefined && ((combat?.attackers.some((a) => a.id === d.id) ?? false) || d.leftAttacking === true) !== f.attacking) return false;
   if (f.blocked !== undefined && combat?.attackers.find((a) => a.id === d.id)?.blocked !== f.blocked) return false;   // CR 509.1h
-  if (f.blocking !== undefined && (combat?.blockers.some((b) => b.id === d.id) ?? false) !== f.blocking) return false;
+  if (f.blocking !== undefined && ((combat?.blockers.some((b) => b.id === d.id) ?? false) || d.leftBlocking === true) !== f.blocking) return false;
   if (f.power && (d.power === null || !compare(d.power, f.power[0], f.power[1]))) return false;
   if (f.toughness && (d.toughness === null || !compare(d.toughness, f.toughness[0], f.toughness[1]))) return false;
   if (f.manaValue && !compare(d.manaValue, f.manaValue[0], f.manaValue[1])) return false;
@@ -448,7 +448,8 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
         return matchesFilter(state, rest, characteristics.chars(state, lib, to), ctx, lib);
       }
       // What the event was about.
-      if (c.what.t === 'it' && ctx.it) {
+      // ("If it was attacking": of what left, as it last was there, CR 603.10a.)
+      if ((c.what.t === 'it' || (c.what.t === 'bound' && c.what.name === 'itLki' && ctx.it?.zone === 'battlefield')) && ctx.it) {
         const { zone: _zone, ...rest } = c.filter;
         return matchesFilter(state, rest, ctx.it, ctx, lib);
       }
@@ -822,6 +823,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
         const zoned = { ...base, subject: b.lki, from, zoneOwner: b.seat, looksBack: b.from === 'battlefield', ...(b.held ? { held: b.held } : {}) };
         if (b.from === 'hand' && (b.cause === 'discard' || b.cause === 'cycle')) out.push({ ...zoned, ev: 'discards', player: b.seat, bindings: { ...moved, player: { player: b.seat } }, ...(b.cause === 'cycle' ? { cycled: true as const } : {}), ...(b.x === undefined ? {} : { x: b.x }), ...(b.by === undefined ? {} : { by: b.by }) });
         if (b.to === 'exile' && from !== 'exile') out.push({ ...zoned, ev: 'exiled', player: whose, bindings: moved });
+        if (b.to === 'library' && b.from !== 'library') out.push({ ...zoned, ev: 'putIntoLibrary', player: b.seat, bindings: moved });
         if (b.from === 'graveyard' && b.to !== 'graveyard') out.push({ ...zoned, ev: 'leavesGraveyard', player: b.seat, bindings: moved });
         if (b.to === 'graveyard' && b.from !== 'graveyard') out.push({ ...zoned, ev: 'putIntoGraveyard', player: b.seat, bindings: moved });
       }
@@ -905,7 +907,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (now && on) out.push({ ...now, opposing: on });
       return out;
     }
-    case 'did': return [{ ...base, ev: b.act, subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
+    case 'did': return [{ ...base, ev: b.act, subject: null, player: b.seat, bindings: { player: { player: b.seat }, ...(b.n === undefined ? {} : { amount: { n: b.n } }), ...(b.obj === undefined ? {} : { it: { obj: b.obj } }) } }];
     case 'shuffle': return [{ ...base, ev: 'shuffles', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'crew': return b.crew.flatMap((id) => { const f = objFact('crews', id); return f ? [{ ...f, opposing: find(b.obj) }] : []; });
     case 'phase': { const f = objFact(b.out ? 'phasesOut' : 'phasesIn', b.obj); return f ? [f] : []; }
@@ -914,12 +916,13 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
     case 'ringTempts': return [{ ...base, ev: 'ringTempts', subject: null, player: b.seat, bindings: { player: { player: b.seat }, ...(b.bearer === null ? {} : { it: { obj: b.bearer } }) } }];
     case 'acted': {
       const f = objFact(b.act, b.obj) ?? leftFact(b.act, b.obj);
+      if (f && b.act === 'dealtExcess') return [{ ...f, combat: b.combat === true, bindings: { ...f.bindings, amount: { n: b.x ?? 0 } } }];
       return f ? [b.act === 'explores' && b.land !== undefined ? { ...f, explored: b.land ? 'land' : 'nonland' } : b.act === 'enlists' ? { ...f, bindings: { ...f.bindings, [ENLISTED]: { obj: b.tapped } } } : b.x === undefined ? f : { ...f, x: b.x }] : [];
     }
     case 'tap': case 'untap': case 'transform': case 'monstrous': {
       if (b.k === 'transform' && b.flipped) return [];
       const f = objFact(b.k === 'monstrous' ? 'becomesMonstrous' : b.k === 'tap' ? 'tapped' : b.k === 'untap' ? 'untapped' : 'transforms', b.obj);
-      return f ? [b.k === 'monstrous' && b.x !== undefined ? { ...f, x: b.x } : b.k === 'tap' && b.by !== undefined ? { ...f, by: b.by } : f] : [];
+      return f ? [b.k === 'monstrous' && b.x !== undefined ? { ...f, x: b.x } : b.k === 'tap' ? { ...f, ...(b.by !== undefined ? { by: b.by } : {}), ...(b.attacks ? { declared: true as const } : {}) } : f] : [];
     }
     case 'target': {
       // CR 603.2, 702.21a: each permanent that becomes a target, with what targets it.
@@ -1817,9 +1820,10 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             once.add(key);
             hurt.amount = { n: events.reduce((n, x) => n + (x.e.k === 'damage' && x.e.combat && 'player' in x.e.to && x.e.to.player === fact.player ? x.e.n : 0), 0) };
           }
+          if (when.more?.drawStepFirst && !drewFirst(events, e, state)) return;
           const most = fact.times - (when.pastDrawStep && drewFirst(events, e, state) ? 1 : 0);
           if (most <= 0) return;
-          const times = limited || when.oneOrMore || when.last || when.reaches !== undefined || when.nth !== undefined ? 1 : Math.min(most, left);
+          const times = limited || when.oneOrMore || when.last || when.more?.drawStepFirst || when.reaches !== undefined || when.nth !== undefined ? 1 : Math.min(most, left);
           if (several) noteTriggered(state, c.d.id, index, several, fact.player, times);
           for (let i = 0; i < times; i++) {
             add({

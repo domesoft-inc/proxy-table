@@ -530,7 +530,7 @@ function declareThese(state: GameState, lib: CardLibrary, attacks: AnswerOf<'att
     const obj = getObject(state, id);
     if (tapsToAttack(at(b, id)?.keywords ?? []) && !obj.status.tapped) {
       obj.status.tapped = true;
-      emit(state, 'public', { k: 'tap', obj: id });
+      emit(state, 'public', { k: 'tap', obj: id, attacks: true });
     }
   }
   // "You attacked with creatures with total power 6 or greater": as they are declared, whatever becomes of them later.

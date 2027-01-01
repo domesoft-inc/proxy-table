@@ -207,6 +207,8 @@ export interface Derived {
   baseToughness: number | null;
   /** Last known information of a creature that was attacking as it left (CR 608.2h). */
   leftAttacking?: true;
+  /** The same of a blocking creature (CR 509.1g). */
+  leftBlocking?: true;
   /** How many times it has mutated (GameObject.mutated). */
   mutated?: number;
   /** What it devoured (GameObject.devoured). */

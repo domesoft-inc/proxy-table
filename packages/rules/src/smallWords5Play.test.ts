@@ -115,3 +115,104 @@ it('"if you do" is not done where no card was there for it', () => {
     expect(t.sc.state.zones.hand[0]).toHaveLength(drawn);
   }
 });
+
+it('excess damage that is no combat damage, once for each creature, and how much', () => {
+  const t = table([host('Whenever a creature an opponent controls is dealt excess noncombat damage, put X +1/+1 counters on ~, where X is that excess damage.', '5/5')], [written('Test Blast', 'Sorcery', '{1}', '~ deals 5 damage to each creature your opponents control.')], [elk(), elk('Test Ogre', 4, 5)]);
+  t.cast(0, 'Test Blast'); t.settle();
+  expect(countersOf(t, 'Test Host')).toBe(3);
+  const u = table([host('Whenever a creature an opponent controls is dealt excess noncombat damage, put a +1/+1 counter on ~.', '5/5')], [], [elk()]);
+  fight(u, [['Test Host', 1]], [['Test Elk', 'Test Host']]);
+  expect([u.sc.find('Test Elk').zone, countersOf(u, 'Test Host')]).toEqual(['graveyard', 0]);
+});
+
+it('a Mount saddled and a Vehicle crewed', () => {
+  const t = table([host('Whenever ~ saddles a Mount or crews a Vehicle during your main phase, that Mount or Vehicle gains flying until end of turn.', '3/3'), written('Test Horse', 'Creature \u{2014} Horse Mount', '{1}', 'Saddle 2', { pt: '2/2' })]);
+  t.activate(0, 'Test Horse', chars(t.sc.state, t.sc.lib, t.sc.id('Test Horse')).abilities.findIndex((a) => a.ir.kind === 'activated'), pick('Test Host')); t.settle(pick('Test Host'));
+  expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Horse')).keywords).toContain('flying');
+});
+
+it('cards that reach a library, however many, once', () => {
+  const t = table([host('Whenever one or more cards are put into a library from anywhere, put a +1/+1 counter on ~.', '1/1')], [written('Test Flood', 'Sorcery', '{1}', "Return all lands to their owners' libraries."), written('Test Wash', 'Sorcery', '{1}', 'Shuffle your graveyard into your library.')].slice(1), [], { graveyards: [[elk('Dead One'), elk('Dead Two')], []] });
+  t.cast(0, 'Test Wash'); t.settle();
+  expect(countersOf(t, 'Test Host')).toBe(1);
+});
+
+it('discovering again, and the other card of manifest dread', () => {
+  const t = table([host('Whenever you discover, discover again for the same value. This ability triggers only once each turn.')], [written('Test Dig', 'Sorcery', '{1}', 'Discover 3.')], [], { libraries: [[elk('First Elk'), elk('Second Elk'), elk('Third Elk'), ...wood('A')], wood('B')] });
+  t.cast(0, 'Test Dig', say(false)); t.settle(say(false));
+  expect(where(t, 'First Elk', 'Second Elk', 'Third Elk')).toEqual(['hand', 'hand', 'library']);
+  const u = table([host('Whenever you manifest dread, put a card you put into your graveyard this way into your hand.')], [written('Test Dread', 'Sorcery', '{1}', 'Manifest dread.')], [], { libraries: [[elk('First Elk'), elk('Second Elk'), ...wood('A')], wood('B')] });
+  u.cast(0, 'Test Dread', pick('First Elk')); u.settle();
+  expect(u.sc.find('Second Elk').zone).toBe('hand');
+});
+
+it('blocked by two or more, of those that attack an opponent', () => {
+  for (const [blocks, gains] of [[1, false], [2, true]] as const) {
+    const t = table([host('Whenever a creature attacking one of your opponents becomes blocked by two or more creatures, that attacking creature gets +3/+0 until end of turn.'), elk('Test Bull', 1, 9)], [], [elk('Wall One', 0, 9), elk('Wall Two', 0, 9)]);
+    fight(t, [['Test Bull', 1]], ([['Wall One', 'Test Bull'], ['Wall Two', 'Test Bull']] as [string, string][]).slice(0, blocks));
+    expect(size(t, 'Test Bull')[0]).toBe(gains ? 4 : 1);
+  }
+});
+
+it('a spell with a single target', () => {
+  const t = table([host('Whenever you cast an instant or sorcery spell with a single target, you gain 1 life.'), elk(), elk('Other Elk')], [written('Test Boon', 'Sorcery', '{1}', 'Put a +1/+1 counter on target creature.'), written('Test Boons', 'Sorcery', '{1}', 'Put a +1/+1 counter on each of two target creatures.'), written('Test Rest', 'Sorcery', '{1}', 'Draw a card.')]);
+  const before = life(t, 0);
+  t.cast(0, 'Test Boons', aimAt(['Test Elk', 'Other Elk'])); t.settle();
+  t.cast(0, 'Test Rest'); t.settle();
+  expect(life(t, 0) - before).toBe(0);
+  t.cast(0, 'Test Boon', aimAt(['Test Elk'])); t.settle();
+  expect(life(t, 0) - before).toBe(1);
+});
+
+it('the first card of the draw step, and no other', () => {
+  const t = table([host('Whenever you draw your first card during each of your draw steps, you gain 1 life.')], [written('Test Rest', 'Instant', '{1}', 'Draw two cards.')], [], { turn: { active: 1, step: 'end', priority: 0 } });
+  const before = life(t, 0);
+  t.cast(0, 'Test Rest'); t.settle();
+  expect(life(t, 0) - before).toBe(0);
+  advance(t, (g) => g.turn.active === 0 && g.turn.step === 'main1');
+  expect(life(t, 0) - before).toBe(1);
+});
+
+it('damage to a creature or an opponent comes back', () => {
+  const t = table([host('Whenever ~ deals damage to a creature or opponent, ~ deals that much damage to you.', '3/9')], [], [elk('Wall One', 0, 9)]);
+  const before = life(t, 0);
+  fight(t, [['Test Host', 1]], [['Wall One', 'Test Host']]);
+  expect(before - life(t, 0)).toBe(3);
+});
+
+it('a creature exiled from the battlefield, and not one that dies', () => {
+  const t = table([host('Whenever a creature other than ~ is exiled from the battlefield, you gain life equal to its power.', '1/1')], [written('Test Path', 'Instant', '{1}', 'Exile target creature.'), written('Test Bolt', 'Instant', '{1}', 'Destroy target creature.')], [elk(), elk('Test Ogre', 4, 4)]);
+  const before = life(t, 0);
+  t.cast(0, 'Test Bolt', aimAt(['Test Elk'])); t.settle();
+  t.cast(0, 'Test Path', aimAt(['Test Ogre'])); t.settle();
+  expect(life(t, 0) - before).toBe(4);
+});
+
+it('conditions after an event: how it was tapped, cast, kicked, and what it was', () => {
+  const t = table([host("Whenever a creature an opponent controls becomes tapped, if it isn't being declared as an attacker, put a +1/+1 counter on ~.", '1/1')], [], [elk('Test Bull', 1, 9), elk('Calm Bull', 1, 9)], { hands: [[], [written('Test Lull', 'Instant', '{1}', 'Tap target creature.')]], turn: { active: 1, step: 'main1', priority: 1 } });
+  t.cast(1, 'Test Lull', aimAt(['Calm Bull'])); t.settle();
+  fight(t, [['Test Bull', 0]], []);
+  expect([t.sc.find('Test Bull').status.tapped, countersOf(t, 'Test Host')]).toEqual([true, 1]);
+  const u = table([elk('Test Bull', 1, 9), elk('Test Calf', 1, 1), host("When ~ dies, if it wasn't blocking, draw a card.", '1/1'), host('When ~ dies, if it was blocking, draw a card.', '1/1', '{1}', 'Other Host')], [], [elk('Big Bull', 9, 9), elk('Bigger Bull', 9, 9)], { turn: { active: 1, step: 'main1', priority: 1 } });
+  fight(u, [['Big Bull', 0], ['Bigger Bull', 0]], [['Test Host', 'Big Bull'], ['Other Host', 'Bigger Bull']]);
+  expect([...where(u, 'Test Host', 'Other Host'), u.sc.state.zones.hand[0]?.length]).toEqual(['graveyard', 'graveyard', 1]);
+  const v = table([], [written('Test Ward', 'Creature \u{2014} Ox', '{1}', 'Multikicker {1}\nWhen ~ enters, if it was kicked twice, draw a card.', { pt: '1/1' })], [], { mana: [20, 20] } as never);
+  expect(v.sc.find('Test Ward').zone).toBe('hand');
+  const w = table([basic('Forest', 'F1'), basic('Island', 'I1'), basic('Swamp', 'S1'), basic('Plains', 'P1')], [], [host("At the beginning of each player's upkeep, if there are four or more basic land types among lands that player controls, ~ deals 3 damage to that player.")], { turn: { active: 1, step: 'end', priority: 1 } });
+  const before = life(w, 0);
+  advance(w, (g) => g.turn.active === 0 && g.turn.step === 'main1');
+  expect(before - life(w, 0)).toBe(3);
+});
+
+it('not sacrificed, and gone without dying', () => {
+  const t = table([host("Whenever an artifact you control is put into a graveyard from the battlefield, if it wasn't sacrificed, draw a card."), host("Whenever another creature you control leaves the battlefield, if it didn't die, put a +1/+1 counter on ~.", '1/1', '{1}', 'Other Host'), written('Test Cup', 'Artifact', '{1}', 'Sacrifice ~: You gain 1 life.'), written('Test Bowl', 'Artifact', '{1}', ''), elk(), elk('Other Elk')],
+    [written('Test Crush', 'Instant', '{1}', 'Destroy target artifact.'), written('Test Path', 'Instant', '{1}', 'Exile target creature.'), written('Test Bolt', 'Instant', '{1}', 'Destroy target creature.')]);
+  t.activate(0, 'Test Cup', 0); t.settle();
+  expect(t.sc.state.zones.hand[0]).toHaveLength(3);
+  t.cast(0, 'Test Crush', aimAt(['Test Bowl'])); t.settle();
+  expect(t.sc.state.zones.hand[0]).toHaveLength(3);
+  t.cast(0, 'Test Bolt', aimAt(['Test Elk'])); t.settle();
+  expect(countersOf(t, 'Other Host')).toBe(0);
+  t.cast(0, 'Test Path', aimAt(['Other Elk'])); t.settle();
+  expect(countersOf(t, 'Other Host')).toBe(1);
+});

@@ -438,7 +438,9 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   (t, i, c) => map(alt<P<ObjectFilter>[]>(
     map(seq(lit('it was a creature'), not(word('card'))), () => ({ types: ['creature'] })),
     map(lit('it was attacking'), () => ({ attacking: true })),
+    map(lit('it was blocking'), () => ({ blocking: true })),
   ), (filter): ConditionIR => (c.was === undefined ? { c: 'is', what: { t: 'bound', name: 'itLki' }, filter } : { c: 'result', of: c.was, filter, was: true }))(t, i, c),
+  (t, i, c) => map(lit("it wasn't blocking"), (): ConditionIR | null => (c.was === undefined ? { c: 'not', cond: { c: 'is', what: { t: 'bound', name: 'itLki' }, filter: { blocking: true } } } : null))(t, i, c),
   // "When ~ enters, if you cast it" (settleCast.ts keeps it to that).
   map(lit('you cast it from your hand'), () => ({ c: 'youCast' as const, fromHand: true as const })),
   map(lit('you cast it'), () => ({ c: 'youCast' as const })),
