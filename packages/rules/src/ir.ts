@@ -1648,6 +1648,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'giftee'
   /** "Each opponent attacking that player": the active player, when that is an opponent; only they can be attacking (CR 506.2). */
   | 'attackingOpponent'
+  /** "Each opponent who voted for a choice you voted for", "... you didn't vote for", of players who finished voting (CR 701.38). */
+  | 'votedWithYou' | 'votedApart'
   /** "Each of those opponents": every player an event of several was about (TriggerMore.players), in turn order. */
   | 'thosePlayers';
 
@@ -1706,6 +1708,8 @@ export interface Trait {
   makesMana?: true;
   /** "That shares a color with a legendary creature you control": with any permanent that fits (CR 105.2). */
   sharesColor?: ObjectFilter;
+  /** "With the same name as another creature you control", "... as a card in your graveyard" (CR 201.2a): what has no name shares none. */
+  sharesName?: ObjectFilter;
   /** "With base power and toughness 1/1" (CR 208.4b). */
   base?: [number, number];
   /** "That blocked this turn", "that blocked or was blocked (by a Zombie) this turn" (CR 509.1): by the turn's log; by: what it fought, as that is or last was. */
@@ -2041,6 +2045,8 @@ export type Quantity =
   /** "The highest life total among your opponents"; all: "among all players", you included (CR 119.1). */
   | { opponentsLife: 'highest' | 'lowest'; all?: true; /** "The number of cards in the hand of the opponent with the most cards in hand": of their hands instead. */ hand?: true }
   /** thatPlayer: only inside an effect that knows who that is. */
+  /** How many events of this turn fit: "for each Zubera that died this turn", "if you cycled two or more cards this turn" (Fact; CR 608.2h). */
+  | { turnEvents: TriggerIR }
   | { happened: Happening; who: 'you' | 'anyone' | 'thatPlayer' | 'opponents' }                // "2 damage for each ...": a product; opponents: added up
   /**
    * What an earlier instruction of this effect did: "for each creature sacrificed this way", "the
@@ -2503,6 +2509,8 @@ export interface TriggerIR {
     /** fights: CR 701.14, each of the two. evolves: CR 702.100b. becomesRenowned: CR 702.112b. */
     | 'fights' | 'evolves' | 'becomesRenowned'
     /** discovers, manifestsDread: CR 701.57, 701.62. dealtExcess: a permanent was dealt excess damage (CR 120.10), once however many sources dealt it. putIntoLibrary: a card reached a library from another zone. */
+    /** finishVoting: all votes of one vote are in (CR 701.38). */
+    | 'finishVoting'
     | 'discovers' | 'manifestsDread' | 'dealtExcess' | 'putIntoLibrary';
   level?: number;
   /** For scries: only a scry, or only a surveil ("whenever you scry", CR 701.22, 701.25). */

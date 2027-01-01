@@ -1,6 +1,7 @@
 // Keyword actions said as instructions: "bolster 2" (CR 701.39), "manifest dread" (CR 701.62),
 // "suspect target creature", "~ is no longer suspected" (CR 701.60).
-import type { Ref, StepIR } from '../../ir.js';
+import type { AbilityIR, Ref, StepIR } from '../../ir.js';
+import { dataSpan } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, opt, seq, word } from './kit.js';
 import { amount } from './quantity.js';
@@ -40,4 +41,9 @@ const suspectNoMore: P<Steps> = alt<P<Steps>[]>(
   map(seq(objectRef, word('is', 'are'), lit('no longer suspected')), ([what]): Steps | null => (onBoard(what) ? [{ op: 'designate', what, as: 'suspected', off: true }] : null)),
 );
 
-export const actionClauses: P<Steps>[] = [bolster, manifestDread, theirDread, turnFace, turnOneUp, turnItUp, peek, suspect, suspectNoMore];
+const ENCHANT_CREATURE: AbilityIR = { kind: 'keyword', kw: 'enchant', filter: { types: ['creature'] }, conf: 'understood', span: dataSpan('Enchant creature') };
+/** "It becomes an Aura with enchant creature" (CR 303.4, 613.1d, 613.1f): it stays one for good; what it is attached to is said next. */
+const auraNow: P<Steps> = map(seq(alt(word('it'), lit('~'), lit('this enchantment')), lit('becomes an aura with enchant creature')), (): Steps => [{ op: 'become', what: { t: 'self' }, dur: 'permanent', mods: [
+  { layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: ['Aura'] } }, { layer: '6', modify: { k: 'addAbilities', abilities: [ENCHANT_CREATURE] } }] }]);
+
+export const actionClauses: P<Steps>[] = [auraNow, bolster, manifestDread, theirDread, turnFace, turnOneUp, turnItUp, peek, suspect, suspectNoMore];

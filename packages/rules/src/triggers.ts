@@ -302,6 +302,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
     return q.greatest ? (each.length === 0 ? 0 : Math.max(...each)) : each.reduce((a, b) => a + b, 0);
   }
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][ctx.controller]?.length ?? 0 : q.of === 'thatPlayer' && ctx.that !== undefined ? state.zones[q.cards][ctx.that]?.length ?? 0 : null;
+  if ('turnEvents' in q) return eventsThisTurn(state, lib, q.turnEvents, ctx);
   if ('happened' in q) return q.who === 'thatPlayer' ? null : happened(state, q.happened, q.who, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
   if ('mostOfOneType' in q) return mostOfOneType(characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOneType, d, ctx, lib)));
@@ -931,7 +932,8 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       if (now && on) out.push({ ...now, opposing: on });
       return out;
     }
-    case 'did': return [{ ...base, ev: b.act, subject: null, player: b.seat, bindings: { player: { player: b.seat }, ...(b.n === undefined ? {} : { amount: { n: b.n } }), ...(b.obj === undefined ? {} : { it: { obj: b.obj } }) } }];
+    case 'did': return [{ ...base, ev: b.act, subject: null, player: b.seat, bindings: { player: { player: b.seat }, ...(b.n === undefined ? {} : { amount: { n: b.n } }), ...(b.obj === undefined ? {} : { it: { obj: b.obj } }),
+      ...Object.fromEntries((b.votes ?? []).map(([seat, v]) => [BALLOT + seat + ':' + v, { n: 1 }])) } }];
     case 'shuffle': return [{ ...base, ev: 'shuffles', subject: null, player: b.seat, bindings: { player: { player: b.seat } } }];
     case 'crew': return b.crew.flatMap((id) => { const f = objFact('crews', id); return f ? [{ ...f, opposing: find(b.obj) }] : []; });
     case 'phase': { const f = objFact(b.out ? 'phasesOut' : 'phasesIn', b.obj); return f ? [f] : []; }
@@ -1194,8 +1196,9 @@ function timedEvents(def: object): readonly string[] {
   const out: string[] = [];
   const look = (v: unknown): void => {
     if (typeof v !== 'object' || v === null) return;
-    const w = v as { ev?: unknown; attackTurns?: unknown; more?: { time?: unknown } | null };
+    const w = v as { ev?: unknown; turnEvents?: TriggerIR; attackTurns?: unknown; more?: { time?: unknown } | null };
     if (w.attackTurns !== undefined) out.push('attacks');
+    if (w.turnEvents) out.push(w.turnEvents.ev);
     if (typeof w.ev === 'string' && typeof w.more === 'object' && w.more?.time) out.push(w.ev);
     for (const x of Object.values(v)) look(x);
   };
@@ -1215,6 +1218,16 @@ function noteTimed(state: GameState, e: GameEvent, facts: readonly Fact[], asked
     const slim: Fact = { ...f, bindings, seq: e.seq, subject: f.subject === null ? null : { ...f.subject, abilities: [] } };
     (turnLog(state).timed ??= []).push(clone(slim));
   }
+}
+
+/** The bindings of an ability that triggers as players finish voting: who voted for what (CR 701.38). */
+export const BALLOT = 'ballot:';
+
+/** How many events of this turn so far are of this kind, whether or not the one who asks was there (CR 608.2h). */
+export function eventsThisTurn(state: GameState, lib: CardLibrary, when: TriggerIR, ctx: Ctx): number {
+  const seen = new Set<number>();
+  for (const f of (readTurnLog(state)?.timed ?? []) as Fact[]) if (f.seq !== undefined && triggerMatches(state, when, f, ctx, lib)) seen.add(f.seq);
+  return seen.size;
 }
 
 /** How many events of this turn before the fact's own the ability would have triggered for, whether or not it was there yet (CR 603.2h). */

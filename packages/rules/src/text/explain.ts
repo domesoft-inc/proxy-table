@@ -9,7 +9,7 @@ import { replacementNewer } from './explainReplaceMore.js';
 import { replaceStep, damageTo, replacementMore, sourceText } from './explainReplace.js';
 import type { Color, CostSymbol, ManaChoice } from '@proxytable/shared';
 import { triggerWords } from './explainTrigger.js';
-import { dealtByText, happenedMoreAmount, happenedMoreText, lastTurnText, boardFactText, notDoneText, limitSentence, ordinalWord, statCompareText, turnFactText } from './explainTurn.js';
+import { dealtByText, happenedMoreAmount, happenedMoreText, lastTurnText, boardFactText, notDoneText, limitSentence, ordinalWord, statCompareText, turnEventsText, turnFactText } from './explainTurn.js';
 import type {
   OwnCost, SpendRestrictionIR,
   AbilityIR, ConditionIR, CostIR, CostPart, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ReplacementIR, RuleModIR, StaticIR, StepIR, TokenSpec, TriggerIR, TargetReq,
@@ -238,7 +238,7 @@ function refText(r: Ref): string {
     case 'it': return r.noun ? 'that ' + r.noun : r.itself ? 'itself' : 'it';
     case 'target': return targetText(r.req) + (r.alike && r.share === 'color' ? ' and each other ' + filterText(r.alike) + ' that shares a color with it' : r.alike?.zone === 'graveyard' ? ' and all other cards with the same name as that card from your graveyard' : r.alike ? ' and all other ' + filterText(r.alike, true) + (r.theirs ? ' its controller controls' : '') + ' with the same ' + (r.share === 'manaValue' ? 'mana value' : 'name') + ' as that ' + (r.req.filter?.types?.length === 1 ? r.req.filter.types[0] : 'permanent') : '');
     // A whole graveyard (grammar/zoneMove.ts).
-    case 'each': if (r.filter.trait?.topmost) return 'the top ' + aFilter({ ...r.filter.trait.topmost, zone: undefined } as ObjectFilter).replace(/^an? /, '').replace(/( cards?)?$/, ' card') + ' of your graveyard';
+    case 'each': if (r.filter.trait?.topmost) return 'the top ' + aFilter({ ...r.filter.trait.topmost, zone: undefined } as ObjectFilter).replace(/^an? /, '').replace(/( cards?)?$/, ' card') + (r.filter.controller === 'defendingPlayer' ? " of defending player's graveyard" : ' of your graveyard');
       if (r.on) return 'each ' + filterText(r.filter) + ' attached to ' + refText(r.on);
       if (r.of?.t === 'player' && (r.filter.zone === 'hand' || r.filter.zone === 'graveyard') && Object.keys(r.filter).length === 1) return PLAYER_WORDS[r.of.p] + (r.of.p === 'you' ? "r " : "'s ") + r.filter.zone;
       if (r.of?.t === 'player' && (r.filter.zone ?? 'battlefield') === 'battlefield') return 'each ' + filterText(r.filter) + ' ' + PLAYER_WORDS[r.of.p] + (r.owned ? ' owns' : ' controls');
@@ -397,6 +397,7 @@ export function quantityText(q: Quantity): string {
   if ('turned' in q && q.sum) return 'the total mana value of ' + turnedText(q, true);
   if ('turned' in q && q.greatest) return 'the greatest mana value among ' + turnedText(q, true);
   if ('turned' in q) return 'the number of ' + turnedText(q, true);
+  if ('turnEvents' in q) return 'the number of times ' + turnEventsText(q.turnEvents, filterText) + ' this turn';
   if ('happened' in q) {
     if (q.who === 'opponents' && q.happened === 'noncombatTaken') return 'the total amount of noncombat damage dealt to your opponents this turn';
     if (q.who === 'opponents') return q.happened === 'damageTaken' ? 'the damage dealt to your opponents this turn' : 'life your opponents have lost this turn';

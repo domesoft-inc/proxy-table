@@ -17,6 +17,7 @@ export function scarceText(w: TriggerIR, h: Words): string | null {
     case 'activates': return w.activated === 'boast' ? 'Whenever ' + who + ' activate' + s + ' a boast ability' : w.activated === 'embalm' ? 'Whenever ' + who + ' activate' + s + ' an eternalize or embalm ability' : w.activated === 'outlast' ? "Whenever you activate ~'s outlast ability" : null;
     case 'blocks': return m.blocking ? 'Whenever ' + thing + ' blocks ' + m.blocking[1] + ' or more creatures' : null;
     case 'dies': return m.givenUpOrDestroyed ? 'Whenever ' + thing + ' is sacrificed or destroyed' : null;
+    case 'finishVoting': return 'Whenever players finish voting';
     case 'finalChapter': return 'Whenever the final chapter ability of a Saga you control triggers';
     case 'attacks': return m.totalPower && m.time ? 'Whenever you attack with creatures with total power ' + m.totalPower[1] + ' or greater for the first time each turn' : null;
     case 'countersPut': return m.together ? 'Whenever you put one or more ' + (w.counter ?? '') + ' counters on one or more ' + h.filterText(f, true) : null;
