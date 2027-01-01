@@ -126,7 +126,7 @@ function suffixes(f: ObjectFilter, many: boolean): string[] {
   if (f.controller === 'you' && f.zone !== 'graveyard' && f.zone !== 'hand') out.push(f.zone === 'exile' && !f.linkedTo ? 'you own in exile' : 'you control');
   if (f.onSource) out.push('attached to ~');
   if (f.targetsYou) out.push('that targets you');
-  if (f.targets) out.push('that targets ' + article(filterText(f.targets)));
+  if (f.targets) out.push('that targets ' + (f.trait?.oneTarget ? 'only ' : '') + (f.targets.nameIsSelf ? '~' : article(filterText(f.targets))));
   if (f.pairedWithSource) out.push('paired by ~');
   if (f.crewedSource) out.push('that crewed ~ this turn');
   if (f.unpaired) out.push("that isn't paired");
