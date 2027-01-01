@@ -165,3 +165,22 @@ it('an ability for having searched, an opponent who picks for you, and a hexproo
   t.d.act(0, { t: 'pass' });
   expect(() => t.activate(1, 'Ping', 0, aimAt(['Drake']))).toThrow();
 });
+
+it('an emblem whose ability speaks of the creature sacrificed for it (CR 114.4, 608.2h)', () => {
+  const t = playedWhole({ hands: [[spell('You get an emblem with "{1}{B}, Sacrifice a creature: You gain X life and draw X cards, where X is the sacrificed creature\'s power."')], []], libraries: [Array.from({ length: 9 }, (_x, i) => being('Card ' + i)), []], battlefield: [[being('Ox', '3/3')], []] });
+  t.cast(0, 'Test Spell');
+  const emblem = t.sc.state.zones.command.find((id) => t.sc.state.objects[id]?.kind === 'emblem')!;
+  t.d.act(0, { t: 'activate', obj: emblem, ability: 0 });
+  t.settle((p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [t.sc.id('Ox')] } : undefined));
+  expect([t.life(0), t.hand(0).length]).toEqual([43, 3]);
+});
+
+it("creatures enter tapped until your next turn, and other words for what is read", () => {
+  const t = playedWhole({ hands: [[spell('Until your next turn, creatures your opponents control enter tapped.')], [being('Elk', '2/2', 'Flash')]] });
+  t.cast(0, 'Test Spell');
+  t.d.act(0, { t: 'pass' });
+  t.cast(1, 'Elk');
+  expect(t.sc.find('Elk').status.tapped).toBe(true);
+  expect(understood("Choose up to one target artifact or creature card in your graveyard. You get {E}{E}. Then you may pay an amount of {E} equal to that card's mana value. If you do, return it from your graveyard to the battlefield.")).toBe(true);
+  expect(understood('When ~ enters, target opponent exiles a nontoken creature they control, then they exile a nonland card from their graveyard.', false)).toBe(true);
+});
