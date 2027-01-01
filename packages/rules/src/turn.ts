@@ -349,7 +349,7 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   // Extra phases belong to the turn they were made in, and so does a skip said for "this turn".
   dropExtraPhases(state);
   if (t.skips) {
-    const left = t.skips.filter((s) => s.turn === undefined);
+    const left = t.skips.filter((s) => s.turn === undefined).map((s) => (s.all && s.seat === seat ? { ...s, turn: n } : s));
     if (left.length > 0) t.skips = left; else delete t.skips;
   }
   // lastTurn is what summoning sickness compares against (CR 302.6, state.isSummoningSick): a

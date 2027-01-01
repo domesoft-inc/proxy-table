@@ -71,8 +71,9 @@ export function addSkip(state: GameState, skip: SkipEffect): void {
 export function takeSkip(state: GameState, seat: Seat, what: SkipWhat): string | null {
   const t = state.turn;
   const list = t.skips ?? [];
-  const i = list.findIndex((s) => s.seat === seat && s.what === what && (s.turn === undefined || s.turn === t.number));
+  const i = list.findIndex((s) => s.seat === seat && s.what === what && (s.all ? s.turn === t.number : s.turn === undefined || s.turn === t.number));
   if (i < 0) return null;
+  if (list[i]?.all) return list[i].by;
   const [used] = list.splice(i, 1);
   if (list.length === 0) delete t.skips;
   return used?.by ?? '';

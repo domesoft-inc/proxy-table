@@ -17,6 +17,13 @@ export const SAME_TAIL: readonly Pair[] = [
   [/^(All [A-Z][a-z]+|[A-Z][a-z]+ you control) are (\d+\/\d+) (white|blue|black|red|green) ((?:[A-Z][a-z]+ )?)creatures that are still lands\./gm, '$1 are $2 $4creatures that are still lands.\n$1 are $3.'],
   [/^Each creature you control is the chosen type in addition to its other types\./gm, 'Creatures you control are the chosen type in addition to their other types.'],
   [/\b([Ss]acrifice all ([a-z]+)s you control), then create that many ([^.\n"]*? tokens?)\./g, (_all: string, sac: string, kind: string, token: string) => sac + '. Create a ' + token.replace(/ tokens$/, ' token') + ' for each ' + kind + ' sacrificed this way.'],
+  // One player's two creatures, one of which that player gives up (grammar/tailSpells.ts).
+  [/\b(two target creatures) controlled by the same opponent\./g, '$1 an opponent controls with the same controller.'],
+  // In a game without teams your team is you (CR 102.4).
+  [/\b(target creatures) your team controls\b/g, '$1 you control'],
+  // What the target has, asked of it once it is chosen (CR 608.2h).
+  [/^You gain life equal to (target creature)'s power\./gm, 'You gain life equal to the power of $1.'],
+  [/^(~|This spell) deals damage to target spell's controller equal to that spell's mana value\./gm, "Choose target spell. ~ deals damage to that spell's controller equal to that spell's mana value."],
   // Whose cards they are, said of the cards.
   [/\b([Tt]arget (?:player|opponent)) exiles all ((?:[a-z]+ )?cards(?: with flashback)?) from their graveyard\./g, (_all: string, who: string, what: string) => 'Exile all ' + what + ' from ' + who.toLowerCase() + "'s graveyard."],
   [/\b([Tt]arget player) untaps all ((?:basic )?[a-z]+) they control\./g, (_all: string, who: string, what: string) => 'Untap all ' + what + ' ' + who.toLowerCase() + ' controls.'],

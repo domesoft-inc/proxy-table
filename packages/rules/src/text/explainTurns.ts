@@ -28,6 +28,7 @@ export function turnStepText(s: TurnStep, w: TurnWords): string {
     case 'endTurn': return 'end the turn';
     case 'endCombat': return 'end the combat phase';
     case 'skip': {
+      if (s.allOfTurn) return w.player(s.who) + ' skips all combat phases of their next turn';
       const n = s.n ?? 1;
       const unit = UNIT[s.unit][n === 1 ? 0 : 1];
       return (s.who === 'you' ? 'skip your next ' : w.player(s.who) + ' skips their next ') + (n === 1 ? '' : num(n) + ' ') + unit + (s.thisTurn ? ' this turn' : '');

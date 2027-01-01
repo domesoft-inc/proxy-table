@@ -114,7 +114,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const { state, lib, memo } = run;
   let n = whole(quantity(run, step.n));
   // "Each Dragon you control deals 1 damage to ...": every one of them deals it, at the same time (CR 120.1, 608.2c).
-  const group = step.from?.t === 'each' ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
+  const group = step.from?.t === 'each' || (step.from?.t === 'target' && step.from.req.max > 1) ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
   // None of them is there: nothing deals damage, and nothing was dealt "this way" (what an instruction before dealt is forgotten).
   if (group !== null && group.length === 0 && run.blind == null) {
     began(run, 'damage');

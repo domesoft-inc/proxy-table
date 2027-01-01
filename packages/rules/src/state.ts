@@ -893,7 +893,7 @@ export interface TurnState {
 /** upkeep: a beginning phase of which only that step is played (CR 500.10). */
 export interface ExtraPhase { phase: 'combat' | 'main' | 'beginning' | 'upkeep'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number }
 /** One turn, step or phase a player is still to skip (CR 614.10). turn: only in the turn of that number ("this turn"). by: the name of what said so, for the log. */
-export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: string }
+export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: string; /** Every one of them in the seat's next turn; turn is filled in as that turn begins. */ all?: true }
 /** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins. */
 export type ExtraTurnRider = Pick<DelayedTrigger, 'controller' | 'source' | 'effect' | 'bindings' | 'confidence' | 'text'>;
 

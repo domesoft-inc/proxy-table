@@ -984,7 +984,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
   switch (s.op) {
     case 'roll': case 'chooseValue': case 'vote': return one(s.op);
     case 'damage': {
-      const src = s.from ? refText(s.from) + ' deals' : '~ deals';
+      const many = s.from?.t === 'target' && s.from.req.max > 1;
+      const src = s.from ? refText(s.from) + (many ? ' each deal' : ' deals') : '~ deals';
       const eq = equalTo(s.n);
       const fixed = (s.unpreventable ? ". This damage can't be prevented" : s.unpreventableIf ? '. If ' + conditionText(s.unpreventableIf) + ", the damage can't be prevented" : '') + (s.spill ? (s.spill === 'trample' ? '. If the creature you control has trample, excess' : '. Excess') + " damage is dealt to that creature's controller instead" : '');
       // Several targets of one phrase each get the whole amount unless it is divided (CR 120.1).
@@ -1379,7 +1380,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (unlimited && next?.op === 'sacrifice' && next.what.t === 'it') return { text: 'sacrifice any number of ' + filterText(s.filter, true), used: 2 };
       if (s.upTo && typeof s.n === 'number' && s.who === 'you' && !s.any && !s.among && !s.aside && !s.atMost && next?.op === 'sacrifice' && next.what.t === 'it') return { text: 'sacrifice up to ' + amountText(s.n) + ' ' + filterText(s.filter, s.n !== 1), used: 2 };
       // "Sacrifice one of them."
-      if (s.among && s.n === 1 && !s.upTo && Object.keys(s.filter).length === 0 && next?.op === 'sacrifice' && next.what.t === 'it') return { text: 'sacrifice one of them', used: 2 };
+      if (s.among && s.n === 1 && !s.upTo && Object.keys(s.filter).length === 0 && next?.op === 'sacrifice' && next.what.t === 'it') return { text: (s.who === 'controllerOfIt' ? 'their controller sacrifices' : 'sacrifice') + ' one of them', used: 2 };
       // A commander from the command zone (grammar/commandZone.ts).
       if (s.filter.commander && s.filter.zone === 'command' && next?.op === 'move' && next.to === 'battlefield' && next.what.t === 'it') return { text: 'put a commander you own from the command zone onto the battlefield', used: 2 };
       if (unlimited && s.who === 'you' && !s.among) {
