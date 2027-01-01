@@ -122,4 +122,9 @@ describe('what happens at one time', () => {
     t.cast(0, 'Test Call', (p) => { questions.push(JSON.stringify(p.body)); return undefined; });
     expect(questions.join(' ')).toContain(asked);
   });
+  it('each player creates as many as they discarded: at the same time (CR 608.2f)', () => {
+    const t = playedWhole({ battlefield: [[COUNTS], []], hands: [[readCard('Test Call', 'Sorcery', '{B}', 'Each player discards all the cards in their hand, then creates that many 2/2 black Zombie creature tokens.'), ...wood(1)], wood(2)], libraries: [wood(5), wood(5)] });
+    t.cast(0, 'Test Call');
+    expect([countNamed(t, 'Zombie'), counters(t)]).toStrictEqual([3, 1]);
+  });
 });

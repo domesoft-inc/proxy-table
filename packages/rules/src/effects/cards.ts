@@ -69,11 +69,12 @@ export function wheel(run: Run, step: StepOf<'wheel'>, answers: Answer[] | null)
   } else memo.them = moveNoted(run, 'discarded', held.flatMap(([, ids]) => ids), 'graveyard', 'discard');
   const { token } = step;
   if (token) {
-    return held.flatMap(([seat, ids]) => {
+    // All of them at the same time (CR 608.2f).
+    return [{ op: '_loop', at: 'start' }, ...held.flatMap(([seat, ids]) => {
       if (ids.length === 0) return [];
       run.st.bindings['wheelSeat' + seat] = { player: seat };
       return [{ op: 'token' as const, spec: token, n: ids.length, under: 'thatPlayer' as const, underRef: { t: 'bound' as const, name: 'wheelSeat' + seat } }];
-    });
+    }), { op: '_loop', at: 'end' }];
   }
   for (const [seat, ids] of held) {
     drawCards(state, lib, seat, Math.max(0, ids.length - step.less));
