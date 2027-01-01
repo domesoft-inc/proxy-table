@@ -72,6 +72,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (trait?.sharesColor) out.push((many ? 'that share' : 'that shares') + ' a color with a ' + filterText(trait.sharesColor, false));
   if (trait?.adventure) out.push(many ? 'that have an Adventure' : 'that has an Adventure');
   if (trait?.colorOfIt) out.push((many ? 'that share' : 'that shares') + ' a color with it');
+  if (trait?.topmost) out.push('nearest the top of it');
   if (trait?.extreme) out.push('with the ' + (trait.extreme.least ? 'least ' : 'greatest ') + (trait.extreme.stat === 'manaValue' ? 'mana value' : trait.extreme.stat) + ' among ' + filterText(trait.extreme.among, true));
   if (trait?.madeBySource) out.push('created with ~');
   if (trait?.symbol) out.push('with one or more ' + COLOR_NAMES[trait.symbol] + ' mana symbols in its mana cost');
@@ -104,7 +105,7 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
   if (f.wasDealtDamage) out.push('that was dealt damage this turn');
   if (f.manaValueYard) out.push("with mana value less than or equal to the number of cards in its controller's graveyard");
   if (f.manaValueAmong) out.push('with mana value no more than the number of counters among permanents you control');
-  if (f.diedThisTurn) out.push(f.diedThisTurn === 'milled' ? 'that was milled this turn' : 'that was put there ' + (f.diedThisTurn === true ? 'from the battlefield ' : f.diedThisTurn === 'library' ? 'from a library ' : f.diedThisTurn === 'elsewhere' ? 'from anywhere other than the battlefield ' : '') + 'this turn');
+  if (f.diedThisTurn) out.push(f.diedThisTurn === 'discarded' ? 'that you cycled or discarded this turn' : f.diedThisTurn === 'milled' ? 'that was milled this turn' : 'that was put there ' + (f.diedThisTurn === true ? 'from the battlefield ' : f.diedThisTurn === 'library' ? 'from a library ' : f.diedThisTurn === 'elsewhere' ? 'from anywhere other than the battlefield ' : '') + 'this turn');
   if (f.dealtDamageTo) out.push('that dealt damage to ' + (f.dealtDamageTo.t === 'player' ? 'you' : f.dealtDamageTo.t === 'self' ? '~' : f.dealtDamageTo.t === 'equipped' ? 'equipped creature' : f.dealtDamageTo.t === 'enchanted' ? 'enchanted creature' : 'it') + ' this turn');
   if (f.powerVs) {
     const stat = f.powerVs.stat ?? 'power';

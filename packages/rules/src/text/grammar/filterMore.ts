@@ -228,6 +228,8 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('that dealt'), opt(word('combat')), word('damage'), opt(lit('to you')), lit('this turn')), ([, combat, , you]): Part => ({ hasDealtDamage: { ...(you !== undefined ? { to: 'you' as const } : {}), ...(combat !== undefined ? { combat: true as const } : {}) } })),
   map(lit('that (was|were) dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
   map(lit('with mana value less than or equal to the number of counters among permanents you control'), (): Part => ({ manaValueAmong: true })),
+  map(seq(lit('that you'), opt(lit('cycled or')), lit('discarded this turn')), (): Part => ({ diedThisTurn: 'discarded' })),
+  map(lit('not named ~'), (): Part => ({ not: { namedAsSelf: true } })),
   map(lit('that (was|were) milled this turn'), (): Part => ({ diedThisTurn: 'milled' })),
   lazy(() => putThere),
   map(lit('that (was|were) put into your graveyard from the battlefield this turn'), (): Part => ({ diedThisTurn: true, zone: 'graveyard', controller: 'you' })),

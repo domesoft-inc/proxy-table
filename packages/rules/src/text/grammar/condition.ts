@@ -254,6 +254,8 @@ const thisTurn: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(youHave, word('gained'), atLeast, lit('life this turn')), ([, , n]) => ({ ...once('lifeGained', 'you'), n })),
   map(seq(alt(youHave, word('you')), lit('discarded a card this turn')), () => once('cardDiscarded', 'you')),
   map(lit('a creature died this turn'), () => once('creatureDied', 'anyone')),
+  // Said after "destroy target creature": one more than that one, if it died (CR 700.4).
+  map(lit('a creature besides it died this turn'), () => ({ c: 'compare' as const, a: { happened: 'creatureDied' as const, who: 'anyone' as const }, cmp: '>' as const, b: { result: 'died' as const } })),
   map(seq(atLeast, lit('creatures died this turn')), ([n]) => ({ ...once('creatureDied', 'anyone'), n })),
   map(lit('a creature you (control|controlled) died this turn'), () => once('creatureDied', 'you')),
   map(seq(youHave, word('attacked'), opt(lit('with a creature')), lit('this turn')), () => once('attack', 'you')),
@@ -517,7 +519,7 @@ export const asLongAs: P<ConditionIR> = map(seq(lit('as long as'), joined), ([, 
 /** "as long as it's untapped" alone: "it" is whatever the change is about, written here as the source. */
 export const asLongAsIt: P<ConditionIR> = map(seq(lit('as long as'), aboutSelfAsIt), ([, c]) => c);
 /** The same said first, with its comma: "as long as <condition>, ...", and "during your turn, ...", which is "as long as it's your turn, ...". */
-export const whileFirst: P<ConditionIR> = map(seq(alt(asLongAs, map(lit('during your turn'), (): ConditionIR => ({ c: 'yourTurn' })), map(lit('during your end step'), (): ConditionIR => ({ c: 'endStep', whose: 'your' })), map(lit('during turns other than yours'), (): ConditionIR => ({ c: 'not', cond: { c: 'yourTurn' } }))), punct(',')), ([c]) => c);
+export const whileFirst: P<ConditionIR> = map(seq(alt(asLongAs, map(lit('during your turn'), (): ConditionIR => ({ c: 'yourTurn' })), map(lit('during your end step'), (): ConditionIR => ({ c: 'endStep', whose: 'your' })), map(lit("during each opponent's end step"), (): ConditionIR => ({ c: 'endStep', whose: 'opponent' })), map(lit('during turns other than yours'), (): ConditionIR => ({ c: 'not', cond: { c: 'yourTurn' } }))), punct(',')), ([c]) => c);
 /** "... unless <condition>" after a restriction ("~ can't block unless you control three or more artifacts"): it applies while the condition does not hold. */
 export const unless: P<ConditionIR> = map(seq(opt(punct(',')), word('unless'), alt(condition, aboutSelfAsIt)), ([, , c]) => ({ c: 'not' as const, cond: c }));
 /** "If enchanted creature is a Warrior, it ...": the condition of a static ability written first (CR 611.3a). */

@@ -238,7 +238,8 @@ function refText(r: Ref): string {
     case 'it': return r.noun ? 'that ' + r.noun : r.itself ? 'itself' : 'it';
     case 'target': return targetText(r.req) + (r.alike && r.share === 'color' ? ' and each other ' + filterText(r.alike) + ' that shares a color with it' : r.alike?.zone === 'graveyard' ? ' and all other cards with the same name as that card from your graveyard' : r.alike ? ' and all other ' + filterText(r.alike, true) + (r.theirs ? ' its controller controls' : '') + ' with the same ' + (r.share === 'manaValue' ? 'mana value' : 'name') + ' as that ' + (r.req.filter?.types?.length === 1 ? r.req.filter.types[0] : 'permanent') : '');
     // A whole graveyard (grammar/zoneMove.ts).
-    case 'each': if (r.of?.t === 'target' && (r.filter.zone ?? 'battlefield') === 'battlefield') return 'each ' + filterText(r.filter) + ' ' + r.of.req.text + ' controls';
+    case 'each': if (r.filter.trait?.topmost) return 'the top ' + aFilter({ ...r.filter.trait.topmost, zone: undefined } as ObjectFilter).replace(/^an? /, '').replace(/( cards?)?$/, ' card') + ' of your graveyard';
+      if (r.of?.t === 'target' && (r.filter.zone ?? 'battlefield') === 'battlefield') return 'each ' + filterText(r.filter) + ' ' + r.of.req.text + ' controls';
       if (r.of?.t === 'target' && r.filter.zone === 'graveyard' && Object.keys(r.filter).length > 1) return 'each ' + filterText({ ...r.filter, zone: undefined } as ObjectFilter) + ' card in ' + r.of.req.text + "'s graveyard";
       return r.of?.t === 'target' ? r.of.req.text + (r.filter.zone === 'library' ? "'s library" : r.filter.zone === 'hand' ? "'s hand" : "'s graveyard") :
         r.of?.t === 'bound' && r.of.name === 'player' && Object.keys(r.filter).length === 1 && (r.filter.zone === 'hand' || r.filter.zone === 'graveyard') ? "that player's " + r.filter.zone :
@@ -397,7 +398,7 @@ export function quantityText(q: Quantity): string {
     if (q.happened === 'toughnessDied') return 'the total toughness of creatures that died this turn';
     if (q.happened === 'toYourYard') return 'the number of creatures put into your graveyard from the battlefield this turn';
     return q.happened === 'creatureDied' ? (q.who === 'you' ? 'the number of creatures you controlled that died this turn' : 'the number of creatures that died this turn')
-      : q.happened === 'lifeGained' ? 'the life ' + (q.who === 'thatPlayer' ? 'that player' : 'you') + ' gained this turn' : q.happened === 'lifeLost' ? 'the life ' + (q.who === 'thatPlayer' ? 'that player' : 'you') + ' lost this turn' : "the number of spells you've cast this turn";
+      : q.happened === 'lifeGained' ? 'the life ' + (q.who === 'thatPlayer' ? 'that player' : 'you') + ' gained this turn' : q.happened === 'lifeLost' ? 'the life ' + (q.who === 'anyone' ? 'all players' : q.who === 'thatPlayer' ? 'that player' : 'you') + ' lost this turn' : "the number of spells you've cast this turn";
   }
   return 'X';
 }
@@ -1158,6 +1159,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       // Assimilate (CR 701.72a; grammar/keywordsMore.ts).
       if (next?.op === 'link' && next.as === 'chosen' && s.mods.length === 2 && JSON.stringify(s.mods[0]?.modify).includes('"subtypes":["Borg"],"creatureTypes":true')) return { text: refText(s.what) + ' becomes a Borg artifact creature and loses all other creature types', used: 2 }; {
       const only = s.mods.length === 1 ? s.mods[0]?.modify : undefined;
+      if (only && only.k === 'removeTypes' && only.types.join() === 'creature') return one(refText(s.what) + " isn't a creature" + (s.dur === 'permanent' ? '' : durText(s.dur)));
       if (only && only.k === 'switchPT') return one('switch ' + (s.what.t === 'it' ? 'its' : refText(s.what) + "'s") + ' power and toughness' + (s.dur === 'permanent' ? '' : durText(s.dur)));
       // Worked out as the instruction runs: the source's own numbers, not each permanent's (CR 608.2h).
       if (only && only.k === 'setPT' && JSON.stringify([only.power, only.toughness]) === '[{"stat":"power","of":{"t":"self"}},{"stat":"toughness","of":{"t":"self"}}]') {
@@ -2251,7 +2253,7 @@ export function conditionText(c: ConditionIR): string {
     case 'beenAttacked': return "you've been attacked this step";
     case 'sparedYou': return 'none of those creatures attacked you';
     case 'sameNamed': return 'it has the same name as ' + c.among.map((f) => (f.zone === undefined || f.zone === 'battlefield' ? 'another ' + filterText(f) : article(filterText(f)) + (f.zone === 'graveyard' && !/graveyard/.test(filterText(f)) ? ' card in your graveyard' : '')).replace(/^((?:a|an) \w+) in (your|a) graveyard$/, '$1 card in $2 graveyard')).join(' or ');
-    case 'endStep': return "it's your end step";
+    case 'endStep': return c.whose === 'your' ? "it's your end step" : "it's an opponent's end step";
     case 'firstEndStep': return "it's the first end step of the turn";
     case 'combatPhase': return c.first ? "it's the first combat phase of " + (c.whose === 'your' ? 'your' : 'the') + ' turn' : c.whose === 'your' ? "it's your combat phase" : "it's a combat phase";
     case 'somePlayerHand': return 'a player has ' + c.atMost + ' or fewer cards in hand';
@@ -2282,6 +2284,7 @@ export function conditionText(c: ConditionIR): string {
       if (typeof c.a === 'object' && 'spent' in c.a && !c.a.from && c.cmp === '>=' && typeof c.b === 'number' && c.b > 1 && c.a.spent !== 'any' && c.a.spent !== 'colors') return 'at least ' + c.b + ' {' + c.a.spent + '} was' + spentOn(c.a.of);
       if (typeof c.a === 'object' && 'spent' in c.a && c.cmp === '>=' && c.b === 1) return (c.a.spent === 'any' ? 'mana' : '{' + c.a.spent + '}') + ' was' + spentOn(c.a.of);
       if (typeof c.a === 'object' && 'result' in c.a && c.a.result === 'drew' && c.a.filter?.controller === 'you' && ((c.cmp === '=' && c.b === 0) || (c.cmp === '>=' && c.b === 1))) return c.b === 0 ? "you didn't draw a card this way" : 'you drew a card this way';
+      if (typeof c.b === 'object' && 'result' in c.b && c.b.result === 'died' && typeof c.a === 'object' && 'happened' in c.a) return 'another creature died this turn';
       if (typeof c.a === 'object' && 'result' in c.a && c.cmp === '>=' && c.b === 1) return c.a.result === 'excess' ? 'excess damage was dealt' + (c.a.theirs ? " to a creature you don't control" : '') + ' this way' : quantityText(c.a) + ' is 1 or more';
       if (typeof c.a === 'object' && 'bound' in c.a && c.a.bound === 'amount' && typeof c.b === 'number') return 'you gained ' + LIFE_IS[c.cmp](c.b);
       if (typeof c.a === 'object' && 'lifeOf' in c.a && typeof c.b === 'number') return (c.a.lifeOf === 'you' ? 'you have ' : PLAYER_WORDS[c.a.lifeOf] + ' has ') + LIFE_IS[c.cmp](c.b);
@@ -2921,7 +2924,7 @@ export function keywordText(a: Extract<AbilityIR, { kind: 'keyword' }>): string 
   if (a.x !== undefined && ['firebending', 'annihilator', 'afflict', 'bushido', 'mobilize', 'ward'].includes(a.kw)) return name + (a.kw === 'ward' ? ' {X}' : ' X') + ', where X is ' + quantityText(a.x);
   if (a.kw === 'firebending') return 'Firebending ' + (a.n ?? 'X');
   if ((a.kw === 'rampage' || a.kw === 'renown' || a.kw === 'vanishing' || a.kw === 'mobilize' || a.kw === 'hideaway' || a.kw === 'devour' || a.kw === 'tribute' || a.kw === 'dredge' || a.kw === 'backup' || a.kw === 'annihilator' || a.kw === 'afflict' || a.kw === 'bushido' || a.kw === 'fabricate') && a.n !== undefined) return name + ' ' + a.n;
-  if (a.kw === 'equip' && (a.less || a.limit)) { const { less, limit, ...plain } = a; return keywordText(plain) + '.' + (less ? activateLessText(less).replace(/\.$/, '') : '') + (limit ? ' Activate only once each turn' : ''); }
+  if (a.less || a.limit) { const { less, limit, ...plain } = a; return keywordText(plain) + '.' + (less ? activateLessText(less).replace(/\.$/, '') : '') + (limit ? ' Activate only once each turn' : ''); }
   if (a.kw === 'equip' && a.cost && a.filter) return name + ' ' + filterText(a.filter) + (a.cost.parts.length === 0 ? ' ' : '—') + costText(a.cost);
   if (a.cost) {
     const onlyMana = a.cost.parts.length === 0 && !a.cost.tap && !a.cost.untap;

@@ -306,3 +306,92 @@ describe('from graveyards and out of fights', () => {
     expect([size(t, 'Wyrm'), chars(t.sc.state, t.sc.lib, t.sc.id('Wyrm')).keywords.includes('hexproof')]).toEqual([[3, 3], true]);
   });
 });
+
+describe('single rules of well-played cards', () => {
+  const aura = (text: string, type = 'Enchantment — Aura') => readCard('Hex', type, '{B}', text);
+  it('damage to the enchanted player is doubled, to nobody else (CR 614.1a)', () => {
+    const t = playedWhole({ hands: [[aura('Enchant player\nIf a source would deal damage to enchanted player, it deals double that damage to that player instead.', 'Enchantment — Aura Curse')], []], battlefield: [[thing('Rod', '{1}: Rod deals 2 damage to any target.')], []] });
+    t.cast(0, 'Hex', aimAt([1 as Seat]));
+    t.activate(0, 'Rod', 0, aimAt([1 as Seat]));
+    t.activate(0, 'Rod', 0, aimAt([0 as Seat]));
+    expect([t.life(0), t.life(1)]).toEqual([38, 36]);
+  });
+  it('crewing that is done once a turn (CR 602.5b, 702.122a)', () => {
+    const t = playedWhole({ battlefield: [[readCard('Cart', 'Artifact — Vehicle', '{2}', 'Crew 1. Activate only once each turn.', '3/3'), being('Bear A'), being('Bear B')], []] });
+    const crew = { t: 'activate' as const, obj: t.sc.id('Cart'), ability: 1 };
+    t.activate(0, 'Cart', 1, pick('Bear A'));
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Cart')).types).toContain('creature');
+    expect(t.d.refuse(0, crew)).toMatch(/once/i);
+  });
+  it('one creature besides the destroyed one', () => {
+    const t = playedWhole({ hands: [[spell('Destroy target creature. If another creature died this turn, draw a card.'), spell('Destroy target creature. If another creature died this turn, draw a card.', '{1}{G}', 'Second')], []], libraries: [deck(), deck()], battlefield: [[], [being('Foe A'), being('Foe B')]] });
+    t.cast(0, 'Test Spell', aimAt(['Foe A']));
+    expect(t.hand(0).length).toBe(1);
+    t.cast(0, 'Second', aimAt(['Foe B']));
+    expect(t.hand(0).length).toBe(1);
+    expect(zone(t, 'hand', 0)).toEqual(['Card 0']);
+  });
+  it('cheaper once a creature left the battlefield under your control (CR 601.2f)', () => {
+    const table = () => playedWhole({ pools: ['G', ''], hands: [[spell('This spell costs {2} less to cast if a creature left the battlefield under your control this turn.\nDraw a card.', '{2}{G}')], []], libraries: [deck(), deck()], battlefield: [[being('Bear A'), thing('Door', '{0}: Exile target creature.')], []], });
+    expect(() => table().cast(0, 'Test Spell')).toThrow();
+    const t = table();
+    t.activate(0, 'Door', 0, aimAt(['Bear A']));
+    t.cast(0, 'Test Spell');
+    expect(zone(t, 'hand', 0)).toEqual(['Card 0']);
+  });
+  it('no creature for the turn, and what it hits goes away (CR 205.1b, 615.5)', () => {
+    const t = playedWhole({ libraries: [deck(), deck()], battlefield: [[being('Angel A', '2/2', '{0}: Angel A isn\'t a creature until end of turn.\nIf Angel A would deal combat damage to a creature, prevent that damage and that creature\'s owner shuffles it into their library.')], [being('Foe', '1/3')]] });
+    fight(t, [['Angel A', 1 as Seat]], [['Foe', 'Angel A']]);
+    expect(zone(t, 'library', 1)).toContain('Foe');
+    expect(t.sc.find('Angel A').damage).toBe(1);
+    t.activate(0, 'Angel A', 0);
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Angel A')).types).toEqual([]);
+  });
+  it('a watch over the turn: half the life of each player dealt damage, a card for a planeswalker too (CR 603.7b)', () => {
+    const t = playedWhole({ libraries: [deck(), deck()], battlefield: [[being('Bear A'), thing('Fang', '{1}: Until end of turn, whenever one or more Bears you control deal combat damage to a player, that player loses half their life, rounded up.\n{1}: Whenever a creature you control deals combat damage to a player or planeswalker this turn, draw a card.')], []] });
+    t.activate(0, 'Fang', 0);
+    t.activate(0, 'Fang', 1);
+    fight(t, [['Bear A', 1 as Seat]]);
+    expect([t.life(0), t.life(1), zone(t, 'hand', 0).length]).toEqual([40, 19, 1]);
+  });
+  it('the life everybody lost (CR 119.3)', () => {
+    const t = playedWhole({ battlefield: [[thing('Pain', '{1}: Each player loses 3 life.'), thing('Seal', '{1}: You gain life equal to the total life lost by all players this turn.')], []] });
+    t.activate(0, 'Pain', 0);
+    t.activate(0, 'Seal', 0);
+    expect([t.life(0), t.life(1)]).toEqual([43, 37]);
+  });
+  it('flash in the end step of an opponent alone', () => {
+    const t = playedWhole({ hands: [[being('Bear A', '2/2', '', 'Creature — Bear', '{0}')], []], libraries: [deck(), deck()], battlefield: [[thing('Ghost', "During each opponent's end step, you may cast spells as though they had flash.")], []] });
+    const may = () => t.d.refuse(0, { t: 'cast', obj: t.sc.id('Bear A'), face: 'front' });
+    t.d.run((s) => s.turn.active === 1 && s.turn.step === 'main1' && s.turn.priority === 0);
+    expect(may()).not.toBe('');
+    t.d.run((s) => s.turn.active === 1 && s.turn.step === 'end' && s.turn.priority === 0);
+    t.cast(0, 'Bear A');
+    expect(t.sc.find('Bear A').zone).toBe('battlefield');
+  });
+  it('the top creature card of the graveyard (CR 404.3)', () => {
+    const t = playedWhole({ hands: [[spell('Return the top creature card of your graveyard to the battlefield. That creature gains haste until end of turn. Exile it at the beginning of the next end step.')], []], libraries: [deck(), deck()], graveyards: [[being('Low'), being('High'), thing('Urn', '{1}: Draw a card.')], []] });
+    const pile = zone(t, 'graveyard', 0).filter((n) => n !== 'Urn');
+    t.cast(0, 'Test Spell');
+    expect([t.sc.find(pile[1] as string).zone, t.sc.find(pile[0] as string).zone]).toEqual(['battlefield', 'graveyard']);
+    t.d.run((s) => s.turn.active === 1);
+    expect(t.sc.find(pile[1] as string).zone).toBe('exile');
+  });
+  it('what was discarded this turn comes back; an exiled card is buried; commanders go home', () => {
+    const t = playedWhole({ hands: [[being('Junk'), spell('Return to your hand all cards in your graveyard that you cycled or discarded this turn.')], []], libraries: [deck(), deck()], graveyards: [[being('Old')], []], exile: [[being('Far')], []],
+      battlefield: [[thing('Bin', 'Discard a card: You gain 1 life.'), thing('Spade', "{1}: Put target face-up exiled card into its owner's graveyard.")], []] });
+    t.activate(0, 'Bin', 0, pick('Junk'));
+    t.cast(0, 'Test Spell');
+    expect(zone(t, 'hand', 0)).toEqual(['Junk']);
+    t.activate(0, 'Spade', 0, aimAt(['Far']));
+    expect(t.sc.find('Far').zone).toBe('graveyard');
+    expect(understood('Target player returns each commander they control from the battlefield to the command zone.')).toBe(true);
+  });
+  it('left behind for another player, until their upkeep comes (CR 603.7c)', () => {
+    const t = playedWhole({ libraries: [deck(), deck()], battlefield: [[being('Reaver', '6/5', "At the beginning of your end step, sacrifice each other creature you control.\nSacrifice Reaver: Choose target opponent. Return Reaver to the battlefield under that player's control at the beginning of their next upkeep."), being('Bear A')], []] });
+    t.activate(0, 'Reaver', 1, aimAt([1 as Seat]));
+    expect(t.sc.find('Reaver').zone).toBe('graveyard');
+    t.d.run((s) => s.turn.active === 1 && s.turn.step === 'main1');
+    expect([t.sc.find('Reaver').zone, t.sc.find('Reaver').controller, t.sc.find('Bear A').zone]).toEqual(['battlefield', 1, 'battlefield']);
+  });
+});

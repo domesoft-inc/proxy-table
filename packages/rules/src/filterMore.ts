@@ -162,6 +162,13 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const [own, all] = [d[extreme.stat], (env.all ?? allChars(state, env.lib, d.zone)).filter((x) => x.zone === d.zone && again(extreme.among, x)).flatMap((x) => x[extreme.stat] ?? [])];
     if (own === null || own !== (extreme.least ? Math.min(...all) : Math.max(...all))) return false;
   }
+  const topmost = f.trait?.topmost;
+  if (topmost) {
+    if (!env?.lib || d.zone !== 'graveyard' || !again(topmost)) return false;
+    const pile = state.zones.graveyard.find((z) => z.includes(d.id)) ?? [];
+    const above = pile.slice(pile.indexOf(d.id) + 1);
+    if (allChars(state, env.lib, 'graveyard').some((x) => above.includes(x.id) && again(topmost, x))) return false;
+  }
   // The source may have left: it is still the one that made them (CR 113.7a, 608.2h).
   if (f.trait?.madeBySource) {
     const made = state.objects[d.id]?.madeBy;
@@ -175,7 +182,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.manaValueAmong && !(you !== undefined && d.manaValue <= state.zones.battlefield.map((id) => state.objects[id]!).filter((o) => (env?.all?.find((x) => x.id === o.id)?.controller ?? (env?.lib ? controllerOf(state, env.lib, o) : o.controller)) === you).reduce((sum, o) => sum + countersOf(o.counters, '*'), 0))) return false;
   if (f.manaValueYard && d.manaValue > (state.zones.graveyard[d.controller]?.length ?? 0)) return false;
   if (f.diedThisTurn === true && !(d.zone === 'graveyard' && (readTurnLog(state)?.died?.includes(d.id) ?? false))) return false;
-  if (f.diedThisTurn && f.diedThisTurn !== true && !(d.zone === 'graveyard' && cameThisTurn(state, d.id, f.diedThisTurn))) return false;
+  if (f.diedThisTurn && f.diedThisTurn !== true && !(d.zone === 'graveyard' && (f.diedThisTurn === 'discarded' ? readTurnLog(state)?.discardedCards?.includes(d.id) === true : cameThisTurn(state, d.id, f.diedThisTurn)))) return false;
   if (f.baseEither !== undefined && d.basePower !== f.baseEither && d.baseToughness !== f.baseEither) return false;
   if (f.basePower !== undefined && d.basePower !== f.basePower) return false;
   if (f.enteredThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(d.id) ?? false))) return false;

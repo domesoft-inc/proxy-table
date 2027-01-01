@@ -89,6 +89,18 @@ const asMuchToItself: P<Steps> = map(seq(lit('target creature'), opt(lit('you co
   return [{ op: 'damage', n, to: { t: 'it', itself: true }, from: who }, { op: 'damage', n, to: { t: 'target', i: 1, req: { what: 'any', filter: {}, min: 1, max: 1, apart: true, text: 'any other target' } }, from: IT }];
 });
 
+/** "~ isn't a creature until end of turn" (CR 205.1b, 611.2a). */
+const noCreature: P<Steps> = map(lit("~ isn't a creature until end of turn"), () =>
+  [{ op: 'become', what: { t: 'self' }, mods: [{ layer: '4', modify: { k: 'removeTypes', supertypes: [], types: ['creature'], subtypes: [] } }], dur: 'untilEOT' }]);
+
+/** "Put target face-up exiled card into its owner's graveyard" (CR 406.3): one everybody sees. */
+const exiledToYard: P<Steps> = map(seq(lit('put target'), opt(lit('face-up')), lit("exiled card into its owner's graveyard")), ([, up]) =>
+  [{ op: 'move', what: { t: 'target', i: 0, req: { what: 'object', filter: { zone: 'exile', ...(up ? { faceDown: false } : {}) }, min: 1, max: 1, text: up ? 'target face-up exiled card' : 'target exiled card' } }, to: 'graveyard' }]);
+
+/** "Target player returns each commander they control from the battlefield to the command zone" (CR 903.9). */
+const commandersHome: P<Steps> = map(seq(alt(map(lit('target player'), () => 'any' as const), map(lit('target opponent'), () => 'opponent' as const)), lit('returns each commander they control from the battlefield to the command zone')), ([players]) =>
+  [{ op: 'move', what: { t: 'each', filter: { commander: true, zone: 'battlefield' }, of: { t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } } }, to: 'command' }]);
+
 /** "Harness ~" (CR 701.64a): one already harnessed stays so. */
 const harness: P<Steps> = map(seq(word('harness'), lit('~')), () => [{ op: 'designate', what: { t: 'self' }, as: 'harnessed' }]);
 
@@ -107,5 +119,5 @@ const onlyMore: P<Steps> = map(seq(lit('you can cast only'), number, lit('more (
 
 /** "Unless its controller pays mana equal to the greatest power among creatures you control." */
 export const unlessWorth: P<Quantity> = map(seq(lit('unless its controller pays mana equal to'), lazy(() => quantityPhrase)), ([, n]) => n);
-export const lastClauses: P<Steps>[] = [eachTucked, handOrBoard, unattachOne, dividedEvenly, theyShuffle, hitCant, aimsAtAimed, onlyMore, harness, overflowsToMana, restToYards];
+export const lastClauses: P<Steps>[] = [eachTucked, handOrBoard, unattachOne, dividedEvenly, theyShuffle, hitCant, aimsAtAimed, onlyMore, exiledToYard, commandersHome, harness, noCreature, overflowsToMana, restToYards];
 export const lastAcross: P<Steps> = alt(eachDigs, swapWithTop, dividedOrTwice, onePerKick, fameOrFortune, counteredInTime, asMuchToItself);

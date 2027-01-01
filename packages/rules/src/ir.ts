@@ -176,7 +176,7 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
   | { kind: 'keyword'; kw: KeywordId; n?: number; /** Kicker only: "X can't be 0". */ xMin?: number; /** "Firebending X, where X is ...": the number, worked out as the ability resolves. */ x?: Quantity; cost?: CostIR;
       /** "The flashback cost is equal to its mana cost" (CR 702.34a), of a keyword given to a card in a graveyard; cost is then what is paid on top of it. A card without a mana cost cannot be cast so (CR 118.6). */
       ownManaCost?: true; filter?: ObjectFilter; arg?: string;
-      /** Equip only: what is said of the ability after its cost, as on any activated ability. */
+      /** Equip, and crew its limit: what is said of the ability after its cost, as on any activated ability. */
       less?: AbilityOf<'activated'>['less']; limit?: 'oncePerTurn';
       /** Protection and hexproof that a static ability gives: "from each of its colors"; the filter is then worked out in layer 6 for each permanent (layers.ts, CR 613.1f), and until then nothing fits it. */
       quality?: KeywordQuality;
@@ -1637,6 +1637,8 @@ export interface Trait {
   colorOfIt?: true;
   /** "With the least power", "with the greatest mana value among creatures your opponents control": one of among, and none of among has less (or more). */
   extreme?: { stat: 'power' | 'toughness' | 'manaValue'; least?: true; among: ObjectFilter };
+  /** "The top creature card of your graveyard": of this kind, with none of the kind above it there (CR 404.3). */
+  topmost?: ObjectFilter;
   /** "Created with ~": a token an ability of the source made (GameObject.madeBy). */
   madeBySource?: true;
   /** "That has an activated ability with {T} in its cost" (CR 602.1a). */
@@ -1822,7 +1824,7 @@ export interface ObjectFilter {
   /** "with base power 0" (CR 208.4b). */
   basePower?: number;
   /** A graveyard card that was put there this turn: from the battlefield, from anywhere, from a library, from anywhere other than the battlefield (CR 400.7); 'milled': by being milled (CR 701.17). */
-  diedThisTurn?: true | 'anywhere' | 'library' | 'elsewhere' | 'milled';
+  diedThisTurn?: true | 'anywhere' | 'library' | 'elsewhere' | 'milled' | /** Its owner cycled or discarded it (CR 701.9a, 702.29a). */ 'discarded';
   /** "With mana value less than or equal to the number of counters among permanents you control". */
   manaValueAmong?: true;
   /** "With mana value less than or equal to the number of cards in its controller's graveyard": of the player who controls the object asked about. */
@@ -2158,7 +2160,7 @@ export type ConditionIR =
   /** "if it's the first end step of the turn" (CR 500.9). */
   | { c: 'firstEndStep' }
   /** "During your end step" (CR 513). */
-  | { c: 'endStep'; whose: 'your' }
+  | { c: 'endStep'; whose: 'your' | 'opponent' }
   /** "if it's a combat phase"; first: "the first combat phase of the turn" (CR 506.1, 500.8). */
   | { c: 'combatPhase'; first?: true; whose?: 'your' }
   | { c: 'not'; cond: ConditionIR }

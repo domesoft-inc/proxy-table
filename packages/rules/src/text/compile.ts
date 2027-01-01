@@ -201,6 +201,9 @@ function readKnownKeyword(text: string, ctx: ParseCtx): KeywordRead | null {
 
 /** "Equip {3}. This ability costs {1} less to activate for each other Equipment you control.", "Equip {0}. Activate only once each turn." (CR 702.6a, 602.5b). */
 function equipSaidMore(text: string, ctx: ParseCtx): KeywordRead | null {
+  const crew = /^(Crew \d+)\. Activate only once each turn\.?$/i.exec(text.trim());
+  const crewed = crew ? whole(keywordRead)(lex(strip(crew[1] as string)), 0, ctx)?.v : undefined;
+  if (crewed?.kw === 'crew') return { ...crewed, limit: 'oncePerTurn' };
   const m = /^(Equip\b[^.]*)\. (?:This ability costs (\{\d+\}|\{x\}) less to activate(?: (if|for each)|, (where x is)) ([^."]+)|(Activate only once each turn))\.?$/i.exec(text.trim());
   const equip = m ? whole(keywordRead)(lex(strip(m[1] as string)), 0, ctx)?.v : undefined;
   if (!m || equip?.kw !== 'equip') return null;
@@ -696,7 +699,7 @@ function settleThatPlayer(body: AbilityBody): AbilityBody {
       case 'eachDoes': { const was = st.named; st.named = true; out = { ...s, body: eff(s.body) as EffectIR }; st.named = was || s.whoRef !== undefined || s.who === 'targetPlayer' || s.who === 'targetOpponent'; break; }
       // A delayed trigger for one player's step names that player itself (TriggerIR of).
       // ("... deals combat damage to that player this turn": with no player spoken of there is nobody to watch.)
-      case 'delayed': out = s.when.of === 'thatPlayer' && s.when.ev === 'dealsDamage' && !st.named ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : s.when.of !== undefined || (NAMES_A_PLAYER.includes(s.when.ev) && s.when.ev !== 'step' && s.when.whose !== 'your') ? s : { ...s, body: eff(s.body) as EffectIR }; break;
+      case 'delayed': out = s.when.of === 'thatPlayer' && s.when.ev === 'dealsDamage' && !st.named ? { op: 'manual', text: cap(effectText({ steps: [s] })) } : s.when.of !== undefined || (NAMES_A_PLAYER.includes(s.when.ev) && s.when.ev !== 'step' && s.when.whose !== 'your') || (s.when.ev === 'dealsDamage' && !s.when.victim && !s.when.or && s.when.whose !== undefined && s.when.whose !== 'your') ? s : { ...s, body: eff(s.body) as EffectIR }; break;
       default: {
         // The condition of a card found names its own player ("if an opponent controls more lands than you").
         const own = ownWords(s.op === 'search' && s.mayEnter ? { ...s, mayEnter: {} } : s);

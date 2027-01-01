@@ -78,7 +78,7 @@ const buriedCondition: P<ConditionIR> = map(seq(some, opt(lit('you controlled'))
 export const turnedCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(buriedCondition,
   // "A creature not named ~ died this turn" (CR 201.5).
   map(lit('a creature not named ~ died this turn'), () => ({ c: 'compare' as const, a: { turned: 'died' as const, filter: { types: ['creature' as const], not: { namedAsSelf: true as const } }, who: 'anyone' as const }, cmp: '>=' as const, b: 1 })),
-  map(seq(some, alt(map(word('died'), () => 'died' as const), map(entered, () => 'entered' as const)), under, thisTurn), ([s, turned, who]) => {
+  map(seq(some, alt(map(word('died'), () => 'died' as const), map(entered, () => 'entered' as const), map(leftIt, () => 'left' as const)), under, thisTurn), ([s, turned, who]) => {
   const q = kept(s.f, turned, who);
   if (q === null) return null;
   const plain = plainest(q);

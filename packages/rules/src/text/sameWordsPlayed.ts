@@ -119,6 +119,13 @@ export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => s
   // Two things it is given, one of them quoted: as if it were said in one go.
   [/\b(becomes an? \d+\/\d+ [A-Z][A-Za-z ]* (?:artifact )?creature) and gains ([a-z ]+(?:, [a-z ]+)*),? and (?=")/g, '$1 with $2 and '],
   [/\b(spell, it enters with [^.\n]*counters? on it) and gains /g, '$1 and it gains '],
+  [/\b([Ss])acrifice each other (creature|artifact|enchantment|land|permanent) you control\b/g, '$1acrifice all other $2s you control'],
+  [/\b(Destroy target creature\b[^.\n]*\. If )another creature died this turn\b/g, '$1a creature besides it died this turn'],
+  [/\b(under that player's control at the beginning of )their (next (?:upkeep|end step|turn))\b/g, "$1that player's $2"],
+  [/\b(prevent that damage and )that creature's owner shuffles it\b/g, '$1its owner shuffles it'],
+  [/\bReturn to your hand all cards in your graveyard that you (cycled or discarded|discarded) this turn\b/g, 'Return all cards in your graveyard that you $1 this turn to your hand'],
+  // CR 702.135a.
+  [/\b(has|have|gains?) afterlife 1\b/g, '$1 "When this creature dies, create a 1/1 white and black Spirit creature token with flying"'],
   // CR 702.186b: what the infinity sign stands for.
   [/^\u221e \u2014 ([^\n"]+)$/gm, 'As long as ~ is harnessed, it has "$1"'],
   [/\bExile all opponents' graveyards\./g, "Exile each opponent's graveyard."],
