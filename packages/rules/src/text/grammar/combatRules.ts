@@ -3,8 +3,9 @@
 // is read whole or not at all: a restriction half read would refuse plays the card allows.
 import type { CombatRuleIR, Comparison, CostIR, Duration, KeywordId, ObjectFilter, Ref, RuleModIR, StaticIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lit, map, opt, punct, seq, word } from './kit.js';
+import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { manaRun } from './cost.js';
+import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { itRef, objectRef, target } from './target.js';
@@ -56,6 +57,9 @@ const unlessPaid: P<{ cost: CostIR; each: boolean }> = map(
   ([, , , mana, each]) => (mana.length > 0 ? { cost: manaCost(mana), each: each !== undefined } : null),
 );
 
+/** "can't attack you", "can't attack you or planeswalkers you control". */
+const cantAttackYours: P<'you' | 'yours'> = map(seq(lit("can't attack you"), opt(lit('or planeswalkers you control'))), ([, walkers]) => (walkers === undefined ? 'you' as const : 'yours' as const));
+
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
 
 /** What static.ts's change() reads first: combat rules about the affected objects. */
@@ -72,13 +76,17 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     map(seq(lit("can't attack unless"), word('a', 'an'), filterPhrase, lit('is also attacking')), ([, , f]) =>
       (f.plural || f.f.zone !== undefined || f.f.attacking !== undefined ? null : [rule({ k: 'cantAttackUnless', affected: who, cond: { c: 'controls', filter: sortFilter({ ...f.f, attacking: true }) } })])),
     // CR 508.1g, 509.1d: costs to attack and to block.
-    map(seq(lit("can't attack you unless their (controller|controllers)"), word('pays', 'pay'), manaRun, alt(eachOfThem, lit("for each creature they control that's attacking you"))), ([, , mana]) =>
-      (many && mana.length > 0 ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender: 'you' })] : null)),
+    map(seq(cantAttackYours, lit('unless their (controller|controllers)'), word('pays', 'pay'), manaRun, alt(eachOfThem, lit("for each creature they control that's attacking you"))), ([defender, , , mana]) =>
+      (many && mana.length > 0 ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender })] : null)),
+    // "Each creature with a counter on it can't attack you unless its controller pays {X}, where X is the number of counters on that creature."
+    map(seq(cantAttackYours, lit('unless its controller pays'), manaRun, punct(','), lit('where x is the number of counters on that creature')), ([defender, , mana]) =>
+      (many && mana.some((s) => s.kind === 'x') ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender, perCounters: true })] : null)),
     map(seq(lit("can't attack or block"), paid), ([, cost]) => [rule({ k: 'attackCost', affected: who, cost }), rule({ k: 'blockCost', affected: who, cost })]),
     map(seq(lit("can't attack"), paid), ([, cost]) => [rule({ k: 'attackCost', affected: who, cost })]),
     map(seq(lit("can't block"), paid), ([, cost]) => [rule({ k: 'blockCost', affected: who, cost })]),
     // CR 509.1b.
     map(lit("can't be blocked by more than one creature"), () => [rule({ k: 'maxBlockers', affected: who, n: 1 })]),
+    map(seq(lit("can't be blocked except by"), number, lit('or more creatures')), ([, n]) => (n >= 2 ? [rule({ k: 'minBlockers', affected: who, n })] : null)),
     // CR 509.1a.
     map(lit('can block an additional creature each combat'), () => [rule({ k: 'extraBlocks', affected: who, n: 1 })]),
     map(lit('can block any number of creatures'), () => [rule({ k: 'extraBlocks', affected: who, n: null })]),
@@ -113,7 +121,7 @@ const unblockedTarget: P<Ref> = map(seq(lit('target unblocked'), opt(word('attac
 
 const opposing: P<Ref> = map(lit('(all|each) opposing (creatures|creature)'), () => ({ t: 'each' as const, filter: { types: ['creature' as const], controller: 'opponent' as const } }));
 const pronoun: P<Ref> = alt(itRef, map(word('they'), () => ({ t: 'it' as const })));
-const subject: P<Ref> = alt(unblockedTarget, opposing, objectRef, pronoun);
+const subject: P<Ref> = alt(unblockedTarget, opposing, map(lit('each of those creatures'), (): Ref => ({ t: 'it', noun: 'creature', each: true })), objectRef, pronoun);
 
 /** One object for sure: its cost needs no "for each". */
 const single = (r: Ref): boolean => r.t === 'self' || r.t === 'enchanted' || r.t === 'equipped' || (r.t === 'target' && r.req.max === 1);
@@ -127,19 +135,35 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
   };
   const whom: P<Ref> = alt<P<Ref>[]>(map(lit('~'), () => ({ t: 'self' as const })), target, what.t === 'it' ? (() => null) : itRef);
   return alt<P<Steps>[]>(
+    // "... can't be blocked by creatures with greater power this combat" ends with the combat (CR 511.3).
+    map(seq(lit("can't be blocked"), anyBlockedBy, lit('this combat')), ([, b]) => (lead === undefined ? [step(what, { k: 'cantBeBlockedBy', ...b }, 'untilEOT', true)] : null)),
     map(seq(lit("can't be blocked"), opt(duration), anyBlockedBy, opt(duration)), ([, d1, b, d2]) => {
       const dur = one(d1, d2);
       return dur === null ? null : [step(what, { k: 'cantBeBlockedBy', ...b }, dur)];
     }),
+    // CR 510.1a, and with the duration said first "can attack as though it didn't have defender" (CR 702.3b).
+    map(seq(lit('(assigns|assign) combat damage equal to (its|their) toughness rather than (its|their) power'), opt(duration)), ([, d]) => {
+      const dur = one(d);
+      return dur === null ? null : [step(what, { k: 'damageByToughness' }, dur)];
+    }),
+    map(lit("can attack as though (it|they) didn't have defender"), () => (lead === undefined ? null : [{ op: 'rule' as const, what, rule: 'ignoresDefender' as const, dur: lead }])),
     // CR 509.1b: at most one blocker.
     map(seq(lit("can't be blocked by more than one creature"), opt(duration)), ([, d]) => {
       const dur = one(d);
       return dur === null ? null : [step(what, { k: 'maxBlockers', n: 1 }, dur)];
     }),
+    map(seq(lit("can't be blocked"), opt(duration), lit('except by'), number, lit('or more creatures'), opt(duration)), ([, d1, , n, , d2]) => {
+      const dur = one(d1, d2);
+      return dur === null || n < 2 ? null : [step(what, { k: 'minBlockers', n }, dur)];
+    }),
     // CR 508.1d: "attack you this turn if able", or with the duration said first "attack you each combat if able".
     map(seq(word('attacks', 'attack'), word('you'), turnOrCombat, lit('if able')), ([, , combat]) =>
       (lead === undefined ? [step(what, { k: 'mustAttackYou' }, 'untilEOT', combat)] : null)),
     map(seq(word('attacks', 'attack'), lit('you each combat if able')), () => (lead === undefined ? null : [step(what, { k: 'mustAttackYou' }, lead)])),
+    // The same of another player: "~ attacks that player this combat if able".
+    map(seq(word('attacks', 'attack'), lit('that player'), turnOrCombat, lit('if able')), ([, , combat]) =>
+      (lead === undefined ? [step(what, { k: 'mustAttackYou', who: 'thatPlayer' }, 'untilEOT', combat)] : null)),
+    map(seq(word('attacks', 'attack'), lit('that player each combat if able')), () => (lead === undefined ? null : [step(what, { k: 'mustAttackYou', who: 'thatPlayer' }, lead)])),
     // CR 509.1c: requirements to block.
     map(seq(alt(word('blocks', 'block'), lit('must block')), turnOrCombat, lit('if able')), ([, combat]) =>
       (lead === undefined ? [step(what, { k: 'mustBlock' }, 'untilEOT', combat)] : null)),
@@ -162,10 +186,18 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
       return dur === null ? null : [step(what, { k: 'extraBlocks', n: null }, dur)];
     }),
     // CR 508.1c: the player who made the effect, not their planeswalkers.
-    map(seq(lit("can't attack you"), opt(duration)), ([, d]) => {
-      const dur = one(d);
-      return dur === null ? null : [step(what, { k: 'cantAttackYou' }, dur)];
+    // "Until your next turn, creatures can't attack you unless their controller pays {2} for each of those creatures."
+    map(seq(cantAttackYours, opt(duration), unlessPaid, opt(duration)), ([defender, d1, paid, d2]) => {
+      const dur = one(d1, d2);
+      return dur === null || what.t !== 'each' || !paid.each ? null : [step(what, { k: 'attackCost', cost: paid.cost, defender }, dur)];
     }),
+    map(seq(cantAttackYours, opt(duration)), ([whose, d]) => {
+      const dur = one(d);
+      return dur === null ? null : [step(what, { k: 'cantAttackYou', ...(whose === 'yours' ? { walkers: true as const } : {}) }, dur)];
+    }),
+    // "... for as long as it has a vow counter on it" (CR 611.2b).
+    map(seq(cantAttackYours, lit('for as long as (it|they) (has|have)'), word('a', 'an'), counterKind, lit('counter on (it|them)')), ([whose, , , kind]) =>
+      (lead !== undefined || what.t === 'each' ? null : [{ ...step(what, { k: 'cantAttackYou', ...(whose === 'yours' ? { walkers: true as const } : {}) }, 'permanent'), whileCounter: kind } as StepIR])),
     // CR 509.1h.
     map(lit('becomes blocked'), () => (lead === undefined ? [{ op: 'becomeBlocked' as const, what }] : null)),
   );
@@ -180,6 +212,9 @@ export const combatClause: P<Steps> = alt<P<Steps>[]>(
     const who = subject(t, lead.i, c);
     return who ? predicate(who.v, lead.v)(t, who.i, c) : null;
   },
+  // "That player can't attack you or permanents you control during their next turn" (CR 508.1c): no creature of theirs can.
+  map(seq(lit("that player can't attack you"), opt(alt(lit('or permanents you control'), lit('or planeswalkers you control'))), lit('during their next turn')), ([, walkers]) =>
+    [step({ t: 'each', filter: { types: ['creature'], controller: 'thatPlayer' } }, { k: 'cantAttackYou', ...(walkers !== undefined ? { walkers: true as const } : {}), inNextTurnOf: 'thatPlayer' }, 'untilEOT')]),
   // "All creatures able to block target creature this turn do so" (CR 509.1c). The time must be said.
   map(seq(lit('all creatures able to block'), alt(map(lit('~'), () => ({ t: 'self' as const })), target, itRef), alt(map(seq(turnOrCombat, lit('do so')), ([cb]) => cb), map(seq(lit('do so'), turnOrCombat), ([, cb]) => cb))),
     ([, what, combat]) => [step(what, { k: 'lure' }, 'untilEOT', combat)]),

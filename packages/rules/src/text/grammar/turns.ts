@@ -1,7 +1,7 @@
 // Extra turns and phases, skipping, ending the turn (CR 500.7, 500.8, 500.11, 614.10, 725), as
 // instructions of an effect and as static abilities. Each wording is read whole or not at all: a
 // turn or a phase too many, or one too few, is not something the table shrugs off.
-import type { ConditionIR, PlayerRef, SkipWhat, StaticIR, StepIR } from '../../ir.js';
+import type { ConditionIR, ObjectFilter, PlayerRef, SkipWhat, StaticIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { asLongAs } from './condition.js';
@@ -40,6 +40,7 @@ const extraTurnWithEndStep: P<Steps> = map(
 
 const afterThis = alt(lit('after this phase'), lit('after this main phase'), lit('after this combat phase'), lit('after this one'));
 const thereIs = alt(lit('there is'), lit("there's"));
+const secondMain = lit('after the second main phase this turn');
 const phases: P<Phases> = alt<P<Phases>[]>(
   map(lit('an additional combat phase followed by an additional main phase'), () => ['combat', 'main']),
   map(lit('an additional combat phase'), () => ['combat']),
@@ -49,6 +50,7 @@ const phases: P<Phases> = alt<P<Phases>[]>(
 const extraPhase: P<Steps> = alt<P<Steps>[]>(
   map(seq(afterThis, opt(punct(',')), thereIs, phases), ([, , , list]) => one({ op: 'extraPhase', phases: list })),
   map(seq(thereIs, phases, afterThis), ([, list]) => one({ op: 'extraPhase', phases: list })),
+  map(seq(secondMain, opt(punct(',')), thereIs, phases), ([, , , list]) => one({ op: 'extraPhase', phases: list, after: 'secondMain' })),
   // "untap it after this phase and there is an additional combat phase after this one": it untaps as that phase begins.
   map(seq(word('untap'), objectRef, lit('after this phase'), opt(punct(',')), word('and'), thereIs, phases, opt(afterThis)), ([, what, , , , , list]) =>
     one({ op: 'extraPhase', phases: list, untap: what })),
@@ -92,9 +94,17 @@ const ending: P<Steps> = alt<P<Steps>[]>(
  * "Untap all creatures that attacked this turn" (CR 508.1): what goes with an additional combat
  * phase. "You control" may follow; the creatures are those the turn's log has as declared attackers.
  */
-const untapAttacked: P<Steps> = map(
+const attackers: P<ObjectFilter> = map(
   seq(word('untap'), word('all', 'each'), word('creatures', 'creature'), opt(lit('you control')), lit('that attacked this turn')),
-  ([, , , yours]) => one({ op: 'untap', what: { t: 'each', filter: { types: ['creature'], ...(yours !== undefined ? { controller: 'you' as const } : {}), attackedThisTurn: true } } }),
+  ([, , , yours]) => ({ types: ['creature'], ...(yours !== undefined ? { controller: 'you' as const } : {}), attackedThisTurn: true }),
+);
+const untapAttacked: P<Steps> = map(attackers, (filter) => one({ op: 'untap', what: { t: 'each', filter } }));
+const untapGroup: P<ObjectFilter> = alt(attackers, map(lit('untap all creatures you control'), (): ObjectFilter => ({ types: ['creature'], controller: 'you' })));
+
+/** "... there's an additional combat phase. At the beginning of that combat, untap all creatures you control.": the two sentences read together, the untapping being part of that phase's beginning. */
+const phaseWithUntap: P<Steps> = map(
+  seq(extraPhase, punct('.'), lit('at the beginning of that combat'), opt(punct(',')), untapGroup),
+  ([[extra], , , , filter]) => (extra?.op !== 'extraPhase' || extra.untap || extra.phases[0] !== 'combat' ? null : one({ ...extra, untapEach: filter })),
 );
 
 const leaveCombat: P<Steps> = map(seq(word('remove'), objectRef, lit('from combat')), ([, what]) => one({ op: 'removeFromCombat', what }));
@@ -103,7 +113,7 @@ const leaveCombat: P<Steps> = map(seq(word('remove'), objectRef, lit('from comba
 export const turnClauses: P<Steps>[] = [map(extraTurn, one), extraPhase, skipNext, ending, leaveCombat, untapAttacked];
 
 /** Instructions of this file that run over a full stop. */
-export const turnSentences: P<Steps> = extraTurnWithEndStep;
+export const turnSentences: P<Steps> = alt(extraTurnWithEndStep, phaseWithUntap);
 
 // ---------------------------------------------------------------------------------------------
 // Static abilities (CR 614.10): "skip your draw step", "players skip their untap steps"

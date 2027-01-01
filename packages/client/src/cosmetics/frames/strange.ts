@@ -1,5 +1,5 @@
 // Borders that should not exist.
-import { border, around, rail, sweep, poly, dot, sparkle, text, edge, frac, strokeBox, TAU } from './kit.js';
+import { border, around, rail, sweep, poly, dot, sparkle, text, edge, frac, TAU } from './kit.js';
 
 export const constellation = border('constellation', 'Star Chart', 'rare', 'Stars join into constellations as they drift.', (p) => {
   const { c, r, u, s, rand } = p;

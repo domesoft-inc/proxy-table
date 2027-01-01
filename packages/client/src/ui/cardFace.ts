@@ -2,10 +2,14 @@
 // plain back for hidden cards. Image results are cached here per card, because the resolver does
 // not remember errors and a re-render must never reload or flicker an image.
 import type { Card, CardRef } from '@proxytable/shared';
+import type { PictureSize } from '../data/shrinkImage.js';
 import { h, manaCostEl } from './dom.js';
 import { initialOf, isLandCard, refKey } from './viewModel.js';
 
-export type ImageProvider = (ref: CardRef) => Promise<string | null>;
+/** `size`: 'table' for a card on the table; 'full' to read it by. */
+export type ImageProvider = (ref: CardRef, size: PictureSize) => Promise<string | null>;
+
+const keyOf = (ref: CardRef, size: PictureSize): string => `${size}:${refKey(ref)}`;
 
 export interface ImageCacheOptions {
   /** The clock, in ms. Default: Date.now. */
@@ -65,17 +69,17 @@ export class ImageCache {
    * The known result: a URL, null (draw the text face), or undefined (not resolved yet, or a failed
    * one whose wait is over). A card that peeks undefined asks for the picture with `load`.
    */
-  peek(ref: CardRef): string | null | undefined {
-    return this.current(refKey(ref))?.url;
+  peek(ref: CardRef, size: PictureSize = 'full'): string | null | undefined {
+    return this.current(keyOf(ref, size))?.url;
   }
 
-  load(ref: CardRef): Promise<string | null> {
-    const key = refKey(ref);
+  load(ref: CardRef, size: PictureSize = 'full'): Promise<string | null> {
+    const key = keyOf(ref, size);
     const known = this.current(key);
     if (known) return Promise.resolve(known.url);
     let job = this.pending.get(key);
     if (!job) {
-      job = this.provider(ref)
+      job = this.provider(ref, size)
         .catch(() => null)
         .then((url) => {
           this.record(key, url);
@@ -88,13 +92,13 @@ export class ImageCache {
   }
 
   /** An <img> showed this picture: later failures start from the short wait again. */
-  markLoaded(ref: CardRef): void {
-    this.failures.delete(refKey(ref));
+  markLoaded(ref: CardRef, size: PictureSize = 'full'): void {
+    this.failures.delete(keyOf(ref, size));
   }
 
   /** An <img> failed to load this URL: draw the text face, and try again after a wait. */
-  markBroken(ref: CardRef): void {
-    this.record(refKey(ref), null);
+  markBroken(ref: CardRef, size: PictureSize = 'full'): void {
+    this.record(keyOf(ref, size), null);
   }
 }
 
@@ -154,37 +158,38 @@ export function cardBack(): HTMLElement {
 
 /**
  * The art area for a known card: the cached image if there is one, else the text face, swapped
- * to the image once it resolves. A card missing from the index gets a "missing" tag.
+ * to the image once it resolves. A card missing from the index gets a "missing" tag. `size`: 'table'
+ * where the card is drawn no larger than on the table.
  */
-export function cardArt(ref: CardRef, data: Card | undefined, images: ImageCache, alt?: string): HTMLElement {
+export function cardArt(ref: CardRef, data: Card | undefined, images: ImageCache, alt?: string, size: PictureSize = 'full'): HTMLElement {
   const art = h('div.card-art');
   const face = textFace(data, ref);
   // A printing its owner has and this player cannot get: any picture of the card is better than none.
   const plain: CardRef | null = ref.set || ref.num ? { name: ref.name, set: '', num: '' } : null;
   const showOther = (): void => {
-    if (plain) void images.load(plain).then((url) => url && showImage(url, plain));
+    if (plain) void images.load(plain, size).then((url) => url && showImage(url, plain));
   };
   const showImage = (url: string, of: CardRef = ref): void => {
     const img = h('img', { alt: alt ?? data?.name ?? ref.name, draggable: false, decoding: 'async' });
     img.onerror = () => {
-      images.markBroken(of);
+      images.markBroken(of, size);
       img.remove();
       if (!face.isConnected) art.prepend(face);
       if (of === ref) showOther();
     };
     img.onload = () => {
       face.remove();
-      images.markLoaded(of);
+      images.markLoaded(of, size);
     };
     img.src = url;
     art.prepend(img);
   };
-  const known = images.peek(ref);
+  const known = images.peek(ref, size);
   if (typeof known === 'string') showImage(known);
   else {
     art.append(face);
     if (known === undefined) {
-      void images.load(ref).then((url) => {
+      void images.load(ref, size).then((url) => {
         if (url) showImage(url);
         else showOther();
       });

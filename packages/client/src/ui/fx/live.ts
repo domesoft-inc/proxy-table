@@ -49,6 +49,9 @@ export function liveEffects(rules: RulesController): (events: readonly { e: unkn
     act.stage.volume = gainFor('cards');
     const board = boardOf(rules);
     const steps = plan(events.map((event) => event.e as { k: string }), board, memory);
+    // Not saved up while nobody can see the table: they would run into each other. The table's own
+    // sounds (audio/register.ts) still say what happens.
+    if (act.unseen()) return;
     // After the table has been redrawn for the same news.
     if (steps.length > 0) setTimeout(() => void perform(steps, board), 60);
   };

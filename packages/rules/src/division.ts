@@ -5,14 +5,16 @@
 // split is kept on the stack object (StackData.division, parallel to its targets written out in
 // one list) and is not changed afterwards: a target that is illegal on resolution gets nothing,
 // and its share goes to nobody (CR 608.2b).
+import { creatureTypesOf, everyCreatureType } from './creatureTypes.js';
+import { timelyAnyway } from './castWays.js';
 import { makePrompt } from './agenda.js';
 import { effectSteps, isLegalTarget, targetSlots } from './casting.js';
 import { emit } from './events.js';
 import { clone } from './clone.js';
-import type { Quantity, Ref, StepIR, TargetReq } from './ir.js';
+import type { Quantity, Ref, StepIR, TargetReq, TotalStat } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Prompt } from './prompts.js';
-import { allChars } from './characteristics.js';
+import { allChars, chars } from './characteristics.js';
 import type { ModeLists } from './modes.js';
 import { chosenSteps, modeLists } from './modes.js';
 import type { GameObject, GameState, Seat, StackData, Target } from './state.js';
@@ -36,9 +38,11 @@ function dividedStep(steps: readonly StepIR[], lists: ModeLists): { step: Divide
  * announced X (CR 601.2b comes first), or a number bound on the stack object. null for anything
  * that can only be told on resolution: the reader lets no such amount through.
  */
-function totalOf(st: StackData, n: Quantity): number | null {
+function totalOf(state: GameState, lib: CardLibrary, obj: GameObject, st: StackData, n: Quantity): number | null {
   if (typeof n === 'number') return Math.max(0, Math.floor(n));
   if ('x' in n) return st.x ?? 0;
+  // "Where X is the greatest power among creatures you control as you cast this spell": what it is while the spell is announced (CR 601.2d).
+  if ('asCast' in n) { const v = quantity(state, lib, n.asCast, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib }); return v === null ? null : Math.max(0, Math.floor(v)); }
   if ('bound' in n) { const b = st.bindings[n.bound]; return b && 'n' in b ? Math.max(0, Math.floor(b.n)) : null; }
   return null;
 }
@@ -54,10 +58,17 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
   const lists = st ? modeLists(steps, st) : [];
   const slots = targetSlots(steps, lists);
   const d = dividedStep(steps, lists);
-  const total = d && st ? totalOf(st, d.step.n) : null;
+  const total = d && st ? totalOf(state, lib, obj, st, d.step.n) : null;
   // "Up to X target creatures" (CR 107.3): the X as things stand while the targets are chosen; one the engine can't tell is left to the player.
   const itLki = st?.bindings.itLki;
-  const upTo = (req: TargetReq): TargetReq => {
+  // Cast as though it had flash because of what it targets: it may target only that (CR 601.3c).
+  // Only while being cast (not new targets for it later, or for a copy), and only when nothing else gives the timing.
+  const d0 = st?.kind === 'spell' && st.castFrom !== null && !st.complete ? chars(state, lib, obj.id) : null;
+  const early = d0 && !timelyAnyway(state, lib, obj.controller, d0)
+    ? d0.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'flashIfTargets' ? [m.rule.filter] : [])) : []))[0]
+    : undefined;
+  const upTo = (req: TargetReq, i: number): TargetReq => {
+    if (early) req = { ...req, filter: { ...req.filter, ...early } };
     if (req.onePer) {
       const seats = req.onePer === 'opponent' ? opponentsOf(state, obj.controller) : state.players.map((_p, i) => i as Seat);
       // "Counter up to one target spell that player controls": the groups are of the zone the targets come from.
@@ -68,13 +79,31 @@ export function announcedReqs(state: GameState, lib: CardLibrary, obj: GameObjec
       const needed = req.min === 0 ? 0 : groups.filter((ids) => ids.some((id) => isLegalTarget(state, lib, obj, req, { obj: id }))).length;
       return { ...req, min: needed, max: seats.length, groups };
     }
+    if (req.share) {
+      // Of the target before it as well, which may lie in another zone ("a card from your graveyard that shares a card type with it").
+      const zones = new Set([req, ...(req.shareWithPrevious ? slots.slice(i - 1, i).map((s) => s.req) : [])].map((r) => r.filter?.zone ?? 'battlefield'));
+      const board = [...zones].flatMap((zone) => allChars(state, lib, zone));
+      // A changeling (CR 702.73a) has every type there is here, and '*' for another changeling.
+      const every = [...new Set(board.flatMap((c) => creatureTypesOf(c))), '*'];
+      const kinds = Object.fromEntries(board.map((c) => [c.id, req.share !== 'creatureType' ? [...c.types]
+        : everyCreatureType(c) && (c.types.includes('creature') || c.types.includes('kindred')) ? every : creatureTypesOf(c)]));
+      return { ...req, kinds };
+    }
+    const board = req.apartPlayers || req.atMost || req.equal ? allChars(state, lib, req.filter?.zone ?? 'battlefield') : [];
+    const valuesOf = (stat: TotalStat): Record<string, number> => Object.fromEntries(board.map((c) => [c.id, c[stat] ?? 0]));
+    // "Controlled by different players", "with total power 10 or less", "with equal toughness": judged over the targets together (targetChoice.ts).
+    if (req.apartPlayers) return { ...req, groups: state.players.map((_p, i) => board.filter((c) => c.controller === i).map((c) => c.id)) };
+    if (req.atMost) return { ...req, atMost: { ...req.atMost, values: valuesOf(req.atMost.stat) } };
+    if (req.equal) return { ...req, equal: { ...req.equal, values: valuesOf(req.equal.stat) } };
     if (req.upTo === undefined || !st) return req;
-    const n = totalOf(st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) ?? (itLki && 'lki' in itLki ? itLki.lki : null) });
+    const n = totalOf(state, lib, obj, st, req.upTo) ?? quantity(state, lib, req.upTo, { controller: obj.controller, source: st.source, lki: st.sourceLki, lib, it: itOf(state, lib, st.bindings) ?? (itLki && 'lki' in itLki ? itLki.lki : null) });
     const { upTo: _u, exactly, ...rest } = req;
     const max = Math.min(req.max, n === null ? req.max : Math.max(0, Math.floor(n)));
-    return { ...rest, max, ...(exactly && n !== null ? { min: max } : {}) };
+    // The number is said with the words, which speak of an X nobody was told (CR 107.3).
+    const text = n === null ? req.text : req.text.replace(/\bup to x\b/i, () => 'up to X (' + max + ')');
+    return { ...rest, text, max, ...(exactly && n !== null ? { min: max } : {}) };
   };
-  return slots.map((s) => ({ ...s, req: upTo(s.req) })).map((slot) => (d && total !== null && slot.i === d.i ? { ...slot.req, min: Math.min(slot.req.min, total), max: Math.min(slot.req.max, total) } : slot.req));
+  return slots.map((s, i) => ({ ...s, req: upTo(s.req, i) })).map((slot) => (d && total !== null && slot.i === d.i ? { ...slot.req, min: Math.min(slot.req.min, total), max: Math.min(slot.req.max, total) } : slot.req));
 }
 
 /** Where the divided requirement's targets sit in the stack object's targets written out in one list. */
@@ -90,7 +119,7 @@ function layout(state: GameState, lib: CardLibrary, obj: GameObject): { step: Di
   const slot = slots[at];
   if (!slot) return null;
   const before = st.targets.slice(0, at).reduce((n, list) => n + list.length, 0);
-  return { step: d.step, total: totalOf(st, d.step.n), among: st.targets[at] ?? [], before, flat: st.targets.reduce((n, list) => n + list.length, 0), req: slot.req };
+  return { step: d.step, total: totalOf(state, lib, obj, st, d.step.n), among: st.targets[at] ?? [], before, flat: st.targets.reduce((n, list) => n + list.length, 0), req: slot.req };
 }
 
 function setDivision(state: GameState, obj: GameObject, l: NonNullable<ReturnType<typeof layout>>, amounts: readonly number[]): void {

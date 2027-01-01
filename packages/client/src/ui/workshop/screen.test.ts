@@ -147,3 +147,78 @@ it('says that the record of a set was damaged, and only then', async () => {
   expect([alert().hidden, alert().textContent.includes('damaged')]).toEqual([false, true]);
   expect(rows().map((r) => r.textContent).join()).toContain('Gamma Elk');
 });
+
+it('looks up keywords: the group\'s own of every set first, as the set on screen is now', async () => {
+  const library = memoryDisk({
+    'customsets/A.xml': bytes(setFile(card('Alpha Ox', { text: 'Gloomstep (Whenever this creature attacks, draw a card.)' }))),
+    'customsets/B.xml': bytes(setFile(card('Beta Imp', { text: 'Flying, gloomstep' }))),
+  });
+  const root = await screen(library);
+  const dialog = (): FakeElement | undefined => root.elements().find((e) => e.attributes.get('aria-label') === 'Keywords' && e.attributes.get('role') === 'dialog');
+  const shown = (): string[] => dialog()!.elements().filter((e) => e.classList.contains('ws-keyword')).map((e) => e.textContent);
+  root.button('Keywords').click();
+  await until(() => dialog() !== undefined, 'the list of keywords');
+  const own = shown().find((t) => t.startsWith('Gloomstep'))!;
+  expect(own).toContain('2 cards in A, B');
+  expect(own).toContain('draw a card.');
+  expect(shown().indexOf(own)).toBeLessThan(shown().findIndex((t) => t.startsWith('Absorb')));
+
+  const search = dialog()!.find('the search box', (e) => e.tagName === 'input');
+  search.value = 'reach';
+  search.dispatch('input');
+  expect(shown()[0]).toMatch(/^Reach/);
+  search.value = 'no such words';
+  search.dispatch('input');
+  expect(shown()).toEqual([]);
+  expect(dialog()!.textContent).toContain('No keyword has that');
+  // What is behind it is out of the keyboard's reach while it is open.
+  const behind = (): boolean[] => dialog()!.parentNode!.childNodes.filter((n) => n !== dialog()).map((n) => (n as unknown as HTMLElement).inert);
+  expect(behind().every(Boolean)).toBe(true);
+  const layer = dialog()!.parentNode!;
+  dialog()!.button('Close').click();
+  expect(dialog()).toBeUndefined();
+  expect(layer.childNodes.some((n) => (n as unknown as HTMLElement).inert)).toBe(false);
+});
+
+it('keeps the keyboard in the list of keywords, and lists every set for a click made before the sets were read', async () => {
+  const library = memoryDisk({
+    'customsets/A.xml': bytes(setFile(card('Alpha Ox', { text: 'Gloomstep (Whenever this creature attacks, draw a card.)' }))),
+    'customsets/B.xml': bytes(setFile(card('Beta Imp', { text: 'Flying, gloomstep' }))),
+  });
+  const work = memoryDisk();
+  for (const set of ['A', 'B']) await work.write(`groups/${set}.xml.json`, bytes(JSON.stringify({ names: [], of: {}, anvil: ['alpha ox', 'beta imp'] })));
+  openWorkshop({ workshop: createWorkshop(library, work), library, showUploads: async () => '', copyCurrent: async () => '' });
+  const root = asFake(document.body);
+  // No waiting for the sets: the click comes first.
+  root.button('Keywords').click();
+  const dialog = (): FakeElement | undefined => root.elements().find((e) => e.attributes.get('aria-label') === 'Keywords' && e.attributes.get('role') === 'dialog');
+  await until(() => dialog() !== undefined, 'the list of keywords');
+  expect(dialog()!.elements().filter((e) => e.classList.contains('ws-keyword')).map((e) => e.textContent).find((t) => t.startsWith('Gloomstep'))).toContain('2 cards in A, B');
+
+  const search = dialog()!.find('the search box', (e) => e.tagName === 'input');
+  const close = dialog()!.button('Close');
+  const went: string[] = [];
+  search.focus = () => void went.push('search');
+  close.focus = () => void went.push('close');
+  let stopped = 0;
+  const tab = (target: FakeElement, shiftKey: boolean): void => dialog()!.dispatch('keydown', { key: 'Tab', shiftKey, target, preventDefault: () => void stopped++ });
+  tab(close, false);
+  tab(search, true);
+  expect(went).toEqual(['search', 'close']);
+  // Inside the dialog the key does what it always does.
+  tab(search, false);
+  tab(close, true);
+  expect(went).toHaveLength(2);
+  expect(stopped).toBe(2);
+});
+
+it('says which set the keywords leave out when its file cannot be read', async () => {
+  const library = memoryDisk({ 'customsets/A.xml': bytes(setFile(card('Alpha Ox'))), 'customsets/B.xml': bytes(setFile(card('Beta Imp'))) });
+  let broken = false;
+  const root = await screen({ ...library, read: (path) => (broken && path.endsWith('B.xml') ? Promise.reject(new Error('in use')) : library.read(path)) });
+  broken = true;
+  root.button('Keywords').click();
+  const dialog = (): FakeElement | undefined => root.elements().find((e) => e.attributes.get('aria-label') === 'Keywords' && e.attributes.get('role') === 'dialog');
+  await until(() => dialog() !== undefined, 'the list of keywords');
+  expect(dialog()!.textContent).toContain('could not be read: B.');
+});

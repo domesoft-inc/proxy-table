@@ -22,6 +22,8 @@ function marksOf(targets: readonly Target[]): Marks {
   return m;
 }
 
+const STAT_WORDS = { power: 'power', toughness: 'toughness', manaValue: 'mana value' } as const;
+
 export class PromptDraft {
   readonly id: string;
   /** Bumped when a pick changes what the panel shows (a typed number does not). */
@@ -330,30 +332,53 @@ export class PromptDraft {
     return power === null ? null : this.objs.reduce((sum, id) => sum + power(id), 0);
   }
 
+  /** What the picked cards have between them, for a choice with a limit on the total ("with total mana value 4 or less", CR 608.2d). */
+  picked(limit: { values: Record<string, number> }): number {
+    return this.objs.reduce((sum, id) => sum + (limit.values[id] ?? 0), 0);
+  }
+
+  /** Why the targets of one requirement cannot be sent together: their total, or that they differ (TargetReq atMost, equal). */
+  private together(i: number): string | null {
+    const b = this.prompt.body;
+    const req = b.k === 'targets' ? b.reqs[i] : undefined;
+    const ids = (this.chosen[i] ?? []).flatMap((t) => ('obj' in t ? [t.obj] : []));
+    const most = req?.atMost;
+    if (most?.values) {
+      const total = ids.reduce((sum, id) => sum + (most.values?.[id] ?? 0), 0);
+      if (total > most.n) return 'Total ' + STAT_WORDS[most.stat] + ' ' + total + ': no more than ' + most.n + ' for "' + req!.text + '".';
+    }
+    const values = req?.equal?.values;
+    return values && new Set(ids.map((id) => values[id])).size > 1 ? 'Those do not have equal ' + STAT_WORDS[req!.equal!.stat] + '.' : null;
+  }
+
   /** Why the draft cannot be sent yet, or null when it can. The engine still has the last word. */
   problem(): string | null {
     const b = this.prompt.body;
     switch (b.k) {
       case 'targets': {
         const bad = b.reqs.findIndex((r, i) => (this.chosen[i]?.length ?? 0) < r.min || (this.chosen[i]?.length ?? 0) > r.max);
-        return bad < 0 ? null : 'Choose ' + rangeText(b.reqs[bad]!.min, b.reqs[bad]!.max) + ' for "' + b.reqs[bad]!.text + '".';
+        if (bad >= 0) return 'Choose ' + rangeText(b.reqs[bad]!.min, b.reqs[bad]!.max) + ' for "' + b.reqs[bad]!.text + '".';
+        return b.reqs.map((_, i) => this.together(i)).find((p) => p !== null) ?? null;
       }
       case 'bottom':
         return this.objs.length === b.n ? null : 'Choose ' + b.n + ' card' + (b.n === 1 ? '' : 's') + '.';
       case 'chooseObjects': {
         if (this.objs.length < b.min || this.objs.length > b.max) return 'Choose ' + rangeText(b.min, b.max) + '.';
+        if (b.atMost && this.picked(b.atMost) > b.atMost.n) return 'Total ' + STAT_WORDS[b.atMost.stat] + ' ' + this.picked(b.atMost) + ': no more than ' + b.atMost.n + '.';
         const total = this.totalPower();
         return b.totalPower === undefined || total === null || total >= b.totalPower ? null : 'Total power ' + total + ': ' + b.totalPower + ' or more is needed.';
       }
       case 'modes':
-        return this.modes.length >= b.min && this.modes.length <= b.max ? null : 'Choose ' + rangeText(b.min, b.max) + ' modes.';
+        if (b.orNone && this.modes.length === 0) return null;
+        return this.modes.length >= b.min && this.modes.length <= b.max ? null : 'Choose ' + rangeText(b.min, b.max) + ' modes' + (b.orNone ? ', or none.' : '.');
       case 'x':
-        return this.n >= 0 && (b.max === null || this.n <= b.max) ? null : 'X must be 0 to ' + (b.max ?? 'any') + '.';
+        return this.n >= (b.min ?? 0) && (b.max === null || this.n <= b.max) ? null : 'X must be ' + (b.min ?? 0) + ' to ' + (b.max ?? 'any') + '.';
       case 'chooseNumber':
         return this.n >= b.min && this.n <= b.max ? null : 'Choose a number from ' + b.min + ' to ' + b.max + '.';
       case 'divide': {
         const sum = this.amounts.reduce((a, c) => a + c, 0);
         if (sum !== b.total) return 'Divide exactly ' + b.total + ' (now ' + sum + ').';
+        if (this.amounts.some((a, i) => a > (b.most?.[i] ?? a))) return 'One of them does not have that many.';
         return this.amounts.some((a) => a < b.min) ? 'Each gets at least ' + b.min + '.' : null;
       }
       case 'assignDamage': {

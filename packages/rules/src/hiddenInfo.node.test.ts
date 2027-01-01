@@ -77,10 +77,13 @@ function runSequence(seed: number): Failure | null {
   let views = new Map<Seat | null, ReturnType<typeof viewFor>>();
   let tokens = 0;
 
+  /** The cards that have been a face-down permanent or spell. */
+  const down = new Set<string>();
   const learn = (): void => {
     for (const obj of Object.values(state.objects)) {
       const name = cardName(state, lib, obj);
       if (name === null) continue;
+      if (obj.status.faceDown && (obj.zone === 'battlefield' || obj.zone === 'stack')) down.add(name);
       for (const v of VIEWERS) if (oracleSees(obj, v)) seen.get(v)!.add(name);
     }
   };
@@ -192,6 +195,9 @@ function runSequence(seed: number): Failure | null {
     // The log is public: it may name only what everyone has been shown.
     for (const ev of state.events.filter((e) => e.seq >= logFrom)) {
       const line = logLine(state, lib, ev, NAMES) ?? '';
+      // CR 708.9: which card was face down is told to everyone, once, as it leaves for a hidden zone.
+      const told = / shows the card that was face down: (.+)\.$/.exec(line)?.[1];
+      if (told !== undefined && down.has(told)) for (const v of VIEWERS) seen.get(v)!.add(told);
       if (NAME.test(line)) stats.namedLogLines++;
       NAME.lastIndex = 0;
       for (const name of line.match(NAME) ?? []) {

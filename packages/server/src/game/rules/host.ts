@@ -15,13 +15,15 @@ import {
   eventsFor,
   makeLibrary,
   canSee,
-  knownSource,
   newGame,
   seedFrom,
   setupEvents,
+  takesLate,
+  glimpse,
   validateOverrides,
   viewFor, whyNot,
   waitingOn,
+  withOneBoard,
   type Action,
   type ApplyResult,
   type CardDef,
@@ -29,6 +31,7 @@ import {
   type DefKey,
   type GameEvent,
   type GameState as EngineState,
+  type Glimpse,
   type OverrideFile,
   type Seat,
   type SeatView,
@@ -59,6 +62,8 @@ interface Running {
   state: EngineState;
   /** The state before the last action, for its seat to undo (one step, as the manual table). */
   undo: { seat: Seat; state: EngineState; counts: Count[]; beforeCast?: Count[] } | null;
+  /** The versions before this one, newest last, for a "pass until" pressed on one of them: at most PAST_KEPT. */
+  past: Glimpse[];
   /** What each seat has done, to tell its player at the end. */
   counts: Count[];
   /** The printing each seat chose for its tokens. */
@@ -103,6 +108,8 @@ export function printedMvp(mvp: Mvp | null, deck: { cards: CardRef[]; commanders
 /** Defaults the timers may give in a row with nobody acting; then they wait for a player. */
 const MAX_AUTOMATIC_IN_A_ROW = 200;
 const MAX_REPORTED_PROBLEMS = 20;
+/** How many versions back a press may come from: far more than go by while a message is on its way. */
+const PAST_KEPT = 32;
 
 const emptySeat = (): SeatCards => ({ cards: new Map(), read: null, report: null });
 
@@ -265,7 +272,7 @@ export class RulesRoom implements RulesHost {
     g.table.started = true;
     g.table.turn = null;
     g.undoSlot = null;
-    this.game = { lib, state, undo: null, counts: g.seats.map(newCount), tokens: g.seats.map((_, seat) => player(g, seat).deck!.tokens ?? []) };
+    this.game = { lib, state, undo: null, past: [], counts: g.seats.map(newCount), tokens: g.seats.map((_, seat) => player(g, seat).deck!.tokens ?? []) };
     this.automaticInARow = 0;
     log(g, 'The game starts with the rules engine. ' + name(g, viewFor(state, lib, null).turn.active) + ' goes first.');
     // The setup's shuffles and opening draws, once, to every seat as the first events (a reconnect does not get them again).
@@ -278,11 +285,12 @@ export class RulesRoom implements RulesHost {
       send(this.g, seat, { t: 'rulesRefused', reason, v: game.state.v, ...extra });
     if (typeof m.v !== 'number' || !Number.isInteger(m.v)) return refuse('An action must carry the v of the view it was chosen from.');
     if (!v.isObject(m.action) || typeof m.action.t !== 'string') return refuse('That is not an action.');
-    if (m.v !== game.state.v) {
+    const action = m.action as unknown as Action;
+    const from = game.past.find((p) => p.v === m.v);
+    if (m.v !== game.state.v && !takesLate(game.state, seat, action, from ?? null)) {
       return refuse('The table changed before that arrived. This is how it is now.', { stale: true, view: viewFor(game.state, game.lib, seat) });
     }
-    const action = m.action as unknown as Action;
-    const r = apply(game.state, game.lib, seat, action, m.v);
+    const r = apply(game.state, game.lib, seat, action, m.v, from);
     if (!r.ok) return refuse(r.reason, r.fix ? { fix: { t: 'fix', op: r.fix } satisfies Action } : {});
     // Leaving is for good; anything that showed a hidden card or was random is final (CR 701.24).
     this.commit(r, r.final || action.t === 'concede' ? null : seat, action.t === 'fix');
@@ -297,7 +305,10 @@ export class RulesRoom implements RulesHost {
     }
     // The table goes back, but its version keeps counting up, so a click made on the undone
     // table is stale rather than applied to the one that replaces it.
+    const undone = game.undo.state.v;
     game.state = { ...game.undo.state, v: game.state.v + 1 };
+    // A press on the undone table says nothing of this one.
+    game.past = game.past.filter((p) => p.v <= undone);
     // What was undone is not counted, or doing it again would count it twice.
     game.counts = game.undo.counts;
     // Back in the middle of a cast, that cast's own start is the one a cancel puts back.
@@ -371,6 +382,7 @@ export class RulesRoom implements RulesHost {
     const before = game.beforeCast;
     if (!game.state.casting && r.state.casting) game.beforeCast = structuredClone(game.counts);
     game.undo = undoBy === null ? null : { seat: undoBy, state: game.state, counts: structuredClone(game.counts), ...(before ? { beforeCast: before } : {}) };
+    game.past = [...game.past, glimpse(game.state)].slice(-PAST_KEPT);
     game.state = r.state;
     this.send(r.events, byHand);
     // A cancelled cast never happened (CR 601.2), the mana made for it included.
@@ -381,6 +393,11 @@ export class RulesRoom implements RulesHost {
 
   /** Each seat gets the events it may know of, and everyone the public log lines. */
   private send(all: readonly GameEvent[], byHand = false): void {
+    // Every seat is told of the same state, so what is on the board is worked out once for all of them.
+    withOneBoard(this.game!.state, this.game!.lib, () => this.sendAll(all, byHand));
+  }
+
+  private sendAll(all: readonly GameEvent[], byHand: boolean): void {
     const game = this.game!;
     const names = this.g.seats.map((s) => s.name);
     const lines: string[] = [];
@@ -393,7 +410,8 @@ export class RulesRoom implements RulesHost {
       if (events.length > 0 || lines.length > 0) send(this.g, seat, { t: 'rulesEvents', events, lines });
       const count = game.counts[seat];
       if (count) {
-        countEvents(count, seat, events, byHand, this.now());
+        // Counted with the key of each card, which the events sent above leave out: the count is the host's own.
+        countEvents(count, seat, eventsFor(game.state, game.lib, seat, all, 'kept'), byHand, this.now());
         countView(count, this.viewMsg(seat).view, seat);
       }
     });

@@ -8,8 +8,8 @@ import { ownWords } from './settleCast.js';
 import type { AbilityBody } from './templates/table.js';
 
 /** Trigger events whose facts carry an amount. */
-function carriesAmount(w: TriggerIR): boolean {
-  return ['dealsDamage', 'dealtDamage', 'gainsLife', 'losesLife', 'countersPut'].includes(w.ev) || (w.ev === 'attacks' && w.oneOrMore === true);
+export function carriesAmount(w: TriggerIR): boolean {
+  return ['dealsDamage', 'dealtDamage', 'gainsLife', 'losesLife', 'countersPut', 'prevented'].includes(w.ev) || (w.ev === 'attacks' && w.oneOrMore === true) || w.aimed === true;
 }
 
 /** A delayed trigger's own event (CR 603.7): the same, but for attackers, which only a printed trigger counts. */
@@ -39,7 +39,11 @@ export function settleAmount(body: AbilityBody): AbilityBody | null {
   const visit = (steps: readonly StepIR[], had: boolean): boolean => {
     let have = had;
     for (const s of steps) {
-      if (s.op === 'draw' && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
+      if ((s.op === 'draw' || s.op === 'token' || s.op === 'addMana' || s.op === 'revealUntil') && typeof s.n === 'object' && 'bound' in s.n && s.n.bound === 'amount' && !have) ok = false;
+      // "up to that many target creatures": the same.
+      if (!have && ownWords(s).includes('"upTo":{"bound":"amount"}') && s.op !== 'may') ok = false;
+      // "with mana value less than or equal to that damage": the same.
+      if (!have && /"manaValueVs":\{"cmp":"[<>=!]+","n":\{"bound":"amount"/.test(ownWords(s))) ok = false;
       if (s.op === 'roll' || s.op === 'chooseValue') have = true;
       // A delayed trigger has its own event (CR 603.7): "that many" in it is that event's number or none.
       if (s.op === 'delayed') {
@@ -53,10 +57,12 @@ export function settleAmount(body: AbilityBody): AbilityBody | null {
       // "You may roll a d6. If you do, draw that many cards": what the player chose to do is done first
       // (effects/choices.ts), so its number is there for "if you do" and for "when you do"; never for "if you don't".
       let done = have;
+      // "If excess damage is dealt this way, create that many ...": the condition has the number (grammar/thisWay.ts puts it in later).
+      const asks = s.op === 'if' && s.cond.c === 'compare' && typeof s.cond.a === 'object' && 'result' in s.cond.a;
       for (const key of INNER) {
         const inner = rec[key] as EffectIR | undefined;
         if (!inner) continue;
-        const after = visit(inner.steps, (key === 'ifYouDo' || key === 'whenYouDo') && s.op === 'may' ? done : have);
+        const after = visit(inner.steps, (key === 'ifYouDo' || key === 'whenYouDo') && s.op === 'may' ? done || (key === 'whenYouDo' && s.tally !== undefined) : asks && key === 'then' ? true : have);
         if (key === 'body') done = after;
       }
       if (s.op === 'modal') for (const m of s.modes) visit(m.steps, have);

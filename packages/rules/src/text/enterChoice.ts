@@ -19,6 +19,7 @@
 // where the engine could not look it up, is left for its controller to confirm (partial).
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, ReplacementOutcome, Span } from '../ir.js';
+import { CHOSEN_CARD_TYPES } from '../chosen.js';
 import { anchored } from './anchors.js';
 import type { Piece } from './split.js';
 
@@ -47,6 +48,10 @@ function plainChoice(body: string): Choice | null {
     const n = NUMBER[types[1] as string] ?? 1;
     return n === 1 ? { k: 'chooseAsEnters', of: 'creatureType' } : { k: 'chooseAsEnters', of: 'creatureType', n };
   }
+  if (b === 'a card type') return { k: 'chooseAsEnters', of: 'cardType', options: [...CHOSEN_CARD_TYPES] };
+  // "Choose artifact, creature, enchantment, instant, or sorcery": one of the card types named.
+  const named = b.split(/\s*,\s*(?:or\s+)?|\s+or\s+/);
+  if (named.length > 1 && new Set(named).size === named.length && named.every((x) => CHOSEN_CARD_TYPES.includes(x))) return { k: 'chooseAsEnters', of: 'cardType', options: named };
   if (b === 'a card name') return { k: 'chooseAsEnters', of: 'cardName' };
   if (b === 'a player') return { k: 'chooseAsEnters', of: 'player' };
   if (b === 'an opponent') return { k: 'chooseAsEnters', of: 'opponent' };
@@ -56,19 +61,23 @@ function plainChoice(body: string): Choice | null {
 /** "Dawn or Dusk", "Dawn, Dusk, or Night": the words, as written; null for anything else. */
 function wordOptions(written: string): string[] | null {
   const items = written.split(/\s*,\s*(?:or\s+)?|\s+or\s+/).map((x) => x.trim());
-  if (items.length < 2 || items.length > 4 || !items.every((x) => WORD.test(x))) return null;
+  if (items.length < 2 || items.length > 9 || !items.every((x) => WORD.test(x))) return null;
   return new Set(items.map((x) => x.toLowerCase())).size === items.length ? items : null;
 }
 
 interface Head { how: 'as' | 'when'; choice: Choice }
 
-/** The line that asks for the choice, read from the piece's first line (the words as the card writes them: its own name may be among them). */
-function headOf(p: Piece): Head | null {
+/**
+ * The line that asks for the choice, read from the piece's first line (the words as the card writes them: its own
+ * name may be among them). labels: the words other lines stand under. Card types that each have a line of their own
+ * are anchor words like any others (CR 614.12b): what stands under a word not chosen does not apply.
+ */
+function headOf(p: Piece, labels: readonly string[]): Head | null {
   const m = HEAD.exec(p.text);
   if (!m) return null;
   const how = (m[1] as string).toLowerCase() as 'as' | 'when';
   const plain = how === 'as' ? plainChoice(m[2] as string) : null;
-  if (plain) return { how, choice: plain };
+  if (plain && !(plain.of === 'cardType' && (plain.options ?? []).every((o) => labels.some((x) => same(x, o))))) return { how, choice: plain };
   const raw = RAW_OPTIONS.exec((p.raw.split('\n')[0] ?? '').trim());
   const options = raw ? wordOptions(raw[1] as string) : null;
   return options ? { how, choice: { k: 'chooseAsEnters', of: 'word', options } } : null;
@@ -87,8 +96,9 @@ export function expandAnchors(pieces: readonly Piece[]): { pieces: Piece[]; offe
   const out: Piece[] = [];
   const offered: string[] = [];
   const headers: { options: string[]; from: number }[] = [];
+  const labels = pieces.flatMap((p) => (p.label === undefined ? [] : [p.label]));
   for (const p of pieces) {
-    const head = headOf(p);
+    const head = headOf(p, labels);
     const options = head && head.choice.of === 'word' ? head.choice.options ?? [] : null;
     if (!options) { out.push(p); continue; }
     if (p.modes.length === 0) { headers.push({ options, from: out.length }); out.push(p); continue; }
@@ -120,7 +130,7 @@ export function expandAnchors(pieces: readonly Piece[]): { pieces: Piece[]; offe
  */
 export function enterChoiceLine(p: Piece, span: Span, offered: readonly string[]): AbilityIR[] | null {
   if (p.modes.length > 0) return null;
-  const head = headOf(p);
+  const head = headOf(p, offered);
   if (!head) return null;
   const c = head.choice;
   if (c.of === 'word' && !(c.options ?? []).every((o) => offered.some((x) => same(x, o)))) return null;
@@ -179,7 +189,7 @@ const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !
 function speaksOf(v: unknown, into: Set<Kind>): Set<Kind> {
   if (Array.isArray(v)) { for (const x of v) speaksOf(x, into); return into; }
   if (!isRec(v)) { if (v === 'chosenPlayer') into.add('player'); return into; }
-  if (v.chosenType === true) into.add('creatureType');
+  if (v.chosenType === true || (v.k === 'addTypes' && v.chosen === true)) into.add('creatureType');
   if (v.chosenColor === true || v.choices === 'chosenColor') into.add('color');
   if (v.chosenName === true) into.add('cardName');
   if (v.targetsChosenPlayer === true) into.add('player');
@@ -200,8 +210,12 @@ function placed(a: AbilityIR): boolean {
     case 'static':
       if (speaks(a.cond)) return false;
       return a.mods.every((m) => {
-        if (!('rule' in m)) return !speaks(m.modify) && !('filter' in m.affected && speaksOf(m.affected, new Set()).has('player'));
+        // Protection from the chosen colour is put in as the grant is made (statics.ts).
+        if (!('rule' in m) && m.modify.k === 'addAbilities' && m.modify.abilities.every((x) => x.kind === 'keyword' && x.kw === 'protection' && x.filter?.chosenColor === true)) return true;
+        if (!('rule' in m)) return (!speaks(m.modify) || givesChosenProtection(m.modify) || (m.modify.k === 'addTypes' && 't' in m.affected && m.affected.t === 'self')) && !('filter' in m.affected && speaksOf(m.affected, new Set()).has('player'));
         if (m.rule.k === 'costChange') return !speaks(m.rule.per) && !speaksOf(m.rule.spells, new Set()).has('player') && m.rule.who !== 'chosenPlayer';
+        // The top card, or a card of a graveyard, that may be cast (castWays.ts asks from the source).
+        if (m.rule.k === 'castFrom') return !speaks({ ...m.rule, cards: null }) && !speaksOf(m.rule.cards, new Set()).has('player');
         if (m.rule.k === 'playerCant') return m.rule.what === 'cast' && m.rule.who !== 'chosenPlayer';
         return !speaks(m.rule);
       });
@@ -211,18 +225,30 @@ function placed(a: AbilityIR): boolean {
     }
     case 'activated': return !speaks(a.cost) && !speaks(a.cond);
     case 'spell': return true;
+    // What enters, as the permanent that made the choice sees it (replace.ts).
+    case 'replacement': return !speaks({ ...a, rep: { ...a.rep, match: null } }) && (!speaks(a.rep.match) || (a.rep.event === 'enter' && !speaksOf(a.rep.match, new Set()).has('player')));
     default: return !speaks(a);
   }
 }
+
+/** Protection from the chosen color: the quality is looked up as the ability is given (statics.ts chosenQuality). */
+const givesChosenProtection = (m: unknown): boolean => isRec(m) && m.k === 'addAbilities' && Array.isArray(m.abilities) && m.abilities.every((x) => isRec(x) && x.kind === 'keyword' && x.kw === 'protection' || !speaks(x));
+
+/** Whether an effect asks for a creature type as it resolves (StepIR chooseValue). */
+const asksType = (a: AbilityIR): boolean => JSON.stringify(a).includes('"of":"creatureType"') && a.kind !== 'replacement';
 
 /** The kinds of choice the abilities of a face make as its permanent enters. */
 function made(abilities: readonly AbilityIR[]): Set<Kind> {
   const out = new Set<Kind>();
   for (const a of abilities) {
+    // A spell that chooses a creature type as its first instruction, as it resolves (CR 608.2d).
+    if (a.kind === 'spell' && a.effect.steps[0]?.op === 'chooseValue' && a.effect.steps[0].of === 'creatureType') out.add('creatureType');
     if (a.kind === 'replacement' && a.conf === 'understood' && a.rep.apply.k === 'chooseAsEnters' && a.onlyIfWord === undefined) {
       out.add(a.rep.apply.of);
       // "The chosen player" is also a chosen opponent.
       if (a.rep.apply.of === 'opponent') out.add('player');
+      // "Of the chosen type" is said of a card type as well (chosen.ts chosenFits).
+      if (a.rep.apply.of === 'cardType') out.add('creatureType');
     }
   }
   return out;
@@ -234,13 +260,17 @@ function made(abilities: readonly AbilityIR[]): Set<Kind> {
  * otherwise partial, for its controller to confirm or carry out by hand.
  */
 export function settleChoices(abilities: readonly AbilityIR[]): AbilityIR[] {
-  if (!abilities.some((a) => a.kind !== 'unread' && speaks(a))) return [...abilities];
+  if (!abilities.some((a) => a.kind !== 'unread' && (speaks(a) || asksType(a)))) return [...abilities];
   const have = made(abilities);
   return abilities.map((a): AbilityIR => {
     if (a.kind === 'unread' || a.conf !== 'understood') return a;
+    // Only a spell remembers the type it chose as it resolves (enterChoice.ts rememberType).
+    if (a.kind !== 'spell' && asksType(a)) return { ...a, conf: 'partial', why: 'a creature type is chosen as this resolves, which the engine follows only for a spell' };
     const needs = [...speaksOf(a, new Set())];
     if (needs.length === 0) return a;
-    if (!needs.every((k) => have.has(k))) return { ...a, conf: 'partial', why: 'this speaks of a choice the engine does not see the card make as it enters' };
+    // "Choose a creature type. ...": a spell makes the choice itself as it resolves, before it speaks of it.
+    const itself = a.kind === 'spell' && a.effect.steps[0]?.op === 'chooseValue' && a.effect.steps[0].of === 'creatureType' ? new Set<Kind>(['creatureType']) : new Set<Kind>();
+    if (!needs.every((k) => have.has(k) || itself.has(k))) return { ...a, conf: 'partial', why: 'this speaks of a choice the engine does not see the card make as it enters' };
     if (!placed(a)) return { ...a, conf: 'partial', why: 'this speaks of the choice made as the card entered in a place where the engine does not follow it yet' };
     return a;
   });
@@ -253,6 +283,7 @@ export function enterChoiceText(c: Choice): string {
   const colorName = c.except === undefined ? undefined : Object.keys(COLOR_LETTER).find((k) => COLOR_LETTER[k] === c.except);
   const what = c.of === 'color' ? 'a color' + (colorName ? ' other than ' + colorName : '')
     : c.of === 'creatureType' ? ((c.n ?? 1) === 1 ? 'a creature type' : (NUMBER_WORDS[c.n ?? 1] ?? String(c.n)) + ' creature types')
+    : c.of === 'cardType' ? ((c.options ?? []).length === CHOSEN_CARD_TYPES.length ? 'a card type' : (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1])
     : c.of === 'cardName' ? 'a card name' : c.of === 'player' ? 'a player' : c.of === 'opponent' ? 'an opponent'
     : (c.options ?? []).length > 2 ? (c.options ?? []).slice(0, -1).join(', ') + ', or ' + (c.options ?? [])[(c.options ?? []).length - 1] : (c.options ?? []).join(' or ');
   return 'As ~ enters, choose ' + what;

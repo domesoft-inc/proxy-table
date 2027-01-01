@@ -6,13 +6,16 @@
 //
 // A field that cannot be judged with what the caller knows never matches: nothing is guessed. The
 // reader keeps such filters out of the places that could not judge them (text/settleMore.ts).
-import type { Comparison, ObjectFilter, Ref } from './ir.js';
+import { goadedBy, ruleBoard } from './rules.js';
+import type { Comparison, ObjectFilter, Quantity, Ref } from './ir.js';
+import { shareCreatureType } from './creatureTypes.js';
 import { asksChosen, chosenFits, chosenFor } from './chosen.js';
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
-import { controllerOf } from './characteristics.js';
+import { chars, controllerOf } from './characteristics.js';
+import { linkedIds } from './linked.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
-import { readTurnLog } from './state.js';
+import { opponentsOf, readTurnLog } from './state.js';
 import { foughtTheGone } from './turnFacts.js';
 import { isLinked } from './linked.js';
 
@@ -24,8 +27,14 @@ export interface FilterEnv {
   all?: readonly Derived[];
   /** What a reference names right now, or as it last was (CR 608.2h); null when nothing. Absent: only "~" is known, by its id. */
   look?: (ref: Ref) => Derived | null;
+  /** Every object a reference names, when it can be several ("all other creatures" after two were created). */
+  named?: (ref: Ref) => readonly ObjId[];
   /** The X of the spell or ability whose effect asks ("with mana value X"); absent where there is none to know. */
   x?: number;
+  /** An amount as the spell or ability that asks can work it out (manaValueVs); absent where none is asking. */
+  amount?: (q: Quantity) => number | null;
+  /** "That player", for the effect that asks. */
+  that?: () => Seat | undefined;
 }
 
 const compare = (a: number, cmp: Comparison, b: number): boolean =>
@@ -33,23 +42,58 @@ const compare = (a: number, cmp: Comparison, b: number): boolean =>
 
 /** True when a filter has any of the fields matchesMore judges. */
 export function hasMore(f: ObjectFilter): boolean {
-  return f.attached !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
-    || f.inCombatWith !== undefined || f.powerVs !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
-    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.controllerDamagedBy !== undefined
-    || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
+  return f.targetsYou === true || f.noManaSpent === true || f.notFromHand === true || f.onSource === true
+    || f.mvWithinSourcePower !== undefined || f.mvWithinIt !== undefined || f.unlikeYourAuras !== undefined || f.typeOfExiled !== undefined || f.notPutByMe !== undefined || f.pairedWithSource !== undefined || f.crewedSource !== undefined || f.unpaired !== undefined || f.attached !== undefined || f.attachedTo !== undefined || f.counters !== undefined || f.damaged !== undefined || f.wasDealtDamage !== undefined || f.colorCount !== undefined
+    || f.inCombatWith !== undefined || f.powerVs !== undefined || f.sharesTypeWith !== undefined || f.notRef !== undefined || f.anyOf !== undefined || f.enteredThisTurn !== undefined || f.baseEither !== undefined || f.diedThisTurn !== undefined || f.manaValueAmong !== undefined || f.attackedThisTurn !== undefined
+    || f.dealtDamageTo !== undefined || f.manaValueX !== undefined || f.manaValueVs !== undefined || f.powerIs !== undefined || f.parity !== undefined || f.basePower !== undefined || f.controllerDamagedBy !== undefined
+    || f.goaded !== undefined || f.attackingYou !== undefined || f.attackingFoe !== undefined || f.attackingThat !== undefined || f.xCost !== undefined || f.namedAsSelf !== undefined || f.designation !== undefined || f.linkedTo !== undefined || asksChosen(f);
+}
+
+/** A spell, or the ability a filter asks for (CR 112.1, 113.7). An item put there by hand may be either kind of ability: the players know. */
+export function kindOnStack(state: GameState, f: ObjectFilter, d: Derived): boolean {
+  if (d.kind !== 'ability') return f.onStack === undefined || f.onStack.includes('spell');
+  const kind = state.objects[d.id]?.stack?.kind;
+  return f.onStack !== undefined && (kind === 'manual' ? f.onStack.some((k) => k !== 'spell') : f.onStack.some((k) => k === kind));
+}
+
+/** What a permanent is paired with, while the two are paired to each other. One that is phased out has not left the battlefield, so its pair has not ended (CR 702.95e, 702.26d). */
+export function partnerOf(state: GameState, id: ObjId): ObjId | null {
+  const me = state.objects[id];
+  const mate = me?.paired ? state.objects[me.paired.with] : undefined;
+  const there = (o: { zone: string }): boolean => o.zone === 'battlefield' || o.zone === 'phased';
+  return me && mate && there(me) && there(mate) && mate.paired?.with === id ? mate.id : null;
 }
 
 /** The counters of a kind on an object; '*' is every kind together (CR 122.1). */
 export function countersOf(counters: Readonly<Record<string, number>>, kind: string): number {
+  if (kind === '**') return Object.values(counters).filter((v) => v > 0).length;
   if (kind !== '*') return counters[kind] ?? 0;
   let n = 0;
   for (const v of Object.values(counters)) n += v;
   return n;
 }
 
+/** The number a total adds up for one object (Quantity total). */
+export const statFor = (d: Derived, of: 'power' | 'toughness' | 'manaValue' | 'counters'): number => (of === 'counters' ? countersOf(d.counters, '*') : d[of] ?? 0);
+
+/** The most of these any one opponent of a player controls. */
+export const mostOfOpponent = (state: GameState, you: Seat, found: readonly Derived[]): number =>
+  Math.max(0, ...opponentsOf(state, you).map((seat) => found.filter((d) => d.controller === seat).length));
+
+/** Whether something is attached to what attachedTo names (CR 301.5, 303.4). */
+function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter['attachedTo']>, source: ObjId | null, env: FilterEnv | undefined): boolean {
+  const host = d.attachedTo !== null && 'obj' in d.attachedTo ? d.attachedTo.obj : null;
+  if (host === null || to === 'it') return false;
+  if (to === 'self') return host === source;
+  const known = env?.all?.find((x) => x.id === host);
+  if (known) return known.types.includes('creature');
+  const o = state.objects[host];
+  return o !== undefined && env?.lib !== undefined && chars(state, env.lib, o.id).types.includes('creature');
+}
+
 /** Whether an Equipment (or an Aura) is attached to the permanent (CR 301.5, 303.4), by the attachment's subtypes. */
-export function hasAttached(state: GameState, id: ObjId, what: 'equipped' | 'enchanted', env: FilterEnv | undefined, by?: Seat): boolean {
-  const subtype = what === 'equipped' ? 'equipment' : 'aura';
+export function hasAttached(state: GameState, id: ObjId, what: 'equipped' | 'enchanted', env: FilterEnv | undefined, by?: Seat, kind?: string): boolean {
+  const subtype = kind !== undefined ? kind.toLowerCase() : what === 'equipped' ? 'equipment' : 'aura';
   const fits = (subs: readonly string[]): boolean => subs.some((s) => s.toLowerCase() === subtype);
   if (env?.all) return env.all.some((x) => x.zone === 'battlefield' && x.attachedTo !== null && 'obj' in x.attachedTo && x.attachedTo.obj === id && (by === undefined || x.controller === by) && fits(x.subtypes));
   const lib = env?.lib;
@@ -87,13 +131,62 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   if (f.manaValueAmong && !(you !== undefined && d.manaValue <= state.zones.battlefield.map((id) => state.objects[id]!).filter((o) => (env?.all?.find((x) => x.id === o.id)?.controller ?? (env?.lib ? controllerOf(state, env.lib, o) : o.controller)) === you).reduce((sum, o) => sum + countersOf(o.counters, '*'), 0))) return false;
   if (f.diedThisTurn && !(d.zone === 'graveyard' && (readTurnLog(state)?.died?.includes(d.id) ?? false))) return false;
   if (f.baseEither !== undefined && d.basePower !== f.baseEither && d.baseToughness !== f.baseEither) return false;
+  if (f.basePower !== undefined && d.basePower !== f.basePower) return false;
   if (f.enteredThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(d.id) ?? false))) return false;
   // "exiled with ~", "the chosen creature": the source's own links (CR 607.2a, 607.2d; linked.ts).
   if (f.linkedTo && !isLinked(state, source, f.linkedTo, d.id)) return false;
   // "that attacked this turn": the log has the ids of the creatures declared as attackers (CR 508.1).
+  if (f.attackingFoe || f.attackingYou || f.attackingThat) {
+    // The player it attacks, or attacked as it left the battlefield (CR 608.2h).
+    const target = (state.turn.combat?.attackers ?? []).find((a) => a.id === d.id)?.target;
+    const attacked = target && 'player' in target ? target.player : d.leftAttacked;
+    if (attacked === undefined) return false;
+    if (f.attackingFoe && (you === undefined || attacked === you)) return false;
+    if (f.attackingYou && attacked !== you) return false;
+    if (f.attackingThat && attacked !== env?.that?.()) return false;
+  }
   if (f.attackedThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.attacked.includes(d.id) ?? false))) return false;
   // "with mana value X": only where X is known (an effect that resolves).
   if (f.manaValueX && !(env?.x !== undefined && compare(d.manaValue, f.manaValueX, env.x))) return false;
+  if (f.manaValueVs) {
+    const n = env?.amount?.(f.manaValueVs.n) ?? null;
+    if (n === null || !compare(d.manaValue, f.manaValueVs.cmp, n)) return false;
+  }
+  if (f.parity) {
+    const chosen = env?.amount?.({ bound: 'chosenValue' }) ?? null;
+    const n = d[f.parity.stat];
+    if (chosen === null || n === null || (n % 2 === 0 ? 1 : 0) !== chosen) return false;
+  }
+  if (f.powerIs) {
+    const n = env?.amount?.(f.powerIs.n) ?? null;
+    if (n === null || d.power === null || !compare(d.power, f.powerIs.cmp, n)) return false;
+  }
+  if (f.crewedSource && !(source !== null && readTurnLog(state)?.crewedBy?.[source]?.includes(d.id))) return false;
+  if (f.unpaired && partnerOf(state, d.id) !== null) return false;
+  if (f.pairedWithSource) {
+    const mate = source === null ? null : partnerOf(state, source);
+    if (mate === null || (d.id !== source && d.id !== mate)) return false;
+  }
+  if (f.notPutByMe && (source === null || state.objects[d.id]?.putBy === source)) return false;
+  if (f.mvWithinIt) {
+    const of = env?.look?.({ t: 'it' })?.manaValue;
+    if (of === undefined || d.manaValue > of) return false;
+  }
+  if (f.typeOfExiled) {
+    const lib = env?.lib;
+    const types = linkedIds(state, source, 'exiled').flatMap((id: ObjId) => (state.objects[id] && lib ? chars(state, lib, id).types : []));
+    if (!d.types.some((t) => types.includes(t))) return false;
+  }
+  if (f.unlikeYourAuras) {
+    const lib = env?.lib;
+    if (!lib || you === undefined) return false;
+    const name = d.name.toLowerCase();
+    if (state.zones.battlefield.some((id) => { const c = chars(state, lib, id); return c.controller === you && c.subtypes.includes('Aura') && c.name.toLowerCase() === name; })) return false;
+  }
+  if (f.mvWithinSourcePower) {
+    const power = env?.look?.({ t: 'self' })?.power ?? env?.all?.find((x) => x.id === source)?.power ?? (env?.lib && source ? chars(state, env.lib, source).power : null);
+    if (power === null || power === undefined || d.manaValue > power) return false;
+  }
   // "whose controller was dealt combat damage by ~ this turn": by the turn's log, for who controls it now (CR 510.2).
   // A source that has left since is the permanent it last was (CR 608.2h): the log has it by the id it had then.
   if (f.controllerDamagedBy) {
@@ -101,8 +194,36 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     if (!(by !== null && (readTurnLog(state)?.combatDamagedPlayers?.[by]?.includes(d.controller) ?? false))) return false;
   }
   if (f.colorCount && !compare(d.colors.length, f.colorCount[0], f.colorCount[1])) return false;
-  if (f.attached && !hasAttached(state, d.id, f.attached, env, f.attachedBy ? you : undefined)) return false;
-  if (f.attachedBy && you === undefined) return false;
+  if (f.attached) {
+    const by = f.attachedBy === 'itsController' ? d.controller : f.attachedBy ? you : undefined;
+    // A permanent that has left: what was attached to it as it did (CR 603.10a).
+    const kind = (f.attachedKind ?? (f.attached === 'equipped' ? 'equipment' : 'aura')).toLowerCase();
+    if (d.wore ? !d.wore.some((x) => (by === undefined || x.controller === by) && x.subtypes.some((s) => s.toLowerCase() === kind)) : !hasAttached(state, d.id, f.attached, env, by, f.attachedKind)) return false;
+  }
+  if (f.attachedBy === 'you' && you === undefined) return false;
+  if (f.attachedTo && !isAttachedTo(state, d, f.attachedTo, source, env)) return false;
+  if (f.namedAsSelf) {
+    const self = env?.look?.({ t: 'self' });
+    if (!self || self.name === '' || self.name !== d.name) return false;
+  }
+  if (f.xCost && !d.manaCost.some((s) => s.kind === 'x')) return false;
+  if (f.goaded && !(env?.lib && d.zone === 'battlefield' && state.objects[d.id] !== undefined && goadedBy(state, ruleBoard(state, env.lib), d).size > 0)) return false;
+  if (f.targetsYou) {
+    const spell = state.objects[d.id]?.stack;
+    if (you === undefined || !spell || !spell.targets.some((req) => req.some((t) => 'player' in t && t.player === you))) return false;
+  }
+  if (f.noManaSpent) {
+    const spell = state.objects[d.id]?.stack;
+    if (!spell || spell.paid.mana.length > 0) return false;
+  }
+  if (f.notFromHand) {
+    const spell = state.objects[d.id]?.stack;
+    if (!spell || spell.castFrom === 'hand') return false;
+  }
+  if (f.onSource) {
+    const on = state.objects[d.id]?.attachedTo;
+    if (!on || !('obj' in on) || on.obj !== source) return false;
+  }
   const look = (ref: Ref): Derived | null | undefined => (env?.look ? env.look(ref) : undefined);
   if (f.inCombatWith) {
     const other = f.inCombatWith.t === 'self' && !env?.look ? source : look(f.inCombatWith)?.id ?? null;
@@ -116,6 +237,10 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     const theirs = other ? other[f.powerVs.ofStat ?? stat] : null;
     if (mine === null || theirs === null || theirs === undefined || !compare(mine, f.powerVs.cmp, theirs)) return false;
   }
+  if (f.sharesTypeWith) {
+    const other = look(f.sharesTypeWith);
+    if (!other || !(f.cardTypes ? d.types.some((t) => other.types.includes(t)) : shareCreatureType(d, other))) return false;
+  }
   // Marked damage too: the log is written only once the ability that dealt it has finished.
   if (f.wasDealtDamage && (state.objects[d.id]?.damage ?? 0) === 0 && (readTurnLog(state)?.damagedBy[d.id] ?? []).length === 0) return false;
   if (f.dealtDamageTo) {
@@ -128,6 +253,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
     // Nobody to ask who is meant: no match. Asked, and nothing is named any more: nothing to leave out.
     if (other === undefined) return false;
     if (other !== null && other.id === d.id) return false;
+    if (f.notRef.t === 'it' && env?.named?.(f.notRef).includes(d.id)) return false;
   }
   if (f.anyOf && !f.anyOf.some(again)) return false;
   // "of the chosen type": what was chosen for the source as it entered, or what it last had (chosen.ts, CR 614.12, 608.2h).

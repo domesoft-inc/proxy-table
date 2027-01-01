@@ -22,14 +22,14 @@ import { scenario } from './scenario.js';
  * An invented card given as its rules text and compiled by the text compiler: what the type
  * line says ('Creature — Soldier', 'Instant', 'Artifact — Equipment'), its cost and its text.
  */
-export function written(name: string, typeLine: string, manaCost: string, text: string, more: { pt?: string; loyalty?: string; back?: CardSpec; layout?: 'split' } = {}): CardSpec {
+export function written(name: string, typeLine: string, manaCost: string, text: string, more: { pt?: string; loyalty?: string; back?: CardSpec; layout?: 'room' | 'split' | 'adventure' | 'prepare' } = {}): CardSpec {
   const mainType = (typeLine.split(' \u{2014} ')[0] ?? typeLine).split(' ').pop() ?? typeLine;
   const card: WireCard = {
     name, text, typeLine, mainType, manaCost, colors: [], colorIdentity: [], layout: more.layout ?? (more.back ? 'transform' : 'normal'), side: 'front',
     isToken: false, related: [], ...(more.pt !== undefined ? { pt: more.pt } : {}), ...(more.loyalty !== undefined ? { loyalty: more.loyalty } : {}),
   };
   const compiled = compileCard({ ...card, cmc: 0, printings: [] } as unknown as Card);
-  const spec: CardSpec = { card, extra: compiled.faces[0]?.abilities ?? [], commander: false };
+  const spec: CardSpec = { card, extra: compiled.faces[0]?.abilities ?? [], commander: false, ...(!more.back && compiled.faces[1] ? { extraBack: compiled.faces[1].abilities } : {}) };
   if (more.back) spec.back = { ...more.back, card: { ...more.back.card, side: 'back', layout: 'transform' } };
   return spec;
 }
@@ -42,7 +42,7 @@ export const readings = (card: CardSpec): Confidence[] => card.extra.map((a) => 
  * it can be explained. Throws and says which ability is not.
  */
 export function read(card: CardSpec): CardSpec {
-  for (const a of card.extra) {
+  for (const a of [...card.extra, ...(card.extraBack ?? [])]) {
     if (a.conf !== 'understood' || !isAutomatic(a)) throw new Error(card.card.name + ': ' + (a.conf === 'understood' ? 'not carried out by itself' : 'read as "' + a.conf + '"') + ': ' + a.span.text);
     if (/undefined|\[object/.test(explainAbility(a))) throw new Error(card.card.name + ': explained as ' + explainAbility(a));
   }
@@ -74,11 +74,11 @@ export interface PlayTable {
    */
   settle(choose?: Chooser, max?: number): GameEvent[];
   /** Casts a card from hand (or wherever it may be cast from) and carries it to the end. */
-  cast(seat: Seat, name: string, choose?: Chooser): GameEvent[];
+  cast(seat: Seat, name: string, choose?: Chooser, face?: 'front' | 'back'): GameEvent[];
   /** Activates an ability and carries it to the end. */
   activate(seat: Seat, name: string, ability: number, choose?: Chooser): GameEvent[];
   /** Casts without resolving: answers what casting asks, and stops with the spell on the stack. */
-  put(seat: Seat, name: string, choose?: Chooser): ObjId;
+  put(seat: Seat, name: string, choose?: Chooser, face?: 'front' | 'back'): ObjId;
   life(seat: Seat): number;
   hand(seat: Seat): ObjId[];
   names(ids: readonly ObjId[]): string[];
@@ -120,8 +120,8 @@ export function playTable(opts: ScenarioOptions = {}): PlayTable {
       throw new Error('settle: still busy after ' + max + ' actions');
     },
     /** Casts a card from hand (or wherever it may be cast from) and carries it to the end. */
-    cast(seat: Seat, name: string, choose?: Chooser): GameEvent[] {
-      const begun = d.act(seat, { t: 'cast', obj: sc.id(name), face: 'front' }).events;
+    cast(seat: Seat, name: string, choose?: Chooser, face: 'front' | 'back' = 'front'): GameEvent[] {
+      const begun = d.act(seat, { t: 'cast', obj: sc.id(name), face }).events;
       return [...begun, ...t.settle(choose)];
     },
     /** Activates an ability and carries it to the end. */
@@ -130,8 +130,8 @@ export function playTable(opts: ScenarioOptions = {}): PlayTable {
       return [...begun, ...t.settle(choose)];
     },
     /** Casts without resolving: answers what casting asks, and stops with the spell on the stack. */
-    put(seat: Seat, name: string, choose: Chooser = () => undefined): ObjId {
-      d.act(seat, { t: 'cast', obj: sc.id(name), face: 'front' });
+    put(seat: Seat, name: string, choose: Chooser = () => undefined, face: 'front' | 'back' = 'front'): ObjId {
+      d.act(seat, { t: 'cast', obj: sc.id(name), face });
       while (sc.state.pending && sc.state.casting) {
         const fallback = defaultAnswer(sc.state, sc.lib, seat);
         if (!fallback || fallback.t !== 'answer') throw new Error('no default while casting');

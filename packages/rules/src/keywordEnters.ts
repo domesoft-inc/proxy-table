@@ -10,18 +10,39 @@ import { putCounters } from './replaceTasks.js';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { emit } from './events.js';
-import type { AbilityIR } from './ir.js';
+import type { AbilityIR, AbilityOf } from './ir.js';
 import { keywordAbility } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { newId } from './rng.js';
-import type { GameState, ObjId, Task } from './state.js';
-import { findObject, stamp } from './state.js';
+import type { GameObject, GameState, ObjId, Task } from './state.js';
+import { findObject, makeMoveRequest, stamp } from './state.js';
+import { cantBeSacrificed } from './playerRules.js';
+import { enteredTogether, without } from './replace.js';
+import { moveObjects } from './zones.js';
 
 /** CR 702.63a: the time counters a permanent with these abilities enters with; each instance adds its own (CR 702.63c). */
 export function vanishingCounters(own: readonly AbilityIR[]): number {
   let n = 0;
   for (const a of own) if (a.kind === 'keyword' && a.kw === 'vanishing' && a.n !== undefined && a.n > 0) n += a.n;
   return n;
+}
+
+/** CR 702.176a: the time counters of a permanent whose spell was cast for its impending cost. */
+export function impendingCounters(own: readonly AbilityIR[]): number {
+  return own.find((a): a is AbilityOf<'keyword'> => a.kind === 'keyword' && a.kw === 'impending')?.n ?? 0;
+}
+
+/** The colors among units of mana (CR 105.2, 106.1a): colorless is no color. */
+export const colorsAmong = (mana: readonly { type: string }[]): number => new Set(mana.map((u) => u.type).filter((c) => c !== 'C')).size;
+
+/**
+ * CR 702.44a: the counters of sunburst, one for each color of mana spent to cast the spell that is
+ * entering (none for a permanent that was not cast, CR 702.44b); each instance adds its own (CR 702.44d).
+ */
+export function sunburstCounters(own: readonly AbilityIR[], from: GameObject | null, creature: boolean): { kind: string; n: number } | null {
+  const times = own.filter((a) => a.kind === 'keyword' && a.kw === 'sunburst').length;
+  const n = times === 0 || from?.stack?.kind !== 'spell' ? 0 : times * colorsAmong(from.stack.paid.mana);
+  return n > 0 ? { kind: creature ? '+1/+1' : 'charge', n } : null;
 }
 
 /**
@@ -34,6 +55,11 @@ export function riotAfterEntering(state: GameState, lib: CardLibrary, id: ObjId)
   const obj = findObject(state, id);
   if (!obj || obj.zone !== 'battlefield') return;
   const d = chars(state, lib, id);
+  // A spell's permanent is looked at twice (stack.ts): it is asked once for each devour it has.
+  const devours = d.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'devour' && a.ir.n !== undefined ? [a.ir.n] : []));
+  if (devours.length > 0 && !state.agenda.some((t) => t.k === 'custom' && t.module === 'zones' && t.name === 'devour' && t.memo.obj === id)) {
+    queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: devours } });
+  }
   if (!d.keywords.includes('riot')) return;
   const n = d.abilities.filter((a) => a.ir.kind === 'keyword' && a.ir.kw === 'riot').length;
   if (n > 0) queue(state, { k: 'custom', module: 'zones', name: 'riot', stage: 0, memo: { obj: id, left: n } });
@@ -64,7 +90,7 @@ export function runReadAhead(state: GameState, lib: CardLibrary, t: Task): void 
   if (t.stage >= 1) {
     const answer = state.pending ? takeAnswers(state).answers[0] : undefined;
     const n = answer?.k === 'chooseNumber' ? Math.min(last, Math.max(1, Math.trunc(answer.n))) : 1;
-    // CR 702.155b, 714.2b: the counters below the chosen chapter are simply there, so that skipped
+    // CR 702.155b, 715.2b: the counters below the chosen chapter are simply there, so that skipped
     // chapters do not trigger; the last one is put, so that the chosen chapter does.
     if (n > 1) obj.counters.lore = n - 1;
     putCounters(state, lib, obj.id, 'lore', 1, d.controller);
@@ -75,6 +101,47 @@ export function runReadAhead(state: GameState, lib: CardLibrary, t: Task): void 
     body: { k: 'chooseNumber', min: 1, max: last, text: 'Read ahead: which chapter does ' + d.name + ' start at?' },
     default: { k: 'chooseNumber', n: 1 },
   }), { ...t, stage: 1 });
+}
+
+/**
+ * The 'devour' task (CR 702.82a): the creatures its controller chooses are sacrificed, all at once,
+ * and N +1/+1 counters are put on it for each; then the next devour it has, if any. memo.left: the
+ * numbers still to come; memo.beside: tokens made with it. What enters at the same time cannot be chosen (CR 614.13a).
+ */
+export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
+  const id = typeof t.memo.obj === 'string' ? t.memo.obj : '';
+  const left = Array.isArray(t.memo.left) ? t.memo.left.filter((x): x is number => typeof x === 'number') : [];
+  const n = left[0];
+  const answer = t.stage >= 1 && state.pending ? takeAnswers(state).answers[0] : undefined;
+  if (n === undefined || findObject(state, id)?.zone !== 'battlefield') return;
+  const d = chars(state, lib, id);
+  const entry = state.events.find(({ e }) => e.k === 'zone' && e.to === 'battlefield' && e.new === id)?.e;
+  const beside = [...(Array.isArray(t.memo.beside) ? t.memo.beside as ObjId[] : []), ...(entry?.k === 'zone' ? enteredTogether(state, entry.batch) : [])];
+  // It is not there yet itself: neither its rules nor its replacement effects are about what goes (CR 614.12).
+  const before = without(state, [id]);
+  const able = state.zones.battlefield.filter((x) => {
+    if (x === id || beside.includes(x)) return false;
+    const other = chars(before, lib, x);
+    return other.controller === d.controller && other.types.includes('creature') && !cantBeSacrificed(before, lib, x);   // CR 101.2
+  });
+  if (t.stage === 0 && able.length > 0) {
+    ask(state, makePrompt(state, {
+      seat: d.controller, for: id, title: 'choosing creatures to devour',
+      body: { k: 'chooseObjects', from: able, min: 0, max: able.length, text: 'Devour: sacrifice any number of creatures. ' + d.name + ' enters with ' + n + ' +1/+1 ' + (n === 1 ? 'counter' : 'counters') + ' for each.' },
+      default: { k: 'chooseObjects', objs: [] },
+    }), { ...t, stage: 1 });
+    return;
+  }
+  const eaten = answer?.k === 'chooseObjects' ? answer.objs.filter((x) => able.includes(x)) : [];
+  if (eaten.length > 0) {
+    const order = state.zones.battlefield;
+    state.zones.battlefield = order.filter((x) => x !== id);
+    moveObjects(state, lib, eaten.map((x) => makeMoveRequest(x, 'graveyard', 'sacrifice', { asEnters: id })));
+    const now = state.zones.battlefield;
+    state.zones.battlefield = [...order.filter((x) => x === id || now.includes(x)), ...now.filter((x) => !order.includes(x))];
+    putCounters(state, lib, id, '+1/+1', n * eaten.length, d.controller);
+  }
+  if (left.length > 1) queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: left.slice(1), ...(t.memo.beside === undefined ? {} : { beside: t.memo.beside }) } });
 }
 
 /** Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top. */

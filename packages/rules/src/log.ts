@@ -19,7 +19,7 @@ import { visibleTo } from './events.js';
 import type { CardLibrary } from './library.js';
 import { findDef, printedName } from './library.js';
 import type { GameObject, GameState, LossReason, ObjId, Seat, Step, Target, ZoneName } from './state.js';
-import { findObject, isPlayerZone } from './state.js';
+import { findObject, isPlayerZone, objectsIn } from './state.js';
 import { controllerOf } from './characteristics.js';
 import { canSee, knownSource } from './view.js';
 
@@ -43,7 +43,7 @@ function count(n: number, one: string, many: string = one + 's'): string {
 const FACE_DOWN = 'a face-down card';
 const HIDDEN = 'a card';
 /** The zones whose objects everyone sees: only these are asked whether a name could mean another seat's card. */
-const OPEN_ZONES: readonly ZoneName[] = ['battlefield', 'stack', 'graveyard', 'exile', 'command'];
+const OPEN_ZONES: readonly ZoneName[] = ['battlefield', 'stack', 'graveyard', 'exile', 'command', 'phased'];
 
 /**
  * An object as the log speaks of it: its name as everyone may know it ("a face-down card", "a
@@ -96,7 +96,7 @@ function refOf(state: GameState, lib: CardLibrary, id: ObjId): Ref {
 function namesInSight(state: GameState, lib: CardLibrary): Map<string, Set<Seat>> {
   const seen = new Map<string, Set<Seat>>();
   for (const zone of OPEN_ZONES) {
-    for (const id of (state.zones[zone] as (ObjId | ObjId[])[]).flat()) {
+    for (const id of objectsIn(state, zone).map((o) => o.id)) {
       const obj = state.objects[id];
       if (!obj || obj.kind === 'ability') continue;
       const name = canSee(state, obj, null) ? printedName(state, lib, obj) : obj.status.faceDown && (zone === 'battlefield' || zone === 'stack') ? FACE_DOWN : null;
@@ -196,6 +196,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       case 'stack': return 'the stack';
       case 'exile': return 'exile';
       case 'command': return 'the command zone';
+      case 'phased': return 'the battlefield, phased out';
     }
   };
   const e = event.e;
@@ -213,7 +214,11 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
   };
   const list = (items: readonly string[]): string => (items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1]);
   switch (e.k) {
+    case 'crewed': return null;
     case 'crew': return who(e.seat) + ' crews ' + obj(e.obj, e.seat) + ' with ' + list(e.crew.map((id) => obj(id, e.seat))) + '.';
+    // The trigger's own line says it.
+    case 'attackTriggered': return null;
+    case 'unlocked': return obj(e.obj) + ': a door is unlocked.';
     case 'zone': {
       // These have their own, better line (cast, play, resolve, countered, the draw count).
       if (e.cause === 'cast' || e.cause === 'play' || e.cause === 'countered' || (e.cause === 'draw' && e.to === 'hand')) return null;
@@ -276,8 +281,12 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       const left = event.was?.hand === undefined ? '' : ' (hand: ' + event.was.hand + ', library: ' + event.was.library + ')';
       return who(e.seat) + ' draws ' + count(e.n, 'card') + left + '.';
     }
+    case 'bent': return who(e.seat) + ' ' + e.kind + 'bends.';
+    case 'scried': return who(e.seat) + (e.surveil ? ' surveils.' : ' scries.');
+    case 'proliferated': return who(e.seat) + ' proliferates.';
     case 'tap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes tapped.' : by + ' taps ' + obj(e.obj) + '.'; }
     case 'untap': { const by = doer(e.obj); return by === null ? capital(obj(e.obj)) + ' becomes untapped.' : by + ' untaps ' + obj(e.obj) + '.'; }
+    case 'phase': return capital(obj(e.obj)) + (e.out ? ' phases out.' : ' phases in.');
     case 'counters': {
       const what = count(Math.abs(e.delta), e.kind + ' counter');
       const by = doer('obj' in e.on ? e.on.obj : undefined);
@@ -293,6 +302,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       return who(e.seat) + ' adds ' + symbols.join('') + (colors.length > 0 ? ' (' + colors.join(', ') + ')' : '') + (source === null || source === 'a card' ? '' : ' from ' + source) + '.';
     }
     case 'attack': return capital(obj(e.obj)) + ' attacks ' + target(e.target) + '.';
+    case 'unblocked': return null;
     case 'block': return capital(obj(e.obj)) + ' blocks ' + obj(e.attacker) + '.';
     case 'prevented': return e.n + ' damage to ' + target(e.to) + ' is prevented.';
     case 'attach': return e.to === null ? capital(obj(e.obj)) + ' becomes unattached.' : because(capital(obj(e.obj)) + ' is attached to ' + target(e.to) + '.', e.obj);
@@ -315,6 +325,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       return 'Chosen at random' + (e.obj === null ? '' : ' for ' + obj(e.obj)) + ': ' + (e.text ?? 'a mode') + '.';
     case 'choice': return who(e.seat) + ' chooses ' + e.text + '.';
     case 'divided': return capital(obj(e.obj)) + ' is divided: ' + e.among.map((t, i) => (e.amounts[i] ?? 0) + ' to ' + target(t)).join(', ') + '.';
+    case 'clash': return e.seats.map(who).join(' and ') + ' clashed. ' + (e.won === null ? 'Nobody' : who(e.won)) + ' won the clash.';
     case 'coin': return who(e.seat) + ' flips a coin and ' + (e.won ? 'wins' : 'loses') + ' the flip.';
     case 'reveal': {
       const what = e.to === 'all' ? e.objs.map((id) => refOf(state, lib, id)).map((r) => (r.ability ? 'an ability' : r.name)).join(', ') : count(e.objs.length, 'card');
@@ -326,6 +337,10 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
       return e.targets.length === 0 || told ? null : capital(stacked(e.obj)) + ' targets ' + list(e.targets.map(target)) + '.';
     }
     case 'transform': return capital(obj(e.obj)) + ' transforms.';
+    case 'reselected': return capital(obj(e.obj)) + ' now attacks ' + target(e.target) + '.';
+    case 'ringTempts': return 'The Ring tempts ' + who(e.seat) + (e.bearer === null ? '.' : '; ' + obj(e.bearer, e.seat) + ' is their Ring-bearer.');
+    case 'acted': return e.act === 'enlists' ? capital(obj(e.obj)) + ' enlists ' + obj(e.tapped) + '.' : capital(obj(e.obj)) + ' ' + (e.act === 'exerted' ? 'is exerted' : e.act === 'turnedFaceUp' ? 'is turned face up' : e.act) + '.';
+    case 'monstrous': return capital(obj(e.obj)) + ' becomes monstrous.';
     case 'loop': return 'The engine stopped a loop: fix the board by hand, or end the game.';
     // A note written by the engine knows a player only as "Seat 2": the table reads the name.
     case 'designation':

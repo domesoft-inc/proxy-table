@@ -5,7 +5,7 @@ server; everyone else joins. It shuffles, draws, untaps, keeps life totals and s
 At a **Free table** it never stops you from making a play. At a **Rules table** the game also runs the
 rules, and you can still put anything right by hand.
 
-There are two ways to play: the **Windows app**, which is the simplest, and a **web browser**.
+The group plays with the **Windows app**.
 
 ## The Windows app
 
@@ -25,172 +25,9 @@ play do not need it. Keep the app open while you play: the server stops when it 
 send the address it shows to whoever keeps the group's card folder, so that everyone's app finds you.
 Until then friends can type it under **Use a different address**.
 
-App players can skip to [Decks and commander](#decks-and-commander). The next sections are for
-playing in a browser.
-
-## What browser players need
-
-- **Google Chrome or Microsoft Edge** on a computer. Firefox, Safari, phones and tablets are not
-  supported.
-- **Your Cockatrice folder**, with the group's custom sets and your decks. Keep your sets up to date
-  (see [Updating cards and sets](#updating-cards-and-sets)): a card you don't have shows as a plain
-  placeholder, or, if a real card has the same name, as that real card with no warning.
-- **Internet**, for pictures of real cards (they come from Scryfall). Pictures of your custom cards come
-  from your own computer.
-
-Someone has to host: from the app (above), or with `ProxyTable.exe`, a single file with everything
-inside.
-
-## Hosting with ProxyTable.exe
-
-1. Put `ProxyTable.exe` anywhere, for example on the Desktop, and double-click it.
-2. Windows may ask questions the first time:
-   - **"Windows protected your PC"**: the program is not signed. If you got it from someone you trust,
-     choose **More info**, then **Run anyway**.
-   - **A firewall question**: choose **Allow**. If it offers kinds of network, include **Private
-     networks**. Windows may call the program "Node.js JavaScript Runtime", which is the engine inside
-     it. If you press Cancel, friends cannot connect: see **Friends can't connect?** below.
-3. A black window appears, like this (your numbers will differ):
-
-   ```
-   Proxy Table server is running.
-     On this computer: http://localhost:8787
-     On your network:  http://192.168.1.20:8787
-   ```
-
-4. **Leave that window open while you play.** Closing it ends every game.
-
-To check that it works, open the "On this computer" address in Chrome or Edge.
-
-**"Port 8787 is already in use"**: usually the program is already running in another window. Use that
-one, or close it. If something else is using the port, pick another number: open the folder that holds
-`ProxyTable.exe`, click the address bar at the top, type `cmd`, press Enter, then type these two lines:
-
-```
-set PORT=9000
-.\ProxyTable.exe
-```
-
-Then use `9000` instead of `8787` in every address.
-
-## Connecting friends
-
-### Same Wi-Fi or home network
-
-Everyone opens the **On your network** address, for example `http://192.168.1.20:8787`. If the window
-lists several, try the one starting with `192.168.` or `10.` first. The browser may say "Not secure";
-that is expected for an address like this.
-
-The host can open the same address, or `http://localhost:8787`.
-
-### Friends can't connect?
-
-If the game opens on the host's computer but a friend's browser only waits and gives up, Windows
-Firewall is usually the reason. On the host's computer:
-
-1. **Make your home network Private.** Open **Settings > Network & internet**, click your Wi-Fi or
-   Ethernet connection, and set **Network profile type** to **Private**. Windows often marks a home
-   network as Public, and permission for private networks does not apply there. Only do this for a
-   network you trust.
-2. **Allow the program.** Open **Allow an app through Windows Firewall** from the Start menu and press
-   **Change settings** first (until then nothing can be ticked). Find **Node.js JavaScript Runtime** or
-   ProxyTable and tick it under **Private**. If neither is listed, use **Allow another app** and pick
-   `ProxyTable.exe`.
-
-Also check that the friend is on the same network (not a guest Wi-Fi) and typed the **On your network**
-address.
-
-### Over the internet
-
-Tailscale and Cloudflare are other companies' tools. The host installs them and follows their
-instructions.
-
-**1. Tailscale Funnel (recommended).** Friends install nothing, and the address is the same every time.
-This is what **Host a game** in the Windows app does for you. By hand:
-
-- The host installs Tailscale and signs in with a free account. Your computer's name in Tailscale
-  becomes part of the address, which anyone can look up, so don't use your real name there.
-- With `ProxyTable.exe` running, open a PowerShell window and run:
-
-  ```
-  tailscale funnel 8787
-  ```
-
-- The first time it shows a web page where you turn Funnel on. The address can then take a few minutes
-  to start working.
-- Everyone opens the `https://` address it prints, the host too. Press Ctrl+C in that window when you
-  are done, and the address stops working.
-- Whoever has the address can see every room and join or watch, so send it only to friends.
-
-**2. A private network with Tailscale.** Only people you invite can reach your computer.
-
-- The host and each friend install Tailscale and sign in, each with their own account.
-- The host shares their computer with each friend (in Tailscale's admin page: Machines, your computer,
-  Share). Each friend accepts the invitation.
-- Start `ProxyTable.exe` with Tailscale running. Friends open `http://` + the host's Tailscale address +
-  `:8787`. That address starts with `100.`; Tailscale shows it, and the Proxy Table window should list
-  it too.
-
-**3. A Cloudflare quick tunnel.** Friends install nothing.
-
-- The host installs Cloudflare's `cloudflared`, starts `ProxyTable.exe`, then in a second window runs:
-
-  ```
-  cloudflared tunnel --url http://localhost:8787
-  ```
-
-- It prints an address ending in `trycloudflare.com`. Everyone opens that.
-- Anyone who has the address can reach your server while the tunnel runs, so send it only to friends.
-  Cloudflare does not promise these free tunnels will stay up.
-- The address is new each time. Your browser treats it as a different website, so it won't remember
-  your folder, name, deck or mana settings (Export them from the table before closing, below).
-- The server sees everyone behind the tunnel (or Funnel) as one visitor, so its limits (20 connections
-  at once, 10 new rooms a minute) are shared by the whole group. That is enough for four players.
-
-**4. Port forwarding (least safe).** On your router, forward TCP port 8787 to the host computer. Friends
-open `http://` + your public IP address + `:8787`. Anyone on the internet can then reach the program,
-nothing is encrypted, and there is no lock: whoever opens the address sees the list of rooms and can
-join or watch any of them. Remove the forwarding when you are done.
-
-## Choose your Cockatrice folder
-
-The first screen asks for your Cockatrice folder. It is usually:
-
-```
-%LOCALAPPDATA%\Cockatrice\Cockatrice
-```
-
-This is inside AppData, which is hidden. In the folder window, click the address bar at the top, paste
-the line above, press Enter, then confirm. It is the folder that holds `cards.xml`, `customsets`,
-`decks` and `pics`.
-
-- If you opened a friend's address (`http://...`), there is one button, **Choose Cockatrice folder**.
-  The browser may call this an **upload** and ask you to confirm uploading a lot of files. Your files
-  are not uploaded: the page only reads them on your computer.
-- On `localhost` or an `https://` address there are two. **Choose Cockatrice folder** lets the browser
-  remember the folder (next time you may see **Use the last folder**). If the browser refuses to open
-  the folder, press **Choose folder another way**.
-
-The first time takes longer, because the whole card database is read. It is then saved in your browser.
-
-The host's program only receives your name, your chat messages, the names, set codes and collector
-numbers of cards, and the playmat picture you choose. At a rules table it also gets the rules text of
-your deck's cards. Card pictures never leave your computer.
-
-## Updating cards and sets
-
-The Windows app does this for you. In a browser, your own Cockatrice folder is used, so update that,
-then press **Re-scan cards** on the main menu.
-
-- **New official cards:** in Cockatrice, **Help**, **Check for Card Updates…**, and follow the steps.
-- **A custom set that changed:** in Cockatrice, **Card Database**, **Open custom sets folder**. Copy the
-  new `.xml` over the old one, with the same file name. Don't use **Add custom sets/cards** for this: it
-  adds a second copy beside the old one.
-- **Its pictures:** **Card Database**, **Open custom image folder**. Put them in that set's own
-  sub-folder, for example `pics\CUSTOM\My Set\My Card.png`. Loose files are not found. A picture is
-  named after its card (jpg, jpeg, png or webp), with `_` for characters Windows does not allow.
-- **Everyone needs every set in play.** To share one, zip the set's `.xml` and its picture folder.
-- **Decks:** save the deck before the game starts. It cannot change during a game.
+**What the host receives.** The host's app only receives your name, your chat messages, the names, set
+codes and collector numbers of cards, and the playmat picture you choose. At a rules table it also gets
+the rules text of your deck's cards. Card pictures never leave your computer.
 
 ## Decks and commander
 
@@ -207,15 +44,14 @@ then press **Re-scan cards** on the main menu.
 ## Building decks
 
 The **Deck editor** button on the main menu opens a deck builder that works like Cockatrice's visual
-deck editor. It uses the cards in your Cockatrice folder: the normal card database and your group's
+deck editor. It uses the cards the app downloaded: the normal card database and your group's
 custom sets.
 
-**Where your decks are kept.** Decks you build here are saved in this browser, on this computer, as
-"My decks". They save by themselves a moment after every change (the top right corner says "Saved in
-this browser"). Nothing is ever written into your Cockatrice folder. To have a deck in Cockatrice too, or
-on another computer, press **Export .cod** and move the downloaded file into your Cockatrice `decks`
-folder. Clearing the browser's site data deletes My decks, so export the ones you care about ("Open…"
-has an **Export all** button).
+**Where your decks are kept.** Decks you build here are saved by the app, on this computer, as
+"My decks". They save by themselves a moment after every change. Each is also written as a `.cod` file
+into **Documents\Proxy Table Decks**, and a `.cod` file you put there becomes one of My decks. Nothing
+is ever written into a Cockatrice folder. To move a deck to another computer or into Cockatrice, press
+**Export .cod** ("Open…" has an **Export all** button).
 
 In the desktop app, every deck you save is also written as a `.cod` file into a folder named
 **Proxy Table Decks** in your Documents. It works the other way too: put a `.cod` file in that folder
@@ -285,7 +121,7 @@ maybeboard, until the deck is down to the size you set. Undo brings a card back.
 know come round again.
 
 **Combos** is where you name cards that work together and see the chance of having drawn them all by
-each turn. Combos are kept in this browser, for each deck, and are not part of an exported file.
+each turn. Combos are kept on this computer, for each deck, and are not part of an exported file.
 
 **Opening, importing and exporting.**
 
@@ -305,8 +141,8 @@ next to the Cockatrice ones.
 
 ## Create, join or watch a room
 
-After your folder has loaded you see the **list of rooms** on this server. It updates by itself:
-there is nothing to reload, and no code to type or pass on. Everyone who can open the game's address
+After your cards have loaded you see the **list of rooms** on this server. It updates by itself:
+there is nothing to reload, and no code to type or pass on. Everyone connected to the same host
 sees the same list.
 
 Each room shows its name, whether it is a **Free table** or a **Rules table**, who the host is, how many
@@ -356,8 +192,8 @@ people are watching, whether it is **Waiting to start** or **In progress**, and 
    can take a seat after the start (they can still watch). The room stays in the list as
    **In progress**. You can start alone to try things out.
 
-**What watchers see of your hand.** Watchers see your hand, your side panel (log, card, keywords and
-chat box) and the windows you open, with your mouse over them, the cards you drag and the cards you
+**What watchers see of your hand.** Watchers see your hand, your side panel (log, chat and
+card) and the windows you open, with your mouse over them, the cards you drag and the cards you
 enlarge, including a search of your library. It is on from the start. To stop it, untick **Let
 watchers see my hand, side panel and open windows** under **Settings**, **Gameplay**, **Watchers**; it
 takes effect at once and stays off until you tick it again. The log tells the table when a hand is
@@ -380,13 +216,12 @@ If something goes wrong:
 
 - A dropped connection reconnects by itself. So does the table after your computer sleeps or the
   network comes back.
-- Reloading the page brings you back to your seat. On an `http://` address you choose the folder again
-  first. If you type a different name when you come back, your seat takes the new name (unless another
-  player in the room already has it).
+- Reloading the page brings you back to your seat. If you type a different name when you come back,
+  your seat takes the new name (unless another player in the room already has it).
 - If a room refuses you (it is full, or the name is taken), you go back to the list of rooms with the reason.
 - If the host restarted the program, the old rooms are gone. You are back on the list of rooms with a
   note saying that the room is no longer open; create a new one.
-- After the start, if you closed the tab or the browser crashed, open the address again and type the
+- After the start, if you closed the app or it crashed, open it again and type the
   **same name**. Your room now has a **Rejoin** button: press it. You don't need your deck. The log tells everyone that your seat was
   rejoined from a new browser. Anyone who can open the game's address and types your name could do this
   while you are disconnected, so give the address only to friends.
@@ -448,9 +283,8 @@ In a room on the server, friends can still join a free seat before the start, or
 Good to know:
 
 - He cannot see your hand or your library. He sees what a person in his seat would.
-- **Level and kit.** Each computer player has a hidden player level, shown only on the end-of-game screen, from 1 to 1,000,000 (usually near the
-  players' own, very high ones rare), and wears the card backs, borders and emotes someone of that
-  level would have collected.
+- **Cosmetics.** Each computer player wears a card back, borders, effects and emotes picked at random
+  from everything in the Store. It has no level, no challenges and no XP of its own.
 - **Personality.** Each one gets its own at random; you cannot pick it. Some are kind, some are **very
   rude**: rude, mean and evil ones swear at you. They answer the chat, and each other.
 - **Personalities**, **Bot chat** and **Bot cosmetics** can each be turned off.
@@ -461,6 +295,7 @@ Good to know:
   are used.
 - None of this changes how they play; only **Plays: Gentle / Steady** does.
 - After a game everyone, watchers too, can open each player's XP receipt, with levels by the names.
+  For a computer player they see how its game went (damage dealt, cards drawn and so on) instead.
 - Alone against computer players it is practice: no XP, no Pizza Rolls, no challenges, and nothing in
   your match history. As soon as **two people** play, the game counts for both of them, however many
   computer players fill the other seats. Finished games count in the deck editor's **Record** tab, where
@@ -481,7 +316,9 @@ Your level, XP, win streak, Pizza Rolls, challenges, chests and everything you h
 there. Under the list of rooms the main screen shows your level and Pizza Rolls, with your
 **Inventory** and **Match History**. Your chests are in the Inventory, on its **Chests** tab. Once
 you unlock the challenge board it appears down the right side of the main screen. It starts with
-three challenges and gains one more every ten levels (four at level 10, five at level 20). You can
+three challenges and gains one more every ten levels (four at level 10, five at level 20), until it
+holds ten at level 70. Ten is the most it ever holds. If yours was longer in an earlier version, the
+first ten stay on it. You can
 use the Store, the Inventory and your chests whether or not anybody is hosting.
 
 **New screens arrive as drops.** The **Sportsbook** (level 1) and the **Casino** (level 10) stay hidden
@@ -518,8 +355,6 @@ answering during it. A free table has no end and no rules to count with, so it h
   you move to a new one, use **Restore a backup** there.
 - **Uninstalling:** if you tick "delete application data", your profile is deleted too. Back it up
   first.
-- If you play in a web browser instead of the app, the profile is kept in that browser, separately for
-  each web address. Clearing the browser's data erases it.
 - Progress from before this was added is not carried over.
 
 ## The casino
@@ -668,8 +503,13 @@ nobody hosting.
 - **Undo** takes back your last action, only while nobody else has done anything since. It can't undo the
   start, a shuffle, a mulligan, a draw, looking at or searching your library, a mill, a reveal, or a pass
   or phase change that drew you a card. Those would take back something another player has already seen, or roll the dice again.
-- Point at any card to see it large: just the card, with nothing written under it. The **Card** tab on the right shows the card you last pointed at or clicked, with its
-  full text.
+- Point at any card to see it large. Beside it, a small box for each keyword on that card (flying, ward,
+  scry and so on) says what it means: first the card's own keywords, then those its text only mentions, such as one
+  it gives to another creature. In a rules game there is also a box for a keyword something else gave the card. A
+  keyword your group invented is explained too, if one of your cards explains it in brackets. Untick **Explain the
+  card's keywords beside it** in **Settings**, **Board**, to do without the boxes. The deck editor's card panel has
+  them under the card.
+- The **Card** tab on the right shows the card you last pointed at or clicked, with its full text.
 
 **Finding your way around the table**
 
@@ -695,10 +535,9 @@ nobody hosting.
 - A card with no picture is drawn as a card: a frame in its colour, its name and cost, its type, its
   text and its power and toughness. A card that is not in your card database says so quietly
   ("Not in your card database").
-- **Keywords:** the **Card** tab lists the shown card's keywords; click one to read what it means. The
-  **Keywords** tab has them all, with a search box. Drag the bar under the card art to make the art
-  bigger or smaller (double-click it to reset), and drag the panel's left edge for a wider panel.
-- The right side of the screen has tabs: **Log**, **Chat** (where you type; `/whisper` opens a box to send one player a private message, which is all a watcher can send), **Card**, **Keywords** and **Mana** (a rules game
+- **The Card tab:** drag the bar under the card art to make the art bigger or smaller (double-click it to
+  reset), and drag the panel's left edge for a wider panel.
+- The right side of the screen has tabs: **Log**, **Chat** (where you type; `/whisper` opens a box to send one player a private message, which is all a watcher can send), **Card** and **Mana** (a rules game
   has no **Mana** tab: the game works out your mana itself). The turn bar sits under them. The **▸** button
   folds the side panel away; the turn bar (in a rules game, the dock and the stack) then floats in the
   bottom right corner, and **◂ Log** brings the panel back.
@@ -719,8 +558,7 @@ nobody hosting.
   at random). It starts calm and grows more dramatic when there are attacks, big hits or lots of cards heading to graveyards and exile, then settles again. A heartbeat
   joins at 5 life or less (or when poison or commander damage is nearly fatal), and at 0 or less, while
   you are still in the game, the music turns heavenly. If you are watching, you hear what the player you
-  are watching hears. It starts after your first click if your
-  browser holds it back. **Music** in **Settings** > **Display and Sound** has its own volume and
+  are watching hears. It may start only after your first click. **Music** in **Settings** > **Display and Sound** has its own volume and
   **Mute**.
 - When it becomes your turn you hear a sound. If you are in another tab or window at that moment, the
   tab's title flashes **Your move — Room …** until you come back. In a rules game the same happens
@@ -755,7 +593,7 @@ identity"). The **Mana** panel at the side lists those on your battlefield.
    color** or **No mana**: those save at once.
 
 A land or rock with a second mana ability the app can't read still counts for the part it can read, but cards that look short glow yellow rather than dimmed, and it is listed in the Mana panel so you can set it. You can do this for any of your cards on the battlefield, also one the app reads wrongly. The setting is
-remembered for that card name, in your browser. **Export** saves all your settings to a file and **Import** loads one, so one
+remembered for that card name, on this computer. **Export** saves all your settings to a file and **Import** loads one, so one
 person can set them up and share the file.
 
 One tap makes that many mana of **one** of the colors you picked. It can't say "one blue **and** one black"
@@ -776,7 +614,7 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 
 **In the waiting room**
 
-- Pick your deck as usual. The page also sends the rules text of your deck's cards (never the pictures),
+- Pick your deck as usual. The app also sends the rules text of your deck's cards (never the pictures),
   so the game can read them. If the deck is not taken, the reason stays in red in **Your deck**.
 - **Deck check** gives advice for Commander (deck size, colours, more than one copy). The game starts
   anyway: it is only advice. Everyone sees how many things each deck has to look at.
@@ -810,10 +648,22 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   **Attack with 2**, **No blocks**, **Done** and so on. **Space** (or **Enter**) presses it.
   When a card offers to play another card for free, the big button does nothing: click **Yes** or **No**
   (or press **1** or **2**), so that you cannot turn it down by accident.
-- Under it: **Pass to end of turn** keeps passing for you until the turn ends; **Pass until your
-  turn** keeps passing until your next turn begins; **Pass until something happens** keeps passing until
-  something changes (press the button again to stop). The first two still stop if an opponent casts
-  something. **Cancel** appears while you
+- Under it are three buttons that pass for you, past all your stops:
+  - **Pass to end of turn** means "I am done for this turn". On your own turn it goes to the next
+    player without asking you to attack (unless one of your creatures has to). On someone else's turn it
+    passes the rest of that turn.
+  - **Pass until your turn** does the same until your next turn begins.
+  - **Pass until something happens** passes until an opponent casts or activates something, one of your
+    own abilities triggers, you are attacked, the game asks you something (such as whether you attack), or
+    your turn begins. Then it is over. Steps, draws and lands do not count.
+
+  The first two wait when an opponent casts or activates something, when you or a planeswalker of yours
+  is attacked, and when the game asks you something only you can answer (blocks, a target, a discard). Pass or
+  answer, and they go on by themselves. The dock says what stopped them, such as "Stopped: Bob cast a
+  spell". While one is on, a single button takes the place of the three: press it (or **N**) to stop
+  passing. What you turned off under **Stops…** (opponents' spells, being attacked) does not hold up the
+  first two either.
+- **Cancel** appears while you
   are casting something and takes it back. **Undo** is lit while you can take back your last action.
 - **Fix…**, **Stops…** and **More** (dice, coin, Concede) are in the last row. The **?** shows the keys.
 - Cards you can play glow green. Click one to play it: a land, a spell, an ability. A card with several
@@ -825,6 +675,10 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   Press **Pay** to let it tap them. Or click lands yourself: each click taps one and its mana floats; a
   click on the land you tapped last takes that tap back. **Pay from my pool** pays with exactly the mana
   that is floating. **Cancel** takes the spell back.
+- **Choosing from your library** or another pile (a search, a graveyard, a hand you are shown): the
+  question shows the cards as pictures, by type and then name, never in the order they lie. Click the
+  ones you want, or press their number, and type in the box above to find a card. A card you cannot
+  choose is faded.
 - **Questions** (keeping your hand, targets, attackers, blockers, paying, choices) appear in a box in
   the middle of the board. Drag its title to move it off cards you want to click. To see more of the
   table through it, lower **Pop-up opacity** under **Settings**, **Board**, **Pop-ups**. Point at a card's
@@ -866,8 +720,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 | --- | --- |
 | **Space** or **Enter** | Presses the big button |
 | **Esc** | Backs out: closes what is open, lets go of a blocker, cancels the spell you are casting |
-| **E** | Pass to end of turn |
-| **N** | Pass until something happens; again to stop passing |
+| **E** | Pass to end of turn, without attacking |
+| **N** | Pass until something happens; while the game passes for you, stop passing |
 | **B** | While choosing attackers: attack with everything |
 | **1** to **9** | Picks the answer with that number |
 | **Z** or **U** | Undo, while Undo is offered |
@@ -985,10 +839,11 @@ The gear button (**Settings**) has three tabs:
   - **Card size:** a slider that makes the cards on the table, in your hand and in the enlarged copy
     bigger or smaller together. **Fit the window** lets the size follow the size of your window again.
     A crowded battlefield still makes its cards smaller to fit.
-  - **Enlarged card:** turn the large copy of the card under the pointer on or off.
+  - **Enlarged card:** turn the large copy of the card under the pointer on or off, and the boxes beside it
+    that explain the card's keywords.
   - **Animations:** **Full** (cards slide, turn, arrive and fade away as they leave), **Minimal** (only
     tapping, untapping and highlights move) or **Off**. If your computer is set to reduce motion, it
-    starts at Off. Your browser remembers your choice.
+    starts at Off. The app remembers your choice.
   - **Layout:** fold the side panel away, and **Reset layout**.
   - **Playmat:** pick a built-in mat or use your own picture. It can be a moving one: a GIF or an
     animated WebP of up to 4 MB, no more than 4096 pixels wide or tall. A still picture can be any
@@ -1028,7 +883,7 @@ The gear button (**Settings**) has three tabs:
 Drag the borders between panels to resize them. Opponents' hands show as card backs, and on your turn
 **Attack** tells an opponent you are attacking them.
 Command Tower and similar cards count your commander's colours. A token you send to exile plays the exile
-sound. Your playmat picture is held by the host only while someone in the room is connected: your browser
+sound. Your playmat picture is held by the host only while someone in the room is connected: your app
 sends it again each time you join. Each room may hold about 22 MB of playmat pictures.
 
 ## Known issues
@@ -1059,20 +914,15 @@ sends it again each time you join. Each room may hold about 22 MB of playmat pic
 
 **Your folder**
 
-- After updating cards, a custom set, pictures or a deck in Cockatrice, go to the main menu and press
-  **Re-scan cards**. It says what changed; nothing needs restarting. On an `http://` address (or with
-  **Choose folder another way**) it asks you to choose the folder again, because the app sees your
-  files as they were when you chose it. In the Windows app it also fetches what is new in the group's
-  shared folder. A deck that was saved or changed after you chose the folder shows "cannot be read any
-  more" until you re-scan.
+- **Re-scan cards** on the main menu fetches what is new in the group's shared folder and reads your
+  cards and decks again. It says what changed; nothing needs restarting. A deck file that was saved or
+  changed since the last scan shows "cannot be read any more" until you re-scan.
 - Custom pictures must be in a sub-folder of `pics\CUSTOM`; loose files there are not found.
-- Only the folder you choose is read. If you moved your decks or pictures elsewhere in Cockatrice's
-  settings, they are not found.
 
 ## Host settings
 
-For whoever runs `ProxyTable.exe` or `npm run server`. Set these as environment variables before
-starting (as with `PORT` above). The ones in the table take a whole number, except `HOST`; a wrong
+For whoever runs the server by itself (`npm run server`, or the packaged `ProxyTable.exe`) instead of
+hosting from the app. Set these as environment variables before starting. The ones in the table take a whole number, except `HOST`; a wrong
 number stops the program with a message.
 
 | Setting | Meaning | Default |
@@ -1080,9 +930,11 @@ number stops the program with a message.
 | `PORT` | Port to listen on | 8787 |
 | `HOST` | The one network address to listen on; `127.0.0.1` means this computer only | every address |
 | `MAX_ROOMS` | Rooms open at once. When full, a room nobody is connected to is removed to make space | 500 |
-| `ROOM_TTL_MS` | How long a started game whose connections all dropped waits for someone to come back, in milliseconds. It is not listed meanwhile | 300000 (5 minutes) |
+| `ROOM_TTL_MS` | How long a started game whose connections all dropped waits for someone to come back, in milliseconds. It is not listed meanwhile. At most 2147483647 (about 24 days) | 300000 (5 minutes) |
 | `MAX_SOCKETS_PER_ADDRESS` | Connections at once from one address | 20 |
 | `MAX_ROOM_CREATES_PER_MINUTE` | New rooms one address may make per minute | 10 |
+| `SOLO_ROOM_TTL_MS` | How long a room with one person waits after they drop, in milliseconds. Never longer than `ROOM_TTL_MS` | 300000 (5 minutes) |
+| `MAX_PLAYMAT_BYTES_PER_ROOM` | Room for all the playmat pictures of one room, in bytes | about 1400000 |
 
 `STATIC_DIR` (a folder) serves the web client from that folder instead of the built-in one. The window
 says so if that folder has no `index.html`. Files whose names start with a dot, and links that lead out of

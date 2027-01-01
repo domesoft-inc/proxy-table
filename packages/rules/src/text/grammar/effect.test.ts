@@ -79,8 +79,8 @@ describe('effect wordings: zone moves, counters by name, other players (CR 110.2
     ['discard a black card', [{ op: 'discard', who: 'you', n: 1, filter: { colors: ['B'] } }]],
     ['discard a card', [{ op: 'discard', who: 'you', n: 1 }]],
     ['that player discards their hand', [{ op: 'discard', who: 'thatPlayer', n: { cards: 'hand', of: 'thatPlayer' } }]],
-    // One hand each: a group has no single number of cards.
-    ['each opponent discards their hand', null],
+    // One hand each: a group has no single number of cards, so every card is meant.
+    ['each opponent discards their hand', [{ op: 'discard', who: 'eachOpponent', n: 0, all: true }]],
     ['that player searches their library for a card, puts it into their hand', [{ op: 'search', who: 'thatPlayer', filter: {}, to: 'hand', n: 1 }]],
     ['that player search your library for a card, put it into your hand', null],
     ['search your library for up to two basic land cards, put them onto the battlefield tapped', [{ op: 'search', who: 'you', filter: { types: ['land'], supertypes: ['basic'] }, to: 'battlefield', n: 2, tapped: true }]],
@@ -93,7 +93,7 @@ describe('effect wordings: zone moves, counters by name, other players (CR 110.2
       { op: 'playerSacrifices', who: 'thatPlayer', filter: { types: ['land'] }, n: 1 },
       { op: 'playerSacrifices', who: 'thatPlayer', filter: { not: { types: ['land'] }, zone: 'battlefield' }, n: 1 },
     ]],
-    ["~ deals 4 damage to each creature you don't control and each opponent", [{ op: 'damage', n: 4, to: each }, { op: 'damage', n: 4, to: { t: 'player', p: 'eachOpponent' } }]],
+    ["~ deals 4 damage to each creature you don't control and each opponent", [{ op: 'damage', n: 4, to: each, withNext: true }, { op: 'damage', n: 4, to: { t: 'player', p: 'eachOpponent' } }]],
     // "and" after a target may mean other things: not read.
     ['~ deals 3 damage to target creature and each opponent', null],
   ])('%s', (text, expected) => expect(parseWith(clause, text)).toStrictEqual(expected));

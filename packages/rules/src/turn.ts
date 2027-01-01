@@ -7,7 +7,7 @@
 // priority (CR 117.3a) or, in the untap step, ends the step (CR 502.4). When all players pass
 // with an empty stack, priority.pass queues 'endStep', which runs nextStep.
 import { ask, makePrompt, pushTask, takeAnswer } from './agenda.js';
-import { controlledBy } from './characteristics.js';
+import { chars, controlledBy } from './characteristics.js';
 import * as combat from './combat.js';
 import type { TurnModule } from './contracts.js';
 import { emit } from './events.js';
@@ -17,14 +17,15 @@ import { drawCards } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { performSBAs } from './sba.js';
 import type { EffectDuration, GameState, Seat, Step, TaskOf } from './state.js';
-import { findObject, isPlaying, makeCombat, makeMoveRequest, nextSeat, objectsIn, phaseOf, playerOf, STEPS, task, untapOrUnstun, zoneList } from './state.js';
+import { countTurn, findObject, isPlaying, makeCombat, makeMoveRequest, nextSeat, objectsIn, phaseOf, playerOf, STEPS, task, untapOrUnstun, zoneList } from './state.js';
 import type { ExtraTurnRider } from './state.js';
 import type { SkipWhat } from './ir.js';
 import { newId } from './rng.js';
 import { dropExtraPhases, phaseWords, seatWord, SKIP_WORDS, takeExtraTurn, takeSkip } from './turnOrder.js';
 import { laterEnds } from './later.js';
-import { hasRule, maxHandSize, ruleBoard } from './rules.js';
+import { hasRule, hasRuleOfOwn, maxHandSize, ruleBoard } from './rules.js';
 import { collect } from './triggers.js';
+import { phasingStep } from './phasing.js';
 import * as zones from './zones.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -53,15 +54,20 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
   const active = isPlaying(state, t.active) ? t.active : null;
   switch (step) {
     case 'untap':
-      // CR 502.3. Phasing (502.1) and day and night (502.2) are not supported.
-      if (active !== null) untapAll(state, lib, active);
+      // CR 502.1, then 502.3. Day and night (502.2) are not supported.
+      if (active !== null) {
+        phasingStep(state, lib, active);
+        untapAll(state, lib, active);
+      }
       return;
     case 'draw':
       // CR 504.1; the player who goes first may skip their first draw (CR 103.8a, settings.skipFirstDraw).
       if (active !== null && !(state.settings.skipFirstDraw && t.number === 1)) drawCards(state, lib, active, 1);
+      // "You draw a card during each opponent's draw step".
+      if (active !== null) for (const m of ruleBoard(state, lib).mods) if (m.rule.k === 'drawInOthers' && m.src.controller !== active && isPlaying(state, m.src.controller)) drawCards(state, lib, m.src.controller, 1);
       return;
     case 'main1': {
-      // CR 714.3b: as the precombat main phase begins, each Saga the active player controls gets a lore counter.
+      // CR 715.3c: as the precombat main phase begins, each Saga the active player controls gets a lore counter.
       if (active === null) return;
       const rb = ruleBoard(state, lib);
       for (const obj of controlledBy(state, lib, active)) {
@@ -74,6 +80,7 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
     case 'beginCombat':
       // CR 506.1: the combat phase begins; combat.ts fills this in.
       t.combat = makeCombat();
+      t.combats = (t.combats ?? 0) + 1;
       return;
     case 'declareAttackers':
       // CR 508.1.
@@ -109,21 +116,26 @@ function performTurnBasedActions(state: GameState, lib: CardLibrary, step: Step)
 /** CR 502.3: the active player's permanents untap, all at once. */
 function untapAll(state: GameState, lib: CardLibrary, seat: Seat): void {
   const rb = ruleBoard(state, lib);
-  const mine = controlledBy(state, lib, seat);
+  const own = controlledBy(state, lib, seat);
+  // "Untap all artifacts you control during each other player's untap step": those untap with them.
+  // ("Doesn't untap during its controller's untap step" says nothing of this step.)
+  const others = [...rb.byId.values()].filter((d) => d.controller !== seat && hasRuleOfOwn(state, rb, 'untapsWithOthers', d)).map((d) => findObject(state, d.id)).filter((o) => o !== undefined);
+  const mine = [...own, ...others];
   for (const obj of mine) {
     if (!obj.status.tapped) continue;
     // CR 502.3: "doesn't untap during its controller's untap step".
     const d = rb.byId.get(obj.id);
-    if (d && hasRule(state, rb, 'doesntUntap', d)) continue;
+    if (d && d.controller === seat && hasRule(state, rb, 'doesntUntap', d)) continue;
     // CR 122.1d: a stun counter is removed instead.
     if (untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: obj.id });
     else emit(state, 'public', { k: 'counters', on: { obj: obj.id }, kind: 'stun', delta: -1 });
   }
   // "... during its controller's next untap step": this was that step.
-  const ids = new Set(mine.map((o) => o.id));
+  const ids = new Set(own.map((o) => o.id));
   state.ruleEffects = state.ruleEffects
-    .map((e) => (e.duration === 'nextUntap' ? { ...e, objs: e.objs.filter((id) => !ids.has(id)) } : e))
-    .filter((e) => e.duration !== 'nextUntap' || e.objs.some((id) => findObject(state, id) !== undefined));
+    .map((e) => (e.duration === 'nextUntap' && e.untapOf === undefined ? { ...e, objs: e.objs.filter((id) => !ids.has(id)) } : e))
+    .filter((e) => e.duration !== 'nextUntap' || e.untapOf !== seat)
+    .filter((e) => e.duration !== 'nextUntap' || e.match !== undefined || e.objs.some((id) => findObject(state, id) !== undefined));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -136,7 +148,7 @@ export const nextStep: TurnModule['nextStep'] = (state, lib) => {
   // CR 500.5: effects that last until the end of this step end, then mana pools empty.
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && d.untilStep === ending && d.turn <= t.number);
   // Mana an effect lets a player keep stays until the turn ends.
-  emptyPools(state, ending === 'cleanup');
+  emptyPools(state, ending === 'cleanup', lib, ending === 'endCombat');
 
   switch (ending) {
     case 'cleanup':
@@ -161,6 +173,7 @@ export const nextStep: TurnModule['nextStep'] = (state, lib) => {
     }
     case 'endCombat':
       // CR 506.4, 511.3: everything is removed from combat as the combat phase ends.
+      noteLastCombat(state);
       t.combat = null;
       // "this combat" rules of resolved effects end with it (CR 611.2a).
       endThisCombat(state);
@@ -179,11 +192,15 @@ export const nextStep: TurnModule['nextStep'] = (state, lib) => {
  * The phase being played is over (CR 500.8): the extra phase made most recently comes next; with
  * none waiting the turn goes on where it would have, which after an extra phase is the step kept
  * when the first of them began. An extra main phase is a postcombat one (CR 505.1a).
+ * skipped: the phase passed by never began (CR 500.11), so the step still named is one already left.
  */
-function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step): void {
+function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step, skipped = false): void {
   const t = state.turn;
   const resume = t.extraPhase ? t.extraPhase.resume : normalNext;
-  const extra = t.extraPhases?.shift();
+  // Those that wait for a main phase to end count this one, when it is one ("after the second main phase").
+  if (!skipped && (t.step === 'main1' || t.step === 'main2')) for (const x of t.extraPhases ?? []) if (x.mains !== undefined && x.mains > 0) x.mains--;
+  const next = (t.extraPhases ?? []).findIndex((x) => !x.mains);
+  const extra = next < 0 ? undefined : t.extraPhases?.splice(next, 1)[0];
   if (t.extraPhases && t.extraPhases.length === 0) delete t.extraPhases;
   if (extra === undefined) {
     delete t.extraPhase;
@@ -191,14 +208,16 @@ function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step): void 
     return;
   }
   t.extraPhase = { resume };
+  t.hadExtraPhase = true;
   emit(state, 'public', { k: 'note', text: capital(phaseWords([extra])) + ' begins.' });
   for (const id of extra.untap ?? []) {
     const obj = findObject(state, id);
     if (!obj || obj.zone !== 'battlefield' || !obj.status.tapped) continue;
-    obj.status.tapped = false;
-    emit(state, 'public', { k: 'untap', obj: id });
+    // CR 122.1d: a stun counter is removed instead.
+    if (untapOrUnstun(obj)) emit(state, 'public', { k: 'untap', obj: id });
+    else emit(state, 'public', { k: 'counters', on: { obj: id }, kind: 'stun', delta: -1 });
   }
-  goTo(state, lib, extra.phase === 'combat' ? 'beginCombat' : 'main2');
+  goTo(state, lib, extra.phase === 'combat' ? 'beginCombat' : 'main2', extra.begins);
 }
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -225,19 +244,22 @@ function skipping(state: GameState, lib: CardLibrary, seat: Seat, what: SkipWhat
 /**
  * Begins a step, or passes it by when the active player skips it (CR 500.11, 614.10): a skipped
  * step or phase has no turn-based actions, nothing triggers "at the beginning of" it and nobody
- * gets priority in it; the game goes on with what would follow.
+ * gets priority in it; the game goes on with what would follow. begins: what triggers as it begins.
  */
-function goTo(state: GameState, lib: CardLibrary, step: Step): void {
+function goTo(state: GameState, lib: CardLibrary, step: Step, begins?: ExtraTurnRider): void {
   const t = state.turn;
   const what = SKIPPED_AT[step];
   const by = what !== undefined && isPlaying(state, t.active) ? skipping(state, lib, t.active, what) : null;
   if (what === undefined || by === null) {
+    if (step === 'upkeep') markEcho(state, lib, t.active);
+    if (begins) delay(state, begins, step);
     enterStep(state, step);
     return;
   }
+  if (what === 'upkeep') { const p = playerOf(state, t.active); p.lastUpkeep ??= p.prevTurn ?? 0; }
   emit(state, 'public', { k: 'note', text: seatWord(t.active) + ' skips their ' + (t.extraPhase && what === 'combat' ? 'extra ' : '') + SKIP_WORDS[what] + ' (' + by + ').' });
   if (what === 'combat') {
-    leavePhase(state, lib, 'main2');
+    leavePhase(state, lib, 'main2', true);
     return;
   }
   const next = STEPS[STEPS.indexOf(step) + 1] as Step;
@@ -245,11 +267,35 @@ function goTo(state: GameState, lib: CardLibrary, step: Step): void {
   else goTo(state, lib, next);
 }
 
+/**
+ * CR 702.30a: echo asks what came under its controller's control since the beginning of their last
+ * upkeep. That is the last one they had, not one they skipped, and it is worked out as this one
+ * begins, once what was phased out is back (nothing comes in the untap step before it but by
+ * phasing in, which changes no control).
+ */
+function markEcho(state: GameState, lib: CardLibrary, seat: Seat): void {
+  const p = playerOf(state, seat);
+  const since = p.lastUpkeep ?? p.prevTurn ?? 0;
+  for (const o of controlledBy(state, lib, seat)) {
+    if (o.controlSinceTurn >= 0 && o.controlSinceTurn >= since && chars(state, lib, o.id).keywords.includes('echo')) o.echoTurn = state.turn.number;
+  }
+  delete p.lastUpkeep;
+}
+
+/** Makes the delayed trigger that waits for this turn's next step of that name (CR 603.7). */
+function delay(state: GameState, rider: ExtraTurnRider, step: Step): void {
+  state.delayed.push({
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq,
+    ...rider, when: { ev: 'step', step, whose: 'each' }, once: true, duration: 'untilEOT',
+  });
+}
+
 /** Begins a step: nobody has priority until its turn-based actions are done (CR 117.3a). */
 function enterStep(state: GameState, step: Step): void {
   const t = state.turn;
   t.step = step;
   delete t.held;
+  delete t.drewInStep;
   t.tbaDone = false;
   t.priority = null;
   t.passes = [];
@@ -302,6 +348,8 @@ function beginNextTurn(state: GameState, lib: CardLibrary): void {
 function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, extra: { after: Seat } | null = null, rider: ExtraTurnRider | null = null): void {
   const t = state.turn;
   t.number = n;
+  delete t.combats;
+  delete t.hadExtraPhase;
   t.active = seat;
   t.combat = null;
   t.extraCleanup = false;
@@ -314,7 +362,7 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   }
   // lastTurn is what summoning sickness compares against (CR 302.6, state.isSummoningSick): a
   // permanent that came under control on an earlier turn stops being sick from here on.
-  playerOf(state, seat).lastTurn = n;
+  countTurn(state, seat, n);
   // CR 305.2: land plays are counted per turn; so are once-per-turn abilities (CR 602.5b, 606.3).
   for (const p of state.players) p.landsPlayed = 0;
   for (const obj of Object.values(state.objects)) {
@@ -325,10 +373,7 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   if (rider) {
     // "At the beginning of that turn's end step" (CR 603.7): it waits for this turn's end step
     // only, and is gone with the turn when the end step never comes (CR 725.1e).
-    state.delayed.push({
-      id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq,
-      ...rider, when: { ev: 'step', step: 'end', whose: 'each' }, once: true, duration: 'untilEOT',
-    });
+    delay(state, rider, 'end');
   }
   goTo(state, lib, 'untap');
 }
@@ -344,6 +389,14 @@ function exileStack(state: GameState, lib: CardLibrary): void {
   state.agenda = state.agenda.filter((x) => !STEP_WORK.includes(x.k));
 }
 
+/** As a combat phase ends: whom the active player's creatures attacked in it ("during your last combat"). */
+function noteLastCombat(state: GameState): void {
+  const p = playerOf(state, state.turn.active);
+  const declared = state.turn.combat?.declared;
+  if (declared) p.lastCombat = declared.map((x) => ({ ...x }));
+  else delete p.lastCombat;
+}
+
 /**
  * Ends the turn (CR 725.1b-d): the stack is exiled, everything leaves combat, and the game goes
  * straight to the cleanup step, where what triggered on the way is put on the stack (CR 725.1f,
@@ -355,7 +408,8 @@ export function endTheTurn(state: GameState, lib: CardLibrary): void {
   const t = state.turn;
   exileStack(state, lib);
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && d.turn <= t.number);
-  emptyPools(state, false);
+  emptyPools(state, false, lib, true);
+  if (phaseOf(t.step) === 'combat') noteLastCombat(state);
   t.combat = null;
   endThisCombat(state);
   dropExtraPhases(state);
@@ -373,7 +427,8 @@ export function endTheCombat(state: GameState, lib: CardLibrary): void {
   if (phaseOf(t.step) !== 'combat') return;
   exileStack(state, lib);
   expire(state, (d) => typeof d === 'object' && 'untilStep' in d && phaseOf(d.untilStep) === 'combat' && d.turn <= t.number);
-  emptyPools(state, false);
+  emptyPools(state, false, lib, true);
+  noteLastCombat(state);
   t.combat = null;
   endThisCombat(state);
   leavePhase(state, lib, 'main2');
@@ -476,7 +531,7 @@ function cleanup(state: GameState, lib: CardLibrary, t: TaskOf<'cleanup'>): void
   }
 
   // CR 514.2: at once, damage wears off and "until end of turn" and "this turn" effects end.
-  for (const obj of objectsIn(state, 'battlefield')) {
+  for (const obj of [...objectsIn(state, 'battlefield'), ...objectsIn(state, 'phased')]) {
     obj.damage = 0;
     obj.deathtouched = false;
   }

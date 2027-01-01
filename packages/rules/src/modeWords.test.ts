@@ -16,14 +16,14 @@ describe('the modes prompt carries each mode in words', () => {
     const charm = written('Test Charm', 'Instant', '{1}{G}', 'Choose one —\n• Draw a card.\n• Target creature gets +2/+2 until end of turn.\n• Create a Treasure token.');
     const t = playTable({ hands: [[charm], []], libraries: [[basic('Forest')], []] });
     t.d.act(0, { t: 'cast', obj: t.sc.id('Test Charm'), face: 'front' });
-    expect(modes(t).texts).toStrictEqual(['Draw a card.', 'Target creature gets +2/+2 until end of turn.', 'Create a Treasure token.']);
+    expect(modes(t).texts).toStrictEqual(['Draw a card.', 'Target creature gets +2/+2 until end of turn. (nothing to target)', 'Create a Treasure token.']);
   });
 
-  it('a mode with a flavour name is shown without it, and a mode with an additional cost says so', () => {
+  it('a mode with a flavour name is shown without it, and a mode with an additional cost says which', () => {
     const shout = written('Test Shout', 'Sorcery', '{G}', 'Choose one and pay the additional cost.\n• Hush — {1} — Draw a card.\n• {2} — Test Shout deals 2 damage to any target.');
     const t = playTable({ hands: [[shout], []], libraries: [[basic('Forest')], []] });
     t.d.act(0, { t: 'cast', obj: t.sc.id('Test Shout'), face: 'front' });
-    expect(modes(t).texts).toStrictEqual(['Draw a card. (with its additional cost)', 'Test Shout deals 2 damage to any target. (with its additional cost)']);
+    expect(modes(t).texts).toStrictEqual(['Draw a card. (additional cost: {1})', 'Test Shout deals 2 damage to any target. (additional cost: {2})']);
   });
 
   it('a modal triggered ability, as it resolves', () => {

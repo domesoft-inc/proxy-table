@@ -5,11 +5,12 @@
 // ("with power greater than ~'s power"), CR 122.1, 120.3, 105.2, 509.1g, 208.
 //
 // filter.ts hooks these in; nothing here reads a noun, so this file depends on the kit alone.
-import type { Comparison, KeywordId, ObjectFilter, Ref } from '../../ir.js';
+import type { Comparison, KeywordId, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, number, opt, seq, word } from './kit.js';
+import { alt, lazy, lit, map, number, opt, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
+import { chanceAmount } from './chanceWords.js';
 import { keywordName } from './vocab.js';
 
 type Part = Partial<ObjectFilter>;
@@ -19,6 +20,10 @@ export function moreAdjective(tk: Token): Part | null {
   if (tk.k !== 'word') return null;
   if (tk.w === 'damaged') return { damaged: true };
   if (tk.w === 'multicolored' || tk.w === 'multicolor') return { colorCount: ['>=', 2] };
+  // CR 700.6, 700.9.
+  if (tk.w === 'historic') return { anyOf: [{ types: ['artifact'] }, { supertypes: ['legendary'] }, { subtypes: ['Saga'] }] };
+  if (tk.w === 'modified') return { anyOf: [{ counters: { kind: '*' } }, { attached: 'equipped' }, { attached: 'enchanted', attachedBy: 'itsController' }] };
+  if (tk.w === 'goaded') return { goaded: true };
   if (tk.w === 'monocolored') return { colorCount: ['=', 1] };
   return null;
 }
@@ -53,6 +58,9 @@ const owner: P<Ref> = alt<P<Ref>[]>(
   map(lit("~ 's"), (): Ref => ({ t: 'self' })),
   map(alt(lit('its own'), word('its')), (): Ref => ({ t: 'it' })),
   map(lit("that creature's"), (): Ref => ({ t: 'it' })),
+  // (compile.ts keeps it to what follows "amass ... . When you do, ...".)
+  map(lit("the amassed army's"), (): Ref => ({ t: 'it' })),
+  map(lit("that land's"), (): Ref => ({ t: 'it' })),
   map(lit("equipped creature's"), (): Ref => ({ t: 'equipped' })),
   map(lit("enchanted creature's"), (): Ref => ({ t: 'enchanted' })),
 );
@@ -79,10 +87,34 @@ type Versus = NonNullable<ObjectFilter['powerVs']>;
 const versus = (s: 'power' | 'toughness', cmp: Comparison, of: Ref, ofStat: 'power' | 'toughness'): Versus =>
   ({ cmp, of, ...(s === 'power' ? {} : { stat: s }), ...(ofStat === s ? {} : { ofStat }) });
 
+/** quantity.ts reads descriptions, so it is loaded after this file and puts its reader here. */
+export const LATER: { quantity?: P<Quantity>; filter?: P<{ f: ObjectFilter; plural: boolean }> } = {};
+
+/** The description before "attached to it", which would otherwise take those words as its own ("an Aura attached to it"). */
+const upToAttached: P<{ f: ObjectFilter; plural: boolean }> = (t, i, c) => {
+  const at = t.findIndex((tk, k) => k > i && tk.k === 'word' && tk.w === 'attached');
+  const read = at < 0 ? null : LATER.filter?.(t.slice(0, at), i, c) ?? null;
+  return read !== null && read.i === at ? read : null;
+};
+
 /** A suffix after the noun. */
 export const moreSuffix: P<Part> = alt<P<Part>[]>(
+  // "with a Communicator attached to them": the subtype of what is attached (CR 301.5, 303.4).
+  map(seq(word('with'), word('a', 'an'), upToAttached, lit('attached to (it|them)')), ([, , g]): Part | null =>
+    (Object.keys(g.f).join() === 'subtypes' && g.f.subtypes?.length === 1 && !g.plural ? { attached: 'equipped', attachedKind: g.f.subtypes[0] as string } : null)),
+  // "attached to it", "that are attached to ~", "that's attached to a creature" (CR 301.5, 303.4).
+  map(seq(opt(alt(word("that's"), lit('that is'), lit('that are'))), lit('attached to'), alt<P<NonNullable<ObjectFilter['attachedTo']>>[]>(
+    map(lit('~'), () => 'self' as const), map(word('it'), () => 'it' as const), map(lit('a creature'), () => 'creature' as const), map(word('creatures'), () => 'creature' as const),
+  )), ([, , attachedTo]): Part => ({ attachedTo })),
   // "of the chosen type", "of the chosen color", "with the chosen name": chosen as the source entered (CR 614.12; text/enterChoice.ts).
   map(seq(lit('of the chosen'), opt(word('creature')), word('type', 'types')), (): Part => ({ chosenType: true })),
+  map(lit('that (are|is) one or more colors'), (): Part => ({ not: { colorless: true } })),
+  // "a land card with a basic land type" (CR 305.6): any of the five.
+  map(lit('with a basic land type'), (): Part => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
+  // "each permanent you control that's a creature or Vehicle": a description within the description.
+  map(seq(alt(word("that's"), lit('that is')), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null), ([, , f]): Part | null => (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { anyOf: [f.f] })),
+  map(lit('of that type'), (): Part => ({ chosenType: true })),
+  map(seq(alt(lit("that aren't"), lit("that isn't")), lit('of the chosen type')), (): Part => ({ not: { chosenType: true } })),
   map(seq(lit('of the chosen'), word('color', 'colour')), (): Part => ({ chosenColor: true })),
   map(alt(lit('with the chosen name'), lit('with that name')), (): Part => ({ chosenName: true })),
   // "with a +1/+1 counter on it or haste": either (anyOf).
@@ -90,6 +122,13 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(word('with'), keywordName, word('or'), counterItem), ([, kw, , counters]): Part => ({ anyOf: [{ keyword: kw as KeywordId }, { counters }] })),
   map(seq(word('with'), counterItem), ([, counters]): Part => ({ counters })),
   // "with mana value X or less": the X announced for the spell or ability (CR 107.3a); settleMore.ts keeps it to those that have one.
+  // "with mana value less than or equal to ~'s power", "equal to that spell's mana value"; an amount with a target of its own is not read here.
+  map(seq(lit('with mana value'), alt<P<Comparison>[]>(than, map(alt(lit('equal to or less than')), (): Comparison => '<='), map(lit('equal to'), (): Comparison => '=')), alt<P<Quantity>[]>(map(lit('that damage'), (): Quantity => ({ bound: 'amount' })), map((t, i, c) => LATER.quantity?.(t, i, c) ?? null, (n: Quantity) => (JSON.stringify(n).includes('"bound"') ? null : n)))), ([, cmp, n]): Part | null => (JSON.stringify(n).includes('"t":"target"') || JSON.stringify(n).includes('"x":true') ? null : { manaValueVs: { cmp, n } })),
+  // "with power greater than or equal to the chosen number": a number chosen in the same effect.
+  // "with power of the chosen quality": after "choose odd or even" (clash.ts).
+  map(seq(word('with'), alt(map(word('power', 'toughness'), (w) => w as 'power' | 'toughness'), map(lit('mana value'), () => 'manaValue' as const)), lit('of the chosen quality')), ([, stat]): Part => ({ parity: { stat } })),
+  map(seq(lit('with power'), alt<P<Comparison>[]>(than, map(lit('equal to'), (): Comparison => '=')), lazy(() => chanceAmount)), ([, cmp, n]): Part => ({ powerIs: { cmp, n } })),
+  map(lit('with lesser mana value'), (): Part => ({ manaValueVs: { cmp: '<', n: { stat: 'manaValue', of: { t: 'it' } } } })),
   map(seq(lit('with mana value x'), opt(seq(word('or'), word('less', 'greater')))), ([, more]): Part => ({ manaValueX: more === undefined ? '=' : more[1] === 'less' ? '<=' : '>=' })),
   // "that entered the battlefield this turn", "that didn't enter this turn" (CR 400.7).
   map(seq(lit('that entered'), opt(lit('the battlefield')), lit('this turn')), (): Part => ({ enteredThisTurn: true })),
@@ -99,13 +138,25 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), word('exactly'), number, word('colors', 'color')), ([, , n]): Part => ({ colorCount: ['=', n] })),
   // "that dealt damage to it this turn" (CR 120.3).
   map(seq(lit('that dealt damage to'), other, lit('this turn')), ([, ref]): Part => ({ dealtDamageTo: ref })),
+  map(lit('with {X} in (its|their) mana (cost|costs)'), (): Part => ({ xCost: true })),
+  // "creatures you control named ~"; "a card named ~" is a search's own (library.ts).
+  (t, i, c) => { const b = t[i - 1]; return b?.k === 'word' && /^cards?$/.test(b.w) ? null : map(lit('named ~'), (): Part => ({ namedAsSelf: true }))(t, i, c); },
+  map(lit("(that's|that is|that are) attacking one of your opponents"), (): Part => ({ attackingFoe: true })),
+  map(lit('attacking (one of your|your) opponents'), (): Part => ({ attackingFoe: true })),
+  map(lit('attacking that player'), (): Part => ({ attackingThat: true })),
+  map(lit('attacking you'), (): Part => ({ attackingYou: true })),
   map(lit('that was dealt damage this turn'), (): Part => ({ wasDealtDamage: true })),
   map(lit('with mana value less than or equal to the number of counters among permanents you control'), (): Part => ({ manaValueAmong: true })),
   map(lit('that (was|were) put there from the battlefield this turn'), (): Part => ({ diedThisTurn: true })),
   // "blocking or blocked by ~" (CR 509.1g).
   map(seq(lit('blocking or blocked by'), other), ([, ref]): Part => ({ inCombatWith: ref })),
+  // "for each creature blocking it" (CR 509.1g): blocking, and that one.
+  map(seq(word('blocking'), alt<P<Ref>[]>(map(lit('~'), (): Ref => ({ t: 'self' })), map(alt(word('it'), lit('that creature')), (): Ref => ({ t: 'it' })))), ([, ref]): Part => ({ blocking: true, inCombatWith: ref })),
   // "with power greater than ~'s power", "with toughness less than its power".
   map(seq(word('with'), stat, than, owner, stat), ([, s, cmp, of, ofStat]): Part => ({ powerVs: versus(s, cmp, of, ofStat) })),
+  // ("The sacrificed creature": as it last was, quantity.ts SACRIFICED; settleMore.ts says where that is known.)
+  map(seq(lit('that (share|shares) a creature type with'), alt(other, map(lit('the sacrificed (creature|permanent)'), (): Ref => ({ t: 'bound', name: 'sacrificed' })))), ([, ref]): Part => ({ sharesTypeWith: ref })),
+  map(seq(lit('that (share|shares) a card type with'), other), ([, ref]): Part => ({ sharesTypeWith: ref, cardTypes: true })),
   // "with greater power than its own", "with higher toughness than it": the same stat of both.
   map(seq(word('with'), more, stat, word('than'), other), ([, cmp, s, , of]): Part => ({ powerVs: versus(s, cmp, of, s) })),
 );

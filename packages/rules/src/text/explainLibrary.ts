@@ -13,7 +13,8 @@ export interface Words {
 
 const POSSESSIVE: Readonly<Partial<Record<PlayerRef, string>>> = {
   targetOpponent: "target opponent's", targetPlayer: "target player's", thatPlayer: "that player's",
-  defendingPlayer: "defending player's", controllerOfIt: "its controller's", ownerOfIt: "its owner's",
+  defendingPlayer: "defending player's", controllerOfIt: "its controller's", ownerOfIt: "its owner's", ownersOfExiled: "the exiled card's owner's",
+  eachPlayer: "each player's", eachOpponent: "each opponent's",
 };
 
 export function lookText(s: Extract<StepIR, { op: 'look' }>, w: Words): string {
@@ -29,10 +30,20 @@ export function lookText(s: Extract<StepIR, { op: 'look' }>, w: Words): string {
 
 export function revealUntilText(s: Extract<StepIR, { op: 'revealUntil' }>, w: Words): string {
   const what = w.filterText(s.until).replace(/ ?card$/, '');
-  const rest = s.rest === 'bottomRandom' ? 'the rest on the bottom of your library in a random order' : s.rest === 'bottom' ? 'the rest on the bottom of your library'
+  const rest = s.rest === 'bottomRandom' ? 'the rest on the bottom of your library in a random order' : s.rest === 'bottom' ? 'the rest on the bottom of your library in any order'
     : s.rest === 'graveyard' ? 'the rest into your graveyard' : 'shuffle the rest into your library';
-  return 'reveal cards from the top of your library until you reveal ' + w.article((what === '' ? '' : what + ' ') + 'card') + '. Put that card '
-    + (s.to === 'hand' ? 'into your hand' : 'onto the battlefield' + (s.tapped ? ' tapped' : '')) + ' and ' + rest;
+  const noun = / of the chosen type$/.test(what) ? what.replace(/ of the chosen type$/, ' card of the chosen type') : (what === '' ? '' : what + ' ') + 'card';
+  const nouns = noun.replace(/\bcard\b/, 'cards');
+  if (s.rest === 'aside') {
+    const verb = s.exiles ? 'exile' : 'reveal';
+    const top = ' cards from the top of ' + (s.who === 'you' ? 'your' : 'their') + ' library until ' + (s.who === 'you' ? 'you ' : 'they ') + verb + ' ';
+    return (s.who === 'you' ? verb : PLAYER_WORDS[s.who] + ' ' + verb + 's') + top + (s.n === undefined ? w.article(noun) : w.amountText(s.n) + ' ' + nouns);
+  }
+  const [their, they] = s.who === 'you' ? ['your', 'you reveal'] : ['their', 'they reveal'];
+  const head = s.who === 'you' ? 'reveal' : PLAYER_WORDS[s.who] + ' reveals';
+  return (head + ' cards from the top of your library until you reveal ' + (s.n === undefined ? w.article(noun) : w.amountText(s.n) + ' ' + nouns)).replace('your', their as string).replace('you reveal', they as string)
+    + (s.to === 'exile' ? '. Exile ' : s.to === 'hand' && s.who !== 'you' ? '. They put ' : '. Put ') + (s.n === undefined ? 'that card' : 'those cards') + (s.to === 'exile' ? '' : ' ')
+    + (s.to === 'exile' ? '' : s.to === 'hand' ? 'into ' + their + ' hand' : 'onto the battlefield' + (s.tapped ? ' tapped' : '')) + ' and ' + (s.who === 'you' ? rest : rest.replace('your', 'their'));
 }
 
 /** A search with zones, "any number of", two places or the top of the library; null for one explain.ts words itself. */
@@ -42,8 +53,10 @@ export function wideSearchText(s: Extract<StepIR, { op: 'search' }>, w: Words): 
   // The name goes after the noun: "cards named ~".
   const { name, ...unnamed } = s.filter;
   const kind = Object.keys(unnamed).length === 0 ? '' : w.filterText(unnamed, false).replace(/ ?card$/, '');
-  const noun = (kind === '' ? '' : kind + ' ') + (many ? 'cards' : 'card') + (name === undefined ? '' : ' named ' + name) + (s.notSelfName ? ' not named ~' : '') + (s.differentNames ? ' that each have different names' : '');
-  const what = s.anyNumber ? 'any number of ' + noun : s.n === 1 ? w.article(noun) : (s.split ? '' : 'up to ') + w.amountText(s.n) + ' ' + noun;
+  const noun = (kind === '' ? '' : kind + ' ') + (many ? 'cards' : 'card') + (name === undefined ? '' : ' named ' + name) + (s.notSelfName ? ' not named ~' : '') + (s.differentNames ? ' that each have different names' : '') + (s.shareLandType ? ' that share a land type' : '');
+  // "A basic land card or a card named ...": descriptions side by side, one of them a name.
+  const either = !many && Object.keys(s.filter).join() === 'anyOf' && s.filter.anyOf?.some((f) => f.name !== undefined) ? s.filter.anyOf : null;
+  const what = either ? either.map(({ name: n, ...f }) => w.article((Object.keys(f).length === 0 ? '' : w.filterText(f, false).replace(/ ?card$/, '') + ' ') + 'card') + (n === undefined ? '' : ' named ' + n)).join(' or ') : s.anyNumber ? 'any number of ' + noun : s.n === 1 ? w.article(noun) : (s.split ? '' : 'up to ') + w.amountText(s.n) + ' ' + noun;
   const zones = s.zones ?? ['library'];
   const where = 'your ' + (zones.length === 1 ? zones[0] : zones.length === 2 ? zones.join(' and/or ') : zones.slice(0, -1).join(', ') + ', and/or ' + zones[zones.length - 1]);
   const it = many ? 'them' : 'it';
@@ -64,7 +77,7 @@ export function wideChoiceText(s: Extract<StepIR, { op: 'chooses' }>, w: Words):
   const f: ObjectFilter = s.any || s.filter.zone === 'hand' ? (s.filter.zone === 'hand' ? { ...s.filter, controller: 'you' } : s.filter) : { ...s.filter, controller: 'you' };
   const one = s.n === 1 && !s.upTo;
   const text = w.filterText(f, !one);
-  return 'choose ' + (one ? (f.other ? text : w.article(text)) : (s.upTo ? 'up to ' : '') + w.amountText(s.n) + ' ' + text);
+  return 'choose ' + (one ? (f.other ? text : w.article(text)) : (s.upTo ? 'up to ' : '') + w.amountText(s.n) + ' ' + text) + (s.random ? ' at random' : '');
 }
 
 /** "tap up to two creatures", "exile up to two cards from a graveyard": the choice and what is done to the chosen, in one clause; null for anything else. */

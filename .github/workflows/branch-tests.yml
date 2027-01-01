@@ -1,0 +1,32 @@
+# Typecheck and the tests of the packages a branch touches, on every push to it
+# (scripts/affected.mjs). It is a workflow of its own, with a job that is not called `test`: that is
+# the check a merge into main requires, and neither a partial run nor a skipped job may satisfy it.
+name: branch tests
+
+on:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: branch-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  affected:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The whole history, to find where the branch left main.
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: node scripts/affected.mjs

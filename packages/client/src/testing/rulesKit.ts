@@ -2,19 +2,16 @@
 // clients and controllers for each seat, decks of the invented demo cards, and the table drawn on
 // the fake DOM. Not imported by app code.
 import { DEFAULT_SETTINGS, type PlayerView } from '@proxytable/shared';
-import type { Action, ObjectView, Prompt, SeatView } from '@proxytable/rules';
+import type { ObjectView, Prompt, SeatView } from '@proxytable/rules';
 import type { RulesIn } from '../net/rulesTypes.js';
 import type { RulesRoomState } from '../net/roomClient.js';
 import type { Ui } from '../ui/uiTypes.js';
 import { demoIndex } from '../demo/demoCards.js';
-import { FIXTURE_DECKS } from '../demo/fixtures.js';
 import { LocalRulesRoom, seededRng } from '../demo/localRulesRoom.js';
 import { defaultMove, fixtureDeck } from '../demo/rulesDemo.js';
 import { deckCardData } from '../net/rulesCards.js';
 import type { ClientOut } from '../net/rulesTypes.js';
 import { createRoomClient, type RoomClient } from '../net/roomClient.js';
-import { cardRefForEntry } from '../data/cardIndex.js';
-import { summarizeDeck, deckChoice } from '../ui/lobbyModel.js';
 import { Overrides } from '../ui/overrides.js';
 import { adaptView, deckRefs } from '../ui/rules/adapter.js';
 import { RulesController } from '../ui/rules/controller.js';
@@ -34,7 +31,6 @@ export function recordSends(conn: { send(m: ClientOut): boolean }): ClientOut[] 
 export { fixtureDeck };
 
 export const NAMES = ['Ann', 'Bob', 'Cat', 'Dan'];
-const DECK_FILES = Object.keys(FIXTURE_DECKS);
 
 /** Lets queued microtasks (the room's first messages, follow-up passes) run. */
 export const flush = async (): Promise<void> => {

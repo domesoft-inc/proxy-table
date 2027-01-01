@@ -3,6 +3,7 @@
 // "Activate only during your turn and only if you have more life than each opponent", "Any player
 // may activate this ability", "Cast this spell only if you control a Wizard". A restriction is read
 // whole or not at all: a part with no words here leaves the sentence to the players.
+import { quantityPhrase } from './quantity.js';
 import type { ConditionIR, StaticIR } from '../../ir.js';
 import type { Step } from '../../state.js';
 import type { Token } from '../lexer.js';
@@ -42,6 +43,8 @@ const part: P<ActivationRead> = alt<P<ActivationRead>[]>(
   map(seq(word('during'), many(stepName, word('or'), 1)), ([, steps]) => (new Set(steps).size === steps.length ? { during: steps } : null)),
   map(lit('during your upkeep'), () => ({ during: ['upkeep' as const], cond: yourTurn() })),
   map(lit('during your end step'), () => ({ during: ['end' as const], cond: yourTurn() })),
+  // "during your turn, before attackers are declared" (CR 508.1): every step up to and with the beginning of combat.
+  map(lit('during your turn , before attackers are declared'), () => ({ during: ['upkeep', 'draw', 'main1', 'beginCombat'] as Step[], cond: yourTurn() })),
   map(lit('during your turn'), () => ({ cond: yourTurn() })),
   map(alt(lit("during an opponent's turn"), lit("during your opponents' turns")), () => ({ cond: { c: 'not' as const, cond: yourTurn() } })),
   map(alt(lit('as a sorcery'), lit('any time you could cast a sorcery')), () => ({ sorcery: true as const })),
@@ -67,17 +70,24 @@ function merge(parts: readonly ActivationRead[]): ActivationRead | null {
 
 const parts: P<ActivationRead> = map(seq(part, many(seq(opt(punct(',')), word('and'), opt(word('only')), part))), ([first, more]) => merge([first, ...more.map((m) => m[3])]));
 
+/** "X can't be greater than the number of players in the game" (CR 107.3a, 601.2b): of the spell's own X. */
+export const mostX: P<{ mods: StaticIR[] }> = map(seq(lit("x can't be greater than"), quantityPhrase), ([, n]) => ({ mods: [{ rule: { k: 'mostX' as const, n } }] }));
+
 /** "Activate only ..." with its restrictions joined by "and only" (CR 602.5b). */
 export const activateOnly: P<ActivationRead> = map(seq(alt(lit('activate this ability only'), lit('activate only')), parts), ([, r]) => r);
+
+/** "You can't cast ~ during your first, second, or third turns of the game" (CR 601.3): on another player's turn it may be. */
+const notEarly: P<{ mods: StaticIR[] }> = map(seq(lit("you can't cast"), alt(lit('~'), lit('this spell')), lit('during your first'), punct(','), lit('second'), punct(','), lit('or third (turn|turns) of the game')), () =>
+  ({ mods: [{ rule: { k: 'castOnlyIf' as const, cond: { c: 'any' as const, conds: [{ c: 'not' as const, cond: { c: 'yourTurn' as const } }, { c: 'compare' as const, a: { yours: 'turnsTaken' as const }, cmp: '>' as const, b: 3 }] } } }] }));
 
 /**
  * "Cast this spell only if ...", "Cast ~ only during combat" (CR 601.3): a rule of the card about
  * its own casting. Only a condition and steps make sense for a spell.
  */
-export const castOnly: P<{ mods: StaticIR[] }> = map(seq(word('cast'), alt(lit('~'), lit('this spell')), word('only'), parts), ([, , , r]) => {
+export const castOnly: P<{ mods: StaticIR[] }> = alt(notEarly, map(seq(word('cast'), alt(lit('~'), lit('this spell')), word('only'), parts), ([, , , r]) => {
   if (r.sorcery || r.oncePerTurn || r.perTurn !== undefined || (!r.cond && !r.during)) return null;
   return { mods: [{ rule: { k: 'castOnlyIf' as const, ...(r.cond ? { cond: r.cond } : {}), ...(r.during ? { during: r.during } : {}) } }] };
-});
+}));
 
 /**
  * Who else may activate it (CR 602.2). "Any opponent may activate this ability" adds the opponents
@@ -88,6 +98,9 @@ const whoMay: P<'anyPlayer' | 'anyOpponent'> = alt(
   map(alt(lit('any player may activate this ability'), lit('any opponent may activate this ability'), lit('each player may activate this ability')), () => 'anyPlayer' as const),
   map(alt(lit('only your opponents may activate this ability'), lit('only an opponent may activate this ability')), () => 'anyOpponent' as const),
 );
+
+/** "Only your opponents may activate this ability and only as a sorcery" (CR 602.2, 602.5): who, and when. The player who activates it is the one the "when" is about. */
+export const whoAndWhen: P<{ who: 'anyPlayer' | 'anyOpponent'; when: ActivationRead }> = map(seq(whoMay, lit('and only'), parts), ([who, , when]) => ({ who, when }));
 
 /**
  * The sentence toks[s, e) when it says who may activate the ability, or ends in those words after

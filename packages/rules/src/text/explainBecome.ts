@@ -21,7 +21,7 @@ const typeWords = (m: Types): string => [...(m.subtypes ?? []), ...(m.types ?? [
 export function becomeModText(m: Modification, verb: 'becomes' | 'is', many: boolean, say?: (q: Quantity) => string): string | null {
   const be = verb === 'is' ? (many ? 'are' : 'is') : many ? 'become' : 'becomes';
   switch (m.k) {
-    case 'removeAbilities': return (many ? 'lose ' : 'loses ') + (m.which === 'all' ? 'all abilities' : and(m.which.map((k) => KEYWORDS[k].name.toLowerCase())));
+    case 'removeAbilities': return (many ? 'lose ' : 'loses ') + (m.which === 'all' ? 'all abilities' : and(m.which.map((k) => KEYWORDS[k].name.toLowerCase()))) + (m.barred && m.which !== 'all' ? " and can't have " + m.which.map((k) => KEYWORDS[k].name.toLowerCase()).join(' or ') : '');
     case 'setPT':
       // A size that is counted ("X/X", "equal to its mana value"): said as the amount it is.
       // The permanent's own number ("its mana value"): each affected permanent's, which is how the layers read "self" here (CR 613.4b).
@@ -31,8 +31,10 @@ export function becomeModText(m: Modification, verb: 'becomes' | 'is', many: boo
       return (many ? 'have' : 'has') + (m.power !== null ? ' base power ' + num(m.power) : ' base toughness ' + num(m.toughness));
     case 'setColors': return be + ' ' + (m.colors.length === 0 ? 'colorless' : and(m.colors.map((c) => COLOR_NAMES[c])));
     case 'setTypes': return be + ' ' + article(typeWords(m));
-    case 'addTypes': return be + ' ' + article(typeWords(m)) + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
+    case 'addTypes': if (m.chosen) return be + ' the chosen type in addition to ' + (many ? 'their' : 'its') + ' other types';
+      return be + ' ' + article(typeWords(m)) + ' in addition to ' + (many ? 'their' : 'its') + ' other types';
     case 'addColors': return be + ' ' + and(m.colors.map((c) => COLOR_NAMES[c])) + ' in addition to ' + (many ? 'their' : 'its') + ' other colors';
+    case 'everyCreatureType': return many ? 'have all creature types' : 'has all creature types';
     case 'noIncrease': return "can't have " + (many ? 'their' : 'its') + ' power or toughness increased';
     case 'switchPT': return 'has its power and toughness switched';
     case 'addAbilities': return verb === 'becomes' && m.abilities.every((a) => a.kind === 'keyword') ? 'gains ' + and(m.abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : ''))) : null;
@@ -57,13 +59,13 @@ export function becomeText(mods: readonly BecomeMod[], say?: (q: Quantity) => st
       const pt = after && after.k === 'setPT' && typeof after.power === 'number' && typeof after.toughness === 'number' ? after : null;
       const words = (pt ? num(pt.power) + '/' + num(pt.toughness) + ' ' : '') + (color ? and(color.colors.map((c) => COLOR_NAMES[c])) + ' ' : '') + typeWords(m);
       const last = mods[i + (color ? 1 : 0) + (pt ? 1 : 0) + 1]?.modify;
-      const has = last && last.k === 'addAbilities' && last.abilities.every((a) => a.kind === 'keyword') ? last : null;
-      out.push('becomes ' + article(words) + (has ? ' with ' + and(has.abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : ''))) : '')
+      const has = last && last.k === 'addAbilities' ? last : null;
+      out.push('becomes ' + article(words) + (has ? ' with ' + and(has.abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : '"' + a.span.text + '"'))) : '')
         + (m.k === 'addTypes' ? ' in addition to its other ' + (color ? 'colors and types' : 'types') : ''));
       i += (color ? 1 : 0) + (pt ? 1 : 0) + (has ? 1 : 0);
       continue;
     }
-    out.push(becomeModText(m, 'becomes', false, say) ?? 'changes');
+    out.push(becomeModText(m, 'becomes', false, say) ?? (m.k === 'addAbilities' ? 'has ' + and(m.abilities.map((a) => (a.kind === 'keyword' ? KEYWORDS[a.kw].name.toLowerCase() : '"' + a.span.text + '"'))) : 'changes'));
   }
   return out.join(' and ');
 }

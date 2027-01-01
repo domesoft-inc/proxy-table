@@ -38,7 +38,10 @@ describe('filterPhrase (CR 109, 205)', () => {
     ['artifact creature', { allTypes: ['artifact', 'creature'] }],
     ['Human Soldier', { allSubtypes: ['Human', 'Soldier'] }],
     ['artifact creature land', null],
-    ['creature or Vehicle', null],
+    ['creature or Vehicle', { anyOf: [{ types: ['creature'] }, { subtypes: ['Vehicle'] }] }],
+    ['creature or Vehicles', null],
+    // A comma with no "and" or "or" after it ends the list: "if you control six or more artifacts, creatures you control get ...".
+    ['artifacts, creatures, and lands', { types: ['artifact', 'creature', 'land'] }, true],
     ['attacking creature', { types: ['creature'], attacking: true }],
     ['dragon creature', { types: ['creature'], subtypes: ['Dragon'] }],
   ])('%s', (text, expected, plural = false) => {

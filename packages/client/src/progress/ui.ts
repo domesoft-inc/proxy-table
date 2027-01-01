@@ -82,8 +82,8 @@ export function xpBar(): HTMLElement {
 /** Confetti, two air horns and a jingle. */
 export function celebrate(level: number): void {
   playSound('sound-airhorn');
-  setTimeout(() => playSound('sound-airhorn'), 420);
-  setTimeout(() => playSound('sound-level-up'), 950);
+  playSound('sound-airhorn', 0.42);
+  playSound('sound-level-up', 0.95);
   const root = make('div', 'pg-party');
   root.append(make('div', 'pg-banner', `LEVEL ${n(level)}!`));
   const canvas = make('canvas');

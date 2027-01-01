@@ -26,7 +26,17 @@ Documentation is the exception: CodeRabbit does not read `docs/` or the Markdown
 of the repository, so a pull request that changes nothing else needs no review and may be merged
 once its checks pass. Put `[skip review]` in its title so no review is spent on it.
 
-When a finding is left, say so in a reply on the thread, with the reason, and resolve the thread. If the finding
+A pull request that only raises the version (the top `package.json` and `package-lock.json`, nothing
+else) is the other exception: it gets `[skip review]` in its title too and may be merged once `test`
+passes. It should be rare. The version belongs in the pull request that carries the change being
+released, as its last commit, where it is reviewed along with the rest; a version-only pull request
+is for work that is already on `main`.
+
+Nothing else skips review. A one-line code fix, a settings file or a workflow is reviewed like any
+other change.
+
+When a finding is left, say so in a reply on the thread, with the reason, and resolve the thread
+yourself: do not leave that to the person who merges. If the finding
 is real but put off, open an issue for it and link the issue in the reply. Never leave a thread
 unanswered, and never resolve one without a reply.
 
@@ -51,9 +61,12 @@ check the claim rather than assume either way.
   access token (fine-grained, this repository only, "Pull requests: Read and write"); its comments
   then appear under that person's name. Without the secret, or once the token has expired, ask by
   hand.
-- **At most 100 files.** CodeRabbit refuses a larger pull request. Lockfiles and recorded snapshots do
-  not count, and neither does documentation (see `path_filters` in `.coderabbit.yaml`). Split a larger
-  change into pull requests that each stay under the limit.
+- **At most 500 files.** CodeRabbit refuses a larger pull request with a "Review skipped: too many
+  files" comment that gives the count and the limit (it was 100 until late 2026; go by what the
+  comment says). Lockfiles and recorded snapshots do not count, and neither does documentation (see
+  `path_filters` in `.coderabbit.yaml`). Split a larger change into pull requests that each stay
+  under the limit; changing a pull request's base to an earlier branch of the same work is the
+  simplest split.
 - **Stacked pull requests.** For a pull request whose base is another branch, merge the base first, then retarget the second one to `main` before merging it: a stacked
   pull request merged after its base lands in the base branch, not in `main`.
 
@@ -67,7 +80,11 @@ For each inline comment:
 4. Reply on the thread with what was done and the commit, or with the reason it was left:
    `gh api -X POST repos/domesoft-inc/proxy-table/pulls/<pr>/comments/<comment id>/replies -f body="..."`
 5. CodeRabbit reads the reply and resolves the thread when it agrees. It may answer with a follow-up;
-   treat that like a new finding. A thread that was declined or put off is resolved by hand.
+   treat that like a new finding.
+6. A thread that was declined or put off stays open, because CodeRabbit does not resolve what it
+   disagrees with. After replying, resolve it yourself. The thread's id comes from the list under
+   "Following a pull request" (add `id` beside `isResolved`):
+   `gh api graphql -f query='mutation{resolveReviewThread(input:{threadId:"<thread id>"}){thread{isResolved}}}'`
 
 The summary comment at the top of a review can raise points that have no thread. Answer those in an
 ordinary comment when they need an answer.
@@ -78,7 +95,7 @@ A review, its fixes and the replies usually take two or three rounds. Check the 
 after each push. It is ready to merge when:
 
 - CodeRabbit has reviewed it, and any commit since then only fixes what that review found,
-- every review thread is resolved, and
+- every review thread is resolved (the rules of `main` on GitHub refuse the merge otherwise), and
 - the `test` check passes on the newest commit.
 
 To list the threads still open:

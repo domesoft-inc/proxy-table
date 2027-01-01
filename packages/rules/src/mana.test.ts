@@ -153,13 +153,12 @@ describe('activating a mana ability (CR 605.3)', () => {
   });
 
   it.each([
-    ['costs mana', manaAbility({ cost: { tap: true, mana: [{ kind: 'generic', n: 1 }], parts: [] } })],
-    ['does more than add mana', manaAbility({ effect: { steps: [{ op: 'addMana', choices: [['G']], n: 1 }, { op: 'gainLife', who: 'you', n: 1 }] } })],
+    ['costs mana of a kind it does not pay here', manaAbility({ cost: { tap: true, mana: [{ kind: 'x' }], parts: [] } })],
     ['depends on the game', manaAbility({ effect: { steps: [{ op: 'addMana', choices: [['G']], n: { count: { types: ['creature'], zone: 'graveyard' } } }] } })],
     ['has a cost part it cannot pay', manaAbility({ cost: { tap: true, parts: [{ k: 'discard', what: { t: 'choose', filter: {} }, n: 1 }] } })],
-  ])('refuses, and does not offer, an ability that %s', (_name, ability) => {
+  ])('leaves to be activated step by step, before a payment and never by one, an ability that %s', (_name, ability) => {
     const sc = board(artifact('Odd Stone', '{1}', { abilities: [ability] }));
-    expect(activateManaAbility(sc.state, sc.lib, 0, sc.id('Odd Stone'), 0, null)).toMatchObject({ ok: false, reason: expect.stringContaining('fix') });
+    expect(activateManaAbility(sc.state, sc.lib, 0, sc.id('Odd Stone'), 0, null)).toMatchObject({ ok: false, reason: expect.stringContaining('before you pay') });
     expect(manaSources(sc.state, sc.lib, 0)).toStrictEqual([]);
   });
 });

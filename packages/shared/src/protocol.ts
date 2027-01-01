@@ -326,10 +326,11 @@ export interface ResultPlayer {
 export interface ReceiptRow {
   seat: number;
   name: string;
-  level: number;
+  /** Absent for a computer player, which has none. */
+  level?: number;
   won: boolean;
   bot?: true;
-  /** Absent until that player's app has sent it (or from one too old to). */
+  /** Absent until that player's app has sent it (or from one too old to), and always for a computer player. */
   receipt?: Receipt;
   /** What they did in the game, and how long it lasted in seconds, for someone who only watched. */
   stats?: MatchStats;

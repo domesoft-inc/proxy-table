@@ -20,6 +20,28 @@
 // for a turn; casting from your graveyard and a cheaper spell while a condition holds. Still by hand in
 // these families: cost changes on a condition about another player, costs of abilities that fall by a
 // count, casting another card from a graveyard by permission for a turn and a sacrifice of any number as a cost to cast.
+// Also closed, with the fourth deck batch: phasing, multikicker, "can't be blocked except by N or more creatures",
+// a win or loss by a state trigger; amounts by what is attached, by all counters, by the colours, power or cost of
+// the spell just cast, halves of X; proliferate and support X times; "It has ..." and "They gain ..." after a token or
+// counters; "if it was an artifact" after a return or an exile, "when you discard ... this way", "when you next cast ...
+// this turn"; costs by what a spell targets and by the zone it is cast from; "when the tenth counter is put on ~"; cards
+// put onto the battlefield from among those looked at. 
+// Also closed, with the sixth deck batch: choosing again what a creature attacks (CR 508.7), the Ring (CR 701.54), a
+// villainous choice (CR 701.55), incubate and its double-faced token (CR 701.53); casting once each turn from a
+// graveyard at an added cost; "while ..." in a trigger's event, a spell "with one or more targets", a creature type
+// shared with "it", what enters "this way" with more counters, one of the top cards to each of three places, two
+// different sacrifices in one cost, an offer to a targeted opponent; counters as it enters by a total of the battlefield,
+// a token that says its own size, "attacking one of your opponents", "can block only creatures with flying", a discard
+// unless another card is discarded, equip abilities given to Equipment; cards exiled or revealed until one of a kind and
+// what is done with it and with the rest over several sentences (grammar/aside.ts), cards and targets under a limit on
+// their total (grammar/together.ts), split second, tiered, "X can't be greater than"; exert as a creature attacks (not "if you
+// do"), counters removed from among your permanents as a cost, life totals exchanged with each other or a toughness, what
+// was sacrificed told to a "When you do", land cards put into your graveyard for the first time each turn, any amount
+// of mana paid inside an effect, mana not lost as steps end, excess damage dealt to the controller instead, behold as an
+// instruction (not as a cost), "put those counters on", any number of counters moved, a creature watched for the combat;
+// "attacks and isn't blocked", exile until an opponent becomes the monarch, goaded while ~ is controlled, a duration or a
+// count said before the instructions, counters of any kind removed (not a number spread over several permanents), a
+// creature's first time tapped in a turn, "enter untapped", mana for costs with {X} or for spells from your graveyard.
 // Closed in Stage 4: payments inside an effect, enters tapped unless a condition, activation
 // conditions and limits, trigger limits, looking at the top cards, playing exiled cards, one-shot
 // rule changes on objects, the attached creature as a trigger's subject, two types at once in a
@@ -101,6 +123,11 @@
 // put in two places, and with the card put on top after the shuffle; "tap up to two creatures",
 // "untap up to X lands", "exile up to two cards from a graveyard", "return a creature card from
 // your graveyard to your hand" and "choose a creature an opponent controls. Destroy it."
+// Also closed, with votes and assimilate: "choose target ..." and "the chosen cards", one permanent of
+// each kind kept by every player, coven, "attacks for the first time each turn, if ...", attack costs
+// for planeswalkers and by counters, mana that does something for the spell it is spent on, counters
+// players have, and flashback for a card's own mana cost.
+//
 // Also closed, with payments, each-player actions, mana spent, shields and named tokens: a
 // payment each of several players decides on ("For each opponent who doesn't"), a choice with
 // nothing to pay ("each opponent may have you draw a card"), one cost shared between all players,
@@ -136,7 +163,7 @@
 // by a word, the search of "Partner with", "your second main phase" (read as the first postcombat
 // one) and "Do this only once each turn". Also fixed: "Add {B} or {G} for each ..." chooses a colour
 // for each mana; a card named for a creature type still speaks of that type; a Saga stays until its
-// last chapter has resolved (CR 714.4).
+// last chapter has resolved (CR 704.5s).
 
 // Also closed, with the preconstructed deck batches: mobilize and myriad, gift, fuse, read ahead,
 // replicate, squad and tempting offer; Class levels; convoke and regeneration; damage doubled or
@@ -144,9 +171,24 @@
 // exile until another permanent leaves; playing exiled cards only on turns a commander attacked;
 // revealing for a land or nonland card instead of drawing; counters for mana from artifacts; a copy
 // that keeps its ability; the activated abilities of exiled cards; a Saga's final chapter as a trigger.
-// Known limits of those: "tap X untapped tokens: add X mana" is carried out on the stack, which by the
-// rules a mana ability would not be (CR 605.3b); cards a draw replacement reveals go to the bottom in
+// Known limits of those: "tap X untapped tokens: add X mana" is activated with priority only, not in
+// the middle of a payment (CR 605.3a); cards a draw replacement reveals go to the bottom in
 // the order revealed; Class levels are read up to level 3.
+// Closed after those: morph, megamorph and disguise; a card type chosen as a permanent enters and protection from the
+// chosen color; a creature or a card of your graveyard chosen at random; "with the greatest mana value among"; a copy of
+// each chosen creature, tokens that fight one creature each; a phase after the second main phase; what each player puts
+// from their own hand, asked of all before anything moves (CR 101.4a); modes that must target different players; chapters
+// with modes; "you may choose two —"; bestow; enlist, offered once for each attacker. 
+// Also closed: "until your next turn, whenever any of those creatures", a draw another player makes instead, with a
+// record of the replacement effects it has had (CR 614.5); what a permanent exiled, counted, targeted, paid with and
+// cast; compleated, damage as though with wither and damage that can't be prevented; a library each player searches,
+// all at once; bestow on a card an effect lets be cast for its mana cost; "can't have hexproof"; a modified creature as a
+// cost; "shares a card type with" the sacrificed permanent; who may activate an ability together with when. Still by
+// hand: mana that can't pay generic costs, companion.
+// Also closed: clash and "repeat this process", odd or even, several dice at once, damage dealt to one creature instead, the
+// next spell of a kind at a lower cost, an owner who chooses the top or bottom of their library, cards exiled face down that one
+// player may look at and play, a copy of an exiled card that is cast, a target chosen at random, and what was attached to
+// a creature that died.
 
 export interface IrGap {
   id: string;
@@ -179,7 +221,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'group-payments',
-    what: 'A choice each of several players makes that is no payment of mana and no plain yes or no: "each opponent may discard a card", "may sacrifice a creature", "may pay any amount of life" (CR 118.12, 101.4). Read: "each opponent may pay {2}" with "If no one does" / "If a player does" (one payment decides) or "For each opponent who doesn\'t" (each decides, StepIR pay each), "each opponent may have you draw a card", "unless all players pay a combined cost of {5}" (pay together) and "pay {X}, where X is ..." (pay x).',
+    what: 'A choice each of several players makes that is no payment of mana and no plain yes or no: "each opponent may pay any amount of life", and "If no one does" after a choice that is no payment (CR 118.12, 101.4). Read: "each player may discard a card" with "each player who discarded a card this way" or "each opponent who doesn\'t" (StepIR eachDoes), "each opponent may pay {2}" with "If no one does" / "If a player does" (one payment decides) or "For each opponent who doesn\'t" (each decides, StepIR pay each), "each opponent may have you draw a card", "unless all players pay a combined cost of {5}" (pay together) and "pay {X}, where X is ..." (pay x).',
     example: 'When ~ enters, each opponent may discard a card. If no one does, draw a card.',
     survey: 6,
     compiledAs: 'partial: the payment is a manual step',
@@ -201,7 +243,7 @@ export const IR_GAPS: readonly IrGap[] = [
   {
     id: 'library-look',
     spell: true,
-    what: 'A look that is one side of an "or" written without "choose one" (neither half is read: nothing asks which), cards of two kinds or a number of the player\'s choosing taken from among cards looked at and then divided again, a look at the cards of each of several players, and a kind of card the filters do not know ("shares a card type with the exiled card"). Read: dig and impulse (a fixed number from the top of your own library), a look at or reveal of the top cards of a library or of a hand, yours or another player\'s, with "put them back in any order" (StepIR look), and revealing cards until one of a kind turns up (revealUntil).',
+    what: 'A look that is one side of an "or" written without "choose one" (neither half is read: nothing asks which), cards of two kinds or a number of the player\'s choosing taken from among cards looked at and then divided again, a look at the cards of each of several players, and a kind of card compared with an exiled one ("shares a card type with the exiled card"). Read: dig and impulse (a fixed number from the top of your own library), a look at or reveal of the top cards of a library or of a hand, yours or another player\'s, with "put them back in any order" (StepIR look), and revealing cards until one of a kind turns up (revealUntil).',
     example: "Look at the top five cards of your library and put them back in any order; or look at the top five cards of target opponent's library and put them back in any order.",
     survey: 2,
     compiledAs: 'unread, or partial when other clauses are read',
@@ -217,8 +259,8 @@ export const IR_GAPS: readonly IrGap[] = [
   {
     id: 'copy',
     spell: true,
-    what: 'Copies still without a reading: "enters as a copy of" (CR 707.2, 614.1c), several permanents that become copies at once, a copy of an activated or triggered ability, a copy with a stated new target ("the copy targets that opponent", CR 707.10e), and exceptions that are not plain ("except it\'s a Food artifact and loses all creature types"). (Read and carried out: copying a spell with or without new targets, storm, cascade, a copy another player may make, token copies with the exceptions "isn\'t legendary", "is a 1/1", "is a Spirit in addition to its other types", "has haste": grammar/copies.ts, copies.ts, effects/copies.ts; one permanent that "becomes a copy of" one object, until end of turn or for good, with those exceptions and "its name is ~": grammar/becomeCopy.ts, effects/becomeCopy.ts.)',
-    example: 'You may have ~ enter as a copy of any creature on the battlefield.',
+    what: 'Copies still without a reading: several permanents that become copies at once, a copy with a stated new target ("the copy targets that opponent", CR 707.10e), and exceptions that are not plain ("except it\'s a Food artifact and loses all creature types"). (Read and carried out: copying a spell, or a target activated or triggered ability, with or without new targets, storm, cascade, a copy another player may make, token copies with the exceptions "isn\'t legendary", "is a 1/1", "is a Spirit in addition to its other types", "has haste": grammar/copies.ts, copies.ts, effects/copies.ts; one permanent that "becomes a copy of" one object, until end of turn or for good, with those exceptions and "its name is ~": grammar/becomeCopy.ts, effects/becomeCopy.ts.)',
+    example: 'Copy target instant or sorcery spell. The copy targets that opponent.',
     survey: 14,
     compiledAs: 'unread or partial',
   },
@@ -231,14 +273,14 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'other-cr-keywords',
-    what: 'CR keyword abilities not in KeywordId: multikicker and others (CR 702). (Carried out: ascend (blessing.ts), storm and cascade (copyKeywords.ts), crew and suspend (keywordCrewSuspend.ts), escape and spectacle (castWays.ts), convoke (convoke.ts), squad and replicate (kicker.ts), myriad (effects/myriad.ts), mobilize, hideaway (effects/hideaway.ts), riot, melee, rampage, renown, vanishing and kicker with one or several costs, and the keyword actions connive and detain: keywordAbilities.ts, keywordEnters.ts, kicker.ts, grammar/keywordsMore.ts. Not read: "Kicker A and/or B", "target creature connives" for a creature that may be another player\'s, "it was kicked".)',
-    example: 'Delve',
+    what: 'CR keyword abilities not in KeywordId: provoke and others (CR 702). (Carried out: ascend (blessing.ts), storm, cascade, gravestorm and demonstrate (copyKeywords.ts), encore (effects/encore.ts), evoke, embalm, eternalize, job select and echo (keywordAbilities.ts), crew and suspend (keywordCrewSuspend.ts), station and what stands beside a station symbol (keywordAbilities.ts, compile.ts), escape, spectacle and overload (castWays.ts; only a text that also reads with "each" for "target"), convoke, improvise and delve (convoke.ts), squad and replicate (kicker.ts), escalate (casting.ts), devour (keywordEnters.ts), dredge (replaceTasks.ts), harmonize (castWays.ts), foretell (foretell.ts), blitz (dash.ts), impending, flanking, dethrone, annihilator, afflict, bushido, battle cry, training, decayed and backup (keywordAbilities.ts), myriad (effects/myriad.ts), mobilize, hideaway (effects/hideaway.ts), riot, melee, rampage, renown, vanishing and kicker with one or several costs, and the keyword actions connive, detain, monstrosity, adapt, populate and discover: keywordAbilities.ts, keywordEnters.ts, kicker.ts, grammar/keywordsMore.ts. Not read: "Kicker A and/or B", "target creature connives" for a creature that may be another player\'s, "it was kicked".)',
+    example: 'Provoke',
     survey: 27,
     compiledAs: 'unread, with why naming the keyword',
   },
   {
     id: 'other-trigger-events',
-    what: 'Trigger events still without a reading: an event on its first, second or Nth time in a turn ("loses life for the first time each turn"), an activation that is not of a mana ability ("activate an ability that isn\'t a mana ability"), a creature "activating" an ability, "enters from your hand" (a creature that is cast enters from the stack: the author says which is meant), "attacks another player", and a list of events whose effect speaks of "it", "that creature" or "they", or that ends in "during your turn". (Read: sacrifices, discards, counters put on and removed, cards exiled, leaving a graveyard or put into one from a library, life lost, abilities activated, lands played, spells and lands played from exile, "enters from exile", attacks counted or told from the defending side, noncombat damage, "X or Y" lists of events, and "When ... this turn" inside an effect: grammar/triggerEvents.ts.)',
+    what: 'Trigger events still without a reading: an event on its first, second or Nth time in a turn ("loses life for the first time each turn"; read of cards of a kind put into your graveyard), an activation that is not of a mana ability ("activate an ability that isn\'t a mana ability"), a creature "activating" an ability, "enters from your hand" (a creature that is cast enters from the stack: the author says which is meant), "attacks another player", and a list of events whose effect speaks of "it", "that creature" or "they", or that ends in "during your turn". (Read: sacrifices, discards, counters put on and removed, cards exiled, leaving a graveyard or put into one from a library, life lost, abilities activated, lands played, spells and lands played from exile, "enters from exile", attacks counted or told from the defending side, noncombat damage, "X or Y" lists of events, and "When ... this turn" inside an effect: grammar/triggerEvents.ts.)',
     example: "Whenever you activate an ability that isn't a mana ability, put a +1/+1 counter on ~.",
     survey: 4,
     compiledAs: 'partial: the first event is the trigger and the words after it are a manual step; unread when no event reads',
@@ -290,7 +332,7 @@ export const IR_GAPS: readonly IrGap[] = [
   {
     id: 'random-and-choice',
     spell: true,
-    what: 'Random results the reader has no words for: a roll with something added or subtracted, several dice at once, rerolls, a card or permanent picked at random from anywhere but a hand, a target "chosen at random". One die (also with a results table), coins flipped several times, "discard a card at random", "choose one at random —", a number or a listed token chosen on resolution and "your choice of" keywords or keyword counters are read (grammar/chance.ts).',
+    what: 'Random results the reader has no words for: a roll with something added or subtracted, several dice at once, rerolls, a permanent other than a creature, or a card outside a hand and your graveyard, picked at random, a target "chosen at random". One die (also with a results table), coins flipped several times, "discard a card at random", "choose one at random —", a number or a listed token chosen on resolution and "your choice of" keywords or keyword counters are read (grammar/chance.ts).',
     example: 'Return a card at random from your graveyard to your hand.',
     survey: 11,
     compiledAs: 'partial or unread',
@@ -312,7 +354,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'cost-changes',
-    what: 'Cost changes about abilities ("abilities cost {2} less to activate", CR 601.2f, 602.2b), with a condition about another player written after them, or that count what the engine does not count as a cost is worked out. A change for a kind of spell, for the spell itself (also "if you control a ..."), for the first spell each turn and one that counts permanents, counters, targets or spells cast is read (RuleModIR costChange per, nth, self).',
+    what: 'Cost changes about abilities ("abilities cost {2} less to activate", CR 601.2f, 602.2b), with a condition about another player written after them, or that count what the engine does not count as a cost is worked out. A change for a kind of spell, for the spell itself (also "if you control a ..." and "if it targets a ..."), for spells that target something or come from the graveyard, for the first spell each turn and one that counts permanents, counters, targets or spells cast is read (RuleModIR costChange per, nth, self).',
     example: 'Activated abilities of creatures you control cost {2} less to activate.',
     survey: 14,
     compiledAs: 'unread',
@@ -334,7 +376,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'exile-until-leaves',
-    what: 'What is left of exile "until ~ leaves the battlefield" and of what is "exiled with" a permanent (CR 610.3, 607.2a). Read (linked.ts): the exile with that duration, "the exiled card" and "cards exiled with ~" in another ability of the same permanent, a count of them in a static ability, a card put back from among them. Not read: a mass exile that would take the source itself, the duration on an instant or sorcery, a count of linked cards inside an effect, casting or playing the exiled cards, and "exiled with" on a card none of whose read abilities exiles.',
+    what: 'What is left of exile "until ~ leaves the battlefield" and of what is "exiled with" a permanent (CR 610.3, 607.2a). Read (linked.ts): the exile with that duration, "the exiled card" and "cards exiled with ~" in another ability of the same permanent, a count of them in a static ability, a card put back from among them. Not read: a mass exile that would take the source itself, the duration on an instant or sorcery, and "exiled with" on a card none of whose read abilities exiles.',
     example: 'When ~ enters, exile all creatures until ~ leaves the battlefield.',
     survey: 9,
     compiledAs: 'partial: manual step',
@@ -355,7 +397,7 @@ export const IR_GAPS: readonly IrGap[] = [
   },
   {
     id: 'cast-permissions',
-    what: 'Permissions to cast that castWays.ts does not keep (CR 601.3): cards exiled with a permanent ("you may play cards exiled with ~"), a card another player owns, "for as long as it remains exiled", mana of any type to cast it. Flash for others, the top of the library, a graveyard and effects that name their cards are read and enforced.',
+    what: 'Permissions to cast that castWays.ts does not keep (CR 601.3): cards exiled with a permanent when nothing read on the card exiles them, and a card another player owns outside the wordings of linked.ts. "You may play cards exiled with ~" is read when another ability of the card exiles them. "For as long as it remains exiled" and mana of any type for the cards the same effect exiled, flash for others, the top of the library, a graveyard and effects that name their cards are read and enforced.',
     example: 'You may play cards exiled with ~.',
     survey: 5,
     compiledAs: 'unread',

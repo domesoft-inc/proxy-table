@@ -100,7 +100,7 @@ const rows: Row[] = [
   // modes
   ['modes: within', { k: 'modes', min: 1, max: 2, texts: ['x', 'y', 'z'] }, { k: 'modes', modes: [2, 0] }, null],
   ['modes: too many', { k: 'modes', min: 1, max: 2, texts: ['x', 'y', 'z'] }, { k: 'modes', modes: [0, 1, 2] }, '1 to 2 modes'],
-  ['modes: none when one is needed', { k: 'modes', min: 1, max: 1, texts: ['x', 'y'] }, { k: 'modes', modes: [] }, '1 to 1 modes'],
+  ['modes: none when one is needed', { k: 'modes', min: 1, max: 1, texts: ['x', 'y'] }, { k: 'modes', modes: [] }, 'one mode'],
   ['modes: none allowed', { k: 'modes', min: 0, max: 1, texts: ['x'] }, { k: 'modes', modes: [] }, null],
   ['modes: no such mode', { k: 'modes', min: 1, max: 1, texts: ['x', 'y'] }, { k: 'modes', modes: [2] }, 'does not exist'],
   ['modes: the same mode twice', { k: 'modes', min: 1, max: 2, texts: ['x', 'y'] }, { k: 'modes', modes: [1, 1] }, 'only once'],

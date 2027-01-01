@@ -17,6 +17,7 @@ import { alt, lazy, lit, map, opt, punct, seq, tok, word } from './kit.js';
 import { condition } from './condition.js';
 import type { KeywordRead } from './keyword.js';
 import { player } from './player.js';
+import { itRef, objectRef } from './target.js';
 
 type Steps = StepIR[];
 
@@ -56,13 +57,19 @@ function emblemAbilities(nested: AbilityIR[]): AbilityIR[] | null {
 }
 
 /** 'You get an emblem with "..."' (CR 114.2). The quoted words are read whole or the instruction is left to the players. */
-const getEmblem: P<Steps> = map(seq(lit('you get an emblem with'), quoted), ([, q], c) => {
-  const abilities = emblemAbilities(c.compileQuoted(q));
+const getEmblem: P<Steps> = map(seq(lit('you get an emblem with'), quoted, opt(map(seq(word('and'), quoted), ([, q]) => q))), ([, q, second], c) => {
+  const abilities = emblemAbilities([...c.compileQuoted(q), ...(second === undefined ? [] : c.compileQuoted(second))]);
   return abilities ? [{ op: 'emblem', abilities }] : null;
 });
 
+/** "~ becomes prepared", "each creature you control becomes prepared", "target creature becomes unprepared" (CR 723.3a-b). */
+const becomePrepared: P<Steps> = map(
+  seq(alt(objectRef, itRef), word('become', 'becomes'), word('prepared', 'unprepared')),
+  ([what, , w]) => [{ op: 'designate', what, as: 'prepared', ...(w === 'unprepared' ? { off: true as const } : {}) }],
+);
+
 /** The clauses of this file; effect.ts lists them. */
-export const designationClauses: P<Steps>[] = [becomeMonarch, getEmblem];
+export const designationClauses: P<Steps>[] = [becomeMonarch, getEmblem, becomePrepared];
 
 // ---------------------------------------------------------------------------------------------
 // Conditions
@@ -78,6 +85,7 @@ export const designationCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(alt(lit("you're the monarch"), lit('you are the monarch')), () => MONARCH),
   map(alt(lit("you don't have the city's blessing"), lit("you do not have the city's blessing")), () => no(BLESSING)),
   map(lit("you have the city's blessing"), () => BLESSING),
+  map(lit('there is no monarch'), () => ({ c: 'designated' as const, as: 'noMonarch' as const })),
 );
 
 // ---------------------------------------------------------------------------------------------
@@ -131,12 +139,14 @@ export function namedPlayerEvent(base: P<TriggerIR>): P<TriggerIR> {
 export function namedPlayerStep(plain: P<TriggerIR>): P<TriggerIR> {
   return (t, i, c) => {
     if (!isWord(t[i], 'at') || !isWord(t[i + 1], 'the') || !isWord(t[i + 2], 'beginning') || !isWord(t[i + 3], 'of')) return null;
-    const who = namedAt(t, i + 4, true);
+    const theirs = isWord(t[i + 4], 'enchanted') && isWord(t[i + 5], "creature's", "permanent's", "land's", "artifact's") && isWord(t[i + 6], "controller's");
+    const who = theirs ? 'attachedController' : namedAt(t, i + 4, true);
     if (who === null) return null;
-    const as = [...t.slice(0, i + 4), wordTok('each', t[i + 4] as Token), wordTok("player's", t[i + 5] as Token), ...t.slice(i + 6)];
+    const as = [...t.slice(0, i + 4), wordTok('each', t[i + 4] as Token), wordTok("player's", t[i + 5] as Token), ...t.slice(i + (theirs ? 7 : 6))];
     const r = plain(as, i, c);
     if (!r || r.v.ev !== 'step' || r.v.whose !== 'each') return null;
-    return { v: { ...r.v, player: who }, i: r.i };
+    // With three words read as two, the place reached is one further on in the card's own words.
+    return { v: { ...r.v, player: who }, i: r.i + (theirs ? 1 : 0) };
   };
 }
 
@@ -148,6 +158,12 @@ const whose: P<'your' | 'opponent' | 'each'> = alt(
 
 /** "you become the monarch", "an opponent becomes the monarch" (CR 726.3). */
 export const becomesMonarchEvent: P<TriggerIR> = map(seq(whose, word('become', 'becomes'), lit('the monarch')), ([w]) => ({ ev: 'becomesMonarch' as const, whose: w }));
+
+/** "you win a coin flip", "a player wins a coin flip" (CR 705.2). */
+export const winsFlipEvent: P<TriggerIR> = map(seq(whose, word('win', 'wins'), lit('a coin flip')), ([w]) => ({ ev: 'winsFlip' as const, whose: w }));
+
+/** "The Ring tempts you" as an event (CR 701.54d). */
+export const ringTemptsEvent: P<TriggerIR> = map(lit('the ring tempts you'), () => ({ ev: 'ringTempts' as const, whose: 'your' as const }));
 
 /** What a state trigger may watch: only what the engine can tell at any moment from the board. */
 function watchable(cond: ConditionIR): boolean {

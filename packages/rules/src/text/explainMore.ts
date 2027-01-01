@@ -2,12 +2,28 @@
 // counters, damaged, colorCount, inCombatWith, powerVs, notRef, anyOf), as grammar/filterMore.ts
 // reads them back. explain.ts adds them to its adjectives and suffixes.
 import type { ObjectFilter, Ref } from '../ir.js';
+import { quantityText } from './explain.js';
 import { KEYWORDS } from '../keywords.js';
+
+/** The alternatives grammar/filterMore.ts and filter.ts read from one word or from two joined by "or": "historic", "modified", "noncreature or Dragon". */
+export function eitherWord(f: ObjectFilter): string | null {
+  if (!f.anyOf) return null;
+  const said = JSON.stringify(f.anyOf);
+  if (said.includes('"Saga"') && said.includes('"legendary"') && f.anyOf.length === 3) return 'historic';
+  if (said.includes('"itsController"') && f.anyOf.every((g) => !g.types && !g.subtypes)) return 'modified';
+  const half = (g: ObjectFilter): string | null => (g.not?.types?.length === 1 && Object.keys(g).length === 1 ? 'non' + g.not.types[0] : g.subtypes?.length === 1 && Object.keys(g).length === 1 ? g.subtypes[0] ?? null : null);
+  const halves = f.anyOf.map(half);
+  return halves.every((h) => h !== null) && halves.some((h) => h?.startsWith('non')) ? halves.join(' or ') : null;
+}
 
 export function moreAdjectives(f: ObjectFilter): string[] {
   const out: string[] = [];
   if (f.damaged) out.push('damaged');
+  if (f.goaded) out.push('goaded');
+  const either = eitherWord(f);
+  if (either !== null) out.push(either);
   if (f.designation) out.push(f.designation);
+  if (f.commander !== undefined && f.types) out.push(f.commander ? 'commander' : 'noncommander');
   if (f.linkedTo === 'chosen') out.push('chosen');
   if (f.colorCount && f.colorCount[0] === '>=' && f.colorCount[1] === 2) out.push('multicolored');
   if (f.colorCount && f.colorCount[0] === '=' && f.colorCount[1] === 1) out.push('monocolored');
@@ -25,13 +41,22 @@ function countersText(c: NonNullable<ObjectFilter['counters']>): string {
 
 export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) => string): string[] {
   const out: string[] = [];
-  if (f.attached) out.push((many ? 'that are ' : "that's ") + f.attached + (f.attachedBy ? ' by an Aura you control' : ''));
+  if (f.owner === 'you') out.push('you own');
+  if (f.not?.attached) out.push((many ? "that aren't " : "that isn't ") + f.not.attached);
+  if (f.attachedKind) out.push('with ' + (/^[AEIOU]/.test(f.attachedKind) ? 'an ' : 'a ') + f.attachedKind + ' attached to ' + (many ? 'them' : 'it'));
+  else if (f.attached) out.push((many ? 'that are ' : "that's ") + f.attached + (f.attachedBy ? ' by an Aura you control' : ''));
+  if (f.attachedTo) out.push('attached to ' + (f.attachedTo === 'self' ? '~' : f.attachedTo === 'it' ? 'it' : many ? 'creatures' : 'a creature'));
   if (f.counters) out.push(countersText(f.counters));
   if (f.colorCount && !moreAdjectives({ colorCount: f.colorCount }).length) {
     out.push(f.colorCount[0] === '>=' ? 'with ' + f.colorCount[1] + ' or more colors' : "that's exactly " + f.colorCount[1] + ' colors');
   }
   if (f.inCombatWith) out.push('blocking or blocked by ' + refText(f.inCombatWith));
+  if (f.basePower !== undefined) out.push('with base power ' + f.basePower);
+  if (f.parity) out.push('with ' + (f.parity.stat === 'manaValue' ? 'mana value' : f.parity.stat) + ' of the chosen quality');
+  if (f.powerIs) out.push('with power ' + (THAN[f.powerIs.cmp] ?? '') + ' ' + quantityText(f.powerIs.n));
   if (f.baseEither !== undefined) out.push('with base power or toughness ' + f.baseEither);
+  if (f.namedAsSelf) out.push('named ~');
+  if (f.xCost) out.push('with {X} in its mana cost');
   if (f.wasDealtDamage) out.push('that was dealt damage this turn');
   if (f.manaValueAmong) out.push('with mana value no more than the number of counters among permanents you control');
   if (f.diedThisTurn) out.push('that was put there from the battlefield this turn');
@@ -42,20 +67,28 @@ export function moreSuffixes(f: ObjectFilter, many: boolean, refText: (r: Ref) =
     const owner = of.t === 'self' ? "~'s" : of.t === 'enchanted' ? "enchanted creature's" : of.t === 'equipped' ? "equipped creature's" : 'its';
     out.push('with ' + stat + ' ' + (THAN[f.powerVs.cmp] ?? '') + ' ' + owner + ' ' + (f.powerVs.ofStat ?? stat));
   }
-  if (f.notRef) out.push('other than ' + refText(f.notRef));
+  if (f.sharesTypeWith) out.push('that shares a ' + (f.cardTypes ? 'card' : 'creature') + ' type with ' + (f.sharesTypeWith.t === 'bound' && f.sharesTypeWith.name === 'sacrificed' ? 'the sacrificed ' + (f.cardTypes ? 'permanent' : 'creature') : refText(f.sharesTypeWith)));
+  if (f.notRef && !(f.sharesTypeWith && JSON.stringify(f.notRef) === JSON.stringify(f.sharesTypeWith))) out.push('other than ' + refText(f.notRef));
   if (f.enteredThisTurn) out.push('that entered this turn');
   if (f.not?.enteredThisTurn) out.push("that didn't enter this turn");
   // (grammar/eachWhose.ts reads these two back.)
+  if (f.manaValueVs) out.push('with mana value ' + ({ '<=': 'less than or equal to ', '<': 'less than ', '=': 'equal to ', '>=': 'greater than or equal to ', '>': 'greater than ', '!=': 'other than ' } as Record<string, string>)[f.manaValueVs.cmp] + quantityText(f.manaValueVs.n));
   if (f.manaValueX) out.push(f.manaValueX === '=' ? 'with mana value X' : f.manaValueX === '<=' ? 'with mana value X or less' : f.manaValueX === '>=' ? 'with mana value X or greater' : f.manaValueX === '<' ? 'with mana value less than X' : 'with mana value greater than X');
   if (f.controllerDamagedBy) out.push('whose controller was dealt combat damage by ~ this turn');
   if (f.linkedTo === 'exiled') out.push('exiled with ~');
   // Chosen as the source entered (CR 614.12; grammar/filterMore.ts reads these back).
+  if (f.not?.colorless) out.push('that are one or more colors');
   if (f.chosenType) out.push('of the chosen type');
+  if (f.not?.chosenType) out.push("that aren't of the chosen type");
   if (f.chosenColor) out.push('of the chosen color');
   if (f.chosenName) out.push('with the chosen name');
+  if (f.attackingYou) out.push('attacking you');
+  if (f.attackingFoe) out.push('attacking one of your opponents');
+  if (f.attackingThat) out.push('attacking that player');
   if (f.attackedThisTurn) out.push('that attacked this turn');
   // "a token that's a Food or an artifact" (grammar/eachPlayer.ts).
   const nounOf = (g: ObjectFilter): string => (Object.keys(g).every((k) => k === 'subtypes' || k === 'types') ? [...(g.subtypes ?? []), ...(g.types ?? [])].join(' ') : '');
+  if (eitherWord(f) !== null) return out;   // said by its adjective (moreAdjectives)
   if (f.anyOf && f.anyOf.every((g) => nounOf(g) !== '')) {
     out.push((many ? 'that are ' : "that's ") + f.anyOf.map((g) => (many ? nounOf(g) + 's' : (/^[aeiou]/i.test(nounOf(g)) ? 'an ' : 'a ') + nounOf(g))).join(' or '));
   } else if (f.anyOf) {

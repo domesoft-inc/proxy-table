@@ -8,7 +8,7 @@ import type { P } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase } from './filter.js';
 import { PLAYER_WORDS, player } from './player.js';
-import { amount, count } from './quantity.js';
+import { amount, count, whereLetter } from './quantity.js';
 
 type Steps = StepIR[];
 
@@ -18,7 +18,7 @@ const SEARCHERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 
 const ONE_PLAYER: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer'];
 
 /** Verbs that go on with the subject of the clause before: "..., searches", "..., then shuffles". */
-const CARRIED_VERBS: ReadonlySet<string> = new Set(['searches', 'shuffles', 'discards', 'draws', 'loses', 'gains', 'sacrifices', 'mills', 'creates', 'scries', 'surveils', 'puts', 'returns']);
+const CARRIED_VERBS: ReadonlySet<string> = new Set(['searches', 'shuffles', 'discards', 'draws', 'loses', 'gains', 'sacrifices', 'mills', 'creates', 'scries', 'surveils', 'puts', 'returns', 'gets']);
 
 /**
  * The words of the player a step was told of, as tokens placed at offset at, when the token after
@@ -41,11 +41,15 @@ const putWhere = alt(
 
 /** "Search your library for a basic land card, reveal it, put it into your hand" and the same told of one other player (CR 701.23). */
 export const search: P<Steps> = map(
-  seq(opt(player), word('search', 'searches'), lit('(your|their) library for'), searchCount, filterPhrase,
+  seq(opt(player), word('search', 'searches'), lit('(your|their) library for'), searchCount, filterPhrase, opt(whereLetter),
     opt(seq(opt(punct(',')), opt(word('and')), word('reveal', 'reveals'), word('it', 'them', 'that'))), opt(punct(',')), opt(word('and')),
-    word('put', 'puts'), word('it', 'them', 'that'), opt(word('card', 'cards')), putWhere),
-  ([p, verb, , n, f, reveal, , , , , , where]): Steps | null => {
+    word('put', 'puts'), word('it', 'them', 'that', 'those'), opt(word('card', 'cards')), putWhere),
+  ([p, verb, , n0, f, letter, reveal, , , , , , where]): Steps | null => {
     const who = p ?? 'you';
+    // "for up to X basic land cards, where X is ..., put them": the X is what was said here.
+    const isX = typeof n0 === 'object' && 'x' in n0;
+    if (letter && !(isX && letter.letter === 'x')) return null;
+    const n = letter ? letter.q : n0;
     // "you search", "that player searches": the verb agrees with who is told.
     if (!SEARCHERS.includes(who) || (who === 'you') !== (verb === 'search')) return null;
     const filter = { ...f.f };
@@ -56,22 +60,40 @@ export const search: P<Steps> = map(
 );
 
 export const shuffle: P<Steps> = alt<P<Steps>[]>(
+  // "You may have that player shuffle": the choice is yours, the library theirs.
+  map(seq(lit('have that player'), word('shuffle', 'shuffles'), opt(alt(lit('that library'), lit('their library')))), (): Steps => [{ op: 'shuffle', who: 'thatPlayer' }]),
   map(seq(player, word('shuffles'), opt(lit('their library'))), ([p]): Steps | null => (p === 'you' ? null : [{ op: 'shuffle', who: p }])),
   map(alt(lit('shuffle your library'), lit('shuffle')), (): Steps => [{ op: 'shuffle', who: 'you' }]),
 );
 
 /** "That player discards their hand": every card in it, counted as the instruction runs (CR 608.2h). */
 export const discardsHand: P<Steps> = map(seq(player, word('discards'), lit('their hand')), ([p]): Steps | null =>
-  (ONE_PLAYER.includes(p) ? [{ op: 'discard', who: p, n: { cards: 'hand', of: p } }] : null));
+  // Of several players each discards every card of their own hand.
+  (ONE_PLAYER.includes(p) ? [{ op: 'discard', who: p, n: { cards: 'hand', of: p } }] : p === 'eachPlayer' || p === 'eachOpponent' ? [{ op: 'discard', who: p, n: 0, all: true }] : null));
 
 type Sacrifice = Extract<StepIR, { op: 'playerSacrifices' }>;
-type Given = Pick<Sacrifice, 'filter' | 'n' | 'all' | 'greatest'>;
+type Given = Pick<Sacrifice, 'filter' | 'n' | 'all' | 'greatest' | 'greatestOf' | 'share'>;
+const SHARES: Readonly<Record<string, number>> = { half: 2, third: 3, quarter: 4, fourth: 4, fifth: 5, tenth: 10 };
 
 /** What one player gives up: "a land", "two creatures", "all legendary creatures", each with an optional "they control". */
-const given: P<Given> = alt<P<Given>[]>(
+export const given: P<Given> = alt<P<Given>[]>(
   // "a creature with the greatest power among creatures they control": one of those tied for it.
-  map(seq(count, filterPhrase, lit('with the greatest power among creatures they control')), ([n, f]): Given => ({ filter: f.f, n, greatest: 'power' })),
+  map(seq(count, filterPhrase, alt(lit('with the greatest power among creatures they control'), lit('with the greatest power among creatures that player controls'))), ([n, f]): Given => ({ filter: f.f, n, greatest: 'power' })),
+  // "... among permanents they control": one that is no creature may have the greatest, and then no creature has it.
+  map(seq(count, filterPhrase, lit('with the greatest mana value among'), word('creatures', 'permanents'), lit('they control')), ([n, f, , among]): Given | null =>
+    (JSON.stringify(f.f) === '{"types":["creature"]}' ? { filter: f.f, n, greatest: 'manaValue', ...(among === 'permanents' ? { greatestOf: {} } : {}) } : null)),
+  // "half the creatures they control of their choice, rounded up", "a tenth of ..." (CR 107.1a).
+  map(seq(alt(word('half'), map(seq(word('a'), word('third', 'quarter', 'fourth', 'fifth', 'tenth')), ([, w]) => w)), opt(word('of')), word('the'), filterPhrase, opt(lit('they control')), opt(lit('of their choice')), punct(','), word('rounded'), word('up', 'down')), ([w, , , f, , , , , way]): Given | null =>
+    (f.plural ? { filter: f.f, n: 0, share: { of: SHARES[w] as number, up: way === 'up' } } : null)),
+  map(seq(word('all'), filterPhrase, lit('they control that are one or more colors')), ([, f]): Given | null => (f.f.not || f.f.colorless ? null : { filter: { ...f.f, not: { colorless: true } }, n: 0, all: true })),
+  // (Of a creature alone too: a planeswalker may have the greatest, and then no creature has it.)
+  map(seq(count, filterPhrase, lit('with the greatest mana value among creatures and planeswalkers they control')), ([n, f]): Given =>
+    ({ filter: f.f, n, greatest: 'manaValue', ...(JSON.stringify(f.f) === '{"types":["creature","planeswalker"]}' ? {} : { greatestOf: { types: ['creature', 'planeswalker'] } }) })),
   map(seq(word('all'), filterPhrase, opt(lit('they control'))), ([, f]): Given => ({ filter: f.f, n: 0, all: true })),
+  // "a permanent of their choice that shares a card type with it": with what you sacrificed just before, as it last was
+  // (quantity.ts SACRIFICED); text/settleMore.ts leaves it by hand where nothing was.
+  map(seq(count, filterPhrase, lit('of their choice that (share|shares) a'), word('card', 'creature'), lit('type with it')), ([n, f, , kind]): Given | null =>
+    (f.f.sharesTypeWith ? null : { filter: { ...f.f, sharesTypeWith: { t: 'bound', name: 'sacrificed' }, ...(kind === 'card' ? { cardTypes: true as const } : {}) }, n })),
   map(seq(count, filterPhrase, opt(alt(lit('they control'), lit('of their choice')))), ([n, f]): Given => ({ filter: f.f, n })),
   map(seq(word('another'), filterPhrase), ([, f]): Given | null => (f.plural ? null : { filter: { ...f.f, other: true }, n: 1 })),
 );
@@ -91,13 +113,13 @@ export const playerSacrifices: P<Steps> = map(
     for (const g of [first, ...(more ? [more[1]] : [])]) {
       // "all" is read only of another player: of yourself it is "sacrifice each ...", another clause.
       if (g.all && who === 'you') return null;
-      if (g.all || more) {
+      if (g.all || g.share || more) {
         // Their own permanents only (CR 701.21a): a filter that names anybody else's is not read.
         const c = g.filter.controller;
         if (c !== undefined && !(who === 'you' ? c === 'you' : c === 'thatPlayer')) return null;
         if (g.filter.zone !== undefined && g.filter.zone !== 'battlefield') return null;
       }
-      out.push({ op: 'playerSacrifices', who, filter: g.filter, n: g.n, ...(g.all ? { all: true as const } : {}), ...(g.greatest ? { greatest: g.greatest } : {}) });
+      out.push({ op: 'playerSacrifices', who, filter: g.filter, n: g.n, ...(g.all ? { all: true as const } : {}), ...(g.greatest ? { greatest: g.greatest } : {}), ...(g.greatestOf ? { greatestOf: g.greatestOf } : {}), ...(g.share ? { share: g.share } : {}) });
     }
     return out;
   },

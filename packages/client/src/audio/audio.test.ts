@@ -36,6 +36,33 @@ describe('Throttle', () => {
     expect(t.take('c', 100, 500)).toBe(false);
     expect(t.take('c', 500, 500)).toBe(true);
   });
+
+  it('lets a sound start between two that are booked, and counts those booked ahead', () => {
+    const t = new Throttle(40, 3);
+    expect(t.take('a', 0, 1000)).toBe(true);
+    expect(t.take('a', 420, 1000)).toBe(true);
+    expect(t.take('a', 390, 1000)).toBe(false);
+    expect(t.take('a', 100, 1000)).toBe(true);
+    // The three of them sound at 420.
+    expect(t.take('b', 200, 1000)).toBe(false);
+    // One booked far ahead does not make it forget what sounds now.
+    const u = new Throttle(0, 1);
+    expect(u.take('a', 0, 500)).toBe(true);
+    expect(u.take('b', 950, 500)).toBe(true);
+    expect(u.take('c', 100, 500)).toBe(false);
+  });
+
+  it('counts the sounds that play at the same moment, not all that play during the new one', () => {
+    const t = new Throttle(40, 6);
+    for (const at of [0, 50, 100]) expect(t.take('shock', at, 785)).toBe(true);
+    for (const at of [150, 570]) expect(t.take('horn', at, 700)).toBe(true);
+    expect(t.take('jingle', 1100, 900)).toBe(true);
+    // Six are booked during it, but the shocks are over before the jingle starts.
+    expect(t.take('smug', 200, 1011)).toBe(true);
+    // Six now sound at 570: one that lasts until then is refused, one that is over by then is not.
+    expect(t.take('late', 250, 321)).toBe(false);
+    expect(t.take('late', 250, 320)).toBe(true);
+  });
 });
 
 describe('sounds', () => {

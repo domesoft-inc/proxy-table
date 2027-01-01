@@ -1,0 +1,33 @@
+// Words for what is done with cards an effect set aside (ir.ts Ref aside, StepIR putRest, chooses
+// aside, castNow of them), as grammar/aside.ts reads them.
+import type { ObjectFilter, StepIR } from '../ir.js';
+
+type FilterText = (f: ObjectFilter, many?: boolean) => string;
+type Total = { stat: 'power' | 'toughness' | 'manaValue'; n: unknown };
+const total = (t: Total | undefined): string => (t === undefined ? '' : ' with total ' + (t.stat === 'manaValue' ? 'mana value' : t.stat) + ' ' + String(t.n) + ' or less');
+
+export function putRestText(s: Extract<StepIR, { op: 'putRest' }>): string {
+  const to = s.to === 'hand' ? "into its owner's hand" : s.to === 'graveyard' ? "into its owner's graveyard" : "on the bottom of its owner's library" + (s.to === 'bottomRandom' ? ' in a random order' : '');
+  // (Only cards of one's own library are set aside so.)
+  if (s.hits && s.to === 'hand') return 'put it into your hand';
+  return s.hits ? 'if it is still there, put that card ' + to : 'put the rest ' + to.replace("its owner's", "their owner's");
+}
+
+/** "an instant or sorcery card from among them", "any number of cards from among them". */
+export function castAsideText(s: Extract<StepIR, { op: 'castNow' }>, filterText: FilterText): string {
+  const kind = s.only ? filterText({ ...s.only, zone: 'stack' }, s.any === true) : s.any ? 'spells' : 'spell';
+  return (s.max !== undefined ? 'up to ' + s.max + ' ' : s.any ? 'any number of ' : /^[aeiou]/i.test(kind) ? 'an ' : 'a ') + kind + ' from among them';
+}
+
+/** "you may put a permanent card from among them onto the battlefield"; null for a choice with anything else after it. */
+export function takeAsideText(s: Extract<StepIR, { op: 'chooses' }>, next: StepIR | undefined, filterText: FilterText, article: (w: string) => string): string | null {
+  if (next?.op !== 'move' || next.what.t !== 'it') return null;
+  const many = s.n !== 1;
+  // "A creature card with mana value 3 or less": the noun before what qualifies it.
+  const noun = many ? ' cards' : ' card';
+  const bare = filterText(s.filter, false);
+  const kind = (/\bcards?\b/.test(bare) ? bare.replace(/ ?\bcards?\b/, noun) : bare.replace(/(?= with(?:out)? | that | named |$)/, noun)).trim();
+  // Without "up to" one has to be put there: nobody is asked whether.
+  return (s.upTo ? 'you may ' : '') + 'put ' + (many ? 'any number of ' + kind : article(kind)) + total(s.atMost) + ' from among them '
+    + (next.to === 'hand' ? 'into your hand' : 'onto the battlefield' + (!s.upTo && next.under === 'you' ? ' under your control' : '') + (next.tapped ? ' tapped' : '') + (next.counters ? ' with a ' + next.counters.kind + ' counter on it' : ''));
+}

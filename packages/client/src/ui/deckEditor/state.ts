@@ -4,7 +4,7 @@ import type { CardRef, DeckEntry, DeckList } from '@proxytable/shared';
 import type { CardIndex, IndexCard } from '../../data/cardIndex.js';
 import type { KeyValueStore } from '../../data/kvStore.js';
 import { onDeckReplaced, onDeckFlush, createMyDecks, deckListToStored, emptyDeck, freeName, newDeckId, type MyDecks, type StoredDeck } from '../../data/myDecks.js';
-import { EDITOR_PREFS_KEY as PREFS_KEY, RANDOM_ART, setTokenArt, type TokenArt, type TokenArtPrefs } from '../../data/tokenArt.js';
+import { EDITOR_PREFS_KEY as PREFS_KEY, RANDOM_ART, setTokenArt, type TokenArtPrefs } from '../../data/tokenArt.js';
 import { CardDb, preferredRef } from './cardDb.js';
 import type { GroupBy, SortKey } from './deckGroups.js';
 import { DeckHistory, addCard, addCommander, decrementCard, type CardToAdd, type Change, type ZoneRef, setAllPrintings } from './model.js';

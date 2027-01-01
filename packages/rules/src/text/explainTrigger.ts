@@ -1,7 +1,7 @@
 // The words for the trigger events of grammar/triggerEvents.ts, and for lists of events: the same
 // reading explain.ts gives of every other trigger, kept apart so that file changes by two lines.
 import type { ObjectFilter, TriggerIR } from '../ir.js';
-import { nthEventText } from './explainTurn.js';
+import { nthEventText, ordinalWord } from './explainTurn.js';
 
 /** What explain.ts lends: its own words for filters. */
 export interface Words {
@@ -17,32 +17,45 @@ function fromText(w: TriggerIR): string {
   if (!w.from || w.from.length === 0) return way;
   const z = w.from[0] as string;
   if (z === 'exile' || z === 'battlefield') return ' from ' + (ZONE[z] ?? z) + way;
-  return ' from ' + (w.fromWhose === 'your' ? 'your ' : 'a ') + (ZONE[z] ?? z) + way;
+  // A card is put into its owner's graveyard, so one put into yours from a library was in yours (CR 404.1).
+  return ' from ' + (w.fromWhose === 'your' || (w.ev === 'putIntoGraveyard' && w.whose === 'your' && z === 'library') ? 'your ' : 'a ') + (ZONE[z] ?? z) + (w.from[1] === 'graveyard' ? ' or your graveyard' : '') + (w.orCast ? ', or after being cast from there' : '') + way;
 }
 
-const count = (n: [string, number]): string => n[1] + (n[0] === '<=' ? ' or fewer' : ' or more');
+const count = (n: [string, number]): string => (n[0] === '=' ? 'exactly ' + n[1] : n[1] + (n[0] === '<=' ? ' or fewer' : ' or more'));
+
+const besidesController = ({ controller: _c, ...f }: ObjectFilter = {}): ObjectFilter => f;
+/** "You create or sacrifice a token" is two events of one description. */
+const createdOrGiven = (made: TriggerIR, next: TriggerIR | undefined): boolean => made.made === true && next?.ev === 'sacrificed' && next.whose === 'your' && !next.oneOrMore
+  && made.turn === next.turn && JSON.stringify(besidesController(made.filter)) === JSON.stringify(besidesController(next.filter));
 
 /** One event in words, or null when explain.ts has the words itself. */
 function eventText(w: TriggerIR, h: Words): string | null {
   const f = w.filter;
   const who = w.whose === 'opponent' ? 'an opponent' : w.whose === 'each' ? 'a player' : 'you';
   const s = w.whose === 'your' || w.whose === undefined ? '' : 's';
-  const thing = f?.nameIsSelf ? '~' : f ? h.aFilter(f) : 'a permanent';
+  const thing = w.subject === 'attached' ? 'the permanent this is attached to' : f?.nameIsSelf ? '~' : f ? h.aFilter(f) : 'a permanent';
   const card = (many: boolean): string => {
     const { token: _t, zone: _z, ...kind } = f ?? {};
     const noun = many ? 'cards' : 'card';
-    const words = Object.keys(kind).length === 0 ? noun : h.filterText(kind, many).replace(/ cards?$/, '') + ' ' + noun;
+    const words = Object.keys(kind).length === 0 ? noun : h.filterText(kind, false).replace(/ card$/, '') + ' ' + noun;
+    if (kind.other && !many) return words;
     return many ? 'one or more ' + words : h.article(words);
   };
   const counters = (many: boolean): string => (many ? 'one or more ' + (w.counter ? w.counter + ' ' : '') + 'counters' : h.article((w.counter ? w.counter + ' ' : '') + 'counter'));
   // "you draw your first card each turn", "loses life for the first time each turn" (explainTurn.ts).
   const nth = nthEventText(w);
   if (nth !== null) return nth;
+  // "You create a token" (grammar/triggerEvents.ts made).
+  if (w.made) return 'Whenever you create ' + h.aFilter(besidesController(f));
   switch (w.ev) {
-    case 'sacrificed': return 'Whenever ' + who + ' sacrifice' + s + ' ' + (w.oneOrMore ? 'one or more ' + h.filterText(f ?? {}, true) : thing);
+    // (What is sacrificed is a permanent, CR 701.21a.)
+    case 'sacrificed': return 'Whenever ' + who + ' sacrifice' + s + ' ' + (w.oneOrMore ? 'one or more ' + h.filterText(f ?? {}, true).replace(/\bcards$/, 'permanents') : thing.replace(/\bcard$/, 'permanent'));
     case 'discards': if (w.cycled) return 'When you cycle ~';
       return 'Whenever ' + who + ' discard' + s + ' ' + card(w.oneOrMore === true);
+    case 'rolls': return 'Whenever ' + who + ' roll' + s + ' a ' + (w.result ? w.result[1] + (w.result[0] === '>=' ? ' or higher' : w.result[0] === '<=' ? ' or lower' : '') : 'die');
+    case 'winsFlip': return 'Whenever ' + who + ' win' + s + ' a coin flip';
     case 'countersPut':
+      if (w.reaches !== undefined) return 'When the ' + ordinalWord(w.reaches) + ' ' + (w.counter ?? '') + ' counter is put on ' + thing;
       if (w.whose) return 'Whenever ' + who + ' put' + s + ' ' + counters(w.oneOrMore === true) + ' on ' + thing;
       return 'Whenever ' + counters(w.oneOrMore === true) + (w.oneOrMore ? ' are' : ' is') + ' put on ' + thing;
     case 'counterRemoved':
@@ -56,8 +69,12 @@ function eventText(w: TriggerIR, h: Words): string | null {
     case 'putIntoGraveyard':
       // From the battlefield it is a permanent, tokens too (CR 700.4).
       if (w.from?.[0] === 'battlefield') return (f?.nameIsSelf ? 'When ' : 'Whenever ') + thing + ' is put into ' + (w.whose === 'your' ? 'your graveyard' : w.whose === 'opponent' ? "an opponent's graveyard" : 'a graveyard') + ' from the battlefield';
-      return 'Whenever ' + card(w.oneOrMore === true) + (w.oneOrMore ? ' are' : ' is') + ' put into ' + (w.whose === 'your' ? 'your graveyard' : w.whose === 'opponent' ? "an opponent's graveyard" : 'a graveyard') + (w.from ? fromText(w) : ' from anywhere');
-    case 'losesLife': return 'Whenever ' + who + ' lose' + s + ' life';
+      return 'Whenever ' + card(w.oneOrMore === true) + (w.oneOrMore ? ' are' : ' is') + ' put into ' + (w.whose === 'your' ? 'your graveyard' : w.whose === 'opponent' ? "an opponent's graveyard" : 'a graveyard') + (w.from ? fromText(w) : ' from anywhere') + (w.nth === 1 ? ' for the first time each turn' : '');
+    case 'copies': return 'Whenever ' + who + (s === '' ? ' copy ' : ' copies ') + h.article(h.filterText({ ...f, zone: 'stack' }));
+    case 'createsToken': return 'Whenever ' + who + ' create' + s + ' ' + (w.oneOrMore ? 'one or more ' + h.filterText({ ...f, token: true }, true) : h.article(h.filterText({ ...f, token: true })));
+    case 'crime': return 'Whenever ' + who + ' commit' + s + ' a crime';
+    case 'losesLife': return 'Whenever ' + (w.oneOrMore ? 'one or more ' + (w.whose === 'opponent' ? 'opponents' : 'players') + ' lose life' : who + ' lose' + s + ' life');
+    case 'tapsForMana': return 'Whenever ' + who + ' tap' + s + ' ' + thing + ' for mana';
     case 'activates': return 'Whenever ' + who + ' activate' + s + ' an ability' + (f ? ' of ' + thing : '');
     case 'playsLand': return 'Whenever ' + who + ' play' + s + ' a land' + fromText(w);
     case 'attacks': {
@@ -65,6 +82,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
       // (An attack told of the attacking creature, "a creature attacks you": explain.ts has the words.)
       if (!w.attackers && (!w.defender || w.whose === undefined)) return null;
       const { controller: _c, ...kind } = f ?? {};
+      if (w.recheck) return 'Whenever ' + who + ' attack' + s + ' with creatures, if ' + count(w.attackers as NonNullable<TriggerIR['attackers']>) + ' of them are attacking you or a planeswalker you control';
       const whom = w.defender === 'you' ? ' you' : w.defender === 'notYou' ? ' a player other than you' : w.defender === 'player' ? ' a player' : w.defender === 'enchanted' ? ' enchanted player' : w.defender === 'youOrYours' ? ' you or a planeswalker you control' : w.defender ? ' one of your opponents or a planeswalker an opponent controls' : '';
       return 'Whenever ' + who + ' attack' + s + whom + (w.attackers ? ' with ' + count(w.attackers) + ' ' + h.filterText(kind, true) : '');
     }
@@ -90,7 +108,7 @@ export function triggerWords(w: TriggerIR, plain: (w: TriggerIR) => string, h: W
       if (e.ev === 'enters' || e.ev === 'cast') out += fromText(e);
     }
     if (e.nth !== undefined && e.ev === 'losesLife') return out;
-    return out + (e.turn === 'your' ? ' during your turn' : e.turn === 'notYours' ? " during an opponent's turn" : '');
+    return out + (e.turn === 'your' ? ' during your turn' : e.turn === 'notYours' ? " during an opponent's turn" : e.turn === 'notTheirs' ? " during a turn that isn't theirs" : '');
   };
   const { or, ...first } = w;
   const [land] = or ?? [];
@@ -103,5 +121,7 @@ export function triggerWords(w: TriggerIR, plain: (w: TriggerIR) => string, h: W
     const other = one(land);
     if (other.includes(' another ')) return other.replace(' another ', ' ~ or another ');
   }
-  return [one(first), ...(or ?? []).map((e) => one(e).replace(/^When(?:ever)? /, ''))].join(' or ');
+  const events = [first, ...(or ?? [])];
+  return events.flatMap((e, i) => (i > 0 && createdOrGiven(events[i - 1] as TriggerIR, e) ? []
+    : [createdOrGiven(e, events[i + 1]) ? one(e).replace(' create ', ' create or sacrifice ') : one(e)])).map((words, i) => (i === 0 ? words : words.replace(/^When(?:ever)? /, ''))).join(' or ');
 }

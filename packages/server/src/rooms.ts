@@ -3,7 +3,7 @@
 // sockets here: a Peer is anything that can be sent a ServerMsg.
 import { cleanText, seatIn } from './validate.js';
 import type { AnyClientMsg, AnyServerMsg, BotLevel, RoomMode, RoomSummary } from '@proxytable/shared';
-import { LIMITS, RULES_LIMITS, PLAYMAT_PRESETS, BOT_LINES_PER_GAME, PERSONAS, isPersona, looksFor, MAX_BOT_LEVEL, parseBotLines, type ExtraLines, backFor, finishGame, freshProgress, kitFor, pickLevel, type BotKit, type BotOptions, type Receipt, type ReceiptRow } from '@proxytable/shared';
+import { LIMITS, RULES_LIMITS, PLAYMAT_PRESETS, BOT_LINES_PER_GAME, PERSONAS, isPersona, parseBotLines, pickBack, pickLooks, type ExtraLines, type BotOptions, type Receipt, type ReceiptRow } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
 import type { Game } from './game.js';
 import { randomInt, randomUUID } from './ids.js';
@@ -40,6 +40,9 @@ export type RoomPhase = 'lobby' | 'playing' | 'over' | 'discarded';
  * (they pressed Leave in a started game, and taking the seat again undoes it); or a computer player.
  */
 export type Presence = 'here' | 'away' | 'left' | 'bot';
+
+/** The highest player level a room passes on: an app may claim anything. */
+const MAX_LEVEL = 1_000_000;
 
 type CountedResult = GameResult & { seconds: number };
 
@@ -144,7 +147,7 @@ export class Room {
     private readonly timers: Timers = realTimers,
     now: () => number = Date.now,
     private readonly rng: () => number = Math.random,
-    /** Levels, looks, voices and bells of computer players: apart from anything that decides play. */
+    /** Looks, voices and bells of computer players: apart from anything that decides play. */
     private readonly flavor: () => number = Math.random,
   ) {
     this.playmats = new RoomPlaymats(playmatBudget, this.peers, this.spectators);
@@ -244,8 +247,8 @@ export class Room {
         if (typeof give !== 'object' || give === null || (give.t !== 'rulesCards' && give.t !== 'deck')) return 'Malformed message.';
         // Checked and refused as if its seat had sent it; the refusal is told to whoever really did.
         this.game.takeAllMessages(seat);
-        const wears = give.t === 'deck' && this.wearsLooks(bot, give);
-        this.game.applyMessage(seat, (wears ? this.dressed(bot, give) : give) as AnyClientMsg);
+        const wears = give.t === 'deck' && this.botOptions.cosmetics;
+        this.game.applyMessage(seat, (wears ? this.dressed(give) : give) as AnyClientMsg);
         const kept = this.game.takeAllMessages(seat);
         const error = kept.find((x) => x.t === 'error');
         if (error?.t === 'error') return error.text;
@@ -307,8 +310,6 @@ export class Room {
       isBot: (name) => this.game.roster().some((s, i) => s.name === name && this.peers.get(i) instanceof BotSeat),
     });
     bot.persona = this.randomPersona();
-    const known = [...this.peers.values()].flatMap((p) => (this.levels.has(p) ? [this.levels.get(p)!] : []));
-    bot.kit = kitFor(pickLevel(known.length ? known.reduce((a, b) => a + b, 0) / known.length : null, this.flavor), this.flavor);
     this.attach(joined.seat, bot);
     this.dress(joined.seat, bot);
     // Its hand is open to watchers from the start; the host can close it (the 'set' above).
@@ -324,25 +325,17 @@ export class Room {
   /** Puts the room's choices on a computer player: its card back and what its deck wears go on or come off. */
   private dress(seat: number, bot: BotSeat): void {
     bot.options = this.botOptions;
-    const id = this.botOptions.cosmetics && bot.kit ? backFor(bot.kit.items, this.flavor) : null;
-    this.backs.receive(seat, bot, { id });
-    if (!bot.given || this.started || this.wearsLooks(bot, bot.given) === bot.wears) return;
-    bot.wears = !bot.wears;
-    this.game.applyMessage(seat, (bot.wears ? this.dressed(bot, bot.given) : bot.given) as AnyClientMsg);
+    const { cosmetics } = this.botOptions;
+    this.backs.receive(seat, bot, { id: cosmetics ? pickBack(this.flavor) : null });
+    if (!bot.given || this.started || cosmetics === bot.wears) return;
+    bot.wears = cosmetics;
+    this.game.applyMessage(seat, (cosmetics ? this.dressed(bot.given) : bot.given) as AnyClientMsg);
   }
 
-  /** Whether the room dresses this deck: cosmetics are on, and the host's page sent no looks of its own. */
-  private wearsLooks(bot: BotSeat, deck: Record<string, unknown>): boolean {
-    return this.botOptions.cosmetics && bot.kit !== null && deck.looks === undefined;
-  }
-
-  /**
-   * The deck message with some of its cards wearing what the computer player owns. Done here, so
-   * that nobody has to be sent the list of all it owns. Only names are read; the game checks the rest.
-   */
-  private dressed(bot: BotSeat, deck: Record<string, unknown>): Record<string, unknown> {
+  /** The deck message with some of its cards wearing something. Only names are read; the game checks the rest. */
+  private dressed(deck: Record<string, unknown>): Record<string, unknown> {
     const names = (list: unknown): string[] => (Array.isArray(list) ? list : []).flatMap((c: unknown) => (typeof c === 'object' && c !== null && typeof (c as { name?: unknown }).name === 'string' ? [(c as { name: string }).name] : []));
-    const looks = looksFor(bot.kit?.items ?? [], names(deck.cards), names(deck.commanders), this.flavor);
+    const looks = pickLooks(names(deck.cards), names(deck.commanders), this.flavor);
     return Object.keys(looks).length ? { ...deck, looks } : deck;
   }
 
@@ -400,7 +393,7 @@ export class Room {
 
   setLevel(from: number, level: unknown): void {
     const peer = this.peers.get(from);
-    if (peer && typeof level === 'number' && Number.isFinite(level) && level >= 0) this.levels.set(peer, Math.min(MAX_BOT_LEVEL, Math.floor(level)));
+    if (peer && typeof level === 'number' && Number.isFinite(level) && level >= 0) this.levels.set(peer, Math.min(MAX_LEVEL, Math.floor(level)));
   }
 
   /** One of the built-in mats, a different one for each seat. */
@@ -523,12 +516,10 @@ export class Room {
   /**
    * The standing `room` message: what everyone in the room is told about it. The same object for as
    * long as it says the same, so that a broadcast that changes nothing in it costs one comparison
-   * and not one per connection. Of what a computer player has, only the figures: never the list of
-   * what it owns, which runs to thousands of ids.
+   * and not one per connection.
    */
   private info(): { msg: AnyServerMsg; json: string } {
-    const kitOf = ({ level, chests, rolls }: BotKit) => ({ level, chests, rolls });
-    const bots = this.game.mode === 'rules' ? { bots: this.bots.map(({ seat, bot }) => ({ seat, level: bot.level, quiet: bot.quiet, open: bot.open, persona: bot.persona, ...(this.botOptions.cosmetics && bot.kit ? { kit: kitOf(bot.kit) } : {}) })), botOptions: { ...this.botOptions } } : {};
+    const bots = this.game.mode === 'rules' ? { bots: this.bots.map(({ seat, bot }) => ({ seat, level: bot.level, quiet: bot.quiet, open: bot.open, persona: bot.persona })), botOptions: { ...this.botOptions } } : {};
     const msg: AnyServerMsg = { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.spectators.size, ...(this.watchers.size === this.spectators.size ? {} : { watching: this.watchers.size }), ready: this.readySeats(), ...bots };
     const json = JSON.stringify(msg);
     if (this.lastInfo?.json !== json) this.lastInfo = { msg, json };
@@ -686,15 +677,12 @@ export class Room {
     this.openTable(result.gameId, count, seconds);
   }
 
-  /** A new end-of-match screen: every player by name and level; a computer player's receipt is worked out here. */
+  /** A new end-of-match screen: every player by name and level. A computer player has no level and never a receipt. */
   private openTable(gameId: string, count: NonNullable<ReturnType<Game['count']>>, seconds: number): void {
     const rows = count.seats.map((own): ReceiptRow => {
       const peer = this.peers.get(own.seat);
-      const bot = peer instanceof BotSeat ? peer : null;
-      const line: ReceiptRow = { seat: own.seat, name: count.table[own.seat]?.name ?? '', level: bot?.kit?.level ?? (peer && this.levels.get(peer)) ?? 0, won: own.won, stats: own.stats, seconds };
-      if (!bot) return line;
-      const progress = { ...freshProgress(), rolls: 0, level: line.level };
-      return { ...line, bot: true, receipt: finishGame(progress, own.stats, own, this.flavor) };
+      const who = peer instanceof BotSeat ? { bot: true as const } : { level: (peer && this.levels.get(peer)) ?? 0 };
+      return { seat: own.seat, name: count.table[own.seat]?.name ?? '', ...who, won: own.won, stats: own.stats, seconds };
     });
     this.table = { gameId, rows };
     this.tableVerdict = this.game.verdict;
@@ -717,7 +705,7 @@ export class Room {
     if (!this.table || !row || m.gameId !== this.table.gameId || typeof receipt !== 'object' || receipt === null) return;
     if (!isReceipt(receipt) || JSON.stringify(receipt).length > 20_000) return;
     row.receipt = receipt;
-    if (typeof m.level === 'number' && Number.isFinite(m.level)) row.level = Math.max(0, Math.min(MAX_BOT_LEVEL, Math.floor(m.level)));
+    if (typeof m.level === 'number' && Number.isFinite(m.level)) row.level = Math.max(0, Math.min(MAX_LEVEL, Math.floor(m.level)));
     this.tellTable();
   }
 
@@ -906,7 +894,7 @@ export interface RegistryOptions {
   timers?: Timers;
   /** Chance for the computer player's choices. Default Math.random. */
   rng?: () => number;
-  /** Chance for levels, looks, voices and bells of computer players, which decide nothing in play. Default Math.random. */
+  /** Chance for looks, voices and bells of computer players, which decide nothing in play. Default Math.random. */
   flavor?: () => number;
   /** Called whenever the room list may have changed: a room came, went or changed. */
   onChange?: () => void;

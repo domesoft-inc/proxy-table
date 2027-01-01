@@ -5,6 +5,7 @@
 import { dropPending, isWaiting, openPrompts, pushTask, recordAnswer } from './agenda.js';
 import { validateAnswer } from './answers.js';
 import * as casting from './casting.js';
+import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import * as commander from './commander.js';
 import { refreshPayPrompt } from './costs.js';
@@ -16,6 +17,8 @@ import * as fix from './fix.js';
 import type { CardLibrary } from './library.js';
 import { activateManaAbility } from './mana.js';
 import * as multiplayer from './multiplayer.js';
+import { acknowledge, begin as beginPassing, glimpse } from './passing.js';
+import type { Glimpse } from './passing.js';
 import * as priority from './priority.js';
 import { isAnswerShape } from './prompts.js';
 import type { GameState, Seat, StopPrefs } from './state.js';
@@ -65,8 +68,9 @@ function draftOf(state: GameState): GameState {
   return draft;
 }
 
-export const apply: EngineModule['apply'] = (state, lib, seat, action, v) => {
-  if (v !== state.v) return no('The table changed before that arrived. Look again and retry.');
+export const apply: EngineModule['apply'] = (state, lib, seat, action, v, seen) => {
+  const from = v === state.v ? glimpse(state) : seen?.v === v ? seen : null;
+  if (v !== state.v && !takesLate(state, seat, action, from)) return no('The table changed before that arrived. Look again and retry.');
   if (!Number.isInteger(seat) || seat < 0 || seat >= state.seats) return no('There is no such seat.');
   if (typeof action !== 'object' || action === null || typeof action.t !== 'string') return no('That is not an action.');
   // A finished game, and a player who is out of it, can still be corrected, and nothing else.
@@ -78,7 +82,9 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v) => {
   try {
     const draft = draftOf(state);
     const seq0 = draft.eventSeq;
-    const outcome = carryOut(draft, lib, seat, action);
+    // Whatever they do answers what their passing stopped for.
+    if (action.t !== 'setStops') delete draft.players[seat]!.passStop;
+    const outcome = carryOut(draft, lib, seat, action, from);
     if (!outcome.ok) {
       // "Do it anyway" (docs section 0.2): the fix that has the same effect, when there is one.
       const gameAction = action.t === 'playLand' || action.t === 'cast' || action.t === 'activate';
@@ -98,6 +104,8 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v) => {
       // CR 601.2c, 601.2e: it turned out it could not be cast, and casting.ts went back to
       // before it began (CR 734.1). Saying no, with the original state kept (the draft and its
       // 'cancelled' event are dropped), tells the player why and lets them choose again.
+      const least = action.t === 'activate' ? chars(state, lib, action.obj).abilities[action.ability]?.ir : undefined;
+      if (least?.kind === 'activated' && (least.xMin ?? 0) > 0) return no("X can't be 0 here, and there is not enough to pay for more, or there is no legal target.");
       return no(action.t === 'answer' ? 'With that choice there is no legal target, so it cannot be cast.' : 'There is no legal target for that.');
     }
     const final = events.some(isFinal);
@@ -160,12 +168,13 @@ function isFinal(event: GameEvent): boolean {
 }
 
 /** Validates the action for the seat and makes its own change to the draft; advance does the rest. */
-function carryOut(draft: GameState, lib: CardLibrary, seat: Seat, action: Action): Outcome {
+function carryOut(draft: GameState, lib: CardLibrary, seat: Seat, action: Action, from: Glimpse | null): Outcome {
   switch (action.t) {
     case 'pass': {
       // CR 117.3d.
       const problem = casting.priorityProblem(draft, seat);
       if (problem !== null) return no(problem);
+      acknowledge(draft, seat);
       priority.pass(draft, lib, seat);
       return { ok: true };
     }
@@ -195,6 +204,8 @@ function carryOut(draft: GameState, lib: CardLibrary, seat: Seat, action: Action
       if (!isAnswerShape(prompt.body, action.answer)) return no('That is not an answer to this question.');
       const illegal = validateAnswer(draft, lib, prompt, action.answer);
       if (illegal !== null) return no(illegal);
+      // Blocks chosen: the attack is no news to them any more (passing.ts).
+      if (prompt.body.k === 'blockers' && draft.players[seat]?.passing) draft.players[seat].passing.attack = true;
       const refused = recordAnswer(draft, seat, prompt.id, action.answer);
       return refused === null ? { ok: true } : no(refused);
     }
@@ -213,15 +224,36 @@ function carryOut(draft: GameState, lib: CardLibrary, seat: Seat, action: Action
     case 'setStops': {
       if (!isStopPrefs(action.stops)) return no('Those are not stop settings.');
       const stops = clone(action.stops);
-      (draft.players[seat] as GameState['players'][number]).stops = stops;
+      const player = draft.players[seat] as GameState['players'][number];
+      const before = player.stops.passUntil;
+      player.stops = stops;
+      beginPassing(draft, seat, before, from);
       // Preferences are not part of a cast: cancelling one keeps them.
       const kept = draft.casting?.checkpoint.players[seat];
-      if (kept) kept.stops = clone(stops);
+      if (kept) {
+        kept.stops = clone(stops);
+        if (player.passing) kept.passing = clone(player.passing);
+        else delete kept.passing;
+      }
       return { ok: true };
     }
     default:
       return no('That is not an action.');
   }
+}
+
+/**
+ * An action worth taking though the table changed since it was chosen: pressing or stopping a "pass
+ * until". With several players acting it would otherwise be refused about as often as not, and it
+ * says nothing of the table: what the player had not seen still stops for them (passing.begin).
+ * Not one that also changes other stops (they may be out of date), nor a press on a table nobody
+ * remembers any more, or that was undone (from is null): what the player had seen is then unknown.
+ */
+export function takesLate(state: GameState, seat: Seat, action: Action, from: Glimpse | null): boolean {
+  if (action?.t !== 'setStops' || !isStopPrefs(action.stops)) return false;
+  const now = state.players[seat]?.stops;
+  if (!now || (action.stops.passUntil !== null && from === null)) return false;
+  return (Object.keys(now) as (keyof StopPrefs)[]).every((k) => k === 'passUntil' || JSON.stringify(now[k]) === JSON.stringify(action.stops[k]));
 }
 
 /** A well-formed StopPrefs, whatever JSON arrived. */

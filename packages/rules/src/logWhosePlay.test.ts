@@ -55,10 +55,10 @@ describe('the same card on two seats', () => {
   it('a trigger, its resolution and what it did say whose', () => {
     const t = playTable({ battlefield: [[bear('Whenever ~ attacks, you gain 1 life.')], [bear('Whenever ~ attacks, you gain 1 life.')]] });
     const lines = (combat(t, [of(t, 'Test Bear', 0)], []));
-    expect(lines).toContain("Ann's Test Bear triggers: “Whenever ~ attacks, you gain 1 life.”");
+    expect(lines).toContain("Ann's Test Bear triggers: “Whenever Test Bear attacks, you gain 1 life.”");
     expect(lines).toContain("Ann gains 1 life from Ann's Test Bear (now 41).");
     // Once it has left the stack the table is told whose ability it was.
-    expect(lines).toContain("Ann's Test Bear ability resolves: “Whenever ~ attacks, you gain 1 life.”");
+    expect(lines).toContain("Ann's Test Bear ability resolves: “Whenever Test Bear attacks, you gain 1 life.”");
   });
 
   it('a spell and its target: the other seat\'s card is said by its controller', () => {

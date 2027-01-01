@@ -1,6 +1,7 @@
 // The few sounds the effects ask for, made in the browser so there are no files to ship.
 import { env, filter, Mix, noise, RATE } from '../../store/sound/dsp.js';
 import { audioContext } from '../../audio/context.js';
+import { Throttle } from '../../audio/policy.js';
 import * as F from '../../store/sound/foley.js';
 
 export type FxSound = 'clank' | 'ping' | 'anvil' | 'snap';
@@ -26,6 +27,11 @@ const BUILD: Record<FxSound, (m: Mix) => void> = {
   },
 };
 
+/** The same sound twice at one moment is only louder. A wide combat's follow each other by more than this (`STAGGER_MS`). */
+const voices = new Throttle(80, 4);
+/** How long a sound holds one of the voices: its hit, not its tail. */
+const VOICE_MS = 700;
+
 const takes = new Map<FxSound, [Float32Array, Float32Array]>();
 
 export function fxSound(sound: FxSound, volume: number): void {
@@ -33,6 +39,7 @@ export function fxSound(sound: FxSound, volume: number): void {
   if (!context) return;
   // Before the first click a browser keeps the context asleep: stay silent instead of queueing.
   if (context.state !== 'running') return void context.resume().catch(() => undefined);
+  if (!voices.take(sound, context.currentTime * 1000, VOICE_MS)) return;
   let take = takes.get(sound);
   if (!take) {
     const mix = new Mix();

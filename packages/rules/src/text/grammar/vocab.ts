@@ -39,7 +39,7 @@ const IRREGULAR_PLURALS: Readonly<Record<string, string>> = {
   sphinxes: 'sphinx', foxes: 'fox', fishes: 'fish', zombies: 'zombie', faeries: 'faerie', djinn: 'djinn',
   merfolk: 'merfolk', pegasi: 'pegasus', thieves: 'thief', leeches: 'leech', witches: 'witch', plains: 'plains',
   treefolk: 'treefolk', octopi: 'octopus', cyclopes: 'cyclops', homunculi: 'homunculus', mercenaries: 'mercenary',
-  sorceries: 'sorcery', abilities: 'ability', gates: 'gate',
+  sorceries: 'sorcery', abilities: 'ability', gates: 'gate', cartouches: 'cartouche',
   // Singulars that end in s: without these "Cyclops" would lose its s.
   cyclops: 'cyclops', aurochs: 'aurochs', rhinoceros: 'rhinoceros', thalakos: 'thalakos',
 };
@@ -50,7 +50,11 @@ export function singular(w: string): { w: string; plural: boolean } {
   const irr = IRREGULAR_PLURALS[lower];
   if (irr !== undefined) return { w: irr, plural: irr !== lower };
   // A word in -us is a singular (Fungus, Pegasus, Octopus, Homunculus, Locus), never the plural of one in -u.
-  if (/us$/.test(lower)) return { w: lower, plural: false };
+  // (Nor "Urza's", CR 205.3i.)
+  if (/(?:us|'s)$/.test(lower)) return { w: lower, plural: false };
+  // Heroes, Phoenixes, Walruses; Armies. (Those that keep an e, as Oozes and Zombies, are below or in the list.)
+  if (/(?:[a-z]o|x|ch|sh|ss|[a-z]us)es$/.test(lower) && lower.length > 5) return { w: lower.slice(0, -2), plural: true };
+  if (/[a-z][^aeiou]ies$/.test(lower)) return { w: lower.slice(0, -3) + 'y', plural: true };
   if (/[^s]s$/.test(lower) && lower.length > 3) return { w: lower.slice(0, -1), plural: true };
   return { w: lower, plural: false };
 }
@@ -79,8 +83,11 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
   'reach', 'menace', 'deathtouch', 'lifelink', 'indestructible', 'defender', 'hexproof', 'shroud', 'flash', 'prowess',
   'first', 'double', 'strike', 'undying', 'persist', 'cascade', 'there', 'where', 'equal', 'number', 'turn', 'end',
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'toxic', 'cycling', 'flashback', 'changeling',
-  'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'convoke', 'gift', 'ahead', 'squad', 'replicate', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad', 'mobilize', 'hideaway',
+  'cloak', 'meld', 'riot', 'melee', 'rampage', 'renown', 'renowned', 'vanishing', 'syphon', 'convoke', 'improvise', 'delve', 'evoke', 'encore', 'embalm', 'eternalize', 'gravestorm', 'demonstrate', 'echo', 'monstrosity', 'monstrous', 'adapt', 'populate', 'discover', 'gift', 'ahead', 'squad', 'replicate', 'kicker', 'kicked', 'connive', 'connives', 'detain', 'myriad', 'mobilize', 'hideaway',
   'mentor', 'evolve', 'fabricate', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
+  'rebound', 'retrace', 'phasing', 'multikicker', 'phase', 'phases', 'sunburst', 'compleated', 'mayhem', 'unearth', 'exploit', 'exploits', 'ninjutsu', 'harmonize', 'impending', 'escalate', 'devour', 'dredge', 'flanking', 'station',
+  'blitz', 'foretell', 'foretold', 'dethrone', 'backup', 'monarch', 'annihilator', 'afflict', 'bushido', 'training', 'decayed', 'morph', 'megamorph', 'disguise', 'turned',
+  'overload', 'cleave', 'awaken', 'buyback', 'firebending', 'soulbond',
 ]);
 
 /**
@@ -88,6 +95,16 @@ export const RULES_WORDS: ReadonlySet<string> = new Set([
  * case, or one of the card's own subtypes. Gives the singular in title case.
  */
 export function subtypeWord(ownSubtypes: readonly string[]): P<{ subtype: string; plural: boolean }> {
+  let made = SUBTYPE_WORDS.get(ownSubtypes);
+  // A list a caller keeps and adds to is read again: its reader knew only the words of the day it was made.
+  if (!made || made.n !== ownSubtypes.length) SUBTYPE_WORDS.set(ownSubtypes, made = { n: ownSubtypes.length, read: subtypeWordOf(ownSubtypes) });
+  return made.read;
+}
+/** The same with the card's own subtypes, for a grammar that is made once. */
+export const subtype: P<{ subtype: string; plural: boolean }> = (t, i, c) => subtypeWord(c.ownSubtypes)(t, i, c);
+/** One reader for each list: the list holds every subtype of the card pool, and the grammars ask for its reader at every noun. */
+const SUBTYPE_WORDS = new WeakMap<readonly string[], { n: number; read: P<{ subtype: string; plural: boolean }> }>();
+function subtypeWordOf(ownSubtypes: readonly string[]): P<{ subtype: string; plural: boolean }> {
   const own = new Set(ownSubtypes.map((s) => s.toLowerCase()));
   return tok((tk: Token) => {
     if (tk.k !== 'word' || tk.n !== undefined) return null;
@@ -95,6 +112,8 @@ export function subtypeWord(ownSubtypes: readonly string[]): P<{ subtype: string
     // Equipment, Aura and Vehicle are rules words and subtypes both (CR 205.3g, 205.3h).
     if (w === 'equipment' || w === 'aura' || w === 'vehicle') return { subtype: titleCase(w), plural };
     if (RULES_WORDS.has(tk.w) || RULES_WORDS.has(w)) return null;
+    // A mark and a state, no subtypes (CR 701.54b, 708.2): read as one, nothing would ever have it.
+    if (w === 'ring-bearer' || w === 'face-down') return null;
     // "Non-Human" says what a thing is not (filter.ts): never a subtype of that name.
     if (/^non-/.test(w)) return null;
     if (CARD_TYPES.includes(w as CardType) || (SUPERTYPES as readonly string[]).includes(w)) return null;
@@ -103,6 +122,8 @@ export function subtypeWord(ownSubtypes: readonly string[]): P<{ subtype: string
     return { subtype: titleCase(w), plural };
   });
 }
+
+export const ORDINAL_WORDS: readonly string[] = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'];
 
 /** Keyword names by their words, longest first: "first strike" before "first". */
 const KEYWORD_PHRASES: readonly [string[], KeywordId][] = KEYWORD_IDS
@@ -122,7 +143,9 @@ export const PLAIN_KEYWORDS: ReadonlySet<KeywordId> = new Set<KeywordId>([
   'flying', 'reach', 'haste', 'vigilance', 'firstStrike', 'doubleStrike', 'deathtouch', 'lifelink', 'trample', 'menace',
   'defender', 'indestructible', 'hexproof', 'shroud', 'flash', 'prowess', 'undying', 'persist', 'cascade',
   'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'devoid', 'exalted', 'changeling',
-  'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk',
+  'phasing', 'riot', 'melee', 'storm', 'syphon', 'myriad', 'mentor', 'evolve', 'forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk',
+  'battleCry', 'training', 'decayed', 'exploit',
+  'compleated', 'soulbond', 'station', 'convoke',
 ]);
 
 /** "white", "blue", "black", "red" or "green" (CR 105.1). */
