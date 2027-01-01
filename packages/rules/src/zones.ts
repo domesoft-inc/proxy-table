@@ -391,6 +391,21 @@ function moveOne(
   memo: MoveMemo | null, queueAt: { index: number } | null, batchNo: number = state.eventSeq,
 ): MoveResult {
   const obj = findObject(state, req.obj);
+  if (!obj || req.face !== 'back' || req.to !== 'battlefield' || obj.face === 'back' || obj.zone === 'battlefield') return moveAsItIs(state, lib, req, lki, batch, memo, queueAt, batchNo);
+  // A card that enters with its back face up: everything about how it enters is asked of that face (CR 614.12, 712.14a). Where it was it is its front face (CR 712.8a).
+  const last = lki ?? lastKnown(state, lib, obj.id);
+  obj.face = 'back';
+  const moved = moveAsItIs(state, lib, req, last, batch, memo, queueAt, batchNo);
+  const stayed = findObject(state, req.obj);
+  if (stayed && stayed.zone !== 'battlefield') stayed.face = 'front';
+  return moved;
+}
+
+function moveAsItIs(
+  state: GameState, lib: CardLibrary, req: MoveRequest, lki: Derived | null, batch: ReadonlySet<ObjId>,
+  memo: MoveMemo | null, queueAt: { index: number } | null, batchNo: number,
+): MoveResult {
+  const obj = findObject(state, req.obj);
   if (!obj) return { k: 'gone' };
   if (needsCommanderChoice(state, obj, req)) {
     if (playerOf(state, obj.owner).stops.autoCommanderToCommand) {

@@ -138,3 +138,47 @@ it('a permanent whose other face is a sorcery does not transform (CR 701.27e)', 
   t.activate(0, 'Test Lever', 0, aimAt(['Test Sage']));
   expect(shown(t, 'card')).toStrictEqual([['Test Sage', 1, '1/1']]);
 });
+
+const plain = (t: ReturnType<typeof playedWhole>): string[] => t.sc.state.zones.battlefield.map((id) => t.sc.state.objects[id]).flatMap((o) => (o ? [chars(t.sc.state, t.sc.lib, o.id).name + (o.status.tapped ? ' tapped' : '') + Object.entries(o.counters).map(([k, n]) => ' ' + String(n) + ' ' + k).join('')] : []));
+
+it('a land on the back of a card enters as that face says, and as nothing the front says (CR 614.12, 712.8a)', () => {
+  const bird = written('Test Wader', 'Creature — Bird', '{2}{G}', 'Test Wader enters with two +1/+1 counters on it.', { pt: '1/1', back: written('Test Marsh', 'Land', '', 'This land enters tapped.\n{T}: Add {G}.') });
+  const t = playedWhole({ libraries: libraries(), hands: [[{ ...bird, card: { ...bird.card, layout: 'modal_dfc' } }], []] });
+  t.d.act(0, { t: 'playLand', obj: t.sc.id('Test Wader'), face: 'back' });
+  t.settle();
+  expect(plain(t)).toStrictEqual(['Test Marsh tapped']);
+});
+
+it('a permanent returned transformed enters with its back face up: a Saga there gets its lore counter and tells its first chapter, one in front none; nothing transforms (CR 712.14a, 714.3a)', () => {
+  const toSaga = written('Test Scribe', 'Creature — Human', '{1}', '{0}: Exile this creature, then return it to the battlefield transformed under its owner\'s control.', { pt: '1/1', back: written('Test Epic', 'Enchantment — Saga', '', '(As this Saga enters and after your draw step, add a lore counter.)\nI — You gain 3 life.\nII — Draw a card.\nIII — Draw a card.') });
+  const t = playedWhole({ libraries: libraries(), battlefield: [[toSaga], []] });
+  t.activate(0, 'Test Scribe', 0);
+  expect([plain(t), t.sc.state.players[0]?.life]).toStrictEqual([['Test Epic 1 lore'], 43]);
+  const turned = written('Test Poet', 'Creature — Human', '{1}', 'Test Poet enters tapped.\n{0}: Exile this creature, then return it to the battlefield transformed under its owner\'s control.', { pt: '1/1', back: written('Test Bard', 'Creature — Human', '', 'This creature enters with a +1/+1 counter on it.\nWhenever this creature transforms into Test Bard, you gain 3 life.', { pt: '2/2' }) });
+  const u = playedWhole({ libraries: libraries(), battlefield: [[turned], []] });
+  u.activate(0, 'Test Poet', 1);
+  expect([plain(u), u.sc.state.players[0]?.life]).toStrictEqual([['Test Bard 1 +1/+1'], 40]);
+});
+
+it('a card with one face that would return transformed stays where it is (CR 712.14a)', () => {
+  const t = playedWhole({ libraries: libraries(), hands: [[readCard('Test Bolt', 'Instant', '{U}', 'Destroy target creature.')], []], battlefield: [[readCard('Test Husk', 'Creature — Zombie', '{1}', 'When this creature dies, return it to the battlefield transformed under its owner\'s control.', '1/1')], []] });
+  t.cast(0, 'Test Bolt');
+  expect([plain(t), t.sc.state.zones.graveyard[0]?.length]).toStrictEqual([[], 2]);
+});
+
+it('an ability of a permanent does not transform it when it has transformed since the ability was put on the stack or the delayed trigger was made (CR 701.27f)', () => {
+  const back = written('Test Fury', 'Creature — Angel', '', 'Flying', { pt: '6/5' });
+  const quick = playedWhole({ libraries: libraries(), battlefield: [[written('Test Calm', 'Creature — Angel', '{3}{W}', '{0}: Transform this creature.', { pt: '4/4', back })], []] });
+  const act = (): void => { quick.d.act(0, { t: 'activate', obj: quick.sc.id('Test Calm'), ability: 0 }); };
+  act();
+  act();
+  quick.settle();
+  expect(shown(quick, 'card')).toStrictEqual([['Test Fury', 4, '6/5']]);
+  const kill = (name: string): CardSpec => readCard(name, 'Instant', '{U}', 'Destroy target creature.');
+  const t = playedWhole({ libraries: libraries(), hands: [[kill('Test Bolt'), kill('Test Axe')], []], battlefield: [[written('Test Calm', 'Creature — Angel', '{3}{W}', 'When another creature you control dies, transform Test Calm at the beginning of the next upkeep.', { pt: '4/4', back }), readCard('Test Hare', 'Creature — Rabbit', '{W}', 'Vigilance', '1/1'), readCard('Test Newt', 'Creature — Salamander', '{W}', 'Vigilance', '1/1')], []] });
+  t.cast(0, 'Test Bolt', aimAt(['Test Hare']));
+  t.cast(0, 'Test Axe', aimAt(['Test Newt']));
+  expect(t.sc.state.delayed).toHaveLength(2);
+  advance(t, (s) => s.turn.step === 'draw');
+  expect(shown(t, 'card')).toStrictEqual([['Test Fury', 4, '6/5']]);
+});

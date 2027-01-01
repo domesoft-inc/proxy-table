@@ -325,6 +325,8 @@ export interface GameObject {
   face: 'front' | 'back';
   /** Of the copy of a double-faced permanent spell: its face that is not up (CR 707.10g). */
   copyBack?: CopiableValues;
+  /** The timestamp it got as it last transformed (CR 613.7g, 701.27f). */
+  turnedAt?: number;
   /** A split card on the stack, or looked at as it would be cast: only the half that face names (CR 709.3b). Absent on anything else. */
   half?: true;
   /** Layer 1 (CR 707.2): set when the object is a copy. null: values come from the def or tokenDef. */
@@ -2004,9 +2006,11 @@ export function emptyPaid(): PaidRecord {
   return { mana: [], life: 0, tax: 0, tapped: [], sacrificed: [], discarded: [], exiled: [], returned: [] };
 }
 
-/** Stack data with nothing chosen yet. */
 /** The binding of a triggered ability that holds the X announced for the spell it speaks of (CR 107.3k, 107.3m). */
 export const ANNOUNCED_X = 'announcedX';
+/** The binding of a delayed trigger that would transform something: the timestamp at which it was made (CR 701.27f). */
+export const MADE_AT = 'madeAt';
+/** Stack data with nothing chosen yet. */
 
 export function makeStackData(init: { kind: StackKind; text: string; confidence: Confidence } & Partial<StackData>): StackData {
   return {
