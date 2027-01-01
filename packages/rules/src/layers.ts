@@ -25,7 +25,7 @@ import { findObject, hasSubtype, LAYERS, STEPS } from './state.js';
 import type { StaticInfo } from './statics.js';
 import { grantedStaticEffects, staticEffects, staticInfo } from './statics.js';
 import type { FilterEnv } from './filterMore.js';
-import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
+import { countersAmong, hasMore, matchesMore, kindOnStack } from './filterMore.js';
 import { chosenFor, chosenOf } from './chosen.js';
 import { linkedValues } from './linked.js';
 import { creatureTypesOf, everyCreatureType, shareCreatureType } from './creatureTypes.js';
@@ -249,7 +249,7 @@ function boardCount(pass: Pass, e: ContinuousEffect, d: Derived, q: Quantity): Q
   const mine = q.ofEach === 'kin' ? (x: Derived) => x.id !== d.id && shareCreatureType(x, d) : q.ofEach === 'others' ? (x: Derived) => x.id !== d.id : (x: Derived) => x.attachedTo !== null && 'obj' in x.attachedTo && x.attachedTo.obj === d.id;
   const found = pass.bf.filter((x) => mine(x) && matchesObjectFilter(pass.state, q.filter, x, e.controller, e.source, pass.env));
   const kind = q.ofEach === 'others' ? q.counters : undefined;
-  return kind === undefined ? found.length : found.reduce((n, x) => n + (pass.state.objects[x.id]?.counters[kind] ?? 0), 0);
+  return kind === undefined ? found.length : countersAmong(found.map((x) => pass.state.objects[x.id]?.counters ?? {}), kind);
 }
 
 /** The characteristics a modification changes. */

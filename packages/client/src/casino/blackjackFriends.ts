@@ -1,24 +1,24 @@
-// Blackjack with friends, the screen's half: finding a table, sitting at it and showing everyone's
-// hands. The server deals; each player's own profile stakes and is paid.
+// The open blackjack table, the screen's half: sitting down at the one on the casino floor, with whoever
+// is there, and showing everyone's hands. The server deals; each player's own profile stakes and is paid.
 import {
-  BLACKJACK_SEATS, handPays, handValue, versionProtocol, type BlackjackPlayer, type BlackjackServerMsg, type Outcome,
+  handPays, handValue, versionProtocol, type BlackjackPlayer, type BlackjackServerMsg, type Outcome,
 } from '@proxytable/shared';
 import { findServer } from '../net/serverAddress.js';
-import { act, myPlayerId, profile } from '../progress/profile.js';
+import { act, profile } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { cardBack, cardFace } from './blackjackCards.js';
+import { STATIONS } from './floor/plan.js';
+import { knownName, playerId, type Machine } from './machine.js';
 import { bell, chips, deal, jingle, register, womp } from './sound.js';
 import { keepKey, seatKey } from './tableKey.js';
 
-const NAME_KEY = 'proxytable:name';
+const STATION = STATIONS.findIndex((s) => s.kind === 'blackjack');
 const RETRY_MS = 2000;
 const n = (x: number): string => x.toLocaleString('en-US');
 
-/** For a profile with no id (the testing screen): good for as long as the page is open. */
-let passing = '';
-const playerId = (): string => myPlayerId() ?? (passing ||= `guest-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`);
-
 type Table = Extract<BlackjackServerMsg, { t: 'blackjackTable' }>;
+
+export const OUTCOME: Record<Outcome, string> = { blackjack: 'Blackjack!', win: 'Wins', push: 'Tie', lose: 'Loses', bust: 'Bust' };
 
 export interface Friends {
   /** Goes on the felt. */
@@ -31,8 +31,8 @@ export interface Friends {
   leave(): void;
 }
 
-/** `changed`: something here moved; `tell`: words for under the table. */
-export function joinBlackjack(changed: () => void, tell: (words: string) => void): Friends {
+/** `changed`: something here moved; `tell`: words for under the table; `full`: there is no chair for you. */
+export function joinBlackjack(changed: () => void, tell: (words: string) => void, machine?: Machine, full?: () => void): Friends {
   let socket: WebSocket | null = null;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let gone = false;
@@ -41,28 +41,10 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
   /** One money move at a time, in the order the table sent them. */
   let paying: Promise<void> = Promise.resolve();
   const element = make('div', 'cs-bj-friends');
-  const say = (msg: object): void => socket?.send(JSON.stringify({ t: 'blackjack', ...msg }));
+  const say = (msg: object): void => void (socket && socket.readyState !== 0 && socket.send(JSON.stringify({ t: 'blackjack', ...msg })));
 
-  const status = make('p', 'pg-dim', 'Looking for the game server…');
-  const nameBox = make('input', 'cs-name-box');
-  try {
-    nameBox.value = localStorage.getItem(NAME_KEY) ?? '';
-  } catch {
-    // Asked for below.
-  }
-  nameBox.maxLength = 24;
-  nameBox.setAttribute('aria-label', 'Your name');
-  nameBox.placeholder = 'Your name';
-  const list = make('div', 'cs-tables');
-  const named = (): string | null => {
-    const typed = nameBox.value.trim();
-    if (!typed) status.textContent = 'Type your name first.';
-    return typed || null;
-  };
-  const open = button('cs-bet cs-all cs-open', 'Open a table', () => {
-    const who = named();
-    if (who) say({ a: 'open', name: who, playerId: playerId(), key: seatKey() });
-  });
+  const status = make('p', 'pg-dim', 'Sitting down…');
+  const sitDown = (): void => say({ a: 'open', station: STATION, name: knownName(), playerId: playerId(), key: seatKey() });
   element.append(status);
 
   const mine = (): BlackjackPlayer | null => (table ? table.players[table.seat] ?? null : null);
@@ -128,9 +110,17 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
       cards.append(...who.cards.map(cardFace));
       const el = hand(`${who.name}${i === t.seat ? ' (you)' : ''}${who.here ? '' : ' (gone)'}`, total, cards);
       el.classList.toggle('turn', t.turn === i);
-      el.append(make('div', 'pg-dim', who.outcome ? { blackjack: 'Blackjack!', win: 'Wins', push: 'Tie', lose: 'Loses', bust: 'Bust' }[who.outcome] : who.bet ? `Bet ${n(who.bet)}` : 'No bet yet'));
+      el.append(make('div', 'pg-dim', who.outcome ? OUTCOME[who.outcome] : who.bet ? `Bet ${n(who.bet)}` : 'No bet yet'));
       return [el];
     }));
+    machine?.show({
+      table: t.id,
+      seat: t.seat,
+      dealer: t.dealer,
+      back: hidden && t.dealer.length ? 1 : 0,
+      house: t.dealer.length ? handValue(t.dealer).total : 0,
+      hands: t.players.flatMap((who, seat) => (who ? [{ seat, cards: who.cards, bet: who.bet, total: who.cards.length ? handValue(who.cards).total : 0, name: who.name, words: who.outcome ? OUTCOME[who.outcome] : who.here ? '' : 'gone', turn: t.turn === seat }] : [])),
+    });
     const myTurn = t.turn === t.seat;
     moves.hidden = !myTurn;
     doubleButton.hidden = !myTurn || me.cards.length !== 2 || profile().rolls < me.bet;
@@ -185,7 +175,7 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
     table = t;
     sitting = { id: t.id, name: t.players[t.seat]?.name ?? '' };
     if (before?.id !== t.id) {
-      const count = make('p', 'pg-dim', `Up to ${BLACKJACK_SEATS} at a table. Friends join this one from With friends.`);
+      const count = make('p', 'pg-dim', 'An open table: anyone in the casino can sit down and leave when they like.');
       element.replaceChildren(count, hand('Dealer', dealerTotal, dealer), seats, turnLine, moves);
     }
     settle(t);
@@ -196,7 +186,7 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
   const saved = profile().tableStake;
   if (saved && !saved.over) {
     held = saved.round;
-    sitting = { id: saved.round.split(':')[0]!, name: nameBox.value.trim() || 'Player' };
+    sitting = { id: saved.round.split(':')[0]!, name: knownName() };
   }
 
   async function connect(url: string): Promise<void> {
@@ -205,7 +195,7 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
     ws.onopen = () => {
       if (ws !== socket) return;
       if (sitting) say({ a: 'sit', table: sitting.id, name: sitting.name, playerId: playerId(), key: seatKey(sitting.id) });
-      else say({ a: 'list' });
+      else sitDown();
     };
     ws.onmessage = (event) => {
       if (ws !== socket || gone || typeof event.data !== 'string') return;
@@ -215,21 +205,10 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
       } catch {
         return;
       }
-      if (msg.t === 'blackjackTables') {
-        status.textContent = msg.tables.length ? 'Sit down at a table, or open your own.' : 'No tables yet. Open one and tell your friends.';
-        list.replaceChildren(...msg.tables.map((t) => {
-          const row = make('div', 'pg-line');
-          const there = t.names.filter(Boolean);
-          row.append(make('span', '', `${there.join(', ')} (${there.length} of ${BLACKJACK_SEATS})`), button('cs-bet cs-all', 'Sit down', () => {
-            const who = named();
-            if (who) say({ a: 'sit', table: t.id, name: who, playerId: playerId(), key: seatKey(t.id) });
-          }));
-          return row;
-        }));
-      } else if (msg.t === 'blackjackTable') {
-          keepKey(msg.id);
-          seated(msg);
-        } else if (msg.t === 'blackjackError' || msg.t === 'error') {
+      if (msg.t === 'blackjackTable') {
+        keepKey(msg.id);
+        seated(msg);
+      } else if (msg.t === 'blackjackError' || msg.t === 'error') {
         tell(msg.text);
         if (msg.text === 'That table is gone.' && sitting) {
           // The server forgot the hand: a stake on it comes back.
@@ -237,17 +216,20 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
           held = null;
           sitting = null;
           table = null;
-          element.replaceChildren(status, nameBox, open, list);
-          say({ a: 'list' });
+          element.replaceChildren(status);
+          sitDown();
           changed();
         } else if (!table) {
-          // Not let back in: a reconnect must not keep asking.
+          // No chair, so you play the dealer by yourself.
           sitting = null;
+          full?.();
         }
       }
     };
     ws.onclose = () => {
       if (ws !== socket || gone) return;
+      // Never got in, and nothing is staked there: you play the dealer by yourself.
+      if (!table && held === null && full) return full();
       tell('The connection dropped. Reconnecting…');
       retry = setTimeout(() => void connect(url), RETRY_MS);
     };
@@ -256,10 +238,9 @@ export function joinBlackjack(changed: () => void, tell: (words: string) => void
   void findServer().then((url) => {
     if (gone) return;
     if (!url) {
-      status.textContent = 'No game server is answering. Set one on the home screen.';
+      full?.();
       return;
     }
-    element.replaceChildren(status, nameBox, open, list);
     void connect(url);
   });
 

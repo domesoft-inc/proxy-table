@@ -1,0 +1,63 @@
+import { describe, expect, it, vi } from 'vitest';
+import { BOARD } from '../games.js';
+import { DOORWAY, HALL, PLOTS, SOLID, STATIONS, facing, walk } from './plan.js';
+
+vi.mock('../sound.js');
+
+describe('the casino floor', () => {
+  it('has every game on the board, and nothing the board does not', () => {
+    const board = BOARD.flatMap((s) => s.games.map((g) => g.kind)).sort();
+    expect([...new Set(STATIONS.map((s) => s.kind))].filter((k) => !['exit', 'tv', 'jukebox'].includes(k)).sort()).toEqual(board);
+  });
+
+  it('lets you walk from the door to every machine and use it', () => {
+    // Everywhere that can be reached in half-metre steps.
+    const key = (p: { x: number; z: number }): string => `${Math.round(p.x * 3)},${Math.round(p.z * 3)}`;
+    const seen = new Set([key(DOORWAY)]);
+    const queue: { x: number; z: number }[] = [{ ...DOORWAY }];
+    const used = new Set<object>();
+    for (let at = queue.pop(); at; at = queue.pop()) {
+      for (let i = 0; i < 16; i++) {
+        const station = facing({ ...at, yaw: (i / 8) * Math.PI });
+        if (station) used.add(station);
+      }
+      for (const [dx, dz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]] as const) {
+        const to = walk(at, dx, dz);
+        if (seen.has(key(to))) continue;
+        seen.add(key(to));
+        queue.push(to);
+      }
+    }
+    expect(STATIONS.filter((s) => !used.has(s))).toEqual([]);
+  });
+
+  it('stands nothing in anything else, the plots for new games among them', () => {
+    const boxes = [...STATIONS, ...PLOTS].map((s) => (s.turn % 2 ? { s, x: s.x, z: s.z, hx: s.d / 2, hz: s.w / 2 } : { s, x: s.x, z: s.z, hx: s.w / 2, hz: s.d / 2 }));
+    const clash = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => Math.abs(a.x - b.x) < a.hx + b.hx + 0.8 && Math.abs(a.z - b.z) < a.hz + b.hz + 0.8).map((b) => `${a.s.kind} and ${b.s.kind}`));
+    expect(clash).toEqual([]);
+  });
+
+  it('stops at walls and machines, however large the step', () => {
+    expect(walk({ x: 0, z: 14 }, 500, 0).x).toBeLessThan(HALL.width / 2);
+    // Pushed out of something at the wall, nobody lands beyond it.
+    for (let x = -43; x <= 43; x += 0.25) for (const z of [-18, 18]) {
+      let to = { x, z };
+      for (let i = 0; i < 6; i++) to = walk(to, 0, 0);
+      expect(Math.abs(to.x), `from ${x}, ${z}`).toBeLessThan(HALL.width / 2 - 0.39);
+      expect(Math.abs(to.z), `from ${x}, ${z}`).toBeLessThan(HALL.depth / 2 - 0.39);
+      expect(SOLID.filter((b) => Math.abs(to.x - b.x) < b.hx + 0.399 && Math.abs(to.z - b.z) < b.hz + 0.399), `from ${x}, ${z}`).toEqual([]);
+      const still = walk(to, 0, 0);
+      expect(Math.hypot(still.x - to.x, still.z - to.z), `from ${x}, ${z}`).toBeLessThan(0.001);
+      // Free to go somewhere: nobody is stuck inside a machine.
+      expect([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dz]) => { const went = walk(to, dx! * 0.3, dz! * 0.3); return Math.hypot(went.x - to.x, went.z - to.z) > 0.2; }), `from ${x}, ${z}`).toBe(true);
+    }
+    // Straight ahead from the door is the statue.
+    expect(walk(DOORWAY, 0, -100).z).toBeGreaterThan(2);
+  });
+
+  it('offers nothing behind your back', () => {
+    const at = { x: -39.6, z: 8.4 };
+    expect(facing({ ...at, yaw: Math.PI / 2 })?.kind).toBe('slots');
+    expect(facing({ ...at, yaw: -Math.PI / 2 })).toBeNull();
+  });
+});
