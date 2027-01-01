@@ -604,9 +604,14 @@ const NAMES_A_PLAYER: readonly string[] = ['cast', 'copies', 'draws', 'gainsLife
 function settleThatPlayer(body: AbilityBody): AbilityBody {
   if (body.kind !== 'spell' && body.kind !== 'activated' && body.kind !== 'triggered') return body;
   const asksThem = body.kind === 'triggered' && body.ifCond !== undefined && JSON.stringify(body.ifCond).includes('"who":"thatPlayer"');
-  if (!asksThem && !JSON.stringify(body.effect).includes('"thatPlayer"')) return body;
   // "Whenever a creature an opponent controls dies, that player ...": that opponent, its controller.
   const theirs = body.kind === 'triggered' && body.when.filter?.controller === 'opponent' && !body.when.oneOrMore && !body.when.or;
+  // "... deals 1 damage to that player": the same, where the player is what is dealt damage.
+  const [hit] = body.effect.steps;
+  if (theirs && body.kind === 'triggered' && ['dies', 'enters', 'leaves'].includes(body.when.ev) && hit?.op === 'damage' && hit.to.t === 'bound' && hit.to.name === 'player') {
+    return settleThatPlayer({ ...body, effect: { ...body.effect, steps: [{ ...hit, to: { t: 'player', p: 'controllerOfIt' } }, ...body.effect.steps.slice(1)] } });
+  }
+  if (!asksThem && !JSON.stringify(body.effect).includes('"thatPlayer"')) return body;
   // (A quick way out only: quoted abilities are left out step by step below.)
   if (body.kind === 'triggered') {
     const w = body.when;

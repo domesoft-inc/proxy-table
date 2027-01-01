@@ -279,3 +279,12 @@ describe('"When equipped creature deals combat damage to a player, unattach ~, t
     expect([t.life(1), now.attachedTo, now.face, chars(t.sc.state, t.sc.lib, now.id).power, byHand(t)]).toEqual([37, null, 'back', 13, 0]);
   });
 });
+
+describe('"Whenever a creature an opponent controls dies, ~ deals 1 damage to that player" (CR 608.2c, 608.2h)', () => {
+  it('to the one who controlled it', () => {
+    const shriek = readCard('Test Screamer', 'Creature — Human', '{U}', 'Whenever a creature an opponent controls dies, ~ deals 1 damage to that player.', '1/1');
+    const t = playTable({ players: 3, libraries: [woods(), woods(), woods()], hands: [[spell('Test Doom', 'Destroy target creature.')], [], []], battlefield: [[shriek], [], [bear('Test Foe')]] });
+    t.cast(0, 'Test Doom', aimAt(['Test Foe']));
+    expect([t.sc.state.players.map((p) => p.life), byHand(t)]).toEqual([[40, 40, 39], 0]);
+  });
+});
