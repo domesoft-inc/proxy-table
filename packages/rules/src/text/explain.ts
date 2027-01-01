@@ -2332,6 +2332,7 @@ function staticText(mods: readonly StaticIR[]): string {
       if (r.k === 'activatesHasty') { sentences.push(ruleText(r)); i++; continue; }
       if (r.k === 'cantBeBlockedBy' && r.by.nameIsSelf && r.byPower === '<' && 'filter' in r.affected) { sentences.push("~ can't block " + filterText(r.affected.filter, true) + " with power greater than ~'s power"); i++; continue; }
       if (r.k === 'attackLimit') { sentences.push('No more than ' + (r.n === 1 ? 'one creature' : r.n + ' creatures') + ' can attack ' + (r.you ? 'you' : '~') + ' each combat'); i++; continue; }
+      if (r.k === 'combatLimit') { sentences.push('No more than ' + (r.n === 1 ? 'one creature' : r.n + ' creatures') + ' can ' + r.of + ' each combat'); i++; continue; }
       if ('affected' in r) {
         const who = affectedText(r.affected);
         const parts: string[] = [];
@@ -2388,7 +2389,7 @@ function changeText(m: StaticIR, many: boolean): string {
   if ('rule' in m) {
     const r = m.rule;
     switch (r.k) {
-      case 'cantAttack': return r.defender === 'attackedThisTurn' ? "can't attack a player " + (many ? 'they have' : 'it has') + ' already attacked this turn' : r.defender ? "can't attack you" + (r.planeswalkers ? ' or planeswalkers you control' : '') : "can't attack";
+      case 'cantAttack': return r.defender === 'attackedThisTurn' ? "can't attack a player " + (many ? 'they have' : 'it has') + ' already attacked this turn' : r.defender === 'owner' ? "can't attack " + (many ? 'their owners' : 'its owner') + (r.planeswalkers ? ' or planeswalkers its owner controls' : '') : r.defender ? "can't attack you" + (r.planeswalkers ? ' or planeswalkers you control' : '') : "can't attack";
       case 'cantBlock': return "can't block";
       case 'cantBeBlocked': return "can't be blocked";
       case 'cantBeBlockedBy':
@@ -2426,7 +2427,7 @@ function changeText(m: StaticIR, many: boolean): string {
       case 'cantAttackUnless': return "can't attack unless " + (r.cond.c === 'controls' ? article(filterText({ ...r.cond.filter, attacking: undefined } as ObjectFilter)) + ' is also attacking' : conditionText(r.cond));
       case 'attackCost': case 'blockCost': {
         const paid = ' unless ' + (many ? 'their' : 'its') + ' controller pays ' + costText(r.cost) + (many ? ' for each of those creatures' : '');
-        return (r.k === 'blockCost' ? "can't block" : r.defender ? "can't attack you" + (r.defender === 'yours' ? ' or planeswalkers you control' : '') : "can't attack") + (r.perCounters ? ' unless its controller pays ' + costText(r.cost) + ', where X is the number of ' + (r.perCounters === true ? '' : r.perCounters + ' ') + 'counters on ' + (r.perCounters === true ? 'that creature' : 'it') : paid);
+        return (r.k === 'blockCost' ? "can't block" : r.defender ? "can't attack you" + (r.defender === 'yours' ? ' or planeswalkers you control' : '') : "can't attack") + (r.perCounters ? ' unless its controller pays ' + costText(r.cost) + ', where X is the number of ' + (r.perCounters === true ? '' : r.perCounters + ' ') + 'counters on ' + (r.perCounters === true ? 'that creature' : 'it') : r.x !== undefined ? paid + ', where X is ' + quantityText(r.x) : paid);
       }
       default: return ruleText(r);
     }

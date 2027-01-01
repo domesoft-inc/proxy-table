@@ -2486,6 +2486,8 @@ export type RuleModIR =
       unlessMonarch?: true;
       /** cantAttack only: it may attack, but not the controller of the source ("can't attack you"). */
       defender?: 'you'
+      /** cantAttack only: it may attack, but not its own owner ("can't attack its owner", CR 108.3, 508.1c). */
+        | 'owner'
       /** cantAttack only: it may attack, but no player it attacked before in this turn (CR 508.1c). */
         | 'attackedThisTurn'
       /** ignoresDefender only: it may attack, but only players who attacked you during their last turn. */
@@ -2541,7 +2543,9 @@ export type RuleModIR =
       /** 'yours': for attacking that player or a planeswalker they control. */
       defender?: 'you' | 'yours';
       /** "pays {X}, where X is the number of counters on that creature": the {X} of cost is that many for each creature. */
-      perCounters?: true | string }
+      perCounters?: true | string;
+      /** "pays {X} for each of those creatures, where X is the number of enchantments you control": what each {X} of cost is now (rules.ts works it out). */
+      x?: Quantity }
   /**
    * "can't attack unless ..." (CR 508.1c). A 'controls' condition whose filter says attacking is
    * about the declaration being made: "unless a legendary Soldier is also attacking" holds when
@@ -2675,6 +2679,8 @@ export type RuleModIR =
   | { k: 'drawInOthers' }
   /** "No more than one creature can attack ~ each combat" (CR 508.1c). */
   | { k: 'attackLimit'; affected: Ref; /** "... can attack you each combat": the controller of the source, not their planeswalkers. */ you?: true; n: number }
+  /** "No more than one creature can attack each combat", "... can block each combat" (CR 508.1c, 509.1b): whomever they attack, whoever's they are. */
+  | { k: 'combatLimit'; of: 'attack' | 'block'; n: number }
   /** "Players can't untap more than one land during their untap steps" (CR 502.3): the player whose step it is chooses (untapStep.ts). */
   | { k: 'untapLimit'; filter: ObjectFilter; n: number }
   /** "You may activate abilities of creatures you control as though those creatures had haste" (CR 302.6). */

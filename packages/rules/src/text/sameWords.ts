@@ -714,6 +714,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\bLook at twice X cards from the top of your library\./g, 'Look at the top twice X cards of your library.'],
   // Two things said of the spell and its damage at once (CR 101.2, 615.12).
   [/^([^\n]*\bdeals? [^\n]*\bdamage\b[^\n]*\.)\n(?:[A-Z][a-z ]+ — )?(If [^,\n]+), this spell can't be countered and the damage can't be prevented\.$/gm, "$1 $2, the damage can't be prevented.\n$2, this spell can't be countered."],
+  // Three rules in one sentence, the one without a word of its creature in the middle.
+  [/^([^\n,."]+?) attacks each combat if able, can't be sacrificed, and can't attack its owner\.$/gm, "$1 attacks each combat if able and can't attack its owner.\n$1 can't be sacrificed."],
 ];
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

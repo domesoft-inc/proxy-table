@@ -34,7 +34,7 @@ import {
 import type { CardLibrary } from './library.js';
 import { printedValues } from './library.js';
 import type { RuleBoard } from './rules.js';
-import {
+import { combatLimit,
   affects, attackCost, blockCost, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, hasRuleOfOwn, isLure, mayBlock, mostBlockers, mustAttackPlayers, mustBeBlocked, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
   timesRuled,
 } from './rules.js';
@@ -325,7 +325,8 @@ export function mostForced(rb: ReturnType<typeof ruleBoard>, options: readonly A
     return false;
   };
   const by = new Map(must.map((id) => [id, weight(id)]));
-  for (const id of [...must].sort((x, y) => (by.get(y) ?? 0) - (by.get(x) ?? 0))) place(id, new Set());
+  const all = combatLimit(rb, 'attack');
+  for (const id of [...must].sort((x, y) => (by.get(y) ?? 0) - (by.get(x) ?? 0))) if (placed.size < all) place(id, new Set());
   return must.flatMap((id) => { const t = placed.get(id); return t ? [{ id, target: { ...t } }] : []; });
 }
 
@@ -348,6 +349,8 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
   const rb = ruleBoard(state, lib, Object.values(b));
   const lone = loneAttacker(state, b, rb, [...seen]);
   if (lone !== null) return nameOf(b, lone) + " can't attack unless the creature its rule speaks of attacks with it.";   // CR 508.1c
+  const most0 = combatLimit(rb, 'attack');
+  if (answer.attacks.length > most0) return 'No more than ' + most0 + (most0 === 1 ? ' creature' : ' creatures') + ' can attack each combat.';
   // "No more than N creatures can attack ~" (CR 508.1c).
   for (const m of rb.mods) {
     if (m.rule.k !== 'attackLimit') continue;
@@ -568,6 +571,9 @@ export const blockOptions: CombatModule['blockOptions'] = (state, lib, defender)
   if (attackers.length === 0) return [];
   const blocking = new Set(combat.blockers.map((x) => x.id));
   const rb = ruleBoard(state, lib, Object.values(b));
+  // "No more than one creature can block each combat": also those of the players who declared before (CR 509.1b, 802.4b).
+  const free = combatLimit(rb, 'block') - blocking.size;
+  if (free <= 0) return [];
   const blockers = state.zones.battlefield.filter((id) => {
     const d = at(b, id);
     return d !== undefined && d.controller === defender && isCombatCreature(d) && (!d.tapped || hasRuleOfOwn(state, rb, 'blocksTapped', d)) && !blocking.has(id) && !combat.attackers.some((a) => a.id === id);
@@ -584,7 +590,7 @@ export const blockOptions: CombatModule['blockOptions'] = (state, lib, defender)
     const could = options.filter((o) => o.canBlock.includes(a.id)).length;
     const need = fewestBlockers(state, rb, at(b, a.id) as Derived);
     // (Menace on a creature that no more than one may block: nothing can block it, CR 509.1b.)
-    if (could < need || mostBlockers(state, rb, at(b, a.id) as Derived) < need) {
+    if (could < need || free < need || mostBlockers(state, rb, at(b, a.id) as Derived) < need) {
       for (const o of options) o.canBlock = o.canBlock.filter((x) => x !== a.id);
     }
   }
@@ -663,6 +669,7 @@ function bestBlocks(state: GameState, lib: CardLibrary, b: Board, options: reado
     need[a] ??= fewestBlockers(state, rb, at(b, a) as Derived);
     most[a] ??= mostBlockers(state, rb, at(b, a) as Derived);
   }
+  const room = combatLimit(rb, 'block') - (state.turn.combat?.blockers.length ?? 0);
   const menace = Object.values(need).some((n) => n > 1);
   /** "Can't block alone" (CR 509.1b, 506.5). */
   const shy = new Set(options.filter((o) => hasRuleOfOwn(state, rb, 'cantBlockAlone', at(b, o.id) as Derived)).map((o) => o.id));
@@ -693,6 +700,7 @@ function bestBlocks(state: GameState, lib: CardLibrary, b: Board, options: reado
     if (i === involved.length) {
       if (Object.entries(count).some(([a, n]) => n > 0 && (n < (need[a] ?? 1) || n > (most[a] ?? Infinity)))) return true;
       if (cur.length === 1 && shy.has((cur[0] as Blocks[number]).id)) return true;
+      if (cur.length > room) return true;
       const n = reqs.filter((r) => obeys(cur, r)).length;
       if (!best || n > best.n) best = { n, blocks: cur.map((x) => ({ id: x.id, attackers: [...x.attackers] })) };
       return true;
@@ -737,6 +745,8 @@ function blockersProblem(state: GameState, lib: CardLibrary, seat: Seat, body: P
     }
   }
   const rules = ruleBoard(state, lib, Object.values(b));
+  const fewest = combatLimit(rules, 'block');
+  if (answer.blocks.length + (state.turn.combat?.blockers.length ?? 0) > fewest) return 'No more than ' + fewest + (fewest === 1 ? ' creature' : ' creatures') + ' can block each combat.';
   // CR 702.111b, 802.4b: counted among this player's blockers only.
   for (const [a, n] of Object.entries(count)) {
     const need = fewestBlockers(state, rules, at(b, a) as Derived);

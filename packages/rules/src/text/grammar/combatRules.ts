@@ -11,6 +11,8 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { itRef, objectRef, target } from './target.js';
 import { effectIf } from './condition.js';
 import { keywordName } from './vocab.js';
+import { whereX } from './quantity.js';
+import { staticAmount } from './staticMore.js';
 
 type Affected = { filter: ObjectFilter } | { t: 'self' } | { t: 'enchanted' } | { t: 'equipped' };
 type By = { by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison };
@@ -104,7 +106,10 @@ export const combatChange = (who: Affected): P<StaticIR[]> => {
     map(lit('must be blocked if able'), () => [rule({ k: 'mustBeBlocked', affected: who })]),
     // CR 508.1g, 509.1d: costs to attack and to block.
     map(seq(cantAttackYours, lit('unless their (controller|controllers)'), word('pays', 'pay'), manaRun, alt(eachOfThem, lit("for each creature they control that's attacking you"))), ([defender, , , mana]) =>
-      (many && mana.length > 0 ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender })] : null)),
+      (many && mana.length > 0 && !mana.some((s) => s.kind === 'x') ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender })] : null)),
+    // "... unless their controller pays {X} for each of those creatures, where X is the number of enchantments you control" (CR 107.3, 508.1g).
+    map(seq(cantAttackYours, lit('unless their (controller|controllers)'), word('pays', 'pay'), manaRun, alt(eachOfThem, lit("for each creature they control that's attacking you")), whereX), ([defender, , , mana, , x]) =>
+      (many && mana.some((s) => s.kind === 'x') && staticAmount(x) && !(typeof x === 'object' && 'ofEach' in x) ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender, x })] : null)),
     // "Each creature with a counter on it can't attack you unless its controller pays {X}, where X is the number of counters on that creature."
     map(seq(cantAttackYours, lit('unless its controller pays'), manaRun, punct(','), lit('where x is the number of counters on that creature')), ([defender, , mana]) =>
       (many && mana.some((s) => s.kind === 'x') ? [rule({ k: 'attackCost', affected: who, cost: manaCost(mana), defender, perCounters: true })] : null)),
