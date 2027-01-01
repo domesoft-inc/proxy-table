@@ -391,20 +391,22 @@ export class RulesRoom implements RulesHost {
     game.undo = undoBy === null ? null : { seat: undoBy, state: game.state, ...counted(game), ...(before ? { beforeCast: before } : {}) };
     game.past = [...game.past, glimpse(game.state)].slice(-PAST_KEPT);
     game.state = r.state;
-    this.send(r.events, byHand);
-    // A cancelled cast never happened (CR 601.2), the mana made for it included.
-    if (game.beforeCast && r.events.some((x) => x.e.k === 'cancelled')) Object.assign(game, counted(game.beforeCast));
+    // A cancelled cast never happened (CR 601.2), the mana made for it included. What came after it did: the spell
+    // that offered the cast goes on.
+    const cancelled = game.beforeCast ? r.events.map((x) => x.e.k).lastIndexOf('cancelled') : -1;
+    if (game.beforeCast && cancelled >= 0) Object.assign(game, counted(game.beforeCast));
+    this.send(r.events, byHand, r.events.slice(cancelled + 1));
     // The cast is over, cancelled or made: its snapshot must not serve a later one.
     if (!r.state.casting) delete game.beforeCast;
   }
 
-  /** Each seat gets the events it may know of, and everyone the public log lines. */
-  private send(all: readonly GameEvent[], byHand = false): void {
+  /** Each seat gets the events it may know of, and everyone the public log lines. `counts`: those of them that count in the statistics. */
+  private send(all: readonly GameEvent[], byHand = false, counts = all): void {
     // Every seat is told of the same state, so what is on the board is worked out once for all of them.
-    withOneBoard(this.game!.state, this.game!.lib, () => this.sendAll(all, byHand));
+    withOneBoard(this.game!.state, this.game!.lib, () => this.sendAll(all, byHand, counts));
   }
 
-  private sendAll(all: readonly GameEvent[], byHand: boolean): void {
+  private sendAll(all: readonly GameEvent[], byHand: boolean, counts: readonly GameEvent[]): void {
     const game = this.game!;
     const names = this.g.seats.map((s) => s.name);
     const lines: string[] = [];
@@ -418,15 +420,15 @@ export class RulesRoom implements RulesHost {
       const count = game.counts[seat];
       if (count) {
         // Counted with the key of each card, which the events sent above leave out: the count is the host's own.
-        countEvents(count, seat, eventsFor(game.state, game.lib, seat, all, 'kept'), byHand, this.now());
+        countEvents(count, seat, eventsFor(game.state, game.lib, seat, counts, 'kept'), byHand, this.now());
         countView(count, this.viewMsg(seat).view, seat);
       }
     });
     const events = eventsFor(game.state, game.lib, null, all);
     if (events.length > 0 || lines.length > 0) this.spectatorOut.push({ t: 'rulesEvents', events, lines });
-    const details = new Map(all.flatMap((ev) => (ev.was && ev.vis === 'public' ? [[ev.seq, ev.was] as const] : [])));
+    const details = new Map(counts.flatMap((ev) => (ev.was && ev.vis === 'public' ? [[ev.seq, ev.was] as const] : [])));
     // With the key of each card too, as above.
-    tallyEvents(game.tally, eventsFor(game.state, game.lib, null, all, 'kept'), byHand, this.now(), details);
+    tallyEvents(game.tally, eventsFor(game.state, game.lib, null, counts, 'kept'), byHand, this.now(), details);
     tallyView(game.tally, this.viewMsg(null).view, this.now());
   }
 
