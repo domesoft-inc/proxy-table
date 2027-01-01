@@ -11,7 +11,7 @@ import type { ObjId, Seat } from '../state.js';
 import { apnapOrder, COLORS, countersOn, findObject, getObject, isPlaying, nextSeat } from '../state.js';
 import { rollDice } from './chance.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, chosenOf, lastSeen, MANUAL, movedTo, moveAll, objectsOf, players } from './context.js';
+import { askFor, chosenOf, lastSeen, MANUAL, movedTo, moveAll, objectsOf, players, quantity } from './context.js';
 import { shareCreatureType } from '../creatureTypes.js';
 import { matchesObjectFilter } from '../layers.js';
 
@@ -104,6 +104,39 @@ export function exileUnlike(run: Run, step: StepOf<'exileUnlike'>): Out {
   });
   run.memo.them = moveAll(run, ids, 'exile', 'effect');
   return 'next';
+}
+
+export function backAfterwards(run: Run, step: StepOf<'backAfterwards'>): Out {
+  for (const id of objectsOf(run, step.what)) { const spell = findObject(run.state, id); if (spell?.zone === 'stack' && spell.stack?.kind === 'spell') spell.stack.backTo = run.you; }
+  return 'next';
+}
+
+/** The player the instruction before was about, or a planeswalker of theirs: whose ability it is chooses (CR 608.2d). */
+export function orWalker(run: Run, step: StepOf<'orWalker'>, answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  const seat = players(run, 'thatPlayer')[0];
+  if (seat === undefined) return 'next';
+  const n = quantity(run, step.n);
+  if (n === null) return MANUAL('Deal the damage to that player or a planeswalker they control (the engine could not work out how much).');
+  const walkers = state.zones.battlefield.filter((id) => { const d = chars(state, lib, id); return d.controller === seat && d.types.includes('planeswalker'); });
+  if (!answers && walkers.length > 0) return askFor(run, makePrompt(state, {
+    seat: run.you, for: run.obj.id, title: 'choosing what is dealt the damage',
+    body: { k: 'chooseObjects', from: walkers, min: 0, max: 1, text: 'Choose a planeswalker to be dealt ' + n + ' damage, or none: the player is dealt it.' }, default: { k: 'chooseObjects', objs: [] },
+  }));
+  const one = answers?.[0]?.k === 'chooseObjects' ? answers[0].objs[0] : undefined;
+  if (one !== undefined && walkers.includes(one)) { memo.them = [one]; return [{ op: 'damage', n, to: { t: 'it' } }]; }
+  return [{ op: 'damage', n, to: { t: 'player', p: 'thatPlayer' } }];
+}
+
+/** The targets of the spell that set this off, also of one that has left the stack (CR 608.2h). */
+export function copyOfTargeted(run: Run, step: StepOf<'copyOfTargeted'>): Out {
+  const { state, lib } = run;
+  const it = run.st.bindings.it;
+  const spell = it && 'obj' in it ? findObject(state, it.obj) ?? state.leftSpells?.[it.obj] : undefined;
+  const ids = (spell?.stack?.targets ?? []).flat().flatMap((t) => ('obj' in t && findObject(state, t.obj)?.zone === 'battlefield' && matchesObjectFilter(state, step.filter, chars(state, lib, t.obj), run.you, run.self) ? [t.obj] : []));
+  run.memo.them = [...new Set(ids)];
+  if (ids.length === 0) return 'next';
+  return [{ op: 'token', n: 1, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'oneOf', of: { t: 'it' } } } }];
 }
 
 export function asideToo(run: Run, step: StepOf<'asideToo'>): Out {

@@ -484,6 +484,8 @@ export type StepIR =
   | { op: 'counter'; what: Ref; unless?: CostIR;
       /** A later instruction speaks of the mana spent to cast that spell: remembered as it is countered (CR 608.2h). */
       tellMana?: true;
+      /** "If a permanent's ability is countered this way, destroy that permanent", "activated abilities of that permanent can't be activated this turn" (CR 608.2c): only one that is still there. */
+      source?: 'destroy' | 'cantActivate';
       /** With unless: "plus an additional {1} for each Faerie you control": this much mana more for each, counted as it resolves (CR 118.12, 608.2h). */
       unlessMore?: { mana: CostSymbol[]; each: Quantity };
       /** "unless its controller pays {X}, where X is ...": the X of unless, worked out as the payment is asked (CR 107.3c, 608.2h). */
@@ -548,6 +550,12 @@ export type StepIR =
   | { op: 'copyEvery'; of: 'spells' | 'abilities' }
   /** "Exile all creatures except those that share a creature type with a creature that convoked this spell, all artifacts, and all enchantments" (CR 205.3m, 702.51c): also, what goes whatever it shares. */
   | { op: 'exileUnlike'; also: ObjectFilter[] }
+  /** "Exile that card instead of putting it into your graveyard as it resolves. If you do, return it to your hand at the beginning of the next end step" (CR 614.1a, 603.7): marks the spell; stack.ts does the rest. */
+  | { op: 'backAfterwards'; what: Ref }
+  /** "~ deals N damage to that player or a planeswalker that player controls": which one is chosen as this is carried out (CR 608.2d). */
+  | { op: 'orWalker'; n: Quantity }
+  /** "Create a token that's a copy of one of those permanents": of those the spell of the event targets and the filter takes in. */
+  | { op: 'copyOfTargeted'; filter: ObjectFilter }
   /** The card this became in exile is put away with the others set aside ("then put all cards exiled with ~ on the bottom"). */
   | { op: 'asideToo'; what: Ref }
   /** "You may play the card you own exiled this way and each other card exiled this way with lesser mana value than it": "them" are only those from here on. */
@@ -1098,6 +1106,8 @@ export type StepIR =
       more?: Quantity;
       /** "Roll a d20 and add ...", "and subtract ...": the result is the number shown with this done to it (CR 706.2). */
       add?: Quantity; subtract?: Quantity;
+      /** With n: "... the total of those results": what they show together is the result. */
+      total?: true;
       /** With two dice: "choose one result" ('rolled' is that one and 'rolledOther' the other), or "ignore the lower roll" (CR 706.6). */
       keep?: 'choose' | 'higher' }
   /**
@@ -1150,7 +1160,7 @@ export type StepIR =
       cost?: CostSymbol[] }
   | { op: 'phaseOut'; what: Ref;
       /** "... until ~ leaves the battlefield. Tap that creature as it phases in this way": held by the source, not by the untap step (CR 610.3). */
-      until?: 'sourceLeaves' }                                                        // CR 702.26
+      until?: 'sourceLeaves'; /** With until: as they were, not tapped. */ untapped?: true }                                                        // CR 702.26
   /**
    * "You may reveal a sorcery card you own from outside the game and put it into your hand" (CR 400.11, 400.11b; outside.ts).
    * Never more than an offer: the engine cannot know which cards a player owns, so none may always be chosen.

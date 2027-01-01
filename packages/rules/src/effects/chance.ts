@@ -107,6 +107,7 @@ export function roll(run: Run, step: StepOf<'roll'>, answers: Answer[] | null = 
     if (n === null || more === null || n + more > MAX_DICE) return MANUAL('Roll the dice (the engine could not work out how many).');
     const shown = rollDice(run, step.sides, n + more);
     const b = run.st.bindings;
+    if (step.total) settle(shown.reduce((a, x) => a + x, 0));
     b.rolledEven = { n: shown.filter((x) => x % 2 === 0).length };
     b.rolledKinds = { n: new Set(shown).size };
     b.rolledOdd = { n: shown.filter((x) => x % 2 !== 0).length };

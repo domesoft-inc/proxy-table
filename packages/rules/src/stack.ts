@@ -448,10 +448,14 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     // CR 702.27a: a spell whose buyback was paid goes back to hand as it resolves.
     const bought = obj.stack?.buybackAt !== undefined;
     const lasting = paradigmOf(state, lib, obj);
-    const to = again || lasting !== null || flashedBack(state, lib, obj) || exiledInstead(obj) ? 'exile' : bought ? 'hand' : bottomInstead(obj) ? 'library' : 'graveyard';
+    const back = obj.kind === 'card' ? obj.stack?.backTo : undefined;
+    const to = again || lasting !== null || flashedBack(state, lib, obj) || exiledInstead(obj) ? 'exile' : bought ? 'hand' : back !== undefined ? 'exile' : bottomInstead(obj) ? 'library' : 'graveyard';
+    const returns = back !== undefined && !bought && !again && lasting === null && !flashedBack(state, lib, obj) && !exiledInstead(obj);
     const moved = zones.moveObject(state, lib, makeMoveRequest(id, to, 'resolve', to === 'library' ? { pos: 'bottom' } : {}));
     const now = again && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     if (now && now.zone === 'exile') reboundLater(state, now, caster);
+    const away = returns && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
+    if (away?.zone === 'exile' && back !== undefined) backLater(state, away, back);
     const kept = lasting !== null && moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     if (kept && lasting !== null) castEachTurn(state, kept, caster, lasting);
     // CR 702.55a: an instant or sorcery with haunt, put into a graveyard as it resolved.
@@ -508,6 +512,16 @@ function reboundLater(state: GameState, card: GameObject, caster: Seat): void {
     when: { ev: 'step', step: 'upkeep', whose: 'your' }, effect: { steps: [{ op: 'castNow', what: { t: 'it' }, free: true, optional: true }] },
     bindings: { it: { obj: card.id } }, once: true, duration: 'permanent', confidence: 'understood',
     text: 'you may cast it from exile without paying its mana cost (rebound)',
+  });
+}
+
+/** CR 603.7: at the next end step the card exiled as it resolved is returned to its owner's hand. */
+function backLater(state: GameState, card: GameObject, seat: Seat): void {
+  card.revealedTo = 'all';
+  state.delayed.push({
+    id: newId(state, 'd', (id) => state.delayed.some((d) => d.id === id)), created: state.eventSeq, controller: seat, source: card.id,
+    when: { ev: 'step', step: 'end', whose: 'each' }, effect: { steps: [{ op: 'returnToHand', what: { t: 'it' } }] },
+    bindings: { it: { obj: card.id } }, once: true, duration: 'permanent', confidence: 'understood', text: "return it to its owner's hand",
   });
 }
 

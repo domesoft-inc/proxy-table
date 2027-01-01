@@ -89,7 +89,9 @@ const stackItem: P<ObjectFilter> = alt(loyaltyItem, map(seq(alt(
 ([onStack, whose, from]) => (from && onStack?.includes('spell') ? null : { ...(whose ? { controller: whose } : {}), zone: 'stack' as const, onStack, ...(from ? { fromSource: from } : {}) } as ObjectFilter)));
 
 /** "from an artifact source", "from a colorless source", "from another legendary source that's not a commander" (CR 113.7). */
+
 const fromSource: P<NonNullable<ObjectFilter['fromSource']>> = map(seq(word('from'), alt(map(word('a', 'an'), () => false), map(word('another'), () => true)), alt<P<NonNullable<ObjectFilter['fromSource']>>[]>(
+  map(seq(word('artifact', 'creature', 'enchantment'), word('or'), word('artifact', 'creature', 'enchantment')), ([a, , b]) => (a === b ? null : { types: [a as CardType, b as CardType] })),
   map(word('artifact', 'creature', 'enchantment', 'planeswalker', 'land'), (w) => ({ types: [w as CardType] })),
   map(word('noncreature'), () => ({ not: { types: ['creature' as const] } })),
   map(word('colorless'), () => ({ colorless: true as const })),

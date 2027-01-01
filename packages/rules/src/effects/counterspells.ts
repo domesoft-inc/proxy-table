@@ -23,7 +23,7 @@ import { findObject, getObject, isPlaying, readTurnLog, turnLog, zoneList } from
 import { holdsSecret } from '../hidden.js';
 import { comesOfIt, nothingToSpeakOf } from './choices.js';
 import type { Out, QStep, Run } from './context.js';
-import { MANUAL, askFor, describe, objectsOf, players, quantity, showTo, topOf, whole, ofThem } from './context.js';
+import { MANUAL, addRule, askFor, describe, objectsOf, players, quantity, showTo, topOf, whole, ofThem } from './context.js';
 import { began, noteCountered } from './results.js';
 
 // --- counterspells and payments --------------------------------------------------------------
@@ -240,6 +240,7 @@ function counterOne(run: Run, step: Extract<StepIR, { op: 'counter' }>, id: ObjI
   const { state, lib, memo } = run;
   const target = getObject(state, id);
   const lki = clone(chars(state, lib, id));
+  const from = target.stack?.kind === 'spell' ? null : target.stack?.source ?? null;
   if (step.tellMana && target.stack) run.st.bindings[CAST_MANA] = { n: target.stack.paid.mana.length };
   // (Only a spell that counters is a "blue spell"; an ability of a blue permanent is not.)
   const source = run.st.kind === 'spell' && findObject(state, run.obj.id) ? chars(state, lib, run.obj.id) : null;
@@ -259,6 +260,11 @@ function counterOne(run: Run, step: Extract<StepIR, { op: 'counter' }>, id: ObjI
     { ...(low ? { pos: 'bottom' as const } : {}), ...(step.to === 'battlefield' ? { controller: run.you } : {}) });
   // Countered also while the owner of a commander is still asked where it goes (CR 701.6a, 903.9b).
   noteCountered(run, id, lki, target.card);
+  // Its permanent as it is now; one that has left is not that permanent any more (CR 400.7).
+  if (step.source && from !== null && findObject(state, from)?.zone === 'battlefield') {
+    if (step.source === 'cantActivate') addRule(state, 'cantActivate', [from], run.you, 'untilEOT');
+    else { memo.them = [from]; return [{ op: 'destroy', what: { t: 'it' } }]; }
+  }
   const now = step.exiles && target.card !== null ? state.cards[target.card]?.obj : undefined;
   memo.them = now && findObject(state, now)?.zone === 'exile' ? [now] : [];
   // It may be cast by this effect, whoever owns it (flow of castNow: what the effect itself put there).

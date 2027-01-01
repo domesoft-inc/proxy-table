@@ -487,6 +487,8 @@ export interface StackData {
   uncounterable?: true;
   /** Given rebound while on the stack (CR 702.88a). */
   rebound?: true;
+  /** Exiled as it resolves, and in this player's hand again at the next end step (StepIR backAfterwards). */
+  backTo?: Seat;
   /** The targeted objects that were already illegal as it began to resolve (CR 608.2b). */
   lostTargets?: ObjId[];
   /** The same of the players targeted. One who was legal then stays affected, also when this very effect gives them protection (CR 608.2b). */

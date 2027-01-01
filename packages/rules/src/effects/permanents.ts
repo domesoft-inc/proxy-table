@@ -200,7 +200,8 @@ export function phaseOutStep(run: Run, step: StepOf<'phaseOut'>): Out {
     if (self === null || findObject(state, self)?.zone !== 'battlefield') return 'next';
     const gone = phaseOut(state, run.lib, ids);
     holdPhased(state, gone);
-    noteLinks(state, self, 'exiled', [], gone.map((id) => ({ id, to: 'battlefield' as const, ...(ids.includes(id) ? { tapped: true as const } : {}) })));
+    noteLinks(state, self, 'exiled', [], gone.map((id) => ({ id, to: 'battlefield' as const, ...(ids.includes(id) && !step.untapped ? { tapped: true as const } : {}) })));
+    run.st.bindings.phasedOut = { n: gone.filter((id) => ids.includes(id)).length };
   } else phaseOut(state, run.lib, ids);
   run.memo.them = ids;
   return 'next';

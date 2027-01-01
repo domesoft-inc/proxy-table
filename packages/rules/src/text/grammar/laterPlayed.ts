@@ -1,5 +1,5 @@
 // More wordings of well-played cards that stand in no other file, each read in general (effects/laterPlayed.ts carries out what is new).
-import type { AbilityIR, BecomeMod, ObjectFilter, Ref, StepIR } from '../../ir.js';
+import type { AbilityIR, BecomeMod, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import { SAME_AIM } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import { filterPhrase } from './filter.js';
@@ -61,6 +61,20 @@ const temptedCopies: P<Steps> = map(seq(word('choose'), target, punct('.'), lit(
     { op: 'eachDoes', who: 'eachOpponent', did: true, body: { steps: [mine] } },
   ];
 });
+/** "Put a time counter on ~ for each creature that phased out this way": those the instruction before phased out (CR 702.26). */
+export const phasedCounters: P<Steps> = map(seq(lit('put a'), counterKind, lit('counter on ~ for each (creature|permanent) that phased out this way')), ([, kind]): Steps => [{ op: 'counters', kind, n: { bound: 'phasedOut' }, on: { t: 'self' } }]);
+/** "Counter target activated or triggered ability. If a permanent's ability is countered this way, destroy that permanent" (CR 608.2c). */
+const counterAndSource: P<Steps> = map(seq(word('counter'), target, punct('.'), lit("if a permanent's ability is countered this way"), punct(','), alt(
+  map(lit('destroy that permanent'), () => 'destroy' as const), map(lit("activated abilities of that permanent can't be activated this turn"), () => 'cantActivate' as const))), ([, what, , , , source]): Steps | null =>
+  (what.t !== 'target' || what.req.max !== 1 || !what.req.filter?.onStack || what.req.filter.onStack.includes('spell') ? null : [{ op: 'counter', what, source }]));
+/** "Choose an opponent at random. ~ deals 2 damage to that player or a planeswalker that player controls" (CR 608.2d). */
+const orWalker: P<Steps> = map(seq(lit('choose an opponent at random'), punct('.'), lit('~ deals'), alt(
+  map(seq(number, word('damage')), ([n]): Quantity => n), map(lit("damage equal to that spell's mana value"), (): Quantity => ({ stat: 'manaValue', of: { t: 'it' } }))), lit('to that player or a planeswalker that player controls')),
+([, , , n]): Steps => [{ op: 'choosePlayer', from: 'opponent', random: true }, { op: 'orWalker', n }]);
+/** "Reveal the top two cards of your library. An opponent chooses one of them. Put that card into your hand and exile the other with a silver counter on it" (CR 608.2d): of an opponent you pick. */
+const opponentPicksOne: P<Steps> = map(seq(lit('reveal the top two cards of your library'), punct('.'), lit('an opponent chooses one of them'), punct('.'), lit('put that card into your hand and exile the other with a'), counterKind, lit('counter on it')),
+  ([, , , , , kind]): Steps => [{ op: 'look', who: 'you', zone: 'library', n: 2, reveal: true }, { op: 'choosePlayer', from: 'opponent' },
+    { op: 'piles', who: 'thatPlayer', pick: { n: 1 }, one: 'hand', other: 'exile', others: 'aside' }, { op: 'counters', kind, n: 1, on: { t: 'aside' } }]);
 /** As sameWordsPlayed.ts writes it: the new targets in the same sentence. */
 export const copiesAll: P<Steps> = map(seq(lit('copy all spells you control'), punct(','), lit('then copy all other activated and triggered abilities you control with new targets as you choose')), (): Steps => [{ op: 'copyEvery', of: 'spells' }, { op: 'copyEvery', of: 'abilities' }]);
 const unlike: P<Steps> = map(seq(lit('exile all creatures except those that share a creature type with a creature that convoked'), alt(lit('this spell'), lit('~')), punct(','), lit('all artifacts'), punct(','), lit('and all enchantments')), (): Steps =>
@@ -78,6 +92,12 @@ const swapped: P<Steps> = map(seq(lit('that player exiles it'), punct(','), lit(
     { op: 'castNow', what: IT, free: true, optional: true, by: 'thatPlayer' }, { op: 'putRest', to: 'bottomRandom' },
   ];
 });
+const backAfterwards: P<Steps> = map(seq(lit('exile that card instead of putting it into your graveyard as it resolves'), punct('.'), lit('if you do'), punct(','), lit('return it to your hand at the beginning of the next end step')), (): Steps => [{ op: 'backAfterwards', what: { t: 'bound', name: 'it' } }]);
+/** "Destroy target creature if no other creature has greater power": asked as it resolves (CR 608.2c). */
+const ifStrongest: P<Steps> = map(seq(word('destroy', 'exile'), target, lit('if no other creature has greater power')), ([verb, what]): Steps | null => (what.t !== 'target' || what.req.what !== 'object' || what.req.max !== 1 ? null : [
+  { op: 'aim', what }, { op: 'if', cond: { c: 'compare', a: { stat: 'power', of: { t: 'it' } }, cmp: '>=', b: { total: 'power', of: { types: ['creature'] }, greatest: true } }, then: { steps: [{ op: verb as 'destroy' | 'exile', what: { t: 'it' } }] } }]));
+/** "If it targets one or more other permanents you control, create a token that's a copy of one of those permanents" is said so by sameWordsPlayed.ts, the event asking for the targets. */
+const copyOfTargeted: P<Steps> = map(lit('copy one of those permanents it targets with a token'), (): Steps => [{ op: 'copyOfTargeted', filter: { controller: 'you', other: true } }]);
 /** As sameWords.ts has "as ~ transforms into ..., choose an opponent" say it. */
 const chosenForGood: P<Steps> = map(lit('choose an opponent and keep that choice'), (): Steps => [{ op: 'choosePlayer', from: 'opponent', kept: true }]);
 
@@ -94,4 +114,4 @@ export const becomesNamed = (granted: P<AbilityIR[]>): P<Steps> => map(seq(opt(l
 export const chosenBecome = (granted: P<AbilityIR[]>): P<Steps> => map(seq(lit('for as long as ~ remains on the battlefield'), punct(','), lit('the chosen permanents become'), subtype, word('artifacts'), word('with'), granted, lit('and lose all other abilities')),
   ([, , , kind, , , abilities]) => (!['Treasure', 'Clue', 'Food'].includes(kind.subtype) ? null : [{ op: 'become', what: IT, dur: 'whileSource', mods: [artifactOf(kind.subtype, false), ...layer6(abilities)] }]));
 
-export const laterAcross: P<Steps> = alt(entersMirrored, passAround, castSome, rollOff, perColor, summed, counterUpOrDown, temptedCopies, swapped, unlike, ownAndLesser, chosenForGood);
+export const laterAcross: P<Steps> = alt(entersMirrored, passAround, castSome, rollOff, perColor, summed, counterUpOrDown, temptedCopies, swapped, backAfterwards, counterAndSource, orWalker, opponentPicksOne, ifStrongest, copyOfTargeted, unlike, ownAndLesser, chosenForGood);

@@ -1074,13 +1074,14 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'exiledToGrave': return one('otherwise, you may put a face-up exiled card they own into their graveyard');
     case 'unattach': return one(s.itself ? 'unattach ' + refText(s.from) : 'unattach all Equipment from ' + refText(s.from));
     case 'phaseOut':
-      if (s.until) return one(refText(s.what) + ' phases out until ~ leaves the battlefield, tapped as it phases in');
+      if (s.until) return one(refText(s.what) + (s.what.t === 'each' ? ' phase out' : ' phases out') + ' until ~ leaves the battlefield' + (s.untapped ? '' : ', tapped as it phases in'));
       return one(refText(s.what) + (/^(?:~|it|each|target|another target|enchanted|equipped)\b/.test(refText(s.what)) && !(s.what.t === 'target' && s.what.req.max > 1) ? ' phases out' : ' phase out'));
     case 'aim':
       // The creature just chosen, not another target (CR 115.1).
       if (next?.op === 'redirect' && JSON.stringify(next.to) === JSON.stringify(s.what)) return { text: 'choose ' + refText(s.what) + '. ' + cap(stepWords({ ...next, to: { t: 'it', noun: 'creature' } }).text), used: 2 };
       return one('choose ' + refText(s.what));
     case 'destroy': case 'exile': case 'tap': case 'untap': case 'counter': case 'goad':
+      if (s.op === 'counter' && s.source) return one('counter ' + refText(s.what) + ". If a permanent's ability is countered this way, " + (s.source === 'destroy' ? 'destroy that permanent' : "activated abilities of that permanent can't be activated this turn"));
       if (s.op === 'counter' && s.ifTopMatches) return one('reveal the top card of your library to counter ' + refText(s.what) + ' if their mana values match');
       if (s.op === 'exile' && s.castFor) return one('airbend ' + refText(s.what) + ' (exile it; while it stays exiled, its owner may cast it for ' + costText({ mana: s.castFor, parts: [] }) + ' rather than its mana cost)');
       if (s.op === 'exile' && s.thenDraw) return one(PLAYER_WORDS[s.thenDraw].toLowerCase() + ' exiles that card, then draws a card');
@@ -1716,6 +1717,9 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'noteMana': return one('note the type of mana spent to pay this activation cost');
     case 'copyEvery': return one((s.of === 'spells' ? 'copy all spells you control' : 'copy all other activated and triggered abilities you control') + '. You may choose new targets for the copies');
     case 'exileUnlike': return one('exile all creatures except those that share a creature type with a creature that convoked this spell' + s.also.map((f) => ', and all ' + filterText(f, true)).join(''));
+    case 'orWalker': return one('~ deals ' + (equalTo(s.n) ? 'damage ' + equalTo(s.n) : amountText(s.n) + ' damage') + ' to that player or a planeswalker that player controls');
+    case 'backAfterwards': return one("exile it instead of putting it into your graveyard as it resolves. If you do, return it to your hand at the beginning of the next end step");
+    case 'copyOfTargeted': return one("create a token that's a copy of one of those permanents");
     case 'asideToo': return one('the exiled spell is one of them');
     case 'ownAndLesser': return one('of those cards, take the one you own and each other one with lesser mana value than it');
     case 'counterPerColor': return one('for each color, put a ' + s.kind + ' counter on ' + article(filterText(s.filter)) + ' of that color' + (s.winAt === undefined ? '' : '. If you put ' + s.kind + ' counters on ' + s.winAt + ' of them this way, you win the game'));

@@ -1,7 +1,7 @@
 // Effect clauses: what a spell or ability does (CR 608.2c, 701). A sentence is a chain of
 // clauses joined by ", then", "and", "," and the full stop; effectBody reads a whole effect and
 // keeps every part it cannot read as a manual step with its words verbatim (docs section 3.1).
-import { becomesNamed, chosenBecome, copiesAll } from './laterPlayed.js';
+import { becomesNamed, chosenBecome, copiesAll, phasedCounters } from './laterPlayed.js';
 import { afterTheirCounters, blighted, copyGains, exchangeAnd, lifeForSpell, receivedIt, withTheirCounters } from './mostPlayed.js';
 import { lifeBecomes } from './lifeBecomes.js';
 import { clone } from '../../clone.js';
@@ -620,6 +620,7 @@ const attach: P<Steps> = alt<P<Steps>[]>(
 /** "~ phases out", "those permanents phase out", "it and up to one target creature you control phase out" (CR 702.26). "Until your next turn" is when a phased-out permanent of yours comes back anyway (CR 502.1), so it is read only of your own. */
 const phasesOut: P<Steps> = alt(
   map(seq(objectRef, lit('(phases|phase) out until ~ leaves the battlefield'), punct(','), lit('tapped as it phases in')), ([what]): Steps => one({ op: 'phaseOut', what, until: 'sourceLeaves' })),
+  map(seq(objectRef, lit('(phases|phase) out until ~ leaves the battlefield')), ([what]): Steps => one({ op: 'phaseOut', what, until: 'sourceLeaves', untapped: true })),
   map(seq(objectRef, lit('(phases|phase) out'), opt(lit('until your next turn'))), ([what, , until]) => {
     const yours = what.t === 'self' || (what.t === 'target' && what.req.what === 'object' && what.req.filter?.controller === 'you') || (what.t === 'each' && what.filter.controller === 'you');
     return until !== undefined && !yours ? null : one({ op: 'phaseOut', what });
@@ -1414,7 +1415,7 @@ const anyClause: P<Steps> = longest<P<Steps>[]>(
   // "Sacrifice one of them": of those the event was about (CR 608.2d).
   map(lit('sacrifice one of them'), (): Steps => [{ op: 'chooses', who: 'you', filter: {}, n: 1, among: true }, { op: 'sacrifice', what: { t: 'it' } }]),
   counterMoves,
-  copiesAll,
+  copiesAll, phasedCounters,
   selfFromCommand, commanderIn, commandersIn, commanderBack, goadedWhile,
   ...copyClauses,   // "copy that spell", a token copy "except ..." (copies.ts)
   ...eachWhoseClauses,   // "destroy each nonland permanent with mana value X whose controller was dealt combat damage by ~ this turn" (eachWhose.ts)

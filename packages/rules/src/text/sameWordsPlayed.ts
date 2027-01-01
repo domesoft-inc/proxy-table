@@ -32,6 +32,17 @@ function kindsNamed(said: string): readonly string[] | null {
 
 export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
   [/\b(the total mana value of) those exiled cards\b/g, '$1 those cards'],
+  // A spell is there only this turn: what it gains it has until it is gone.
+  [/(?<=^(?:[^"\n]* — )?Whenever you cast an instant or sorcery spell, [^"]*)\b([Tt])hat spell gains ((?:deathtouch|lifelink)(?: and (?:deathtouch|lifelink))?)\./gm, (_all: string, t: string, k: string) => (t === 'T' ? 'It' : 'it') + ' gains ' + k + ' until end of turn.'],
+  [/\b([Ww]henever you cast an instant or sorcery spell), if it targets one or more other permanents you control, create a token that's a copy of one of those permanents\./g, '$1 that targets one or more other permanents you control, copy one of those permanents it targets with a token.'],
+  // +1/+1 for each of a list of abilities a creature has: each of them said by itself.
+  [/\buntil end of turn, each other creature you control gets \+1\/\+1 if it has ([a-z ]+), \+1\/\+1 if it has ([a-z ]+), and so on for ([a-z, ]+)\./g, (_all: string, a: string, b: string, more: string) =>
+    [a, b, ...more.split(/, and |, /)].map((k) => 'each other creature you control with ' + k + ' gets +1/+1 until end of turn.').join(' ').replace(/(?<=\. )e/g, 'E')],
+  [/\bIt's a (Treasure|Clue|Food) artifact with "([^"]*?),?" and it loses all other card types\./g, (_all: string, kind: string, text: string) => 'It becomes a ' + kind + ' artifact with "' + text.replace(/\.?$/, '.') + '" and loses all other card types.'],
+
+  [/\b([Pp]ut a card you own) (with an? \S+ counter on it) from exile into your hand\./g, '$1 in exile $2 into your hand.'],
+  // What several dice show together is the result spoken of.
+  [/\b([Rr]oll (?:X|two|three|four|five) (?:d\d+|[a-z]+-sided dice))(\. (?:It|~) enters with a number of \S+ counters on it equal to|\. Put a number of \S+ counters on ~ equal to) the total of those results\./g, '$1 and total the results$2 the result.'],
   // No target: chosen as this is carried out (CR 608.2d).
   [/\b([Pp])ut a creature card from any graveyard onto the battlefield under your control\./g, (_all: string, p: string) => (p === 'P' ? 'C' : 'c') + 'hoose a creature card in a graveyard. Put it onto the battlefield under your control.'],
   // What stops a creature's damage speaks of that creature's controller: whoever controls the ability.

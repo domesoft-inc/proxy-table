@@ -533,8 +533,13 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
     if (d.zone === 'battlefield') bf.push(d);
     else if (d.zone === 'stack') {
       if (d.faceDown) applyFaceDown(d);
-      // "Target spell becomes white" (CR 105.3, 613.1e): of all effects only those that were made for this very spell, and only its color.
-      for (const e of state.effects) if (e.layer === '5' && 'locked' in e.affected && e.affected.locked.includes(d.id)) {
+      // "Target spell becomes white" (CR 105.3, 613.1e), "that spell gains lifelink" (CR 613.1f): of all effects only those that were made
+      // for this very spell, and only its color and the keywords it gains.
+      for (const e of state.effects) if ((e.layer === '5' || e.layer === '6') && 'locked' in e.affected && e.affected.locked.includes(d.id)) {
+        if (e.modify.k === 'addAbilities') {
+          const given = e.modify.abilities.filter((a) => a.kind === 'keyword');
+          if (given.length > 0) { d.abilities = [...d.abilities, ...given.map((ir): DerivedAbility => ({ ir, origin: { k: 'effect', effect: e.id } }))]; d.keywords = keywordsOf(d.abilities); }
+        }
         if (e.modify.k === 'setColors') d.colors = sortColors(e.modify.colors);
         else if (e.modify.k === 'addColors') d.colors = sortColors([...d.colors, ...e.modify.colors]);
       }

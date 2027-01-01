@@ -339,6 +339,9 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // Of a trigger on an attack only (compile.ts settleTargeter).
   // "If they didn't attack you that turn", as that turn ends: whoever's turn it is.
   map(alt(lit("they didn't attack you that turn"), lit("that player didn't attack you this turn")), () => ({ c: 'forPlayer' as const, who: 'thatPlayer' as const, cond: { c: 'not' as const, cond: { c: 'attackedYou' as const } } })),
+  // "If it has the greatest power or is tied for greatest power among creatures on the battlefield": of what was spoken of last.
+  map(seq(lit('it has the greatest power'), opt(alt(lit('or is tied for greatest power'), lit('or is tied for the greatest power'))), lit('among creatures on the battlefield')), ([, tied]) => (!tied ? null
+    : { c: 'compare' as const, a: { stat: 'power' as const, of: { t: 'it' as const } }, cmp: '>=' as const, b: { total: 'power' as const, of: { types: ['creature' as const] }, greatest: true as const } })),
   map(lit('none of those creatures attacked you'), () => ({ c: 'sparedYou' as const })),
   // "you don't control another Dinosaur": other than the one that says so.
   map(seq(lit("you don't control another"), filterPhrase), ([, f]) => (f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : { c: 'not' as const, cond: { c: 'controls' as const, filter: { ...f.f, other: true as const } } })),

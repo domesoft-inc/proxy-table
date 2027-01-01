@@ -82,7 +82,7 @@ const roll: P<Steps> = alt<P<Steps>[]>(
   map(alt(rollTwo, rollWith), (s): Steps => [s]),
   // "Roll X six-sided dice", "roll a six-sided die plus an additional six-sided die for each mana from Treasures spent to activate this ability".
   map(seq(rollHead, lit('plus an additional'), die, forEach), ([sides, , again, more]): Steps | null => (again !== sides ? null : [{ op: 'roll', sides, n: 1, more }])),
-  map(seq(opt(word('you')), word('roll'), amount, die), ([, , n, sides]): Steps | null => (n === 1 || sides < 2 ? null : [{ op: 'roll', sides, n }])),
+  map(seq(opt(word('you')), word('roll'), amount, die, opt(lit('and total the results'))), ([, , n, sides, total]): Steps | null => (n === 1 || sides < 2 ? null : [{ op: 'roll', sides, n, ...(total === undefined ? {} : { total: true as const }) }])),
   map(seq(rollHead, punct(':'), alt(byResult, lazy(() => clause))), ([sides, , then]): Steps => [rollStep(sides), ...then]),
   map(rollHead, (sides): Steps => [rollStep(sides)]),
 );

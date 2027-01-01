@@ -306,6 +306,8 @@ function carryOut(state: GameState, lib: CardLibrary, req: MoveRequest, lki: Der
     if (req.faceDown && req.downAs && to === 'battlefield') created.downAs = clone(req.downAs);
     if (req.faceDown && req.onlyFor && to === 'exile') created.onlyFor = [...req.onlyFor];
     if (req.putBy !== undefined && to === 'battlefield') created.putBy = req.putBy;
+    // What is done as it enters may ask for the X of the spell it was (CR 107.3m; enterDeed.ts).
+    if (to === 'battlefield' && from === 'stack' && typeof old.stack?.x === 'number') created.announcedX = old.stack.x;
     // Casting fills the stack data (casting.ts); until then the object is a spell nobody has read.
     if (to === 'stack') created.stack = makeStackData({ kind: 'spell', text: '', confidence: 'none', castFrom: from });
     // What lasts until this card is cast from exile still pays for it: it ends as the spell becomes cast (casting.ts, CR 601.2i).
