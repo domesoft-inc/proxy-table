@@ -2092,12 +2092,20 @@ function intoWait(steps: readonly StepIR[], more: readonly StepIR[]): StepIR[] |
   else if (last?.op === 'if' && !last.otherwise) { const then = put(last.then); if (then) out = { ...last, then }; }
   return out ? [...steps.slice(0, -1), out] : null;
 }
+/** What leaves a card for "you may play that card" to speak of. */
+const FINDS_CARD: ReadonlySet<string> = new Set<StepIR['op']>(['exile', 'chooses', 'returnToHand', 'move', 'look']);
 /**
+ * "When that creature dies this turn, exile the top card of your library. You may play that card this turn": the card of that later
+ * trigger, so the leave is given there and not on the creature as the spell resolves (CR 603.7c, 611.2). And:
  * "Exile ~. Return it to the battlefield at the beginning of your next upkeep. It gains haste": the
  * sentence after the wait is said of what comes back then, not of the card in exile (CR 400.7, 603.7).
  */
 function saidOfReturned(steps: StepIR[]): StepIR[] {
   for (let k = 1; k < steps.length; k++) {
+    const waits = steps[k - 1], play = steps[k];
+    if (waits?.op === 'delayed' && waits.on && play && (play.op === 'mayCast' || play.op === 'castNow') && play.what.t === 'it' && FINDS_CARD.has(waits.body.steps[waits.body.steps.length - 1]?.op ?? '')) {
+      return saidOfReturned([...steps.slice(0, k - 1), { ...waits, body: { ...waits.body, steps: [...waits.body.steps, play] } }, ...steps.slice(k + 1)]);
+    }
     if (!saidOfIt(steps[k] as StepIR)) continue;
     let to = k;
     while (to < steps.length && saidOfIt(steps[to] as StepIR)) to += 1;
