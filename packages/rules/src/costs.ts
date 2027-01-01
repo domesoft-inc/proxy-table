@@ -343,7 +343,8 @@ export const atAnyTime = (state: GameState, lib: CardLibrary, seat: Seat, ir: Ab
 
 /**
  * The cost of a keyword as its player pays it (CR 118.7a, 601.2f): "flashback costs you pay cost {2} less" takes generic
- * mana off that cost alone. With an {X} in it what is left over comes off as X is known: less, for the way it is cast.
+ * mana off it. What is more than that cost has (less, for the way it is cast) comes off the total: an X once it is known, the
+ * commander tax and other increases (CR 601.2f, 903.8; the owners' ruling 7b), never off coloured mana.
  */
 export function keywordCost(state: GameState, lib: CardLibrary, seat: Seat, kw: string, cost: CostIR): { cost: CostIR; less?: CostSymbol[] } {
   let off = 0;
@@ -356,7 +357,7 @@ export function keywordCost(state: GameState, lib: CardLibrary, seat: Seat, kw: 
   const had = cost.mana.reduce((n, s) => n + (s.kind === 'generic' ? s.n : 0), 0);
   const left = Math.max(0, had - off);
   const out: CostIR = { ...cost, mana: [...(left > 0 ? [{ kind: 'generic', n: left } as CostSymbol] : []), ...cost.mana.filter((s) => s.kind !== 'generic')] };
-  return off > had && cost.mana.some((s) => s.kind === 'x') ? { cost: out, less: [{ kind: 'generic', n: off - had }] } : { cost: out };
+  return off > had ? { cost: out, less: [{ kind: 'generic', n: off - had }] } : { cost: out };
 }
 
 /**
