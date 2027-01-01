@@ -19,7 +19,7 @@ import { tokenHasHost } from './aside.js';
 import { attach } from './permanents.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { SACRIFICED, announcedTargets, movedTo, MANUAL, askFor, derivedOf, objectsOf, players, quantity, whole } from './context.js';
-import type { Answer } from '../prompts.js';
+import type { Answer, Prompt } from '../prompts.js';
 import { markUsed, orderPrompt, tokenPlan } from '../replace.js';
 
 /** The most tokens one instruction makes, and the most permanents the engine will fill a battlefield to (docs section 7). */
@@ -174,20 +174,46 @@ export function tokenAt(run: Run, step: StepOf<'_tokenAt'>, answers: Answer[] | 
   return out;
 }
 
-interface Crown { seat: Seat; equipment: ObjId; host: ObjId }
+/** An offer to have other tokens than those an effect would create: copies of host, or of one of hosts, or one of these kinds. */
+interface Crown { seat: Seat; equipment: ObjId; host?: ObjId; hosts?: ObjId[]; tokens?: TokenSpec[] }
+/** What was said to an offer: no; the object to copy; which of the kinds. */
+type CrownSaid = false | ObjId | number;
 
-/** Every Equipment on a creature that offers its controller copies in place of their first tokens this turn. */
+/** Every permanent that offers its controller other tokens in place of their first ones this turn, or of any (CR 614.1a). */
 function crownsFor(run: Run, seats: readonly Seat[]): Crown[] {
   const { state, lib } = run;
   const out: Crown[] = [];
   for (const id of state.zones.battlefield) {
-    const on = findObject(state, id)?.attachedTo;
-    if (!on || !('obj' in on) || readTurnLog(state)?.counts?.['crown:' + id]) continue;
     const d = chars(state, lib, id);
-    if (!seats.includes(d.controller) || !d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'copyEquippedTokens'))) continue;
-    if (chars(state, lib, on.obj).types.includes('creature')) out.push({ seat: d.controller, equipment: id, host: on.obj });
+    if (!seats.includes(d.controller)) continue;
+    const rule = d.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods : [])).flatMap((m) => ('rule' in m && m.rule.k === 'copyEquippedTokens' ? [m.rule] : []))[0];
+    if (!rule || (rule.yourTurn && state.turn.active !== d.controller)) continue;
+    if (rule.tokens) { out.push({ seat: d.controller, equipment: id, tokens: rule.tokens }); continue; }
+    if (readTurnLog(state)?.counts?.['crown:' + id]) continue;
+    if (rule.of === 'chosen') {
+      const hosts = state.zones.battlefield.filter((x) => x !== id && chars(state, lib, x).types.includes('creature'));
+      if (hosts.length > 0) out.push({ seat: d.controller, equipment: id, hosts });
+      continue;
+    }
+    const on = findObject(state, id)?.attachedTo;
+    if (!on || !('obj' in on)) continue;
+    if (rule.of === 'enchanted' || chars(state, lib, on.obj).types.includes('creature')) out.push({ seat: d.controller, equipment: id, host: on.obj });
   }
   return out;
+}
+function crownPrompt(run: Run, crown: Crown): Prompt {
+  const { state, lib } = run;
+  const by = ' (' + chars(state, lib, crown.equipment).name + ')';
+  return makePrompt(state, { seat: crown.seat, for: crown.equipment, title: 'deciding which tokens to create',
+    ...(crown.tokens ? { body: { k: 'modes' as const, min: 1, max: 1, texts: ['Create the tokens as they are.', ...crown.tokens.map((t) => 'Create that many ' + tokenWords(t) + ' instead.' + by)] }, default: { k: 'modes' as const, modes: [0] } }
+      : crown.hosts ? { body: { k: 'chooseObjects' as const, from: crown.hosts, min: 0, max: 1, text: 'Create copies of a creature instead? Choose it, or none to create the tokens as they are.' + by }, default: { k: 'chooseObjects' as const, objs: [] } }
+        : { body: { k: 'yesNo' as const, text: 'Create copies of ' + chars(state, lib, crown.host as ObjId).name + ' instead?' }, default: { k: 'yesNo' as const, yes: false } }) });
+}
+const tokenWords = (t: TokenSpec): string => (t.power === undefined ? '' : String(t.power) + '/' + String(t.toughness) + ' ') + (t.name ?? t.subtypes.join(' ')) + ' tokens';
+function crownAnswer(crown: Crown, a: Answer): CrownSaid {
+  if (crown.tokens) { const k = a.k === 'modes' ? a.modes[0] ?? 0 : 0; return k > 0 && crown.tokens[k - 1] ? k - 1 : false; }
+  if (crown.hosts) { const x = a.k === 'chooseObjects' ? a.objs[0] : undefined; return x !== undefined && crown.hosts.includes(x) ? x : false; }
+  return a.k === 'yesNo' && a.yes && crown.host !== undefined ? crown.host : false;
 }
 
 export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, answers: Answer[] | null = null, attacks: Target | null = null, before: readonly ObjId[] = []): Out {
@@ -214,7 +240,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // "If one or more tokens would be created under your control, twice that many ..." (CR 614.1a):
   // what each player really creates, in the order that player chose when two or more effects apply
   // (CR 616.1; the picks so far are in memo.scr). Nothing is created before every order is known.
-  const kept = Array.isArray(memo.scr) ? { picks: memo.scr as number[] } : (memo.scr as { picks?: number[]; crowns?: Crown[]; said?: boolean[] } | null) ?? {};
+  const kept = Array.isArray(memo.scr) ? { picks: memo.scr as number[] } : (memo.scr as { picks?: number[]; crowns?: Crown[]; said?: CrownSaid[] } | null) ?? {};
   const picks = [...(kept.picks ?? [])];
   if (answers && answers[0]?.k === 'replacement') picks.push(answers[0].choice);
   const picker = { picks, used: 0 };
@@ -224,20 +250,20 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
   // Each such Equipment is offered in turn until one is taken up; the others have had their first time as well.
   const crowns = kept.crowns ?? (n > 0 || besides.some((b) => (b.n ?? 0) > 0) ? crownsFor(run, seats) : []);
   const said = [...(kept.said ?? [])];
-  if (answers?.[0]?.k === 'yesNo') said.push(answers[0].yes);
-  const taken = (seat: Seat): Crown | undefined => crowns.find((c, i) => c.seat === seat && said[i] === true);
+  const open = crowns[said.length];
+  if (open && answers?.[0] && answers[0].k !== 'replacement') said.push(crownAnswer(open, answers[0]));
+  const taken = (seat: Seat): number => crowns.findIndex((c, i) => c.seat === seat && said[i] !== undefined && said[i] !== false);
   while (said.length < crowns.length) {
     const crown = crowns[said.length] as Crown;
-    if (taken(crown.seat)) { said.push(false); continue; }
+    if (taken(crown.seat) >= 0) { said.push(false); continue; }
     memo.scr = { picks, crowns, said } as never;
-    return askFor(run, makePrompt(state, {
-      seat: crown.seat, for: crown.equipment, title: 'deciding whether to copy the equipped creature',
-      body: { k: 'yesNo', text: 'Create copies of ' + chars(state, lib, crown.host).name + ' instead?' }, default: { k: 'yesNo', yes: false },
-    }));
+    return askFor(run, crownPrompt(run, crown));
   }
   const swapOf = (seat: Seat): Parameters<typeof tokenPlan>[6] => {
-    const crown = taken(seat);
-    const def = crown && tokenDefOf(run, { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' } }, crown.host);
+    const at = taken(seat);
+    const crown = crowns[at];
+    const what = said[at];
+    const def = crown && (typeof what === 'number' ? tokenDefOf(run, crown.tokens?.[what] as TokenSpec) : typeof what === 'string' ? tokenDefOf(run, { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'self' } }, what) : null);
     if (!crown || !def) return null;
     const src = chars(state, lib, crown.equipment);
     const as: TokenSpec = { name: def.values.name, colors: [], supertypes: [], types: [], subtypes: [], abilities: [] };
@@ -259,7 +285,7 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
     plans.push(plan);
   }
   for (const plan of plans) for (const c of plan.applied) markUsed(state, c);
-  for (const c of crowns) (turnLog(state).counts ??= {})['crown:' + c.equipment] = 1;
+  for (const c of crowns) if (!c.tokens) (turnLog(state).counts ??= {})['crown:' + c.equipment] = 1;
   // CR 303.4: a Role with no creature it can enchant is not created at all.
   if (step.spec.subtypes.includes('Role') && step.attachTo) {
     const to = objectsOf(run, step.attachTo)[0];

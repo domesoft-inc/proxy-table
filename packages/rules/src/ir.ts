@@ -2918,7 +2918,10 @@ export type RuleModIR =
       /** What else is given for it, one at a time: "exile any number of blue cards from your hand", "tap any number of untapped creatures you control". */
       part?: CostPart }
   /** The first tokens its controller would create each turn may be copies of the equipped creature instead (CR 614.1a). */
-  | { k: 'copyEquippedTokens' }
+  | { k: 'copyEquippedTokens';
+      /** "Copies of enchanted permanent"; "choose a creature other than ~ and create ... copies of that creature". */ of?: 'enchanted' | 'chosen';
+      /** "During each of your turns". */ yourTurn?: true;
+      /** "You may instead create that many ... tokens or that many ... tokens": each time, and these. */ tokens?: TokenSpec[] }
   /** A planeswalker that can't be attacked (CR 508.1a, 101.2). */
   | { k: 'cantBeAttacked'; affected: Ref }
   /**
@@ -3023,7 +3026,7 @@ export type SpendRestrictionIR =
 // ---------------------------------------------------------------------------------------------
 
 /** The kinds of event a replacement effect can watch. */
-export type ReplacedEvent = 'mill' | 'zoneChange' | 'damage' | 'enter' | 'draw' | 'counters' | 'token' | 'life' | 'skip'
+export type ReplacedEvent = 'mill' | 'zoneChange' | 'damage' | 'enter' | 'draw' | 'drawing' | 'counters' | 'token' | 'life' | 'skip'
   /** "would scry" (CR 701.22), and "a triggered ability ... triggers" (CR 603.2d: not a replacement by the rules, kept here because it is read and applied the same way). */
   | 'scry' | 'triggerFires'
   /** "If you would proliferate, proliferate twice instead" (CR 701.34, 614.1a): change with times. */
@@ -3180,6 +3183,8 @@ export type ReplacementOutcome =
   | { k: 'untapInstead'; filter: ObjectFilter }
   /** Draws: "instead that player skips that draw and you draw a card": the controller of the effect draws in their place (CR 614.11). */
   | { k: 'drawInstead' }
+  /** Of event drawing (all an instruction has a player draw): "two or more cards, instead you and that player each draw a card" (CR 614.11). */
+  | { k: 'eachDrawsOne' }
   /** "You may instead choose land or nonland and reveal cards until you reveal a card of the chosen kind": asked for each draw. */
   | { k: 'revealKindInstead'; /** The others go to the bottom in a random order, not in any order. */ random?: true }
   /** Tokens: "those tokens plus an additional 1/1 Soldier token" (CR 111.1, 614.1a). */

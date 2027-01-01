@@ -2,6 +2,7 @@
 // ("Other Soldiers you control get +1/+1", "Equipped creature gets +2/+0 and has flying"), rule
 // changes ("~ can't block", "~ can't be blocked", CR 613.11) and the enters replacements ("~ enters
 // tapped", "~ enters with two +1/+1 counters on it", CR 614.1c-d).
+import { tokenPhrase, type TokenRead } from './token.js';
 import { enchantedRef } from './referents.js';
 import type { AbilityIR, ConditionIR, CostIR, KeywordId, ObjectFilter, Quantity, ReplacementIR, RuleModIR, StaticIR } from '../../ir.js';
 import { keywordAbility, NONBASIC_LAND_TYPES } from '../../ir.js';
@@ -91,6 +92,9 @@ const asThoughNoDefender = lit("can attack as though (it|they) (didn't|doesn't|d
 const pumpMod = (who: Affected, [p, t]: [Quantity, Quantity]): StaticIR => ({ layer: '7c', affected: who, modify: { k: 'addPT', power: p, toughness: t } });
 const grantMod = (who: Affected, abilities: AbilityIR[]): StaticIR => ({ layer: '6', affected: who, modify: { k: 'addAbilities', abilities } });
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
+/** "That many ... tokens", of each of these kinds: nothing else said of them. */
+const asManyOf = (all: readonly TokenRead[]): { mods: StaticIR[] } | null => (all.every((t) => typeof t.n === 'object' && 'bound' in t.n && t.n.bound === 'amount' && !t.tapped && !t.attacking && !t.attachTo && !t.spec.copyOf)
+  ? { mods: [rule({ k: 'copyEquippedTokens', tokens: all.map((t) => t.spec) })] } : null);
 
 /** "Creatures" alone leaves nobody out; Walls, artifact creatures and creatures with flying do. */
 const saysMore = (f: ObjectFilter): boolean => Object.keys(f).length > 1 || f.subtypes !== undefined || f.allTypes !== undefined;
@@ -567,6 +571,12 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
     return off?.kind === 'generic' ? { mods: [rule({ k: 'sacrificeForLess', ...(off.n === 1 ? {} : { n: off.n }) })] } : null;
   }),
   map(seq(lit('as long as ~ is attached to a creature'), punct(','), lit('the first time you would create one or more tokens each turn'), punct(','), lit('you may instead create that many tokens that are copies of equipped creature')), () => ({ mods: [rule({ k: 'copyEquippedTokens' })] })),
+  map(seq(lit('the first time you would create one or more tokens each turn'), punct(','), lit('you may instead create that many tokens that are copies of enchanted permanent')), () => ({ mods: [rule({ k: 'copyEquippedTokens', of: 'enchanted' })] })),
+  map(seq(lit('the first time you would create one or more tokens during each of your turns'), punct(','), lit('you may instead choose a creature other than ~ and create that many tokens that are copies of that creature')), () =>
+    ({ mods: [rule({ k: 'copyEquippedTokens', of: 'chosen', yourTurn: true })] })),
+  // "If you would create one or more tokens, you may instead create that many 2/2 ... or that many 3/1 ..." (CR 614.1a): each time.
+  map(seq(lit('if you would create one or more tokens'), punct(','), lit('you may instead create'), lazy(() => tokenPhrase), opt(seq(word('or'), lazy(() => tokenPhrase)))), ([, , , a, b]) => asManyOf([a, ...(b ? [b[1]] : [])])),
+  map(seq(lit('if you would create one or more tokens'), punct(','), lit('you may create'), lazy(() => tokenPhrase), word('instead')), ([, , , a]) => asManyOf([a])),
   map(lit('~ has a companion condition'), () => ({ mods: [rule({ k: 'companion', text: 'This card has a companion condition' })] })),
   // "~ has flash as long as you control a Merfolk" on an instant or sorcery card, which nothing in the layers looks at (CR 113.6).
   map(seq(lit('~ has flash'), lazy(() => asLongAs)), ([, cond]) => ({ mods: [rule({ k: 'flashIf', cond })] })),

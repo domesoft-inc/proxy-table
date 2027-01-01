@@ -228,3 +228,33 @@ describe('choices made in secret and shown together (effects/secretly.ts, CR 101
     expect([t.sc.state.turn.extraTurns.length, ...['Ox A', 'Ox B'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).controller)]).toEqual([1, 0, 0]);
   });
 });
+
+describe('other tokens, other draws (CR 614.1a, 614.11)', () => {
+  const makes = (n: string, text: string) => thing(n, '{T}: ' + text);
+  const count = (t: PlayTable, n: string) => t.names(t.sc.state.zones.battlefield).filter((x) => x === n).length;
+  it('may have that many of other kinds of tokens each time, or copies of a chosen creature the first time in its turn', () => {
+    const fay = being('Test Fay', '3/3', 'If you would create one or more tokens, you may instead create that many 2/2 green Cat creature tokens with haste or that many 3/1 green Dog creature tokens with vigilance.');
+    const t = playedWhole({ battlefield: [[fay, makes('Dial A', 'Create two Treasure tokens.'), makes('Dial B', 'Create two Treasure tokens.')], []] });
+    t.activate(0, 'Dial A', 0, (p) => (p.title === 'deciding which tokens to create' ? { k: 'modes', modes: [2] } : undefined));
+    t.activate(0, 'Dial B', 0);
+    expect([count(t, 'Dog'), count(t, 'Cat'), count(t, 'Treasure')]).toEqual([2, 0, 2]);
+    const bloom = being('Test Bloom', '4/4', 'The first time you would create one or more tokens during each of your turns, you may instead choose a creature other than Test Bloom and create that many tokens that are copies of that creature.');
+    const e = playedWhole({ battlefield: [[bloom, makes('Dial A', 'Create two Treasure tokens.'), makes('Dial B', 'Create two Treasure tokens.')], [being('Ox', '5/5')]] });
+    e.activate(0, 'Dial A', 0, (p) => (p.title === 'deciding which tokens to create' ? { k: 'chooseObjects', objs: [e.sc.id('Ox')] } : undefined));
+    e.activate(0, 'Dial B', 0);
+    expect([count(e, 'Ox'), count(e, 'Treasure')]).toEqual([3, 2]);
+  });
+  it('one more card for all an instruction draws; two players share what one would have drawn', () => {
+    const deck = Array.from({ length: 9 }, (_x, i) => being('Card ' + i));
+    const t = playedWhole({ hands: [[spell('Draw two cards.'), spell('Draw two cards.', '{U}', 'Second')], []], libraries: [deck, deck], battlefield: [[thing('Test Riddle', 'As long as you have one or fewer cards in hand, if you would draw one or more cards, you draw that many cards plus one instead.')], []] });
+    t.cast(0, 'Test Spell');
+    expect(zone(t, 'hand', 0).length).toBe(1 + 3);
+    t.cast(0, 'Second');
+    expect(zone(t, 'hand', 0).length).toBe(3 + 2);
+    const a = playedWhole({ hands: [[spell('Draw three cards.'), spell('Draw a card.', '{U}', 'Second')], []], libraries: [deck, deck], battlefield: [[], [being('Test Alms', '3/4', 'If an opponent would draw two or more cards, instead you and that player each draw a card.')]] });
+    a.cast(0, 'Test Spell');
+    expect([zone(a, 'hand', 0).length, zone(a, 'hand', 1).length]).toEqual([2, 1]);
+    a.cast(0, 'Second');
+    expect([zone(a, 'hand', 0).length, zone(a, 'hand', 1).length]).toEqual([2, 1]);
+  });
+});
