@@ -168,6 +168,12 @@ const SAME_AS: readonly [RegExp, string][] = [
   [/\b([Cc]reates? an? [^.\n"]*?creature token named (?:[A-Z][a-z]+ ?)+)\. It has (?=(?:[a-z ]+(?:, and |, | and ))+"[^"]*"$)/gm, '$1 with '],
   [/\bexile all cards from your library\./gi, 'exile the top X cards of your library, where X is the number of cards in your library.'],
   [/\breturn (an? [a-z]+ card from your graveyard) to the battlefield (with an? [a-z]+ counter on it)(?=\.)/g, 'put $1 onto the battlefield $2'],
+  // "They" and "that opponent" of a trigger that speaks of one other player: whose turn or whose permanent it is.
+  [/^(Whenever an? [^,.\n]*\ban opponent controls (?:enters(?: untapped)?|dies), )they may\b/gm, '$1its controller may'],
+  [/^(At the beginning of (?:combat on )?each opponent's (?:turn|upkeep|end step), (?:if you're the monarch, )?)(?:they|that opponent) may\b/gm, '$1that player may'],
+  [/^(At the beginning of combat on each opponent's turn, [^\n]*\bmay pay \{X\}, where X is the number of cards in )their hand\b/gm, "$1that player's hand"],
+  [/^(At the beginning of combat on each opponent's turn, (?:if you're the monarch, )?that player may [^.\n]*\. If )(?:the player doesn't|they don't), (?:they|creatures they control) (can't attack you this (?:turn|combat)\.)$/gm, "$1that player doesn't, creatures that player controls $2"],
+  [/\breturn that card under your control (with an? [a-z]+ counter on it)(?=\.)/g, 'return that card to the battlefield under your control $1'],
   // Of the spell the trigger is about and the card just revealed (grammar/aside.ts ifCheap).
   [/^(Whenever (?:you|an opponent|a player) casts? [^\n]*\bYou may cast it without paying its mana cost if )it's a spell with lesser mana value(?=\.)/gm, '$1its mana value is less than that of the spell just cast'],
   [/^(Whenever (?:you|an opponent|a player) casts? [^\n]*\byou may cast that card without paying its mana cost if )the two spells have the same mana value(?=\.)/gm, '$1its mana value is the same as that of the spell just cast'],

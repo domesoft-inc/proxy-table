@@ -922,3 +922,12 @@ export function describe(e: EffectIR): string {
     : words[s.op] ?? s.op));
   return parts.join(', then ') || 'do nothing';
 }
+
+/**
+ * "Its controller may sacrifice it. If they don't, ~ deals 5 damage to that player": "that player" is the one who was
+ * offered it, where the event or the instructions before have named nobody else.
+ */
+export function ofThem(run: Run, who: PlayerRef, seat: Seat, steps: readonly QStep[]): QStep[] {
+  if ((who !== 'controllerOfIt' && who !== 'ownerOfIt') || run.st.bindings.player !== undefined || !/"thatPlayer"|"name":"player"/.test(JSON.stringify(steps))) return [...steps];
+  return [{ op: '_player', binding: { player: seat } }, ...steps, { op: '_player', binding: null }];
+}

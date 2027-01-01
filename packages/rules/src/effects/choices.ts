@@ -24,7 +24,7 @@ import { doesNothing } from './idle.js';
 import { doneAs } from './results.js';
 import { ofGreatest } from './zones.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole } from './context.js';
+import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole, ofThem } from './context.js';
 import { chainText } from '../text/explain.js';
 import { namedWords } from '../ownWords.js';
 import { bareVerb } from '../text/explainBecome.js';
@@ -353,7 +353,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // What can only do nothing (the token to exile has ceased to exist, no artifact to sacrifice) cannot be chosen: nobody
   // is asked, and "if you do" does not hold (CR 608.2d). What the asked player alone could know is not told by this.
   if (!answers && doesNothing(run, step.body)) {
-    if (step.ifYouDont) return [...step.ifYouDont.steps];
+    if (step.ifYouDont) return ofThem(run, step.who, seat, step.ifYouDont.steps);
     if (step.body.steps.some((x) => NAMES_NEW.has(x.op))) run.memo.them = [];
     return 'next';
   }
@@ -368,7 +368,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   if (!a || a.k !== 'yesNo' || !a.yes) {
     // "You may put a creature card from your hand onto the battlefield. It gains haste": declined, there is no "it" (CR 608.2c),
     // and never the permanent or the event's creature that was "it" before the offer. ("If you don't, ..." still speaks of that one.)
-    if (step.ifYouDont) return [...step.ifYouDont.steps];
+    if (step.ifYouDont) return ofThem(run, step.who, seat, step.ifYouDont.steps);
     if (step.body.steps.some((s) => NAMES_NEW.has(s.op))) run.memo.them = [];
     return 'next';
   }
@@ -389,7 +389,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // "You may put that card onto the battlefield. If you don't, put it into your hand": an Aura with nothing to enchant
   // was not put there, whatever its player wished (CR 303.4g, 608.2c).
   const put = step.ifYouDont && act?.op === 'move' && act.to === 'battlefield' ? [{ op: 'if' as const, cond: { c: 'couldNot' as const }, then: step.ifYouDont }] : [];
-  return [...step.body.steps, ...put, ...gate(step.again === undefined ? then : [...then, step])];
+  return [...step.body.steps, ...put, ...ofThem(run, step.who, seat, gate(step.again === undefined ? then : [...then, step]))];
 }
 
 /**
