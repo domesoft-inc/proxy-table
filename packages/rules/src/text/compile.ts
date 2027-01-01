@@ -23,6 +23,7 @@ import type { CardOverride, LineOverride, OverrideFile } from '../overrides.js';
 import { applyCharOverrides, cardOverride } from '../overrides.js';
 import type { Token } from './lexer.js';
 import { lex, sliceText } from './lexer.js';
+import { aimedPlayer } from './grammar/thirdPerson.js';
 import { costChangeStatic, lifeForLess } from './grammar/playerRules.js';
 import type { NormContext } from './normalize.js';
 import { asWhenItEnters, deedOf } from './enterDeed.js';
@@ -533,6 +534,9 @@ function numberEffect(effect: EffectIR): EffectIR {
   const own = (s: StepIR): StepIR => {
     // "Target player gets a poison counter": the player is a target here too.
     if (s.op === 'counters' && s.on.t === 'player' && (s.on.p === 'targetPlayer' || s.on.p === 'targetOpponent')) return { ...s, on: who({ who: s.on.p } as { who: PlayerRef; whoRef?: Ref }).whoRef as Ref };
+    // (Said of "target player" as what the counters go on: the same one, CR 115.1.)
+    const on = s.op === 'counters' && s.on.t === 'target' ? aimedPlayer(s.on) : undefined;
+    if (on !== undefined && s.op === 'counters') return { ...s, on: who({ who: on } as { who: PlayerRef; whoRef?: Ref }).whoRef as Ref };
     switch (s.op) {
       case 'draw': case 'discard': case 'mill': case 'loseMana': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'playerSacrifices': return who(s);
       case 'pay': { const w = who(s); return drop({ ...w, then: opt(s.then), otherwise: opt(s.otherwise) }); }
