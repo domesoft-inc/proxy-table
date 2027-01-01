@@ -221,7 +221,7 @@ export class Booth {
       this.hits.set(key, times);
       const big = n >= 10;
       if (!big && times >= 4 && this.once('grudge' + key, 4 * this.players)) say({ kind: 'grudge', heat: 6, a, v, n: times });
-      else say({ kind: big ? 'bigHit' : 'hit', heat: big ? 8 : Math.min(5, n / 2), a, v, n, life: left.life });
+      else say({ kind: big ? 'bigHit' : 'hit', heat: big ? 8 : n >= 7 ? 5 : n / 2, a, v, n, life: left.life });
       if (from.size === this.players - 1 && this.players > 2 && this.once('bully' + v)) say({ kind: 'bully', heat: 7, v, n: from.size });
       if (left.life <= 10 && !big && this.once('danger' + v, 3 * this.players)) say({ kind: 'danger', heat: 6, v, life: left.life });
     }

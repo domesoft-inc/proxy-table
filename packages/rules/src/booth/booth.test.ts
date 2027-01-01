@@ -99,6 +99,16 @@ describe('who did it', () => {
     expect(end('a3')).toMatchObject({ kind: 'out', a: 3 });
     expect(end()).toMatchObject({ kind: 'outAlone' });
   });
+  it('finds a hit of seven worth a word, and one of four not', () => {
+    const told = (n: number) => {
+      const b = new Booth(4), d = new Director();
+      const swing = ev({ k: 'damage', src: 'a0', to: { player: 1 }, n, combat: true, commander: null });
+      d.add([...b.feed([swing], table()), ...b.feed([ev({ k: 'step', step: 'main2', active: 0 })], table())], 0);
+      return d.next(0);
+    };
+    expect(told(7)).toMatchObject({ kind: 'hit', a: 0, v: 1, n: 7 });
+    expect(told(4)).toBeNull();
+  });
   it('counts the casts of a commander by its tax, so one taken back does not count', () => {
     const b = new Booth(4);
     const cast = (tax: number) => {
