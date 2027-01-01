@@ -335,7 +335,7 @@ const create: P<Steps> = alt(
   lazy(() => aimBeside),
   map(seq(opt(who), word('create', 'creates'), alt(tokenPhrase, poolToken)), ([p, , r]) => {
     const s: StepIR = { op: 'token', spec: r.spec, n: r.n, ...(p !== undefined && p !== 'you' ? { under: p } : {}), ...(r.tapped ? { tapped: true as const } : {}), ...(r.attacking ? { attacking: true as const } : {}),
-      ...(r.attackingPlayer ? { attackingPlayer: true as const } : {}), ...(r.attackingWho ? { attackingWho: r.attackingWho } : {}), ...(r.attachTo ? { attachTo: r.attachTo } : {}) };
+      ...(r.attackingPlayer ? { attackingPlayer: true as const } : {}), ...(r.attackingWho ? { attackingWho: r.attackingWho } : {}), ...(r.attachTo ? { attachTo: r.attachTo } : {}), ...(r.blocking ? { blocking: r.blocking } : {}) };
     return one(s);
   }),
   // "a token that's a copy of target creature" (CR 707.2, 111.10).
@@ -610,6 +610,8 @@ const attach: P<Steps> = alt<P<Steps>[]>(
   map(seq(lit('attach any number of'), not(word('target')), filterPhrase, word('to'), objectRef), ([, , f, , to]) =>
     (!f.f.subtypes?.every((s) => s === 'Aura' || s === 'Equipment') || (f.f.zone ?? 'battlefield') !== 'battlefield' || to.t === 'each' || to.t === 'several' || (to.t === 'target' && to.req.max !== 1) ? null : one({ op: 'attach', what: { t: 'each', filter: f.f }, to, pick: 'what', any: true }))),
   // "Attach target Aura attached to a creature to another creature": chosen as it resolves, and not the one it is on (CR 608.2d, 701.3).
+  // "Attach one of them to a Samurai you control": which one, and to what, are chosen as this is carried out (CR 608.2d).
+  map(seq(word('attach'), lit('one of them to'), word('a', 'an'), filterPhrase), ([, , , f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : one({ op: 'attach', what: { t: 'oneOf', of: { t: 'it' } }, to: { t: 'each', filter: f.f }, pick: 'to' }))),
   map(seq(word('attach'), target, word('to'), word('another'), filterPhrase, opt(lit('it can enchant'))), ([, what, , , f]) =>
     (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || what.t !== 'target' || what.req.max !== 1 || what.req.filter?.attachedTo === undefined ? null : one({ op: 'attach', what, to: { t: 'each', filter: f.f }, pick: 'to', elsewhere: true }))),
   map(seq(word('attach'), objectRef, word('to'), word('a', 'an'), filterPhrase), ([, what, , , f]) => (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : one({ op: 'attach', what, to: { t: 'each', filter: f.f }, pick: 'to' }))),
@@ -2478,6 +2480,10 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     if (didNot !== null && continues((l) => (l.op === 'pay' && !l.otherwise ? { ...l, otherwise: paidBody(l, didNot) } : l.op === 'may' && !l.ifYouDont ? { ...l, ifYouDont: later(didNot) } : null))) return;
     const oftenPaid = last?.op === 'pay' && last.times && !last.then ? at(t, s, whenPaidOften, c) : null;
     if (oftenPaid !== null && last?.op === 'pay') { out.steps[out.steps.length - 1] = { ...last, then: paidWhen(last, oftenPaid) }; return; }
+    // "When you put one or more Equipment onto the battlefield this way, ...": of what was just looked at (CR 603.12).
+    const laid = last?.op === 'dig' && last.who === 'you' && last.to === 'battlefield' ? seq(lit('when you put one or more'), filterPhrase, lit('onto the battlefield this way'), opt(punct(',')))(t, s, c) : null;
+    if (laid && last?.op === 'dig' && JSON.stringify(sortFilter({ ...laid.v[1].f, zone: undefined })) === JSON.stringify(sortFilter({ ...last.filter, zone: undefined }))
+      && continues((l) => ({ op: 'may', who: 'you', must: true, body: { steps: [l] }, whenYouDo: body(laid.i) }))) return;
     const reflexive = at(t, s, whenYouDo, c);
     if (reflexive !== null && continues((l) => (l.op === 'pay' && l.who === 'you' ? afterEither(l, { then: paidWhen(l, reflexive) }) : null))) return;
     // "Amass Orcs 2. When you do, ..." (CR 603.12, 701.47): "the amassed Army" is the one chosen for it.

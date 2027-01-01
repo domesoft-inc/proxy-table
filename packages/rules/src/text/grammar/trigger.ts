@@ -251,6 +251,8 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(word('a', 'an'), filterPhrase, lit("entering under an opponent's control causes a triggered ability of that creature to trigger")), ([, f]) =>
     (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.controller !== undefined || !f.f.types?.includes('creature') ? null : { ev: 'entryTriggers' as const, filter: { ...f.f, controller: 'opponent' as const } })),
   map(lit('an attacking ability of a creature you control triggers'), () => ({ ev: 'attackTriggers' as const, filter: { types: ['creature' as const], controller: 'you' as const } })),
+  // Who loses control of it also does as it leaves the battlefield (CR 400.7).
+  map(lit('you lose control of ~'), () => ({ ev: 'losesControl' as const, filter: SELF, whose: 'your' as const, or: [{ ev: 'leaves' as const, filter: SELF }] })),
   map(seq(subject, lit('becomes crewed')), ([f]) => ({ ev: 'crewed' as const, filter: f })),
   map(seq(subject, lit('becomes tapped')), ([f]) => ({ ev: 'tapped' as const, filter: f })),
 );

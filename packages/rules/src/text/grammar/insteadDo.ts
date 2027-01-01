@@ -23,6 +23,8 @@ const PLAIN: ReadonlySet<string> = new Set(['draw', 'outside', 'mill', 'loseLife
 function plain(steps: readonly StepIR[], event: { player: boolean; amount: boolean; self: boolean; it: boolean }): StepIR[] | null {
   const said = event.self ? JSON.parse(JSON.stringify(steps).replace(/\{"t":"(?:it|bound","name":"it)"[^{}]*\}/g, '{"t":"self"}')) as StepIR[] : [...steps];
   const words = JSON.stringify(said);
+  // "An opponent of your choice gains control of it": the player is the one just chosen.
+  if (said.length === 2 && said[0]?.op === 'choosePlayer' && said[1]?.op === 'control' && said[1].who === 'thatPlayer' && said[1].what.t === 'self') return said;
   if (/"(?:t|k)":"target"|"op":"manual"|"c":"manual"|"req":/.test(words)) return null;
   if (!event.player && /"thatPlayer"|"t":"bound","name":"player"/.test(words)) return null;
   if (!event.amount && words.includes('"bound":"amount"')) return null;

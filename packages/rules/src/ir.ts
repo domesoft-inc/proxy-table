@@ -541,7 +541,11 @@ export type StepIR =
   /** "That player loses all unspent mana" (CR 106.4). */
   | { op: 'loseMana'; who: PlayerRef; whoRef?: Ref }
   /** "Choose a counter on ... . Put another counter of that kind on it"; each: "for each kind of counter on ..., another counter of that kind" (CR 122.1, 608.2d). */
-  | { op: 'anotherCounter'; on: Ref; each?: true }
+  | { op: 'anotherCounter'; on: Ref; each?: true; /** "Remove that counter from that permanent or card or put another of those counters on it": one or the other, of a suspended card too. */ orRemove?: true }
+  /** "For each color, put a +1/+1 counter on a Dragon you control of that color. If you put +1/+1 counters on five Dragons this way, you win the game" (CR 105.1, 608.2d). */
+  | { op: 'counterPerColor'; filter: ObjectFilter; kind: string; winAt?: number }
+  /** "Create a token that's a copy of one of those creatures, except its power is equal to the total power of those creatures, ... toughness ..." (CR 707.9): of what "it" is; more: its other exceptions. */
+  | { op: 'copySummed'; more: Modification[] }
   /** "Unlock a locked door of a Room you control": one door, chosen as this resolves (CR 709.5, 608.2d). of: of that Room only. lock: or a door that is unlocked is locked instead. */
   | { op: 'unlock'; of?: Ref; lock?: true }
   /** "Move a counter from A onto B" (CR 122.5): one of the kind, or of a kind the controller picks; all: every counter of it. */
@@ -920,7 +924,7 @@ export type StepIR =
       own?: 'power' | 'toughness';
       /** "Target player puts a +1/+1 counter on each creature they control": the player on.of names puts them, for what asks who did (CR 122.6). */
       byThem?: true }                                                                     // CR 122
-  | { op: 'token'; /** "Create a Clue token and a Food token": more of them, created at the same time (CR 608.2c, 111.2). */ also?: { spec: TokenSpec; n: Quantity }[]; /** "For each of them, create a copy of it": one for each thing copyOf names. */ every?: true; spec: TokenSpec; n: Quantity; under?: PlayerRef; tapped?: true; attacking?: true;
+  | { op: 'token'; /** "... token that's blocking that creature" (CR 509.4). */ blocking?: Ref; /** "Create a Clue token and a Food token": more of them, created at the same time (CR 608.2c, 111.2). */ also?: { spec: TokenSpec; n: Quantity }[]; /** "For each of them, create a copy of it": one for each thing copyOf names. */ every?: true; spec: TokenSpec; n: Quantity; under?: PlayerRef; tapped?: true; attacking?: true;
       /** "attacking defending player": with attacking, the player the source attacks, never a planeswalker or battle it attacks (CR 508.4, 506.2). */
       attackingPlayer?: true;
       /** "that's attacking that opponent": with attacking, who the token attacks (CR 508.4). */
@@ -1445,7 +1449,7 @@ export type StepIR =
       /** With dur: "when you next cast a spell this turn" triggers once, if it does before the turn ends. */
       once?: true }                                    // CR 603.7
   /** pick: one of what the each there names: "an Equipment you control", "to a creature you control", chosen as it is carried out (CR 608.2d). */
-  | { op: 'attach'; what: Ref; to: Ref; /** With pick 'to', "to another creature": not what it is attached to now. */ elsewhere?: true; pick?: 'what' | 'to'; /** With pick 'what': "any number of Equipment you control", chosen as this is carried out (CR 608.2d); to may be a target player too, for Auras that enchant players (CR 303.4). */ any?: true }                                                  // CR 701.3
+  | { op: 'attach'; what: Ref; to: Ref; /** "As though that planeswalker were a creature" (Equip planeswalker). */ asCreature?: true; /** With pick 'to', "to another creature": not what it is attached to now. */ elsewhere?: true; pick?: 'what' | 'to'; /** With pick 'what': "any number of Equipment you control", chosen as this is carried out (CR 608.2d); to may be a target player too, for Auras that enchant players (CR 303.4). */ any?: true }                                                  // CR 701.3
   /**
    * "Target player loses the game", "you win the game" (CR 104.3e, 104.2b). Never applied without
    * asking: the controller confirms with the card's words in front of the table, and saying no

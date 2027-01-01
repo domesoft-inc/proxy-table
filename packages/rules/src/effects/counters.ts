@@ -63,7 +63,24 @@ export function loseMana(run: Run, step: StepOf<'loseMana'>): Out {
 /** One more counter of each kind it has, or of one that the player chooses, on a permanent or a player (CR 122.1, 608.2d); with none there, nothing. */
 export function anotherCounter(run: Run, step: StepOf<'anotherCounter'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
-  const obj = objectsOf(run, step.on).find((id) => findObject(state, id)?.zone === 'battlefield');
+  const obj = objectsOf(run, step.on).find((id) => { const zone = findObject(state, id)?.zone; return zone === 'battlefield' || (step.orRemove === true && zone === 'exile'); });
+  if (step.orRemove) {
+    // One question: which counter, and whether it comes off or gets another beside it.
+    const kinds = obj === undefined ? [] : Object.entries(getObject(state, obj).counters).flatMap(([k, n]) => (n > 0 ? [k] : []));
+    if (obj === undefined || kinds.length === 0) return 'next';
+    if (!answers) {
+      return askFor(run, makePrompt(state, {
+        seat: run.you, for: run.obj.id, title: 'choosing a counter to remove or add',
+        body: { k: 'modes', min: 1, max: 1, texts: kinds.flatMap((k) => ['Remove a ' + k + ' counter', 'Put another ' + k + ' counter on it']) }, default: { k: 'modes', modes: [1] },
+      }));
+    }
+    const said = answers[0]?.k === 'modes' ? answers[0].modes[0] ?? 1 : 1;
+    const kind = kinds[Math.floor(said / 2)];
+    if (kind !== undefined && said % 2 === 0) { if (!counterStays(state, lib, obj, kind)) changeCounters(state, { obj }, kind, -1, run.you); }
+    else if (kind !== undefined && !countersForbidden(state, lib, { obj }, kind, rulesInForce(state, lib))) putCounters(state, lib, obj, kind, 1, run.you);
+    memo.them = [obj];
+    return 'next';
+  }
   const seat = obj === undefined ? playersMeant(run, step.on)[0] : undefined;
   const p = seat === undefined ? undefined : state.players[seat];
   const held: Record<string, number> = obj !== undefined ? getObject(state, obj).counters : p ? { ...(p.poison > 0 ? { poison: p.poison } : {}), ...p.counters } : {};

@@ -2,6 +2,8 @@
 import type { AbilityIR, BecomeMod, ObjectFilter, Ref, StepIR } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import { filterPhrase } from './filter.js';
+import { counterUpOrDown } from './counterMoves.js';
+import { counterKind } from './counterWords.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { target } from './target.js';
@@ -31,6 +33,22 @@ const castSome: P<Steps> = map(seq(lit('you may cast up to'), number, lazy(() =>
 /** "Each player rolls a d20. If one or more opponents had the highest result, ~ can't attack those players or planeswalkers they control this combat" (CR 706.2, 508.1c). */
 const rollOff: P<Steps> = map(seq(lit('each player rolls a d'), number, punct('.'), lit('if one or more opponents had the highest result'), punct(','), lit("~ can't attack those players or planeswalkers they control this combat")), ([, sides]) => (sides < 2 ? null : [{ op: 'rollOff', sides }]));
 
+/** "For each color, put a +1/+1 counter on a Dragon you control of that color. If you put +1/+1 counters on five Dragons this way, you win the game" (CR 105.1). */
+const perColor: P<Steps> = map(seq(lit('for each color'), punct(','), lit('put a'), counterKind, lit('counter on a'), lazy(() => filterPhrase),
+  opt(seq(punct('.'), lit('if you put'), counterKind, lit('counters on'), number, lazy(() => filterPhrase), lit('this way'), punct(','), lit('you win the game')))), ([, , , kind, , f, win]) => {
+  // "Of that color" is read as part of the phrase.
+  const { chosenColor, ...own } = f.f;
+  if (f.plural || !here(own) || !chosenColor || own.controller !== 'you' || own.colors !== undefined) return null;
+  const { controller: _you, ...kinds } = own;
+  return win && (win[2] !== kind || JSON.stringify(win[5].f) !== JSON.stringify(kinds)) ? null : [{ op: 'counterPerColor', filter: own, kind, ...(win ? { winAt: win[4] } : {}) }];
+});
+/** "For each opponent, choose a creature that player controls. Create a token that's a copy of one of those creatures, except its power is equal to the total power of those creatures, its toughness is equal to ..., and it's a colorless Eldrazi creature" (CR 707.9). */
+const summed: P<Steps> = map(seq(lit('for each opponent'), punct(','), lit('choose a creature that player controls'), punct('.'), lit("create a token that's a copy of one of those creatures"), punct(','), lit('except its power is equal to the total power of those creatures'), punct(','),
+  lit('its toughness is equal to the total toughness of those creatures'), punct(','), lit("and it's a colorless"), subtype, word('creature')), (r): Steps => [
+  { op: 'chooses', who: 'eachOpponent', filter: { types: ['creature'] }, n: 1, by: 'you' },
+  { op: 'copySummed', more: [{ k: 'setColors', colors: [] }, { k: 'setTypes', supertypes: null, types: ['creature'], subtypes: [r[11].subtype] }] },
+]);
+
 /** A name that may have a comma in it, up to the end of the sentence. */
 const cardName: P<string> = map(many(alt(map(tok((tk) => (tk.k === 'word' ? tk.raw : null)), (w) => ' ' + w), punct(',')), undefined, 1), (ws) => (ws[0]?.startsWith(' ') && ws.at(-1) !== ',' ? ws.join('').slice(1) : null));
 const layer6 = (abilities: AbilityIR[]): BecomeMod[] => [{ layer: '6', modify: { k: 'removeAbilities', which: 'all' } }, { layer: '6', modify: { k: 'addAbilities', abilities } }];
@@ -44,4 +62,4 @@ export const becomesNamed = (granted: P<AbilityIR[]>): P<Steps> => map(seq(opt(l
 export const chosenBecome = (granted: P<AbilityIR[]>): P<Steps> => map(seq(lit('for as long as ~ remains on the battlefield'), punct(','), lit('the chosen permanents become'), subtype, word('artifacts'), word('with'), granted, lit('and lose all other abilities')),
   ([, , , kind, , , abilities]) => (!['Treasure', 'Clue', 'Food'].includes(kind.subtype) ? null : [{ op: 'become', what: IT, dur: 'whileSource', mods: [artifactOf(kind.subtype, false), ...layer6(abilities)] }]));
 
-export const laterAcross: P<Steps> = alt(entersMirrored, passAround, castSome, rollOff);
+export const laterAcross: P<Steps> = alt(entersMirrored, passAround, castSome, rollOff, perColor, summed, counterUpOrDown);

@@ -16,6 +16,7 @@ import { makePrompt } from '../agenda.js';
 import { seatWord } from '../turnOrder.js';
 import * as zones from '../zones.js';
 import { tokenHasHost } from './aside.js';
+import { emit } from '../events.js';
 import { attach } from './permanents.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { SACRIFICED, announcedTargets, movedTo, MANUAL, askFor, derivedOf, objectsOf, players, quantity, sourceDerived, whole } from './context.js';
@@ -329,6 +330,15 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
     // "a token attached to target creature" (CR 303.4f, 301.5): attached as it is made, where the rules allow.
     const to = objectsOf(run, step.attachTo)[0];
     if (to !== undefined) for (const id of made) attach(state, lib, id, to);
+  }
+  // CR 509.4, 509.4a: blocking that creature, if it is attacking their controller (or a permanent of theirs) still.
+  const against = step.blocking ? objectsOf(run, step.blocking)[0] : undefined;
+  const attacker = state.turn.combat?.attackers.find((a) => a.id === against);
+  if (attacker) for (const id of made) {
+    if (chars(state, lib, id).controller !== attacker.defender || !chars(state, lib, id).types.includes('creature')) continue;
+    state.turn.combat?.blockers.push({ id, blocking: [attacker.id] });
+    attacker.blockedBy.push(id);
+    if (!attacker.blocked) { attacker.blocked = true; emit(state, 'public', { k: 'becameBlocked', obj: attacker.id }); }
   }
   // CR 508.4: what each attacks is its controller's choice, unless the instruction says it.
   if (step.attacking && !step.attackingPlayer && !step.attackingWho && !attacks) chooseAttacked(run, made);

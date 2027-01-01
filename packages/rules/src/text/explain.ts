@@ -251,7 +251,7 @@ function refText(r: Ref): string {
         r.of?.t === 'bound' && r.of.name === 'player' && Object.keys(r.filter).length === 1 && (r.filter.zone === 'hand' || r.filter.zone === 'graveyard') ? "that player's " + r.filter.zone :
         r.of === undefined && r.filter.zone === 'hand' && Object.keys(r.filter).every((k) => k === 'zone' || k === 'controller') && r.filter.controller !== 'you' ? (r.filter.controller === 'opponent' ? "your opponents' hands" : 'all hands') : 'each ' + filterText(r.filter).replace(/^another /, 'other ');
     case 'enchanted': return 'enchanted ' + (r.noun ?? 'creature');
-    case 'equipped': return 'equipped creature';
+    case 'equipped': return 'equipped ' + (r.noun ?? 'creature');
     case 'player': return r.of ? "that " + (r.of.req.filter?.types?.length === 1 ? r.of.req.filter.types[0] : 'permanent') + "'s controller" : PLAYER_WORDS[r.p];
     case 'attackedBySelf': return "the player or planeswalker it's attacking";
     case 'bound': return r.name === 'aimed' ? 'that creature' : r.name === 'attacked' ? "the player or planeswalker it's attacking" : r.name === 'sacrificed' ? 'the sacrificed permanent' : r.name === EXILED_FOR_COST ? 'the exiled card' : r.name === 'player' ? 'that player' : r.name === 'dealtTo' ? 'that permanent or player' : r.name === 'targeter' ? 'that spell or ability' : r.name === 'tapped' || r.name === 'tappedForCost' || r.name === 'enlisted' ? 'the tapped creature' : r.name === 'setOff' ? 'that ability' : 'it';
@@ -754,7 +754,7 @@ function createText(s: Extract<StepIR, { op: 'token' }>): string {
   if (s.spec.copyOf && s.attackingWho === 'thatPlayer' && !s.under) return 'create ' + tokenText(s.spec, s.n) + '. The token enters ' + (s.tapped ? 'tapped and ' : '') + 'attacking that player';
   const maker = s.under === 'targetPlayer' ? 'target player' : s.under === 'targetOpponent' ? 'target opponent' : s.under ? PLAYER_WORDS[s.under] : null;
   const several = s.underRef?.t === 'target' && s.underRef.req.max > 1 ? s.underRef.req.text + ' each create ' : null;
-  return (several ?? (maker === null || s.under === 'you' ? 'create ' : maker + ' creates ')) + made + (s.attackingPlayer ? ' defending player' : s.attackingWho === 'thatPlayer' ? ' that player' : s.attackingWho ? ', the player who was attacked' : '') + (s.attachTo ? ' attached to ' + refText(s.attachTo) : '');
+  return (several ?? (maker === null || s.under === 'you' ? 'create ' : maker + ' creates ')) + made + (s.attackingPlayer ? ' defending player' : s.attackingWho === 'thatPlayer' ? ' that player' : s.attackingWho ? ', the player who was attacked' : '') + (s.attachTo ? ' attached to ' + refText(s.attachTo) : '') + (s.blocking ? " that's blocking that creature" : '');
 }
 
 function manaGroup(c: ManaChoice): string {
@@ -1536,6 +1536,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'anotherCounter': {
       const what = refText(s.on);
       const that = s.on.t === 'target' && s.on.req.what === 'any' ? 'that permanent or player' : s.on.t === 'target' ? 'it' : what;
+      if (s.orRemove) return one('choose a counter on ' + what + '. Remove that counter from that permanent or card or put another of those counters on it');
       return one(s.each ? 'for each kind of counter on ' + what + ', give ' + that + ' another counter of that kind'
         : 'choose a counter on ' + what + '. ' + (that === 'that permanent or player' ? 'Give ' + that + ' another counter of that kind' : 'Put another counter of that kind on ' + that));
     }
@@ -1713,6 +1714,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'doubleX': return one('double the value of X');
     case 'adaptsFresh': return one('the next time ' + refText(s.what) + ' adapts this turn, it adapts as though it had no +1/+1 counters on it');
     case 'noteMana': return one('note the type of mana spent to pay this activation cost');
+    case 'counterPerColor': return one('for each color, put a ' + s.kind + ' counter on ' + article(filterText(s.filter)) + ' of that color' + (s.winAt === undefined ? '' : '. If you put ' + s.kind + ' counters on ' + s.winAt + ' of them this way, you win the game'));
+    case 'copySummed': return one("create a token that's a copy of one of those creatures, except its power is equal to the total power of those creatures, its toughness is equal to the total toughness of those creatures, and it's a colorless Eldrazi creature");
     case 'mirror': return one('choose ' + refText(s.what) + '. The next time one or more ' + filterText(s.entering, true) + ' enter this turn, they enter as copies of the chosen creature');
     case 'passAround': return one('choose left or right. Each player gains control of all ' + filterText(s.filter, true) + ' controlled by the next player in the chosen direction');
     case 'rollOff': return one('each player rolls a d' + s.sides + ". If one or more opponents had the highest result, ~ can't attack those players or planeswalkers they control this combat");
@@ -2152,6 +2155,7 @@ function plainTriggerText(w: TriggerIR): string {
     case 'tapped': return 'Whenever ' + subject + ' becomes tapped' + (w.nth === 1 ? ' for the first time each turn' : '');
     case 'crewed': return 'Whenever ' + subject + ' becomes crewed';
     case 'unlocks': return w.full ? 'Whenever you fully unlock a Room' : f?.nameIsSelf ? 'When you unlock this door' : 'Whenever you unlock a door';
+    case 'losesControl': return 'When you lose control of ~';
     case 'entryTriggers': return 'Whenever entering causes a triggered ability of ' + subject + ' to trigger';
     case 'attackTriggers': return 'Whenever an attacking ability of a creature you control triggers';
     case 'cast':
@@ -2633,6 +2637,7 @@ function changeText(m: StaticIR, many: boolean): string {
   if (m.modify.k === 'setTypes' && m.modify.chosen) return (many ? 'are' : 'is') + ' the chosen type' + sameElsewhere(m.modify);
   if (m.modify.k === 'addTypes' && m.modify.elsewhere) return 'are ' + list([...m.modify.types.map((t) => t + 's'), ...m.modify.subtypes.map(plural)], 'and') + ' in addition to their other types' + sameElsewhere(m.modify);
   if (m.modify.k === 'addTypes' && m.modify.types.length + m.modify.subtypes.length === 0 && m.modify.supertypes.length > 0) return (many ? 'are ' : 'is ') + m.modify.supertypes.join(' ');
+  if (m.modify.k === 'removeTypes' && m.modify.types.length === 1 && m.modify.supertypes.length + m.modify.subtypes.length === 0) return (many ? "aren't " : "isn't a ") + m.modify.types[0] + (many ? 's' : '');
   if (m.modify.k === 'removeTypes' && m.modify.types.length + m.modify.subtypes.length === 0) return (many ? "aren't " : "isn't ") + m.modify.supertypes.join(' ');
   if (m.modify.k === 'addTypes' && m.modify.types.length === 0) {
     const words = [...m.modify.supertypes, ...m.modify.types.map((t) => t.charAt(0).toUpperCase() + t.slice(1)), ...m.modify.subtypes].join(' ');

@@ -50,6 +50,8 @@ const restOfLine: P<string> = (t, i) => {
 /** "Equip Knight {1}": also as one more ability that is given. */
 const equipKind: P<KeywordRead> = map(seq(word('equip'), filterPhrase, dash, cost), ([, f, , c]) => {
     const { zone, ...what } = f.f;
+    // "Equip planeswalker {1}": attached to it as though it were a creature.
+    if (!f.plural && zone === undefined && JSON.stringify(what) === '{"types":["planeswalker"]}') return { kw: 'equip' as const, cost: c, filter: what };
     if (f.plural || (zone !== undefined && zone !== 'battlefield') || what.controller !== undefined || (what.types ?? ['creature']).join() !== 'creature') return null;
     return { kw: 'equip' as const, cost: c, filter: sortFilter({ ...what, types: ['creature'] }) };
   });

@@ -1770,7 +1770,9 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           // Any other ability that works from the graveyard sees only what comes after the card (CR 603.6).
           const burial = buriedNow(c, e, fact);
           if (burial && (!ownBurial(ir.when) || fact.subject?.id !== (e.e.k === 'zone' && e.e.new === c.d.id ? e.e.old : null))) return;
-          const ctx: Ctx = { controller: c.d.controller, source: c.d.id, lki: c.left !== null ? c.d : null, lib };
+          // "When you lose control of ~": who had it as it changed hands (CR 603.10a), not who has it now.
+          const had = fact.ev === 'losesControl' && ir.when.ev === 'losesControl' && fact.subject?.id === c.d.id && fact.player !== null ? fact.player : c.d.controller;
+          const ctx: Ctx = { controller: had, source: c.d.id, lki: c.left !== null ? c.d : null, lib };
           if (!isPlaying(state, ctx.controller)) return;
           const all = eventsOf(ir.when);
           // (The card that arrived is a new object, CR 400.7; "~" is the one it was.)

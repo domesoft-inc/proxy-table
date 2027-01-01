@@ -554,7 +554,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // Nor among them as one looks whether it may be cast (CR 601.3).
   [/^Cast this spell only if you've cast another spell this turn\.$/gm, "Cast this spell only if you've cast a spell this turn."],
   // In one combat a creature attacks or it blocks (CR 508.1d, 509.1c).
-  [/^(This creature|~) attacks or blocks each combat if able\.$/gm, '$1 attacks each combat if able.\n$1 blocks each combat if able.'],
+  [/^(?:[^\n—.,]+ — )?(This creature|~) attacks or blocks each combat if able\.$/gm, '$1 attacks each combat if able.\n$1 blocks each combat if able.'],
   // Chosen as the instruction is followed, or just before it (CR 608.2d). Never of a target, which is chosen earlier.
   [/^(Destroy all creatures|Creatures) of the creature type of your choice(?=[^\n.]*\.$)(?![^\n]*\btarget)/gm, 'Choose a creature type. $1 of the chosen type'],
   [/^(Return all permanents) of the color of your choice (?=to their owners' hands\.$)/gm, 'Choose a color. $1 of the chosen color '],

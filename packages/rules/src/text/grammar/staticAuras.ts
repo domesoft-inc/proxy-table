@@ -54,6 +54,11 @@ const madeArtifact: P<StaticRead> = map(seq(enchantedThing, lit('is a'), opt(wor
       { layer: '6', affected: HOST, modify: { k: 'removeAbilities', which: 'all' } }, given(abilities),
     ] };
   });
+/** "Equipped permanent isn't a planeswalker and is a creature in addition to its other types" (CR 205.1b, 306.4): both in layer 4. */
+const noWalker: P<StaticRead> = map(seq(word('equipped', 'enchanted'), lit("permanent isn't a planeswalker and is a creature in addition to its other types")), ([t]) => {
+  const affected = { t: t as 'equipped' | 'enchanted', noun: 'permanent' as const };
+  return { mods: [{ layer: '4', affected, modify: { k: 'removeTypes', supertypes: [], types: ['planeswalker'], subtypes: [] } }, { layer: '4', affected, modify: { k: 'addTypes', supertypes: [], types: ['creature'], subtypes: [] } }] };
+});
 const onlyEnchantment: P<StaticRead> = map(seq(enchantedThing, lit('is an enchantment and loses all other card types')), () =>
   ({ mods: [{ layer: '4', affected: HOST, modify: { k: 'setTypes', supertypes: null, types: ['enchantment'], subtypes: null } }] }));
 
@@ -70,4 +75,4 @@ const facesAgain: P<StaticRead> = map(seq(lit('if an opponent would face a villa
 
 const keepsCounters: P<StaticRead> = map(lit("counters remain on ~ as it moves to any zone other than a player's hand or library"), () => ({ mods: [rule({ k: 'keepsCounters' })] }));
 
-export const auraStatics: P<StaticRead>[] = [keepsCounters, facesAgain, firstDraw, byTheirHand, overItsToughness, attackTheirs, noCasting, monarchs, attackersHave, namedCostMore, madeArtifact, onlyEnchantment, secondAura];
+export const auraStatics: P<StaticRead>[] = [keepsCounters, facesAgain, firstDraw, byTheirHand, overItsToughness, attackTheirs, noCasting, monarchs, attackersHave, namedCostMore, noWalker, madeArtifact, onlyEnchantment, secondAura];

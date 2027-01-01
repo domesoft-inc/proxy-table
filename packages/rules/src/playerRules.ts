@@ -431,7 +431,7 @@ export function cantBeMadeToSacrifice(state: GameState, lib: CardLibrary, id: Ob
 /** "Triggered abilities you control can't cause you to sacrifice or exile creature tokens you control" (CR 101.2), said of the ability that resolves now. */
 export function keptFromOwnTriggers(state: GameState, lib: CardLibrary, id: ObjId): boolean {
   const top = findObject(state, state.zones.stack[state.zones.stack.length - 1] ?? '');
-  if (top?.stack?.kind !== 'triggered' || findObject(state, id)?.zone !== 'battlefield') return false;
+  if (top?.stack?.kind !== 'triggered' || top.stack.atOnce !== undefined || findObject(state, id)?.zone !== 'battlefield') return false;
   const force = rulesInForce(state, lib).filter((f) => f.rule.k === 'cantCauseSacrifice' && f.rule.yourTriggers && f.controller === top.controller);
   if (force.length === 0) return false;
   const d = chars(state, lib, id);

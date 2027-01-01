@@ -574,7 +574,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       // "Target creature becomes a copy of another target creature": two targets, in the order of the words (CR 115.3).
       case 'becomeCopy': { const what = ref(s.what); return { ...s, what, of: ref(s.of) }; }
       case 'token': {
-        const made = s.spec.copyOf ? { ...s, spec: { ...s.spec, copyOf: ref(s.spec.copyOf) } } : s;
+        const made = { ...(s.spec.copyOf ? { ...s, spec: { ...s.spec, copyOf: ref(s.spec.copyOf) } } : s), ...(s.blocking ? { blocking: ref(s.blocking) } : {}) };
         const copied = made.attachTo ? { ...made, attachTo: ref(made.attachTo) } : made;
         if (copied.under !== 'targetPlayer' && copied.under !== 'targetOpponent') return copied;
         const w = who<{ who: PlayerRef; whoRef?: Ref }>({ who: copied.under, ...(copied.underRef ? { whoRef: copied.underRef } : {}) });

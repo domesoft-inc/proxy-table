@@ -1,15 +1,19 @@
 // What more of the well-played cards do that no other instruction does (text/grammar/laterPlayed.ts reads them).
 import { makePrompt } from '../agenda.js';
-import { controllerOf } from '../characteristics.js';
+import { chars, controllerOf } from '../characteristics.js';
 import { giveControl, mayTake, type ControlChange } from '../control.js';
 import { copiableValuesOf } from '../copyValues.js';
 import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
-import type { Seat } from '../state.js';
-import { apnapOrder, findObject, getObject, isPlaying, nextSeat } from '../state.js';
+import { countersForbidden, rulesInForce } from '../playerRules.js';
+import { putCounters } from '../replaceTasks.js';
+import type { ObjId, Seat } from '../state.js';
+import { apnapOrder, COLORS, countersOn, findObject, getObject, isPlaying, nextSeat } from '../state.js';
 import { rollDice } from './chance.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, MANUAL, objectsOf, players } from './context.js';
+import { askFor, chosenOf, MANUAL, objectsOf, players } from './context.js';
+
+const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 
 /** The next creatures or planeswalkers to enter this turn do so as copies of that one (enterCopy.ts). */
 export function mirror(run: Run, step: StepOf<'mirror'>): Out {
@@ -44,6 +48,45 @@ export function passAround(run: Run, step: StepOf<'passAround'>, answers: Answer
   if (changes.length > 0) giveControl(state, lib, changes, { source: run.self, controller: run.you, duration: 'permanent' });
   run.memo.them = changes.map((c) => c.obj);
   return 'next';
+}
+
+/**
+ * One of the filter's permanents of each color gets a counter, all chosen first and all at once (CR 608.2d, 608.2e);
+ * one of several colors may be the one chosen for each of them. With so many different ones given a counter the game is won.
+ */
+export function counterPerColor(run: Run, step: StepOf<'counterPerColor'>, answers: Answer[] | null): Out {
+  const { state, lib, memo } = run;
+  const at = (memo.scr ??= { chosen: [], n: 0 }) as { chosen: ObjId[]; n: number };
+  let said = answers;
+  for (; at.n < COLORS.length; at.n++) {
+    const color = COLORS[at.n] as typeof COLORS[number];
+    const from = objectsOf(run, { t: 'each', filter: { ...step.filter, colors: [color] } });
+    if (from.length === 0) continue;
+    if (from.length > 1 && !said) {
+      return askFor(run, makePrompt(state, {
+        seat: run.you, for: run.obj.id, title: 'choosing for an effect',
+        body: { k: 'chooseObjects', from, min: 1, max: 1, text: 'Choose the ' + COLOR_WORDS[color] + ' one that gets a ' + step.kind + ' counter.' }, default: { k: 'chooseObjects', objs: from.slice(0, 1) },
+      }));
+    }
+    at.chosen.push(chosenOf(said, 0).find((id) => from.includes(id)) ?? from[0] as ObjId);
+    said = null;
+  }
+  const ids = [...new Set(at.chosen)];
+  const before = ids.map((id) => countersOn(getObject(state, id), step.kind));
+  for (const id of ids) if (!countersForbidden(state, lib, { obj: id }, step.kind, rulesInForce(state, lib))) putCounters(state, lib, id, step.kind, at.chosen.filter((x) => x === id).length, run.you);
+  const given = ids.filter((id, i) => countersOn(getObject(state, id), step.kind) > (before[i] ?? 0));
+  memo.scr = null;
+  memo.them = given;
+  return step.winAt !== undefined && given.length >= step.winAt ? [{ op: 'winGame', who: 'you' }] : 'next';
+}
+
+/** A token copy of one of those creatures, with what they all have together as its power and toughness (CR 707.9). */
+export function copySummed(run: Run, step: StepOf<'copySummed'>): Out {
+  const { state, lib } = run;
+  const those = run.memo.them.filter((id) => findObject(state, id)?.zone === 'battlefield').map((id) => chars(state, lib, id));
+  if (those.length === 0) return 'next';
+  const sum = (k: 'power' | 'toughness'): number => those.reduce((n, d) => n + (d[k] ?? 0), 0);
+  return [{ op: 'token', n: 1, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'oneOf', of: { t: 'it' } }, except: { mods: [{ k: 'setPT', power: sum('power'), toughness: sum('toughness') }, ...step.more] } } }];
 }
 
 /** Every player rolls; an opponent whose result nobody beats isn't attacked by this creature in this combat, nor are their planeswalkers. */
