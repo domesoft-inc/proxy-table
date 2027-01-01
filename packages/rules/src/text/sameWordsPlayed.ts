@@ -31,6 +31,10 @@ function kindsNamed(said: string): readonly string[] | null {
 }
 
 export const PLAYED_WORDS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  [/\b(the total mana value of) those exiled cards\b/g, '$1 those cards'],
+  [/\b(This ability can't be copied) and (X can't be 0\.)/g, '$1. $2'],
+
+  [/\b([Ww]henever you cast an? [a-z ]*?spell) or activate an ability, if that spell's mana cost or that ability's activation cost contains \{X\}, copy that spell or ability\b/g, '$1 with {X} in its mana cost and whenever you activate an ability with {X} in its activation cost, copy it'],
   // Who sacrifices chooses anyway (CR 701.21a).
   [/\b(sacrifices an? [a-z]+) of their choice (that dealt (?:combat )?damage to you this turn)\b/g, '$1 $2'],
   // An amount said of what was spoken of.

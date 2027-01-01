@@ -903,7 +903,7 @@ export interface TurnState {
   /** An extra phase has begun this turn. */
   hadExtraPhase?: true;
   /** The phase being played is an extra one (CR 500.8); resume: the step the turn goes on with once no extra phase is left. */
-  extraPhase?: { resume: Step; /** Of this beginning phase only the upkeep step is played. */ only?: true };
+  extraPhase?: { resume: Step; /** Nothing else can attack in it, as the controller of what made it says it. */ onlyAttack?: { filter: ObjectFilter; controller: Seat }; /** Of this beginning phase only the upkeep step is played. */ only?: true };
   /** Turns, steps and phases players are still to skip, each used up by one skip (CR 614.10a). */
   skips?: SkipEffect[];
   /** The player who took the first turn (CR 103.1). */
@@ -918,7 +918,7 @@ export interface TurnState {
  * mains: it waits until that many main phases more have ended ("after the second main phase this turn").
  */
 /** upkeep: a beginning phase of which only that step is played (CR 500.10). */
-export interface ExtraPhase { phase: 'combat' | 'main' | 'beginning' | 'upkeep'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number }
+export interface ExtraPhase { phase: 'combat' | 'main' | 'beginning' | 'upkeep'; untap?: ObjId[]; begins?: ExtraTurnRider; mains?: number; onlyAttack?: { filter: ObjectFilter; controller: Seat } }
 /** One turn, step or phase a player is still to skip (CR 614.10). turn: only in the turn of that number ("this turn"). by: the name of what said so, for the log. */
 export interface SkipEffect { seat: Seat; what: SkipWhat; turn?: number; by: string; /** Every one of them in the seat's next turn; turn is filled in as that turn begins. */ all?: true }
 /** A delayed trigger for the end step of one extra turn (CR 603.7), made when that turn begins; with no instructions, none. skips: what does not happen in that turn (CR 614.10). */
@@ -1402,6 +1402,8 @@ export interface RuleEffect {
     after?: 'exile' | 'bottom';
     /** Only spells of this description; and only so many more of the cards (castWays.ts usePermission counts down). */
     only?: ObjectFilter; uses?: number;
+    /** One spell of each nonland card type: those a spell was cast as already. */
+    eachType?: string[];
     /** Ends as source exiles another card with its ability (effects/cards.ts impulse). */
     untilNext?: true; /** Only on turns the player attacked with a commander. */ commanderTurns?: true; /** Only on turns the player attacked with so many of these. */ attackTurns?: { with: ObjectFilter; n: number };
     /** Not as an Adventure: the leave to play a card that went on one (CR 716.3d). */ frontOnly?: true;

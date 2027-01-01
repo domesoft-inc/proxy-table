@@ -604,7 +604,7 @@ interface Fact {
   toPlayer?: true;
   level?: number;
   /** For an ability activated: a mana ability, or what else is asked of it. */
-  activated?: 'mana' | { exhaust: boolean; loyalty: boolean; powerUp?: boolean };
+  activated?: 'mana' | { exhaust: boolean; loyalty: boolean; powerUp?: boolean; withX?: boolean };
   step: GameState['turn']['step'] | null;
   /** For a land that entered: it was played (CR 305.1). */
   played?: boolean;
@@ -990,7 +990,7 @@ function factsOf(e: GameEvent, find: (id: ObjId) => Derived | null, around: Arou
       // CR 602.2b: the ability is activated; the event is about its source, as it is or last was.
       const st = findObject(around.state, b.obj)?.stack;
       const subject = st ? (st.source !== null ? find(st.source) : null) ?? st.sourceLki : null;
-      return [{ ...base, ev: 'activates', ...(st?.ability?.kind === 'activated' ? { activated: { exhaust: st.ability.exhaust === true, powerUp: st.ability.powerUp === true, loyalty: st.ability.loyalty !== undefined } } : {}), subject, player: b.controller, bindings: { player: { player: b.controller }, setOff: { obj: b.obj }, ...(subject ? { it: { obj: subject.id } } : {}) } }, ...dilemma(st?.modes ?? [])];
+      return [{ ...base, ev: 'activates', ...(st?.ability?.kind === 'activated' ? { activated: { exhaust: st.ability.exhaust === true, powerUp: st.ability.powerUp === true, loyalty: st.ability.loyalty !== undefined, withX: (st.ability.cost.mana ?? []).some((m) => m.kind === 'x') } } : {}), subject, player: b.controller, bindings: { player: { player: b.controller }, setOff: { obj: b.obj }, ...(subject ? { it: { obj: subject.id } } : {}) } }, ...dilemma(st?.modes ?? [])];
     }
     case 'mana': {
       // CR 605.1a, 605.3b: activating a mana ability is activating an ability, though nothing goes on the stack.

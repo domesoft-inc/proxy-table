@@ -213,6 +213,8 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       exhaust?: true;
       /** "Power-up — ...": activated only once for as long as it is that object, for its permanent's mana cost less on the turn that entered (CR 702.193a). */
       powerUp?: true;
+      /** "This ability can't be copied" (CR 707.10). */
+      noCopy?: true;
       /** "Activate only once" (CR 602.5b): the same limit on an ability that is no exhaust ability. */
       onlyOnce?: true;
       /** "Activate only as an instant", of a mana ability: only with priority, never while a cost is being paid (CR 605.3a). */
@@ -665,6 +667,8 @@ export type StepIR =
       /** "If that spell would be put into a graveyard, ... instead" (CR 614.1a): exiled, or on the bottom of its owner's library. */
       after?: 'exile' | 'bottom';
       only?: ObjectFilter; uses?: number;
+      /** "For each nonland card type, you may cast a spell of that type": one of each, which type a spell is cast as being its caster's choice. */
+      eachType?: true;
       /** With what linked: "spells you cast this way cost {2} less to cast" (CR 601.2f). */
       less?: CostSymbol[] }
   /**
@@ -690,6 +694,8 @@ export type StepIR =
       any?: true;
       /** "Up to two spells": with any, no more than this many. */
       max?: number;
+      /** "Up to X": the same, worked out as the instruction begins. */
+      maxOf?: Quantity;
       /** The engine's own, with any and copy: the cards a copy of which was already cast. */
       except?: string[];
       /** "You may play ...": a land among them may be played instead, where a land could be (CR 305.2, 305.3). */
@@ -744,6 +750,8 @@ export type StepIR =
   | { op: 'exileUntilAlike' }
   /** "For each of those cards, pay 4 life or put the card on top of your library": cards in the controller's hand (CR 119.4). */
   | { op: 'keptForLife'; what: Ref; life: number }
+  /** "Double the value of X" of a spell on the stack (CR 107.3, 107.3m): also what the permanent it becomes makes of its X. */
+  | { op: 'doubleX'; what: Ref }
   /** The card the source Aura enchants in a graveyard is returned under your control with the Aura on it, which enchants that permanent from then on. */
   | { op: 'animate'; tapped?: true;
       /** "It becomes an Aura with 'enchant creature put onto the battlefield with ~'. Put target creature card from a graveyard onto the battlefield ... and attach ~ to it": this card, and the source is an Aura from then on. */
@@ -1444,6 +1452,8 @@ export type StepIR =
       /** "At the beginning of that combat, untap all creatures you control": judged as that phase begins (CR 603.7). */
       untapEach?: ObjectFilter;
       /** Of an upkeep step: "after this step", not after the phase (CR 500.9). */ soon?: true;
+      /** "Only land creatures can attack during that combat phase" (CR 508.1c). */
+      onlyAttack?: ObjectFilter;
       /** "After the second main phase this turn": not after the phase being played (CR 500.8). */
       after?: 'secondMain' }
   /**
@@ -1988,6 +1998,8 @@ export type Quantity =
   /** of: only those the player of that reference controls ("creatures target player controls"). */
   | { count: ObjectFilter; of?: Ref; /** "The number of counters among creatures target player controls": the counters on them, not the things (CR 122.1). */ counters?: true; /** "The number of differently named tokens": each name once. */ distinct?: true; /** "Three or more lands with the same name": how many the name most of them share has (CR 201.2). */ sameName?: true }                             // "for each ..."
   | { stat: 'power' | 'toughness' | 'manaValue'; of: Ref }
+  /** "| 1-9 | X is one. | 10-20 | X is two." (CR 706.3): the number a results table gives X: [least result, X] for each row, lowest first. */
+  | { rolledRow: [number, number][] }
   /** "Its base power": what its power is set to, before counters and what only adds to it (CR 208.4b). */
   | { basePowerOf: Ref }
   /** "For each Aura you controlled that was attached to it": what was attached to the permanent that left, as it left (CR 603.10a, 608.2h). */
@@ -2548,7 +2560,7 @@ export interface TriggerIR {
   /** For dealtDamage: the damage is dealt to a player, the one whose names ("whenever you're dealt damage", CR 120.3); all the combat damage of one step is one such event (CR 510.2). */
   toPlayer?: true;
   /** For activates: only of this kind: any that is no mana ability (CR 605.1a), a loyalty ability (CR 606.1), an exhaust ability (CR 702.177a). */
-  activated?: 'notMana' | 'loyalty' | 'exhaust' | 'powerUp';
+  activated?: 'notMana' | 'loyalty' | 'exhaust' | 'powerUp' | /** "With {X} in its activation cost" (CR 107.3a). */ 'withX';
   /** For draws: "except the first one they draw in each of their draw steps". */
   pastDrawStep?: true;
   /** For leaves: "without dying": it went anywhere but a graveyard (CR 700.4). */

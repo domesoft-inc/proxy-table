@@ -93,7 +93,7 @@ function eventText(w: TriggerIR, h: Words): string | null {
     case 'crime': return 'Whenever ' + who + ' commit' + s + ' a crime';
     case 'losesLife': return 'Whenever ' + (w.oneOrMore ? 'one or more ' + (w.whose === 'opponent' ? 'opponents' : 'players') + ' lose life' : who + ' lose' + s + ' life');
     case 'tapsForMana': return 'Whenever ' + who + ' tap' + s + ' ' + thing + ' for mana';
-    case 'activates': return 'Whenever ' + who + ' activate' + s + (w.activated === 'loyalty' ? ' a loyalty ability' : w.activated === 'exhaust' ? ' an exhaust ability' : w.activated === 'powerUp' ? ' a power-up ability' : ' an ability' + (f ? ' of ' + thing : '') + (w.activated ? " that isn't a mana ability" : ''));
+    case 'activates': return 'Whenever ' + who + ' activate' + s + (w.activated === 'loyalty' ? ' a loyalty ability' : w.activated === 'exhaust' ? ' an exhaust ability' : w.activated === 'withX' ? ' an ability with {X} in its activation cost' : w.activated === 'powerUp' ? ' a power-up ability' : ' an ability' + (f ? ' of ' + thing : '') + (w.activated ? " that isn't a mana ability" : ''));
     case 'playsLand': return 'Whenever ' + who + ' play' + s + ' a land' + fromText(w);
     case 'attacks': {
       if (w.alongside) return 'Whenever ~ and at least ' + w.alongside[1] + ' other creatures attack';

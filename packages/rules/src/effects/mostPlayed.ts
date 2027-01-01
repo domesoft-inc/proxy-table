@@ -22,6 +22,15 @@ export function hold(run: Run, step: StepOf<'hold'>): Out {
   return 'next';
 }
 
+/** "Double the value of X" (CR 107.3): of a spell still on the stack. */
+export function doubleX(run: Run, step: StepOf<'doubleX'>): Out {
+  for (const id of objectsOf(run, step.what)) {
+    const st = findObject(run.state, id)?.stack;
+    if (typeof st?.x === 'number') st.x *= 2;
+  }
+  return 'next';
+}
+
 /** Cards exiled from the top one after the other, until one is taken or two have the same name (CR 201.2a, 608.2c). */
 export function exileUntilAlike(run: Run, _step: StepOf<'exileUntilAlike'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;

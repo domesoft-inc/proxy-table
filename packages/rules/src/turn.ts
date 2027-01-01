@@ -202,7 +202,7 @@ function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step, skippe
     goTo(state, lib, resume);
     return;
   }
-  t.extraPhase = { resume, ...(extra.phase === 'upkeep' ? { only: true as const } : {}) };
+  t.extraPhase = { resume, ...(extra.onlyAttack ? { onlyAttack: extra.onlyAttack } : {}), ...(extra.phase === 'upkeep' ? { only: true as const } : {}) };
   t.hadExtraPhase = true;
   emit(state, 'public', { k: 'note', text: capital(phaseWords([extra])) + ' begins.' });
   for (const id of extra.untap ?? []) {

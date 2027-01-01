@@ -3,6 +3,7 @@
 // turn or a phase too many, or one too few, is not something the table shrugs off.
 import type { ConditionIR, ObjectFilter, PlayerRef, Quantity, SkipWhat, StaticIR, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
+import { filterPhrase } from './filter.js';
 import { alt, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { asLongAs } from './condition.js';
 import { counterKind } from './counterWords.js';
@@ -113,6 +114,12 @@ const phaseWithUntap: P<Steps> = map(
   ([[extra], , , , filter]) => (extra?.op !== 'extraPhase' || extra.untap || extra.phases[0] !== 'combat' ? null : one({ ...extra, untapEach: filter })),
 );
 
+/** "... there is an additional combat phase. Only land creatures can attack during that combat phase" (CR 508.1c). */
+const phaseForSome: P<Steps> = map(
+  seq(extraPhase, punct('.'), word('only'), filterPhrase, lit('can attack during that combat phase')),
+  ([[extra], , , f]) => (extra?.op !== 'extraPhase' || extra.phases[0] !== 'combat' || !f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : one({ ...extra, onlyAttack: f.f })),
+);
+
 const leaveCombat: P<Steps> = map(seq(word('remove'), objectRef, lit('from combat')), ([, what]) => one({ op: 'removeFromCombat', what }));
 
 /** The clauses of this file; effect.ts lists them. */
@@ -123,7 +130,7 @@ export const turnClauses: P<Steps>[] = [map(extraTurn, one), extraPhase, skipNex
 const extraTurnWithout: P<Steps> = map(
   seq(extraTurn, punct('.'), lit('skip the'), alt(map(lit('untap step'), () => 'untap' as const), map(lit('upkeep step'), () => 'upkeep' as const), map(lit('draw step'), () => 'draw' as const), map(lit('combat phase'), () => 'combat' as const)), lit('of that turn')),
   ([turn, , , skip]) => (turn.n !== undefined || turn.who !== 'you' ? null : one({ ...turn, skip })));
-export const turnSentences: P<Steps> = alt(extraTurnWithEndStep, extraTurnWithout, phaseWithUntap);
+export const turnSentences: P<Steps> = alt(extraTurnWithEndStep, extraTurnWithout, phaseWithUntap, phaseForSome);
 
 // ---------------------------------------------------------------------------------------------
 // Static abilities (CR 614.10): "skip your draw step", "players skip their untap steps"

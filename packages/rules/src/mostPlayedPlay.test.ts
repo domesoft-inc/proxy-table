@@ -511,3 +511,94 @@ it('a copy of a permanent spell with more than it says (CR 707.10f)', () => {
   until(t, (s) => s.turn.step === 'end');
   expect(two()).toHaveLength(1);
 });
+
+it('one spell of each card type from among exiled cards (CR 205.2a, 611.2a)', () => {
+  const text = 'Exile the top six cards of your library. You may put a land card from among them onto the battlefield. Until end of turn, for each nonland card type, you may cast a spell of that type from among the exiled cards without paying its mana cost.';
+  const deck = [being('Ox'), being('Elk'), land('Glade'), readCard('Golem', 'Artifact Creature — Golem', '{5}', '', '3/3'), gain('Song', 2), gain('Hymn', 4), being('Under')];
+  const t = playedWhole({ hands: [[spell(text, '{6}{U}{U}', 'Augur')], []], libraries: [deck, []] });
+  t.cast(0, 'Augur', pick('Glade'));
+  expect(of(t, 'Glade').zone).toBe('battlefield');
+  const castable = (): string[] => legalActions(t.sc.state, t.sc.lib, 0).flatMap((h) => (h.action.t === 'cast' ? t.names([h.action.obj]) : [])).sort();
+  expect(castable()).toEqual(['Elk', 'Golem', 'Hymn', 'Ox', 'Song']);
+  t.cast(0, 'Song');
+  expect(castable()).toEqual(['Elk', 'Golem', 'Ox']);
+  t.cast(0, 'Ox');
+  // Only as the artifact spell now: both creatures were not.
+  expect(castable()).toEqual(['Golem']);
+  t.cast(0, 'Golem');
+  expect(castable()).toEqual([]);
+  expect([t.life(0), exiled(t).sort()]).toEqual([42, ['Elk', 'Hymn']]);
+});
+
+it('a table that gives X (CR 706.3)', () => {
+  const text = '{4}, {T}: Roll a d20. Each opponent exiles cards from the top of their library until they exile an instant or sorcery card, then shuffles the rest into their library. You may cast up to X instant and/or sorcery spells from among cards exiled this way without paying their mana costs.\n1—9 | X is one.\n10—19 | X is two.\n20 | X is three.';
+  const wand = thing('Wand', text);
+  const t = playedWhole({ players: 3, battlefield: [[wand], [], []], libraries: [[], [land('L1'), gain('One', 1), gain('Later', 9)], [land('L2'), gain('Two', 2)]] } as never);
+  t.activate(0, 'Wand', 0, (p, x) => (p.body.k === 'chooseObjects' && p.body.from.length > 0 ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : void x));
+  const rolled = JSON.stringify(t.sc.state.objects).length > 0 ? t.life(0) - 40 : 0;
+  // One of them, or both with a 10 or more.
+  expect([1, 2, 3]).toContain(rolled);
+  expect([names(t, 'library', 1).sort(), names(t, 'library', 2)]).toEqual([['L1', 'Later'], ['L2']]);
+  expect(exiled(t)).toHaveLength(rolled === 3 ? 0 : 1);
+});
+
+it("a spell out of another player's hand (CR 608.2g, 400.2)", () => {
+  const text = "Whenever this creature deals combat damage to a player, look at that player's hand. You may cast a spell from among those cards without paying its mana cost.";
+  const t = playedWhole({ battlefield: [[being('Oni', '4/4', text)], []], hands: [[], [being('Ox', '5/5'), land('Glade'), gain('Song', 2)]] });
+  fight(t, [['Oni', 1]], [], (p) => (p.body.k === 'chooseObjects' && p.body.max === 1 ? { k: 'chooseObjects', objs: p.body.from.filter((id) => t.names([id])[0] === 'Ox') } : undefined));
+  const ox = of(t, 'Ox');
+  expect([ox.controller, ox.owner, ox.zone, names(t, 'hand', 1).sort()]).toEqual([0, 1, 'battlefield', ['Glade', 'Song']]);
+  const q = t.asked.find((p) => p.title === 'choosing a card to cast');
+  expect([q?.seat, q?.private]).toEqual([0, true]);
+});
+
+it('an ability copied X times, which no copy is made of (CR 707.10)', () => {
+  const text = "{X}{X}, {T}: Copy target activated or triggered ability you control X times. You may choose new targets for the copies. This ability can't be copied and X can't be 0.";
+  const t = playedWhole({ battlefield: [[being('Mime', '2/4', text), being('Mime 2', '2/4', text), thing('Bell', '{0}: You gain 3 life.')], []] });
+  const index = (name: string): number => { const a = legalActions(t.sc.state, t.sc.lib, 0).find((h) => h.action.t === 'activate' && h.action.obj === t.sc.id(name))?.action; return a?.t === 'activate' ? a.ability : 0; };
+  t.d.act(0, { t: 'activate', obj: t.sc.id('Bell'), ability: 0 });
+  const bell = t.sc.state.zones.stack[0] as string;
+  t.activate(0, 'Mime', index('Mime'), (p) => (p.body.k === 'x' ? { k: 'x', x: 2 } : p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: bell }]] } : undefined));
+  until(t, () => true);
+  expect(t.life(0)).toBe(49);
+});
+
+it('a choice that hands a spell to somebody else (CR 701.55a)', () => {
+  const text = 'Each opponent faces a villainous choice — They exile cards from the top of their library until they exile a nonland card, then you may cast that card without paying its mana cost, or that player exiles the top four cards of their library and ~ deals damage equal to the total mana value of those exiled cards to that player.'.replaceAll('~', 'Snare');
+  const play = (mode: number): PlayTable => {
+    const t = playedWhole({ hands: [[spell(text, '{2}{R}{R}', 'Snare')], []], libraries: [[], [land('L1'), being('Ox', '5/5', '', 'Creature — Ox', '{3}{G}'), being('Elk'), being('Cat'), being('Dog')]] });
+    t.cast(0, 'Snare', both((p) => (p.body.k === 'modes' ? { k: 'modes', modes: [mode] } : undefined), say(true)));
+    return t;
+  };
+  const a = play(0);
+  expect([of(a, 'Ox').controller, exiled(a), a.life(1)]).toEqual([0, ['L1'], 40]);
+  const b = play(1);
+  expect([exiled(b).length, b.life(1)]).toEqual([4, 32]);
+});
+
+it('one more combat for some creatures only (CR 500.8, 508.1c)', () => {
+  const text = 'Whenever this creature deals combat damage to a player, untap all lands you control. After this phase, there is an additional combat phase. Only land creatures can attack during that combat phase.';
+  const t = playedWhole({ battlefield: [[being('Bumi', '5/4', text), being('Rested'), readCard('Walker', 'Land Creature — Dryad', '', '', '1/1')], []] });
+  t.d.act(0, { t: 'pass' });
+  until(t, (s) => s.turn.step === 'endCombat', (p) => (p.body.k === 'attackers' ? { k: 'attackers', attacks: [{ id: t.sc.id('Bumi'), target: { player: 1 } }] } : undefined));
+  let offered: string[] = [];
+  until(t, (s) => s.turn.step === 'main2', (p) => { if (p.body.k === 'attackers') offered = t.names(p.body.options.map((o) => o.id)); return undefined; });
+  expect([t.life(1), offered]).toEqual([35, ['Walker']]);
+});
+
+it('X doubled, and copied where it was paid (CR 107.3, 107.3m)', () => {
+  const text = "Whenever you cast a permanent spell with a mana cost that contains {X}, double the value of X.\nWhenever you cast an instant or sorcery spell or activate an ability, if that spell's mana cost or that ability's activation cost contains {X}, copy that spell or ability. You may choose new targets for the copy.";
+  const hydra = readCard('Hydra', 'Creature — Hydra', '{X}{G}', 'This creature enters with X +1/+1 counters on it.', '0/0');
+  const t = playedWhole({ battlefield: [[thing('Bloom', text, 'Enchantment', '{2}{G}'), thing('Well', '{X}, {T}: You gain X life.'), thing('Bell', '{1}: You gain 10 life.')], []], hands: [[hydra, readCard('Gush', 'Sorcery', '{X}{U}', 'You gain X life.'), gain('Song', 1)], []], pools: ['U'.repeat(20) + 'G'.repeat(9), ''] } as never);
+  const x3: Chooser = (p) => (p.body.k === 'x' ? { k: 'x', x: 3 } : undefined);
+  t.cast(0, 'Hydra', x3);
+  expect(countersOf(t, 'Hydra')).toBe(6);
+  t.cast(0, 'Gush', x3);
+  expect(t.life(0)).toBe(46);
+  t.cast(0, 'Song');
+  expect(t.life(0)).toBe(47);
+  t.activate(0, 'Well', 0, x3);
+  expect(t.life(0)).toBe(53);
+  t.activate(0, 'Bell', 0);
+  expect(t.life(0)).toBe(63);
+});

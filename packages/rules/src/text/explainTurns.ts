@@ -1,8 +1,8 @@
 // The words for extra turns and phases, skipping, ending the turn and leaving combat (explain.ts).
-import type { EffectIR, PlayerRef, Quantity, Ref, RuleModIR, SkipWhat, StepIR } from '../ir.js';
+import type { EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, RuleModIR, SkipWhat, StepIR } from '../ir.js';
 
 type TurnStep = Extract<StepIR, { op: 'extraTurn' | 'extraPhase' | 'endTurn' | 'endCombat' | 'skip' | 'removeFromCombat' }>;
-export interface TurnWords { ref: (r: Ref) => string; player: (p: PlayerRef) => string; amount: (q: Quantity) => string; chain: (e: EffectIR) => string }
+export interface TurnWords { ref: (r: Ref) => string; filter: (f: ObjectFilter) => string; player: (p: PlayerRef) => string; amount: (q: Quantity) => string; chain: (e: EffectIR) => string }
 
 const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const num = (n: number): string => NUMBERS[n] ?? String(n);
@@ -28,6 +28,7 @@ export function turnStepText(s: TurnStep, w: TurnWords): string {
       if (s.soon) return 'there is an additional upkeep step after this step';
       if (s.phases[0] === 'end') return 'there is an additional end step after this step';
       if (s.untapEach || s.after) return (s.after ? 'after the second main phase this turn, there is ' : 'after this phase, there is ') + phasesText(s.phases) + (s.untapEach ? '. At the beginning of that combat, untap ' + w.ref({ t: 'each', filter: s.untapEach }) : '');
+      if (s.onlyAttack) return 'after this phase, there is ' + phasesText(s.phases) + '. Only ' + w.filter(s.onlyAttack) + ' can attack during that combat phase';
       return s.untap ? 'untap ' + w.ref(s.untap) + ' after this phase and there is ' + phasesText(s.phases) : 'after this phase, there is ' + phasesText(s.phases);
     case 'endTurn': return 'end the turn';
     case 'endCombat': return 'end the combat phase';

@@ -1090,7 +1090,14 @@ function villainous(text: string, t: readonly Token[], s: number, e: number, c: 
   for (let u = head.i + 1; u < e; u++) {
     const or = at(t, u, seq(punct(','), word('or')), c);
     if (or === null || or >= e) continue;
-    const modes = [t.slice(head.i, u), t.slice(or, e)].map((part) => { const said = saidOfThatPlayer(part); return { steps: chain(text, said, 0, said.length, c) }; });
+    const modes = [t.slice(head.i, u), t.slice(or, e)].map((part) => {
+      const said = saidOfThatPlayer(part);
+      const steps = chain(text, said, 0, said.length, c);
+      if (!steps.some((s) => s.op === 'manual')) return { steps };
+      // "They exile cards from the top of their library until they exile a nonland card, then you may cast that card ...": over more than one instruction.
+      const once = [...saidOfThatPlayer(part.slice(0, 2)), ...part.slice(2)];
+      return { steps: effectBody(text, once, c, 0, once.length).steps };
+    });
     if (modes.every((m) => m.steps.length > 0 && !JSON.stringify(m).includes('"op":"manual"'))) return { op: 'modal', who: head.v[0], min: 1, max: 1, modes };
   }
   return null;

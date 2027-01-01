@@ -48,7 +48,7 @@ const spellRef: P<Ref> = alt<P<Ref>[]>(
 const howOften: P<Quantity> = alt<P<Quantity>[]>(
   map(word('twice'), () => 2),
   map(lit("for each time you've cast your commander from the command zone this game"), () => ({ commanderCasts: 'you' as const })),
-  map(seq(amount, word('times')), ([n]) => (typeof n === 'number' ? n : null)),
+  map(seq(amount, word('times')), ([n]) => (typeof n === 'number' || (typeof n === 'object' && 'x' in n && Object.keys(n).length === 1) ? n : null)),
   // "For each other instant and sorcery spell you've cast before it this turn", "... you've cast this turn": of a cast trigger, which knows the spell.
   map(seq(lit('for each other'), filterPhrase, lit("you've cast"), opt(lit('before it')), lit('this turn')), ([, f, , before]) => {
     const { zone, ...rest } = f.f;
@@ -81,7 +81,7 @@ export const copyClauses: P<Steps>[] = [
   map(seq(word('copy'), spellRef, opt(howOften), opt(seq(opt(punct(',')), word('except'), opt(word('that')), lazy(() => spellExceptions)))), ([, what, n, but]): Steps | null => {
     if (but && what.t === 'bound') return null;
     // The storm count is known only to a trigger of the spell's own casting.
-    if (typeof n === 'object' && what.t !== 'it' && what.t !== 'self' && !('commanderCasts' in n)) return null;
+    if (typeof n === 'object' && what.t !== 'it' && what.t !== 'self' && !('commanderCasts' in n) && !('x' in n)) return null;
     return [copyStep(what, n, but ? { except: but[3] } : {})];
   }),
   // "Copy that spell if it targets a permanent or player, and you may choose new targets for the copy".

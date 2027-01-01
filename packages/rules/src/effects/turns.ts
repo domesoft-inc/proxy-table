@@ -78,7 +78,7 @@ export function extraPhase(run: Run, step: StepOf<'extraPhase'>): Out {
   if (many === null) return MANUAL('The game could not work out how many: ' + describe({ steps: [step] }) + '.');
   if (many <= 0) return 'next';
   const list = Array.from({ length: Math.min(many, MOST_PHASES) }, () => step.phases).flat().filter((p) => p !== 'end');
-  const phases: ExtraPhase[] = list.map((phase, i) => ({ phase, ...(i === 0 && untap.length > 0 ? { untap } : {}),
+  const phases: ExtraPhase[] = list.map((phase, i) => ({ phase, ...(step.onlyAttack && phase === 'combat' ? { onlyAttack: { filter: clone(step.onlyAttack), controller: run.you } } : {}), ...(i === 0 && untap.length > 0 ? { untap } : {}),
     ...(i === 0 && begins ? { begins } : {}), ...(mains > 0 ? { mains } : {}) }));
   addExtraPhases(state, phases);
   if (step.untap) memo.them = untap;

@@ -20,7 +20,7 @@ import { apart, candidatesFor, freed, payCost, planDeclarationPayment, planTakes
 import type { ConditionIR, CostIR, TriggerIR } from './ir.js';
 import { namesObjects } from './ir.js';
 import { matchBody } from './layers.js';
-import { condition } from './triggers.js';
+import { condition, matchesFilter } from './triggers.js';
 import { blockersAllowed } from './playerRules.js';
 import { dealDamage, shieldPick, shieldQuestion } from './damage.js';
 import { emit } from './events.js';
@@ -157,6 +157,8 @@ export const attackOptions: CombatModule['attackOptions'] = (state, lib) => {
     const d = at(b, id);
     if (!d || d.controller !== active || !isCombatCreature(d) || d.tapped || already.has(id)) continue;
     if (hasRule(state, rb, 'cantAttack', d)) continue;                 // CR 508.1c
+    const some = state.turn.extraPhase?.onlyAttack;
+    if (some && !matchesFilter(state, some.filter, d, { controller: some.controller, source: null })) continue;
     // CR 702.3b: with defender it attacks nobody, or only the players a rule lets it attack all the same.
     const held = cantAttack(d.keywords) && !hasRule(state, rb, 'ignoresDefender', d);
     const freed = held ? staticRulesOn(state, rb, 'ignoresDefender', d).flatMap((m) => (m.rule.defender === 'attackedYou' ? attackersLastTurn(state, m.src.controller) : [])) : [];

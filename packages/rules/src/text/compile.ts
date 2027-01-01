@@ -1265,6 +1265,12 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     const body = readActivated(text, lex(text), colon, c, modes);
     return body && body.kind === 'activated' ? { ...body, xMin: 1 } : null;
   }
+  const single = /\s*This ability can't be copied\./.exec(outsideQuotes(printed));
+  if (single) {
+    const text = printed.slice(0, single.index) + printed.slice(single.index + single[0].length);
+    const body = readActivated(text, lex(text), colon, c, modes);
+    return body && body.kind === 'activated' ? { ...body, noCopy: true } : null;
+  }
   // "Spend only black mana on X.", "Spend only mana of the chosen color to activate this ability.": said of the cost (CR 601.2f).
   const spend = ONLY_MANA.exec(outsideQuotes(printed));
   if (spend) {

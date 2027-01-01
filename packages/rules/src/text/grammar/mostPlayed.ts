@@ -1,5 +1,5 @@
 // Wordings of the most played cards that stand in no other file, each read in general (effects/mostPlayed.ts carries out what is new).
-import type { AbilityIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
+import type { AbilityIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import { CHOSEN_VALUE } from './chanceWords.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -129,5 +129,26 @@ export const withTheirCounters = (last: StepIR, more: Steps): StepIR | null => {
   return { ...last, body: { steps: [{ ...may, body: { steps: [...may.body.steps, ...more] } }] } };
 };
 
-export const mostClauses: P<Steps>[] = [atRandom, exiledUnder, castDiscarded, takesExiled, fewBlockers];
-export const mostAcross: P<Steps> = alt(millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);
+export const mostClauses: P<Steps>[] = [map(lit('double the value of x'), (): Steps => [{ op: 'doubleX', what: IT }]), atRandom, exiledUnder, castDiscarded, takesExiled, fewBlockers];
+/**
+ * "Each opponent exiles cards from the top of their library until they exile an instant or sorcery card, then shuffles the rest into
+ * their library. You may cast up to X instant and/or sorcery spells from among cards exiled this way without paying their mana costs" (CR 608.2g).
+ */
+const fromEachLibrary: P<Steps> = map(seq(alt(map(lit('each opponent'), () => 'eachOpponent' as const), map(lit('each player'), () => 'eachPlayer' as const)), lit('exiles cards from the top of their library until they exile'), word('a', 'an'), lazy(() => filterPhrase),
+  opt(seq(punct(','), lit('then shuffles the rest into their library'))), punct('.'), lit('you may cast'), alt(map(lit('any number of'), () => null), map(seq(lit('up to'), alt(number, map(word('x'), (): Quantity => ({ x: true })))), ([, n]) => n)),
+  alt(map(lit('instant and / or sorcery spells'), (): ObjectFilter => ({ types: ['instant', 'sorcery'] })), map(word('spells'), (): ObjectFilter => ({}))), lit('from among'), alt(lit('those cards'), lit('(the|those) cards exiled this way'), lit('cards exiled this way'), lit('the exiled cards')), lit('without paying their mana costs')),
+([who, , , f, rest, , , n, only]) => {
+  if (f.plural || f.f.controller !== undefined || f.f.zone !== undefined) return null;
+  return [
+    { op: 'eachDoes', who, body: { steps: [{ op: 'revealUntil', who: 'thatPlayer', until: f.f, exiles: true, to: 'exile', rest: rest ? 'shuffle' : 'aside' }] } },
+    { op: 'castNow', what: { t: 'result', of: 'exiled' }, free: true, optional: true, any: true, ...(n === null ? {} : typeof n === 'number' ? { max: n } : { maxOf: n }), ...(Object.keys(only).length > 0 ? { only } : {}) },
+  ];
+});
+/** "Look at that player's hand. You may cast a spell from among those cards without paying its mana cost" (CR 608.2g, 400.2): the cards are seen while this resolves, by who looks. */
+const castFromHand: P<Steps> = map(seq(lit('look at'), alt<P<{ who: PlayerRef }>[]>(map(lit("that player 's hand"), () => ({ who: 'thatPlayer' })), map(lit("that player's hand"), () => ({ who: 'thatPlayer' })), map(lit("target opponent's hand"), () => ({ who: 'targetOpponent' })), map(lit("target player's hand"), () => ({ who: 'targetPlayer' }))), punct('.'),
+  lit('you may cast'), word('a', 'an'), lazy(() => filterPhrase), lit('from among'), alt(word('them'), lit('those cards')), lit('without paying its mana cost')), ([, { who }, , , , f]) => {
+  const { zone, ...only } = f.f;
+  if (f.plural || zone !== 'stack' || only.controller !== undefined || only.onStack !== undefined) return null;
+  return [{ op: 'look', who, zone: 'hand', n: 0, by: 'you' }, { op: 'castNow', what: { t: 'aside' }, free: true, optional: true, ...(Object.keys(only).length > 0 ? { only: sortFilter(only) } : {}) }];
+});
+export const mostAcross: P<Steps> = alt(fromEachLibrary, castFromHand,millsThenDigs, untilTwoAlike, drawnPaidFor, copiesOfExiled, tradeWithYard, anotherPlayerHit);
