@@ -16,7 +16,7 @@
 import { ask, isWaiting, makePrompt, takeAnswers } from './agenda.js';
 import { allChars, chars } from './characteristics.js';
 import type { AnswerChecker, CombatModule } from './contracts.js';
-import { payCost, planDeclarationPayment, planTakes } from './costs.js';
+import { payCost, planDeclarationPayment, planTakes, tooMany } from './costs.js';
 import type { ConditionIR, CostIR, TriggerIR } from './ir.js';
 import { matchBody } from './layers.js';
 import { condition } from './triggers.js';
@@ -255,11 +255,11 @@ function attackTotal(state: GameState, lib: CardLibrary, attacks: AnswerOf<'atta
   for (const { id, target } of attacks) {
     const d = at(b, id);
     const c = d ? attackCost(state, rb, d, target) : null;
-    // Each of a swarm that attacks pays (swarm.ts): colored symbols only one more than a pool could hold, which nobody can pay.
+    // Each of a swarm that attacks pays (swarm.ts): of very many colored symbols the players settle it (costs.ts tooMany).
     if (c && howMany(d) > 1) {
       for (const s of c.mana ?? []) {
         if (s.kind === 'generic') costs.push({ ...c, mana: [{ ...s, n: forEach(s.n, d) }] });
-        else costs.push({ ...c, mana: Array.from({ length: Math.min(howMany(d), MAX_POOL + 1) }, () => ({ ...s })) });
+        else costs.push({ ...c, mana: Array.from({ length: Math.min(howMany(d), MAX_POOL) }, () => ({ ...s })), ...(howMany(d) > MAX_POOL ? { parts: [...c.parts, tooMany(s)] } : {}) });
       }
     } else if (c) costs.push(c);
   }

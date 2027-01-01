@@ -3,10 +3,11 @@
 // objects instead of what they stand for fails here: add its wording to the list.
 import { describe, expect, it } from 'vitest';
 import type { Action } from './actions.js';
+import { whyNot } from './casting.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { dealDamage } from './damage.js';
-import { goOn } from './engine.js';
+import { apply, goOn } from './engine.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameObject } from './state.js';
 import { howMany, MAX_POOL, stamp, tally, turnLog } from './state.js';
@@ -17,7 +18,7 @@ import { ABILITY_KEYWORDS, expandKeywords } from './builtin.js';
 import { canSwarm, divided, FOR_OTHERS, gather, separate, setMany, topUp } from './swarm.js';
 import { driver, everyoneStopsEverywhere } from './testing/harness.js';
 import { readCard } from './testing/play.js';
-import { basic, creature, expectInvariants, scenario, type CardSpec } from './testing/scenario.js';
+import { basic, creature, expectInvariants, scenario, token, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
 type Pick = (p: Prompt) => Answer | undefined;
@@ -715,12 +716,14 @@ describe('a choice of what to sacrifice, and a fix meanwhile', () => {
 });
 
 describe('a cost in coloured mana for each of very many', () => {
-  it('is never cut down to what a pool can hold', () => {
+  it('is paid by hand, and never cut down', () => {
     const tax = device('Spells you cast cost {G} more to cast for each creature you control.', 'Tax');
     const t = table([kiln, tax]);
-    t.crowd(MAX_POOL + 1, true);
-    const d = chars(t.sc.state, t.sc.lib, t.sc.id('Frog Kiln'));
-    expect(applyChanges([], 0, spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0))[0]).toHaveLength(MAX_POOL + 1);
+    t.crowd(MAX_POOL, true);
+    const ways = () => applyChanges([], 0, spellCostChanges(t.sc.state, t.sc.lib, chars(t.sc.state, t.sc.lib, t.sc.id('Frog Kiln')), 0, 0));
+    expect(ways()[0]).toHaveLength(MAX_POOL);
+    setMany(t.frogs()[0]!, MAX_POOL + 1);
+    expect(ways()).toEqual([]);
   });
 });
 
@@ -865,23 +868,59 @@ describe('what a stack was divided for', () => {
     separate(t.sc.state, t.frogs()[0]!.id, 2000);
     t.frogs()[0]!.counters = { '+1/+1': 1 };
     const d = chars(t.sc.state, t.sc.lib, t.sc.id('Frog Kiln'));
-    expect(applyChanges([], 0, spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0))[0]).toHaveLength(MAX_POOL + 1);
+    // 3000 more and not 1001 less 1001: too much to be paid by itself.
+    expect(applyChanges([], 0, spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0))).toEqual([]);
+    setMany(t.frogs()[1]!, 2500);
+    setMany(t.frogs()[0]!, 400);
+    t.frogs()[1]!.counters = { '+1/+1': 1 };
+    t.frogs()[0]!.counters = {};
+    expect(applyChanges([], 0, spellCostChanges(t.sc.state, t.sc.lib, d, 0, 0))[0]).toHaveLength(400);
+  });
+
+  it.each([false, true])('a spell that costs more of a colour than is worked out: refused, with the way to do it by hand (attack: %s)', (attack) => {
+    const free = readCard('Hymn', 'Sorcery', '{0}', 'You gain 1 life.');
+    const libraries = [0, 1].map(() => Array.from({ length: 30 }, () => basic('Forest')));
+    const tax = [attack ? "Creatures can't attack you unless their controller pays {G} for each of those creatures." : 'Spells you cast cost {G} more to cast for each creature you control.'].map((text) => device(text, 'Tax'));
+    const sc = scenario({ libraries, hands: [[free], []], battlefield: [[token('Frog', 1, 1), ...(attack ? [] : tax)], attack ? tax : []], life: [40, 40], turn: attack ? { step: 'beginCombat' } : {} });
+    everyoneStopsEverywhere(sc.state);
+    const frog = sc.find('Frog');
+    setMany(frog, 1500);
+    frog.controlSinceTurn = -1;
+    sc.state.players[0]!.pool = Array.from({ length: 1200 }, () => ({ type: 'G' as const, snow: false, source: null, restriction: null }));
+    const d = driver(sc);
+    if (!attack) {
+      const id = sc.id('Hymn');
+      expect(viewFor(sc.state, sc.lib, 0).myActions.some((h) => h.obj === id)).toBe(false);
+      const no = apply(sc.state, sc.lib, 0, { t: 'cast', obj: id, face: 'front' }, sc.state.v);
+      expect(no).toMatchObject({ ok: false, reason: expect.stringContaining('by hand'), fix: { op: 'move', to: 'stack' } });
+      expect(whyNot(sc.state, sc.lib, 0, id).join()).toContain('by hand');
+      return;
+    }
+    for (let i = 0; i < 6 && sc.state.pending?.prompts[0]?.body.k !== 'attackers'; i++) d.pass(sc.state.turn.priority!);
+    const ask = sc.state.pending!.prompts[0]!;
+    d.act(0, { t: 'answer', prompt: ask.id, answer: { k: 'attackers', attacks: [{ id: frog.id, target: { player: 1 } }] } });
+    const pay = sc.state.pending!.prompts[0]!;
+    expect(pay).toMatchObject({ body: { k: 'pay', plan: null }, default: { back: true } });
+    expect(d.refuse(0, { t: 'answer', prompt: pay.id, answer: { k: 'pay', plan: null } })).toContain('more than the game can work out');
   });
 
   it('reductions apply in their order, those of colored mana only last, however many there are', () => {
     const [G, W] = (['G', 'W'] as const).map((c) => ({ kind: 'color' as const, c }));
     const either = { kind: 'hybrid' as const, options: ['G' as const, 'W' as const] };
     const left = (base: NonNullable<Parameters<typeof applyChanges>[0]>, more: Partial<CostChanges>): string => applyChanges(base, 0, { add: [], reduce: [], notes: [], ...more })[0]!.map((s) => (s.kind === 'color' ? s.c : s.kind === 'generic' ? s.n : s.kind)).join(' ');
-    for (const times of [1, 3000]) {
+    for (const times of [1, MAX_POOL]) {
       const both = [{ s: G!, times }, { s: W!, times }];
       // {G} less, then {G/W} less: the {G} is gone, so the other takes the {W}. The other way round it takes the {G}, and {G} less takes generic mana.
       expect(left([{ kind: 'generic', n: times }], { add: both, reduce: [{ s: G!, times }, { s: either, times }] })).toBe(String(times));
-      expect(left([{ kind: 'generic', n: times }], { add: both, reduce: [{ s: either, times }, { s: G!, times }] })).toBe(Array<string>(Math.min(times, MAX_POOL + 1)).fill('W').join(' '));
+      expect(left([{ kind: 'generic', n: times }], { add: both, reduce: [{ s: either, times }, { s: G!, times }] })).toBe(Array<string>(times).fill('W').join(' '));
       // {G} less of colored mana only waits for {G/W} less, which takes the {G}.
       expect(left([], { add: [{ s: G!, times }, { s: W!, times: 2 }], reduce: [{ s: either, times }], colored: [{ s: G!, times }] })).toBe('W W');
     }
     expect(left([], { add: [{ s: G!, times: 5000 }], reduce: [{ s: either, times: 2500 }, { s: G!, times: 2498 }] })).toBe('G G');
     expect(left([], { add: [{ s: either, times: 5000 }], colored: [{ s: G!, times: 4997 }] })).toBe('hybrid hybrid hybrid');
+    // {G} less could take a {G/W} that {W} less needs: it takes the {G/U} instead, and all of it goes.
+    const other = { kind: 'hybrid' as const, options: ['G' as const, 'U' as const] };
+    for (const many of [2, MAX_POOL + 2, 5000]) expect(left([], { add: [{ s: either, times: many }, { s: other, times: 2 }], colored: [{ s: G!, times: 2 }, { s: W!, times: many }] })).toBe('');
   });
 
   it('has the uses of "only once each turn" it had, divided or made one again', () => {

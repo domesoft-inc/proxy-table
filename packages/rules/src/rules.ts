@@ -353,7 +353,7 @@ export function totalOf(costs: readonly CostIR[]): CostIR | null {
   const rest: NonNullable<CostIR['mana']> = [];
   for (const c of costs) for (const s of c.mana ?? []) { if (s.kind === 'generic') generic += s.n; else rest.push({ ...s }); }
   if (generic === 0 && rest.length === 0) return null;
-  return { mana: [...(generic > 0 ? [{ kind: 'generic' as const, n: generic }] : []), ...rest], parts: [] };
+  return { mana: [...(generic > 0 ? [{ kind: 'generic' as const, n: generic }] : []), ...rest], parts: costs.flatMap((c) => c.parts.filter((p) => p.k === 'unread')) };   // (Too much to be written out: costs.ts tooMany.)
 }
 
 /** Whether a cost for attacking "you", or "you or planeswalkers you control", is one for attacking this target. */

@@ -1657,14 +1657,22 @@ const partsOfWay = (at: GameState, lib: CardLibrary, seat: Seat, way: WayOption[
   [...wayCost(way, info.manaCost).parts, ...ownAdditional(asCast, !timelyAnyway(at, lib, seat, asCast)).parts, ...costs.changedParts(at, lib, seat, asCast)];
 
 /** What this way of casting the card asks for besides mana, of the spell it would be. */
-function partsNow(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): CostPart[] {
+/** The card as that way of casting it makes it. */
+function castAs(state: GameState, lib: CardLibrary, card: GameObject, face: 'front' | 'back', way: WayOption['way']): Derived {
   const up = chars(turnedTo(state, lib, card, face), lib, card.id);
-  return partsOfWay(state, lib, seat, way, info, turnedDown(way) ? asFaceDown(up) : way?.tag === BESTOW_TAG ? asBestowed(up) : up);
+  return turnedDown(way) ? asFaceDown(up) : way?.tag === BESTOW_TAG ? asBestowed(up) : up;
+}
+
+function partsNow(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): CostPart[] {
+  return partsOfWay(state, lib, seat, way, info, castAs(state, lib, card, face, way));
 }
 
 /** Why this way of casting the card could not be paid for whatever mana there is, or null (costs.partsProblem). */
 const wayProblem = (state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): string | null =>
-  costs.partsProblem(state, lib, seat, { parts: partsNow(state, lib, seat, card, face, info, way) }, face === card.face ? card.id : null);
+  costs.partsProblem(state, lib, seat, { parts: partsNow(state, lib, seat, card, face, info, way) }, face === card.face ? card.id : null)
+  ?? (costs.changedMana(state, lib, seat, castAs(state, lib, card, face, way), [...(wayCost(way, info.manaCost).mana ?? [])], way?.less ?? [], true).length === 0 ? TOO_MUCH : null);
+/** (The refusal comes with its fix, "Do it anyway": the card goes on the stack and the players settle the rest.) */
+const TOO_MUCH = 'This costs more mana of one kind than the game can work out. Pay for it by hand.';
 
 /** Whether it cannot only because of which cards are in the caster's hand (costs.secretlyShort). */
 const wayShort = (state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): boolean =>
@@ -1908,6 +1916,7 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
     return manas.map((mana) => ({ mana: payableWith(way, mana), parts: [...base.parts, ...own.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] }));
   });
   const [first] = costsOf;
+  if (!first && ways[0]) add(wayProblem(state, lib, seat, card, 'front', info, ways[0].way));
   // A cost that is no mana (CR 118.8, 119.4: life the player does not have) is said by itself: the mana may well be there.
   const life = first ? first.parts.reduce((sum, part) => sum + (part.k === 'life' && typeof part.n === 'number' ? part.n : 0), 0) : 0;
   const short = life > 0 && life > playerOf(state, seat).life;
