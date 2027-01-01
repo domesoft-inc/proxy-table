@@ -343,7 +343,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const none = (step.must && doesNothing(run, step.body)) || lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
     || (objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)))));
   if (step.must) {
-    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'control' ? { ifThem: true as const } : {}) }] : [];
+    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'control' || (lone?.op === 'exile' && lone.what.t === 'target') ? { ifThem: true as const } : {}) }] : [];
     // "Sacrifice it. When you do": only when it really was sacrificed.
     const [choice, act] = step.body.steps;
     const last = lone ?? (step.body.steps.length === 2 && choice?.op === 'chooses' ? act : undefined);

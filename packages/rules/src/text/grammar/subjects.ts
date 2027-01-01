@@ -5,6 +5,8 @@
 import type { StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
+import { lit } from './kit.js';
+import { becomeAcross } from './become.js';
 import { clause } from './effect.js';
 
 type Steps = StepIR[];
@@ -68,3 +70,22 @@ const theyClause: P<Steps> = (t, i, c) => {
 };
 
 export const subjectClauses: P<Steps>[] = [alsoClause, theyClause];
+
+const thoseLands = lit('those lands');
+/** "Untap up to two target lands. They become 5/5 Elemental creatures. They're still lands." (CR 205.1b): "they", and "those lands", also right after a search that put them there. */
+export const theyBecomeAcross: P<Steps> = (t, i, c) => {
+  const tk = t[i];
+  if (!tk || tk.k !== 'word' || (tk.w !== 'they' && tk.w !== 'those')) return null;
+  const words = tk.w === 'they' ? 1 : thoseLands(t, i, c) ? 2 : 0;
+  if (words === 0 || !(afterObjects(t, i) || (words === 2 && afterFound(t, i)))) return null;
+  const it: Token = { k: 'word', w: 'them', raw: 'them', from: tk.from, to: tk.to };
+  const r = becomeAcross([...t.slice(0, i), it, ...t.slice(i + words)], i, c);
+  return r && r.v.every((s) => s.op === 'become' && s.what.t === 'it') ? { v: r.v, i: r.i + words - 1 } : null;
+};
+/** "Search your library for any number of basic land cards, put them onto the battlefield, then shuffle." right before. */
+function afterFound(t: readonly Token[], i: number): boolean {
+  let j = i - 2;
+  while (j >= 0) { const x = t[j] as Token; if (x.k === 'punct' && (x.p === '.' || x.p === ':')) break; j -= 1; }
+  const first = t[j + 1];
+  return first?.k === 'word' && first.w === 'search' && t.slice(j + 1, i).some((x) => x.k === 'word' && x.w === 'battlefield');
+}

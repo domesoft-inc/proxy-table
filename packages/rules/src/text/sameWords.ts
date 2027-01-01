@@ -102,6 +102,15 @@ const ONE_PLAYER = "((?:[Ww]henever (?:an opponent|a player) (?!(?:[^,.\\n]* )?(
  * (CR 608.2c), so nothing is read that the card does not say.
  */
 const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = [
+  // "The amassed Army" right after amassing (CR 701.47b), "the exiled card" right after exiling one: what was just spoken of.
+  [/\b([Aa]mass [A-Z][a-z]+ \d+), then ([^.\n]*), where X is the amassed Army's power\b/g, '$1. $2, where X is its power'],
+  [/\b([Aa]mass [A-Z][a-z]+ \d+\. When you do, [^.\n]*? deals) X damage to ([^.\n]*), where X is the amassed Army's power\b/g, '$1 damage equal to its power to $2'],
+  [/\b([Aa]mass [A-Z][a-z]+ \d+), then attach ((?:this Equipment|~)) to the amassed Army\b/g, '$1. Attach $2 to it'],
+  [/(?<=\bExile target (?:[a-z]+ )?card from a graveyard\. When you do, [^.\n]*)\bthe exiled card's (?=power|toughness|mana value)/g, 'its '],
+  [/(?<=\btarget (?:[a-z]+ )?(?:creature|permanent)) that has (an? [+\-\/\w]+ counter on it)\b/g, ' with $1'],
+  [/\bPut (an? [+\-]\d\/[+\-]\d counter or an? [+\-]\d\/[+\-]\d counter) on\b/g, 'Put your choice of $1 on'],
+  [/\bUntap all ([a-z ]+) you control and all \1 that player controls\b/g, 'Untap all $1 you control. Untap all $1 that player controls'],
+  [/\b(create an? [^.\n"]* creature token, then mill [a-z]+ cards\. )Put (an? [^.\n]* counter) on the token if ([^.\n]* was milled this way)\./gi, '$1If $3, put $2 on that token.'],
   // Whoever controls the spell spoken of (CR 109.5): of what an event was about, "that player"; of a target, "its controller".
   [/^(When(?:ever)? [^,\n]* becomes the target of a spell(?: or ability)?, [^.\n]*?)\bthat spell(?: or ability)?'s controller\b/gm, '$1that player'],
   [/(?<=^(?:Counter|Change the target of) target (?:[a-z]+ )*spell\b[^\n]*?)\b([Tt])hat spell's controller\b/gm, (_all: string, t: string) => (t === 'T' ? 'Its' : 'its') + ' controller'],
