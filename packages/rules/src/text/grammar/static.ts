@@ -105,6 +105,7 @@ const forEachOwn: P<Quantity> = alt<P<Quantity>[]>(
   // "For each counter on it": of every kind together.
   map(seq(lit('for each counter on'), onEach), (): Quantity => ({ ofEach: 'counters', kind: '*' })),
   map(lit('for each of (its|their) colors'), (): Quantity => ({ ofEach: 'colors' })),
+  map(seq(lit('for each'), colorWord, lit('mana symbol in its mana cost')), ([, color]): Quantity => ({ ofEach: 'symbols', color })),
   map(lit('for each point of bushido it has'), (): Quantity => ({ ofEach: 'bushido' })),
   // (The description takes "with the same name as that creature" along with it: here that creature is each one that gets the bonus.)
   map(seq(lit('for each other'), lazy(() => filterPhrase)), ([, { f: { sharesNameWith, ...f }, plural }]): Quantity | null =>

@@ -956,7 +956,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       if (reqs.length === 0) return next('divide');
       // CR 601.2f-h: what would make the spell cost more than its caster could pay is not offered (dearTargets).
       const dear = st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : [];
-      const legal = reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, obj, req)).filter((c) => !('obj' in c && dear.includes(c.obj))));
+      const legal = reqs.map((req) => (req.max === 0 ? [] : castTargets(state, lib, obj, req)).filter((c) => !('obj' in c && dear.includes(c.obj))));
       const first = firstTargets(reqs, legal);
       if (first === null) {
         // CR 601.2c, 601.2e: a target it requires cannot be chosen, so it cannot be cast: back to before (CR 734.1).
@@ -1539,7 +1539,7 @@ export function modalMin(state: GameState, lib: CardLibrary, obj: GameObject, mo
  */
 export function targetsFor(state: GameState, lib: CardLibrary, as: GameObject, req: TargetReq, without: readonly ObjId[] = []): boolean {
   if (req.min === 0) return true;
-  const legal = targetCandidates(state, lib, as, req);
+  const legal = castTargets(state, lib, as, req);
   const open = legal.filter((c) => !('obj' in c && without.includes(c.obj)));
   if (!req.onePer) return open.length >= req.min;
   const players = (list: readonly Target[]): number => new Set(list.flatMap((c) => ('obj' in c ? [chars(state, lib, c.obj).controller] : []))).size;
@@ -1777,6 +1777,13 @@ export function targetCandidates(state: GameState, lib: CardLibrary, obj: GameOb
   return out;
 }
 
+/** The same as the spell is cast: "you can't choose an untapped creature as ~'s target as you cast it" takes some away, then only (CR 601.2c). */
+function castTargets(state: GameState, lib: CardLibrary, obj: GameObject, req: TargetReq): Target[] {
+  const all = targetCandidates(state, lib, obj, req);
+  const never = obj.stack?.kind === 'spell' && all.some((c) => 'obj' in c) ? chars(state, lib, obj.id).abilities.flatMap(({ ir }) => (ir.kind === 'static' && ir.conf === 'understood' ? ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'neverAimed' ? [m.rule.filter] : [])) : [])) : [];
+  return never.length === 0 ? all : all.filter((c) => !('obj' in c) || !never.some((f) => matchesFilter(state, chars(state, lib, c.obj), f, obj.controller, obj.id, targetEnv(state, lib, obj))));
+}
+
 /**
  * What a card itself adds to any way it is cast ("As an additional cost to cast this spell, ...",
  * CR 601.2b, 118.8), for the question whether it could be paid before it is cast: the mana, and
@@ -1820,7 +1827,7 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
   if (!reqs.some((req) => req.apart || req.share || (req.equal && req.min > 1))) return true;
   // CR 601.2c, 115.3: with "another target", there must be different ones to choose; with "that share a creature type", ones that do.
   const candidates = (req: TargetReq): Target[] => {
-    const all = targetCandidates(state, lib, caster, req);
+    const all = castTargets(state, lib, caster, req);
     return without.length === 0 ? all : all.filter((c) => !('obj' in c && without.includes(c.obj)));
   };
   // "For each opponent, ... another target ...": as many as there are opponents with a legal one (division.ts).

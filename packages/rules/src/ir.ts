@@ -267,7 +267,7 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
    */
   | { kind: 'static'; mods: StaticIR[]; cond?: ConditionIR; zone?: ZoneName; alsoIn?: ZoneName[] }
   /** A static ability that makes a replacement effect: enters tapped, with counters, "instead" (CR 614). */
-  | { kind: 'replacement'; rep: ReplacementIR }
+  | { kind: 'replacement'; rep: ReplacementIR; /** "As long as ~ is in your graveyard, each Human creature you control enters with ...": it works from there and nowhere else (CR 113.6b). */ inYard?: true }
   /** A deck-building rule the card carries (CR 903.3, 702.124, 100.2a). */
   // (chooseBackground: CR 702.124k, about which cards may be commanders together; nothing during play.)
   | { kind: 'deckRule'; rule: 'partner' | 'partnerWith' | 'anyNumber' | 'canBeCommander' | 'chooseBackground' | 'doctorsCompanion' | /** "A deck with this commander can have any land cards": arg says which cards, whatever their color identity (CR 903.5c). */ 'otherColors'; arg?: string }
@@ -2059,6 +2059,8 @@ export type Quantity =
   | { ofEach: 'colors' }
   /** "For each point of bushido it has" (CR 702.45b): the numbers of its bushido abilities together. */
   | { ofEach: 'bushido' }
+  /** "For each white mana symbol in its mana cost": hybrid symbols that are white count too (CR 107.4e). */
+  | { ofEach: 'symbols'; color: Color }
   | { ofEach: 'named'; filter: ObjectFilter; now?: Record<string, number> }
   /** "+1/+1 for each other creature that shares a creature type with it", "+2/+0 for each Equipment attached to it": counted by layers.ts, as the permanents are in that layer. */
   | { ofEach: 'kin' | 'attached'; filter: ObjectFilter }
@@ -2988,7 +2990,7 @@ export type RuleModIR =
   /** "No more than one creature can attack each combat", "... can block each combat" (CR 508.1c, 509.1b): whomever they attack, whoever's they are. */
   | { k: 'combatLimit'; of: 'attack' | 'block'; n: number }
   /** "Players can't untap more than one land during their untap steps" (CR 502.3): the player whose step it is chooses (untapStep.ts). */
-  | { k: 'untapLimit'; filter: ObjectFilter; n: number }
+  | { k: 'untapLimit'; filter: ObjectFilter; n: number; /** "You can't untap more than one land during your untap step": the controller of the source alone. */ who?: 'you' }
   /** "You may activate abilities of creatures you control as though those creatures had haste" (CR 302.6). */
   | { k: 'activatesHasty'; affected: { filter: ObjectFilter } }
   | { k: 'maxHandSize'; who: PlayerRef; n: Quantity | null; /** "Is reduced by seven": so many more or fewer, and n says nothing. */ by?: number }                              // CR 402.2; null is no maximum
@@ -3214,6 +3216,8 @@ export type RuleModIR =
   | { k: 'castOnlyIf'; cond?: ConditionIR; during?: Step[] }
   /** "X can't be greater than the number of players in the game": the most the spell's own X may be (CR 107.3a, 601.2b). */
   | { k: 'mostX'; n: Quantity }
+  /** "You can't choose an untapped creature as ~'s target as you cast it" (CR 601.2c): asked as the spell is cast and never again, nor of a copy. */
+  | { k: 'neverAimed'; filter: ObjectFilter }
   | { k: 'manual'; text: string };
 
 /** What a player can be made to skip (CR 500.11): a turn, a step of the beginning phase, or the combat phase. */

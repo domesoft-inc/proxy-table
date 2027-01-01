@@ -417,6 +417,7 @@ function number_(q: Quantity, d: Derived): number {
   if (('timesAttacked' in q || 'ofEach' in q) && 'now' in q && q.now) return q.now[d.id] ?? 0;
   if ('ofEach' in q && q.ofEach === 'colors') return d.colors.length;
   if ('ofEach' in q && q.ofEach === 'bushido') return d.abilities.reduce((n, a) => n + (a.ir.kind === 'keyword' && a.ir.kw === 'bushido' ? a.ir.n ?? 0 : 0), 0);
+  if ('ofEach' in q && q.ofEach === 'symbols') return d.manaCost.filter((s) => ('c' in s && s.c === q.color) || ('options' in s && s.options?.includes(q.color))).length;
   if ('ofEach' in q && q.ofEach === 'manaValue') return d.manaValue;
   if ('ofEach' in q && q.ofEach === 'creatureTypes') return Math.min(q.max, d.everyCreatureType || d.keywords.includes('changeling') ? q.max : creatureTypesOf(d).length);
   if ('times' in q) return q.times * number_(q.of, d);

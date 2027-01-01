@@ -1666,6 +1666,13 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const bodies = both.flatMap((r) => (r && r.bodies.length === 1 && r.bodies[0]?.kind === 'triggered' ? r.bodies : []));
     return bodies.length === 2 ? { bodies, loose: both.some((r) => r?.loose === true) } : null;
   }
+  // "As long as this card is in your graveyard, each Human creature you control enters with ...": how others enter, from there (CR 113.6b, 614.12).
+  const yardEnters = /^as long as (?:~|this card) is in your graveyard, (?=[^.]* enters? with )/i.exec(text);
+  if (yardEnters) {
+    const r = readAbility(text.slice(yardEnters[0].length).replace(/^./, (ch) => ch.toUpperCase()), modes, f, c);
+    const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
+    if (r && b?.kind === 'replacement' && b.rep.event === 'enter' && b.rep.apply.k === 'entersWithCounters' && !b.rep.optional && typeof b.rep.match.what === 'object') return { ...r, bodies: [{ ...b, inYard: true }] };
+  }
   // "Whenever a creature you control dies while this card is in your graveyard": where the ability works (CR 113.6b).
   const fromYard = /^(whenever [^,.]+?) while (?:~|this card) is in your graveyard(?=,)/i.exec(text);
   if (fromYard) {

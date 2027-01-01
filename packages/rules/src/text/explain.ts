@@ -478,7 +478,7 @@ function whoText(c: ConditionIR, many: boolean): string {
 }
 
 /** " spent to cast it", " spent to activate this ability" (Quantity spent, ConditionIR spentFrom). */
-const KIND_NAMES = { manaValue: 'mana value', power: 'different power', basicLandType: 'basic land type', creatureType: 'creature type', planeswalkerType: 'planeswalker type', cardType: 'card type', colorPair: 'different color pair' } as const;
+const KIND_NAMES = { manaCost: 'different mana cost', manaValue: 'mana value', power: 'different power', basicLandType: 'basic land type', creatureType: 'creature type', planeswalkerType: 'planeswalker type', cardType: 'card type', colorPair: 'different color pair' } as const;
 const spentOn = (of: 'this' | 'source' | 'spell'): string => (of === 'this' ? ' spent to activate this ability' : ' spent to cast it');
 
 /** "two", "X"; for a count of things. */
@@ -515,7 +515,7 @@ function perCastWord(q: Quantity): boolean {
 }
 
 const eachOwnText = (q: Extract<Quantity, { ofEach: unknown }>, many: boolean): string => (q.ofEach === 'counters' ? (q.kind === '*' ? '' : q.kind + ' ') + (many ? 'counters' : 'counter') + ' on it'
-  : q.ofEach === 'bushido' ? (many ? 'points' : 'point') + ' of bushido it has' : q.ofEach === 'colors' ? (many ? 'its colors' : 'of its colors') : q.ofEach === 'manaValue' ? 'mana in its mana value'
+  : q.ofEach === 'symbols' ? COLOR_NAMES[q.color] + ' mana ' + (many ? 'symbols' : 'symbol') + ' in its mana cost' : q.ofEach === 'bushido' ? (many ? 'points' : 'point') + ' of bushido it has' : q.ofEach === 'colors' ? (many ? 'its colors' : 'of its colors') : q.ofEach === 'manaValue' ? 'mana in its mana value'
   : q.ofEach === 'creatureTypes' ? (many ? 'its creature types' : 'of its creature types') + ', to a maximum of ' + q.max
   : q.ofEach === 'attached' ? filterText(q.filter, many) + ' attached to it' : q.ofEach === 'others' ? (q.counters === undefined ? '' : q.counters + (many ? ' counters on ' : ' counter on ')) + 'other ' + filterText(q.filter, many || q.counters !== undefined) : q.ofEach === 'kin' ? 'other ' + filterText(q.filter, many) + ' that ' + (many ? 'share' : 'shares') + ' a creature type with it' : 'other ' + filterText(q.filter, many) + ' with the same name as it');
 
@@ -2672,7 +2672,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
     case 'extraSpellCopy': return 'If you would copy a spell one or more times, instead copy it that many times plus an additional time. You may choose new targets for the additional copy';
     case 'extraVote': return 'While voting, you ' + (r.may ? 'may vote an additional time' : 'get an additional vote');
     case 'extraLandDrops': if (r.n >= 1000) return 'You may play any number of lands on each of your turns'; if (r.who === 'eachPlayer') return 'Each player may play ' + (r.n === 1 ? 'an additional land' : (NUMBER_NAMES[r.n] ?? r.n) + ' additional lands') + ' on each of their turns'; return r.n === 1 ? 'You may play an additional land on each of your turns' : 'You may play ' + (NUMBER_NAMES[r.n] ?? r.n) + ' additional lands on each of your turns';
-    case 'untapLimit': return "Players can't untap more than " + (NUMBER_NAMES[r.n] ?? r.n) + ' ' + filterText(r.filter, r.n !== 1) + ' during their untap steps';
+    case 'untapLimit': return (r.who ? 'You' : 'Players') + " can't untap more than " + (NUMBER_NAMES[r.n] ?? r.n) + ' ' + filterText(r.filter, r.n !== 1) + (r.who ? ' during your untap step' : ' during their untap steps');
     case 'activatesHasty': return 'You may activate abilities of ' + filterText(r.affected.filter, true) + ' as though those creatures had haste';
     case 'maxHandSize': if (r.by !== undefined) return (r.who === 'you' ? 'Your' : r.who === 'eachPlayer' ? "Each player's" : "Each opponent's") + ' maximum hand size is ' + (r.by < 0 ? 'reduced' : 'increased') + ' by ' + Math.abs(r.by); if (r.who === 'eachPlayer') return r.n === null ? 'Players have no maximum hand size' : "Each player's maximum hand size is " + quantityText(r.n); return r.n === null ? 'You have no maximum hand size' : (r.who === 'chosenPlayer' ? "The chosen player's" : 'Your') + ' maximum hand size is ' + quantityText(r.n);
     case 'skip': return skipRuleText(r);
@@ -2795,6 +2795,7 @@ function ruleText(r: Extract<StaticIR, { rule: unknown }>['rule']): string {
       return 'You may cast ~ ' + (r.from ? 'from your ' + r.from + ' ' : '') + (r.cost.parts.length === 0 && !r.cost.mana ? 'without paying its mana cost' : 'for ' + costText(r.cost)) + (r.cond ? ' if ' + conditionText(r.cond) : '');
     case 'colorAs': return 'You may spend ' + COLOR_NAMES[r.mana] + ' mana as though it were ' + COLOR_NAMES[r.as] + ' mana';
     case 'offering': return 'You may cast ~ any time you could cast an instant by sacrificing ' + aFilter(r.what) + ' and paying the difference in mana costs';
+    case 'neverAimed': return "You can't choose " + article(filterText(r.filter, false)) + " as ~'s target as you cast it";
     case 'mostX': return "X can't be greater than " + quantityText(r.n);
     case 'anyMana': return (r.who === 'you' ? 'You may' : 'Players may') + ' spend mana ' + (r.color ? 'as though it were mana of any color' : 'of any type') + (r.own ? " to activate ~'s abilities" : r.only ? ' to ' + spendText(r.only) : '');
     case 'leastCost': return 'Each spell that would cost less than ' + String(r.n) + ' mana to cast costs ' + String(r.n) + ' mana to cast';
@@ -3178,7 +3179,7 @@ function abilityText(a: AbilityIR): string {
       if (a.cond && /\. If (you cast )?a spell /.test(body)) return whileText(a).trim().replace(/^./, (ch) => ch.toUpperCase()) + ', ' + body.charAt(0).toLowerCase() + body.slice(1) + '.';
       return body + whileText(a) + '.';
     }
-    case 'replacement': return replacementText(a.rep) + '.';
+    case 'replacement': { const does = replacementText(a.rep) + '.'; return a.inYard ? 'As long as ~ is in your graveyard, ' + does.replace(/^(?:Each|Other|Another|Creatures|Permanents|Artifacts)\b/, (w) => w.toLowerCase()) : does; }
     case 'deckRule': return a.rule === 'partner' && a.arg ? 'Partner—' + a.arg.charAt(0).toUpperCase() + a.arg.slice(1) : a.rule === 'partnerWith' ? 'Partner with ' + (a.arg ?? '') : a.rule === 'doctorsCompanion' ? "Doctor's companion" : a.rule === 'chooseBackground' ? 'Choose a Background' : a.rule === 'otherColors' ? 'A deck with this commander can have ' + (a.arg ?? '') + '.' : a.rule === 'canBeCommander' ? '~ can be your commander' : 'A deck can have ' + (a.arg === undefined ? 'any number of' : a.arg) + ' cards named ~.';
     case 'unread': return a.text;
   }

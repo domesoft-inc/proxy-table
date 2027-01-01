@@ -479,11 +479,11 @@ export function printedName(state: GameState, lib: CardLibrary, obj: GameObject)
  * searched for such a thing when some card could make it. A library is frozen when it is made, so
  * this is a constant of it, worked out once and never from the state of a game.
  */
-const facts = new WeakMap<CardLibrary, { cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean }>();
-export function libraryFacts(lib: CardLibrary): { cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean } {
+const facts = new WeakMap<CardLibrary, { cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean; inYard: boolean }>();
+export function libraryFacts(lib: CardLibrary): { cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean; inYard: boolean } {
   let found = facts.get(lib);
   if (found === undefined) {
-    found = { cantActivate: false, activatesHasty: false, tapBonus: false, tapMade: false, daybound: false, storied: false, elsewhere: false };
+    found = { cantActivate: false, activatesHasty: false, tapBonus: false, tapMade: false, daybound: false, storied: false, elsewhere: false, inYard: false };
     for (const def of Object.values(lib.defs)) {
       const words = JSON.stringify(def);
       if (words.includes('"k":"cantActivate"')) found.cantActivate = true;
@@ -492,6 +492,7 @@ export function libraryFacts(lib: CardLibrary): { cantActivate: boolean; activat
       if (words.includes('"kw":"storied"')) found.storied = true;
       if (words.includes('"k":"tapBonus"')) found.tapBonus = true;
       if (words.includes('"k":"tapMade"')) found.tapMade = true;
+      if (words.includes('"inYard":true')) found.inYard = true;
       if (words.includes('"elsewhere":')) found.elsewhere = true;
     }
     facts.set(lib, found);
