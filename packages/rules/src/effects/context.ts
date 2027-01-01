@@ -25,7 +25,7 @@ import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, partOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, nextSeat, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
+import { apnapOrder, partOf, phaseOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, nextSeat, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion } from '../statics.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
@@ -307,9 +307,10 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
       if (seen === null) return [];
       const zone = seen.filter.zone ?? 'battlefield';
       const owners = ref.of ? playersOfRef(run, ref.of) : null;
+      const hosts = ref.on ? objectsOf(run, ref.on) : null;
       // Wither and infect leave no marked damage: the log is brought up to date before it is asked (CR 702.80a).
       if (seen.filter.wasDealtDamage || seen.filter.hasDealtDamage) syncTurnLog(state, lib);
-      return allChars(state, lib, zone).filter((d) => (owners === null || owners.includes(zone === 'battlefield' && !ref.owned ? d.controller : d.owner)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
+      return allChars(state, lib, zone).filter((d) => (hosts === null || (d.attachedTo !== null && 'obj' in d.attachedTo && hosts.includes(d.attachedTo.obj))) && (owners === null || owners.includes(zone === 'battlefield' && !ref.owned ? d.controller : d.owner)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(state, seen.filter, d, run.you, run.self, filterEnv(run))).map((d) => d.id);
     }
     // The driver asks which one before the instruction runs (effects/pick.ts); reached any other way, nobody was asked.
     case 'several': return [...new Set(ref.of.flatMap((r) => objectsOf(run, r)))];
@@ -887,6 +888,8 @@ export function durationOf(run: Run, dur: Duration): EffectDuration {
   if (isLaterWords(dur)) return laterDuration(run.state, run.you, dur);
   // "For as long as you control ~" and "... remains tapped" are stored as whileSource with a mark (tiedDur, addEffect).
   if (dur === 'untilSelfCast' || counterOf(dur) !== undefined) return 'permanent';
+  // CR 511.2; said outside of combat, it can last no longer than the turn.
+  if (dur === 'untilEndOfCombat') return phaseOf(run.state.turn.step) === 'combat' ? { untilStep: 'endCombat', turn: run.state.turn.number } : 'untilEOT';
   const d = tiedDur(dur) ? 'whileSource' : dur as EffectDuration;
   return d === 'whileSource' && run.self === null ? 'untilEOT' : d;
 }

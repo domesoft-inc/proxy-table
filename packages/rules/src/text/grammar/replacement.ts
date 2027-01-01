@@ -344,8 +344,11 @@ const tokensForNow: P<Steps> = map(seq(lit('until end of turn'), comma, lazy(() 
 const aThings: P<ObjectFilter> = map(filterPhrase, (f) => { const { zone, ...rest } = f.f; return f.plural && (zone === undefined || zone === 'battlefield') ? rest : null; });
 /** "Lands you control enter tapped this turn": also those that come later in it (CR 611.2c: no characteristic is changed). */
 const entersTappedNow: P<Steps> = map(seq(aThings, lit('enter tapped this turn')), ([what]): Steps => forNow({ event: 'enter', match: { what }, apply: { k: 'entersTapped' } }, 'untilEOT'));
+/** "This turn, each creature you control enters with an additional +1/+1 counter on it": those that enter later in it (CR 611.2c, 614.1c). */
+const entersWithNow: P<Steps> = map(seq(lit('this turn'), comma, word('each'), filterPhrase, lit('enters with'), word('a', 'an'), opt(word('additional')), counterKind, lit('counter on it')), ([, , , { f: { zone, ...what }, plural }, , , , kind]): Steps | null =>
+  (plural || (zone !== undefined && zone !== 'battlefield') ? null : forNow({ event: 'enter', match: { what }, apply: { k: 'entersWithCounters', kind, n: 1 } }, 'untilEOT')));
 /** "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." */
 const dealsUntil: P<Steps> = map(seq(duration, comma, word('if'), objectRef, lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([dur, , , from, , combat, , to, , m]): Steps | null =>
   (dur === 'whileSource' || dur === 'permanent' || !ONE.includes(from.t) ? null : forNow(damageRep(undefined, combat, to?.[1], m), dur, { from })));
 
-export const replacementClauses: P<Steps>[] = [entersTappedNow, dealsUntil, tokensForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, yardThisTurn, lazy(() => nextDraw), lazy(() => nextLoss), leavesForExile, leavesInstead, dealsThisTurn];
+export const replacementClauses: P<Steps>[] = [entersTappedNow, entersWithNow, dealsUntil, tokensForNow, diesThisTurn, noRegeneration, anyDiesThisTurn, yardThisTurn, lazy(() => nextDraw), lazy(() => nextLoss), leavesForExile, leavesInstead, dealsThisTurn];

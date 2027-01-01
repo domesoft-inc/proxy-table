@@ -482,6 +482,8 @@ export type StepIR =
   | { op: 'draw' | 'discard' | 'mill' | 'scry' | 'surveil'; who: PlayerRef; whoRef?: Ref; n: Quantity;
       /** For discard: "up to two cards", "any number of cards": fewer may be discarded, also none. For draw, "may draw up to two cards": the player says how many as the instruction runs (CR 608.2d). */
       upTo?: true;
+      /** For draw: the cards drawn are what the next instructions speak of: "draw three cards, then discard one of them" (CR 608.2c). */
+      note?: true;
       /** With upTo, "one or more cards": not none, when there is a card to discard. */
       some?: true;
       /** For discard: "their hand", of several players: every card there; n is then not used. */
@@ -517,6 +519,8 @@ export type StepIR =
   | { op: 'doubleCounters'; on: Ref; kind?: string }
   /** "Double the amount of each type of unspent mana you have" (CR 701.10f): as much again of each type, free to be spent on anything. */
   | { op: 'doubleMana' }
+  /** "That player loses all unspent mana" (CR 106.4). */
+  | { op: 'loseMana'; who: PlayerRef; whoRef?: Ref }
   /** "Choose a counter on ... . Put another counter of that kind on it"; each: "for each kind of counter on ..., another counter of that kind" (CR 122.1, 608.2d). */
   | { op: 'anotherCounter'; on: Ref; each?: true }
   /** "Move a counter from A onto B" (CR 122.5): one of the kind, or of a kind the controller picks; all: every counter of it. */
@@ -1325,7 +1329,7 @@ export type StepIR =
       /** With dur: "when you next cast a spell this turn" triggers once, if it does before the turn ends. */
       once?: true }                                    // CR 603.7
   /** pick: one of what the each there names: "an Equipment you control", "to a creature you control", chosen as it is carried out (CR 608.2d). */
-  | { op: 'attach'; what: Ref; to: Ref; pick?: 'what' | 'to'; /** With pick 'what': "any number of Equipment you control", chosen as this is carried out (CR 608.2d); to may be a target player too, for Auras that enchant players (CR 303.4). */ any?: true }                                                  // CR 701.3
+  | { op: 'attach'; what: Ref; to: Ref; /** With pick 'to', "to another creature": not what it is attached to now. */ elsewhere?: true; pick?: 'what' | 'to'; /** With pick 'what': "any number of Equipment you control", chosen as this is carried out (CR 608.2d); to may be a target player too, for Auras that enchant players (CR 303.4). */ any?: true }                                                  // CR 701.3
   /**
    * "Target player loses the game", "you win the game" (CR 104.3e, 104.2b). Never applied without
    * asking: the controller confirms with the card's words in front of the table, and saying no
@@ -1448,7 +1452,7 @@ export type Ref =
   /** A card encoded on the source, while it is in exile (CR 702.99c; effects/cipher.ts). Never in a text. */
   | { t: 'encoded'; id: string }
   /** of: only what that player owns ("target player's graveyard"), or controls on the battlefield ("creatures target player controls"). */
-  | { t: 'each'; filter: ObjectFilter; of?: Ref; /** Of the battlefield too, what that player owns ("all artifacts target player owns"). */ owned?: true; by?: Ref;   // every object that matches when the instruction runs
+  | { t: 'each'; filter: ObjectFilter; of?: Ref; /** Of the battlefield too, what that player owns ("all artifacts target player owns"). */ owned?: true; /** Only what is attached to one of these: "all Auras attached to it" (CR 301.5, 303.4). */ on?: Ref; by?: Ref;   // every object that matches when the instruction runs
       /** A note of the reader, taken off again (text/settleThat.ts): the card called them "it" ("for each land you control, ... a copy of it"). */ saidIt?: true }
   /** What the source is attached to. noun: the card's word for it when that is not "creature" ("enchanted land"), for the explanation; the engine takes whatever it is attached to. */
   | { t: 'enchanted' | 'equipped'; noun?: 'permanent' | 'land' | 'artifact' | 'planeswalker' }
@@ -1631,6 +1635,8 @@ export interface Trait {
   castFrom?: 'graveyard' | 'exile';
   /** "That targets a player" (CR 115.1): said of a spell. */
   targetsPlayer?: true;
+  /** "... that targets only ~": a spell with one thing among its targets, however often it is (CR 115.1). */
+  oneTarget?: true;
   /** "The second spell cast this turn", by anyone (CR 601.2i): said of a spell. */
   nthCast?: number;
   /** "It shares a color with a creature you control" (CR 105.2): with one of those there. */
@@ -1749,7 +1755,7 @@ export interface ObjectFilter {
   attachedOther?: true;
   /** Of an Aura or Equipment: "attached to ~", "attached to a creature" (CR 301.5, 303.4). 'it' is settled by the reader (settleMore.ts) and matches nothing; 'that': to what the
    * instruction before was about; 'host': to what the source is attached to itself. */
-  attachedTo?: 'self' | 'creature' | 'it' | 'that' | 'host';
+  attachedTo?: 'self' | 'creature' | 'land' | 'permanent' | 'it' | 'that' | 'host';
   /** "goaded": some player has goaded it (CR 701.15). In a static ability only of what can't attack, block or be blocked, never of what is goaded. */
   goaded?: true;
   /** "Face-down creature", "face-up creature" (CR 708.2): how it lies, which everyone sees. */
@@ -2174,6 +2180,8 @@ export type ConditionIR =
   | { c: 'castThisWay'; filter?: ObjectFilter }
   /** "If that card is still on top of your library": the cards set aside (Ref aside) are where they were left. */
   | { c: 'stillThere' }
+  /** "If this ability has been activated four or more times this turn", this time among them (CR 602.2). */
+  | { c: 'activatedTimes'; n: number }
   /** "If you can't choose an opponent this way": the last choice of a player found nobody to choose (CR 609.3). */
   | { c: 'nobodyChosen' }
   /** The object a trigger event was about has the name of another object of one of these descriptions (CR 201.2a); as the "if" of a trigger only (CR 603.4). */
@@ -3270,6 +3278,9 @@ export interface TargetReq {
   sameOwner?: true;
   /** "Target opponent whose turn it is": only the active player (CR 102.1). */
   onTurn?: true;
+  /** "Target player who lost life this turn", "target opponent who has more life than you do": only a player of whom this holds, written of 'thatPlayer' (CR 115.1). asAnnounced: "... as you activate this ability", so it is not asked again as it resolves. */
+  who?: ConditionIR;
+  asAnnounced?: true;
   min: number;
   max: number;
   /** "Up to X target creatures": the most is this amount as the targets are chosen (CR 601.2c, 603.3d; division.ts announcedReqs), and max only bounds it. */
@@ -3348,7 +3359,7 @@ export interface TokenSpec {
 }
 
 /** How long a one-shot effect's continuous part lasts (CR 611.2a); state.EffectDuration is the stored form. */
-export type Duration = 'untilEOT' | 'untilYourNextTurn' | 'whileSource' | 'permanent'
+export type Duration = 'untilEOT' | /** CR 511.2. */ 'untilEndOfCombat' | 'untilYourNextTurn' | 'whileSource' | 'permanent'
   /**
    * Until a moment of a later turn of the controller's (CR 611.2a-b): through their next turn (it
    * ends with that turn's "until end of turn" effects, CR 514.2), or until their next end step or

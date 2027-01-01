@@ -9,6 +9,7 @@ export const duration: P<Duration> = alt<P<Duration>[]>(
   map(lit('until the end of turn'), () => 'untilEOT' as const),
   map(lit('until the end of the turn'), () => 'untilEOT' as const),
   map(lit('this turn'), () => 'untilEOT' as const),
+  map(alt(lit('until end of combat'), lit('until the end of combat')), () => 'untilEndOfCombat' as const),
   // As with an effect that says no end (CR 611.2a).
   map(lit('for the rest of the game'), () => 'permanent' as const),
   map(lit('until your next turn'), () => 'untilYourNextTurn' as const),
@@ -29,7 +30,7 @@ export const duration: P<Duration> = alt<P<Duration>[]>(
 );
 
 export const DURATION_WORDS: Readonly<Record<Duration, string>> = {
-  untilEOT: 'until end of turn', untilYourNextTurn: 'until your next turn',
+  untilEOT: 'until end of turn', untilEndOfCombat: 'until end of combat', untilYourNextTurn: 'until your next turn',
   whileSource: 'until ~ leaves the battlefield', whileYouControlSource: 'for as long as you control ~', permanent: '',
   untilEndOfYourNextTurn: 'until the end of your next turn', untilYourNextEndStep: 'until the beginning of your next end step',
   whileSourceTapped: 'for as long as ~ remains tapped', whileYouControlSourceTapped: 'for as long as you control ~ and ~ remains tapped',

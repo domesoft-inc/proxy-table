@@ -42,6 +42,10 @@ const entered = (f: ObjectFilter, n: number): ConditionIR => ({ c: 'compare', a:
 export const saidOfPlayer: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "has more life than each other player": more than any of them, so a tie is not enough (CR 107.1).
   map(seq(compared, lit('than each other player')), ([a]) => ({ c: 'compare' as const, a, cmp: '>' as const, b: { othersMost: a } })),
+  // "Has at least two more cards in hand than you do", "has at least two fewer creature cards in their graveyard than you do".
+  map(seq(lit('has at least'), number, lit('more cards in hand than you do')), ([, n]) => ({ c: 'compare' as const, a: { minus: [{ cards: 'hand' as const, of: 'thatPlayer' as const }, { cards: 'hand' as const, of: 'you' as const }] as [Quantity, Quantity] }, cmp: '>=' as const, b: n })),
+  map(seq(lit('has at least'), number, word('fewer'), filterPhrase, lit('in their graveyard than you do')), ([, n, , f]) => (!f.plural || f.f.controller !== undefined || f.f.zone !== undefined && f.f.zone !== 'battlefield' ? null
+    : { c: 'compare' as const, a: { minus: [{ count: sortFilter({ ...f.f, zone: 'graveyard' as const, controller: 'you' as const }) }, { count: sortFilter({ ...f.f, zone: 'graveyard' as const, controller: 'thatPlayer' as const }) }] as [Quantity, Quantity] }, cmp: '>=' as const, b: n })),
   map(seq(word('controls', 'control'), moreFewer, counted, lit('than you'), opt(word('do'))), ([, cmp, f]) => (versus('thatPlayer', f, cmp === '>' ? '<' : '>') as Extract<ConditionIR, { c: 'forPlayer' }>).cond),
   map(seq(word('controls', 'control'), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null : { c: 'controls' as const, filter: sortFilter({ ...withoutZone(f.f), controller: 'thatPlayer' }) })),
   map(seq(alt(lit("doesn't control"), lit("don't control")), word('a', 'an'), filterPhrase), ([, , f]) => (f.plural || f.f.controller !== undefined ? null

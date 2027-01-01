@@ -25,6 +25,14 @@ export const SAME_RARE: readonly Pair[] = [
   [/^Each noncreature artifact loses all abilities and becomes an artifact creature with/gm, 'Each noncreature artifact loses all abilities and is an artifact creature with'],
   [/^You can't sacrifice (\w+?)s?(?: tokens)?\./gm, "$1s you control can't be sacrificed."],
   [/^As long as ~ has an (\w+) counter on it, prevent all combat damage it would deal and it has defender\./gm, 'As long as ~ has an $1 counter on it, it has defender.\nAs long as ~ has an $1 counter on it, prevent all combat damage that would be dealt by ~.'],
+  // A player who has to be a certain one, and what happens to them: one target, then the instruction (CR 115.1).
+  [/(^|: )(Until your next turn, )?[Tt]arget (player|opponent) ((?:who (?:lost life|attacked|was dealt (?:combat )?damage by ~)|dealt damage by ~) this turn) (loses|can't|discards|mills|sacrifices) /gm,
+    (_all: string, lead: string, until: string | undefined, who: string, fact: string, verb: string) => lead + 'Choose target ' + who + ' ' + fact + '. ' + (until ? until + 'that' : 'That') + ' player ' + verb + ' '],
+  [/(: )?\b(White|Blue|Black|Red|Green) creatures and (white|blue|black|red|green) creatures (you control )?(gain|get|can't) /g, (_all: string, lead: string | undefined, a: string, b: string, yours: string | undefined, verb: string) =>
+    (lead ?? '') + 'Each ' + a.toLowerCase() + ' or ' + b + ' creature ' + (yours ?? '') + (verb === 'gain' ? 'gains' : verb === 'get' ? 'gets' : verb) + ' '],
+  [/\b(damage that would be dealt (?:this turn )?by )(white|blue|black|red|green) creatures and (white|blue|black|red|green) creatures\b/g, '$1$2 or $3 creatures'],
+  [/\btarget creature that isn't attacking or blocking\b/gi, 'target nonattacking, nonblocking creature'],
+  [/\b(each|another target|target) (black or red creature) that's attacking or blocking\b/g, '$1 attacking or blocking $2'],
   // What was given up for the spell, and how many (CR 601.2b, 608.2h).
   [/\bthe total power of the sacrificed creatures\b/g, 'the total power of creatures sacrificed this way'],
   [/^(Target player loses )2 life plus 2 life for each ([A-Z][a-z]+) sacrificed this way\./gm, '$1X life, where X is 2 plus twice the number of $2s sacrificed this way.'],

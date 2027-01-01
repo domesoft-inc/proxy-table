@@ -502,7 +502,7 @@ export function condition(state: GameState, lib: CardLibrary, c: ConditionIR, ct
       return vs.includes(false) ? false : vs.includes(null) ? null : true;
     }
     // Only the resolving effect knows what its last instruction did (effects/flow.ts).
-    case 'spellTargets': case 'couldNot': case 'someoneDid': case 'castThisWay': case 'stillThere': case 'nobodyChosen': case 'unpaid': return null;
+    case 'spellTargets': case 'couldNot': case 'someoneDid': case 'castThisWay': case 'stillThere': case 'activatedTimes': case 'nobodyChosen': case 'unpaid': return null;
     case 'result': case 'dealtThisWay': return null;
     case 'spentFrom': { const units = c.of === 'this' ? null : paidFor(state, c.of, ctx); return units && spentFrom(state, lib, units, c.filter, ctx.controller); }
     // CR 702.33d-e: the spell itself, or the permanent it became; of anything else it is not said.

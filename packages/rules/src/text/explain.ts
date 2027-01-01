@@ -236,7 +236,8 @@ function refText(r: Ref): string {
     case 'it': return r.noun ? 'that ' + r.noun : r.itself ? 'itself' : 'it';
     case 'target': return targetText(r.req) + (r.alike && r.share === 'color' ? ' and each other ' + filterText(r.alike) + ' that shares a color with it' : r.alike?.zone === 'graveyard' ? ' and all other cards with the same name as that card from your graveyard' : r.alike ? ' and all other ' + filterText(r.alike, true) + (r.theirs ? ' its controller controls' : '') + ' with the same ' + (r.share === 'manaValue' ? 'mana value' : 'name') + ' as that ' + (r.req.filter?.types?.length === 1 ? r.req.filter.types[0] : 'permanent') : '');
     // A whole graveyard (grammar/zoneMove.ts).
-    case 'each': if (r.of?.t === 'target' && (r.filter.zone ?? 'battlefield') === 'battlefield') return 'each ' + filterText(r.filter) + ' ' + r.of.req.text + (r.owned ? ' owns' : ' controls');
+    case 'each': if (r.on) return 'each ' + filterText(r.filter) + ' attached to ' + refText(r.on);
+      if (r.of?.t === 'target' && (r.filter.zone ?? 'battlefield') === 'battlefield') return 'each ' + filterText(r.filter) + ' ' + r.of.req.text + (r.owned ? ' owns' : ' controls');
       if (r.of?.t === 'target' && r.filter.zone === 'graveyard' && Object.keys(r.filter).length > 1) return 'each ' + filterText({ ...r.filter, zone: undefined } as ObjectFilter) + ' card in ' + r.of.req.text + "'s graveyard";
       return r.of?.t === 'target' ? r.of.req.text + (r.filter.zone === 'library' ? "'s library" : r.filter.zone === 'hand' ? "'s hand" : "'s graveyard") :
         r.of?.t === 'bound' && r.of.name === 'player' && Object.keys(r.filter).length === 1 && (r.filter.zone === 'hand' || r.filter.zone === 'graveyard') ? "that player's " + r.filter.zone :
@@ -1233,7 +1234,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.to === 'graveyard') return one('put ' + refText(s.what) + " into its owner's graveyard");
       return one((s.to === 'exile' ? 'exile ' : 'move ') + refText(s.what) + (s.to === 'exile' && s.from === 'graveyard' ? ' from your graveyard' : ''));
     case 'addMana': return one(addManaText(s));
-    case 'attach': return one('attach ' + (s.pick === 'what' && s.what.t === 'each' ? (s.any ? 'any number of ' + filterText(s.what.filter, true) : article(filterText(s.what.filter))) : refText(s.what)) + ' to ' + (s.pick === 'to' && s.to.t === 'each' ? article(filterText(s.to.filter)) : refText(s.to)));
+    case 'attach': return one('attach ' + (s.pick === 'what' && s.what.t === 'each' ? (s.any ? 'any number of ' + filterText(s.what.filter, true) : article(filterText(s.what.filter))) : refText(s.what)) + ' to ' + (s.pick === 'to' && s.to.t === 'each' ? (s.elsewhere ? 'another ' + filterText(s.to.filter) : article(filterText(s.to.filter))) : refText(s.to)));
     case 'manual': return one(s.text);
     case 'eachOne': {
       const act = s.what.t === 'target' ? s.body.steps.at(-1) : undefined;
@@ -1457,6 +1458,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(s.each ? 'for each kind of counter on ' + what + ', give ' + that + ' another counter of that kind'
         : 'choose a counter on ' + what + '. ' + (that === 'that permanent or player' ? 'Give ' + that + ' another counter of that kind' : 'Put another counter of that kind on ' + that));
     }
+    case 'loseMana': return one(who(s.who, 'lose', 'loses') + ' all unspent mana');
     case 'doubleMana': return one('double the amount of each type of unspent mana you have');
     case 'doubleCounters': return one(s.on.t === 'player' ? 'double the number of ' + (s.kind ? s.kind + ' counters' : 'each kind of counter') + ' you have' : 'double the number of ' + (s.kind ? s.kind + ' counters' : 'each kind of counter') + ' on ' + refText(s.on));
     case 'pay': {
@@ -2146,6 +2148,7 @@ export function conditionText(c: ConditionIR): string {
     case 'nobodyChosen': return "you can't choose a player this way";
     case 'unpaid': return "they don't";
     case 'castThisWay': return 'you cast ' + (c.filter ? article(filterText({ ...c.filter, zone: 'stack' })) : 'a spell') + ' this way';
+    case 'activatedTimes': return 'this ability has been activated ' + amountText(c.n) + ' or more times this turn';
     case 'stillThere': return 'that card is still where it was';
     case 'forPlayer': {
       const who = { anOpponent: 'an opponent', eachOpponent: 'each opponent', aPlayer: 'a player', eachPlayer: 'each player', defendingPlayer: 'defending player', thatPlayer: 'that player', activePlayer: 'attacking player' }[c.who];

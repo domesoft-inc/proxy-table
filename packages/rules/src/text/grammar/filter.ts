@@ -346,6 +346,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(lit('with a basic land type'), (): Suffix => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
   map(seq(lit('that targets you or'), lazy(() => aimedAt)), ([, targets]): Suffix => ({ anyOf: [{ targetsYou: true }, { targets }] })),
   map(lit('that targets you'), (): Suffix => ({ targetsYou: true })),
+  map(seq(lit('that targets'), opt(word('only')), lit('~')), ([, only]): Suffix => ({ targets: { nameIsSelf: true }, ...(only === undefined ? {} : { trait: { oneTarget: true } }) })),
   map(seq(lit('that targets'), lazy(() => aimedAt)), ([, targets]): Suffix => ({ targets })),
   map(lit('that no mana was spent to cast'), (): Suffix => ({ noManaSpent: true })),
   map(lit("that wasn't cast from its owner's hand"), (): Suffix => ({ notFromHand: true })),
@@ -411,6 +412,8 @@ const adjective: P<Adj> = alt<P<Adj>[]>(
   map(word('suspected', 'saddled', 'renowned'), (w): Adj => ({ more: { designation: w as 'suspected' | 'saddled' | 'renowned' } })),
   commanderWord,
   map(lit('attacking or tapped'), () => ({ more: { anyOf: [{ attacking: true as const }, { tapped: true as const }] } })),
+  map(lit('tapped or blocking'), () => ({ more: { anyOf: [{ tapped: true as const }, { blocking: true as const }] } })),
+  map(seq(word('nonattacking'), opt(seq(punct(','), word('nonblocking')))), ([, also]) => ({ more: { not: also === undefined ? { attacking: true as const } : { anyOf: [{ attacking: true as const }, { blocking: true as const }] } } })),
   map(lit('attacking or blocking'), () => ({ more: { anyOf: [{ attacking: true as const }, { blocking: true as const }] } })),
   // "a noncreature or Dragon spell", "a Hero or noncreature spell": either half.
   map(seq(nonTypeWord, word('or'), oneSubtype, ahead(cardNoun)), ([type, , sub]) => ({ more: { anyOf: [{ not: { types: [type] } }, { subtypes: [sub] }] } })),

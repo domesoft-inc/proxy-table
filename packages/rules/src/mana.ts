@@ -44,7 +44,7 @@ import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playe
 import { activateForbidden, cantBeSacrificed, countersForbidden, keepsMana, lifeBarred, lifeLocked, manaTurnsColorless, rulesInForce, sacrificeBarred } from './playerRules.js';
 import { millForCost, putCounters } from './replaceTasks.js';
 import { wasKicked } from './kicker.js';
-import { activationLimitProblem } from './restrictions.js';
+import { activationLimitProblem, asksHowOften } from './restrictions.js';
 import { asPaid, lifeColors } from './anyMana.js';
 import { assignUnits, requirementsOf } from './payment.js';
 import { condition } from './triggers.js';
@@ -616,7 +616,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   if (info.untap) { obj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: id }); }
   const ir = d.abilities[index]?.ir;
   // Once a turn, or so many times a turn (restrictions.ts counts the entries).
-  if (info.oncePerTurn || (ir?.kind === 'activated' && ir.perTurn !== undefined)) obj.usedAbilities.push(index);
+  if (info.oncePerTurn || (ir?.kind === 'activated' && (ir.perTurn !== undefined || asksHowOften(ir)))) obj.usedAbilities.push(index);
   const life = info.life + (spending?.life ?? 0);
   if (life > 0) {
     playerOf(state, seat).life -= life;

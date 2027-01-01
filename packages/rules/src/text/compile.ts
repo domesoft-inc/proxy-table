@@ -455,7 +455,8 @@ function numberEffect(effect: EffectIR): EffectIR {
   let aimed: Ref | null = null;
   const given: Extract<Ref, { t: 'target' }>[] = [];
   const numbered = (r: Extract<Ref, { t: 'target' }>): Ref => { const g = { ...r, req: sharing(apart(r.req)), i: next++ }; given.push(g); before.push(g.req); return g; };
-  const ref = (r: Ref): Ref => (r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : numberOthers(r, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }));
+  // ("Target creature and all Auras attached to it": one target, and what is attached to it.)
+  const ref = (r: Ref): Ref => (r.t === 'several' && r.of.some((x) => x.t === 'each' && x.on) ? { ...r, of: r.of.map(ref) } : r.t === 'each' && r.on ? { ...r, on: ref(r.on) } : r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : numberOthers(r, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }));
   const steps = (e: EffectIR): EffectIR => ({ steps: e.steps.map(step) });
   const opt = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : steps(e));
   // "Target player draws ...", "target opponent discards ...": the player is a target like any
@@ -504,7 +505,7 @@ function numberEffect(effect: EffectIR): EffectIR {
     // "Target player gets a poison counter": the player is a target here too.
     if (s.op === 'counters' && s.on.t === 'player' && (s.on.p === 'targetPlayer' || s.on.p === 'targetOpponent')) return { ...s, on: who({ who: s.on.p } as { who: PlayerRef; whoRef?: Ref }).whoRef as Ref };
     switch (s.op) {
-      case 'draw': case 'discard': case 'mill': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'playerSacrifices': return who(s);
+      case 'draw': case 'discard': case 'mill': case 'loseMana': case 'scry': case 'surveil': case 'gainLife': case 'loseLife': case 'playerSacrifices': return who(s);
       case 'pay': { const w = who(s); return drop({ ...w, then: opt(s.then), otherwise: opt(s.otherwise) }); }
       case 'if': {
         if (s.cond.c !== 'is' || s.cond.what.t !== 'target') return drop({ ...s, then: steps(s.then), otherwise: opt(s.otherwise) });

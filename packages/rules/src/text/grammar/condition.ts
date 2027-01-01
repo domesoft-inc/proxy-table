@@ -477,6 +477,8 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
 
 /** A condition inside an effect, which may also speak of "it" (CR 608.2c). */
 export const effectCondition: P<ConditionIR> = alt(
+  // "If this ability has been activated four or more times this turn" (CR 602.2).
+  map(seq(lit('this ability has been activated'), number, lit('or more times this turn')), ([, n]): ConditionIR => ({ c: 'activatedTimes', n })),
   // "If the gift was promised and that creature isn't legendary" (CR 702.174b).
   map(seq(lit('the gift was promised and'), alt(condition, aboutIt)), ([, c]): ConditionIR => ({ c: 'all', conds: [{ c: 'gifted' }, c] })),
   // "If it's a creature or if {G}{W} was spent to cast this spell": either.

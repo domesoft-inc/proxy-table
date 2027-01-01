@@ -45,6 +45,7 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
   }
   const spell = state.objects[d.id]?.stack;
   if (t.castFrom && !(spell?.kind === 'spell' && spell.castFrom === t.castFrom)) return false;
+  if (t.oneTarget && new Set((spell?.targets ?? []).flat().map((x) => ('obj' in x ? x.obj : x.player))).size !== 1) return false;
   if (t.targetsPlayer && !spell?.targets.some((req) => req.some((x) => 'player' in x))) return false;
   if (t.nthCast !== undefined && (readTurnLog(state)?.asCast ?? [])[t.nthCast - 1]?.id !== d.id) return false;
   if (t.kicked && !(state.objects[d.id]?.stack && wasKicked(state.objects[d.id]))) return false;

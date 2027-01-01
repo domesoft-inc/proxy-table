@@ -114,9 +114,10 @@ function isAttachedTo(state: GameState, d: Derived, to: NonNullable<ObjectFilter
   if (to === 'that') return env?.look?.({ t: 'it' })?.id === host;
   if (to === 'host') { const on = source === null ? null : state.objects[source]?.attachedTo; return on !== null && on !== undefined && 'obj' in on && on.obj === host; }
   const known = env?.all?.find((x) => x.id === host);
-  if (known) return known.types.includes('creature');
+  if (to === 'permanent') return (known?.zone ?? state.objects[host]?.zone) === 'battlefield';
+  if (known) return known.types.includes(to);
   const o = state.objects[host];
-  return o !== undefined && env?.lib !== undefined && chars(state, env.lib, o.id).types.includes('creature');
+  return o !== undefined && env?.lib !== undefined && chars(state, env.lib, o.id).types.includes(to);
 }
 
 /** Whether an Equipment (or an Aura) is attached to the permanent (CR 301.5, 303.4), by the attachment's subtypes. */

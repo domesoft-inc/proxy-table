@@ -16,6 +16,9 @@ function wrongStep(state: GameState, during: readonly Step[] | undefined, what: 
   return what + ' only during ' + duringText(during) + '.';
 }
 
+/** Whether the ability speaks of how often it was activated this turn: then every time is noted, as for one with a number of times a turn. */
+export const asksHowOften = (ability: AbilityOf<'activated'>): boolean => JSON.stringify(ability.effect).includes('"activatedTimes"');
+
 /**
  * Why the seat cannot activate this ability of the source now, beyond timing and costs, or null:
  * the steps it is limited to and how many times a turn (CR 602.5b). used: the source's usedAbilities.

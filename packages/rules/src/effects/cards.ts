@@ -113,10 +113,12 @@ export function draw(run: Run, step: StepOf<'draw'>, answers: Answer[] | null = 
     return 'next';
   }
   began(run, 'drew');
+  const drawn: ObjId[] = [];
   for (const seat of players(run, step.who, step.whoRef)) {
-    drawCards(state, lib, seat, n);   // as far as the rules in force allow (CR 121.3)
+    drawn.push(...drawCards(state, lib, seat, n));   // as far as the rules in force allow (CR 121.3)
     winInstead(run, seat);
   }
+  if (step.op === 'draw' && step.note) run.memo.them = drawn.filter((id) => findObject(state, id)?.zone === 'hand');
   return 'next';
 }
 
