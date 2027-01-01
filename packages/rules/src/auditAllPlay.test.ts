@@ -330,3 +330,14 @@ describe('"Create a … Role token attached to target creature you control. When
     expect([of(t, 'Test Foe').damage, of(t, 'Test Friend').damage, byHand(t)]).toEqual([4, 1, 0]);
   });
 });
+
+describe('"Gain control of target Equipment, then create a … token and attach that Equipment to it" (CR 608.2c, 704.5f)', () => {
+  it('the Equipment goes on the token, which lives by it', () => {
+    const grip = spell('Test Grip', 'Gain control of target Equipment, then create a 0/0 black Phyrexian Germ creature token and attach that Equipment to it.');
+    const blade = readCard('Test Blade', 'Artifact — Equipment', '{1}', 'Equipped creature gets +1/+1.\nEquip {1}');
+    const t = playTable({ libraries: libraries(), hands: [[grip], []], battlefield: [[], [blade]] });
+    t.cast(0, 'Test Grip', aimAt(['Test Blade']));
+    const germ = t.sc.state.zones.battlefield.find((id) => id !== of(t, 'Test Blade').id);
+    expect([of(t, 'Test Blade').controller, of(t, 'Test Blade').attachedTo, t.sc.state.zones.battlefield.length, byHand(t)]).toEqual([0, { obj: germ }, 2, 0]);
+  });
+});

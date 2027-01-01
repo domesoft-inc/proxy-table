@@ -406,6 +406,17 @@ function numberTargets(body: AbilityBody): AbilityBody {
 }
 
 /**
+ * "Gain control of target Equipment, then create a … creature token and attach that Equipment to it":
+ * "that Equipment" is the target, and only the second "it" the token just made (CR 608.2c).
+ */
+function attachAimed(effect: EffectIR): EffectIR {
+  const first = effect.steps[0];
+  const aimed = first?.op === 'control' && first.what.t === 'target' && 'filter' in first.what.req && first.what.req.filter?.subtypes?.includes('Equipment') ? first.what : null;
+  if (!aimed) return effect;
+  return { ...effect, steps: effect.steps.map((s, i) => (s.op === 'attach' && s.what.t === 'it' && s.to.t === 'it' && effect.steps[i - 1]?.op === 'token' ? { ...s, what: aimed } : s)) };
+}
+
+/**
  * The targets of one effect, numbered from 0. What the effect sets up for later, a reflexive
  * "when you do" (CR 603.12) or a delayed trigger (CR 603.7), is a triggered ability of its own
  * whose targets are chosen when it is put on the stack (CR 603.3d): numbered from 0 again.
@@ -568,7 +579,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       default: return s;
     }
   };
-  return steps(effect);
+  return attachAimed(steps(effect));
 }
 
 /**
