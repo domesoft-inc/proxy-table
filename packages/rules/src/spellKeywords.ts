@@ -17,11 +17,10 @@ import type { AbilityIR, CostIR, ObjectFilter, OwnCost, RuleModIR } from './ir.j
 import { YARD_WAYS } from './ir.js';
 import { KEYWORDS } from './keywords.js';
 import type { CardLibrary } from './library.js';
-import { findDef } from './library.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import { ruleBoard } from './rules.js';
 import type { CastHow, Derived, GameState, ObjId, Seat } from './state.js';
-import { cardOf, findObject, readTurnLog } from './state.js';
+import { findObject, readTurnLog } from './state.js';
 import { mayLend, staticEffects, staticInfo } from './statics.js';
 import { costText } from './text/explain.js';
 
@@ -59,12 +58,10 @@ export function giftsIn(state: GameState, lib: CardLibrary): Gifts {
 }
 
 /** The mana cost of an object as the cost of a keyword (CR 118.6: none for what has no mana cost), changed as the card says. */
-function ownCostOf(state: GameState, lib: CardLibrary, d: Derived, own: OwnCost, parts: CostIR['parts']): CostIR | null {
+function ownCostOf(d: Derived, own: OwnCost, parts: CostIR['parts']): CostIR | null {
   if (own.value) return { mana: [{ kind: 'generic', n: d.manaValue }], parts };
-  const obj = findObject(state, d.id);
-  const card = obj ? cardOf(state, obj) : undefined;
-  const def = card ? findDef(lib, card.def) : null;
-  if (d.manaCost.length === 0 && (def?.faces[obj?.face === 'back' ? 1 : 0]?.noManaCost ?? true)) return null;
+  // ({0} is a mana cost, CR 118.5. By the values it has, not by its card: a copy has none, CR 707.2.)
+  if (d.manaCost.length === 0 && !d.zeroCost) return null;
   let less = own.less ?? 0;
   const mana = d.manaCost.flatMap((s): CostSymbol[] => {
     if (s.kind !== 'generic' || less === 0) return [s];
@@ -76,9 +73,9 @@ function ownCostOf(state: GameState, lib: CardLibrary, d: Derived, own: OwnCost,
 }
 
 /** The ability as this object has it: with its own mana cost where the card says so; null when it has none. */
-function madeFor(state: GameState, lib: CardLibrary, d: Derived, ability: AbilityIR, own: OwnCost | undefined): AbilityIR | null {
+function madeFor(d: Derived, ability: AbilityIR, own: OwnCost | undefined): AbilityIR | null {
   if (own === undefined || (ability.kind !== 'keyword' && ability.kind !== 'activated')) return ability;
-  const cost = ownCostOf(state, lib, d, own, ability.cost?.parts ?? []);
+  const cost = ownCostOf(d, own, ability.cost?.parts ?? []);
   if (cost === null) return null;
   const text = ability.kind === 'keyword' ? KEYWORDS[ability.kw].name + ' ' + costText(cost) : 'Scavenge ' + costText({ mana: cost.mana as CostSymbol[], parts: [] });
   return { ...clone(ability), cost, span: { line: 0, from: 0, to: text.length, text } };
@@ -110,7 +107,7 @@ function isNth(state: GameState, d: Derived, seat: Seat, rule: Extract<Rule, { k
 export function giftsToSpell(state: GameState, lib: CardLibrary, d: Derived, seat: Seat, gifts: Gifts): AbilityIR[] {
   const how = castHow(state, d.id) ?? { from: d.zone };
   return gifts().flatMap((g) => (g.rule.k === 'spellsHave' && g.seats.includes(seat) && castSo(g.rule, how)
-    && fits(state, g.rule.spells, d, seat, g) && isNth(state, d, seat, g.rule, g.source) ? madeFor(state, lib, d, g.rule.ability, g.rule.own) ?? [] : []));
+    && fits(state, g.rule.spells, d, seat, g) && isNth(state, d, seat, g.rule, g.source) ? madeFor(d, g.rule.ability, g.rule.own) ?? [] : []));
 }
 
 /** What the rules in force give a card in its owner's hand or graveyard, looked at as d. */
@@ -118,7 +115,7 @@ export function giftsToCard(state: GameState, lib: CardLibrary, d: Derived, gift
   const obj = findObject(state, d.id);
   if (obj?.kind !== 'card' || (obj.zone !== 'hand' && obj.zone !== 'graveyard' && obj.zone !== 'exile')) return [];
   return gifts().flatMap((g) => (g.rule.k === 'cardsHave' && g.rule.zone === obj.zone && (g.rule.everyone || g.seats.includes(obj.owner))
-    && fits(state, g.rule.cards, d, obj.owner, g) ? madeFor(state, lib, d, g.rule.ability, g.rule.own) ?? [] : []));
+    && fits(state, g.rule.cards, d, obj.owner, g) ? madeFor(d, g.rule.ability, g.rule.own) ?? [] : []));
 }
 
 /** Whether a keyword is one of the ways to cast a card from a graveyard, which castWays.ts asks for itself. */
@@ -134,7 +131,7 @@ export function givenAbilities(state: GameState, lib: CardLibrary, d: Derived, c
   if (d.zone === 'hand' || d.zone === 'graveyard' || d.zone === 'exile') {
     given.push(...giftsToCard(state, lib, d, gifts).filter((a) => !isYardWay(a)));
     if (d.zone === 'graveyard') for (const a of lentToCard(state, d.id)) if (!isYardWay(a)) {
-      const made = a.kind === 'keyword' && a.ownManaCost ? madeFor(state, lib, d, a, {}) : a;
+      const made = a.kind === 'keyword' && a.ownManaCost ? madeFor(d, a, {}) : a;
       if (made) given.push(made);
     }
   } else {
