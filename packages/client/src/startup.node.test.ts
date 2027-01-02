@@ -139,6 +139,14 @@ describe('what is loaded when the app starts', () => {
     expect(names(loadedWith(resolve(src, 'ui/rules/tokenReader.ts')))).toContain('../../rules/src/text/compile.ts');
   });
 
+  it('fetches the engine into the page for a token made by hand, and not for every rules game', () => {
+    const reader = resolve(src, 'ui/rules/tokenText.ts');
+    expect(atStart.has(reader)).toBe(true);
+    // Whoever calls loadTokenReader fetches the engine there and then; withTokenReader is the way to it for a token.
+    const callers = [...atStart].filter((f) => f.endsWith('.ts') && f !== reader && readFileSync(f, 'utf8').includes('loadTokenReader'));
+    expect(names(callers)).toEqual([]);
+  });
+
   it('has an offline room that runs in a page: none of its files imports Node or the socket library', () => {
     const files = [...loadedWith(resolve(src, 'offline/offlineRoom.ts'))].filter((f) => f.endsWith('.ts'));
     const outside = files.flatMap((f) => readText(readFileSync(f, 'utf8'), f).from.filter((spec) => spec.startsWith('node:') || spec === 'ws').map((spec) => relative(src, f) + ' imports ' + spec));
