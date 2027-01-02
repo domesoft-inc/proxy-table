@@ -4,6 +4,7 @@
 // spell on the stack. Everything goes through engine.apply, as a player's fix does.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
+import { clone } from './clone.js';
 import { defaultAnswer, describeEvent, viewFor, waitingOn } from './index.js';
 import type { GameEvent } from './events.js';
 import type { Step } from './state.js';
@@ -211,9 +212,12 @@ describe('from every step to every step', () => {
   ];
   it('the game is at the step asked for, somebody can act, and it plays on to the next turn', () => {
     for (let from = 0; from < stops.length; from++) {
+      // Played to once: an action leaves the state it is given as it was, so each fix below starts from a copy of it.
+      const t = table();
+      playTo(t, stops[from]!);
+      const there = t.sc.state;
       for (const to of STEPS) {
-        const t = table();
-        playTo(t, stops[from]!);
+        t.sc.state = clone(there);
         goTo(t, to);
         const s = t.sc.state;
         // The untap step and a cleanup with nothing to do pass by themselves (CR 502.4, 514.3).
