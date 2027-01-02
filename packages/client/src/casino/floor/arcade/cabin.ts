@@ -2,9 +2,10 @@
 // looks over your shoulder. A game is a plain state, a `tick` that moves it on and a `draw` that shows
 // it: the others are sent the state and draw it themselves.
 import * as THREE from 'three';
-import { ARCADE, arcadeChest, arcadePays, arcadeStars, type ArcadeGame } from '@proxytable/shared';
+import { ARCADE, ARCADE_CHEST_HOURS, arcadeChest, arcadeChestWait, arcadePays, arcadeStars, type ArcadeGame } from '@proxytable/shared';
 import { act, onProfile, profile } from '../../../progress/profile.js';
 import { button, make } from '../../../progress/ui.js';
+import { clock as clockOf } from '../../prize.js';
 import { testRefill } from '../../refill.js';
 import { n } from '../../room.js';
 import { blip, count as beep, deny, jingle, womp } from '../../sound.js';
@@ -125,7 +126,7 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
       let busy = false;
       let run = 0;
       let told = 0;
-      let ended: { score: number; stars: number; prize: number; best: boolean } | null = null;
+      let ended: { score: number; stars: number; prize: number; best: boolean; chest: boolean } | null = null;
       let gone = false;
       /** A result is on its way to the profile. */
       let settling = false;
@@ -139,17 +140,28 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
       const why = make('p', 'cs-arcade-why');
       why.setAttribute('aria-live', 'polite');
 
+      const waits = (): number => arcadeChestWait(profile().arcadeChests, game, Date.now());
+      /** What the top goal says of its chest: that it gives one, or when it does again. */
+      const chestSays = make('span', 'cs-arcade-chest');
+      let waited = 0;
+      function sayChest(): void {
+        waited = waits();
+        const text = waited ? `, next chest in ${clockOf(waited)}` : ` and a chest, once every ${ARCADE_CHEST_HOURS} hours`;
+        if (chestSays.textContent !== text) chestSays.textContent = text;
+      }
       function menu(): void {
+        sayChest();
         const best = profile().casinoStats?.[game]?.best ?? 0;
         const go = button('cs-spin cs-arcade-go', `${ended ? 'Play again' : 'Play'} · ${cost} Pizza Rolls`, () => void begin());
         go.disabled = busy;
         const prizes = make('div', 'cs-arcade-goals');
         goals.forEach((g, i) => {
           const chip = make('span', `cs-arcade-goal g${i}${ended && ended.stars > i ? ' won' : ''}`);
-          chip.append(make('b', '', STARS[i]), ` ${n(g)}+ pays ${n(arcadePays(game, i + 1))}${arcadeChest(i + 1) ? ' and a chest' : ''}`);
+          chip.append(make('b', '', STARS[i]), ` ${n(g)}+ pays ${n(arcadePays(game, i + 1))}`);
+          if (arcadeChest(i + 1)) chip.append(chestSays);
           prizes.append(chip);
         });
-        const head = ended ? `${n(ended.score)} point${ended.score === 1 ? '' : 's'}${ended.best ? ', your best yet!' : '.'} ${ended.prize ? `You won ${n(ended.prize)} Pizza Rolls${arcadeChest(ended.stars) ? ' and a chest! It is in your Inventory.' : '!'}` : `${STARS[0]} needs ${n(goals[0])}.`}` : title;
+        const head = ended ? `${n(ended.score)} point${ended.score === 1 ? '' : 's'}${ended.best ? ', your best yet!' : '.'} ${ended.stars === 1 ? `You got your ${n(ended.prize)} Pizza Rolls back.` : ended.prize ? `You won ${n(ended.prize)} Pizza Rolls${ended.chest ? ' and a chest! It is in your Inventory.' : '!'}` : `${STARS[0]} needs ${n(goals[0])}.`}` : title;
         box.replaceChildren(make('b', 'cs-arcade-title', head), make('p', 'cs-arcade-how', it.how), prizes, go, make('small', '', `${n(profile().rolls)} Pizza Rolls${best ? ` · Your best: ${n(best)}` : ''}`), why, ...testRefill());
       }
 
@@ -192,7 +204,7 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
           settling = false;
           if (gone) return;
           // Only what was really paid is said to be won.
-          ended = came.ok ? { score, stars, prize: arcadePays(game, stars), best: score > before } : { score, stars: 0, prize: 0, best: false };
+          ended = came.ok ? { score, stars, prize: arcadePays(game, stars), best: score > before, chest: !!came.chest } : { score, stars: 0, prize: 0, best: false, chest: false };
           if (!came.ok) why.textContent = came.reason ?? 'That did not go through.';
           menu();
           host.purse();
@@ -222,6 +234,8 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
         },
         move(dt) {
           const s = mine;
+          // The time left runs on while you stand there.
+          if (!s && waited) sayChest();
           if (s) {
             const on = (...codes: string[]): number => (codes.some((c) => keys.has(c)) ? 1 : 0);
             it.tick(s, dt, {

@@ -393,8 +393,8 @@ answering during it. A free table has no end and no rules to count with, so it h
 The casino stays hidden until you reach **level 10**. The game that gets you there, or your next one if you are
 already past it, drops a **Casino Chip** on your receipt, and from then on **Casino**, the button with the poker chip on the main screen, opens the doors to a casino you walk around in.
 
-- Walk with **W A S D** or the up and down arrows, and hold **Shift** to run. Click the picture to look around with
-  the mouse. The left and right arrows turn you too.
+- Walk with **W A S D** or the up and down arrows, and hold **Shift** to run. The mouse looks around;
+  if it does not yet, click the picture. The left and right arrows turn you too.
 - **Esc** opens the menu, with the way back to the game, the **Games list**, **Settings** and the way out. In the app, **F11** fills
   the whole screen, anywhere, and brings the window back.
 - Walk up to a machine or a table and press **E** (or click) to play it, and **E** again to leave it. While you
@@ -412,6 +412,8 @@ already past it, drops a **Casino Chip** on your receipt, and from then on **Cas
   and you are in a chair; a friend who walks up sits down beside you, and everyone leaves when they like.
 - At Battleship, Tic-Tac-Toe, Air Hockey, Billiards and the Marble Race you open a table instead, and a friend who
   walks up is offered **Join**.
+- **Picture**, in the menu (Esc), switches between the full picture and a lighter one, without smooth edges and glow,
+  for a computer that finds the casino slow.
 - **Games list**, in the menu, shows every game on one board instead: click one to play it. The casino then
   opens that way until you press **Walk the floor**. A computer that cannot draw the 3D floor always gets
   the board.
@@ -498,9 +500,10 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 
 ### The arcade games
 
-A round costs 10 Pizza Rolls, a race 20. Every game has four goals, shown before you start: **Bronze** pays
-three times what you paid, **Silver** six times and **Gold** twelve times. **Platinum** is hard to reach: it pays what Gold
-does and puts a chest in your Inventory that can hold an item of any theme. Your best score is kept. How to play is on the
+A round costs 30 Pizza Rolls, a race 60. Every game has four goals, shown before you start: **Bronze** gives
+back what you paid, **Silver** pays twice that and **Gold** four times. **Platinum** is hard to reach: it pays what Gold
+does and puts a chest in your Inventory that can hold an item of any theme. After a chest, that game gives no other for
+6 hours: Platinum still pays its Pizza Rolls, and the machine shows the time left. Other games are not held up. Your best score is kept. How to play is on the
 machine. You play alone, against the computer in the races, and anyone who walks up sees your game.
 
 - **Redline Harbor** (cars), **Canyon Howl** (motorbikes) and **Crust Cup** (karts): three laps against seven rivals.

@@ -8,6 +8,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import '../casino.css';
 import './floor.css';
+import { getPref, setPref } from '../../prefs.js';
 import { myPlayerId, onProfile, profile } from '../../progress/profile.js';
 import { button, make } from '../../progress/ui.js';
 import { toggleFullScreen } from '../../ui/fullScreen.js';
@@ -17,12 +18,15 @@ import { BOARD, recordOf, type Choice } from '../games.js';
 import { n } from '../room.js';
 import { numberOf } from './human/look.js';
 import { joinFloor } from './link.js';
+import { Mouse } from './mouse.js';
 import { Peek } from './peek.js';
 import { clear, Crowd } from './people.js';
 import { DOORWAY, facing, hasRoom, OPEN, SITS, STATIONS, walk, type Spot, type Station } from './plan.js';
 import { FOV, NEAR, type Host, type Played, type Stand } from './play.js';
 import { Shows } from './shows.js';
 import type { Tv } from './tv.js';
+import { later } from './later.js';
+import { warmUp } from './warm.js';
 import { buildWorld } from './world.js';
 
 const EYES = 1.66;
@@ -32,6 +36,8 @@ const RISE = 0.45;
 /** Never closer to the carpet than this. */
 const LOWEST = 0.3;
 const UP = new THREE.Vector3(0, 1, 0);
+/** The picture without its smooth edges and its glow, for a computer that finds the hall heavy. */
+const LIGHT = 'casino.light';
 const WALK = 3.6;
 const RUN = 6.4;
 /** What stands here that is no game, and what E does there. */
@@ -62,8 +68,11 @@ function myLook(): number | undefined {
 }
 
 /** `list` opens the games as a list instead. */
-export function openFloor(root: HTMLElement, onClose: () => void, list: () => void): void {
+export async function openFloor(root: HTMLElement, onClose: () => void, list: () => void): Promise<void> {
   const page = make('div', 'cs-3d');
+  const wait = make('p', 'cs-3d-wait', 'Opening the doors…');
+  page.append(wait);
+  root.append(page);
   const canvas = make('canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -73,12 +82,20 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
   // Nothing that casts one moves far: the shadows are painted once.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  const world = buildWorld(renderer);
+  const world = await buildWorld(renderer);
+  // The casino was closed while it was built.
+  if (!page.isConnected) {
+    for (const { stand } of world.stands.values()) (stand as Partial<Tv>).close?.();
+    clear(world.scene);
+    return renderer.dispose();
+  }
   const crowd = new Crowd((kind) => (GAMES.get(kind)?.open ? GAMES.get(kind)!.name : undefined), (kind) => SITS.has(kind));
   world.scene.add(crowd.group);
   const camera = new THREE.PerspectiveCamera(WIDE, 1, NEAR, 115);
   camera.rotation.order = 'YXZ';
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+  let light = getPref(LIGHT, false);
+  const canvasOf = (): THREE.WebGLRenderTarget => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: light ? 0 : 4 });
+  const composer = new EffectComposer(renderer, canvasOf());
   composer.addPass(new RenderPass(world.scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.5, 0.95);
   // A lamp mirrored in polished metal is a point thousands of times as bright as a sign: left so, it
@@ -86,6 +103,7 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
   bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace('65504.0', '3.0');
   // The glow leaves the picture as open as it is: the TV shows through it (tv.ts).
   Object.assign(bloom.blendMaterial, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
+  bloom.enabled = !light;
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
@@ -105,10 +123,9 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
   const people = make('p', 'cs-3d-people');
   const prompt = button('cs-3d-prompt', '', () => use());
   prompt.hidden = true;
-  const help = make('p', 'cs-3d-help', 'W A S D to walk, Shift to run, E to play. Click to look around with the mouse. Esc for the menu.');
+  const help = make('p', 'cs-3d-help', 'W A S D to walk, Shift to run, E to play. The mouse looks around: click if it does not. Esc for the menu.');
   const hint = make('p', 'cs-3d-hint');
-  page.append(canvas, make('i', 'cs-3d-dot'), people, purse, prompt, help);
-  root.append(page);
+  page.append(canvas, make('i', 'cs-3d-dot'), people, purse, prompt, help, wait);
 
   const say = (): void => {
     const { rolls, scratchCards } = profile();
@@ -138,34 +155,18 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
   count();
 
   // ---- looking and walking
-  const free = (): boolean => document.pointerLockElement !== canvas;
   function look(dx: number, dy: number): void {
     you.yaw -= dx * 0.0023;
     you.pitch = Math.min(1.2, Math.max(-1.2, you.pitch - dy * 0.0023));
   }
-  function grab(): void {
-    try {
-      // A browser may refuse; then dragging looks around.
-      void Promise.resolve(canvas.requestPointerLock() as unknown).catch(() => {});
-    } catch {
-      // As above.
-    }
-  }
-  /** Lets the mouse go without that counting as a press of Esc. */
-  let letting = false;
-  function letGo(): void {
-    if (free()) return;
-    letting = true;
-    document.exitPointerLock();
-  }
-  let dragged = 0;
   const on = new AbortController();
   const heard = { signal: on.signal };
-  canvas.addEventListener('pointerdown', () => (dragged = 0), heard);
+  const mouse = new Mouse(canvas, () => ready && !playing && !paused(), () => {
+    // Esc lets go of the mouse, and the browser keeps that press to itself.
+    if (!playing) pause();
+  }, on.signal);
   canvas.addEventListener('click', () => {
-    if (seated) return;
-    if (!free()) use();
-    else if (dragged < 6) grab();
+    if (!seated) mouse.click(use);
   }, heard);
   // At a machine the pointer is a hand, not a look around.
   const hand = new THREE.Vector2();
@@ -206,16 +207,20 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
       return seated.game.point?.(e);
     }
     if (playing || paused()) return;
-    if (free()) {
-      if (!(e.buttons & 1) || e.target !== canvas) return;
-      dragged += Math.abs(e.movementX) + Math.abs(e.movementY);
-    }
+    if (mouse.free && (!(e.buttons & 1) || e.target !== canvas)) return;
     look(e.movementX, e.movementY);
   }, heard);
   // Ahead of the app's own keys, which would act on the screen under this one.
   addEventListener('keydown', (e) => {
     // The settings lie over the menu, and hear their own keys.
     if ((playing && !seated) || isSettingsOpen()) return;
+    if (!ready) {
+      // Behind the message there is only the way back.
+      e.stopPropagation();
+      if (e.code !== 'Escape') return;
+      e.preventDefault();
+      return close(onClose);
+    }
     // A prize on the screen is taken first.
     const prize = root.querySelector<HTMLElement>('.cs-win button');
     if (e.code === 'Escape') {
@@ -242,7 +247,11 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
     }
     if (playing || e.ctrlKey || e.altKey || e.metaKey) return;
     const way = KEYS[e.code];
-    if (way) held.add(way);
+    if (way) {
+      held.add(way);
+      // The browser may have refused the mouse when the doors opened, for want of a click or a key.
+      if (!e.repeat && mouse.free) mouse.take();
+    }
     else if (e.code === 'KeyE' && !e.repeat) use();
     else return;
     e.preventDefault();
@@ -268,8 +277,13 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
     held.clear();
     seated?.game.held?.clear();
     peek.drop();
-    letGo();
+    mouse.letGo();
     const box = make('div', 'cs-3d-menu-box');
+    const say = (): string => (light ? 'Picture: lighter, for a slow computer' : 'Picture: full');
+    const lighter = button('st-btn', say(), () => {
+      setLight(!light);
+      lighter.textContent = say();
+    });
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Menu');
     const go = button('cs-3d-menu-go', seated ? 'Back to the game' : 'Back to the casino', () => resume());
@@ -283,6 +297,7 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
       button('st-btn', 'Games list', () => close(list)),
       button('st-btn', 'Settings', () => openSettings()),
       button('st-btn', 'Full screen', () => void toggleFullScreen().catch(() => {})),
+      lighter,
       button('st-btn', 'Leave the casino', () => close(onClose)),
       keys,
     );
@@ -292,14 +307,8 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
   }
   function resume(): void {
     menu.remove();
-    if (!seated) grab();
+    if (!seated) mouse.take();
   }
-  document.addEventListener('pointerlockchange', () => {
-    if (!free()) return;
-    // Esc lets go of the mouse, and the browser keeps that press to itself.
-    if (!letting && !playing) pause();
-    letting = false;
-  }, heard);
 
   /** Who has a machine to themselves, or nothing when you can play at it. */
   function taken(station: Station): string | null {
@@ -315,7 +324,7 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
     if (!game || taken(near)) return;
     playing = game.kind;
     held.clear();
-    letGo();
+    mouse.letGo();
     const seat = world.stands.get(near);
     if (seat) return sitDown(near, seat);
     link.tell(you, playing);
@@ -327,7 +336,7 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
       ask();
       last = performance.now();
       frame = requestAnimationFrame(draw);
-      grab();
+      mouse.take();
     });
   }
 
@@ -381,7 +390,7 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
     crowd.makeWay(null);
     say();
     ask();
-    grab();
+    mouse.take();
   }
 
   /** Where the camera is going, and how far of the way it gets in this frame. */
@@ -417,7 +426,16 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
   }
 
   // ---- drawing
-  let sharp = Math.min(devicePixelRatio || 1, 1.5);
+  const sharpest = (): number => Math.min(devicePixelRatio || 1, light ? 1 : 1.5);
+  let sharp = sharpest();
+  function setLight(to: boolean): void {
+    light = to;
+    setPref(LIGHT, to || undefined);
+    bloom.enabled = !light;
+    composer.reset(canvasOf());
+    sharp = sharpest();
+    size();
+  }
   function size(): void {
     const w = page.clientWidth || 1;
     const h = page.clientHeight || 1;
@@ -433,7 +451,30 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
   size();
 
   let last = performance.now();
-  let frame = requestAnimationFrame(draw);
+  let frame = 0;
+  let closed = false;
+  /** The hall has been drawn once: before that there is nothing to walk in. */
+  let ready = false;
+  const begin = (): void => {
+    // The shadows are painted with the first picture, of everything there is.
+    if (closed) return;
+    world.look();
+    composer.render(0);
+    wait.remove();
+    last = performance.now();
+    ready = true;
+    mouse.take();
+    frame = requestAnimationFrame(draw);
+  };
+  const soon = later();
+  // Once the message can be read.
+  requestAnimationFrame(() => setTimeout(() => {
+    if (closed) return;
+    void warmUp(renderer, world.scene, soon, camera, composer.renderTarget1, () => closed)
+      // Without it the hall only stands still for a while at first.
+      .catch((error: unknown) => console.warn('The hall could not be made ready beforehand.', error))
+      .then(begin);
+  }, 0));
   /** Frames and their time since the last look at how fast this machine draws. */
   let frames = 0;
   let spent = 0;
@@ -451,6 +492,7 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
     for (const [at, { stand }] of world.stands) stand.move?.(dt, Math.hypot(at.x - you.x, at.z - you.z));
     crowd.move(dt);
     world.move(motionLevel() === 'off' ? 0 : now / 1000);
+    world.look(camera);
     composer.render(dt);
     for (const { place, set } of tvs) set.draw(camera, Math.hypot(place.x - camera.position.x, place.z - camera.position.z));
     keepUp(real);
@@ -536,6 +578,7 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
   }
 
   function close(then: () => void): void {
+    closed = true;
     seated?.left();
     seated?.game.close();
     seated = null;
@@ -543,11 +586,12 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
     on.abort();
     offProfile();
     watch.disconnect();
-    if (!free()) document.exitPointerLock();
+    if (!mouse.free) document.exitPointerLock();
     for (const { set } of tvs) set.close();
     link.close();
     crowd.empty();
     clear(world.scene);
+    clear(soon);
     world.scene.environment?.dispose();
     composer.dispose();
     renderer.dispose();

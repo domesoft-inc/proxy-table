@@ -2,22 +2,22 @@
 
 /** Each game's price, and the scores for Bronze, Silver, Gold and Platinum. */
 export const ARCADE = {
-  fishing: { cost: 10, goals: [120, 240, 400, 2000] },
-  cars: { cost: 20, goals: [500, 700, 800, 815] },
-  bikes: { cost: 20, goals: [500, 700, 800, 810] },
-  karts: { cost: 20, goals: [500, 700, 800, 815] },
-  hoops: { cost: 10, goals: [40, 80, 120, 210] },
-  gridiron: { cost: 10, goals: [40, 80, 130, 2000] },
-  alley: { cost: 10, goals: [180, 280, 380, 700] },
-  pusher: { cost: 10, goals: [10, 18, 28, 32] },
-  bonk: { cost: 10, goals: [150, 260, 380, 1000] },
-  halo: { cost: 10, goals: [60, 120, 200, 260] },
-  hammer: { cost: 10, goals: [180, 240, 285, 295] },
-  tower: { cost: 10, goals: [8, 14, 20, 40] },
-  crypt: { cost: 10, goals: [200, 400, 650, 1400] },
-  steps: { cost: 10, goals: [3000, 6000, 9000, 18000] },
-  crossing: { cost: 10, goals: [15, 30, 50, 100] },
-  swarm: { cost: 10, goals: [300, 700, 1200, 4000] },
+  fishing: { cost: 30, goals: [120, 240, 400, 2000] },
+  cars: { cost: 60, goals: [500, 700, 800, 815] },
+  bikes: { cost: 60, goals: [500, 700, 800, 810] },
+  karts: { cost: 60, goals: [500, 700, 800, 815] },
+  hoops: { cost: 30, goals: [40, 80, 120, 210] },
+  gridiron: { cost: 30, goals: [40, 80, 130, 2000] },
+  alley: { cost: 30, goals: [180, 280, 380, 700] },
+  pusher: { cost: 30, goals: [10, 18, 28, 32] },
+  bonk: { cost: 30, goals: [150, 260, 380, 1000] },
+  halo: { cost: 30, goals: [60, 120, 200, 260] },
+  hammer: { cost: 30, goals: [180, 240, 285, 295] },
+  tower: { cost: 30, goals: [8, 14, 20, 40] },
+  crypt: { cost: 30, goals: [200, 400, 650, 1400] },
+  steps: { cost: 30, goals: [3000, 6000, 9000, 18000] },
+  crossing: { cost: 30, goals: [15, 30, 50, 100] },
+  swarm: { cost: 30, goals: [300, 700, 1200, 4000] },
 } as const satisfies Record<string, { cost: number; goals: readonly [number, number, number, number] }>;
 export type ArcadeGame = keyof typeof ARCADE;
 export const ARCADE_GAMES = Object.keys(ARCADE) as ArcadeGame[];
@@ -25,9 +25,20 @@ export const isArcade = (game: unknown): game is ArcadeGame => typeof game === '
 
 /** How many of the four goals a score reaches. */
 export const arcadeStars = (game: ArcadeGame, score: number): number => ARCADE[game].goals.filter((g) => score >= g).length;
-export const arcadePays = (game: ArcadeGame, stars: number): number => ARCADE[game].cost * ([0, 3, 6, 12, 12][stars] ?? 0);
+/** Bronze gives back the price and no more, so that easy rounds earn nothing; Silver pays it twice, Gold four times. */
+export const arcadePays = (game: ArcadeGame, stars: number): number => ARCADE[game].cost * ([0, 1, 2, 4, 4][stars] ?? 0);
 /** Whether it brings a chest too: Platinum does, one that can hold anything. */
 export const arcadeChest = (stars: number): boolean => stars >= 4;
+/** How long a game gives no other chest after one, so that an easy one is not played for nothing else. */
+export const ARCADE_CHEST_HOURS = 6;
+const CHEST_WAIT = ARCADE_CHEST_HOURS * 60 * 60 * 1000;
+/** When each game last gave a chest. */
+export type ArcadeChests = Partial<Record<ArcadeGame, number>>;
+/** How long until a game gives a chest again; 0 when it does now. A time still to come (the clock was wrong then) counts for nothing. */
+export function arcadeChestWait(given: ArcadeChests | undefined, game: ArcadeGame, now: number): number {
+  const at = given?.[game];
+  return at === undefined || at > now ? 0 : Math.max(0, at + CHEST_WAIT - now);
+}
 
 /** The horses, the favourite first. `chance` is in a hundred. */
 export const HORSES = [

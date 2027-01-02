@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ARCADE, ARCADE_GAMES, HORSES, arcadePays, arcadeStars, horsePays, pickHorse } from './arcade.js';
+import { ARCADE, ARCADE_CHEST_HOURS, ARCADE_GAMES, HORSES, arcadeChestWait, arcadePays, arcadeStars, horsePays, pickHorse } from './arcade.js';
 import { applyAction, freshProfile, normalizeProfile } from './profile.js';
 
 const random = (): number => 0.5;
 
 describe('the arcade', () => {
   it('takes the price, pays by the score and keeps the best', () => {
-    const p = { ...freshProfile(), rolls: 25 };
+    const p = { ...freshProfile(), rolls: 45 };
     expect(applyAction(p, { k: 'arcade', game: 'hoops' }, 0, random).ok).toBe(true);
     expect(p.rolls).toBe(15);
     expect(applyAction(p, { k: 'arcadeEnd', game: 'hoops', run: 1, score: 85 }, 0, random)).toEqual({ ok: true, prize: 60 });
@@ -15,20 +15,45 @@ describe('the arcade', () => {
     expect(applyAction(p, { k: 'arcadeEnd', game: 'hoops', run: 1, score: 85 }, 0, random).ok).toBe(false);
     applyAction(p, { k: 'arcade', game: 'hoops' }, 0, random);
     expect(applyAction(p, { k: 'arcadeEnd', game: 'hoops', run: 2, score: 5 }, 0, random)).toEqual({ ok: true, prize: 0 });
-    expect(p.casinoStats?.hoops).toEqual({ plays: 2, spent: 20, gained: 60, best: 85 });
+    expect(p.casinoStats?.hoops).toEqual({ plays: 2, spent: 60, gained: 60, best: 85 });
     expect(normalizeProfile(JSON.parse(JSON.stringify(p))).casinoStats?.hoops?.best).toBe(85);
   });
 
   it('gives a chest with Platinum, and with nothing less', () => {
-    const p = { ...freshProfile(), rolls: 20 };
+    const p = { ...freshProfile(), rolls: 60 };
     const had = p.chests.length;
     const [, , gold, platinum] = ARCADE.swarm.goals;
     applyAction(p, { k: 'arcade', game: 'swarm' }, 0, random);
     applyAction(p, { k: 'arcadeEnd', game: 'swarm', run: 1, score: gold }, 0, random);
     expect(p.chests).toHaveLength(had);
     applyAction(p, { k: 'arcade', game: 'swarm' }, 0, random);
-    expect(applyAction(p, { k: 'arcadeEnd', game: 'swarm', run: 2, score: platinum }, 0, random)).toEqual({ ok: true, prize: 120 });
+    expect(applyAction(p, { k: 'arcadeEnd', game: 'swarm', run: 2, score: platinum }, 0, random)).toEqual({ ok: true, prize: 120, chest: true });
     expect(p.chests.slice(had)).toEqual(['chest-universal']);
+  });
+
+  it('gives the next chest six hours later, each game by itself, and pays the Pizza Rolls meanwhile', () => {
+    let p = { ...freshProfile(), rolls: 100 };
+    const start = Date.UTC(2026, 5, 1);
+    const wait = ARCADE_CHEST_HOURS * 60 * 60 * 1000;
+    const win = (game: 'swarm' | 'hoops', now: number): unknown => {
+      applyAction(p, { k: 'arcade', game }, now, random);
+      return applyAction(p, { k: 'arcadeEnd', game, run: p.casinoStats![game]!.plays, score: ARCADE[game].goals[3] }, now, random);
+    };
+    const chest = { ok: true, prize: 120, chest: true };
+    expect(win('swarm', start)).toEqual(chest);
+    // It is kept through a restart.
+    p = normalizeProfile(JSON.parse(JSON.stringify(p)));
+    expect(win('swarm', start + 1000)).toEqual({ ok: true, prize: 120 });
+    expect(win('swarm', start + wait - 1)).toEqual({ ok: true, prize: 120 });
+    expect(win('hoops', start + 1000)).toEqual(chest);
+    // What was played for meanwhile does not make the wait longer.
+    expect(win('swarm', start + wait)).toEqual(chest);
+    expect(arcadeChestWait(p.arcadeChests, 'swarm', start + wait)).toBe(wait);
+  });
+
+  it('does not wait for a chest given at a time still to come, nor trust a broken save', () => {
+    expect(arcadeChestWait({ hoops: 5000 }, 'hoops', 1000)).toBe(0);
+    expect(normalizeProfile({ ...freshProfile(), arcadeChests: { hoops: 'soon', nothing: 5, swarm: 7 } }).arcadeChests).toEqual({ swarm: 7 });
   });
 
   it('has goals that rise, and refuses what is no game or cannot be paid', () => {
@@ -36,7 +61,7 @@ describe('the arcade', () => {
       const [a, b, c, d] = ARCADE[game].goals;
       expect(a < b && b < c && c < d).toBe(true);
       expect([arcadeStars(game, 0), arcadeStars(game, c), arcadeStars(game, d)]).toEqual([0, 3, 4]);
-      expect([1, 2, 3].map((stars) => arcadePays(game, stars) / ARCADE[game].cost)).toEqual([3, 6, 12]);
+      expect([1, 2, 3].map((stars) => arcadePays(game, stars) / ARCADE[game].cost)).toEqual([1, 2, 4]);
     }
     const p = freshProfile();
     expect(applyAction(p, { k: 'arcade', game: 'hoops' }, 0, random).ok).toBe(false);
