@@ -256,19 +256,35 @@ function mostObeyed(state: GameState, b: Board, rb: RuleBoard, options: readonly
   const told = eachMustAttack(state, b, rb, options);
   const together = told.some((id) => solo0(state, b, rb, [id]) !== undefined) && attacksTogether(state, rb);
   const all = together ? eachMustAttack(state, b, rb, options, true) : told;
-  const weights = new Map(all.map((id) => [id, forEach(Math.max(1, Number(together) + requirementsOn(state, b, rb, options.find((o) => o.id === id))), at(b, id))]));
+  const solos = all.filter((id) => solo0(state, b, rb, [id]) !== undefined);
+  // Beside one that attacks alone, a creature that may only attack beside another counts as well: in a group that has its companion it obeys what it is told to.
+  const paired = solos.length === 0 ? [] : eachMustAttack(state, b, rb, options, together, true).filter((id) => !all.includes(id) && solo0(state, b, rb, [id]) === undefined);
+  const weights = new Map([...all, ...paired].map((id) => [id, forEach(Math.max(1, Number(together) + requirementsOn(state, b, rb, options.find((o) => o.id === id))), at(b, id))]));
   const weight = (id: ObjId): number => weights.get(id) ?? 0;
   const size = (id: ObjId): number => howMany(at(b, id));
   const obeyed = (ids: readonly ObjId[]): number => mostForced(rb, options, ids, weight, size).reduce((n, a) => n + weight(a.id), 0);
-  const solos = all.filter((id) => solo0(state, b, rb, [id]) !== undefined);
   let must = all.filter((id) => !solos.includes(id));
   let most = obeyed(must);
+  if (paired.length > 0) { const group = pairedGroup(state, b, rb, options, weight, size); const n = group.reduce((sum, id) => sum + weight(id), 0); if (n > most) { must = group; most = n; } }
   // (A stack is more than one: it cannot attack alone, swarm.ts.)
   for (const id of solos) { const n = size(id) > 1 ? 0 : obeyed([id]); if (n > most) { must = [id]; most = n; } }
   return { must, most, weight, alone: solos.length > 0 };
 }
 
-function eachMustAttack(state: GameState, b: Board, rb: RuleBoard, options: readonly AttackOption[], beside = false): ObjId[] {
+/**
+ * A group that can really attack together for nothing, with the creatures in it that may only attack beside another (CR 508.1c): those that
+ * obey a requirement, and of the rest no more than it takes to have those there. (Where no more than N may attack, one that obeys more may
+ * take the place of a companion: the group is then a smaller one, and nobody is asked for more than can be done.)
+ */
+function pairedGroup(state: GameState, b: Board, rb: RuleBoard, options: readonly AttackOption[], weight: (id: ObjId) => number, size: (id: ObjId) => number): ObjId[] {
+  const met = (ids: readonly ObjId[]): ObjId[] => { const left = [...ids]; for (let id = loneAttacker(state, b, rb, left); id !== null; id = loneAttacker(state, b, rb, left)) left.splice(left.indexOf(id), 1); return left; };
+  let group = met(eachMustAttack(state, b, rb, options, true, true).filter((id) => solo0(state, b, rb, [id]) === undefined));
+  for (const id of group.filter((x) => weight(x) === 0)) { const less = group.filter((x) => x !== id); if (loneAttacker(state, b, rb, less) === null) group = less; }
+  return met(mostForced(rb, options, group, weight, size).map((a) => a.id));
+}
+
+/** beside: every creature that could attack for nothing, told to or not. paired: also one that may only attack beside another. */
+function eachMustAttack(state: GameState, b: Board, rb: RuleBoard, options: readonly AttackOption[], beside = false, paired = false): ObjId[] {
   return options.filter((o) => {
     const d = at(b, o.id);
     if (d === undefined) return false;
@@ -278,7 +294,7 @@ function eachMustAttack(state: GameState, b: Board, rb: RuleBoard, options: read
     if (toldToAttack(state, rb, d) === 0 && !reachesThem && !beside) return false;
     if (o.costs && o.costs.every((c) => c !== null)) return false;
     // One that may only attack beside another is left to the players: the log says when it stays home.
-    return !staticRulesOn(state, rb, 'cantAttackUnless', d).some((m) => alsoAttacking(m.rule.cond) !== null);
+    return paired || !staticRulesOn(state, rb, 'cantAttackUnless', d).some((m) => alsoAttacking(m.rule.cond) !== null);
   }).map((o) => o.id);
 }
 
