@@ -91,7 +91,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 70;
+export const COMPILER_VERSION = 71;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -557,7 +557,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'takeCounters': return { ...s, from: ref(s.from) };
       case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
       case 'changeTarget': return { ...s, what: ref(s.what), ...(s.to ? { to: ref(s.to) } : {}) };
-      case 'phaseOut': case 'newTargets': case 'revealCards': case 'colorShield': return { ...s, what: ref(s.what) };
+      case 'handOut': case 'phaseOut': case 'newTargets': case 'revealCards': case 'colorShield': return { ...s, what: ref(s.what) };
       case 'unattach': return { ...s, from: ref(s.from) };
       case 'tapByControl': return { ...s, each: s.each.map(ref) };
       case 'regenerate': return { ...s, what: ref(s.what) };

@@ -120,6 +120,8 @@ export function settleThatMany(read: AbilityBody): AbilityBody {
     const PLAIN = ['search', 'draw', 'gainLife', 'token', 'damage', 'counters', 'loseLife'];
     return { steps: e.steps.map((s, i): StepIR => {
       if (s.op === 'roll' || s.op === 'chooseValue') made = made || s.op === 'roll' || s.of === 'number';
+      // Each mode by itself: its "that many" is of what that mode did, never of another one or of what came before the choice (CR 700.2).
+      if (!made && s.op === 'modal') return { ...s, modes: s.modes.map((m) => ({ ...m, ...fromBefore(fix(m), null, false).e })) };
       // "You may discard any number of cards. If you do, draw that many cards"; "... Put that many +1/+1 counters on ~ and draw that many cards"; "remove all charge counters from ~ and create that many tokens".
       const last = e.steps[i - 1];
       const chosen = (x: StepIR | undefined): boolean => x?.op === 'discard' && x.upTo === true;
