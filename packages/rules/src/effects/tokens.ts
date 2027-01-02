@@ -63,6 +63,11 @@ function asItLeft(run: Run, ref: Ref): ObjId | null | undefined {
 
 /** What a token is (CR 111.4, 111.10, 707.2), or null when the engine cannot tell. */
 function tokenDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
+  const def = plainDefOf(run, spec, of);
+  return def && spec.except?.embalmed ? { ...def, embalmed: true } : def;
+}
+
+function plainDefOf(run: Run, spec: TokenSpec, of?: ObjId): TokenDef | null {
   const { state, lib } = run;
   if (spec.copyOf) {
     // The exceptions are about each face (CR 707.8a, 707.9).

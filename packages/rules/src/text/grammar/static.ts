@@ -648,10 +648,11 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   // What an Equipment may be attached to (CR 704.5n).
   map(seq(lit('~ can be attached only to a'), lazy(() => filterPhrase)), ([, f]) => (f.plural || !f.f.types?.includes('creature') || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : { mods: [rule({ k: 'attachOnly', to: f.f })] })),
   map(seq(lit('as ~ is turned face up'), punct(','), word('put'), number, lit('+1/+1'), word('counters'), lit('on it')), ([, , , n]) => ({ mods: [rule({ k: 'asTurnedUp', kind: '+1/+1', n })] })),
-  map(seq(alt(lit("~ can't be countered"), lit("this spell can't be countered")), opt(lit('by spells or abilities'))), () => ({ mods: [rule({ k: 'cantBeCountered' })] })),
   // "If X is 5 or more, this spell can't be countered" (CR 101.2): asked as something would counter it (effects/counterspells.ts).
   map(seq(word('if'), condition, punct(','), alt(lit("~ can't be countered"), lit("this spell can't be countered"))), ([, cond]) => ({ mods: [rule({ k: 'cantBeCountered' })], cond })),
-  map(seq(alt(lit("~ can't be countered"), lit("this spell can't be countered")), word('if'), condition), ([, , cond]) => ({ mods: [rule({ k: 'cantBeCountered' })], cond })),
+  // (Before the line without a condition: the first that reads the start of the words is taken.)
+  map(seq(alt(lit("~ can't be countered"), lit("this spell can't be countered")), alt(lit('as long as'), word('if')), condition), ([, , cond]) => ({ mods: [rule({ k: 'cantBeCountered' })], cond })),
+  map(seq(alt(lit("~ can't be countered"), lit("this spell can't be countered")), opt(lit('by spells or abilities'))), () => ({ mods: [rule({ k: 'cantBeCountered' })] })),
   map(seq(lit('you may cast'), alt(lit('~'), lit('this spell')), lit('as though it had flash if you pay'), manaRun, word('more'), lit('to cast it')), ([, , , mana]) => ({ mods: [rule({ k: 'additionalCost', cost: { parts: [], mana }, forFlash: true })] })),
   // "... if you behold a Dragon as an additional cost to cast it", "... by tapping three untapped creatures you control with flying in addition to paying its other costs" (CR 601.3c, 118.8).
   map(seq(lit('you may cast'), alt(lit('~'), lit('this spell')), lit('as though it had flash if you'), cost, lit('as an additional cost to cast it')), ([, , , c]) => (c.mana || c.tap || c.untap || c.parts.some((p) => p.k === 'unread') ? null : { mods: [rule({ k: 'additionalCost', cost: c, forFlash: true })] })),

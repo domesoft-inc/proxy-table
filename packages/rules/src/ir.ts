@@ -900,6 +900,8 @@ export type StepIR =
   | { op: 'takeInitiative'; who: PlayerRef; whoRef?: Ref }
   /** Around a draw that is to be revealed: which cards were in the hand before, then the new ones are shown for as long as the effect resolves and are what "them" means (CR 701.20). */
   | { op: '_drawn'; at: 'before' | 'after' }
+  /** "Sacrifice an artifact, a creature, and a land" (a dungeon's room): a different permanent for each, chosen one after the other and sacrificed together (CR 701.21a, 609.3). */
+  | { op: '_sacrificeKinds'; kinds: CardType[] }
   /** "It becomes night" (CR 732.1). */
   | { op: 'dayNight'; is: 'day' | 'night' }
   /** "You become the monarch", "target player becomes the monarch" (CR 726.1, 726.3): the one player of who; the monarch before stops being it. */
@@ -1065,7 +1067,7 @@ export type StepIR =
    * control would deal damage, it deals that much plus 1 instead". what: the objects the event must
    * be about, fixed as the effect begins (CR 611.2c); from: the same for the source of damage.
    */
-  | { op: 'replace'; rep: ReplacementIR; dur: Duration; what?: Ref; from?: Ref; /** "The next time you would ... this turn": good for one event (replace.ts markUsed). */ once?: true }
+  | { op: 'replace'; rep: ReplacementIR; dur: Duration; what?: Ref; from?: Ref; /** What is called "that creature": nothing for another kind of permanent. */ creature?: true; /** "The next time you would ... this turn": good for one event (replace.ts markUsed). */ once?: true }
   /**
    * "Prevent all (combat) damage that would be dealt this turn" (CR 615.1): to what, by what, or
    * to and by what (side 'both'); to and by everything when what is absent.
@@ -1630,7 +1632,7 @@ export type Ref =
   /** The permanent that gives this ability to the one that has it, when the ability calls it by name (CR 201.5a; text/settleGiver.ts). id: which one, filled in as it is given (statics.ts). */
   | { t: 'giver'; id?: string }
   /** alike: "target creature and all other creatures with the same name as that creature": the target, and every permanent of that description that has its name (CR 201.2). */
-  | { t: 'target'; i: number; req: TargetReq; alike?: ObjectFilter; /** With alike: those that share a color with the target instead ("each other creature that shares a color with it", CR 105.2). */ share?: 'color' | 'manaValue'; /** With alike: only those the target's controller controls ("all other creatures its controller controls"). */ theirs?: true } // the i-th target requirement of the ability
+  | { t: 'target'; i: number; req: TargetReq; /** "The other": of several targets, not the one that was chosen among them before (CR 608.2c). */ unpicked?: true; alike?: ObjectFilter; /** With alike: those that share a color with the target instead ("each other creature that shares a color with it", CR 105.2). */ share?: 'color' | 'manaValue'; /** With alike: only those the target's controller controls ("all other creatures its controller controls"). */ theirs?: true } // the i-th target requirement of the ability
   /** What the previous instruction or the trigger event was about. noun: only while the text is read ("that creature": text/settleThat.ts decides what is meant and takes it off); never in a finished ability. */
   /** itself: "deals damage to itself": the one dealing the damage, whatever else was spoken of before (CR 608.2h; effects/damage.ts). */
   | { t: 'it'; noun?: 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token'; itself?: true;
@@ -1661,7 +1663,7 @@ export type Ref =
   /** What an earlier instruction of this effect did something to, where it is now: "the creatures sacrificed this way" (CR 608.2c). yours: only cards you own. */
   /** card: "a creature card put into a graveyard this way": judged by what the card is there, not by what the permanent was (CR 608.2c, 109.2). */
   /** yours 'not': "that other players own". */
-  | { t: 'result'; of: ResultOf; only?: ObjectFilter; yours?: true | 'not'; card?: true }
+  | { t: 'result'; of: ResultOf; only?: ObjectFilter; yours?: true | 'not'; card?: true; /** With 'gotCounter': the kind the card says, which is the kind that was put (thisWay.ts). */ counter?: string }
   /** "A creature dealt damage this way": the permanents the one instruction before that deals damage really dealt it to (CR 120.3, 608.2c). */
   | { t: 'dealt'; creature?: true }
   /**
@@ -2271,7 +2273,8 @@ export type Quantity =
       /** "The total mana value of cards milled this way", "the greatest ..." (greatest): of those objects, as they were (CR 608.2h). */
       by?: 'power' | 'toughness' | 'manaValue'; greatest?: true;
       /** With 'milled': "creature cards put into a graveyard this way", so none that went elsewhere instead (CR 614.6, 701.17c). */
-      inYard?: true;
+      /** 'yours': into your own graveyard, where the cards of several players were moved (CR 404.2). 'theirs' only while the text is read (thisWay.ts). */
+      inYard?: true | 'yours' | 'theirs';
       /** "For each card type among cards discarded this way": how many different ones (CR 205.2a). */
       types?: true;
       /** "The greatest number of cards a player discarded this way": of the one player with the most. */
@@ -2302,7 +2305,7 @@ export type Quantity =
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
   /** "Card types among spells you've cast this turn" (CR 205.2a, 601.2i), by the turn's log: each once. */
   | { castTypes: 'you' }
-  | { players: 'attacked' | 'opponents' | /** "The number of opponents who voted for a choice you didn't vote for" (CR 701.38). */ 'votedApart' }
+  | { players: 'attacked' | /** "The number of players you attacked this combat": as the attackers were declared, also once they are gone (CR 508.1). */ 'attackedThisCombat' | 'opponents' | /** "The number of opponents who voted for a choice you didn't vote for" (CR 701.38). */ 'votedApart' }
   /** "half X, rounded down" (up: rounded up). */
   /** parts: 3 for "a third of" (CR 107.1a). */
   | { half: Quantity; up?: true; parts?: number }
@@ -3907,8 +3910,8 @@ export interface TokenSpec {
    * so they are copiable values of the token (CR 707.9a-b), applied in order. Only modifications
    * that need nothing worked out: removeTypes, addTypes, setTypes, setPT with numbers, setColors, addAbilities.
    */
-  /** noManaCost: "except it has no mana cost" (CR 202.1b, 702.129a). */
-  except?: { mods: Modification[]; halve?: true; noManaCost?: true };
+  /** noManaCost: "except it has no mana cost" (CR 202.1b, 702.129a). embalmed: the token embalm makes (CR 702.128a), which a card may ask about. */
+  except?: { mods: Modification[]; halve?: true; noManaCost?: true; embalmed?: true };
 }
 
 /** How long a one-shot effect's continuous part lasts (CR 611.2a); state.EffectDuration is the stored form. */

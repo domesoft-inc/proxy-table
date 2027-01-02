@@ -29,13 +29,12 @@ const SELF: ObjectFilter = { nameIsSelf: true };
 const ME = { t: 'self' as const };
 
 /**
- * CR 702.121a: +1/+1 for each opponent attacked. Counted as the ability resolves from the players
- * being attacked then (CR 506.2): an attacker that has left combat by then no longer counts its
- * player, which is the one case where this is short of "attacked this combat".
+ * CR 702.121a: +1/+1 for each opponent attacked this combat: counted as the ability resolves from the
+ * attackers as they were declared, so one that has left combat by then still counts its player.
  */
 const MELEE: AbilityIR[] = [made('Melee (when it attacks, +1/+1 until end of turn for each opponent attacked)', {
   kind: 'triggered', when: { ev: 'attacks', filter: SELF }, optional: false,
-  effect: { steps: [{ op: 'pump', what: ME, p: { players: 'attacked' }, t: { players: 'attacked' }, dur: 'untilEOT' }] },
+  effect: { steps: [{ op: 'pump', what: ME, p: { players: 'attackedThisCombat' }, t: { players: 'attackedThisCombat' }, dur: 'untilEOT' }] },
 })];
 
 /** The creatures blocking the source (CR 509.1g). */
@@ -194,7 +193,7 @@ const fromYard = (a: AbilityOf<'keyword'>, effect: AbilityOf<'activated'>['effec
 } satisfies Activated & Pick<AbilityOf<'activated'>, 'conf' | 'span'>]);
 
 /** CR 702.128a, 702.129a: a copy of the card with no mana cost, a Zombie besides, white; or black and 4/4. */
-const embalmed = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => fromYard(a, { steps: [{ op: 'token', n: 1, spec: { ...OF_CARD, except: { noManaCost: true, mods: [
+const embalmed = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => fromYard(a, { steps: [{ op: 'token', n: 1, spec: { ...OF_CARD, except: { noManaCost: true, ...(a.kw === 'embalm' ? { embalmed: true as const } : {}), mods: [
   { k: 'setColors', colors: [a.kw === 'embalm' ? 'W' : 'B'] },
   ...(a.kw === 'embalm' ? [] : [{ k: 'setPT' as const, power: 4, toughness: 4 }]),
   { k: 'addTypes', supertypes: [], types: [], subtypes: ['Zombie'] },

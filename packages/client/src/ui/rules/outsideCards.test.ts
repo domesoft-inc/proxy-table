@@ -72,6 +72,21 @@ describe('the cards offered', () => {
     expect(p.names()).toEqual(['Ember Volley', 'Gloom Tithe', 'Twin Paths // Broken Vow']);
   });
 
+  it('are judged by what their own words make of them, as the room does', () => {
+    const plain = demoIndex().byName.get('Plains')!;
+    const card = (name: string, manaCost: string, text: string, typeLine: string, mainType: string): IndexCard => ({ ...plain, name, manaCost, text, typeLine, mainType, colors: [], colorIdentity: [] });
+    const own = [
+      card('Zz Prism', '{2}', 'Zz Prism is all colors.', 'Artifact', 'Artifact'),
+      { ...card('Zz Up // Zz Down', '1U // 1R', 'You gain 2 life.\nFuse (You may cast one or both halves of this card from your hand.)\n\n---\n\nYou lose 3 life.\nFuse (You may cast one or both halves of this card from your hand.)', 'Instant', 'Instant'), layout: 'split' },
+      card('Zz Bark', '{1}', 'Enchant creature\nEnchanted creature gets +1/+1.', 'Enchantment', 'Enchantment'),
+    ];
+    const names = (filter: Body['filter']): string[] => panel(ask({ filter }), myIndex(own)).names().filter((n) => n.startsWith('Zz'));
+    expect(names({ colors: ['R'], types: ['artifact'] })).toEqual(['Zz Prism']);
+    expect(names({ types: ['instant'], manaValue: ['<=', 2] })).toEqual([]);
+    expect(names({ types: ['instant'], manaValue: ['>=', 4] })).toEqual(['Zz Up // Zz Down']);
+    expect(names({ subtypes: ['Aura'] })).toEqual(['Zz Bark']);
+  });
+
   it('can be searched as in the deck editor, and the search is kept when the panel is drawn again', () => {
     const p = panel(ask());
     p.search('t:golem');

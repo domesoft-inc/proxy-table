@@ -264,7 +264,7 @@ function countable(q: Quantity): boolean {
   if ('cards' in q) return q.of === 'you';
   if ('lifeOf' in q) return q.lifeOf === 'you';
   if ('times' in q) return countable(q.of);
-  return 'targets' in q || 'players' in q && q.players === 'attacked' || 'kindsAmong' in q || 'party' in q || 'devotion' in q || 'cardTypesIn' in q || 'turned' in q || 'players' in q && q.players === 'opponents' || 'minus' in q && q.minus.every(countable);
+  return 'targets' in q || 'players' in q && (q.players === 'attacked' || q.players === 'attackedThisCombat') || 'kindsAmong' in q || 'party' in q || 'devotion' in q || 'cardTypesIn' in q || 'turned' in q || 'players' in q && q.players === 'opponents' || 'minus' in q && q.minus.every(countable);
 }
 
 const perEach: P<Quantity> = alt<P<Quantity>[]>(

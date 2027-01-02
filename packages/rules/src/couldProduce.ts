@@ -161,11 +161,15 @@ function ofLand(state: GameState, lib: CardLibrary, d: Derived, lands: readonly 
       } else if (isAmongMana(c)) {
         for (const m of colorsOf(state, lib, d.controller, c, d.id)) out.add(m);
       } else if (typeof c === 'object' && 'eachColorAmong' in c) {
-        if (c.eachColorAmong.linkedTo !== undefined) for (const m of craftedWith(state, lib, d.id, c.eachColorAmong).flatMap((v) => v.colors)) out.add(m);
-        else for (const o of board) if (matchBody(state, c.eachColorAmong, o, d.controller, d.id)) for (const m of o.colors) out.add(m);
+        // One of each of them, all at once: a single output (as effects/mana.ts makes it).
+        const f = c.eachColorAmong;
+        const there = (f.linkedTo !== undefined ? craftedWith(state, lib, d.id, f) : board.filter((o) => matchBody(state, f, o, d.controller, d.id))).flatMap((o) => o.colors);
+        const whole = COLORS.filter((m) => there.includes(m));
+        if (whole.length > 0) ways.push(whole);
       } else if (isLandsMana(c)) {
         for (const other of lands) {
           if ((c.lands === 'you') !== (other.controller === d.controller)) continue;
+          if (c.basic && !other.supertypes.includes('basic')) continue;
           if (c.subtype !== undefined && !other.subtypes.includes(c.subtype)) continue;
           for (const m of known[other.id] ?? []) if (c.of === 'type' || m !== 'C') out.add(m);
         }

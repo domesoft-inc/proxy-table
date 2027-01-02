@@ -4,7 +4,7 @@
 // as functions taking the game's state first; this class holds that state and routes each message.
 import type { AnyClientMsg, AnyServerMsg, GameSettings, PlayerView, Print, RoomMode, RulesServerMsg, ServerMsg } from '@proxytable/shared';
 import { LIMITS } from '@proxytable/shared';
-import { libraryHandlers } from './game/library.js';
+import { endEmptySearches, libraryHandlers } from './game/library.js';
 import { lobbyHandlers } from './game/lobby.js';
 import { moveHandlers } from './game/moves.js';
 import { disconnect, error, join, log, name, removeSeat, takeMessages, type JoinResult } from './game/seats.js';
@@ -263,7 +263,11 @@ export class Game {
     }
     if (Object.hasOwn(ANYTIME, t)) return ANYTIME[t as AnytimeMsg](this.g, seat, m);
     if (!this.g.table.started) throw new Refused('The game has not started yet.');
-    if (Object.hasOwn(IN_GAME, t)) return IN_GAME[t as InGameMsg](this.g, seat, m);
+    if (Object.hasOwn(IN_GAME, t)) {
+      const acted = IN_GAME[t as InGameMsg](this.g, seat, m);
+      endEmptySearches(this.g);
+      return acted;
+    }
     throw new Refused('Unknown message.');
   }
 

@@ -141,7 +141,8 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of counters'), word('it'), lit('had on it')), () => ({ countersOn: { t: 'it' as const }, kind: '*' })),
   map(seq(lit('the number of'), opt(word('different')), lit('kinds of counters among'), filterPhrase), ([, , , f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' ? { countersAmong: f.f, kind: '**' } : null)),
   map(lit("the number of opponents who voted for a choice you didn't vote for"), () => ({ players: 'votedApart' as const })),
-  map(alt(lit('the number of players being attacked'), lit('the number of players you attacked this combat')), () => ({ players: 'attacked' as const })),
+  map(lit('the number of players being attacked'), () => ({ players: 'attacked' as const })),
+  map(lit('the number of players you attacked this combat'), () => ({ players: 'attackedThisCombat' as const })),
   map(lit('the number of permanents you own that your opponents control'), () => ({ count: { owner: 'you' as const, controller: 'opponent' as const } })),
   map(seq(lit('the number of your opponents with'), number, lit('or more cards in hand')), ([, n]) => ({ playersWho: { c: 'compare' as const, a: { cards: 'hand' as const, of: 'thatPlayer' as const }, cmp: '>=' as const, b: n }, among: 'opponents' as const })),
   map(seq(lit('the number of cards in'), alt(map(lit("that player's hand minus the number of cards in your hand"), () => true), map(lit("your hand minus the number of cards in that player's hand"), () => false))), ([, theirs]) => {
@@ -335,6 +336,7 @@ export const forEach: P<Quantity> = alt<P<Quantity>[]>(
   // "for each player being attacked" (CR 506.2).
   map(seq(lit('for each opponent you attacked'), opt(lit('this turn')), not(word('this', 'last', 'with'))), () => ({ happened: 'playersAttacked' as const, who: 'you' as const })),
   map(lit('for each (player|opponent) being attacked'), () => ({ players: 'attacked' as const })),
+  map(lit('for each (player|opponent) you attacked this combat'), () => ({ players: 'attackedThisCombat' as const })),
   map(seq(lit('for each'), playersWho), ([, q]) => q),
   map(seq(lit("for each card you've drawn this turn"), not(word('this', 'last', 'with'))), () => ({ happened: 'cardDrawn' as const, who: 'you' as const })),
   lazy(() => forEachTurned),
