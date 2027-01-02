@@ -17,10 +17,10 @@ const nuts = readCard('Nutfang', 'Legendary Creature — Squirrel', '{2}{G}', 'I
 const mite = readCard('Their Mite', 'Artifact', '{1}', '{0}: You gain 1 life.');
 type Food = 'Saproling' | 'Squirrel';
 
-function combo(players: number, theirs: CardSpec[] = []) {
+function combo(players: number, theirs: CardSpec[] = [], doubler = true) {
   const sc = scenario({
     players, life: Array.from({ length: players }, () => 4000), libraries: Array.from({ length: players }, () => Array.from({ length: 20 }, () => creature('Cow', '{1}', 1, 1))),
-    battlefield: [[foot, altar, twice, nuts, ...Array.from({ length: 4 }, () => basic('Forest'))], ...Array.from({ length: players - 1 }, () => [basic('Forest'), ...theirs])],
+    battlefield: [[foot, altar, ...(doubler ? [twice] : []), nuts, ...Array.from({ length: 4 }, () => basic('Forest'))], ...Array.from({ length: players - 1 }, () => [basic('Forest'), ...theirs])],
   });
   everyoneStopsEverywhere(sc.state);
   const d = driver(sc);
@@ -98,6 +98,15 @@ describe.each([2, 4])('the token combo with %i players', (players) => {
     expect(tally(log.asEntered!)).toBe(4_000_012);
     expect(log.asEntered!.filter((d) => d.name === 'Squirrel').reduce((n, d) => n + howMany(d), 0)).toBe(2_000_006);
     expect(tally(log.asDied!)).toBe(2_000_006);
+  });
+
+  it('is offered and counted without the doubler too, where each round makes just what it sacrifices', () => {
+    const t = combo(players, [], false);
+    for (const p of t.sc.state.players) p.life = 4_000_000_000;
+    expect(offeredIn(t, () => t.round(['Saproling', 'Squirrel']))).toBe(3);
+    t.repeat(1_000_000);
+    expect(t.life()).toEqual([4_001_000_003, ...Array.from({ length: players - 1 }, () => 3_998_999_997)]);
+    expect([t.tokens('Saproling'), t.tokens('Squirrel')]).toEqual([0, 0]);
   });
 
   it('is offered though an opponent does something once', () => {
