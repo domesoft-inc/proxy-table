@@ -12,6 +12,10 @@ The app shows these to players after an update. Add a note with one command, not
 
 ## Next version
 
+### New
+
+- **More wordings play themselves:** Cards that give each opponent a creature, cast what everybody just exiled or milled, or shield another player now work in rules games.
+
 ### Better
 
 - **Casino skill games:** A round now costs what Bronze pays: 30 Pizza Rolls, or 60 for a race. After a Platinum chest, that game gives no other for 6 hours.

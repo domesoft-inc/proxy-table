@@ -93,6 +93,13 @@ export const EXAMPLES: readonly Example[] = [
   { text: 'Target player mills four cards.', spell: true, read: one('spell') },
   { text: 'Exile target nonland permanent.', spell: true, read: one('spell') },
   { text: 'Counter target spell.', spell: true, read: one('spell') },
+  // What becomes of several players' cards and turns (oneEachPlay, castEachExiledPlay and the tests beside them)
+  { text: "When ~ enters, reveal cards from the top of your library until you reveal three creature cards. Put those cards onto the battlefield, one under each opponent's control, then shuffle.", read: one('triggered') },
+  { text: "At the beginning of combat on each player's turn, that player draws a card.", read: one('triggered') },
+  { text: "At the beginning of combat on each opponent's turn, creatures they control can't attack planeswalkers you control this turn.", read: one('triggered') },
+  { text: "Exile the top two cards of each player's library. For each player, you may cast a spell that player exiled this way without paying its mana cost.", spell: true, read: one('spell') },
+  { text: 'Each player mills a card. You may cast an instant spell from among those cards without paying its mana cost.', spell: true, read: one('spell') },
+  { text: 'Target opponent gains protection from everything until their next turn.', spell: true, read: one('spell') },
   // Degrading cleanly: unread words are kept, targets are never guessed
   { text: 'Whenever ~ attacks, draw a card and wibble a widget.', read: one('triggered', 'none') },
   { text: 'When ~ enters, each opponent sacrifices a creature.', read: one('triggered') },
