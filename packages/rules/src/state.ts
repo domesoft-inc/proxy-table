@@ -1982,7 +1982,7 @@ export interface GameState {
   /** Bumps once for every applied action. Clients send it back with each action (stale-click guard). */
   v: number;
   rng: RngState;
-  /** 2..4. Players never leave the players array; a player who is out has a status. */
+  /** 2..MAX_SEATS. Players never leave the players array; a player who is out has a status. */
   seats: number;
   settings: RulesSettings;
   /** mulligan: before turn 1 (CR 103). playing. over: result is set. */
