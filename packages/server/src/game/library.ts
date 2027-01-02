@@ -49,6 +49,13 @@ export function shuffleLibrary(g: GameState, p: PlayerState): void {
   broadcastCue(g, { t: 'cue', cue: 'shuffle', seat: g.table.players.indexOf(p) });
 }
 
+/** A search that is ending is said to end without a shuffle: one that ended in a shuffle has nothing in `looking` any more. */
+function endSearch(g: GameState, seat: number): void {
+  const p = player(g, seat);
+  if (p.searching && p.looking.length > 0) log(g, `${name(g, seat)} stops searching without shuffling`);
+  p.searching = false;
+}
+
 export const libraryHandlers = {
   draw(g, seat, m) {
     if (!v.intIn(m.n, 1, LIMITS.maxDraw)) throw new Refused('Draw 1 to 20 cards.');
@@ -81,7 +88,9 @@ export const libraryHandlers = {
     const size = p.zones.library.length;
     const n = m.n === 'all' ? size : m.n;
     if (!v.intIn(n, 1, size)) throw new Refused(`Look at 1 to ${size} cards (or 'all').`);
+    if (m.n !== 'all') endSearch(g, seat);
     p.looking = p.zones.library.slice(0, n).map((c) => c.iid);
+    p.searching = m.n === 'all';
     g.showedHidden = true;
     log(
       g,
@@ -95,6 +104,7 @@ export const libraryHandlers = {
     const p = player(g, seat);
     // Nothing to close is no action, so it leaves the undo step (maybe another player's) alone.
     if (p.looking.length === 0) return false;
+    endSearch(g, seat);
     p.looking = [];
     // Final: undoing the close would open the look again, a second sight of cards already put away.
     g.showedHidden = true;

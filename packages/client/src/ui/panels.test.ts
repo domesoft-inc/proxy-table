@@ -31,6 +31,16 @@ describe('Escape closes floating panels, the top-most first', () => {
     expect(t.last()).toEqual({ t: 'closeLook' });
   });
 
+  it('Done and shuffle only shuffles, which ends the search: a close of its own would be logged as one without a shuffle', () => {
+    const t = mountTable();
+    t.happen(DEMO_SEAT, { t: 'look', n: 'all' });
+    t.sent.length = 0;
+    t.root.button('Done and shuffle').click();
+    expect(t.sent).toEqual([{ t: 'shuffle' }]);
+    t.happen(DEMO_SEAT, { t: 'shuffle' });
+    expect(t.panel('look-panel').hidden).toBe(true);
+  });
+
   it('does nothing when no panel is open, and leaves no key handler once the table is gone', () => {
     const t = mountTable();
     t.escape();

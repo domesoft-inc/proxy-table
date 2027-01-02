@@ -5,12 +5,14 @@
 // know yet is still shown by its title and answered with its default.
 import type { Answer, Prompt, StackItemView } from '@proxytable/rules';
 import { h } from '../dom.js';
+import { bigNumber } from '../bigNumber.js';
 import { manaCounts, poolCounts, poolTitle } from '../manaPool.js';
 import type { Ui } from '../uiTypes.js';
 import { hidePeek, peekCards } from './cardPeek.js';
 import type { RulesController } from './controller.js';
 import { rangeText, targetsOffered, type PromptDraft } from './draft.js';
 import { openFixPanel } from './fixPanel.js';
+import { ptNow, unblockedDamage } from './incoming.js';
 import { loopQuestion } from './loopOffer.js';
 import { outsideChoices } from './outsideCards.js';
 import { costPips } from './pay.js';
@@ -345,22 +347,28 @@ function body(c: Ctx): (HTMLElement | null)[] {
         foot(c),
       ];
     }
-    case 'blockers':
+    case 'blockers': {
+      const view = c.rules.view;
+      const seat = c.prompt.seat;
+      const damage = view ? unblockedDamage(view, seat, new Set([...draft.blocks.values()].flat())) : null;
+      const sized = (id: string): string => [objName(names, id), ptNow(names.objects.get(id))].filter((s) => s !== '').join(' ');
       return [
         h('p', null, 'Click one of your creatures, then the attacker it blocks.'),
+        damage === null ? null : h('p.r-incoming-total', null, 'Not blocked: ', h('strong', null, bigNumber(damage) + ' damage'), ' to you (' + bigNumber(view!.players[seat]?.life ?? 0) + ' life)'),
         ...b.options.map((o) => {
           const now = draft.blocks.get(o.id) ?? [];
           return h(
             'div.r-field.r-blocker',
             { class: draft.activeBlocker === o.id ? 'active' : '' },
-            h('span.r-amount-name', null, objName(names, o.id) + (o.must ? ' (must block)' : '') + (o.cost ? ' (costs ' + costText(o.cost) + ')' : '')),
+            h('span.r-amount-name', null, sized(o.id) + (o.must ? ' (must block)' : '') + (o.cost ? ' (costs ' + costText(o.cost) + ')' : '')),
             h('span.muted', null, 'blocks'),
-            ...o.canBlock.map((a) => chip(objName(names, a), now.includes(a), () => (draft.setBlock(o.id, now.includes(a) ? now.filter((x) => x !== a) : [...now, a].slice(-Math.max(1, o.maxBlocks))), c.redraw()))),
+            ...o.canBlock.map((a) => chip(sized(a), now.includes(a), () => (draft.setBlock(o.id, now.includes(a) ? now.filter((x) => x !== a) : [...now, a].slice(-Math.max(1, o.maxBlocks))), c.redraw()))),
           );
         }),
         b.options.length === 0 ? h('p.muted', null, 'Nothing can block.') : null,
         foot(c),
       ];
+    }
     case 'assignDamage': {
       const left = b.total - draft.amounts.reduce((a, n) => a + n, 0);
       return [

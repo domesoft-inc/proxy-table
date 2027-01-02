@@ -1,12 +1,14 @@
 // The enlarged view of the card under the pointer: a large copy beside the card, never off the
 // screen, with the picture or, when there is none, the card written out (name, cost, type, text,
-// power and toughness), and nothing under it: beside it are its keywords explained (keywordPanel.ts), and what else there is to say is in the Card tab. It is drawn on top of the page and takes no pointer events, so clicks, menus
+// power and toughness), and nothing under it. In a rules game a permanent's power and toughness, damage and
+// counters as they are now lie over its corner. Beside it are its keywords explained (keywordPanel.ts), and what else there is to say is in the Card tab. It is drawn on top of the page and takes no pointer events, so clicks, menus
 // and drop targets work as if it were not there. It shows only what the table already shows the
 // viewer: another player's hidden card is never enlarged.
 import './hoverZoom.css';
 import type { CardView } from '@proxytable/shared';
 import { cardArt, cardBack } from './cardFace.js';
 import { cardInfo, setCardInfo } from './cards.js';
+import { badgeEl, type Badge } from './badges.js';
 import { cardSize, CARD_SIZE_PREF } from './cardSize.js';
 import { h } from './dom.js';
 import { KEYWORD_PANEL_PREF, KeywordPanel, keywordPanelOn, setKeywordPanel } from './keywordPanel.js';
@@ -15,6 +17,7 @@ import { registerSettingsSection } from './settingsDialog.js';
 import { registerTableFeature } from './tableFeatures.js';
 import type { Ui } from './uiTypes.js';
 import { faceOf } from './rules/adapter.js';
+import { standingLabels } from './rules/cardRules.js';
 
 const PREF = 'hoverZoom';
 const DELAY_MS = 140;
@@ -112,14 +115,15 @@ export function takeTooltips(card: HTMLElement): () => void {
 
 /**
  * The enlarged card: its picture when the table has one, else the card written out from the card
- * database. A card the viewer may not see is drawn as a back.
+ * database. A card the viewer may not see is drawn as a back. `now`: what differs from the printed
+ * card for this permanent, laid over the corner where its power and toughness are printed.
  */
-export function buildPreview(ui: Pick<Ui, 'index' | 'images'> & Partial<Pick<Ui, 'rules'>>, card: CardView, size: { width: number; height: number }): HTMLElement {
+export function buildPreview(ui: Pick<Ui, 'index' | 'images'> & Partial<Pick<Ui, 'rules'>>, card: CardView, size: { width: number; height: number }, now: readonly Badge[] = []): HTMLElement {
   const face = card.ref === null ? cardBack() : cardArt(card.ref, faceOf(ui, card), ui.images);
   const big = h('div.card.hover-card', { style: { width: `${size.width}px`, height: `${size.height}px` } }, face);
   // Says which card this is, for a watcher's copy of it (mirror.ts).
   setCardInfo(big, { card, zone: 'battlefield', mine: false });
-  const el = h('div.hover-preview', { style: { width: `${size.width}px` } }, big);
+  const el = h('div.hover-preview', { style: { width: `${size.width}px` } }, big, now.length > 0 ? h('div.hover-now', null, ...now.map(badgeEl)) : null);
   el.setAttribute('aria-hidden', 'true');
   return el;
 }
@@ -150,7 +154,7 @@ registerTableFeature(({ root }, ui) => {
     const size = previewSize(cardSize(viewport.height), viewport);
     const rect = current.getBoundingClientRect();
     giveBack = takeTooltips(current);
-    shown = buildPreview(ui, info.card, size);
+    shown = buildPreview(ui, info.card, size, standingLabels(ui, info.card, info.zone));
     document.body.append(shown);
     const at = placePreview({ left: rect.left, top: rect.top, width: rect.width, height: rect.height }, size, viewport, info.zone === 'hand' ? 'above' : 'side');
     Object.assign(shown.style, { left: `${at.left}px`, top: `${at.top}px` });

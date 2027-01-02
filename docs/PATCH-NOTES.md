@@ -12,6 +12,16 @@ The app shows these to players after an update. Add a note with one command, not
 
 ## Next version
 
+### Better
+
+- **Library in the log:** At the free table the log says when a library is rearranged, and when a search ends without a shuffle. It never names a card.
+
+### Fixed
+
+- **Choosing blockers:** Attackers stay lit and show their real power and toughness. The box adds up the damage you have not blocked yet.
+
+## 0.1.26
+
 ### Important
 
 - **Proxy Table Decks folder:** The app no longer updates it. Your decks are safe. To keep using it, choose it again under Open… in the deck editor.
