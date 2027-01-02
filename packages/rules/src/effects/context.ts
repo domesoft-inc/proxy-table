@@ -33,7 +33,7 @@ import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from '../statics.js';
 import { castTypes, PERMANENT_TYPES } from '../kinds.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
-import { beganNumber } from '../turnFacts.js';
+import { attackedThisCombat, beganNumber } from '../turnFacts.js';
 import { BALLOT, eventsThisTurn, quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
 import * as zones from '../zones.js';
 import { countFrom, manaSpent } from '../spent.js';
@@ -993,6 +993,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     if (q.players === 'votedApart') return players(run, 'votedApart').length;
     // CR 506.2: the players being attacked now, each once; planeswalkers and battles are not players.
     const seats = new Set<Seat>();
+    if (q.players === 'attackedThisCombat') return attackedThisCombat(run.state, run.you);
     for (const a of run.state.turn.combat?.attackers ?? []) if (a.target && 'player' in a.target) seats.add(a.target.player);
     return seats.size;
   }

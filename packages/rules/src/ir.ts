@@ -2303,7 +2303,7 @@ export type Quantity =
   /** "for each player being attacked": the players the controller's creatures are attacking now (CR 506.2, 508.1b). */
   /** "Card types among spells you've cast this turn" (CR 205.2a, 601.2i), by the turn's log: each once. */
   | { castTypes: 'you' }
-  | { players: 'attacked' | 'opponents' | /** "The number of opponents who voted for a choice you didn't vote for" (CR 701.38). */ 'votedApart' }
+  | { players: 'attacked' | /** "The number of players you attacked this combat": as the attackers were declared, also once they are gone (CR 508.1). */ 'attackedThisCombat' | 'opponents' | /** "The number of opponents who voted for a choice you didn't vote for" (CR 701.38). */ 'votedApart' }
   /** "half X, rounded down" (up: rounded up). */
   /** parts: 3 for "a third of" (CR 107.1a). */
   | { half: Quantity; up?: true; parts?: number }
