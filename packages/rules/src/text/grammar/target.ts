@@ -599,7 +599,3 @@ export const damageRecipient: P<Ref> = alt<P<Ref>[]>(
   map(word('itself'), () => ({ t: 'it' as const, itself: true as const })),
   itRef,
 );
-
-/** True when a reference names a target (anywhere inside a filter is not a target). */
-export const isTarget = (r: Ref): boolean => r.t === 'target';
-export type { ObjectFilter };

@@ -2,7 +2,7 @@
 // played from invented card text.
 import { describe as suite, expect, it } from 'vitest';
 import { fight, pick, playTable, readings, written, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, creature, sorcery, type CardSpec } from './testing/scenario.js';
+import { basic, creature, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 import type { GameEvent } from './events.js';
 

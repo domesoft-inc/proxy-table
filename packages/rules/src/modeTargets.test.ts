@@ -7,7 +7,7 @@ import { legalActions } from './engine.js';
 import { printedName } from './library.js';
 import type { Prompt } from './prompts.js';
 import type { Answer } from './prompts.js';
-import { both, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
+import { playTable, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const rite = (): ReturnType<typeof written> => written('Crypt Rite', 'Sorcery', '{2}{B}', 'Choose one —\n• Destroy target tapped creature.\n• Mill three cards, then return target creature card from your graveyard to your hand.');

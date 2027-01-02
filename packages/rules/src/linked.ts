@@ -145,7 +145,6 @@ export function linkedValues(state: GameState, lib: CardLibrary | undefined, sou
     // One exiled face down is counted, but nothing is known of it (CR 406.3a).
     const v = !o ? null : o.zone === 'exile' && o.status.faceDown ? NO_VALUES : printedValues(state, lib, o);
     if (!v) continue;
-    const subs = v.subtypes.map((s) => s.toLowerCase());
     if (f.types && !f.types.some((t) => v.types.includes(t))) continue;
     if (f.allTypes && !f.allTypes.every((t) => v.types.includes(t))) continue;
     if (f.subtypes && !f.subtypes.some((s) => isOfSubtype(v, s, askedTypes(f)))) continue;

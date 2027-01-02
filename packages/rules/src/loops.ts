@@ -19,7 +19,7 @@
 // Object ids are new each round, so an action is remembered by what its objects are (role), and the
 // table by counts of what is on it (board).
 import { chars } from './characteristics.js';
-import { ask, isWaiting, makePrompt, openPrompts, pushTask, takeAnswers } from './agenda.js';
+import { ask, isWaiting, makePrompt, openPrompts, takeAnswers } from './agenda.js';
 import type { Action, ActionOf } from './actions.js';
 import { clone, hashString } from './clone.js';
 import type { Outcome } from './contracts.js';

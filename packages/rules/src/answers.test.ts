@@ -19,7 +19,6 @@ const sc = scenario({});
 const prompt = (body: PromptBody, def: Answer): Prompt => ({ id: 'p1', seat: 0, for: null, title: 't', body, default: def, private: false });
 const check = (p: Prompt, a: unknown): string | null => validateAnswer(sc.state, sc.lib, p, a as Answer);
 
-const plan = { taps: [], fromPool: [], life: 0, x: null };
 const req = (min: number, max: number) => ({ what: 'object' as const, min, max, text: 'target creature' });
 const A = { obj: 'a' }, B = { obj: 'b' }, C = { obj: 'c' };
 

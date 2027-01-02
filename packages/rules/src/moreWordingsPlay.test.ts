@@ -6,7 +6,7 @@ import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import type { PlayTable } from './testing/play.js';
 import { aimAt, countersOf, playTable, readCard, say, written } from './testing/play.js';
-import { creature, sorcery } from './testing/scenario.js';
+import { creature } from './testing/scenario.js';
 
 const byHand = (text: string) => written('Test Page', 'Instant', '{0}', text).extra.some((a) => !isAutomatic(a));
 const zap = () => readCard('Test Zap', 'Instant', '{0}', '~ deals 9 damage to target creature.');

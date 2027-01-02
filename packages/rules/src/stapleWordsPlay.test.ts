@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
 import { basic, creature } from './testing/scenario.js';
-import { aimAt, both, playTable, say, written, option } from './testing/play.js';
+import { aimAt, both, playTable, written, option } from './testing/play.js';
 
 // Wordings of cards that are played a lot, each a small thing of its own.
 

@@ -33,7 +33,7 @@ import {
   apnapOrder, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isCommander, isPlaying, makeMoveRequest,
   objectsIn, opponentsOf, playerOf, task,
 } from './state.js';
-import { collect, compare, syncTurnLog } from './triggers.js';
+import { collect, syncTurnLog } from './triggers.js';
 import * as zones from './zones.js';
 import { settleDayNight } from './dayNight.js';
 import { checkDungeons, dungeonsEnding } from './dungeons.js';

@@ -19,7 +19,7 @@ import { allChars, chars } from './characteristics.js';
 import type { ModeLists } from './modes.js';
 import { chosenSteps, modeLists } from './modes.js';
 import type { Derived, GameObject, GameState, Seat, StackData, Target } from './state.js';
-import { findObject, opponentsOf } from './state.js';
+import { opponentsOf } from './state.js';
 import { itOf, quantity } from './triggers.js';
 
 type Divided = Extract<StepIR, { op: 'damage' | 'counters' | 'prevent' }> & { divide: true; n: Quantity };

@@ -225,9 +225,3 @@ export const validateAnswer: AnswersModule['validateAnswer'] = (state: GameState
   if (!check) throw new Error('validateAnswer: no checkAnswer for module ' + owner);
   return check(state, lib, prompt, answer);
 };
-
-/** Whether all of these lists have one entry in common (fewer than two lists always do). */
-export function sharesOne(lists: readonly (readonly string[])[]): boolean {
-  const [first, ...rest] = lists;
-  return first === undefined || rest.length === 0 || first.some((x) => rest.every((l) => l.includes(x)));
-}

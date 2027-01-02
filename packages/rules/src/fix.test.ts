@@ -1,6 +1,6 @@
 // Manual corrections: every FixOp applied through zones, refusals only for what the fixer cannot
 // see (or what does not exist), and fixFor's "Do it anyway" equivalents.
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Action, FixOp } from './actions.js';
 import { makePrompt } from './agenda.js';
 import { applyFix, fixFor } from './fix.js';

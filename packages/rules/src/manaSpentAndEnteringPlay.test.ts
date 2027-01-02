@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { legalActions } from './index.js';
 import { chars } from './characteristics.js';
 import type { Prompt } from './prompts.js';
-import { aimAt, both, countersOf, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, countersOf, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, commander, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const read = (text: string): string[] => readings(written('Test Words', 'Land', '', text));

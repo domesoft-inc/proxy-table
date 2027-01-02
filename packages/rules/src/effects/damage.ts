@@ -595,7 +595,7 @@ export function redirect(run: Run, step: StepOf<'redirect'>, answers: Answer[] |
  * it ("when damage is prevented this way": memo.shield).
  */
 function shield(run: Run, step: StepOf<'prevent'>, amount: Quantity): Out {
-  const { state, memo } = run;
+  const { memo } = run;
   memo.shield = null;
   const n = whole(quantity(run, amount));
   if (n === null) return MANUAL('Prevent that damage (the engine could not work out how much).');

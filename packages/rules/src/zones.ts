@@ -34,7 +34,7 @@ import { ENTER_REVEAL, revealAfterEntering, runEnterReveal } from './enterReveal
 import { ENTERS_UNDER, entersUnderAfterEntering, runEntersUnder } from './control.js';
 import { newId, shuffle } from './rng.js';
 import { rememberCastMana } from './spent.js';
-import { canSwarm, forEach, loosen, MAX_SWARM, MAX_SWARM_TRIGGERS, standForRest, withParts } from './swarm.js';
+import { canSwarm, loosen, MAX_SWARM, MAX_SWARM_TRIGGERS, standForRest, withParts } from './swarm.js';
 import { chooseProtector, PROTECTOR, runProtector } from './battles.js';
 import type { CopiableValues, Derived, GameObject, GameState, Json, MoveRequest, ObjId, Seat, StackData, Task, TaskOf, TokenDef, ZoneName } from './state.js';
 import type { AbilityIR, ReplacementIR, TokenSpec } from './ir.js';

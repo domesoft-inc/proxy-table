@@ -6,7 +6,7 @@ import { describe as suite, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { GameState } from './state.js';
 import { aimAt, both, countersOf, fight, playTable, readings, say, written, type Chooser } from './testing/play.js';
-import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
+import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 const deck = (tag: string, n = 8): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const libraries = [deck('A'), deck('B')];

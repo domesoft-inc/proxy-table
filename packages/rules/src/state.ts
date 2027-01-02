@@ -1685,7 +1685,6 @@ export type CastStage =
   | 'totalCost'   // 601.2f: total cost locked in, commander tax included
   | 'pay'         // 601.2g-h: chance to activate mana abilities, then payment
   | 'finish';     // 601.2i: the spell becomes cast, the ability activated
-export const CAST_STAGES: readonly CastStage[] = ['modes', 'targets', 'divide', 'legality', 'totalCost', 'pay', 'finish'];
 
 /** What an effect says a face-down permanent is (CR 708.2a): a 2/2 creature with these types besides, or no creature at all. */
 export interface DownAs { types: CardType[]; subtypes: string[]; /** "It's a Forest land." */ noCreature?: true; /** "They're 5/5 artifact creatures": a size other than 2/2. */ power?: number; toughness?: number }
@@ -2271,9 +2270,6 @@ export function permanentsOf(state: GameState, seat: Seat): GameObject[] {
 /** CR 110.1: a card or token on the battlefield. */
 export function isPermanent(obj: GameObject): boolean {
   return obj.zone === 'battlefield';
-}
-export function isOnStack(obj: GameObject): boolean {
-  return obj.zone === 'stack';
 }
 export function isToken(obj: GameObject): boolean {
   return obj.kind === 'token';

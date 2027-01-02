@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultAnswer, waitingOn } from './engine.js';
 import { aimAt, playedWhole, readCard } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
-import { creature, placed } from './testing/scenario.js';
+import { creature } from './testing/scenario.js';
 
 const curse = (text: string, name = 'Test Curse') => readCard(name, 'Enchantment — Aura Curse', '{0}', 'Enchant player\n' + text);
 const sweep = readCard('Test Sweep', 'Sorcery', '{0}', 'Destroy all creatures and enchantments.');

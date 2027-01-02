@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, fight, pick, playedWhole, readings, say, written } from './testing/play.js';
+import { aimAt, countersOf, fight, pick, playedWhole, readings, say, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 
@@ -17,7 +17,6 @@ const table = (mine: CardSpec[], hand: CardSpec[] = [], theirs: CardSpec[] = [],
   return playedWhole({ battlefield: [mine, theirs], hands: [hand, []], libraries: [wood('A'), wood('B')], turn: { active: 0, step: 'main1', priority: 0 }, ...more });
 };
 const life = (t: PlayTable, seat: number): number => t.sc.state.players[seat]?.life as number;
-const there = (t: PlayTable, name: string): number => t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.tokenDef?.values.name === name).length;
 const where = (t: PlayTable, ...names: string[]): string[] => names.map((n) => t.sc.find(n).zone);
 const size = (t: PlayTable, name: string): (number | null)[] => { const c = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [c.power, c.toughness]; };
 

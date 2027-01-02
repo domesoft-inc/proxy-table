@@ -21,7 +21,7 @@ import { clone } from './clone.js';
 import { otherFace } from './copyValues.js';
 import { announcedReqs } from './division.js';
 import { emit } from './events.js';
-import type { AbilityIR, TargetReq } from './ir.js';
+import type { TargetReq } from './ir.js';
 import { withExceptions } from './exceptions.js';
 import { markGifted, markKicked, wasGifted, wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';

@@ -13,7 +13,7 @@ import { attackedLastTurn, happened, playerOf } from './state.js';
 import type { GameState } from './state.js';
 import { aimAt, both, fight, pick, playedWhole, read, readCard, say, written } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
-import { basic, creature, placed } from './testing/scenario.js';
+import { basic, creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 import { apartProblem, firstTargets } from './targetChoice.js';
 import type { TargetReq } from './ir.js';

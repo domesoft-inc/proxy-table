@@ -4,10 +4,9 @@
 // after it was done, amounts of a spell that is gone, and what a creature put there attacking attacks.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { advance } from './testing/advance.js';
 import { makeMoveRequest, type ObjId } from './state.js';
 import { aimAt, both, countersOf, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, commander, creature, placed, token, type CardSpec } from './testing/scenario.js';
+import { basic, creature, placed, token, type CardSpec } from './testing/scenario.js';
 import { moveObject } from './zones.js';
 
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);

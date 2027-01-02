@@ -25,7 +25,7 @@ import { timesPaid } from './kicker.js';
 import { applyLayers, applyLayersAmong, matchesObjectFilter, setCopiable } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { colorsOfCost, frontValue, halfCosts, libraryFacts, manaValueOf, NO_VALUES, printedValues } from './library.js';
-import type { ContinuousEffect, CopiableValues, Derived, GameObject, GameState, ObjId, Seat, ZoneName } from './state.js';
+import type { ContinuousEffect, Derived, GameObject, GameState, ObjId, Seat, ZoneName } from './state.js';
 import { cardOf, getObject, isCommander, objectsIn } from './state.js';
 import { conditionsNow, quantitiesAsEntering, staticControl } from './statics.js';
 

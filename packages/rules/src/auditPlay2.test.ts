@@ -6,8 +6,8 @@ import { chars } from './characteristics.js';
 import { maySpend } from './mana.js';
 import { compileText } from './text/compile.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, countersOf, fight, pick, playTable, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, countersOf, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text = ''): CardSpec => readCard(name, 'Creature — ' + type, '{1}', text, pt);
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);

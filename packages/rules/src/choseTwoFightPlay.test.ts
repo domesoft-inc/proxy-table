@@ -2,7 +2,6 @@
 // Then those creatures fight each other" and its other wordings (CR 601.2c, 608.2c, 701.14a).
 import { describe, expect, it } from 'vitest';
 import { playTable, readCard, readings, written } from './testing/play.js';
-import type { Chooser } from './testing/play.js';
 import { creature } from './testing/scenario.js';
 
 const elk = creature('Test Elk', '{1}', 2, 2);

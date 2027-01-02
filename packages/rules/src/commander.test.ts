@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import * as commanderModule from './commander.js';
 import type { DeckSetup, GameSetup } from './contracts.js';
 import type { AbilityIR } from './ir.js';

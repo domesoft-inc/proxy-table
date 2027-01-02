@@ -30,7 +30,7 @@ import { printedValues } from './library.js';
 import { givePriority } from './priority.js';
 import type { Answer } from './prompts.js';
 import type { GameObject, GameState, Json, ObjId, StackData, TaskOf } from './state.js';
-import { cardOf, findObject, isPlaying, readTurnLog } from './state.js';
+import { cardOf, findObject, isPlaying } from './state.js';
 import { newId } from './rng.js';
 import type { Executor, Memo, Out, QStep, Run } from './effects/context.js';
 import { goneHost, handedOn, objectsOf, openly, describe, sourceOver, tiedDur } from './effects/context.js';
@@ -446,9 +446,5 @@ function exec(run: Run, step: QStep, answers: Answer[] | null): Out {
   return (EXECUTORS[step.op] as Executor<QStep['op']>)(run, step, answers);
 }
 
-export { MAX_BATTLEFIELD, MAX_TOKENS } from './effects/tokens.js';
-export { changeCounters } from './effects/counters.js';
 export { attach } from './effects/permanents.js';
-export { cantBeCountered } from './effects/counterspells.js';
 export { cardIsAutomatic, fullyAutomatic, isAutomatic } from './effects/automatic.js';
-export type { ObjectFilter } from './ir.js';

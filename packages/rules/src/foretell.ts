@@ -21,7 +21,6 @@ import { quantity as amountAround } from './triggers.js';
 import * as zones from './zones.js';
 
 export const FORETOLD = 'foretold';
-export const FORETELL_TAG = 'foretell';
 
 export const isForetold = (obj: GameObject | undefined): boolean => obj !== undefined && obj.zone === 'exile' && (obj.designations ?? []).includes(FORETOLD);
 

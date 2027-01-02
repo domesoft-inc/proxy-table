@@ -5,7 +5,7 @@
 // line names a card the table has not seen. The oracle reads the internal state with its own
 // statement of the visibility rules (CR 400.2, 401.2, 402.3, 708.5, 701.20), never view.ts.
 // In the style of packages/server/src/game/hiddenInfo.test.ts.
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { FixOp } from './actions.js';
 import { recordAnswer } from './agenda.js';
 import { applyFix } from './fix.js';

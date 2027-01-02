@@ -3,7 +3,6 @@
 // each player of which an opponent takes one out (CR 608.2d-e, 701.20a).
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
-import type { StepIR } from '../ir.js';
 import { matchBody } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import type { ObjId, Seat } from '../state.js';

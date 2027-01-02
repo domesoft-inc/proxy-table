@@ -42,12 +42,12 @@ import type { RuleBoard } from './rules.js';
 import { lethalSize } from './rules.js';
 import { blockRoom, combatLimit,
   affects, attackCost, blockCost, blockedByThose, blockLimit, combatRulesOn, damageByToughness, fewestBlockers, goadedBy, hasRule, hasRuleOfOwn, isLure, mayBlock, mostBlockers, mustAttackPlayers, sentElsewhere, mustBeBlocked, mustBlockSomething, protectedDefenders, ruleBoard, staticRulesOn, totalOf,
-  timesRuled, toldToAttack,
+  toldToAttack,
 } from './rules.js';
 import type { Answer, AnswerOf, AttackOption, BlockOption, Prompt, PromptBodyOf } from './prompts.js';
 import { skipsAttack } from './passing.js';
 import type { CombatAttacker, CombatState, Derived, GameState, Json, ObjId, Seat, Target, TaskOf } from './state.js';
-import { apnapOrder, attackersLastTurn, countersOn, findObject, getObject, hasType, isCommander, isPlaying, isSummoningSick, makeCombat, opponentsOf, playerOf, sameTarget, howMany, tally } from './state.js';
+import { apnapOrder, attackersLastTurn, findObject, getObject, hasType, isPlaying, isSummoningSick, makeCombat, opponentsOf, playerOf, sameTarget, howMany, tally } from './state.js';
 import { divided, forEach, loosen, MAX_SWARM_TRIGGERS } from './swarm.js';
 
 // ---------------------------------------------------------------------------------------------

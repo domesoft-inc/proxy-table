@@ -18,7 +18,6 @@ import { amountPlan, arrivedWith, counterEffects, dredgeable, drawEffects, drawP
 import { moreIsBetter } from './plainlyBetter.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
 import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList, lifeAfter, MAX_BATTLEFIELD } from './state.js';
-import { MAX_SWARM_TRIGGERS } from './swarm.js';
 import * as zones from './zones.js';
 
 const NAMES: readonly string[] = ['replCounters', 'replPlayer', 'replMill', 'replLife', 'replDraw', 'replUntap'];

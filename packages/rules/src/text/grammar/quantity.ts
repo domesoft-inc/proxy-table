@@ -406,8 +406,6 @@ export function withForEach(base: Quantity, each: Quantity | undefined): Quantit
   return typeof base === 'number' && base > 1 ? { times: base, of: each } : null;
 }
 
-export const optForEach = opt(forEach);
-
 /** "+2/-1" as two quantities; "+X/+X" with X announced. */
 export const ptChange: P<[Quantity, Quantity]> = tok((tk) => {
   if (tk.k !== 'pt' || !/^[+-]/.test(tk.p) || !/^[+-]/.test(tk.t)) return null;

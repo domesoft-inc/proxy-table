@@ -4,7 +4,7 @@ import { chars } from './characteristics.js';
 import type { GameEvent } from './events.js';
 import { waitingOn } from './engine.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countNamed, countersOf, pick, playTable, playedWhole, readCard, written } from './testing/play.js';
+import { aimAt, both, countNamed, countersOf, pick, playTable, readCard, written } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic, creature, placed, token } from './testing/scenario.js';
 

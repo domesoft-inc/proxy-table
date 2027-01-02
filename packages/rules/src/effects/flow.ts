@@ -1,6 +1,5 @@
 // Instructions that decide what happens next: "if", a coin flip, reflexive and delayed triggers
 // (CR 603.7, 603.12, 705).
-import { laterDuration } from '../later.js';
 import { makePrompt, pushTask } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
 import { clone } from '../clone.js';
@@ -109,11 +108,6 @@ export function flip(run: Run, step: StepOf<'flip'>, answers: Answer[] | null = 
   const pick = answers?.[0]?.k === 'modes' ? answers[0].modes[0] ?? 0 : 0;
   // (Where only heads and tails count nobody wins, unless an effect says that they do, CR 705.2-705.3.)
   const settle = (won: boolean, sure = false): void => { emit(state, 'public', step.faces ? { k: 'coin', seat, won: sure, heads: won } : { k: 'coin', seat, won }); at.done += 1; if (won) at.won += 1; };
-  const finish = (won: number): void => {
-    run.memo.scr = null;
-    run.st.bindings.flipsWon = { n: won };
-    run.st.bindings.flipsLost = { n: at.done - at.won };
-  };
   const ask = (open: 'coin' | 'more', title: string, texts: string[], first: number): Out => {
     run.memo.scr = { ...at, open } as unknown as Run['memo']['scr'];
     return askFor(run, makePrompt(state, { seat, for: run.obj.id, title, body: { k: 'modes', min: 1, max: 1, texts }, default: { k: 'modes', modes: [first] } }));

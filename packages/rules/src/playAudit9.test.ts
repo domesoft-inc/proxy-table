@@ -2,7 +2,7 @@
 // one, each with an invented card of the same wording: the ninth list of the audit by play.
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './engine.js';
-import { aimAt, both, countersOf, countNamed, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, countNamed, fight, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { viewFor } from './view.js';
 import { basic, creature, type CardSpec, type Placement } from './testing/scenario.js';
 

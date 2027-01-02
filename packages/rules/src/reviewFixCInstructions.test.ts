@@ -9,7 +9,7 @@ import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { aimAt, both, countNamed, countersOf, pick, playTable, playedWhole, readCard, say } from './testing/play.js';
 import { viewFor } from './view.js';
-import { asCommander, basic, creature, placed } from './testing/scenario.js';
+import { asCommander, basic, placed } from './testing/scenario.js';
 
 const deck = (n = 12) => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
 const spell = (text: string, name = 'Test Spell', cost = '{0}') => readCard(name, 'Instant', cost, text);

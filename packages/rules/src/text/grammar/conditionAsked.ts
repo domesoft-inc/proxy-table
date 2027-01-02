@@ -1,7 +1,7 @@
 // Conditions a triggered ability asks with "if" right after its event (CR 603.4): of the object the event was about ("it"),
 // of the turn, of who is attacked, and of the cards the source has exiled.
 import { RING_BEARER_YOURS } from './tempting.js';
-import type { ConditionIR, ObjectFilter, Quantity, Ref } from '../../ir.js';
+import type { ConditionIR, ObjectFilter, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, opt, number, seq, tok, word } from './kit.js';
 import { quantityPhrase } from './quantity.js';

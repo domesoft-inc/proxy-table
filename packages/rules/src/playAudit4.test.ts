@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { decide, newMemory } from './bot/index.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, both, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, token, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 

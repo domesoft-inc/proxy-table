@@ -10,7 +10,7 @@ import type { KeywordId } from './ir.js';
 import type { Answer, Prompt } from './prompts.js';
 import { isAnswerShape } from './prompts.js';
 import type { CombatState, GameState, ObjId, Seat, Target, Task } from './state.js';
-import { getObject, makeCombat, makeMoveRequest, task } from './state.js';
+import { makeCombat, makeMoveRequest, task } from './state.js';
 import type { CardLibrary } from './library.js';
 import { performSBAs } from './sba.js';
 import { moveObject } from './zones.js';

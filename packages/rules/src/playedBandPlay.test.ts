@@ -4,7 +4,7 @@ import { chars } from './characteristics.js';
 import type { Seat } from './state.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, blockChoices, both, countersOf, fight, playedWhole, read, readCard, say, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, playedWhole, read, readCard, say, written, type PlayTable } from './testing/play.js';
 import { placed } from './testing/scenario.js';
 
 const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
