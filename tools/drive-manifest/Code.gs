@@ -11,8 +11,8 @@
  *   5. Deploy > New deployment > type "Web app" > Execute as: Me > Who has access: Anyone > Deploy.
  *   6. Send the "Web app URL" to whoever builds the app.
  * After editing this file: Deploy > Manage deployments > edit > Version: New version.
- * A project from before the statistics: paste this file in, run testStats once and allow it, then do the
- * line above. Without that the script may not write to the Drive, and every upload of statistics fails.
+ * A project from before the statistics: paste this file in, put the folder's id back in ROOT (the card
+ * list is empty without it), run testStats once and allow it, then do the line above. Without that the script may not write to the Drive, and every upload of statistics fails.
  *
  * POSSIBLE POINT OF FAILURE: step 5 is for the very first time only. "New deployment" gives the script
  * a new address, and every installed app keeps asking the old one (MANIFEST_URL in
