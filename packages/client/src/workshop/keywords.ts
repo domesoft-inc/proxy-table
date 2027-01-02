@@ -53,10 +53,18 @@ export function keywordList(sets: readonly { set: string; xml: string }[]): List
   ];
 }
 
-/** Those that match what was typed: by name first, then by explanation; the group's own first in each. */
+/** Those that match what was typed: names that start with it, other names with it, then explanations; the group's own first in each. */
 export function searchKeywords(list: readonly Listed[], typed: string): Listed[] {
   const wanted = typed.trim().toLowerCase();
   if (wanted === '') return [...list];
-  const named = list.filter((k) => k.name.toLowerCase().includes(wanted));
-  return [...named, ...list.filter((k) => !named.includes(k) && k.text.toLowerCase().includes(wanted))];
+  const starting: Listed[] = [];
+  const named: Listed[] = [];
+  const explained: Listed[] = [];
+  for (const k of list) {
+    const at = k.name.toLowerCase().indexOf(wanted);
+    if (at === 0) starting.push(k);
+    else if (at > 0) named.push(k);
+    else if (k.text.toLowerCase().includes(wanted)) explained.push(k);
+  }
+  return [...starting, ...named, ...explained];
 }

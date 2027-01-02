@@ -41,4 +41,22 @@ describe('the keywords to look up in the workshop', () => {
     expect(names('no such words')).toEqual([]);
     expect(names(' ')).toHaveLength(list.length);
   });
+
+  it('puts names that start with what was typed before names that only contain it', () => {
+    const fl = names('fl');
+    expect(fl.indexOf('Flanking')).toBe(0);
+    expect(fl.indexOf('Flying')).toBeGreaterThan(0);
+    expect(fl.indexOf('Flying')).toBeLessThan(fl.indexOf('Afflict'));
+
+    // One letter: three runs, each with the group's own first and then by name.
+    const hits = searchKeywords(list, 'G');
+    const rank = (k: (typeof hits)[number]): number => (/^g/i.test(k.name) ? 0 : /g/i.test(k.name) ? 1 : 2);
+    expect(new Set(hits.map(rank)).size).toBe(3);
+    expect(hits).toEqual([0, 1, 2].flatMap((r) => list.filter((k) => /g/i.test(k.name + k.text) && rank(k) === r)));
+    expect(hits[0]!.own).toBeDefined();
+    // The group's own Tollgate has a g only inside: the game's Goad starts with it.
+    const order = hits.map((k) => k.name);
+    expect(order.indexOf('Goad')).toBeGreaterThan(0);
+    expect(order.indexOf('Goad')).toBeLessThan(order.indexOf('Tollgate'));
+  });
 });
