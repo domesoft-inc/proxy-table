@@ -3,6 +3,7 @@
 // effect.
 import { getPref, onPref, setPref } from '../prefs.js';
 import { motionLevel } from '../ui/motion.js';
+import { onSight, sight } from '../ui/sight.js';
 import type { Look } from '@proxytable/shared';
 import { ATTACKS as AIM, AURAS, BORDERS as FRAMES, ENTRANCES as GROUND } from '../set/index.js';
 import { FRAME_BLEED, type FrameEffect, type Rect } from './types.js';
@@ -25,6 +26,8 @@ const AIM_MAX_MS = 4000;
  * hundred canvas calls a card, and a look goes on every copy of a card.
  */
 export const PAINT_MS = 1000 / 30;
+/** And at most this often while another window is in front: the table may still be watched. */
+export const BEHIND_MS = 1000 / 10;
 /** How many dressed cards move at once; those past it are drawn and stand still until one leaves. */
 export const MOVING_AT_ONCE = 16;
 
@@ -298,12 +301,18 @@ function playPassing(dt: number): void {
 }
 
 function tick(now: number): void {
+  // Nobody sees it: everything stays as it was last drawn until the page is shown again (onSight, below).
+  if (sight() === 'hidden') {
+    ticking = false;
+    return;
+  }
   const dt = Math.max(0, Math.min(50, now - last));
   last = now;
   owed += dt;
   // The frame's own time is rounded by the browser, so a frame a hair early still counts.
-  const paintNow = owed >= PAINT_MS - 2;
-  if (due || paintNow) paintWorn(paintNow ? Math.min(50, owed) : -1);
+  const every = sight() === 'behind' ? BEHIND_MS : PAINT_MS;
+  const paintNow = owed >= every - 2;
+  if (due || paintNow) paintWorn(paintNow ? Math.min(Math.max(50, every), owed) : -1);
   if (paintNow) owed = 0;
   if (passing.size) playPassing(dt);
   if (wearing || passing.size) requestAnimationFrame(tick);
@@ -311,12 +320,20 @@ function tick(now: number): void {
 }
 
 function wake(): void {
-  if (ticking || typeof requestAnimationFrame !== 'function') return;
+  if (ticking || sight() === 'hidden' || typeof requestAnimationFrame !== 'function') return;
   ticking = true;
   due = true;
   last = performance.now();
   requestAnimationFrame(tick);
 }
+
+// Shown again, every effect goes on from where it stood: the time it was hidden does not count, also
+// when the browser kept a frame asked for before then.
+onSight((_now, before) => {
+  if (before !== 'hidden') return;
+  if (ticking) last = performance.now();
+  else if (worn.size > 0 || passing.size > 0) wake();
+});
 
 /** Puts a card's border and aura on its element, or takes them off; calling again with the same costs nothing. */
 export function dress(el: HTMLElement, look: Look | undefined, { still = false }: { still?: boolean } = {}): void {
