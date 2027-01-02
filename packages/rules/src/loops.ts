@@ -280,11 +280,12 @@ const CHANCE: readonly string[] = ['coin', 'roll', 'random', 'clash', 'shuffle',
 const byChance = (ev: GameEvent): boolean => CHANCE.includes(ev.e.k) || ('chance' in ev.e && ev.e.chance === true);
 const loopPrompt = (p: Prompt | undefined): boolean => p?.body.k === 'yesNo' && p.body.loop !== undefined;
 
-/** What is remembered of an action, read off the table it is chosen on. null: it is no part of a loop, and breaks none. 'break': it breaks one. */
-export function beforeAction(state: GameState, seat: Seat, action: Action): Omit<LoopEntry, 'board' | 'said'> | null | 'break' {
+/** What is remembered of an action, read off the table it is chosen on. null: it is no part of a loop, and breaks none. 'break': it breaks one. 'fixed': a correction by hand (corrected). */
+export function beforeAction(state: GameState, seat: Seat, action: Action): Omit<LoopEntry, 'board' | 'said'> | null | 'break' | 'fixed' {
   // A cancelled cast goes back to the memory of before it, with the rest of the table (CR 734.1).
   if (action.t === 'setStops' || action.t === 'loop' || action.t === 'cancel') return null;
-  if (state.stage !== 'playing' || action.t === 'fix' || action.t === 'concede') return 'break';
+  if (state.stage !== 'playing' || action.t === 'concede') return 'break';
+  if (action.t === 'fix') return 'fixed';
   let act: Json;
   if (action.t === 'answer') {
     const prompt = openPrompts(state).find((p) => p.id === action.prompt);
@@ -317,11 +318,15 @@ export function remember(state: GameState, lib: CardLibrary, entry: ReturnType<t
   if (entry === null) return;
   const old = state.loops;
   const here = place(state);
-  const waiting = old?.place === here ? (old.ask ?? []).filter((s) => entry === 'break' || entry.seat !== s) : [];
+  const waiting = old?.place === here ? (old.ask ?? []).filter((s) => typeof entry === 'string' || entry.seat !== s) : [];
   // (With nothing left on the stack the loop was stopped.)
   const stops = old?.place === here && state.zones.stack.length > 0 ? (old.stops ?? []).filter((s) => isPlaying(state, s)) : [];
   const keep = { ...(waiting.length > 0 ? { ask: waiting } : {}), ...(old?.hold ? { hold: true as const } : {}), ...(stops.length > 0 ? { stops } : {}) };
-  if (entry === 'break' || state.stage !== 'playing' || events.some(byChance)) {
+  if (entry === 'fixed' && old?.place === here && state.stage === 'playing' && !events.some(byChance) && corrected(state, lib, old.entries)) {
+    state.loops = { place: here, entries: old.entries, ...keep };
+    return;
+  }
+  if (entry === 'break' || entry === 'fixed' || state.stage !== 'playing' || events.some(byChance)) {
     delete state.loops;
     if ('ask' in keep || 'stops' in keep) state.loops = { place: here, entries: [], ...keep };
     return;
@@ -340,6 +345,28 @@ export function remember(state: GameState, lib: CardLibrary, entry: ReturnType<t
   }
   notice(state, lib, perform);
 }
+
+/**
+ * After a correction by hand: the tables remembered, as they would be had it been made before all of them, so that the rounds
+ * around it still compare. The last of them is the table it was made on. false: it changed more than numbers of things, and the rounds are forgotten.
+ */
+function corrected(state: GameState, lib: CardLibrary, entries: LoopEntry[]): boolean {
+  const last = entries.at(-1);
+  if (!last) return false;
+  const [was, is] = [JSON.parse(last.board) as Board, readBoard(state, lib)];
+  if (was.stack !== is.stack || was.fixed !== is.fixed) return false;
+  const moved = [...new Set([...Object.keys(was.n), ...Object.keys(is.n)])].map((k) => [k, (is.n[k] ?? 0) - (was.n[k] ?? 0)] as const).filter(([, d]) => d !== 0);
+  for (const e of entries) {
+    const board = JSON.parse(e.board) as Board;
+    for (const [k, d] of moved) board.n[k] = (board.n[k] ?? 0) + d;
+    e.board = JSON.stringify(board);
+    e.before = true;
+  }
+  return true;
+}
+
+/** Whether none of these actions was done before the table was last corrected by hand: what was done since is known to work as it now is. */
+const sinceFixed = (e: readonly LoopEntry[]): boolean => e.every((x) => !x.before);
 
 const isPass = (e: Pick<LoopEntry, 'act'>): boolean => (e.act as { t: string }).t === 'pass';
 const isAnswer = (e: Pick<LoopEntry, 'act'>): boolean => (e.act as { t: string }).t === 'answer';
@@ -371,8 +398,10 @@ function sameRounds(state: GameState, lib: CardLibrary, e: readonly LoopEntry[],
     if (!same) continue;
     const delta = deltaOf(at(n - 1 - p), at(n - 1));
     if (!delta || !sameDelta(delta, deltaOf(at(n - 1 - 2 * p), at(n - 1 - p)))) continue;
+    if (!sinceFixed(e.slice(n - p))) continue;
     const found = foundIn(state, lib, e.slice(n - p), delta);
-    if (found) return found;
+    // Whether the game is a draw is asked only after three rounds that nobody touched (CR 104.4b).
+    if (found && (!found.endless || sinceFixed(e.slice(n - ROUNDS * p)))) return found;
   }
   return null;
 }
@@ -392,7 +421,9 @@ function deed(e: LoopEntry): string | null {
 function alikeRounds(state: GameState, lib: CardLibrary, e: readonly LoopEntry[], at: (i: number) => Board): Found | null {
   return eachAlike(e, (first, mid) => {
     const delta = deltaOf(at(mid), at(e.length - 1));
-    return delta && sameDelta(delta, deltaOf(at(first), at(mid))) ? foundIn(state, lib, e.slice(mid + 1), delta) : null;
+    if (!delta || !sinceFixed(e.slice(mid + 1)) || !sameDelta(delta, deltaOf(at(first), at(mid)))) return null;
+    const found = foundIn(state, lib, e.slice(mid + 1), delta);
+    return found?.endless && !sinceFixed(e) ? null : found;
   });
 }
 
@@ -1006,21 +1037,30 @@ function growPast(b: GameState, c: GameState, far: GameState, rounds: number): b
   for (const key of HISTORY) {
     const [was, is, on] = [b.turn.log?.[key] ?? [], c.turn.log?.[key] ?? [], far.turn.log?.[key] ?? []];
     const each = tally(is) - tally(was);
-    // (makeMore has remembered the tokens it made.)
-    const short = tally(is) + each * rounds - tally(on);
-    if (each <= 0 || short <= 0) continue;
-    const added = on.slice(was.length, is.length);
-    const last = added.at(-1);
-    const look = (x: object): string => JSON.stringify({ ...x, id: '', timestamp: 0, many: 0 });
+    if (each <= 0) continue;
+    // (Without many, not with 0 in its place: where a number stands in the record would tell a stack from one.)
+    const look = ({ id: _id, many: _many, ...x }: Derived): string => JSON.stringify({ ...x, timestamp: 0 });
+    // What is still to be remembered of each kind: what the round added, so many times, less the tokens that makeMore has remembered already.
+    const short = new Map<string, { like: Derived; many: number }>();
+    for (const x of is.slice(was.length)) {
+      const kind = short.get(look(x));
+      const many = howMany(x) * rounds;
+      if (kind) kind.many += many; else short.set(look(x), { like: x, many });
+    }
+    for (const [i, x] of on.entries()) {
+      const made = howMany(x) - (i < is.length ? howMany(is[i]) : 0);
+      if (made === 0) continue;
+      const kind = short.get(look(x));
+      if (!kind || kind.many < made) return false;
+      kind.many -= made;
+    }
     // (Beside what there was, under ids of their own: "other" creatures leave out one of them, not all.)
-    const more = (x: Derived, many: number): void => {
-      const others = { ...clone(x), id: freshId(far) };
+    for (const { like, many } of short.values()) {
+      if (many === 0) continue;
+      const others = { ...clone(like), id: freshId(far) };
       setMany(others, many);
       on.push(others);
-    };
-    if (short === each * rounds) for (const x of added) more(x, howMany(x) * rounds);
-    else if (last && added.every((x) => look(x) === look(last))) more(last, short);
-    else return false;
+    }
   }
   const [was, is, on] = [b.turn.log, c.turn.log, far.turn.log];
   if (!is || !on) return true;

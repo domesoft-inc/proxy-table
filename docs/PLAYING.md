@@ -855,7 +855,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 - **Cancel** appears while you
   are casting something and takes it back. **Undo** is lit while you can take back your last action.
 - **Infinite loop detected** pops up when you have played the same loop three times by hand. The order within
-  a round may differ, as long as you do the same things and each round changes the same. Triggers may be left waiting
+  a round may differ, as long as you do the same things and each round changes the same. Correcting a life total or a counter with **Fix…** in between is
+  fine. Triggers may be left waiting
   on the stack: they resolve first, then the loop is repeated. Type how many
   times to repeat it, and the others are shown the loop and what it does each time. You can go up to
   9,007,199,254,740,991 for loops that change life, counters or damage. Loops that make tokens go up to

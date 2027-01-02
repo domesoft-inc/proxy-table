@@ -759,7 +759,7 @@ a spectator sees
 #151 Elm {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 506; views f38abb7f20c679d2 b6dbefd7fbf37c63 15c9f1cc834440a7 582eb4291b4750c8 04724532136f5405
 
-==== after 150 accepted actions: state 9e65819d60c651de ====
+==== after 150 accepted actions: state e0bf2996fd6cef9c ====
 Ash sees
   turn 11 (Dawn), end, priority Ash; waiting on Ash has priority
   stack (top first): -
@@ -1637,4 +1637,4 @@ a spectator sees
      | Dawn adds {B} (black) from Swamp.
      events 2/2/2/2/2, seq 928; views 87e9dda63b9d958f 4ad1f461ed99db23 33a3c1ed329e1d16 c0f052e649c349b4 46af19dc2ea960d4
 
-final state 7fb417a3949660a3, v 298, turn 20
+final state 31acc493eabdba9b, v 298, turn 20

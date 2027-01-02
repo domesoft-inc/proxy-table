@@ -18,7 +18,7 @@ The app shows these to players after an update. Add a note with one command, not
 
 ### Fixed
 
-- **Endless combos:** After repeating a combo, the next offer shows the right amounts. Mill combos go on until every library is empty.
+- **Endless combos:** Bigger token combos are repeated at once, mill combos empty every library, and a correction in between no longer hides the offer.
 - **Splitting an attack:** Split a token stack while choosing attackers, and every part can attack a different player.
 
 ## 0.1.26
