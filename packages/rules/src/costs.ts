@@ -41,7 +41,7 @@ import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
 import { asPaid, lifeColors, paidThisWay, phyrexianPaid } from './anyMana.js';
 import { withLeast } from './leastMana.js';
-import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
+import { timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { nextInt } from './rng.js';
 import { holdsSecret, showInHand } from './hidden.js';

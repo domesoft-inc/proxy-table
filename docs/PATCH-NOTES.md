@@ -19,6 +19,11 @@ The app shows these to players after an update. Add a note with one command, not
 ### Fixed
 
 - **Choosing blockers:** Attackers stay lit and show their real power and toughness. The box adds up the damage you have not blocked yet.
+- **Evil score:** A homemade card with the name of a real one now counts with its own text in a deck's score.
+- **Uncounterable spells:** A spell that can't be countered only under a condition is now read, and the game follows it.
+- **Face-down cards and Undo:** You can't undo an action that let somebody look at a hidden card, such as taking a face-down creature.
+- **Order of damage effects:** When damage is both redirected and doubled, the affected player now chooses which happens first.
+- **Rare card wordings:** About sixty rare wordings and rulings now play as the card says, such as melee, secret votes and copies as they enter.
 
 ## 0.1.26
 
