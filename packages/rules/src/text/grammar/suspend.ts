@@ -54,6 +54,7 @@ function costsSaid(reminder: string, c: ParseCtx): CostIR[] {
 }
 
 const BLOCKERS: ObjectFilter = { types: ['creature'], blocking: true, inCombatWith: { t: 'self' } };
+/** Read whole by its words: the event grammar leaves "by one or more creatures" unread where "those creatures" are spoken of after it, and no rule reads "those cards gain suspend". */
 const BLOCKED_BY_SOME = /^Whenever ~ becomes blocked by one or more creatures, exile (?:those creatures with (\w+) time counters? on them|each creature blocking ~ with (\w+) time counters? on it)\. (?:If they (?:don['’]t|do not) have suspend, they|Those cards) gain suspend\.?$/i;
 
 export type SuspendRead = { keyword: KeywordRead } | { triggered: Omit<AbilityOf<'triggered'>, 'conf' | 'span'> };

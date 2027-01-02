@@ -1176,6 +1176,7 @@ function goesOnFrom(above: string, line: string): string | null {
     const what = (late[1] as string).replace(/^./, (ch) => ch.toLowerCase());
     return cap(late[2] as string) + ', ' + (card ? what.replace(/\bthat card from your graveyard\b/, 'it') : what) + ' instead.';
   }
+  // ("Those lands" of the line above are not the event's or a target's: in the joined text "them" finds the ones just put down.)
   const lands = /^(if [^."]+, untap )those lands\.?$/i.exec(said);
   return lands && /\bput all (?:basic )?land cards from among them onto the battlefield tapped\b/i.test(above) ? (lands[1] as string) + 'them.' : null;
 }
@@ -1330,6 +1331,7 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
     const body = readActivated(text, lex(text), colon, c, modes);
     return body && body.kind === 'activated' ? { ...body, xMin: 1 } : null;
   }
+  // (Said of the ability itself and not of what it does, so it is taken off before the effect is read.)
   const single = /\s*This ability can't be copied\./.exec(outsideQuotes(printed));
   if (single) {
     const text = printed.slice(0, single.index) + printed.slice(single.index + single[0].length);
@@ -1724,9 +1726,11 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (haunts) return eachEvent(['When ~ enters', 'When the creature ~ haunts dies'].map((head) => head + (haunts[1] as string)), modes, f, c);
   // "A creature with deathtouch blocks or becomes blocked by ~, destroy that creature": the same as ~ blocking or becoming
   // blocked by it, told from the other side (CR 509.3b, 509.3d).
+  // (The events are all told of ~; no event has ~ as the one that blocks at its end.)
   const facing = /^whenever (an? [^,.~]+?) blocks or becomes blocked by ~(?=,)/i.exec(text);
   if (facing) return readAbility('Whenever ~ blocks or becomes blocked by ' + facing[1] + text.slice(facing[0].length), modes, f, c);
   // "Deals combat damage to a player or battle, ... that many ...": the amount is of the one event or the other (CR 510.2).
+  // (Read as one event, "that many" could be of neither: the damage event of a battle is another one.)
   const orBattle = /^(whenever [^,.]+? deals? combat damage to a )player or battle(,.*\bthat (?:many|much)\b.*)$/is.exec(text);
   const two = orBattle ? [text, orBattle[1] as string, 'player', 'battle', orBattle[2] as string] : /^(when(?:ever)? [^,.]+?) (enters|attacks|blocks|dies|becomes blocked) or (is turned face up|attacks|blocks|dies|becomes blocked|becomes monstrous|leaves the battlefield|deals combat damage to a player|becomes the target of a spell(?: or ability)?(?: an opponent controls)?)\b(.*)$/is.exec(text);
   if (two) {
@@ -1746,6 +1750,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   const orCycle = /^when you cast or cycle ~(,.*)$/is.exec(text);
   if (orCycle) return eachEvent(['When you cast ~', 'When you cycle ~'].map((event) => event + (orCycle[1] as string)), modes, f, c);
   // "As long as this card is in your graveyard, each Human creature you control enters with ...": how others enter, from there (CR 113.6b, 614.12).
+  // (A condition on a replacement effect has no place in the IR; that its card lies in the graveyard is a mark of its own, inYard.)
   const yardEnters = /^as long as (?:~|this card) is in your graveyard, (?=[^.]* enters? with )/i.exec(text);
   if (yardEnters) {
     const r = readAbility(text.slice(yardEnters[0].length).replace(/^./, (ch) => ch.toUpperCase()), modes, f, c);
@@ -1784,6 +1789,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
       && b.when.filter?.nameIsSelf === true) return { bodies: [{ ...b, when: { ...b.when, nth: 1 } }] };
   }
   // "Whenever another player attacks with ..., they draw a card if none of those creatures attacked you": a fact of the declaration, the same as it triggers and as it resolves.
+  // (An "if" at the end of a sentence is asked as it resolves, and no condition knows who was attacked but this one.)
   const spared = /^(whenever [^,.]+), they ([a-z]+)([^,.]*) if none of those creatures attacked you\.?$/i.exec(text);
   if (spared) {
     const r = readAbility(spared[1] + ', that player ' + spared[2] + 's' + spared[3] + '.', modes, f, c);
@@ -1984,7 +1990,9 @@ function tapBonus(text: string, c: ParseCtx): Extract<RuleModIR, { k: 'tapBonus'
     const f = parseAll(filterPhrase, lex(each), c);
     return f && !f.plural && f.f.zone === undefined && Object.keys(f.f).every((k) => TAPPED_FIELDS.includes(k)) ? { k: 'tapBonus', on: 'enchanted', ...of, add: symbolsOf(symbols as string), each: f.f } : null;
   }
+  // (tapBonusOf reads this one too, with an empty description of the permanent.)
   if (/^Whenever you tap a permanent for \{C\}, add an additional \{C\}\.?$/i.test(text)) return { k: 'tapBonus', on: 'yoursForC', add: ['C'] };
+  // (An event of the mana and not of the tapping, which tapBonusOf does not have.)
   if (/^Whenever a land's ability causes you to add one or more mana of the chosen color, add an additional one mana of that color\.?$/i.test(text)) return { k: 'tapBonus', on: 'yours', add: 'produced', filter: { types: ['land'] }, chosenColor: true, anyWay: true };
   const kind = /^Whenever you tap an? (Plains|Island|Swamp|Mountain|Forest) for mana, add an additional ((?:\{[WUBRGC]\})+)\.?$/i.exec(text);
   if (kind) return { k: 'tapBonus', on: 'yours', of: (kind[1] as string).charAt(0).toUpperCase() + (kind[1] as string).slice(1).toLowerCase(), add: [...(kind[2] as string).toUpperCase().matchAll(/[WUBRGC]/g)].map((m) => m[0] as ManaType) };
@@ -2002,6 +2010,7 @@ function openingHand(text: string, c: ParseCtx): AbilityBody | null {
   const mine = (rule: Omit<Extract<RuleModIR, { k: 'openingHand' }>, 'k'>): AbilityBody => ({ kind: 'static', zone: 'hand', mods: [{ rule: { k: 'openingHand', ...rule } }] });
   const begins = /^if ~ is in your opening hand( and you're not the starting player)?, you may begin the game with (?:it|~) on the battlefield\.?$/i.exec(text);
   if (begins) return mine(begins[1] === undefined ? {} : { notFirst: true });
+  // (The same with a counter on it and a card to give up: what begins the game there is no replacement the "enters with" grammar could read.)
   const lucky = /^if ~ is in your opening hand( and you're not the starting player)?, you may begin the game with (?:it|~) on the battlefield with an? ([a-z]+) counter on it(\. if you do, exile a card from your hand)?\.?$/i.exec(text);
   if (lucky) return mine({ ...(lucky[1] === undefined ? {} : { notFirst: true as const }), counter: (lucky[2] as string).toLowerCase(), ...(lucky[3] === undefined ? {} : { exiles: true as const }) });
   const reveals = /^you may reveal ~ from your opening hand\. if you do, (.+)$/i.exec(text)?.[1];
@@ -2098,6 +2107,7 @@ function readStatic(toks: readonly Token[], c: ParseCtx): AbilityBody[] | null {
  *    the second about the same permanent when it names none.
  */
 function staticVariants(text: string, toks: readonly Token[], c: ParseCtx): AbilityBody[] | null {
+  // (The condition is read only as "as long as" before a rule about life totals: an "if" before one begins a replacement.)
   // "If you control a creature, damage that would reduce your life total to less than 1 reduces it to 1 instead": for as long as that holds.
   if (/^if [^,.]+, damage that would reduce your life total /i.test(text)) return readStatic(lex(text.replace(/^if /i, 'As long as ')), c);
   for (let u = 1; u < toks.length; u++) {
@@ -2231,6 +2241,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   const different = p.modes.length > 0 ? /^(.*?)\.? Each mode must target a different player\.?$/i.exec(p.text) : null;
   if (different) return compilePiece({ ...p, text: (different[1] as string) + ' —' }, f, override).map((a) => apartByMode(a, p));
   // "..., you may choose two —": that many of them or none, said as the ability is put on the stack (CR 603.3c).
+  // (The header grammar knows "choose two —", not an offer to choose.)
   const orNone = p.modes.length > 0 ? /^((?:when|whenever|at) .+?, )you may (choose (?:one|two|three) —)$/i.exec(p.text) : null;
   if (orNone) return compilePiece({ ...p, text: (orNone[1] as string) + (orNone[2] as string) }, f, override).map((a) => {
     const modal = a.kind === 'triggered' && !a.optional && a.effect.steps.length === 1 ? a.effect.steps[0] : undefined;
@@ -2238,6 +2249,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   });
   let piece = p;
   // "Choose one at random. If you discarded a card this turn, you choose one instead." above the modes of a triggered ability (CR 603.3c).
+  // (The header grammar takes one way of choosing; here a condition says which of two.)
   const orChosen = p.modes.length > 0 ? /^((?:when|whenever|at) .+?, choose one at random)\. (if .+), you choose one instead\.?$/i.exec(p.text) : null;
   if (orChosen) {
     const said = orChosen[2] as string;
@@ -2257,11 +2269,12 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
     const split = splitAbilities([norm]).pieces;
     if (split.length > 1) return split.flatMap((q) => compilePiece({ ...q, raw: p.raw, line: p.line }, f));
   }
-  // "Mobilize X, where X is its power": the number is worked out as the trigger resolves, so it is read as the trigger it stands for (CR 702.181a).
+  // "Mobilize X, where X is its power": the number is worked out as the trigger resolves, so it is read as the trigger it stands for (CR 702.181a; rewordings.ts mobilizeX).
   const mobilized = /^mobilize x, where x is (.+?)\.?$/i.exec(piece.text);
   if (mobilized) piece = { ...piece, text: mobilizeX('~', mobilized[1] as string), reminders: [] };
   piece = { ...piece, text: reworded(piece.text, LINE_WORDS) };
   // "..., you may A. If C, instead you may B.": the trigger is read with A, and its effect is then B while C holds and A otherwise (CR 608.2c).
+  // (The effect grammar takes "instead" after one plain instruction, not after an offer with "you may" on both sides.)
   const upgraded = /^(.*?, )you may ([^.]+)\. (If [^.]+?), instead you may ([^.]+)\.$/i.exec(piece.text);
   if (upgraded) {
     const [, head, small, when, big] = upgraded as unknown as string[];
@@ -2272,6 +2285,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
     if (base.length === 1 && only && only.kind === 'triggered' && only.conf === 'understood' && !steps.some((s) => s.op === 'manual')) return [{ ...only, optional: false, effect: { steps }, span }];
   }
   // "..., if this card is in your graveyard or on the battlefield, ...": it works from either (CR 113.6b), which is an ability in each.
+  // (The "if" grammar makes one ability of one sentence, and here it is one in each place.)
   const inBoth = /^((?:When|Whenever|At) [^."]+?), if (?:~|this card|this creature) is in your graveyard or on the battlefield, /i.exec(piece.text);
   if (inBoth) {
     const here = compilePiece({ ...piece, text: inBoth[1] + ', ' + piece.text.slice(inBoth[0].length) }, f);
@@ -2279,6 +2293,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
     return [...here, ...there].every((a) => a.conf === 'understood') ? [...here, ...there] : [unread(span.text, span, 'where the card must be')];
   }
   // "..., if this card is in your graveyard with a creature card directly above it, ...": where it works from, and a question of its own (CR 404.2, 603.4).
+  // (The order of a graveyard is asked by this condition only.)
   const below = /^((?:When|Whenever|At) [^."]+?), if (?:~|this card) is in your graveyard with (?:(a creature card directly)|(three) or more creature cards) above it, /i.exec(piece.text);
   if (below) {
     const [one, ...more] = elsewhere(piece, f, span, below[0], below[1] as string, 'in your graveyard');
