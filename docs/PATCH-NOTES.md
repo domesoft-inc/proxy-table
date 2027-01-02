@@ -12,6 +12,14 @@ The app shows these to players after an update. Add a note with one command, not
 
 ## Next version
 
+### Fixed
+
+- **Evil score:** A homemade card with the name of a real one now counts with its own text in a deck's score.
+- **Uncounterable spells:** A spell that can't be countered only under a condition is now read wherever the card says so, and the game follows it.
+- **Card text with line breaks:** Card files that break a line in the middle of a sentence are read as one sentence in more places.
+
+## 0.1.26
+
 ### Important
 
 - **Proxy Table Decks folder:** The app no longer updates it. Your decks are safe. To keep using it, choose it again under Open… in the deck editor.
