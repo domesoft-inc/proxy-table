@@ -7,25 +7,32 @@ import type { CardLibrary } from './library.js';
 import { HIDDEN_ZONES, type GameState, type Seat } from './state.js';
 import { canSeePart, seesHere } from './view.js';
 
-/** The physical cards on the table (a token by the id it has or had by itself), each with whether it is hidden where it is (in a hand or a library, or face down), and those of them this seat may know. */
-function cardsOf(state: GameState, lib: CardLibrary, seat: Seat): { all: Map<string, boolean>; known: Set<string> } {
+/** What is known of the cards of one state. */
+interface Cards {
+  /** The physical cards on the table (a token by the id it has or had by itself), each with whether it is hidden where it is (in a hand or a library, or face down). */
+  all: Map<string, boolean>;
+  /** Those of them each seat asked about may know. */
+  known: Map<Seat, Set<string>>;
+}
+
+/** All seats are asked about in one question (asking.ts), so the board of the state is worked out once for all of them. */
+function cardsOf(state: GameState, lib: CardLibrary, seats: readonly Seat[]): Cards {
   return whileAsking(state, lib, () => {
     const all = new Map<string, boolean>();
-    const known = new Set<string>();
-    const sees = seesHere(state, lib, seat);
+    const viewers = seats.map((seat) => ({ seat, sees: seesHere(state, lib, seat), known: new Set<string>() }));
     for (const obj of Object.values(state.objects)) {
-      const may = sees(obj);
       const key = obj.card ?? obj.topToken ?? obj.id;
       all.set(key, obj.status.faceDown || HIDDEN_ZONES.includes(obj.zone));
-      if (may) known.add(key);
-      for (const part of obj.pile ?? []) {
-        // (A token under it has no card to go by: it is known by the id it had before it came there.)
-        const under = part.card ?? part.token ?? obj.id + '/' + part.nth;
-        if (under !== key) all.set(under, part.faceDown === true);
-        if (canSeePart(state, obj, part, seat, may)) known.add(under);
+      // (A token under it has no card to go by: it is known by the id it had before it came there.)
+      const parts = (obj.pile ?? []).map((part) => ({ part, under: part.card ?? part.token ?? obj.id + '/' + part.nth }));
+      for (const { part, under } of parts) if (under !== key) all.set(under, part.faceDown === true);
+      for (const { seat, sees, known } of viewers) {
+        const may = sees(obj);
+        if (may) known.add(key);
+        for (const { part, under } of parts) if (canSeePart(state, obj, part, seat, may)) known.add(under);
       }
     }
-    return { all, known };
+    return { all, known: new Map(viewers.map(({ seat, known }) => [seat, known])) };
   });
 }
 
@@ -35,13 +42,14 @@ function cardsOf(state: GameState, lib: CardLibrary, seat: Seat): { all: Map<str
  * by null: nobody in particular did it, so every card learned counts.
  */
 export function learnedHidden(before: GameState, after: GameState, lib: CardLibrary, by: Seat | null): boolean {
-  const had = by === null ? null : cardsOf(before, lib, by);
-  for (const { seat } of before.players) {
-    const now = cardsOf(after, lib, seat);
-    const then = seat === by && had ? had : cardsOf(before, lib, seat);
-    for (const key of now.known) {
-      if (!then.all.has(key) || then.known.has(key)) continue;
-      if (!had?.known.has(key) || now.all.get(key)) return true;
+  const seats = before.players.map((p) => p.seat);
+  const then = cardsOf(before, lib, seats);
+  const now = cardsOf(after, lib, seats);
+  const had = by === null ? undefined : then.known.get(by);
+  for (const seat of seats) {
+    for (const key of now.known.get(seat) ?? []) {
+      if (!then.all.has(key) || then.known.get(seat)?.has(key)) continue;
+      if (!had?.has(key) || now.all.get(key)) return true;
     }
   }
   return false;

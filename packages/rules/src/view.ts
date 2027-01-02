@@ -6,7 +6,7 @@
 //  - an explicit reveal or look (GameObject.revealedTo, CR 701.20) shows an object to those seats;
 //  - a spectator (seat null, or a seat number that is not at the table) sees only public things.
 // A hidden object never appears at all, not even by id: counts stand in for it.
-import { whileAsking } from './asking.js';
+import { once, whileAsking } from './asking.js';
 import { openPrompts } from './agenda.js';
 import { hasBlessing, hasStory } from './blessing.js';
 import { emblemText, emblemsOf } from './emblems.js';
@@ -122,6 +122,13 @@ function hiddenSource(state: GameState, obj: GameObject, seat: Seat | null): boo
   return obj.stack?.complete === false && now !== undefined && !canSee(state, now, seat);
 }
 
+/** The ids of the objects this viewer may not know. A host asks for the events to send and for those to count: in one question (asking.ts) they are gathered once. */
+const hiddenFrom = (state: GameState, lib: CardLibrary, viewer: Seat | null): ReadonlySet<string> => once(state, lib, 'hiddenFrom ' + viewer, () => {
+  // What the view shows this seat, it may be told of: also the top card it may look at (CR 401.5).
+  const sees = seesHere(state, lib, viewer);
+  return new Set(Object.values(state.objects).filter((obj) => !sees(obj)).map((obj) => obj.id));
+});
+
 /**
  * The events a seat (null: a spectator) may be sent, safe to send: only the events visible to
  * it (events.visibleTo), and in them no id of an object that is hidden from it now. A public
@@ -135,10 +142,7 @@ function hiddenSource(state: GameState, obj: GameObject, seat: Seat | null): boo
  */
 export function eventsFor(state: GameState, lib: CardLibrary, seat: Seat | null, events: readonly GameEvent[], keys: 'sent' | 'kept' = 'sent'): GameEvent[] {
   const viewer = viewerSeat(state, seat);
-  const hidden = new Set<string>();
-  // What the view shows this seat, it may be told of: also the top card it may look at (CR 401.5).
-  const sees = seesHere(state, lib, viewer);
-  for (const obj of Object.values(state.objects)) if (!sees(obj)) hidden.add(obj.id);
+  const hidden = hiddenFrom(state, lib, viewer);
   const out: GameEvent[] = [];
   for (const ev of events) {
     if (!visibleTo(ev, viewer)) continue;
