@@ -120,6 +120,8 @@ export function settleThatMany(read: AbilityBody): AbilityBody {
     const PLAIN = ['search', 'draw', 'gainLife', 'token', 'damage', 'counters', 'loseLife'];
     return { steps: e.steps.map((s, i): StepIR => {
       if (s.op === 'roll' || s.op === 'chooseValue') made = made || s.op === 'roll' || s.of === 'number';
+      // Each mode by itself: its "that many" is of what that mode did, never of another one or of what came before the choice (CR 700.2).
+      if (!made && s.op === 'modal') return { ...s, modes: s.modes.map((m) => ({ ...m, ...fromBefore(fix(m), null, false).e })) };
       // "You may discard any number of cards. If you do, draw that many cards"; "... Put that many +1/+1 counters on ~ and draw that many cards"; "remove all charge counters from ~ and create that many tokens".
       const last = e.steps[i - 1];
       const chosen = (x: StepIR | undefined): boolean => x?.op === 'discard' && x.upTo === true;
@@ -185,6 +187,8 @@ function fromBefore(e: EffectIR, before: Quantity | null, spent: boolean): { e: 
     // (Within one instruction after the condition, "sacrifice ~ and it deals that much damage", the mana is still what is meant.)
     else if (s.op === 'sacrifice' && s.what.t === 'self') { /* the same amount is still meant */ }
     else if (s.op === 'loseLife' && (s.who === 'targetPlayer' || s.who === 'targetOpponent' || s.who === 'you')) last = { result: 'lifeLost' };
+    // (An amount read off a life total is another one once life was gained.)
+    else if (s.op === 'gainLife' && s.who === 'you' && JSON.stringify(s.n).includes('"lifeOf":')) last = { result: 'lifeGained' };
     else if ((s.op === 'gainLife' || s.op === 'draw' || s.op === 'addMana') && lasts((out as { n?: unknown }).n)) last = (out as { n: Quantity }).n;
     else last = null;
     return out as unknown as StepIR;

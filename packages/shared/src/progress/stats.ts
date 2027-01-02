@@ -59,29 +59,52 @@ export const noStats = (): MatchStats => ({
 
 export const manaTotal = (s: MatchStats): number => MANA.reduce((n, c) => n + s.mana[c], 0);
 
-/** What each thing is worth towards the performance score, per unit. There is no ceiling. */
+/**
+ * What each thing is worth towards the performance score, per unit, and the most of it that counts in
+ * one game: an endless combo does any of them billions of times. `each`: that many for every opponent.
+ */
 const WEIGHTS = [
-  { key: 'draws', label: 'Cards drawn', per: 1 },
-  { key: 'hits', label: 'Times damage was dealt', per: 1.5 },
-  { key: 'damage', label: 'Total damage dealt', per: 0.5 },
-  { key: 'exiled', label: 'Cards exiled', per: 2 },
-  { key: 'graveyard', label: 'Cards sent to the graveyard', per: 0.8 },
-  { key: 'recurred', label: 'Cards brought back from the graveyard', per: 3 },
-  { key: 'spells', label: 'Spells cast', per: 1 },
-  { key: 'lands', label: 'Lands played', per: 1 },
-] as const;
+  { key: 'draws', label: 'Cards drawn', per: 1, most: 120 },
+  { key: 'hits', label: 'Times damage was dealt', per: 1.5, most: 40, each: true },
+  { key: 'damage', label: 'Total damage dealt', per: 0.5, most: 80, each: true },
+  { key: 'exiled', label: 'Cards exiled', per: 2, most: 40 },
+  { key: 'graveyard', label: 'Cards sent to the graveyard', per: 0.8, most: 100 },
+  { key: 'recurred', label: 'Cards brought back from the graveyard', per: 3, most: 30 },
+  { key: 'spells', label: 'Spells cast', per: 1, most: 100 },
+  { key: 'lands', label: 'Lands played', per: 1, most: 40 },
+] as const satisfies readonly { key: keyof MatchStats; label: string; per: number; most: number; each?: true }[];
 
 export interface Factor {
   /** The statistic it was counted from. */
   key: (typeof WEIGHTS)[number]['key'];
   label: string;
   count: number;
+  /** How many of them counted, where that is fewer. */
+  counted?: number;
   points: number;
 }
 
-export const factorsOf = (s: MatchStats): Factor[] => WEIGHTS.map((w) => ({ key: w.key, label: w.label, count: s[w.key], points: Math.floor(s[w.key] * w.per) }));
+/** `players`: how many were at the table, which some of the limits go by. */
+export const factorsOf = (s: MatchStats, players: number): Factor[] => WEIGHTS.map((w) => {
+  const most = 'each' in w ? w.most * (Math.max(2, players) - 1) : w.most;
+  const count = s[w.key];
+  return { key: w.key, label: w.label, count, ...(count > most ? { counted: most } : {}), points: Math.floor(Math.min(count, most) * w.per) };
+});
 
-export const scoreOf = (s: MatchStats): number => factorsOf(s).reduce((n, f) => n + f.points, 0);
+export const scoreOf = (s: MatchStats, players: number): number => factorsOf(s, players).reduce((n, f) => n + f.points, 0);
+
+/** The most rounds a game is paid for. */
+export const ROUNDS_PAID = 60;
+/** The most of anything else that one game moves a challenge over many games on by. */
+const MOST_A_GAME = 100;
+
+/** How much of a statistic one game adds to what is counted over many games. */
+export function countedOf(key: string, count: number, players: number): number {
+  const w = WEIGHTS.find((x) => x.key === key);
+  const seats = Math.max(2, players);
+  const most = key === 'turns' ? ROUNDS_PAID * seats : !w ? MOST_A_GAME : 'each' in w ? w.most * (seats - 1) : w.most;
+  return Math.min(count, most);
+}
 
 /**
  * Why a finished game does not pay a player as usual. 'byHand': a fix decided it for them, so it is no
@@ -106,7 +129,7 @@ export interface Placement extends Standing {
   rounds: number;
   /** Bigger tables are worth more: 1 for a duel, 2 for four players. */
   table: number;
-  /** Longer games are worth more: a tenth more for every round. */
+  /** Longer games are worth more: a tenth more for every round, up to ROUNDS_PAID. */
   length: number;
   xp: number;
   rolls: number;
@@ -118,11 +141,11 @@ export function placementOf(s: MatchStats, { players, place }: Standing): Placem
   const beaten = Math.min(1, Math.max(0, (seats - place) / (seats - 1)));
   const rounds = Math.ceil(s.turns / seats);
   const table = seats / 2;
-  const length = 1 + rounds / 10;
+  const length = 1 + Math.min(rounds, ROUNDS_PAID) / 10;
   const scaled = (floor: number, top: number): number => Math.round((floor + (top - floor) * beaten) * table * length);
   return { players: seats, place, rounds, table, length, xp: scaled(FLOOR_XP, WIN_XP), rolls: scaled(10, 100) };
 }
 
 /** XP before the streak, and Pizza Rolls: the placement, plus a point for every point of score. */
-export const baseXpFor = (s: MatchStats, at: Standing): number => placementOf(s, at).xp + scoreOf(s);
-export const rollsFor = (s: MatchStats, at: Standing): number => placementOf(s, at).rolls + scoreOf(s);
+export const baseXpFor = (s: MatchStats, at: Standing): number => placementOf(s, at).xp + scoreOf(s, at.players);
+export const rollsFor = (s: MatchStats, at: Standing): number => placementOf(s, at).rolls + scoreOf(s, at.players);
