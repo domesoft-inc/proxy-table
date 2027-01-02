@@ -62,7 +62,7 @@ import { moreMatches } from './triggerMore.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { paidForInstance, wasGifted, paidExtra, timesPaid, wasKicked } from './kicker.js';
-import { beganNumber, crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, plain, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
+import { attackedThisCombat, beganNumber, crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, plain, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
 import { castTypes, kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { dungeonTriggers, hasCompleted, initiativeOf } from './dungeons.js';
 import { radTriggers } from './rads.js';
@@ -324,6 +324,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('happened' in q) return q.who === 'thatPlayer' && ctx.that !== undefined ? happened(state, q.happened, 'you', ctx.that) : (q.who === 'thatPlayer' || q.who === 'enchantedPlayer') ? null : happened(state, q.happened, q.who, ctx.controller);
   if ('castTypes' in q) return castTypes(state, ctx.controller);
   if ('players' in q && q.players === 'opponents') return opponentsOf(state, ctx.controller).length;
+  if ('players' in q && q.players === 'attackedThisCombat') return attackedThisCombat(state, ctx.controller);
   // CR 508.1b: the players being attacked, each once ("target creature card with mana value X or less", as the target is chosen).
   if ('players' in q && q.players === 'attacked') return new Set((state.turn.combat?.attackers ?? []).flatMap((a) => (a.target && 'player' in a.target ? [a.target.player] : []))).size;
   if ('mostOfOneType' in q) return mostOfOneType(characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.mostOfOneType, d, ctx, lib)));
@@ -599,6 +600,8 @@ interface Candidate {
   left: { seq: number; run: number; asEnters?: ObjId; /** The batch in which that permanent entered. */ entry?: number } | null;
   /** A card in a graveyard: only its abilities that trigger from there are looked at (CR 113.6); entered is then when it arrived. */
   zone?: 'graveyard' | 'hand' | 'stack' | 'exile' | 'command';
+  /** What entered at the same time as it did, itself too. */
+  beside?: ReadonlySet<ObjId>;
 }
 
 /** What one event is about, for matching. */
@@ -1393,7 +1396,8 @@ function plainMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, l
     const owner = fact.subject ? state.objects[fact.subject.id]?.owner ?? fact.subject.owner : undefined;
     if (owner === undefined || owner === (when.ev === 'cast' ? fact.player : ctx.controller)) return false;
   }
-  if (when.notFromHand && (fact.from === undefined || fact.from === 'hand')) return false;
+  // "Enters from anywhere other than your hand": another player's hand is somewhere else (CR 109.5). A spell is cast from its caster's.
+  if (when.notFromHand && (fact.from === undefined || (fact.from === 'hand' && (when.ev !== 'enters' || fact.zoneOwner === undefined || fact.zoneOwner === ctx.controller)))) return false;
   if (when.whose !== undefined) {
     if (fact.player === null || !whoseOk(when.whose, fact.player, ctx)) return false;
   }
@@ -1538,14 +1542,20 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
     if (b.k === 'zone' && b.to === 'battlefield' && b.new !== null) { entered.set(b.new, e.seq); enteredRun.set(b.new, b.batch); }
     if (b.k === 'created' && b.zone === 'battlefield') { entered.set(b.obj, e.seq); enteredRun.set(b.obj, b.with ?? e.seq); }
   }
+  // Only asked of what is done as something enters, and that is rare.
+  const groups = new Map<number, Set<ObjId>>();
+  if (events.some((e) => e.asEnters !== undefined || ((e.e.k === 'zone' || e.e.k === 'life') && e.e.asEnters !== undefined))) {
+    for (const [id, run] of enteredRun) groups.set(run, (groups.get(run) ?? new Set()).add(id));
+  }
+  const beside = (run: number | undefined): { beside?: ReadonlySet<ObjId> } => { const all = run === undefined ? undefined : groups.get(run); return all ? { beside: all } : {}; };
   const out: Candidate[] = [];
   for (const d of characteristics.allChars(state, lib, 'battlefield')) {
     const run = enteredRun.get(d.id);
-    out.push({ d, entered: entered.get(d.id) ?? -1, left: null, ...(run !== undefined ? { enteredRun: run } : {}) });
+    out.push({ d, entered: entered.get(d.id) ?? -1, left: null, ...(run !== undefined ? { enteredRun: run, ...beside(run) } : {}) });
   }
   for (const [id, l] of left) {
     const run = enteredRun.get(id);
-    out.push({ d: l.lki, entered: entered.get(id) ?? -1, left: { seq: l.seq, run: l.run, ...(l.asEnters === undefined ? {} : { asEnters: l.asEnters, entry: enteredRun.get(l.asEnters) }) }, ...(run !== undefined ? { enteredRun: run } : {}) });
+    out.push({ d: l.lki, entered: entered.get(id) ?? -1, left: { seq: l.seq, run: l.run, ...(l.asEnters === undefined ? {} : { asEnters: l.asEnters, entry: enteredRun.get(l.asEnters) }) }, ...(run !== undefined ? { enteredRun: run, ...beside(run) } : {}) });
   }
   // Cards in graveyards with an ability that triggers from there ("return ~ from your graveyard", CR 113.6).
   const arrived = new Map<ObjId, number>();
@@ -1647,6 +1657,9 @@ function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => num
   // And of whatever else is done as it enters, but for the counters it enters with (CR 122.6).
   if (e.asEnters?.includes(c.d.id) && !(e.e.k === 'counters' && 'obj' in e.e.on && e.e.on.obj === c.d.id)) return false;
   if (c.left?.asEnters !== undefined && ((e.e.k === 'zone' && e.e.to === 'battlefield' && (e.e.new === c.left.asEnters || e.e.batch === c.left.entry)) || (e.e.k === 'created' && e.e.obj === c.left.asEnters))) return false;
+  // What is done as one permanent enters is done before any of those that enter with it is there (CR 603.6a, 614.12), whichever the move took first.
+  if ((e.e.k === 'zone' || e.e.k === 'life') && e.e.asEnters !== undefined && c.beside?.has(e.e.asEnters)) return false;
+  if (e.asEnters?.some((id) => c.beside?.has(id)) && !(e.e.k === 'counters' && 'obj' in e.e.on && c.beside?.has(e.e.on.obj))) return false;
   if (fact.looksBack) {
     if (c.entered >= e.seq) return false;
     return c.left === null || c.left.run >= runOf(e.seq);

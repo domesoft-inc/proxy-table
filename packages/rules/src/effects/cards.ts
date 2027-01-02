@@ -1,7 +1,7 @@
 // Drawing, discarding, milling, looking at and searching a library (CR 121, 701.9, 701.13, 701.16,
 // 701.22-701.25).
 import { controllersOfEach } from './context.js';
-import { amountPlan, markUsed, millEffects, orderPrompt, surveilsMore } from '../replace.js';
+import { amountPlan, looksAreCounted, markUsed, millEffects, orderPrompt, surveilsMore } from '../replace.js';
 import { scryBecomes } from './replace.js';
 import { sourceHere } from './linked.js';
 import { makePrompt } from '../agenda.js';
@@ -354,24 +354,40 @@ export const scryRest = (run: Run, step: StepOf<'_scryRest'>, answers: Answer[] 
 function scryEach(run: Run, surveil: boolean, said: number, seats: readonly Seat[], answers: Answer[] | null): Out {
   const { state, memo } = run;
   // One player at a time (CR 101.4): how many have finished, and what the one now asked said about the effects on their scry.
-  const at = (memo.scr ?? { done: 0, picks: [] }) as { done: number; picks: number[] };
+  // said: to which of the effects on a surveil they said yes or no, by the effect; asking: the one a question is open about.
+  const at = (memo.scr ?? { done: 0, picks: [] }) as { done: number; picks: number[]; said?: Record<string, boolean>; asking?: string };
   let { done } = at;
   let picks = [...at.picks];
   if (answers?.[0]?.k === 'replacement') { picks.push(answers[0].choice); answers = null; }
+  // (Whatever a fix made of the board meanwhile, the answer is about the effect that was asked about.)
+  let yes: Record<string, boolean> = { ...at.said };
+  if (at.asking !== undefined && answers?.[0]?.k === 'yesNo') { yes[at.asking] = answers[0].yes; answers = null; }
   for (;;) {
     const seat = seats[done];
     if (seat === undefined) return 'next';
-    memo.scr = { done, picks };
+    memo.scr = { done, picks, said: yes };
     let n = said;
     // A scry of nothing is none to replace (CR 701.22c).
-    if (said > 0 && surveil) n += surveilsMore(state, run.lib, seat);
+    if (said > 0 && surveil) {
+      // "You may look at an additional two cards": asked where something counts them; else whoever looks at more can leave it all as it was.
+      const more = surveilsMore(state, run.lib, seat);
+      const counted = more.length > 0 && looksAreCounted(state, run.lib);
+      const next = counted ? more.find((m) => !Object.hasOwn(yes, m.key)) : undefined;
+      if (next) {
+        memo.scr = { done, picks, said: yes, asking: next.key };
+        return askFor(run, makePrompt(state, {
+          seat, for: run.obj.id, title: 'surveilling', body: { k: 'yesNo', text: next.name + ': look at ' + next.by + ' more card' + (next.by === 1 ? '' : 's') + ' as you surveil?' }, default: { k: 'yesNo', yes: true },
+        }));
+      }
+      n += more.reduce((sum, m) => sum + (yes[m.key] ?? !counted ? m.by : 0), 0);
+    }
     else if (said > 0) {
       const becomes = scryBecomes(run, seat, said, picks);
       if (becomes === 'asked') return 'asked';
       if (becomes === null) {
         // What took its place has a question open (an effect on that draw): the players after this one wait for it.
         if (state.pending) return [{ op: '_scryRest', seats: seats.slice(done + 1), n: said }];
-        answers = null; done += 1; picks = []; continue;
+        answers = null; done += 1; picks = []; yes = {}; continue;
       }
       n = becomes;
     }
@@ -396,6 +412,7 @@ function scryEach(run: Run, surveil: boolean, said: number, seats: readonly Seat
     if (n > 0) emit(state, 'public', { k: 'scried', seat, ...(surveil ? { surveil: true as const } : {}), n: top.length });
     done += 1;
     picks = [];
+    yes = {};
   }
 }
 
@@ -616,7 +633,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   }
   const onto = scr.field === true;
   const moved: ObjId[] = [];
-  const able = (ids: ObjId[], to: ZoneName): ObjId[] => (to === 'battlefield' ? ableToEnter(run, ids, seat) : ids);
+  const able = (ids: ObjId[], to: ZoneName): ObjId[] => (to === 'battlefield' ? ableToEnter(run, ids, under ?? seat) : ids);
   split.forEach((part, i) => moved.push(...moveAll(run, able(placed[i] ?? [], part.to), part.to, 'effect', arrive(part.to, part.tapped))));
   moved.push(...moveAll(run, able(rest, onto ? 'battlefield' : step.to), onto ? 'battlefield' : step.to, 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : arrive(onto ? 'battlefield' : step.to, onto ? step.mayEnter?.tapped : step.tapped)));
   // CR 701.20a: shown to everyone when the effect says so (a card put onto the battlefield or into a graveyard already is).

@@ -314,7 +314,7 @@ const ofChoice: P<BecomeMod[]> = map(seq(word('become', 'becomes'), alt<P<Become
   map(lit('the color or colors of your choice'), (): BecomeMod => ({ layer: '5', modify: { k: 'setColors', colors: [] }, choice: { k: 'color', some: true } })),
   map(seq(colorWord, lit('in addition to its other colors')), ([color]): BecomeMod => ({ layer: '5', modify: { k: 'addColors', colors: [color] } })),
   map(lit('the creature type of your choice in addition to its other types'), (): BecomeMod => ({ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [] }, choice: { k: 'creatureType' } })),
-  map(lit('the creature type of your choice'), (): BecomeMod => ({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true }, choice: { k: 'creatureType' } })),
+  map(seq(lit('the creature type of your choice'), opt(map(seq(lit('other than'), subtype), ([, s]) => s.subtype))), ([, other]): BecomeMod => ({ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], creatureTypes: true }, choice: { k: 'creatureType', ...(other === undefined ? {} : { other }) } })),
   map(seq(lit('the basic land type of your choice'), keepsOthers), ([, also]) => landTypeMod(null, undefined, also)),
   // "Every basic land type in addition to their other types" (CR 305.7).
   map(seq(lit('every basic land type'), keepsOthers), ([, also]): BecomeMod | null => (also ? { layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: Object.keys(BASIC_LAND_MANA) } } : null)),

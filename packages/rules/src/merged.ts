@@ -17,7 +17,7 @@ function topPart(obj: GameObject): MergedPart {
   const marks = (obj.designations ?? []).filter((x) => x === 'prototyped');
   return {
     kind: obj.kind === 'token' ? 'token' : 'card', card: obj.card, tokenDef: obj.tokenDef, copyOf: obj.copyOf, face: obj.face,
-    faceDown: obj.status.faceDown, nth: obj.nth ?? 0, ...(marks.length > 0 ? { marks } : {}),
+    faceDown: obj.status.faceDown, nth: obj.nth ?? 0, ...(marks.length > 0 ? { marks } : {}), ...(obj.kind === 'token' ? { token: obj.topToken ?? obj.id } : {}),
   };
 }
 
@@ -42,6 +42,7 @@ function setTop(host: GameObject, part: MergedPart): void {
   host.copyOf = part.copyOf;
   host.face = part.face;
   host.nth = part.nth;
+  if (part.token === undefined) delete host.topToken; else host.topToken = part.token;
   const keep = (host.designations ?? []).filter((x) => x !== 'prototyped' && (part.faceDown || !['cloaked', 'manifested', 'morphed', 'disguised'].includes(x)));
   const marks = [...keep, ...(part.marks ?? [])];
   if (marks.length > 0 || host.designations) host.designations = marks;
@@ -119,6 +120,7 @@ export function splitByHand(state: GameState, obj: GameObject): ObjId[] {
   delete obj.copiedAt;
   delete obj.pile;
   delete obj.nth;
+  delete obj.topToken;
   delete obj.mutated;
   return out;
 }

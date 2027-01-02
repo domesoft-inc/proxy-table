@@ -7,7 +7,7 @@
 import { allChars, chars } from './characteristics.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
-import { couldSay, libraryFacts } from './library.js';
+import { couldSay } from './library.js';
 import type { GameObject, GameState, Seat } from './state.js';
 import { hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, tally } from './state.js';
 
@@ -51,7 +51,7 @@ export function checkAscend(state: GameState, lib: CardLibrary): void {
 
 /** CR 702.195a: every player who controls a permanent with storied, and three or more that are artifacts, Sagas or legendary, has an enduring story. */
 export function checkStoried(state: GameState, lib: CardLibrary): void {
-  if (tally(state.zones.battlefield.map((id) => state.objects[id] ?? {})) < STORIED_PERMANENTS || !libraryFacts(lib).storied) return;
+  if (tally(state.zones.battlefield.map((id) => state.objects[id] ?? {})) < STORIED_PERMANENTS || !couldSay(state, lib, 'storied')) return;
   if (state.players.every((p) => p.status !== 'playing' || hasStory(state, p.seat))) return;
   const all = allChars(state, lib, 'battlefield');
   for (const p of state.players) {

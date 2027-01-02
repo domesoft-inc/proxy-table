@@ -14,7 +14,6 @@ import type { AbilityIR, AbilityOf, ConditionIR, ObjectFilter, Quantity, StepIR 
 import { dataSpan } from './ir.js';
 import { chars } from './characteristics.js';
 import type { CardLibrary } from './library.js';
-import { libraryFacts } from './library.js';
 import type { GameObject, GameState, Seat, ZoneName } from './state.js';
 import { noteSort } from './costs.js';
 import { findObject, makeMoveRequest } from './state.js';
@@ -100,7 +99,8 @@ export function noteAsCast(state: GameState, lib: CardLibrary, obj: GameObject):
   const st = obj.stack;
   if (!st || st.kind !== 'spell') return;
   const by = state.players[obj.controller];
-  if (by && by.firstSpell === undefined && libraryFacts(lib).firstSpell) by.firstSpell = obj.id;
+  // Kept also while no card asks: one that does may come into the game later, from outside it (CR 400.11b).
+  if (by && by.firstSpell === undefined) by.firstSpell = obj.id;
   const look = (x: unknown): void => {
     if (typeof x !== 'object' || x === null) return;
     if ('asCast' in x) {

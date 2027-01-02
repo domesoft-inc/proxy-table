@@ -77,12 +77,19 @@ function lookers(run: Run, ids: readonly ObjId[]): { onlyFor?: Seat[] } {
   return { onlyFor: Array.from({ length: state.seats }, (_x, seat) => seat).filter((seat) => objs.every((o) => canSee(state, o, seat))) };
 }
 
+/** What an ability whose source has left chose itself: no other ability can speak of it. */
+const CHOSEN_HERE = 'chosenHere';
+
 /** "choose a creature an opponent controls" that another ability speaks of: the source remembers the choice (CR 607.2d). "It" stays what it was. */
 export function link(run: Run, step: StepOf<'link'>): Out {
   const { state } = run;
   const src = sourceHere(run);
-  if (src === null) return 'next';
   const ids = objectsOf(run, step.what).filter((id) => findObject(state, id)?.zone === 'battlefield');
+  if (src === null) {
+    // "When ~ dies, choose a creature you control. The chosen creature ...": nothing is left to remember it but this ability (CR 608.2c).
+    if (step.as === 'chosen' && ids[0] !== undefined) run.st.bindings[CHOSEN_HERE] = { obj: ids[0] };
+    return 'next';
+  }
   noteLinks(state, src, step.as, ids);
   return 'next';
 }
@@ -93,7 +100,9 @@ export function linkedObjects(run: Run, ref: Extract<Ref, { t: 'linked' }>): Obj
   // The source as it is, or by the id it had when the ability left it (CR 113.7a).
   const source = run.st.kind === 'spell' ? null : run.self ?? run.st.source;
   const x = run.st.x ?? 0;
-  return linkedIds(state, source, ref.key).filter((id) => {
+  const here = ref.key === 'chosen' ? run.st.bindings[CHOSEN_HERE] : undefined;
+  const ids = here && 'obj' in here ? (findObject(state, here.obj)?.zone === 'battlefield' ? [here.obj] : []) : linkedIds(state, source, ref.key);
+  return ids.filter((id) => {
     if (ref.only === undefined && ref.mvX === undefined) return true;
     const d = chars(state, lib, id);
     if (ref.mvX !== undefined && !compare(d.manaValue, ref.mvX, x)) return false;

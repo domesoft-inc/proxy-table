@@ -15,6 +15,7 @@ import { monarchOf } from './monarch.js';
 import { namedWords, ownWords } from './ownWords.js';
 import { loseStoppedBy } from './playerRules.js';
 import { charsOnBoard } from './rules.js';
+import { combatDamageOf } from './combat.js';
 import { chosenOf, hasChoice } from './chosen.js';
 import { isCopying } from './copyValues.js';
 import { clone } from './clone.js';
@@ -87,6 +88,17 @@ export function canSee(state: GameState, obj: GameObject, seat: Seat | null): bo
   return true;
 }
 
+/** canSee, and what a rule on the board lets this seat look at besides (CR 401.5, 708.5): what the view shows it. */
+export function seesHere(state: GameState, lib: CardLibrary, seat: Seat | null): (obj: GameObject) => boolean {
+  const also = new Set([...seenTopCards(state, lib, seat), ...seenFaceDown(state, lib, seat)]);
+  return (obj) => canSee(state, obj, seat) || also.has(obj.id);
+}
+
+/** Whether a seat may know a card under a merged permanent: a face-down one is known to whoever controls it, and to all once the permanent is shown (CR 708.5). known: whether it may know the permanent. */
+export function canSeePart(state: GameState, obj: GameObject, part: MergedPart, seat: Seat | null, known: boolean): boolean {
+  return !part.faceDown || state.result !== null || (obj.status.faceDown ? known : seat !== null && seat === (obj.heldBy ?? obj.controller));
+}
+
 /**
  * The source of a stack ability as a viewer may know it (CR 113.7a: the source as it was). A source
  * that was face down or in a hidden zone stays unknown unless the viewer may see that very object now.
@@ -125,8 +137,8 @@ export function eventsFor(state: GameState, lib: CardLibrary, seat: Seat | null,
   const viewer = viewerSeat(state, seat);
   const hidden = new Set<string>();
   // What the view shows this seat, it may be told of: also the top card it may look at (CR 401.5).
-  const top = [...seenTopCards(state, lib, viewer), ...seenFaceDown(state, lib, viewer)];
-  for (const obj of Object.values(state.objects)) if (!canSee(state, obj, viewer) && !top.includes(obj.id)) hidden.add(obj.id);
+  const sees = seesHere(state, lib, viewer);
+  for (const obj of Object.values(state.objects)) if (!sees(obj)) hidden.add(obj.id);
   const out: GameEvent[] = [];
   for (const ev of events) {
     if (!visibleTo(ev, viewer)) continue;
@@ -224,8 +236,7 @@ function dungeonView(at: NonNullable<GameState['players'][number]['dungeon']>): 
 const viewNow: ViewModule['viewFor'] = (state, lib, seat) => {
   const viewer = viewerSeat(state, seat);
   // CR 401.5: "you may look at the top card of your library any time" shows that card to that seat, and to nobody else (castWays.ts).
-  const top = [...seenTopCards(state, lib, viewer), ...seenFaceDown(state, lib, viewer)];
-  const sees = (obj: GameObject): boolean => canSee(state, obj, viewer) || top.includes(obj.id);
+  const sees = seesHere(state, lib, viewer);
   const myActions: ActionHint[] = viewer === null ? [] : clone(legalActions(state, lib, viewer));
   const usable = new Set<string>();
   for (const hint of myActions) {
@@ -240,6 +251,9 @@ const viewNow: ViewModule['viewFor'] = (state, lib, seat) => {
   const rulesOf = (obj: GameObject): ObjectRulesView | null => {
     if (obj.kind === 'ability' || obj.kind === 'emblem') return null;
     const d = charsOnBoard(state, lib, obj.id);
+    const attacking = attackerTarget(combat, obj.id);
+    // Said only where it is not its power: by its toughness, or none at all.
+    const hits = attacking === null ? null : combatDamageOf(state, lib, d);
     const pair = (p: number | null, t: number | null): [number, number] | null => (p !== null && t !== null ? [p, t] : null);
     return {
       name: d.name,
@@ -255,7 +269,8 @@ const viewNow: ViewModule['viewFor'] = (state, lib, seat) => {
       sick: obj.zone === 'battlefield' && hasType(d, 'creature') && isSummoningSick(state, obj) && !hasKeyword(d, 'haste'),
       commander: d.commander,
       token: obj.kind === 'token',
-      attacking: attackerTarget(combat, obj.id),
+      attacking,
+      ...(hits === null || hits === Math.max(0, d.power ?? 0) ? {} : { assigns: hits }),
       blocking: [...(combat?.blockers.find((b) => b.id === obj.id)?.blocking ?? [])],
       attachedTo: obj.attachedTo ? clone(obj.attachedTo) : null,
       keywords: [...d.keywords],
@@ -285,10 +300,10 @@ const viewNow: ViewModule['viewFor'] = (state, lib, seat) => {
     return whole ? { key: key ?? '', name: whole.name, part: name } : { key: key ?? '', name };
   };
 
-  /** What lies under a merged permanent: a face-down part is known to whoever controls it, and to all once the permanent is shown (CR 708.5). */
+  /** What lies under a merged permanent (canSeePart). */
   const partView = (obj: GameObject, part: MergedPart, known: boolean): NonNullable<ObjectView['under']>[number] => {
     const alone = partAlone(obj, part);
-    if (part.faceDown && !(obj.status.faceDown ? known : viewer !== null && viewer === (obj.heldBy ?? obj.controller)) && state.result === null) return null;
+    if (!canSeePart(state, obj, part, viewer, known)) return null;
     const values = printedValues(state, lib, alone);
     const key = defKeyOf(state, alone);
     noteReading(key);

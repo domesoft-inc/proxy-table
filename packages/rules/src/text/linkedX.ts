@@ -20,7 +20,7 @@ export const xOfItself = (body: { kind: string }): boolean => body.kind === 'tri
 function saysX(effect: AbilityOf<'triggered'>['effect']): boolean {
   // "Can't block unless their controller pays {X}": that X is the ability's, not one chosen as it is paid.
   let asked = false;
-  JSON.stringify(effect, (_k, v: unknown) => { if (typeof v === 'object' && v !== null && (v as { op?: unknown }).op === 'combatRule' && JSON.stringify((v as { rule?: { cost?: unknown } }).rule?.cost ?? null).includes('"kind":"x"')) asked = true; return v; });
+  JSON.stringify(effect, (k, v: unknown) => { if (k === 'abilities' || k === 'ability') return undefined; if (typeof v === 'object' && v !== null && (v as { op?: unknown }).op === 'combatRule' && JSON.stringify((v as { rule?: { cost?: unknown } }).rule?.cost ?? null).includes('"kind":"x"')) asked = true; return v; });
   if (asked) return true;
   const text = JSON.stringify(effect, (k, v: unknown) => (k === 'abilities' || k === 'ability' ? undefined
     : typeof v === 'object' && v !== null && (v as { op?: unknown }).op === 'delayed' && ofSpell((v as { when: TriggerIR }).when) ? undefined : v));

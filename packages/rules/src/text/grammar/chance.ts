@@ -192,8 +192,9 @@ function rowsOfSteps(toks: readonly Token[], c: ParseCtx, from: number, to: numb
     // With something added to the roll, "15+" has no end, and it may start past what the die shows.
     const hi = m.to ?? Math.max(sides, open ? m.from : 0);
     if (m.from < 1 || (hi > sides && !open) || hi < m.from) return null;
-    if (taken.some(([from_, to_]) => m.from <= to_ && from_ <= hi)) return null;
-    taken.push([m.from, hi]);
+    const last = m.to === null && open ? Infinity : hi;
+    if (taken.some(([from_, to_]) => m.from <= to_ && from_ <= last)) return null;
+    taken.push([m.from, last]);
     const end = marks[k + 1]?.at ?? to;
     const then = m.next < end ? read(m.next, end, rows) : [];
     if (then.length === 0) return null;
