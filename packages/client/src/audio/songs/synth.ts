@@ -16,6 +16,12 @@ export function voice(seconds: number, fn: (t: number) => number): Samples {
   return out;
 }
 
+/** How far apart the echoes of the room are, left and right. */
+const ROOM = [[0.0297, 0.0371, 0.0411, 0.0437], [0.0313, 0.0359, 0.0427, 0.0461]] as const;
+
+/** Gives samples' memory back at once, not when the browser next tidies up. They are empty after. */
+const release = (samples: Samples): void => void (samples.buffer as { transfer?(size: number): unknown }).transfer?.(0);
+
 /** The mix of one loop: instruments are placed on it, then it is given its room and level. */
 export class Tape {
   private readonly n: number;
@@ -80,22 +86,21 @@ export class Tape {
     return out;
   }
 
-  /** The finished loop, its loudest sample at `peakDb`. */
+  /** The finished loop, its loudest sample at `peakDb`. Uses the tape up: nothing can be added after. */
   finish(wetness: number, peakDb = -6): Loop {
-    const wet = [this.room(this.send[0], [0.0297, 0.0371, 0.0411, 0.0437]), this.room(this.send[1], [0.0313, 0.0359, 0.0427, 0.0461])];
-    // Plain loops over a million samples or more: `Float32Array.from` first makes a list of them all.
+    // One side at a time, mixed where it lies, and each part let go of as soon as it is done with:
+    // they are ten to seventeen megabytes each, and there are never more than five of them.
     let peak = 0;
-    const mix: Samples[] = [];
-    for (let c = 0; c < 2; c++) {
-      const channel = this.dry[c]!;
-      const room = wet[c]!;
-      const out = new Float64Array(this.n);
-      for (let i = 0; i < out.length; i++) {
-        const v = channel[i]! + room[i]! * wetness;
-        out[i] = v;
+    for (const c of [0, 1] as const) {
+      const wet = this.room(this.send[c], ROOM[c]);
+      release(this.send[c]);
+      const channel = this.dry[c];
+      for (let i = 0; i < channel.length; i++) {
+        const v = channel[i]! + wet[i]! * wetness;
+        channel[i] = v;
         peak = Math.max(peak, Math.abs(v));
       }
-      mix.push(out);
+      release(wet);
     }
     const level = 10 ** (peakDb / 20) / peak;
     const levelled = (channel: Samples): Float32Array<ArrayBuffer> => {
@@ -103,7 +108,7 @@ export class Tape {
       for (let i = 0; i < out.length; i++) out[i] = channel[i]! * level;
       return out;
     };
-    return [levelled(mix[0]!), levelled(mix[1]!)];
+    return [levelled(this.dry[0]), levelled(this.dry[1])];
   }
 }
 
@@ -347,6 +352,7 @@ export function compose(bars: number, units: number, unitSeconds: number, wetnes
       },
     });
   }
+  forget(); // All of it is on the tape: the kept notes and the room need not be there together.
   return tape.finish(wetness, -6);
 }
 

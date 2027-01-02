@@ -68,6 +68,7 @@ function menu(): Loop {
     [12, 0, 71, 2], [12, 2, 67, 2], [13, 0, 69, 3], [14, 0, 64, 2], [14, 2, 62, 2], [15, 0, 61, 3],
   ] as const;
   for (const [at, on, midi, beats] of melody) tape.add(at * bar + on * beat, flute(tape.rand, midi, beats * beat * 0.95), 0.06, 0.12, 0.6);
+  pads.clear(); // thirty megabytes, not wanted for the room
   return tape.finish(0.55);
 }
 
@@ -386,8 +387,9 @@ function ownLayer(song: OwnSong, layer: OfSong): Loop {
   const heaven = layer.startsWith('heaven');
   const level = ['calm', 'tense', 'battle', 'onslaught', 'cataclysm'].indexOf((heaven ? layer.slice(6) : layer).toLowerCase());
   const trim = song.trims[layer]!;
-  const [left, right] = song.layer(level, heaven);
-  return [left.map((v) => v * trim), right.map((v) => v * trim)];
+  const loop = song.layer(level, heaven);
+  for (const channel of loop) for (let i = 0; i < channel.length; i++) channel[i]! *= trim;
+  return loop;
 }
 
 export function renderTrack(track: TrackId): Loop {

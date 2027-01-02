@@ -17,7 +17,7 @@ interface Source {
 const LENGTHS: Partial<Record<TrackId, number>> = { menu: 10, lobby: 20, calm: 441_000, tense: 441_001, battle: 441_002, heart: 30, heavenCalm: 441_003, heavenTense: 441_004, heavenBattle: 441_005, onslaught: 441_006, heavenOnslaught: 441_007, cataclysm: 441_008, heavenCataclysm: 441_009, ascend: 40 };
 
 /** Only what the player uses of Web Audio; it records the sources and the gains made. */
-function setup(options: { fail?: boolean; broken?: ReadonlySet<TrackId>; rolls?: number[] } = {}) {
+function setup(options: { fail?: boolean; broken?: ReadonlySet<TrackId>; rolls?: number[]; loop?: Loop } = {}) {
   const rolls = [...(options.rolls ?? [])];
   const sources: Source[] = [];
   const gains: { gain: { value: number } }[] = [];
@@ -31,7 +31,7 @@ function setup(options: { fail?: boolean; broken?: ReadonlySet<TrackId>; rolls?:
   const context = {
     currentTime: 0 as number,
     destination: {},
-    createBuffer: (_channels: number, length: number) => ({ length, getChannelData: () => new Float32Array(length) }),
+    createBuffer: (_channels: number, length: number) => ({ length, getChannelData: (_side?: number) => new Float32Array(length) }),
     createGain() {
       // A ramp is taken to be over at once.
       const gain = { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime: (to: number, at: number) => void (fades.push({ to, at }), (gain.value = to)) };
@@ -63,7 +63,7 @@ function setup(options: { fail?: boolean; broken?: ReadonlySet<TrackId>; rolls?:
       asked.push(track);
       const length = LENGTHS[track] ?? 441_000;
       return new Promise<Loop | null>((done) => {
-        waiting.push(() => done(options.fail || options.broken?.has(track) ? null : [new Float32Array(length), new Float32Array(length)]));
+        waiting.push(() => done(options.fail || options.broken?.has(track) ? null : options.loop ?? [new Float32Array(length), new Float32Array(length)]));
         unmade.push(() => done(null));
       });
     },
@@ -111,6 +111,18 @@ describe('background music', () => {
     await made();
     expect(playing()).toEqual([10]);
     expect(sources[0]!.loop).toBe(true);
+  });
+
+  it('plays the very samples that were made, left and right, and keeps no second copy of them', async () => {
+    const loop: Loop = [Float32Array.of(0.1, -0.2, 0.3), Float32Array.of(-0.4, 0.5, -0.6)];
+    const wanted = loop.map((channel) => [...channel]);
+    const channels = [new Float32Array(3), new Float32Array(3)];
+    const { music, context, made } = setup({ loop });
+    context.createBuffer = (_channels, length) => ({ length, getChannelData: (side?: number) => channels[side!]! });
+    music.play('menu');
+    await made();
+    expect(channels.map((channel) => [...channel])).toEqual(wanted);
+    if ('transfer' in ArrayBuffer.prototype) expect(loop.map((channel) => channel.length)).toEqual([0, 0]);
   });
 
   it('carries on when the same track is asked for again', async () => {

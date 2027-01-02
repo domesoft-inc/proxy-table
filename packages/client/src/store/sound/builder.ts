@@ -32,8 +32,11 @@ export interface Builder extends BuildSound {
  */
 export const IDLE_MS = 10_000;
 
-/** `onPage: false`: where there is no worker, make nothing instead of holding up the page. */
-export function createBuilder(options: { onPage?: boolean } = {}): Builder {
+/**
+ * `onPage: false`: where there is no worker, make nothing instead of holding up the page.
+ * `idleMs`: how long a worker with nothing to do is kept, if not `IDLE_MS`.
+ */
+export function createBuilder(options: { onPage?: boolean; idleMs?: number } = {}): Builder {
   /** Null once workers have turned out not to work here. */
   let worker: Worker | null | undefined = typeof Worker === 'undefined' ? null : undefined;
   let nextId = 1;
@@ -79,7 +82,7 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
       if (waiting.size > 0 || !worker) return;
       worker.terminate();
       worker = undefined;
-    }, IDLE_MS);
+    }, options.idleMs ?? IDLE_MS);
   };
 
   const start = (): Worker => {

@@ -1,5 +1,5 @@
 // Tavern Brawl: a 6/8 jig in G mixolydian, 32 bars.
-import { MUSIC_RATE, type Loop, type Samples, hz, voice, Tape, written, pluck, soften, bass, drum, snare, crash, reed, choir, chime, once, take, resonate, saw, type OwnSong } from './synth.js';
+import { MUSIC_RATE, type Loop, type Samples, hz, voice, Tape, written, pluck, soften, bass, drum, snare, crash, reed, choir, chime, once, take, forget, resonate, saw, type OwnSong } from './synth.js';
 /** Eighths to the second: 116 dotted-quarter beats a minute. */
 const JIG_EIGHTH = 60 / 116 / 3;
 const JIG_BAR = JIG_EIGHTH * 6;
@@ -202,6 +202,7 @@ function jig(wetness: number, peakDb: number, play: (bar: JigBar) => void): Loop
       },
     });
   }
+  forget(); // as in compose
   return tape.finish(wetness, peakDb);
 }
 
