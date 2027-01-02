@@ -1684,6 +1684,7 @@ export function matchesFilter(state: GameState, d: Derived, f: ObjectFilter, you
   if (f.owner === 'thatPlayer') return false;
   if (f.owner === 'you' && (state.objects[d.id]?.owner ?? you) !== you) return false;
   if (f.keyword && !d.keywords.includes(f.keyword)) return false;
+  if (f.plain && d.abilities.length > 0) return false;   // CR 113.3
   if (f.power && !compare(d.power, f.power)) return false;
   if (f.toughness && !compare(d.toughness, f.toughness)) return false;
   if (f.manaValue && !compare(d.manaValue, f.manaValue)) return false;

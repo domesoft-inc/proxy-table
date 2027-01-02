@@ -156,6 +156,7 @@ export function matchesFilter(state: GameState, f: ObjectFilter, d: Derived, ctx
   if (f.owner === 'thatPlayer') return false;
   if (f.owner === 'you' && (state.objects[d.id]?.owner ?? d.owner) !== ctx.controller) return false;
   if (f.keyword && !hasKeyword(d, f.keyword)) return false;
+  if (f.plain && d.abilities.length > 0) return false;   // CR 113.3
   if (f.name !== undefined && d.name !== f.name) return false;
   const combat = state.turn.combat;
   if (f.attacking !== undefined && ((combat?.attackers.some((a) => a.id === d.id) ?? false) || d.leftAttacking === true) !== f.attacking) return false;
