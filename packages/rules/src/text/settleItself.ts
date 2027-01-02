@@ -3,14 +3,16 @@
 // an opponent draws a card" and "whenever you scry" are about no object, so there "it" is what the sentence
 // itself spoke of: this permanent ("deals damage equal to the number of counters on it"), what it is
 // attached to ("put a counter on equipped creature if it's red"), or, as "them", the player of the event.
-import type { ConditionIR, EffectIR, Quantity, Ref, StepIR, TriggerIR } from '../ir.js';
+import type { ConditionIR, EffectIR, Quantity, Ref, StepIR } from '../ir.js';
 import type { AbilityBody } from './templates/table.js';
+import { eventsIn } from './linkedX.js';
 
 /** Trigger events whose facts name no object (triggers.ts factsOf: subject null, no "it" bound). */
 const NO_OBJECT: ReadonlySet<string> = new Set(['step', 'gainsLife', 'losesLife', 'getsCounters', 'draws', 'becomesMonarch', 'winsFlip', 'rolls', 'prevented', 'scries', 'spendsMana', 'clashes',
   'shuffles', 'searches', 'facesDilemma', 'paysLife', 'losesGame', 'dayNight', 'proliferates', 'ringTempts', 'crime', 'completesDungeon', 'collectsEvidence', 'bends', 'state', 'discovers']);
 
-const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'then', 'otherwise', 'win', 'lose'] as const;
+/** The parts of an instruction that are groups of instructions of their own. */
+export const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'then', 'otherwise', 'win', 'lose'] as const;
 const NESTED: ReadonlySet<string> = new Set([...INNER, 'modes', 'abilities', 'ability', 'effect', 'spec', 'whenSpent']);
 type Rec = Record<string, unknown>;
 
@@ -83,8 +85,6 @@ function own(e: EffectIR, them: boolean): { e: EffectIR; acted: boolean } {
   });
   return { e: { ...e, steps }, acted };
 }
-
-const events = (w: TriggerIR): TriggerIR[] => [w, ...(w.or ?? [])];
 
 /** Events about a player and an object (or a spell) of theirs: "them" is the player (triggers.ts binds it), one object is never "them". */
 const OF_A_PLAYER: ReadonlySet<string> = new Set(['cast', 'sacrificed', 'discards', 'playsLand', 'activates', 'tapsForMana', 'copies']);
@@ -282,7 +282,7 @@ const STAYING: ReadonlySet<string> = new Set(['pump', 'grant', 'untap', 'tap', '
  */
 export function notTheGivenUp(body: AbilityBody): AbilityBody {
   if (!('effect' in body)) return body;
-  const event: Ref | null = body.kind === 'triggered' && events(body.when).every((w) => !NO_OBJECT.has(w.ev)) ? { t: 'bound', name: 'it' } : null;
+  const event: Ref | null = body.kind === 'triggered' && eventsIn(body.when).every((w) => !NO_OBJECT.has(w.ev)) ? { t: 'bound', name: 'it' } : null;
   const steps = body.effect.steps.map((s): StepIR => {
     const [did, ...more] = s.op === 'may' ? s.body.steps : [];
     const [first, ...rest] = s.op === 'may' ? s.ifYouDo?.steps ?? [] : [];
@@ -316,7 +316,7 @@ const ofOwnIf = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s): Step
 export function hostOrItself(body: AbilityBody): boolean {
   if (body.kind !== 'triggered' || body.ifCond === undefined) return false;
   const of = [...JSON.stringify(body.ifCond).matchAll(/"t":"(\w+)"/g)].map((m) => m[1]);
-  const ownEvent = events(body.when).every((w) => NO_OBJECT.has(w.ev) || w.filter?.nameIsSelf === true);
+  const ownEvent = eventsIn(body.when).every((w) => NO_OBJECT.has(w.ev) || w.filter?.nameIsSelf === true);
   const first = body.effect.steps[0] as unknown as Rec | undefined;
   return ownEvent && of.length === 1 && (of[0] === 'enchanted' || of[0] === 'equipped') && first !== undefined && plainIt(first['what'] ?? first['on']);
 }
@@ -330,16 +330,16 @@ export function settleItself(said: AbilityBody, words: string): AbilityBody {
     const effect = ofCost ? body.effect : askedOfSource(body.effect);
     return { ...body, effect: byItself(body.cost.parts.some((p) => p.k === 'sacrifice' && p.what.t === 'choose') ? ofSacrificed(ofSource(effect)) : ofSource(effect)) };
   }
-  if (!events(body.when).every((w) => NO_OBJECT.has(w.ev))) {
+  if (!eventsIn(body.when).every((w) => NO_OBJECT.has(w.ev))) {
     // (With nothing before it, "it" already is the source of an event about ~ itself.)
-    const about = events(body.when).every((w) => w.filter?.nameIsSelf === true);
+    const about = eventsIn(body.when).every((w) => w.filter?.nameIsSelf === true);
     if (body.effect.steps.length === 0) return body;
     // "Whenever a creature dies, if ~ isn't a creature, put a charge counter on it": the sentence spoke of ~ last ("that creature" is said of the other).
     if (!about && ofSelfAlone(body.ifCond) && !JSON.stringify(body.effect).includes('"controllerOfIt"')) return { ...body, effect: byItself(own(body.effect, false).e) };
     if (!about) body = { ...body, effect: ofOwnIf(body.effect) };
     const [first, ...rest] = body.effect.steps as [StepIR, ...StepIR[]];
     const later = about ? { ...body.effect, steps: [...(first.op === 'may' ? byItself({ steps: [first] }).steps : [first]), ...byItself({ steps: rest }).steps] } : byItself(body.effect);
-    const them = /\bdamage to them\b/i.test(words) && events(body.when).every((w) => OF_A_PLAYER.has(w.ev) && w.oneOrMore !== true);
+    const them = /\bdamage to them\b/i.test(words) && eventsIn(body.when).every((w) => OF_A_PLAYER.has(w.ev) && w.oneOrMore !== true);
     const out = them ? toThem(later) : later;
     return { ...body, effect: notTheToken(out) };
   }
@@ -433,7 +433,7 @@ export function settleDealer(said: AbilityBody, words: string): AbilityBody | nu
   const walk = (e: EffectIR): EffectIR => ({ ...e, steps: e.steps.map((s, i): StepIR => {
     const before = e.steps[i - 1];
     if (s.op === 'damage' && s.from !== undefined && plainIt(s.from) && before?.op === 'damage' && !before.withNext) {
-      const own = before.from === undefined || before.from.t === 'self' || (plainIt(before.from) && body.kind === 'triggered' && events(body.when).every((w) => w.filter?.nameIsSelf === true));
+      const own = before.from === undefined || before.from.t === 'self' || (plainIt(before.from) && body.kind === 'triggered' && eventsIn(body.when).every((w) => w.filter?.nameIsSelf === true));
       if (!own || body.kind === 'spell') { clear = false; return s; }
       const { from: _it, ...rest } = named(s, { t: 'self' }) as Extract<StepIR, { op: 'damage' }>;
       return rest;

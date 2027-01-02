@@ -66,7 +66,7 @@ export const player: P<PlayerRef> = remembered(alt<P<PlayerRef>[]>(
   map(lit('you'), () => 'you' as const),
 ));
 
-/** One player other than you, whose library or hand it can be. */
+/** One player other than you, who can be told to look, to reveal or to discard, or whose library it is: never a group. */
 export const SOMEONE: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'defendingPlayer', 'controllerOfIt', 'ownerOfIt'];
 /** A player as a reference: a target player is a target of the instruction (CR 115.1). */
 export const refOfPlayer = (p: PlayerRef): Ref => (p === 'targetPlayer' || p === 'targetOpponent'

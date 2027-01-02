@@ -12,7 +12,7 @@ import { keywordList, keywordRead } from './keyword.js';
 import { cardName } from './named.js';
 import { objectRef } from './target.js';
 import { count, forEach, quantityPhrase, thatMany, withForEach } from './quantity.js';
-import { PLAIN_KEYWORDS, RULES_WORDS, colorWord, keywordName, singular, subtype, titleCase } from './vocab.js';
+import { PLAIN_KEYWORDS, RULES_WORDS, colorWord, keywordName, singular, subtype, titleCase, BASIC_LAND_TYPES } from './vocab.js';
 
 /** The predefined tokens of CR 111.10 the compiler knows by name. */
 export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen', 'Incubator', 'Lander', 'Vibranium', 'Heartwood', 'Walker'];
@@ -198,7 +198,7 @@ const plain: P<TokenSpec> = map(
 
 /** "A colorless land token named Everywhere that is every basic land type" (CR 205.3i, 305.6). */
 const everyLand: P<TokenSpec> = map(seq(opt(colorList), word('land'), tokenWord, tokenName, alt(lit("that's"), lit('that (is|are)')), lit('every basic land type')),
-  ([colors, , , name]) => ({ name, colors: colors ?? [], supertypes: [], types: ['land'], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'], abilities: [] }));
+  ([colors, , , name]) => ({ name, colors: colors ?? [], supertypes: [], types: ['land'], subtypes: [...BASIC_LAND_TYPES], abilities: [] }));
 
 /** The names of a pool as tokens are named after them, worked out once for each pool. */
 const TOKEN_NAMES = new WeakMap<readonly string[], ReadonlySet<string>>();
@@ -213,7 +213,7 @@ function namesOfTokens(pool: readonly string[]): ReadonlySet<string> {
  * section 3.5 related links). Only the card of that name says what the token is, so where the names of the pool are
  * known and it is not among them, the players make the token.
  */
-const byName: P<TokenSpec> = map(seq(many(tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w) ? tk.raw : null)), undefined, 1), tokenWord),
+const byName: P<TokenSpec> = map(seq(many(nameWord, undefined, 1), tokenWord),
   ([ws], c) => (c.names && c.names.length > 0 && !namesOfTokens(c.names).has(tokenBaseName(ws.join(' '))) ? null : { name: ws.join(' '), colors: [], supertypes: [], types: [], subtypes: [], abilities: [] }));
 
 /** "Amass Zombies 2" (CR 701.47a): an Army of your own first if you have none, then counters on one and the creature type. */

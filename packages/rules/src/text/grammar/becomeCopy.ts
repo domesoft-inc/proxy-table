@@ -12,7 +12,7 @@
 import type { Ref, StepIR } from '../../ir.js';
 import type { Modification } from '../../state.js';
 import { exception, sizeException } from './copies.js';
-import { alt, lazy, lit, many, map, opt, punct, seq, word, type P } from './kit.js';
+import { alt, lazy, lit, many, map, opt, punct, seq, word, type P, andBetween } from './kit.js';
 import { filterPhrase } from './filter.js';
 import { oneExiled } from './linked.js';
 import { objectRef } from './target.js';
@@ -30,7 +30,7 @@ const oneException: P<Modification | 'name' | 'ability'> = alt<P<Modification | 
   exception,
   sizeException,
 );
-const exceptions = seq(opt(punct(',')), word('except'), many(oneException, alt(seq(punct(','), word('and')), word('and'), punct(',')), 1));
+const exceptions = seq(opt(punct(',')), word('except'), many(oneException, andBetween, 1));
 const untilEot = alt(map(alt(lit('until end of turn'), lit('this turn')), () => 'untilEOT' as const), map(lit('until your next turn'), () => 'untilYourNextTurn' as const));
 
 /** "A copy of another creature you control": one the controller picks as the instruction runs (CR 608.2d; effects/pick.ts). */

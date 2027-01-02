@@ -10,9 +10,9 @@ import { alt, map, seq, word } from './kit.js';
 export const IT: Ref = { t: 'it' };
 export const SELF: Ref = { t: 'self' };
 export const ASIDE: Ref = { t: 'aside' };
-/** What the event was about, whatever was chosen since. */
+/** What the event was about, whatever was chosen or spoken of since (text/settleSubject.ts). */
 export const EVENT_IT: Ref = { t: 'bound', name: 'it' };
-/** What was exiled this way. */
+/** What was exiled this way, as it last was where it came from. */
 export const GONE: Ref = { t: 'result', of: 'exiled' };
 
 export type ThatNoun = 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token';

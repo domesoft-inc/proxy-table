@@ -9,8 +9,8 @@ import { mostAcross, mostClauses } from './mostPlayed.js';
 import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
 import { subtype } from './vocab.js';
+import { counterWord } from './counterWords.js';
 
-const counterWord: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters'].includes(tk.w) && tk.n === undefined ? tk.w : null));
 const twoTwo = tok((tk) => (tk.k === 'pt' && tk.p === '2' && tk.t === '2' ? true as const : null));
 /** "Turn target creature face down. It's a 2/2 Cyberman artifact creature" (CR 708.2a): what it is for as long as it lies face down. */
 const downAs: P<Steps> = map(seq(word('turn'), lazy(() => objectRef), lit('face down'), punct('.'), alt(lit("it's a"), lit("they're")), twoTwo, many(subtype, undefined, 1), opt(word('artifact')), word('creature', 'creatures')),

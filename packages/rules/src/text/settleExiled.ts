@@ -2,11 +2,10 @@
 // the body of a delayed trigger that an effect makes straight after exiling cards to be played
 // (effects/flow.ts hands it their ids). Anywhere else the words are not read.
 import type { EffectIR, StepIR } from '../ir.js';
-import { ownWords } from './settleCast.js';
+import { ownWords, INNER } from './settleCast.js';
 import type { AbilityBody } from './templates/table.js';
 
 const SAID = '"stillExiled"';
-const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'win', 'lose', 'then', 'otherwise'] as const;
 
 function ok(steps: readonly StepIR[]): boolean {
   return steps.every((s, i) => {

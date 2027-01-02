@@ -5,7 +5,7 @@ import { alt, lazy, lit, map, number, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { targetReq } from './target.js';
 import { THAT_ONE } from './thisWay.js';
-import { colorWord } from './vocab.js';
+import { colorWord, BASIC_LAND_TYPES } from './vocab.js';
 import { onBattlefield } from './conditionBoard.js';
 
 const atLeast = (a: Quantity, b: Quantity): ConditionIR => ({ c: 'compare', a, cmp: '>=', b });
@@ -19,9 +19,8 @@ const somewhere: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('a', 'an'), filterPhrase, alt(lit('is on the battlefield'))), ([, f]) => { const of = f.plural ? null : onBattlefield(f.f); return of && atLeast({ count: of }, 1); }),
 );
 
-const BASICS = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] as const;
 /** One land may be of several types, one creature of several colors (CR 305.6, 105.2). */
-const eachBasic: ConditionIR = { c: 'all', conds: BASICS.map((t): ConditionIR => ({ c: 'controls', filter: { types: ['land'], subtypes: [t] } })) };
+const eachBasic: ConditionIR = { c: 'all', conds: BASIC_LAND_TYPES.map((t): ConditionIR => ({ c: 'controls', filter: { types: ['land'], subtypes: [t] } })) };
 const creatureOfEachColor: ConditionIR = { c: 'all', conds: (['W', 'U', 'B', 'R', 'G'] as const).map((color): ConditionIR => ({ c: 'controls', filter: { types: ['creature'], colors: [color] } })) };
 
 /** Cards in exile: whose they are is who owns them (CR 109.5). */

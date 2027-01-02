@@ -11,7 +11,7 @@ import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { chanceAmount } from './chanceWords.js';
-import { colorWord, keywordName } from './vocab.js';
+import { colorWord, keywordName, BASIC_LAND_TYPES } from './vocab.js';
 import { filterPhrase } from './filter.js';
 
 /** CR 700.6. */
@@ -201,7 +201,7 @@ export const moreSuffix: P<Part> = alt<P<Part>[]>(
   map(seq(lit('of the chosen'), opt(word('creature')), word('type', 'types')), (): Part => ({ chosenType: true })),
   map(alt(lit('that (are|is) one or more colors'), lit("that's one or more colors")), (): Part => ({ not: { colorless: true } })),
   // "a land card with a basic land type" (CR 305.6): any of the five.
-  map(lit('with a basic land type'), (): Part => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
+  map(lit('with a basic land type'), (): Part => ({ subtypes: [...BASIC_LAND_TYPES] })),
   // "each permanent you control that's a creature or Vehicle": a description within the description.
   map(seq(alt(word("that's"), lit('that is')), word('a', 'an'), (t, i, c) => LATER.filter?.(t, i, c) ?? null), ([, , f]): Part | null => (f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null : { anyOf: [f.f] })),
   map(lit('of that type'), (): Part => ({ chosenType: true })),

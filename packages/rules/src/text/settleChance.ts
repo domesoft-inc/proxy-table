@@ -11,6 +11,7 @@ import type { AbilityBody } from './templates/table.js';
 import { AGAINST, VOTES, VOTES_CAST } from './grammar/voting.js';
 import { CHOSEN_VALUE, CLASH_WON, FLIPS_WON, HEADS_UP, ROLLED, ROLLED_OTHER } from './grammar/chanceWords.js';
 import { titleCase, singular } from './grammar/vocab.js';
+import { INNER } from './settleCast.js';
 
 const RANDOM_MODES = /^choose (one|two|three) at random\s*[—:.-]?\s*$/i;
 const HOW_MANY: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3 };
@@ -64,9 +65,6 @@ export function headsCounted<B extends AbilityBody>(body: B): B {
   };
   return { ...body, effect: mark(body.effect) as EffectIR };
 }
-
-/** The effects inside one instruction, in the order they are carried out; abilities it hands out are not its own. */
-const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'win', 'lose', 'then', 'otherwise'] as const;
 
 const EITHER = [['then', 'otherwise'], ['ifYouDo', 'ifYouDont']] as const;
 

@@ -117,8 +117,8 @@ const cantSentence = <W extends PlayerRef>(who: P<W>): P<{ who: W; cants: Cant[]
   map(seq(who, word('have', 'has', 'gain', 'gains'), word('hexproof', 'shroud')), ([w, , kw]) => ({ who: w, cants: [{ what: 'beTargeted' as const, by: kw === 'hexproof' ? 'opponents' as const : 'anyone' as const }] })),
 );
 
-const keptUnspent: P<Rule<'keepsMana'>> = map(seq(alt(map(lit("you don't lose unspent"), () => 'you' as const), map(lit("players don't lose unspent"), () => 'eachPlayer' as const)), opt(word('white', 'blue', 'black', 'red', 'green')), lit('mana as steps and phases end')), ([who, color]) =>
-    ({ k: 'keepsMana' as const, who, ...(color !== undefined ? { color: ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const)[color as 'red'] } : {}) }));
+const keptUnspent: P<Rule<'keepsMana'>> = map(seq(alt(map(lit("you don't lose unspent"), () => 'you' as const), map(lit("players don't lose unspent"), () => 'eachPlayer' as const)), opt(colorWord), lit('mana as steps and phases end')), ([who, color]) =>
+    ({ k: 'keepsMana' as const, who, ...(color !== undefined ? { color } : {}) }));
 const lifeFloor: P<Rule<'lifeCantChange'>> = map(seq(lit('damage that would reduce your life total to less than'), number, lit('reduces it to'), number, word('instead')), ([, n, , same]) =>
   (n !== same ? null : { k: 'lifeCantChange' as const, who: 'you' as const, floor: n }));
 /** "Your opponents and creatures your opponents control with hexproof can be the targets of spells and abilities you control as though they didn't have hexproof", "creatures your opponents control can be ...", then by whoever (CR 702.11). */

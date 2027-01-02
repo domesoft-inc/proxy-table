@@ -11,7 +11,7 @@ import { keywordAbility, SAID_BEFORE, SAME_PLAYERS } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex, sliceText } from '../lexer.js';
 import type { P, ParseCtx, Steps } from './kit.js';
-import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, remembered, seq, tok, whole, word, quoted, breakWord } from './kit.js';
+import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, remembered, seq, tok, whole, word, quoted, breakWord, andBetween } from './kit.js';
 import { landPermission, loyaltyTwiceNow, nextTurnBan, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
@@ -512,7 +512,7 @@ export const granted: P<AbilityIR[]> = (t, i, c) => {
 const anyForEach: P<Quantity> = alt(forEachCounter, forEach);
 
 const pump: P<Steps> = longest(
-  map(seq(objectRef, each_, word('get', 'gets', 'gain', 'gains'), ptChange, alt(seq(punct(','), word('and')), word('and'), punct(',')), opt(word('gain', 'gains', 'has', 'have')), granted, duration), ([what, , , [p, tg], , , abilities, dur]) =>
+  map(seq(objectRef, each_, word('get', 'gets', 'gain', 'gains'), ptChange, andBetween, opt(word('gain', 'gains', 'has', 'have')), granted, duration), ([what, , , [p, tg], , , abilities, dur]) =>
     [{ op: 'pump', what, p, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities, dur }] as Steps),
   map(seq(objectRef, each_, word('get', 'gets', 'gain', 'gains'), ptChange, duration), ([what, , , [p, tg], dur]) => one({ op: 'pump', what, p, t: tg, dur })),
   // "gets +1/+1 until end of turn for each artifact you control".

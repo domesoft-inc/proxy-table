@@ -11,7 +11,7 @@ import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { attachedSubject, controlledBy, groupSubject, IT_WORDS, kindOf, opposingEvent, SELF, some, subject, whoseWord } from './trigger.js';
-import { anyOrdinal } from './vocab.js';
+import { anyOrdinal, BASIC_LAND_TYPES } from './vocab.js';
 import type { About } from './trigger.js';
 import { COMBAT } from './activateOnly.js';
 
@@ -163,7 +163,7 @@ const castEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 const playEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, word('play', 'plays'), lit('a card')), ([w]) => ({ ev: 'cast' as const, whose: w, or: [{ ev: 'playsLand' as const, whose: w }] })),
   map(seq(whoseWord, word('play', 'plays'), word('a', 'an', 'another'), filterPhrase), ([w, , a, f]) => {
-    const land = f.f.types?.join() === 'land' || (f.f.types === undefined && f.f.subtypes?.length === 1 && ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].includes(f.f.subtypes[0] as string));
+    const land = f.f.types?.join() === 'land' || (f.f.types === undefined && f.f.subtypes?.length === 1 && BASIC_LAND_TYPES.includes(f.f.subtypes[0] as string));
     return f.plural || !land || f.f.zone !== undefined || f.f.controller !== undefined ? null : { ev: 'playsLand' as const, whose: w, filter: a === 'another' ? sortFilter({ ...f.f, other: true }) : f.f };
   }),
 );

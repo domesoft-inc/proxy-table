@@ -13,7 +13,7 @@ import { nthTime } from './triggerLimits.js';
 import { KNOWN_LOWER } from './vocab.js';
 
 export const SELF: ObjectFilter = { nameIsSelf: true };
-/** A filter that says something, as the field of an event. */
+/** A filter worth keeping, as the field of an event: nothing when it says nothing ("a card"). */
 export const some = (f: ObjectFilter): { filter?: ObjectFilter } => (Object.keys(f).length > 0 ? { filter: f } : {});
 
 /** The object a trigger is about: "~", another card of the pool by its name, or "a(nother) <filter>". */

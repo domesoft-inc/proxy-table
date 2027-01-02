@@ -110,6 +110,11 @@ export const moreKeywordReads: P<KeywordRead>[] = [
 
 const NONLAND: ObjectFilter = { not: { types: ['land'] } };
 
+/**
+ * Who connives, where the engine can tell who draws and discards: the permanent's controller does
+ * (CR 701.50a), which is "you" for the source of your own ability, for "target creature you
+ * control" and for "it" when the event was about a creature you control (settleMore.ts looks).
+ */
 const conniver: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
   map(target, (r) => (r.t === 'target' && r.req.what === 'object' && r.req.min === 1 && r.req.max === 1 && r.req.filter?.controller === 'you' ? r : null)),

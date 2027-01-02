@@ -20,7 +20,7 @@
 // instead of drawing) and an "instead" with a target are not read: nobody but a spell or ability on the stack can target (CR 115.1).
 import type { Duration, EventFilter, ObjectFilter, Quantity, ReplacementIR, ReplacementOutcome, Ref } from '../../ir.js';
 import type { P, Steps } from './kit.js';
-import { ahead, alt, comma, insteadOf, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, comma, insteadOf, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { duration } from './duration.js';
 import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
@@ -33,6 +33,7 @@ import { insteadDo, nextDraw, nextLoss } from './insteadDo.js';
 import { moreFirst, moreReplacements, wouldEnter } from './replacementMore.js';
 import { sweepPairs, sweepReplacements } from './replacementSweep.js';
 import { combatOnly, thisTurn } from './vocab.js';
+import { counterWord } from './counterWords.js';
 
 type Rep = ReplacementIR;
 
@@ -42,15 +43,16 @@ const aThing: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(seq(opt(word('a', 'an')), filterPhrase), ([, f]) => (f.plural ? null : f.f)),
 );
 const selfOr = (p: P<ObjectFilter>): P<ObjectFilter | 'self'> => alt<P<ObjectFilter | 'self'>[]>(map(lit('~'), () => 'self' as const), p);
-const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters'].includes(tk.w) && tk.n === undefined ? tk.w : null));
+/** "with a time counter on it": how many, and of what kind. */
+const withCounters = seq(word('with'), alt(map(word('a', 'an'), () => 1), number), counterWord, word('counter', 'counters'), lit('on it'));
 const ONCE = seq(lit('once each turn'), comma);
 
 // --- a zone change ---------------------------------------------------------------------------
 
 type Leaving = Extract<ReplacementOutcome, { k: 'moveInstead' | 'returnInstead' }>;
 const goesInstead: P<Leaving> = alt<P<Leaving>[]>(
-  map(seq(lit('exile it'), opt(seq(word('with'), alt(map(word('a', 'an'), () => 1), number), counterKind, word('counter', 'counters'), lit('on it')))), ([, c]): Leaving => ({ k: 'moveInstead', to: 'exile', ...(c ? { counters: { kind: c[2], n: c[1] } } : {}) })),
-  map(seq(lit('return it to the battlefield'), opt(word('tapped')), opt(seq(word('with'), alt(map(word('a', 'an'), () => 1), number), counterKind, word('counter', 'counters'), lit('on it')))),
+  map(seq(lit('exile it'), opt(withCounters)), ([, c]): Leaving => ({ k: 'moveInstead', to: 'exile', ...(c ? { counters: { kind: c[2], n: c[1] } } : {}) })),
+  map(seq(lit('return it to the battlefield'), opt(word('tapped')), opt(withCounters)),
     ([, tapped, c]): Leaving => ({ k: 'returnInstead', ...(tapped ? { tapped: true as const } : {}), ...(c ? { counters: { kind: c[2], n: c[1] } } : {}) })),
 );
 
@@ -59,7 +61,7 @@ const wouldDie: P<Rep> = map(seq(opt(ONCE), word('if'), selfOr(aThing), lit('wou
 
 /** "If a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it" (CR 614.1a, 614.6). */
 const yardForExile: P<Rep> = map(seq(lit("if a card would be put into an opponent's graveyard from anywhere"), comma,
-  alt(map(lit('exile it instead'), () => undefined), map(seq(lit('instead exile it'), opt(seq(word('with'), alt(map(word('a', 'an'), () => 1), number), counterKind, word('counter', 'counters'), lit('on it')))), ([, c]) => c))), ([, , c]): Rep =>
+  alt(map(lit('exile it instead'), () => undefined), map(seq(lit('instead exile it'), opt(withCounters)), ([, c]) => c))), ([, , c]): Rep =>
   ({ event: 'zoneChange', match: { anywhere: 'opponent', to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile', ...(c ? { counters: { kind: c[2], n: c[1] } } : {}) } }));
 
 /** "If ~ would leave the battlefield, exile it instead of putting it anywhere else" (CR 614.1a), as an ability it has or was given. */
@@ -132,7 +134,7 @@ const more: P<{ by: number; times: number }> = alt<P<{ by: number; times: number
   map(seq(lit('that many plus'), number), ([, n]) => ({ by: n, times: 1 })),
 );
 const countersPut: P<Rep> = map(
-  seq(lit('if one or more'), counterKind, lit('counters would be put on'), selfOr(aThing), comma, more, counterKind, lit('counters are put on'),
+  seq(lit('if one or more'), counterWord, lit('counters would be put on'), selfOr(aThing), comma, more, counterWord, lit('counters are put on'),
     alt(word('it'), lit('that creature'), lit('that permanent'), lit('~')), word('instead')),
   ([, kind, , what, , m, kind2]): Rep | null => (kind !== kind2 ? null : { event: 'counters', match: { what, counter: kind }, apply: { k: 'change', by: m.by, ...(m.times !== 1 ? { times: m.times } : {}) } }));
 
@@ -255,7 +257,7 @@ const preventForItsCounters: P<Rep> = map(
 
 /** "If noncombat damage would be dealt to ~, prevent that damage. Put a -1/-1 counter on ~ for each 1 damage prevented this way." (CR 615.1, 615.5) */
 const preventForOwnCounters: P<Rep> = map(
-  seq(word('if'), opt(word('combat', 'noncombat')), lit('damage would be dealt to ~'), comma, lit('prevent that damage'), punct('.'), lit('put a'), counterKind, lit('counter on ~ for each 1 damage prevented this way')),
+  seq(word('if'), opt(word('combat', 'noncombat')), lit('damage would be dealt to ~'), comma, lit('prevent that damage'), punct('.'), lit('put a'), counterWord, lit('counter on ~ for each 1 damage prevented this way')),
   ([, kind, , , , , , counters]): Rep => ({ event: 'damage', match: { what: 'self', ...(kind ? { combat: kind === 'combat' } : {}) }, apply: { k: 'prevent', n: 'all', countersOnIt: counters, eachPrevented: true } }));
 
 /** "If a player drawing a card causes a triggered ability of a permanent you control to trigger ..." (CR 603.2d). */
@@ -352,7 +354,7 @@ const aThings: P<ObjectFilter> = map(filterPhrase, (f) => { const { zone, ...res
 const entersTappedLonger: P<Steps> = map(seq(lit('until your next turn'), punct(','), aThings, lit('enter tapped')), ([, , what]): Steps => forNow({ event: 'enter', match: { what }, apply: { k: 'entersTapped' } }, 'untilYourNextTurn'));
 const entersTappedNow: P<Steps> = map(seq(aThings, lit('enter tapped this turn')), ([what]): Steps => forNow({ event: 'enter', match: { what }, apply: { k: 'entersTapped' } }, 'untilEOT'));
 /** "This turn, each creature you control enters with an additional +1/+1 counter on it": those that enter later in it (CR 611.2c, 614.1c). */
-const entersWithNow: P<Steps> = map(seq(lit('this turn'), comma, word('each'), filterPhrase, lit('enters with'), word('a', 'an'), opt(word('additional')), counterKind, lit('counter on it')), ([, , , { f: { zone, ...what }, plural }, , , , kind]): Steps | null =>
+const entersWithNow: P<Steps> = map(seq(lit('this turn'), comma, word('each'), filterPhrase, lit('enters with'), word('a', 'an'), opt(word('additional')), counterWord, lit('counter on it')), ([, , , { f: { zone, ...what }, plural }, , , , kind]): Steps | null =>
   (plural || (zone !== undefined && zone !== 'battlefield') ? null : forNow({ event: 'enter', match: { what }, apply: { k: 'entersWithCounters', kind, n: 1 } }, 'untilEOT')));
 /** "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." */
 const dealsUntil: P<Steps> = map(seq(duration, comma, word('if'), objectRef, lit('would deal'), combatOnly, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([dur, , , from, , combat, , to, , m]): Steps | null =>

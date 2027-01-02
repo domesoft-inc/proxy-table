@@ -10,8 +10,9 @@
 import type { StepIR, AbilityIR } from '../ir.js';
 import { EXILED_FOR_COST } from '../ir.js';
 
-type Rec = Record<string, unknown>;
-const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** A part of a read ability that has fields of its own: no list, no word and no number. */
+export type Rec = Record<string, unknown>;
+export const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** What a card's text says that the reader needs to know before it reads a line (ParseCtx.links). */
 export interface LinkWords { chosen?: true }

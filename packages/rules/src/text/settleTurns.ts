@@ -5,9 +5,8 @@
 // letter it would be free; read by what was surely meant it would be a guess. That one sentence
 // goes back to the players. compile.ts calls settleTurns as an ability is finished.
 import type { StepIR } from '../ir.js';
+import { isRec } from './links.js';
 
-type Rec = Record<string, unknown>;
-const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isStep = (v: unknown): v is StepIR => isRec(v) && typeof v.op === 'string';
 
 /** A choice whose "if you do" has been read and that has no other branch. */

@@ -10,6 +10,9 @@ import type { AbilityBody } from './templates/table.js';
  */
 export const ownWords = (x: unknown): string => JSON.stringify(x, (key, value: unknown) => (key === 'abilities' ? undefined : value)) ?? '';
 
+/** The effects inside one instruction, in the order they are carried out; abilities it hands out are not its own. */
+export const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'win', 'lose', 'then', 'otherwise'] as const;
+
 /** null when "you cast it" is said anywhere but there. */
 /**
  * "It enters with an additional counter" is said of a spell on the stack: by "whenever you cast", "when you

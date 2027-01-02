@@ -6,7 +6,7 @@ import type { ConditionIR, CostIR, ObjectFilter, RuleModIR, StaticIR } from '../
 import type { Token } from '../lexer.js';
 import { condition, whileFirst } from './condition.js';
 import { cost } from './cost.js';
-import { subtype } from './vocab.js';
+import { subtype, BASIC_LAND_TYPES } from './vocab.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
@@ -18,7 +18,7 @@ type Zone = 'graveyard' | 'library';
 /** What may be cast or played, and from where when the description took the zone with it. */
 interface What { cards: ObjectFilter; play?: true; zone?: Zone; anyYard?: true }
 
-const LAND_TYPES: readonly string[] = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Cave', 'Town', 'Sphere', 'Locus'];
+const LAND_TYPES: readonly string[] = [...BASIC_LAND_TYPES, 'Desert', 'Gate', 'Cave', 'Town', 'Sphere', 'Locus'];
 const GERUNDS: Readonly<Record<string, string>> = { sacrificing: 'sacrifice', exiling: 'exile', discarding: 'discard', tapping: 'tap', returning: 'return', removing: 'remove' };
 /** "Paying {3}{R} and exiling four other cards from your graveyard": the costs named, as a cost is written (CR 118.8, 118.9). */
 const byCost: P<CostIR> = (t, i, c) => {

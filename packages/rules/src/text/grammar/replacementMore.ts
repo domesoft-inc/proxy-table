@@ -9,7 +9,7 @@ import { auraReplacements } from './replacementAuras.js';
 import { clause } from './effect.js';
 import { condition } from './condition.js';
 import { counterKind } from './counterWords.js';
-import { eachKind, recipient } from './damageInstead.js';
+import { eachKind, onBoard, recipient } from './damageInstead.js';
 import type { Recipient } from './damageInstead.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { energySymbol } from './quantity.js';
@@ -18,7 +18,6 @@ import { combatMatch } from './vocab.js';
 
 type Rep = ReplacementIR;
 type Cause = NonNullable<EventFilter['cause']>;
-const onBoard = (f: ObjectFilter): boolean => f.zone === undefined || f.zone === 'battlefield';
 
 /** "a creature, Spacecraft, or Planet you control": three kinds or more, one word each. */
 const kindList: P<ObjectFilter> = map(seq(word('a', 'an'), eachKind, many(map(seq(punct(','), eachKind), ([, k]) => k), undefined, 1), punct(','), word('or'), eachKind, opt(lit('you control'))), ([, first, more, , , last, own]) =>

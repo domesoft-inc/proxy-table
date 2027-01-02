@@ -9,6 +9,7 @@ import type { P } from './kit.js';
 import { alt, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { anotherOr, filterPhrase, sortFilter } from './filter.js';
 import { amount, count, equalTo, energySymbol } from './quantity.js';
+import { colorWord } from './vocab.js';
 
 /** One braced mana symbol, through the shared reader (CR 107.4). */
 export const manaSymbol: P<CostSymbol> = tok((tk) => {
@@ -48,7 +49,6 @@ const eitherGiven: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
     : { anyOf: [a === 'another' ? sortFilter({ ...x.f, other: true }) : x.f, b === 'another' ? sortFilter({ ...y.f, other: true }) : y.f] })),
 );
 const kindWord = map(word('artifact', 'creature', 'enchantment', 'land', 'planeswalker'), (w) => w as 'artifact' | 'creature' | 'enchantment' | 'land' | 'planeswalker');
-const colorWord = map(word('white', 'blue', 'black', 'red', 'green'), (w) => ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const)[w as 'white']);
 const HALF_LIFE: Quantity = { half: { lifeOf: 'you' }, up: true };
 
 /** One part of a cost. */

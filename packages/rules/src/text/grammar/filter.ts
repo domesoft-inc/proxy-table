@@ -12,7 +12,7 @@ import type { CardType, Supertype, ZoneName } from '../../state.js';
 import { counterKind } from './counterWords.js';
 import type { P } from './kit.js';
 import { ahead, alt, beginsWith, lazy, lit, many, map, not, number, opt, orBetween, punct, remembered, seq, tok, word } from './kit.js';
-import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtype, andOr } from './vocab.js';
+import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtype, andOr, BASIC_LAND_TYPES } from './vocab.js';
 import { namedSuffix } from './named.js';
 import { craftedSuffix, linkedSuffix } from './linked.js';
 import { LATER, moreAdjective, moreSuffix, thatIsMore, traitSuffix } from './filterMore.js';
@@ -352,7 +352,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(alt(lit('that crewed ~ this turn'), lit('that crewed it this turn')), (): Suffix => ({ crewedSource: true })),
   // Megamorph is a kind of morph (CR 702.37b).
   map(alt(lit('with a morph ability'), lit('with morph abilities')), (): Suffix => ({ anyOf: [{ keyword: 'morph' }, { keyword: 'megamorph' }] })),
-  map(lit('with a basic land type'), (): Suffix => ({ subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] })),
+  map(lit('with a basic land type'), (): Suffix => ({ subtypes: [...BASIC_LAND_TYPES] })),
   map(seq(lit('that targets you or'), lazy(() => aimedAt)), ([, targets]): Suffix => ({ anyOf: [{ targetsYou: true }, { targets }] })),
   map(lit('that targets you'), (): Suffix => ({ targetsYou: true })),
   map(seq(lit('that targets'), opt(word('only')), lit('~')), ([, only]): Suffix => ({ targets: { nameIsSelf: true }, ...(only === undefined ? {} : { trait: { oneTarget: true } }) })),

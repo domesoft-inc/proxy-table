@@ -26,6 +26,7 @@ import { CHOSEN_CARD_TYPES, landTypesToChoose } from '../chosen.js';
 import { anchored } from './anchors.js';
 import { nameKindOf, nameKindText } from './grammar/searchTheirs.js';
 import type { Piece } from './split.js';
+import { isRec } from './links.js';
 
 type Choice = Extract<ReplacementOutcome, { k: 'chooseAsEnters' }>;
 
@@ -39,7 +40,6 @@ const RAW_OPTIONS = /^.*\bchoose\s+(.*?)\s*[.:—–-]*\s*$/i;
 const WORD = /^[A-Z][\w'’-]*(?: (?:[A-Z][\w'’-]*|and|of|the|&))*$/;
 const LABELLED = /^(.+?)\s*(?:—|–|:|\s-(?=\s))\s*(\S.*)$/;
 const NUMBER: Readonly<Record<string, number>> = { a: 1, one: 1, two: 2, three: 3 };
-
 
 /** A choice that is not between words: "a color", "two creature types", "a card name", "a player", "an opponent". */
 function plainChoice(body: string): Choice | null {
@@ -197,8 +197,6 @@ export function chosenSentences(p: Piece, read: (q: Piece) => AbilityIR[]): Abil
 }
 
 type Kind = Choice['of'];
-type Rec = Record<string, unknown>;
-const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Whether anything under v speaks of a choice of these kinds. */
 function speaksOf(v: unknown, into: Set<Kind>): Set<Kind> {

@@ -4,7 +4,7 @@ import { thatRef } from './referents.js';
 import type { Quantity, Ref } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, map, seq, word } from './kit.js';
+import { alt, lit, map, seq, tok, word } from './kit.js';
 
 /** Words that stand before "counter" without being part of its name. */
 const NOT_A_NAME: ReadonlySet<string> = new Set([
@@ -30,6 +30,9 @@ export const counterKind: P<string> = (t, i) => {
   }
   return { v: a.w, i: i + 1 };
 };
+
+/** The same for the clauses of what enters or is moved with counters: always one word, and any word but a number. */
+export const counterWord: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters'].includes(tk.w) && tk.n === undefined ? tk.w : null));
 
 /** What holds the counters that are counted. */
 const holder: P<Ref> = alt<P<Ref>[]>(
