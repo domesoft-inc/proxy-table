@@ -7,7 +7,8 @@ import { DbView } from './dbView.js';
 import { work } from './deckReport.js';
 import { DeckView } from './deckView.js';
 import { MAIN, MAYBE, SIDE, addCard, setName } from './model.js';
-import { CARDS, cardNamed, makeCtx, testIndex } from './testKit.js';
+import { makeCtx } from './ctxKit.js';
+import { CARDS, cardNamed, testIndex } from './testKit.js';
 
 useFakeDom();
 

@@ -8,7 +8,8 @@ import type { FakeElement } from '../../testing/fakeDom.js';
 import { useFakeDom } from '../../testing/tableKit.js';
 import { openDeckDialog } from './dialogs.js';
 import { closePopover } from './kit.js';
-import { cardNamed, flush, makeCtx, testIndex, CARDS } from './testKit.js';
+import { makeCtx } from './ctxKit.js';
+import { cardNamed, flush, testIndex, CARDS } from './testKit.js';
 
 useFakeDom();
 

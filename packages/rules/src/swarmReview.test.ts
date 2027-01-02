@@ -274,9 +274,11 @@ describe('what was made or taken is counted as it was', () => {
   });
 
   it('tokens made in the middle of a move, as many objects as there is room for', () => {
-    const t = table([device('{0}: You gain 1 life.')]);
+    // (Nearly full already: each token that is made looks at all that is there.)
+    const t = table([device('{0}: You gain 1 life.')], 850, false);
     for (let i = 0; i < 20; i++) tokensAtOnce(t.sc.state, t.sc.lib, 0, { name: 'Imp ' + i, power: 1, toughness: 1, colors: [], supertypes: [], types: ['creature'], subtypes: ['Imp'], keywords: [], abilities: [] } as never, 200);
     expect(t.sc.state.zones.battlefield.length).toBeLessThanOrEqual(MAX_BATTLEFIELD);
+    expect(t.sc.state.zones.battlefield.length).toBeGreaterThan(MAX_BATTLEFIELD - 50);
   });
 
   it('no token is made past the number that can be counted', () => {
@@ -350,7 +352,8 @@ describe('a token leaves its swarm while a trigger that does something to all of
     ['from each of them', C + '"Whenever this creature becomes tapped, put a +1/+1 counter on it."'],
     ['a bonus from each of them', C + '"Whenever this creature becomes tapped, it gets +1/+1 until end of turn."'],
   ])('the others still have it done to them: %s', (_name, text) => {
-    for (const n of [6, 120]) {
+    // (The many are more than MAX_SWARM_TRIGGERS, also with two of them gone.)
+    for (const n of [6, 103]) {
       const { sizes } = both([device(text, 'Bell'), device(tap), device('Sacrifice a creature: Add {C}.', 'Altar')], n, (t) => {
         t.start('Device');
         for (let i = 0; i < 500 && (t.sc.state.pending || t.sc.state.objects[t.sc.state.zones.stack.at(-1) ?? '']?.stack?.kind !== 'triggered'); i++) {

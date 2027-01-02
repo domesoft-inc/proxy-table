@@ -52,7 +52,7 @@ function selectionOf(name: string, cards: readonly { card: Card; count: number }
   return { file: name, summary, commanders: summary.commanderZone };
 }
 
-/** A deck for him, or null when this library cannot make one. */
+/** A deck for him, or null when this library cannot make one. Fails when the code that finds it cannot be fetched. */
 export async function ownDeck({ who, index, dice, recent, passed = [] }: OwnDeckDeps): Promise<OwnDeck | null> {
   const prefix = deckPrefix(who);
   const { his: whose } = manners(who);
@@ -62,11 +62,12 @@ export async function ownDeck({ who, index, dice, recent, passed = [] }: OwnDeck
     const pool = left.length > 0 ? left : open;
     return pool[Math.min(pool.length - 1, Math.floor(dice() * pool.length))];
   };
-  const { brew, PRECONS, preconCards } = await import('@proxytable/rules/bot/decks');
   const real = new Map<string, Card>();
   for (const c of library(index)) if (!real.has(c.name)) real.set(c.name, c);
 
   if (dice() < PRECON_SHARE) {
+    // By its own file: the package's list of decks (bot/decks) brings the whole rules engine with it.
+    const { PRECONS, preconCards } = await import('../../../rules/src/bot/precons.js');
     const has = PRECONS.filter((p) => p.commanders.every((n) => real.has(n)) && preconCards(p).every((c) => real.has(c.name)));
     const p = fresh(has, (x) => x.name);
     if (p) return { selection: selectionOf(p.name, preconCards(p).map((c) => ({ card: real.get(c.name)!, count: c.count })), p.commanders.map((n) => real.get(n)!), index), about: `${p.name}, a precon from ${p.year}`, key: p.name };
@@ -78,6 +79,8 @@ export async function ownDeck({ who, index, dice, recent, passed = [] }: OwnDeck
     const selection = d ? await selectDeck(index, d.file).catch(() => null) : null;
     if (d && selection) return { selection, about: `${d.name.slice(prefix.length)}, one of ${whose} own`, key: d.name.slice(prefix.length) };
   }
+  // Only a deck he builds needs the engine, which reads the cards for it.
+  const { brew } = await import('@proxytable/rules/bot/decks');
   const b = brew(real.values(), { dice, avoid: [...passed, ...recent] });
   if (!b) return null;
   const counts = new Map<Card, number>();

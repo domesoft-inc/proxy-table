@@ -33,6 +33,8 @@ export interface Game {
   events: GameEvent[];
   /** What went wrong, by property; all empty when nothing did. */
   broken: Record<Property, string[]>;
+  /** With rawEvents: where the raw events of apply would have given a hidden id away. */
+  raw: string[];
   /** How many moves of each kind were made, and how many were refused. */
   kinds: Record<string, number>;
   /** The slowest single apply, in ms (0 without a clock). */
@@ -49,7 +51,7 @@ export interface PlayOptions {
   player: PlayerOptions;
   /** Use decks of uniquely named cards and check every view, event and log line against the oracle. */
   secret: boolean;
-  /** Scan the raw events of apply for hidden ids instead of what eventsFor gives a seat: shows that the scan can fail. */
+  /** Scan the raw events of apply for hidden ids too, besides what eventsFor gives a seat (Game.raw): shows that the scan can fail. */
   rawEvents?: boolean;
   /** The decks to play instead of the stock ones for this kind of game (one list per seat; sets players). */
   decks?: CardSpec[][];
@@ -86,7 +88,7 @@ export function play(o: PlayOptions): Game {
   const now = o.now ?? ((): number => 0);
   const g: Game = {
     seed, players, secret, decks, table, steps: [], hashes: [], events: [],
-    broken: { invariants: [], defaults: [], control: [], offered: [], seqs: [], hidden: [] },
+    broken: { invariants: [], defaults: [], control: [], offered: [], seqs: [], hidden: [] }, raw: [],
     kinds: { default: 0, answer: 0, hint: 0, fix: 0, other: 0, refused: 0, fixRefused: 0 }, slowest: 0,
   };
   const fail = (p: Property, what: string): void => {
@@ -159,6 +161,7 @@ export function play(o: PlayOptions): Game {
       learn(state);
       // A card of a hand is shown for a moment only (CR 701.20a): what it was, the event of it says.
       for (const ev of r.events) if (ev.e.k === 'reveal' && ev.e.to === 'all') for (const def of ev.was?.shown ?? []) for (const v of viewers) if (def !== null) seen.get(v)?.add((lib.defs[def]?.name ?? '').toUpperCase());
+      const texts = r.events.map((ev) => JSON.stringify(ev));
       for (const [n, v] of viewers.entries()) {
         const known = seen.get(v) as Set<string>;
         const who = v === null ? 'a spectator' : 'seat ' + v;
@@ -166,16 +169,23 @@ export function play(o: PlayOptions): Game {
           const strange = namesIn(text).find((name) => !known.has(name));
           if (strange !== undefined) fail('hidden', who + ' was shown ' + strange + ' in ' + where);
         };
-        for (const ev of r.events) {
+        for (const [nth, ev] of r.events.entries()) {
           if (ev.vis !== 'public' && (v === null || !ev.vis.includes(v))) continue;
-          leak('a ' + ev.e.k + ' event', JSON.stringify(ev));
+          leak('a ' + ev.e.k + ' event', texts[nth] as string);
           if (v === null) leak('the log line of a ' + ev.e.k + ' event', logLine(state, lib, ev, names) ?? '');
         }
         // No handle on a hidden card in what the seat is sent of the events either (view.eventsFor).
-        const sent = JSON.stringify(o.rawEvents ? r.events.filter((ev) => ev.vis === 'public' || (v !== null && ev.vis.includes(v))) : eventsFor(state, lib, v, r.events));
+        const sent = JSON.stringify(eventsFor(state, lib, v, r.events));
         leak('the events it is sent', sent);
-        for (const obj of Object.values(state.objects)) {
-          if (!oracleSees(obj, v) && sent.includes('"' + obj.id + '"')) fail('hidden', who + ' is sent an event holding the id of a hidden card in a ' + obj.zone);
+        // (Every quoted word of the text, found in one pass: an id stands in quotes wherever it is.)
+        const hiddenIn = (text: string): GameObject[] => {
+          const words = new Set(Array.from(text.matchAll(/"(\w+)"/g), (m) => m[1]));
+          return Object.values(state.objects).filter((obj) => words.has(obj.id) && !oracleSees(obj, v));
+        };
+        for (const obj of hiddenIn(sent)) fail('hidden', who + ' is sent an event holding the id of a hidden card in a ' + obj.zone);
+        if (o.rawEvents) {
+          const raw = JSON.stringify(r.events.filter((ev) => ev.vis === 'public' || (v !== null && ev.vis.includes(v))));
+          for (const obj of hiddenIn(raw)) g.raw.push('seed ' + seed + ', action ' + g.steps.length + ': ' + who + ' would be sent the id of a hidden card in a ' + obj.zone);
         }
         // One viewer's whole view per action, in turn, and everyone's every tenth: a view
         // that leaks goes on leaking until the card moves.
@@ -183,10 +193,8 @@ export function play(o: PlayOptions): Game {
         const view = JSON.stringify(viewFor(state, lib, v));
         leak('its view', view);
         // No handle on a card it may not see either: the ids of hidden objects stay out of the view.
-        for (const obj of Object.values(state.objects)) {
-          if ((obj.zone === 'library' || obj.zone === 'hand') && !oracleSees(obj, v) && view.includes('"' + obj.id + '"')) {
-            fail('hidden', who + "'s view holds the id of a hidden card in a " + obj.zone);
-          }
+        for (const obj of hiddenIn(view)) {
+          if (obj.zone === 'library' || obj.zone === 'hand') fail('hidden', who + "'s view holds the id of a hidden card in a " + obj.zone);
         }
       }
     }
@@ -195,17 +203,22 @@ export function play(o: PlayOptions): Game {
   return g;
 }
 
-/** Applies recorded steps to a table, returning the same hashes play() records. Throws if an action is accepted that was refused, or the other way round. */
-export function replay(table: Table, steps: readonly Step[], from = 0, to = steps.length, acceptedBefore = 0): { hashes: string[]; accepted: number } {
+/**
+ * Applies recorded steps to a table, returning the same hashes play() records. Throws if an action is accepted that was refused, or the other way round.
+ * after: called after each accepted action, with the state before it, the events of it and the number of steps done.
+ */
+export function replay(table: Table, steps: readonly Step[], from = 0, to = steps.length, acceptedBefore = 0, after?: (before: GameState, events: readonly GameEvent[], done: number) => void): { hashes: string[]; accepted: number } {
   const hashes: string[] = [];
   let accepted = acceptedBefore;
-  for (const step of steps.slice(from, to)) {
+  for (const [i, step] of steps.slice(from, to).entries()) {
+    const before = table.state;
     const r = apply(table.state, table.lib, step.seat, step.action, table.state.v);
     if (r.ok !== step.ok) throw new Error('a replayed ' + step.action.t + ' was ' + (r.ok ? 'accepted' : 'refused') + ' this time');
     if (!r.ok) continue;
     table.state = r.state;
     accepted += 1;
     if (accepted % HASH_EVERY === 0) hashes.push(hashState(r.state));
+    after?.(before, r.events, from + i + 1);
   }
   if (to === steps.length) hashes.push(hashState(table.state));
   return { hashes, accepted };

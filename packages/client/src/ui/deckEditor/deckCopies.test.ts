@@ -21,7 +21,7 @@ vi.mock('../../desktop/deckFolder.js', () => ({
 vi.mock('../../desktop/exportDecks.js', () => ({ exportToFolder: async (files: { name: string }[]) => (app.exported.push(...files.map((f) => f.name)), app.folder) }));
 import { exportAll, exportFile, openDeckDialog } from './dialogs.js';
 import { emptyDeck } from '../../data/myDecks.js';
-import { makeCtx } from './testKit.js';
+import { makeCtx } from './ctxKit.js';
 
 useFakeDom();
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
