@@ -393,8 +393,8 @@ answering during it. A free table has no end and no rules to count with, so it h
 The casino stays hidden until you reach **level 10**. The game that gets you there, or your next one if you are
 already past it, drops a **Casino Chip** on your receipt, and from then on **Casino**, the button with the poker chip on the main screen, opens the doors to a casino you walk around in.
 
-- Walk with **W A S D** or the up and down arrows, and hold **Shift** to run. Click the picture to look around with
-  the mouse. The left and right arrows turn you too.
+- Walk with **W A S D** or the up and down arrows, and hold **Shift** to run. The mouse looks around;
+  if it does not yet, click the picture. The left and right arrows turn you too.
 - **Esc** opens the menu, with the way back to the game, the **Games list**, **Settings** and the way out. In the app, **F11** fills
   the whole screen, anywhere, and brings the window back.
 - Walk up to a machine or a table and press **E** (or click) to play it, and **E** again to leave it. While you
@@ -404,14 +404,17 @@ already past it, drops a **Casino Chip** on your receipt, and from then on **Cas
 - Everything is in one big room: the tables stand round the fountain, with the card tables to the left and the board
   games to the right, and the slots, races, arcade games and TVs line the walls. A sign hangs over every table.
 - Friends who are in the casino on the same game server walk around with you, with their names over their heads
-  and the game they are playing. How someone looks goes by their name, so a friend looks the same each time. With no server you have the place to yourself.
+  and the game they are playing. How someone looks belongs to their profile and cannot be changed, so a friend looks the same each time, whatever name they use. With no server you have the place to yourself.
 - You play right there, at the machine or table itself, so anyone who walks up behind you sees your game as
   you play it. A machine for one can only be watched while somebody is on it; play the same game from the
   **Games list** in the menu meanwhile.
 - **Open tables:** Blackjack, Roulette, the card tables and the board games have no table to set up first. Walk up, press **E**
   and you are in a chair; a friend who walks up sits down beside you, and everyone leaves when they like.
+  Nobody sits inside anybody else: whoever waits for a chair stands until one is free.
 - At Battleship, Tic-Tac-Toe, Air Hockey, Billiards and the Marble Race you open a table instead, and a friend who
   walks up is offered **Join**.
+- **Picture**, in the menu (Esc), switches between the full picture and a lighter one, without smooth edges and glow,
+  for a computer that finds the casino slow.
 - **Games list**, in the menu, shows every game on one board instead: click one to play it. The casino then
   opens that way until you press **Walk the floor**. A computer that cannot draw the 3D floor always gets
   the board.
@@ -549,8 +552,11 @@ Hippos**, **I Spy**, **Mancala**, **Cornerstones**, **Mystery Guest**, **The Giz
 - While others wait for you there is a clock on your turn; when it runs out, a move is made for you.
 - **Monopoly** is the full game for 2 to 8: streets, stations, auctions, houses and hotels, mortgages, jail, both decks of cards and
   trading. Click a property on the board to read its deed.
-- **Jenga** and **Operation** want a steady hand: hold the left mouse button and move slowly. At Jenga, hold the right
-  button to look all the way round the tower, and use the wheel to come closer.
+- **Jenga** wants a steady hand: hold the left mouse button and move slowly. Hold the right button to look all the way
+  round the tower, and use the wheel to come closer.
+- **Operation:** choose one of three charts, then hold the mouse button on the part and draw it out through the cut
+  without touching the sides. One touch halves the pay, two botch it, and the next player can do it for double. Most
+  ailments have a trick of their own. Botch too many and the patient walks out.
 - **I Spy** has five books of ten pages: Toy Chest, Wizard's Study, Night Market, Under the Sea and Haunted Attic.
   Everyone at the table searches the same picture.
 - **Mancala** has three sets of rules to choose from: Kalah, Oware and Avalanche.
@@ -560,8 +566,11 @@ Hippos**, **I Spy**, **Mancala**, **Cornerstones**, **Mystery Guest**, **The Giz
   list or type your own. There are three guest lists: a masked ball, lagoon monsters and robots.
 - **Spellwright:** lay crossing words. Click the square where your word starts, click it again to go down instead of across,
   then click your tiles. The button says what the word is worth. With the spells add-on everyone has three spells, each once.
-- **The Quizzard’s Tower:** answer questions to climb. Pick a subject and how hard it may be: a harder question takes you
-  further up, or further down if you are wrong. There are packs on Magic, Skyrim, the NBA and food.
+- **The Quizzard’s Tower:** answer questions to fly up the tower. Pick a subject and how hard it may be: a harder question
+  takes you further up, or further down if you are wrong. The tower has 30 floors, or 20, 50 or 100 if you choose so. There
+  are packs on Magic, The Elder Scrolls, the NBA, America, the 80s, the 90s, the 2000s, the 2010s and the early 2010s
+  internet. Play with all of them, some or just one: each
+  has 120 questions, and none comes twice before all of them were asked. **V** shows the whole tower.
 - **Hearth & Harbour:** settle the isles with houses, cities and roads, and trade for what you lack. Pick what to build below
   the board, then click one of the lights. Your cards lie on the right, and the sheet on the left says what everything costs.
   There are four maps, three of them with ships, and up to six can play. **Cities and raiders** adds guards, progress cards

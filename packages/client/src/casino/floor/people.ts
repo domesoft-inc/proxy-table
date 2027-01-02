@@ -1,10 +1,12 @@
-// The figures on the floor: the other players, and the dealers.
+// The figures on the floor: the other players, and the dealers and the house's own players.
 import * as THREE from 'three';
 import type { FloorWalker } from '@proxytable/shared';
 import { human } from './human/human.js';
 import { numberOf } from './human/look.js';
 import { fitText, painted } from './paint.js';
+import type { Placed } from './plan.js';
 import { live } from './play.js';
+import { player } from './model/player.js';
 
 export interface Figure {
   group: THREE.Group;
@@ -62,9 +64,10 @@ export function clear(object: THREE.Object3D): void {
   object.traverse((o) => {
     const { geometry, material } = o as Partial<THREE.Mesh>;
     if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
-    // Every sprite shares one geometry of the library's own.
-    if (!(o instanceof THREE.Sprite)) geometry?.dispose();
+    // Every sprite shares one geometry of the library's own, and the players share theirs among them.
+    if (!(o instanceof THREE.Sprite) && !geometry?.userData.shared) geometry?.dispose();
     for (const m of Array.isArray(material) ? material : material ? [material] : []) {
+      if (m.userData.shared) continue;
       for (const value of Object.values(m)) if (value instanceof THREE.Texture) value.dispose();
       m.dispose();
     }
@@ -74,7 +77,7 @@ export function clear(object: THREE.Object3D): void {
 /** The other players on the floor, each gliding to where they were last heard to be. */
 export class Crowd {
   readonly group = new THREE.Group();
-  private readonly people = new Map<number, { figure: Figure; tag: THREE.Sprite; now: FloorWalker }>();
+  private readonly people = new Map<number, { figure: Pick<Figure, 'group' | 'move'>; tag: THREE.Sprite; now: FloorWalker }>();
 
   /** `playing` gives a game's name for its kind. */
   constructor(private readonly playing: (kind: string) => string | undefined, private readonly sits: (kind: string) => boolean) {}
@@ -90,7 +93,7 @@ export class Crowd {
       return game ? `Playing ${game}` : '';
     };
     if (!person) {
-      person = { figure: figure(this.looks(walker)), tag: nameTag(walker.name, doing(walker)), now: walker };
+      person = { figure: player(this.looks(walker)), tag: nameTag(walker.name, doing(walker)), now: walker };
       const { group } = person.figure;
       group.add(person.tag);
       group.position.set(walker.x, 0, walker.z);
@@ -105,13 +108,19 @@ export class Crowd {
     person.now = walker;
   }
 
-  /** A friend looks the same each time; two of one name do not look like twins. */
-  private looks({ id, name }: FloorWalker): number {
+  /** Everyone has a figure of their own that stays with their profile. Without one it goes by the name, and two of one name do not look like twins. */
+  private looks({ id, name, look }: FloorWalker): number {
+    if (look !== undefined) return look;
     return [...this.people.values()].some((p) => p.now.name === name) ? numberOf(`${name} ${id}`) : numberOf(name);
   }
 
   name(id: number): string | undefined {
     return this.people.get(id)?.now.name;
+  }
+
+  /** Where the others are who play something. */
+  placed(): Placed[] {
+    return [...this.people.values()].flatMap(({ now }) => (now.game ? [{ id: now.id, x: now.x, z: now.z, own: now.place === 'own' }] : []));
   }
 
   drop(id: number): void {
@@ -145,7 +154,7 @@ export class Crowd {
       position.z += dz * part;
       const turn = Math.atan2(Math.sin(now.yaw - rotation.y), Math.cos(now.yaw - rotation.y));
       rotation.y += turn * Math.min(1, dt * 10);
-      f.move(dt, far > 0.02 ? Math.min(7, (far * part) / Math.max(dt, 0.001)) : 0, !!now.game && this.sits(now.game));
+      f.move(dt, far > 0.02 ? Math.min(7, (far * part) / Math.max(dt, 0.001)) : 0, !!now.game && now.place !== 'stands' && this.sits(now.game));
     }
   }
 }

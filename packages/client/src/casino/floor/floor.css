@@ -2,6 +2,7 @@
 .cs-3d { position: relative; height: 100%; overflow: hidden; background: #0a0408; color: #fff4d6; user-select: none; }
 .cs-3d > canvas { position: relative; }
 .cs-3d canvas { display: block; width: 100%; height: 100%; outline: none; }
+.cs-3d-wait { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; margin: 0; background: #0a0408; font-size: 22px; }
 .cs-3d-dot { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255, 255, 255, 0.75); box-shadow: 0 0 3px #000; pointer-events: none; }
 .cs-3d-people { position: absolute; right: 18px; top: 16px; margin: 0; padding: 8px 14px; border-radius: 20px; background: rgba(16, 6, 14, 0.78); font-size: 14px; pointer-events: none; }
 .cs-3d-purse { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 2px; padding: 10px 16px; border: 2px solid #e8b64a; border-radius: 12px; background: rgba(16, 6, 14, 0.85); font-size: 13px; pointer-events: none; }
@@ -121,6 +122,13 @@ body.pt-motion-off .cs-3d-help, body.pt-motion-minimal .cs-3d-help { transition-
 .cs-arcade-clock:empty { display: none; }
 .cs-arcade-next { font-size: 13px; opacity: 0.85; }
 .cs-arcade-say { min-width: 150px; color: #7ff3ff; font-weight: 700; text-align: left; }
+.cs-steps { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.cs-steps-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; font-size: 13px; }
+.cs-steps select { max-width: 260px; }
+.cs-steps label { display: inline-flex; align-items: center; gap: 6px; }
+.cs-steps input[type='range'] { width: 110px; }
+.cs-steps b { min-width: 48px; }
+.cs-steps small { max-width: 560px; opacity: 0.8; }
 .cs-arcade-alone { padding: 0; overflow: hidden; background: #0a0414; }
 .cs-arcade-alone canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cs-arcade-alone > .st-btn { position: absolute; left: 16px; top: 16px; }

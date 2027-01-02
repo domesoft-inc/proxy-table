@@ -1,5 +1,5 @@
 // The billiards tables: two to four seats each, held in memory only. The server works out every shot.
-import { POOL_SEATS, isPlayerId, rack, shoot, type PoolClientMsg, type PoolServerMsg, type PoolState, type PoolTableInfo } from '@proxytable/shared';
+import { POOL_SEATS, isPlayerId, rack, readAim, shoot, type PoolClientMsg, type PoolServerMsg, type PoolState, type PoolTableInfo } from '@proxytable/shared';
 
 export interface PoolSocket {
   send(msg: PoolServerMsg): unknown;
@@ -99,6 +99,13 @@ export class PoolHall<T> {
       this.tell(table, { ...shot, from });
       return true;
     }
+    if (m.a === 'aim') {
+      // Too late or out of turn is no fault of the sender's: the table moved on while it was on its way.
+      if (!mine || this.shooter(mine.table) !== mine.seat || mine.table.state.winner !== null) return true;
+      const aim = readAim(m.aim);
+      for (const s of mine.table.seats) if (s?.conn && s.conn !== conn) s.conn.send({ t: 'poolAim', seat: mine.seat, aim });
+      return true;
+    }
     if (m.a === 'again') {
       if (!mine || mine.table.state.winner === null) return refuse('The game is not over.');
       mine.table.breaker = mine.table.breaker === 0 ? 1 : 0;
@@ -177,7 +184,7 @@ export class PoolHall<T> {
     const here = table.seats.map((s) => !!s?.conn);
     const shooter = this.shooter(table);
     table.seats.forEach((s, seat) => {
-      s?.conn?.send({ t: 'poolTable', id: table.id, seat, names: this.names(table), here, shooter, state: table.state, ...(shot ? { shot } : {}) });
+      s?.conn?.send({ t: 'poolTable', id: table.id, seat, names: this.names(table), here, shooter, state: table.state, aims: true, ...(shot ? { shot } : {}) });
     });
   }
 }

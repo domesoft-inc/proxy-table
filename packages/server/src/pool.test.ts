@@ -44,6 +44,22 @@ describe('the pool hall', () => {
     late.say({ a: 'sit', table, name: 'Cy', key: 'k', playerId: late.playerId });
     expect(late.last()).toMatchObject({ text: 'That table is gone.' });
   });
+  it('shows the others how the one whose shot it is aims, and nobody else', () => {
+    const { player } = setup();
+    const ann = player('ann');
+    const bo = player('bo');
+    ann.say({ a: 'open', name: 'Ann', key: 'k', playerId: ann.playerId });
+    bo.say({ a: 'sit', table: (ann.last() as { id: string }).id, name: 'Bo', key: 'k', playerId: bo.playerId });
+    const before = ann.got.length;
+    expect(ann.say({ a: 'aim', aim: { x: 50, y: 50, dx: 0, dy: 4, pull: 3 } })).toBe(true);
+    expect(bo.last()).toEqual({ t: 'poolAim', seat: 0, aim: { x: 50, y: 50, dx: 0, dy: 1, pull: 1 } });
+    expect(ann.say({ a: 'aim', aim: { x: 'left' } })).toBe(true);
+    expect(bo.last()).toEqual({ t: 'poolAim', seat: 0, aim: null });
+    // Out of turn it goes nowhere, and is held against nobody.
+    expect(bo.say({ a: 'aim', aim: { x: 1, y: 1, dx: 1, dy: 0, pull: 0 } })).toBe(true);
+    expect(ann.got).toHaveLength(before);
+  });
+
   it('seats four, two a side, partners shooting in turn, and frees the seat of one who gets up', () => {
     const { player } = setup();
     const four = ['a1', 'b1', 'c1', 'd1', 'e1'].map(player);

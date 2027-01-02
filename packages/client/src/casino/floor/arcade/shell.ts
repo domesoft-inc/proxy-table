@@ -35,7 +35,7 @@ export interface Glass {
   h: number;
   /** The whole of it, for the eyes. */
   view(host: Host): View;
-  /** Paints it: at most `rate` times a second for those far off. */
+  /** Paints it, less often the farther off you are; `away` is 0 for whoever plays at it. */
   paint(dt: number, away: number, draw: (g: CanvasRenderingContext2D) => void): void;
   /** Where the player points, in dots. */
   under(at: (mesh: THREE.Mesh) => THREE.Intersection | null): { x: number; y: number } | null;
@@ -64,7 +64,7 @@ export function glassOn(group: THREE.Object3D, W: number, H: number, w: number, 
       since += dt;
       // From the other room there is nothing to see.
       if (!blank && (away > 34 || (away > 0 && !seen))) return;
-      if (since < (away > 22 ? 1 : away > 14 ? 0.3 : away > 9 ? 0.12 : 1 / 70)) return;
+      if (since < (away > 22 ? 1 : away > 14 ? 0.3 : away > 9 ? 0.12 : away > 0 ? 1 / 24 : 1 / 70)) return;
       since = 0;
       seen = false;
       blank = false;

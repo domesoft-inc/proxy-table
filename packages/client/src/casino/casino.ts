@@ -36,7 +36,11 @@ export function openCasino(root: HTMLElement, onClose: () => void): void {
         // The casino was closed while it loaded.
         if (!wait.isConnected) return;
         wait.remove();
-        openFloor(root, onClose, list);
+        openFloor(root, onClose, list).catch((error: unknown) => {
+          console.warn('The hall could not be opened.', error);
+          root.querySelector('.cs-3d')?.remove();
+          openLobby(root, onClose, walk);
+        });
       },
       () => {
         if (!wait.isConnected) return;

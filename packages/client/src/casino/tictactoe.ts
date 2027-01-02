@@ -148,7 +148,10 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void, machine?: 
       next();
       if (done && done !== 'draw') {
         if (careless === null) jingle(false);
-        else if (done === mine) pay(careless > 0 ? 'easy' : 'hard', table.said);
+        else if (done === mine) {
+          void act({ k: 'won', game: 'ttt' });
+          pay(careless > 0 ? 'easy' : 'hard', table.said);
+        }
         else setTimeout(womp, 500);
       }
     }
@@ -231,7 +234,10 @@ export function openTicTacToe(root: HTMLElement, onClose: () => void, machine?: 
       const words = done === 'draw' ? 'A draw.' : done ? (done === msg.mark ? 'You win!' : `${other || 'They'} wins.`)
         : !other ? 'Waiting for someone to play against.' : myTurn ? 'Your turn.' : `${other}'s turn.`;
       table.show(msg.board, words, myTurn, { table: msg.id, seat: msg.seat });
-      if (live && done === msg.mark) pay('friend', table.said);
+      if (live && done === msg.mark) {
+        void act({ k: 'won', game: 'ttt' });
+        pay('friend', table.said);
+      }
       live = !done && !!other;
     }
 

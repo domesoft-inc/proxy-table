@@ -1,13 +1,10 @@
-// The arcade's smaller video games: Star Skirmish, Raccoon Rush, Tilt Tower and Step Riot.
+// The arcade's smaller video games: Star Skirmish, Raccoon Rush and Tilt Tower.
 import * as THREE from 'three';
-import { audioContext } from '../../../audio/context.js';
-import { duckMusic } from '../../../audio/musicPlayer.js';
-import { gainFor } from '../../../audio/volumes.js';
-import { blip, clack, deny, explosion, flick, rise, strike, thunk, tick as tock } from '../../sound.js';
-import { CHROME, DARK, GOLD, glow, type Kit } from '../kit.js';
-import { straightOn, type Offer } from '../play.js';
+import { blip, deny, explosion, flick, rise, strike, thunk, tick as tock } from '../../sound.js';
+import { type Kit } from '../kit.js';
+import { type Offer } from '../play.js';
 import { arcadeStand, type Round } from './cabin.js';
-import { TAU, attract, caption, clamp, flatten, glassOn, marquee, topBar, upright } from './shell.js';
+import { TAU, attract, clamp, topBar, upright } from './shell.js';
 
 const W = 1280;
 const H = 800;
@@ -311,11 +308,35 @@ export function crossing(kit: Kit, group: THREE.Group, offer: Offer): void {
           for (let k = 0; k < 4; k++) g.fillRect(x - l.size / 2 + 6, y(row) - h / 2 + 5 + k * 13, l.size - 12, 8);
         }
       }
+      // The squares everyone hops on, and a mark on those one hop away.
+      g.strokeStyle = l.kind === 2 ? 'rgba(255, 255, 255, 0.07)' : 'rgba(255, 255, 255, 0.13)';
+      g.lineWidth = 2;
+      g.beginPath();
+      for (let c = 0; c <= COLS; c++) {
+        g.moveTo(at(c) - 48, top);
+        g.lineTo(at(c) - 48, top + LANE);
+      }
+      g.moveTo(0, top);
+      g.lineTo(W, top);
+      g.stroke();
+      const here = lane(s.seed, s.row).kind === 2;
+      const aside = row === s.row ? [-96, 96].map((d) => (here ? s.x : at(s.col)) + d).filter((x) => x > 0 && x < W) : [];
+      // Off a raft you land in the nearest square; onto one you go straight ahead.
+      const ahead = Math.abs(row - s.row) === 1 ? [here && l.kind !== 2 ? at(clamp(Math.round((s.x - W / 2) / 96 + (COLS - 1) / 2), 0, COLS - 1)) : here ? s.x : at(s.col)] : [];
+      if (s.left < 0) for (const x of [...aside, ...ahead]) {
+        g.fillStyle = 'rgba(255, 246, 170, 0.16)';
+        g.strokeStyle = 'rgba(255, 246, 170, 0.85)';
+        g.lineWidth = 4;
+        g.beginPath();
+        g.roundRect(x - 42, top + 8, 84, LANE - 16, 14);
+        g.fill();
+        g.stroke();
+      }
       if (row === Math.round(s.z)) raccoon(g, s.x, y(s.z), Math.min(1, Math.abs(s.z - s.row) + Math.abs(s.x - at(s.col)) / 96));
     }
   };
   offer(arcadeStand<Rush>('crossing', 'Raccoon Rush', {
-    how: 'Hop with WASD or the arrow keys. Dodge the traffic, ride the rafts, grab the pizza slices. Do not dawdle: the night creeps up behind you.',
+    how: 'Hop with WASD or the arrow keys: the yellow squares show where you would land. Dodge the traffic, ride the rafts, grab the pizza slices. Do not dawdle: the night creeps up behind you.',
     fresh: () => ({ score: 0, left: -1, over: false, say: 'Go!', col: 6, row: 0, x: at(6), z: 0, far: 0, eye: 0, seed: Math.floor(Math.random() * 1e6), time: 0, got: [] }),
     place: STAND,
     view: (host) => glass.view(host),
@@ -492,213 +513,4 @@ export function tower(kit: Kit, group: THREE.Group, offer: Offer): void {
       });
     },
   }));
-}
-
-// ---- Step Riot: arrows rise to a beat of our own making; step on them as they cross the line --------
-
-const BEAT = 60 / 128;
-const STEPS_S = 62;
-const WAYS = [['KeyA', 'ArrowLeft'], ['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp'], ['KeyD', 'ArrowRight']] as const;
-const HUES = ['#ff5f9e', '#39d5ff', '#5cf08a', '#ffb52e'];
-interface Steps extends Round {
-  time: number;
-  /** beat, which arrow, done (0 no, 1 hit, 2 missed) */
-  notes: number[][];
-  combo: number; most: number;
-  /** For each arrow how lately it was hit, and how well the last step went. */
-  lit: number[];
-  judged: string;
-  since: number;
-}
-/** The tune: a bass line, a lead and drums, written for this cabinet. */
-function tune(): { stop(): void } | null {
-  const volume = gainFor('music');
-  const audio = volume > 0 ? audioContext() : null;
-  if (!audio) return null;
-  const out = audio.createGain();
-  out.gain.value = volume * 0.5;
-  out.connect(audio.destination);
-  const from = audio.currentTime + 0.05;
-  const note = (at: number, hz: number, long: number, wave: OscillatorType, loud: number, to?: number): void => {
-    const osc = audio.createOscillator();
-    const gain = audio.createGain();
-    osc.type = wave;
-    osc.frequency.setValueAtTime(hz, from + at);
-    if (to) osc.frequency.exponentialRampToValueAtTime(to, from + at + long);
-    gain.gain.setValueAtTime(loud, from + at);
-    gain.gain.exponentialRampToValueAtTime(0.001, from + at + long);
-    osc.connect(gain).connect(out);
-    osc.start(from + at);
-    osc.stop(from + at + long);
-  };
-  const roots = [57, 53, 60, 55, 57, 62, 53, 52];
-  const lead = [12, 15, 19, 15, 22, 19, 15, 10, 12, 19, 24, 22, 19, 15, 17, 14];
-  const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
-  let made = 0;
-  const bars = Math.ceil(STEPS_S / (BEAT * 4));
-  // A bar or two ahead at a time.
-  const more = (): void => {
-    while (made < bars && made * BEAT * 4 < audio.currentTime - from + 3) {
-      const root = roots[made % roots.length]!;
-      for (let k = 0; k < 8; k++) {
-        const at = (made * 4 + k / 2) * BEAT;
-        note(at, hz(root - 24 + (k % 4 === 3 ? 12 : 0)), 0.2, 'sawtooth', 0.22);
-        if (k % 2 === 0) note(at, 150, 0.16, 'sine', 0.8, 42);
-        else note(at, 5200, 0.03, 'square', 0.05);
-        if (k === 2 || k === 6) note(at, 320, 0.12, 'triangle', 0.35, 90);
-        if (made > 1) note(at, hz(root + lead[(made * 3 + k) % lead.length]!), 0.22, 'square', 0.07);
-      }
-      made += 1;
-    }
-  };
-  more();
-  const timer = setInterval(more, 700);
-  return {
-    stop() {
-      clearInterval(timer);
-      out.gain.setTargetAtTime(0, audio.currentTime, 0.08);
-      setTimeout(() => out.disconnect(), 600);
-    },
-  };
-}
-export function steps(kit: Kit, group: THREE.Group, offer: Offer): (t: number) => void {
-  // The stage: four lit arrows in a steel floor, a rail behind, the screen beyond.
-  kit.box(2.3, 0.18, 1.7, DARK, 0, 0.09, 0.55);
-  kit.box(2.36, 0.05, 1.76, GOLD, 0, 0.16, 0.55);
-  const pads = HUES.map((c, i) => {
-    const material = glow(c, 0.5).clone();
-    const [x, z] = [[-0.55, 0], [0, 0.5], [0, -0.5], [0.55, 0]][i]!;
-    kit.box(0.5, 0.04, 0.46, CHROME, x!, 0.185, 0.55 + z!);
-    const arrow = new THREE.Shape([[0, 0.17], [0.17, 0], [0.07, 0], [0.07, -0.16], [-0.07, -0.16], [-0.07, 0], [-0.17, 0]].map(([a, b]) => new THREE.Vector2(a, b)));
-    const m = kit.mesh(new THREE.ShapeGeometry(arrow), material, x!, 0.208, 0.55 + z!);
-    m.rotation.set(-Math.PI / 2, 0, [Math.PI / 2, Math.PI, 0, -Math.PI / 2][i]!);
-    m.userData.live = true;
-    return material;
-  });
-  for (const s of [-1, 1]) {
-    kit.cylinder(0.03, 0.03, 1, CHROME, s * 0.7, 0.68, 1.32, 12);
-    // Loudspeakers.
-    kit.box(0.5, 2.5, 0.5, DARK, s * 1.0, 1.25, -0.6);
-    for (const [y, r] of [[0.5, 0.2], [1.05, 0.2], [1.55, 0.13], [1.95, 0.1]] as const) {
-      kit.mesh(new THREE.TorusGeometry(r, 0.025, 8, 28), glow(HUES[y > 1.3 ? 1 : 0]!, 1.2), s, y, -0.34);
-      kit.cylinder(r * 0.8, r * 0.5, 0.05, DARK, s, y, -0.35, 24).rotation.x = Math.PI / 2;
-    }
-  }
-  kit.cylinder(0.03, 0.03, 1.4, CHROME, 0, 1.18, 1.32, 12).rotation.z = Math.PI / 2;
-  flatten(kit, [[-0.85, 0], [-0.4, 0], [-0.4, 1], [-0.5, 1.1], [-0.55, 2.5], [-0.85, 2.5]], 1.5, DARK);
-  marquee(kit, 'STEP RIOT', '#ff5f9e', 2.4, 0.46, 0, 2.78, -0.5);
-  const glass = glassOn(group, 1024, 832, 1.42, 0, 1.78, -0.47, -0.04);
-  let t = 0;
-  let music: { stop(): void } | null = null;
-  const X = (i: number): number => 512 + (i - 1.5) * 170;
-  const LINE = 150;
-  const arrow = (g: G, x: number, y: number, way: number, colour: string, r = 58): void => {
-    g.save();
-    g.translate(x, y);
-    g.rotate([-Math.PI / 2, Math.PI, 0, Math.PI / 2][way]!);
-    g.beginPath();
-    for (const [a, b] of [[0, -1], [1, 0], [0.42, 0], [0.42, 1], [-0.42, 1], [-0.42, 0], [-1, 0]] as const) g.lineTo(a * r, b * r);
-    g.closePath();
-    g.fillStyle = colour;
-    g.fill();
-    g.lineWidth = 7;
-    g.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-    g.stroke();
-    g.restore();
-  };
-  const chart = (): number[][] => {
-    const notes: number[][] = [];
-    let was = 0;
-    for (let beat = 8; beat < STEPS_S / BEAT - 4; beat += beat < 40 ? 1 : 0.5) {
-      const whole = Number.isInteger(beat);
-      if (Math.random() > (whole ? 0.86 : 0.34)) continue;
-      let way = Math.floor(Math.random() * 4);
-      if (way === was) way = (way + 1 + Math.floor(Math.random() * 3)) % 4;
-      was = way;
-      notes.push([beat, way, 0]);
-      if (beat > 70 && beat % 4 === 0 && Math.random() < 0.6) notes.push([beat, (way + 1 + Math.floor(Math.random() * 3)) % 4, 0]);
-    }
-    return notes;
-  };
-  offer(arcadeStand<Steps>('steps', 'Step Riot', {
-    how: 'Press the arrow keys (or WASD) as each arrow crosses the line, to the beat. A long run of hits multiplies your points.',
-    fresh: () => ({ score: 0, left: STEPS_S, over: false, say: 'Get ready…', time: 0, notes: chart(), combo: 0, most: 0, lit: [0, 0, 0, 0], judged: '', since: 9 }),
-    place: { x: 0, z: 0.6, yaw: 0 },
-    view: (host) => straightOn(glass.mesh, glass.w, glass.h, host.aspect(), host.below(), 1.08),
-    play(on) {
-      music?.stop();
-      music = on ? tune() : null;
-      duckMusic(on, 'steps');
-    },
-    tick(s, dt, hand) {
-      s.time += dt;
-      s.since += dt;
-      s.lit = s.lit.map((v) => Math.max(0, v - dt * 4));
-      const beat = s.time / BEAT;
-      const judge = (words: string, points: number): void => {
-        s.judged = words;
-        s.since = 0;
-        if (points) {
-          s.combo += 1;
-          s.most = Math.max(s.most, s.combo);
-          s.score += points * Math.min(4, 1 + Math.floor(s.combo / 15));
-        } else s.combo = 0;
-        s.say = s.combo > 4 ? `${s.combo} in a row` : words;
-      };
-      WAYS.forEach((codes, way) => {
-        if (!hand.tapped(...codes)) return;
-        const n = s.notes.find((it) => !it[2] && it[1] === way && Math.abs(it[0]! - beat) * BEAT < 0.16);
-        if (!n) return tock();
-        const off = Math.abs(n[0]! - beat) * BEAT;
-        n[2] = 1;
-        s.lit[way] = 1;
-        judge(off < 0.05 ? 'PERFECT' : off < 0.1 ? 'GREAT' : 'OK', off < 0.05 ? 50 : off < 0.1 ? 30 : 15);
-        clack();
-      });
-      for (const n of s.notes) if (!n[2] && (beat - n[0]!) * BEAT > 0.17) {
-        n[2] = 2;
-        judge('MISS', 0);
-      }
-      s.notes = s.notes.filter((n) => n[0]! > beat - 3);
-      if (s.left <= 0) s.over = true;
-    },
-    draw(s, dt, away) {
-      t += dt;
-      pads.forEach((p, i) => void (p.emissiveIntensity = s ? 0.35 + s.lit[i]! * 3 : 0.4 + 1.4 * Math.max(0, Math.sin(t * 4 - i * 1.6))));
-      glass.paint(dt, away, (g) => {
-        const beat = (s?.time ?? t) / BEAT;
-        const pulse = 1 - (beat % 1);
-        const ground = g.createRadialGradient(512, 420, 40, 512, 420, 700);
-        ground.addColorStop(0, `hsl(${(beat * 6) % 360} 70% ${22 + pulse * 14}%)`);
-        ground.addColorStop(1, '#080418');
-        g.fillStyle = ground;
-        g.fillRect(0, 0, 1024, 832);
-        for (let i = 0; i < 12; i++) {
-          g.save();
-          g.translate(512, 420);
-          g.rotate((i / 12) * TAU + t * 0.2);
-          poly(g, 'rgba(255, 255, 255, 0.035)', 0, 0, 900, -90, 900, 90);
-          g.restore();
-        }
-        for (let i = 0; i < 4; i++) {
-          g.fillStyle = 'rgba(0, 0, 0, 0.3)';
-          g.fillRect(X(i) - 78, 0, 156, 832);
-          arrow(g, X(i), LINE, i, s && s.lit[i]! > 0 ? HUES[i]! : 'rgba(255, 255, 255, 0.14)', 58 + (s?.lit[i] ?? 0) * 12);
-        }
-        const notes = s?.notes ?? Array.from({ length: 8 }, (_, i) => [Math.floor(beat) + i, (Math.floor(beat) + i) * 7 % 4, 0]);
-        for (const [when, way, done] of notes) {
-          const y = LINE + (when! - beat) * 190;
-          if (done === 1 || y > 900 || y < -80) continue;
-          g.globalAlpha = done === 2 ? 0.3 : 1;
-          arrow(g, X(way!), y, way!, HUES[way!]!);
-          g.globalAlpha = 1;
-        }
-        if (!s) return attract(g, 1024, 832, 'STEP RIOT', '#ff9ec6', t);
-        if (s.since < 0.6) caption(g, s.judged, 512, 440, 84 + (0.6 - s.since) * 40, s.judged === 'MISS' ? '#ff5f7a' : '#ffe58a');
-        if (s.combo > 4) caption(g, `${s.combo}`, 512, 520, 74, '#7ff3ff');
-        caption(g, `${Math.round(s.score)}`, 28, 780, 54, '#ffffff', 'left');
-      });
-    },
-  }));
-  return () => {};
 }

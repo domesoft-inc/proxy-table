@@ -42,7 +42,10 @@ function fromAbove(table: PoolTable): PoolFace {
   power.max = '100';
   power.value = '60';
   power.setAttribute('aria-label', 'Strength of the shot');
-  power.addEventListener('input', () => paint());
+  power.addEventListener('input', () => {
+    tell();
+    paint();
+  });
   const strength = make('label', 'cs-controls');
   strength.append(make('span', 'cs-label', 'STRENGTH'), power);
   const spotOf = (e: MouseEvent): Spot => {
@@ -51,6 +54,7 @@ function fromAbove(table: PoolTable): PoolFace {
   };
   canvas.addEventListener('pointermove', (e) => {
     aim = spotOf(e as PointerEvent);
+    tell();
     if (!table.rolling) paint();
   });
   canvas.addEventListener('click', (e) => {
@@ -62,6 +66,12 @@ function fromAbove(table: PoolTable): PoolFace {
     const way = { x: aim.x - cue.x, y: aim.y - cue.y };
     if (Math.hypot(way.x, way.y) >= 0.5) table.strike(way, Number(power.value) / 100);
   });
+
+  function tell(): void {
+    const cue = table.placing() ? aim : table.cue();
+    if (!aim || !cue) return;
+    table.aiming({ x: cue.x, y: cue.y, dx: aim.x - cue.x, dy: aim.y - cue.y, pull: Number(power.value) / 100 });
+  }
 
   function ball(n: number, x: number, y: number): void {
     const c = draw2d!;
@@ -105,10 +115,10 @@ function fromAbove(table: PoolTable): PoolFace {
   }
 
   /** The line of the shot, up to the first thing it would reach, and the cue behind the ball. */
-  function aimLine(cue: Spot): void {
+  function aimLine(cue: Spot, at2: Spot, pull: number): void {
     const c = draw2d!;
-    const dx = aim!.x - cue.x;
-    const dy = aim!.y - cue.y;
+    const dx = at2.x - cue.x;
+    const dy = at2.y - cue.y;
     const far = Math.sqrt(dx * dx + dy * dy);
     if (far < 0.5) return;
     const ux = dx / far;
@@ -127,7 +137,7 @@ function fromAbove(table: PoolTable): PoolFace {
     c.arc(...at(Math.max(0, reach)), BALL_R * S, 0, Math.PI * 2);
     c.stroke();
     // The cue draws further back the harder the shot.
-    const back = BALL_R + 1 + (Number(power.value) / 100) * 14;
+    const back = BALL_R + 1 + pull * 14;
     c.lineCap = 'round';
     for (const [from, to, width, colour] of [[back, back + 80, 9, '#c99a55'], [back, back + 3, 9, '#e9f2ff'], [back + 52, back + 80, 11, '#3a1c08']] as const) {
       c.strokeStyle = colour;
@@ -178,11 +188,16 @@ function fromAbove(table: PoolTable): PoolFace {
     state.balls.forEach((b, i) => {
       if (i > 0 && !b.down) ball(i, b.x, b.y);
     });
+    const { theirs } = table;
+    if (theirs) {
+      ball(0, theirs.x, theirs.y);
+      return aimLine(theirs, { x: theirs.x + theirs.dx, y: theirs.y + theirs.dy }, theirs.pull);
+    }
     const cue = table.cue();
     if (table.placing() && aim && freeSpot(state.balls, aim.x, aim.y)) ball(0, aim.x, aim.y);
     else if (cue) {
       ball(0, cue.x, cue.y);
-      if (table.myShot() && aim) aimLine(cue);
+      if (table.myShot() && aim) aimLine(cue, aim, Number(power.value) / 100);
     }
   }
 

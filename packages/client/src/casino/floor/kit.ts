@@ -12,11 +12,20 @@ export const CHROME = new THREE.MeshStandardMaterial({ color: '#dfe5ee', metalne
 const FOOT = new THREE.MeshStandardMaterial({ color: '#8d939d', metalness: 0.6, roughness: 0.6 });
 export const WOOD = new THREE.MeshStandardMaterial({ color: '#5a2814', roughness: 0.4 });
 export const FELT = new THREE.MeshStandardMaterial({ color: '#12703f', roughness: 0.95 });
-/** One material for each look, so that what shares it can be drawn at once (still.ts). */
+/**
+ * Plain colours, without a picture and the same for good: what is made of them can all be drawn at once
+ * (still.ts). So never change one of these; take a `clone()`, which is not plain, and change that.
+ */
+const plain = new WeakSet<THREE.Material>([GOLD, DARK, CHROME, FOOT, WOOD, FELT]);
+export const isPlain = (material: THREE.Material): boolean => plain.has(material);
+/** One material for each look. */
 const mixed = new Map<string, THREE.MeshStandardMaterial>();
 function mix(key: string, make: () => THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   let material = mixed.get(key);
-  if (!material) mixed.set(key, (material = make()));
+  if (!material) {
+    mixed.set(key, (material = make()));
+    plain.add(material);
+  }
   return material;
 }
 export const paint = (color: string, roughness = 0.3, metalness = 0.1): THREE.MeshStandardMaterial => mix(`${color} ${roughness} ${metalness}`, () => new THREE.MeshStandardMaterial({ color, roughness, metalness }));

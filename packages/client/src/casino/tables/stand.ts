@@ -27,8 +27,10 @@ function inTurn<T>(move: () => Promise<T>): Promise<T> {
 const TELL_MS = 3200;
 /** What lies on a table, and the names over it, are lower than this; its sign is higher. */
 const CLEAR = 1.75;
+/** How far behind a chair one waits. */
+const BEHIND = 1.15;
 /** What the button to another view says. */
-const VIEWS: Record<Angle, string> = { seat: 'View: from your chair', top: 'View: from above', near: 'View: up close' };
+const VIEWS: Record<Angle, string> = { seat: 'View: from your chair', top: 'View: from above', near: 'View: up close', far: 'View: all of it' };
 const BUYS = [100, 250, 500, 1000, 2500, 5000];
 
 interface Look { table: string; v: object | null; chairs: TableState['chairs']; phase: TableState['phase']; turn: readonly number[]; winners: readonly number[] | null }
@@ -71,9 +73,11 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
     }
   };
   draw();
+  pieces.rest();
 
   function sit(host: Host): Played {
     playing = true;
+    pieces.wake();
     seen = bare();
     const s = seen;
     s.angle = liked();
@@ -235,7 +239,11 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
       if (s.mine && !was.mine && before) bell();
       if (msg.winners && !before?.winners && before) {
         if (!msg.winners.length) draws();
-        else if (msg.seat !== null) msg.winners.includes(msg.seat) ? jingle(false) : womp();
+        else if (msg.seat !== null) {
+          const won = msg.winners.includes(msg.seat);
+          won ? jingle(false) : womp();
+          if (won && !game.cash) void act({ k: 'won', game: set.kind });
+        }
       }
       if (game.cash) keepChips();
       host.show({ table: set.kind, v: msg.pub, chairs: msg.chairs, phase: msg.phase, turn: msg.turn, winners: msg.winners } satisfies Look, {});
@@ -411,7 +419,13 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
         if (code === 'KeyV' && angles.length > 1) return turnTo(), true;
         return !!set.keys?.includes(code) && (set.key?.(s, code), true);
       },
-      stand: () => set.place(s.seat ?? 0, s.n || game.seats[0]!),
+      stand() {
+        const n = s.n || game.seats[0]!;
+        if (s.seat !== null) return { ...set.place(s.seat, n), own: true };
+        // No chair yet: behind the first one, out of everybody's.
+        const { x, z, yaw } = set.place(0, n);
+        return { x: x + Math.sin(yaw) * BEHIND, z: z + Math.cos(yaw) * BEHIND, yaw, waits: true };
+      },
       move(dt) {
         set.frame?.(s, dt);
       },
@@ -480,6 +494,7 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
     },
     move(dt, away) {
       if (playing || away < 16) pieces.move(dt);
+      if (!playing && !seen.v) pieces.rest();
     },
     sit,
   });

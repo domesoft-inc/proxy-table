@@ -180,11 +180,11 @@ const lyingOn = (book: number, page: number): Lying[] => {
   if (known.key !== key) known = { key, lying: layOut(book, page) };
   return known.lying;
 };
-const places = (seat: number): number => [0, -0.75, 0.75, 1.5][seat] ?? 0;
+const places = (seat: number): number => [0, -1, 1, 1.5][seat] ?? 0;
 export const ISPY_SET: TableSet<View> = {
   kind: 'ispy',
   build(kit) {
-    squareTable(kit, 2.1, 1.1, '#3a2a5a', [[0, 1], [-0.75, 1], [0.75, 1]]);
+    squareTable(kit, 2.1, 1.1, '#3a2a5a', [[0, 1], [-1, 1], [1, 1], [1.55, -0.05]]);
     // The stand that holds the book up.
     const back = kit.box(W + 0.14, 0.04, H + 0.1, WOOD, ...tilted(AT, TILT, 0, -0.045, 0));
     back.rotation.order = 'YXZ';
@@ -281,7 +281,8 @@ export const ISPY_SET: TableSet<View> = {
     return { points: [...book, ...box3(-1, 1, TOP, TOP, -0.4, 0.5)], eye: new THREE.Vector3(places(s.seat ?? 0) * 0.5, 1.7, 1.35) };
   },
   angles: ['seat', 'near'],
-  place: (seat) => ({ x: places(seat), z: 1.05, yaw: 0 }),
+  // The fourth sits at the end.
+  place: (seat) => (seat === 3 ? { x: 1.6, z: -0.05, yaw: Math.PI / 2 } : { x: places(seat), z: 1.05, yaw: 0 }),
   rules: ['Read the riddle and find the eight things it names in the picture. Click each one. Everyone at the table looks at the same page and can find things.', 'There are five books with ten pages each. Turn the pages and change the book whenever you like; what you have found stays found.'],
   sound(before, now) {
     if (now.v.count !== before.v.count) rise(now.v.found.filter((f) => f !== null).length);

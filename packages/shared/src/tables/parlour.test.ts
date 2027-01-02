@@ -105,8 +105,8 @@ describe('Spellwright', () => {
   const board = (rows: Record<number, string>): WordsState => ({ wide: 11, board: 'star', cells: Array.from({ length: 11 }, (_, y) => (rows[y] ?? '').padEnd(11, '.')).join('') }) as WordsState;
   const lay = (at: number, word: string, step = 1): { at: number; letter: string }[] => [...word].map((letter, i) => ({ at: at + i * step, letter }));
   it('knows words from nonsense', () => {
-    for (const w of ['za', 'qi', 'wizard', 'abandoning', 'quiz', 'zoo']) expect([w, isWord(w)]).toEqual([w, true]);
-    for (const w of ['', 'zzz', 'wizar', 'aaa', 'xqj']) expect([w, isWord(w)]).toEqual([w, false]);
+    for (const w of ['za', 'qi', 'wizard', 'abandoning', 'quiz', 'zoo', 'aa', 'cwm', 'ew', 'oxyphenbutazone', 'emoji', 'smartwatches']) expect([w, isWord(w)]).toEqual([w, true]);
+    for (const w of ['', 'zzz', 'wizar', 'aaa', 'xqj', 'smartwatchs']) expect([w, isWord(w)]).toEqual([w, false]);
   });
   it('wants the first word over the middle, then words that join', () => {
     const s = board({});
@@ -148,7 +148,7 @@ describe('The Quizzard’s Tower', () => {
     const asked: string[] = [];
     for (const id of Object.keys(SUBJECTS)) {
       const levels = questionsOf(id).slice(1);
-      expect(levels.map((l) => l.length), id).toEqual(SUBJECTS[id]!.pack ? [8, 8, 8] : [12, 12, 12]);
+      expect(levels.map((l) => l.length), id).toEqual([40, 40, 40]);
       for (const q of levels.flat()) {
         expect(new Set([q.right, ...q.wrong]).size, q.ask).toBe(4);
         asked.push(q.ask);
@@ -157,7 +157,7 @@ describe('The Quizzard’s Tower', () => {
     expect(new Set(asked).size).toBe(asked.length);
   });
   it('is climbed with every pack, and tells no answer before its time', () => {
-    for (const pack of ['base', 'magic', 'all']) for (const top of [20, 27, 41]) for (const players of [1, 3, 6]) out(TABLE_GAMES.quiz, players, { pack, top }, 23 + top);
+    for (const pack of ['four', 'magic', 'all']) for (const top of [20, 30, 100]) for (const players of [1, 3, 6]) out(TABLE_GAMES.quiz, players, { pack, top }, 23 + top);
     const game = TABLE_GAMES.quiz;
     const s = game.deal(2, cleanOptions(game, {})!, seeded(4));
     game.play(s, s.turn, { subject: s.offer[0], level: 2 }, seeded(5));
@@ -165,6 +165,45 @@ describe('The Quizzard’s Tower', () => {
     game.play(s, s.turn, { answer: s.q.right }, seeded(5));
     expect(s.at[s.turn]).toBe(2);
     expect((game.see(s, 0) as any).q.right).toBe(s.q.right);
+  });
+  it('asks only of the pack that was picked, and nothing twice before all of it was asked', () => {
+    const game = TABLE_GAMES.quiz;
+    for (const pack of Object.keys(SUBJECTS)) {
+      const own = new Set(questionsOf(pack).flat().map((q) => q.ask));
+      expect(own.size).toBe(120);
+      const random = seeded(31);
+      const s = game.deal(6, cleanOptions(game, { pack, top: 100 })!, random);
+      const asked: string[] = [];
+      while (!game.over(s)) {
+        if (s.q && s.n > asked.length) asked.push(s.q.ask);
+        if (game.auto!(s) !== null) game.step!(s, random);
+        else expect(game.play(s, game.turn(s)[0]!, game.bot(s, game.turn(s)[0]!, random), random)).toBeUndefined();
+      }
+      expect(asked.length, pack).toBeGreaterThan(40);
+      expect(asked.filter((a) => !own.has(a)), pack).toEqual([]);
+      expect(new Set(asked.slice(0, 120)).size, pack).toBe(Math.min(120, asked.length));
+    }
+  });
+  it('is 30 floors unless you pick more, and its doors stop everyone', () => {
+    const game = TABLE_GAMES.quiz;
+    expect(cleanOptions(game, {})).toMatchObject({ top: 30, pack: 'all' });
+    const s = game.deal(1, cleanOptions(game, { top: 100, pack: 'nineties' })!, seeded(4));
+    expect(s.doors).toEqual(Array(10).fill('nineties'));
+    const answer = (right: boolean, level = 3): void => {
+      game.play(s, 0, { subject: s.offer[0], level }, seeded(5));
+      game.play(s, 0, { answer: right ? s.q.right : (s.q.right + 1) % 4 }, seeded(5));
+      if (s.phase === 'show') game.step!(s, seeded(6));
+    };
+    answer(true);
+    expect(s.at[0]).toBe(9);
+    answer(false, 1);
+    expect(s.at[0]).toBe(9);
+    answer(true, 1);
+    expect([s.at[0], s.safe[0]]).toEqual([12, 10]);
+    answer(false);
+    expect(s.at[0]).toBe(10);
+    for (let i = 0; i < 40 && s.won === null; i++) answer(true);
+    expect([s.at[0], s.won]).toEqual([100, 0]);
   });
 });
 

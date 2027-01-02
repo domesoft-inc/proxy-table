@@ -7,7 +7,7 @@ export const ARCADE = {
   bikes: { cost: 60, goals: [500, 700, 800, 810] },
   karts: { cost: 60, goals: [500, 700, 800, 815] },
   hoops: { cost: 30, goals: [40, 80, 120, 210] },
-  gridiron: { cost: 30, goals: [40, 80, 130, 2000] },
+  gridiron: { cost: 30, goals: [100, 200, 380, 560] },
   alley: { cost: 30, goals: [180, 280, 380, 700] },
   pusher: { cost: 30, goals: [10, 18, 28, 32] },
   bonk: { cost: 30, goals: [150, 260, 380, 1000] },
@@ -15,10 +15,22 @@ export const ARCADE = {
   hammer: { cost: 30, goals: [180, 240, 285, 295] },
   tower: { cost: 30, goals: [8, 14, 20, 40] },
   crypt: { cost: 30, goals: [200, 400, 650, 1400] },
-  steps: { cost: 30, goals: [3000, 6000, 9000, 18000] },
+  steps: { cost: 30, goals: [9_000, 13_000, 16_500, 19_000] },
   crossing: { cost: 30, goals: [15, 30, 50, 100] },
   swarm: { cost: 30, goals: [300, 700, 1200, 4000] },
 } as const satisfies Record<string, { cost: number; goals: readonly [number, number, number, number] }>;
+/** Games whose points were worth something else before: a best score from then is no longer one. */
+const RULES: Partial<Record<string, number>> = { gridiron: 2, pusher: 2, steps: 2 };
+/** The best score by today's rules; 0 without one. */
+export const bestOf = (game: ArcadeGame, stats: { best?: number; rules?: number } | undefined): number => ((stats?.rules ?? 1) === (RULES[game] ?? 1) ? (stats?.best ?? 0) : 0);
+/** Puts a score among the totals, where it is the best. */
+export function keepBest(game: ArcadeGame, stats: { best?: number; rules?: number }, score: number): void {
+  const best = Math.max(bestOf(game, stats), Math.round(score));
+  if (!best) return;
+  stats.best = best;
+  if (RULES[game]) stats.rules = RULES[game];
+}
+
 export type ArcadeGame = keyof typeof ARCADE;
 export const ARCADE_GAMES = Object.keys(ARCADE) as ArcadeGame[];
 export const isArcade = (game: unknown): game is ArcadeGame => typeof game === 'string' && Object.hasOwn(ARCADE, game);

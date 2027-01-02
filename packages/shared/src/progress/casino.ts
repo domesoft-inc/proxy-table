@@ -35,6 +35,8 @@ export interface GameStats {
   items?: number;
   /** The best score, where there is one. */
   best?: number;
+  /** Which rules that score was made by, where they have changed. */
+  rules?: number;
 }
 
 export type CasinoStats = Partial<Record<CasinoGame, GameStats>>;

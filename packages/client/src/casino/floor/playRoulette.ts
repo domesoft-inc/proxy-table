@@ -214,7 +214,6 @@ export function roulette(kit: Kit, group: THREE.Group, offer: Offer): (t: number
     },
     sit: (host) => {
       // Round the ends and the far side, so that nobody stands before another's view.
-      const place = PLACES[(others.length + (look ? 1 : 0)) % PLACES.length]!;
       const played = flat(host, openRoulette, (machine) => {
         const under = (): number | null => {
           const uv = host.on(places)?.uv;
@@ -226,7 +225,8 @@ export function roulette(kit: Kit, group: THREE.Group, offer: Offer): (t: number
           view: () => (into * 1000 < BALL_MS + LINGER_MS
             ? frame(corners(WHEEL_X - 0.72, WHEEL_X + 0.72, TOP, TOP + 0.15, -0.72, 0.72), new THREE.Vector3(0.1, 1.9, 1), host.aspect(), host.below())
             : frame(corners(-2.15, 2.1, TOP, TOP + 0.1, -0.68, 0.6), new THREE.Vector3(0, 1.5, 1), host.aspect(), host.below())),
-          stand: () => place,
+          stand: () => PLACES[0]!,
+          spare: PLACES,
           move() {
             const at = under();
             hint.visible = at !== null;

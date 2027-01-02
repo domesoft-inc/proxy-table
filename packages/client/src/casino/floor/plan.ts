@@ -4,7 +4,9 @@ import { TABLE_GAMES } from '@proxytable/shared/tables';
 
 export const HALL = { width: 86, depth: 36, height: 8 };
 /** How much room a walker takes up around them. */
-const GIRTH = 0.4;
+const GIRTH = 0.32;
+/** An empty chair gives way: so far into the room of an open table one may walk. */
+const CHAIRS = 0.3;
 /** How near you stand to use a thing. */
 const REACH = 2.2;
 
@@ -178,13 +180,70 @@ interface Box {
 
 const boxOf = (s: Station | Plot): Box => (s.turn % 2 ? { x: s.x, z: s.z, hx: s.d / 2, hz: s.w / 2 } : { x: s.x, z: s.z, hx: s.w / 2, hz: s.d / 2 });
 const BOXES = STATIONS.map(boxOf);
-export const SOLID: readonly Box[] = [...BOXES, ...PLOTS.map(boxOf), ...COLUMNS.map(([x, z]) => ({ x, z, hx: 0.6, hz: 0.6 })), { x: STATUE.x, z: STATUE.z, hx: STATUE.size / 2, hz: STATUE.size / 2 }];
+/** What a walker bumps into: a box whose corners are rounded off by `r`, all the way to a circle. */
+interface Body extends Box {
+  r: number;
+}
+const round = ({ x, z, hx, hz }: Box, less = 0): Body => ({ x, z, hx: hx - less, hz: hz - less, r: Math.min(hx, hz) - less });
+/** What stands against a wall goes on into it: nobody is squeezed in behind it, or pushed out that way. */
+function toWall({ x, z, hx, hz }: Box): Body {
+  const grow = (at: number, half: number, wall: number): [number, number] => {
+    const gap = wall - Math.abs(at) - half;
+    return gap > GIRTH * 2.2 ? [at, half] : [at + (Math.sign(at) * (gap + 3)) / 2, half + (gap + 3) / 2];
+  };
+  const [[nx, w], [nz, d]] = [grow(x, hx, HALL.width / 2), grow(z, hz, HALL.depth / 2)];
+  return { x: nx, z: nz, hx: w, hz: d, r: 0 };
+}
+export const SOLID: readonly Body[] = [
+  ...STATIONS.map((s, i) => (s.kind in TABLE_GAMES ? round(BOXES[i]!, CHAIRS) : toWall(BOXES[i]!))),
+  ...PLOTS.map((p) => (p.kind === 'soon' ? toWall(boxOf(p)) : round(boxOf(p)))),
+  ...COLUMNS.map(([x, z]) => round({ x, z, hx: 0.52, hz: 0.52 })),
+  round({ x: STATUE.x, z: STATUE.z, hx: STATUE.size / 2, hz: STATUE.size / 2 }),
+];
+/** How far a place is from a body; below 0 inside it. */
+export function gapTo(b: Body, x: number, z: number): number {
+  const [w, d] = [Math.abs(x - b.x) - b.hx + b.r, Math.abs(z - b.z) - b.hz + b.r];
+  return Math.hypot(Math.max(0, w), Math.max(0, d)) + Math.min(0, Math.max(w, d)) - b.r;
+}
 
 export interface Spot {
   x: number;
   z: number;
   /** Which way they look: 0 is away from the door, growing to the left. */
   yaw: number;
+}
+
+/** Someone at a machine. `own`: the place is theirs by the rules of the game. */
+export interface Placed {
+  id: number;
+  x: number;
+  z: number;
+  own: boolean;
+}
+/** Nearer than this, two figures are inside each other. */
+export const APART = 0.9;
+
+/**
+ * Which place at a machine you take: a number in `places`, and past their end one beside them, where you
+ * stand. `places` begins with the one the game gives you. `last` is what you have now. Each player works
+ * it out for themselves, so of two who clash only the one who came into the hall later gives way.
+ */
+export function placeFor(places: readonly Spot[], others: readonly Placed[], me: number, last: number | null): { at: number; spot: Spot } {
+  const [want] = places as readonly [Spot];
+  const beside = [1, -1, 2, -2, 3, -3].flatMap((side) => [0, 1].map((back): Spot => {
+    const [sin, cos] = [Math.sin(want.yaw), Math.cos(want.yaw)];
+    return { ...walk({ x: want.x + cos * side + sin * back, z: want.z - sin * side + cos * back }, 0, 0), yaw: want.yaw };
+  }));
+  const all = [...places, ...beside];
+  const firm = others.filter((o) => o.own || o.id < me);
+  const free = (spot: Spot, of: readonly Placed[]): boolean => of.every((o) => Math.hypot(o.x - spot.x, o.z - spot.z) >= APART);
+  const first = (from: readonly Spot[], of: readonly Placed[]): number => from.findIndex((spot) => free(spot, of));
+  // Whoever stands beside takes a real place as soon as there is one.
+  let at = last !== null && last >= places.length ? first(places, others) : -1;
+  if (at < 0 && last !== null && all[last] && free(all[last], firm)) at = last;
+  if (at < 0) at = first(all, others);
+  if (at < 0) at = Math.max(0, first(all, firm));
+  return { at, spot: all[at]! };
 }
 
 export const DOORWAY: Readonly<Spot> = { x: 0, z: 14.5, yaw: 0 };
@@ -197,15 +256,28 @@ export function walk(from: { x: number; z: number }, dx: number, dz: number): { 
   for (let i = 0; i < steps; i++) {
     x += dx / steps;
     z += dz / steps;
-    x = Math.min(HALL.width / 2 - GIRTH, Math.max(-HALL.width / 2 + GIRTH, x));
-    z = Math.min(HALL.depth / 2 - GIRTH, Math.max(-HALL.depth / 2 + GIRTH, z));
-    for (const b of SOLID) {
-      if (b.hx + GIRTH - Math.abs(x - b.x) <= 0 || b.hz + GIRTH - Math.abs(z - b.z) <= 0) continue;
-      // The shortest way out that does not lead through a wall of the hall.
-      const ways = [-1, 1].flatMap((way) => [{ x: b.x + way * (b.hx + GIRTH), z }, { x, z: b.z + way * (b.hz + GIRTH) }]);
-      const far = (w: { x: number; z: number }): number => Math.abs(w.x - x) + Math.abs(w.z - z);
-      const out = ways.filter((w) => Math.abs(w.x) <= HALL.width / 2 - GIRTH && Math.abs(w.z) <= HALL.depth / 2 - GIRTH).sort((p, q) => far(p) - far(q))[0];
-      if (out) ({ x, z } = out);
+    for (let pass = 0; pass < 3; pass++) {
+      x = Math.min(HALL.width / 2 - GIRTH, Math.max(-HALL.width / 2 + GIRTH, x));
+      z = Math.min(HALL.depth / 2 - GIRTH, Math.max(-HALL.depth / 2 + GIRTH, z));
+      let free = true;
+      for (const b of SOLID) {
+        if (gapTo(b, x, z) >= GIRTH - 1e-6) continue;
+        free = false;
+        // Straight away from the nearest point of it, which lets you slide round its corners.
+        const [iw, id] = [Math.max(0, b.hx - b.r), Math.max(0, b.hz - b.r)];
+        const [px, pz] = [b.x + Math.min(iw, Math.max(-iw, x - b.x)), b.z + Math.min(id, Math.max(-id, z - b.z))];
+        const away = Math.hypot(x - px, z - pz);
+        if (away > 1e-4) {
+          const far = (b.r + GIRTH) / away;
+          [x, z] = [px + (x - px) * far, pz + (z - pz) * far];
+          continue;
+        }
+        // Right inside: the shortest way out.
+        const [ox, oz] = [b.hx - Math.abs(x - b.x), b.hz - Math.abs(z - b.z)];
+        if (ox < oz) x = b.x + (x < b.x ? -1 : 1) * (b.hx + GIRTH);
+        else z = b.z + (z < b.z ? -1 : 1) * (b.hz + GIRTH);
+      }
+      if (free) break;
     }
   }
   return { x, z };

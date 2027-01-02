@@ -29,6 +29,30 @@ describe('the casino floor', () => {
     expect(ann!.got.at(-1)).toEqual({ t: 'floorOut', id: 2 });
   });
 
+  it('passes on whose figure is whose, for as long as they are there, and nothing that is no number', () => {
+    const { people: [ann, bo, cy] } = floorWith('Ann', 'Bo', 'Cy');
+    ann!.say({ a: 'enter', name: 'Ann', look: 4_000_000_000, x: 0, z: 14, yaw: 0 });
+    bo!.say({ a: 'enter', name: 'Bo', look: 'x', x: 0, z: 14, yaw: 0 });
+    expect(bo!.got[0]).toMatchObject({ walkers: [{ name: 'Ann', look: 4_000_000_000 }] });
+    expect((ann!.got.at(-1) as { walker: object }).walker).not.toHaveProperty('look');
+    ann!.say({ a: 'at', look: 5, x: 1, z: 1, yaw: 0, game: null });
+    expect(bo!.got.at(-1)).toMatchObject({ t: 'floorAt', walker: { look: 4_000_000_000 } });
+    cy!.say({ a: 'enter', name: 'Cy', look: -1, x: 0, z: 14, yaw: 0 });
+    expect((bo!.got.at(-1) as { walker: object }).walker).not.toHaveProperty('look');
+  });
+
+  it('passes on who has a chair of their own, until they get up', () => {
+    const { people: [ann, bo] } = floorWith('Ann', 'Bo');
+    for (const p of [ann, bo]) p!.say({ a: 'enter', name: 'A', x: 0, z: 14, yaw: 0 });
+    const heard = (): unknown => (bo!.got.at(-1) as { walker: { place?: string } }).walker.place;
+    ann!.say({ a: 'at', x: 1, z: 1, yaw: 0, game: 'chess', place: 'own' });
+    expect(heard()).toBe('own');
+    ann!.say({ a: 'at', x: 1, z: 1, yaw: 0, game: 'chess', place: 'mine' });
+    expect(heard()).toBeUndefined();
+    ann!.say({ a: 'at', x: 1, z: 1, yaw: 0, game: null, place: 'stands' });
+    expect(heard()).toBeUndefined();
+  });
+
   it('turns away what is not a message of its own', () => {
     const { people: [ann] } = floorWith('Ann');
     expect(ann!.say({ a: 'at', x: 0, z: 0, yaw: 0 })).toBe(false);
@@ -90,6 +114,23 @@ describe('the casino floor', () => {
     const late = floorWith('Dee').people[0]!;
     hall.handle(late.conn, { t: 'floor', a: 'enter', name: 'Dee', x: 0, z: 0, yaw: 0 });
     expect(late.got).toHaveLength(1);
+  });
+
+  it('passes on what each has scored, also to those who come in later, until they go', () => {
+    const { hall, people: [ann, bo, cy] } = floorWith('Ann', 'Bo', 'Cy');
+    expect(ann!.say({ a: 'scores', scores: { slots: 5 } })).toBe(false);
+    ann!.enter();
+    bo!.enter();
+    ann!.say({ a: 'scores', scores: { slots: -500, chess: 2 } });
+    expect(bo!.got.at(-1)).toEqual({ t: 'floorScores', id: 1, scores: { slots: -500, chess: 2 } });
+    expect(ann!.say({ a: 'scores', scores: { slots: 'a lot' } })).toBe(false);
+    hall.close(bo!.conn);
+    cy!.enter();
+    expect(cy!.got.at(-1)).toEqual({ t: 'floorScores', id: 1, scores: { slots: -500, chess: 2 } });
+    hall.close(ann!.conn);
+    bo!.got.length = 0;
+    bo!.enter();
+    expect(bo!.got.some((m) => m.t === 'floorScores')).toBe(false);
   });
 
   it('is full at some point', () => {

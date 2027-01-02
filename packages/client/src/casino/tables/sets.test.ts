@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FLOOR_LOOK_MAX } from '@proxytable/shared';
 import { fakeCanvas } from '../../testing/fakeCanvas.js';
 import { useFakeDom } from '../../testing/tableKit.js';
+import { APART } from '../floor/plan.js';
 import { TABLES } from './index.js';
 import type { Seen } from './set.js';
 
@@ -23,6 +24,14 @@ const EXTRA: Record<string, Options[]> = { phase10: [{ edition: 'masters' }, { e
 describe('what the tables look like', () => {
   it('has a look for every game', () => {
     expect([...TABLES.keys()].sort()).toEqual(Object.keys(TABLE_GAMES).sort());
+  });
+  it('has room for everybody: no two chairs so near that their players touch', () => {
+    for (const game of Object.values(TABLE_GAMES) as TableGame[]) {
+      for (const n of game.seats) {
+        const at = Array.from({ length: n }, (_, i) => TABLES.get(game.kind)!.place(i, n));
+        for (const [i, a] of at.entries()) for (const b of at.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z), `${game.name} for ${n}`).toBeGreaterThanOrEqual(APART);
+      }
+    }
   });
   for (const game of Object.values(TABLE_GAMES) as TableGame[]) it(`lays out every position of ${game.name}`, () => {
     paintNothing();

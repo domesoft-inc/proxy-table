@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { bell, blip, chips, clink, deny, rise, strike, tick as tock, womp } from '../../sound.js';
 import { CHROME, DARK, GOLD, WOOD, glow, make3d, paint, type Kit } from '../kit.js';
+import { spray } from '../motion.js';
 import { fitText, painted } from '../paint.js';
 import { corners, frame, live, type Host, type Offer } from '../play.js';
 import { arcadeStand, type Round } from './cabin.js';
@@ -308,13 +309,20 @@ export function halo(kit: Kit, group: THREE.Group, offer: Offer): void {
 
 // ---- Ogre's Bell -------------------------------------------------------------------------------------
 
-interface Bell extends Round { power: number; time: number; tries: number; phase: number; high: number; to: number }
+interface Bell extends Round { power: number; /** Which way the power goes, how far up it gets this time, and how fast. */ way: number; peak: number; pace: number; tries: number; phase: number; high: number; to: number }
 /** Seconds the power takes to fill, for the first, second and third swing. */
-const FILL_S = [0.38, 0.3, 0.23];
+const FILL_S = [0.34, 0.26, 0.2];
+/** How often the power turns back before it is full: you must watch it, not count. */
+const FEINTS = [0, 0.3, 0.45];
+/** The next time up: how far, and how fast. */
+export const nextRise = (swing: number, random: () => number): { peak: number; pace: number } => ({
+  peak: random() < (FEINTS[swing] ?? 0) ? 0.6 + random() * 0.28 : 1,
+  pace: 0.82 + random() * 0.4,
+});
 /** How full the power is: up to the top and down again, in fills. */
 export const powerAt = (fills: number): number => 1 - Math.abs(1 - (fills % 2));
 /** How high a blow sends the puck: the power behind it, and a little luck. */
-export const sent = (power: number, luck: number): number => clamp(power ** 1.3 * (0.99 + luck * 0.06), 0.05);
+export const sent = (power: number, luck: number): number => clamp(power ** 1.7 * (0.985 + luck * 0.05), 0.05);
 export function hammer(kit: Kit, group: THREE.Group, offer: Offer): void {
   const TOP = 3.7;
   kit.box(1.8, 0.16, 1.7, WOOD, 0, 0.08, 0.1);
@@ -371,16 +379,25 @@ export function hammer(kit: Kit, group: THREE.Group, offer: Offer): void {
   }) }), -0.64, LOW + TALL + 0.13, -0.4);
   let t = 0;
   let rung = 0;
+  const burst = spray(group, new THREE.Vector3(0, TOP, -0.2), 1.2);
   offer(arcadeStand<Bell>('hammer', "Ogre's Bell", {
-    how: 'Three swings. The power fills and drains without a rest. Press Space or click to strike: the more power, the higher it flies. It moves quicker for each swing, and a little luck comes into it.',
-    fresh: () => ({ score: 0, left: -1, over: false, say: '3 swings', power: 0, time: Math.random() * 2, tries: 3, phase: 0, high: 0, to: 0 }),
+    how: 'Three swings. The power fills and drains without a rest, never twice at the same pace. Press Space or click to strike: only a nearly full blow rings the bell. It is quicker for each swing, and from the second it may turn back before it is full, so watch it.',
+    fresh: () => ({ score: 0, left: -1, over: false, say: '3 swings', power: 0, way: 1, peak: 1, pace: 1, tries: 3, phase: 0, high: 0, to: 0 }),
     place: { x: 0, z: 1.75, yaw: 0 },
     view: (host: Host) => frame(corners(-0.8, 0.8, 0.2, TOP + 0.3, -0.6, 0.4), new THREE.Vector3(0, 0.02, 1), host.aspect(), host.below()),
     tick(s, dt, hand) {
       // 0: waiting for you; up to 0.35: the blow; after it: the puck goes up and comes down.
       if (s.phase === 0) {
-        s.time += dt / (FILL_S[3 - s.tries] ?? 0.38);
-        s.power = powerAt(s.time);
+        const swing = 3 - s.tries;
+        s.power += (s.way * dt * s.pace) / (FILL_S[swing] ?? 0.34);
+        if (s.power >= s.peak) {
+          s.power = 2 * s.peak - s.power;
+          s.way = -1;
+        } else if (s.power <= 0) {
+          s.power = Math.max(0, -s.power);
+          s.way = 1;
+          Object.assign(s, nextRise(swing, Math.random));
+        }
         if (!hand.press && !hand.tapped('Space')) return;
         s.to = sent(s.power, Math.random());
         s.tries -= 1;
@@ -401,7 +418,8 @@ export function hammer(kit: Kit, group: THREE.Group, offer: Offer): void {
         else womp();
       }
       if (s.phase < 2.3) return;
-      s.phase = s.high = 0;
+      s.phase = s.high = s.power = 0;
+      s.way = 1;
       if (!s.tries) s.over = true;
     },
     draw(s, dt) {
@@ -418,8 +436,10 @@ export function hammer(kit: Kit, group: THREE.Group, offer: Offer): void {
       const full = Math.max(0.002, s ? s.power : powerAt(t * 0.8));
       power.scale.y = full;
       power.position.y = LOW + (full * TALL) / 2;
+      if (s && high > 0.985 && !rung) burst.go(30);
       if (high > 0.985) rung = 1;
       rung = Math.max(0, rung - dt);
+      burst.move(dt);
       chime.rotation.z = Math.sin(t * 40) * rung * 0.12;
     },
   }));

@@ -1,7 +1,7 @@
 // The billiards table, played where it stands: you walk round it, point along the cloth and draw the
 // cue back. The game itself is poolDesk.ts.
 import * as THREE from 'three';
-import { BALL_R, FRAME_S, POCKETS, TABLE, freeSpot, groupFor, groupOf, rack, roll, type Ball, type Frame } from '@proxytable/shared';
+import { BALL_R, FRAME_S, POCKETS, TABLE, freeSpot, groupFor, groupOf, rack, roll, type Ball, type Frame, type PoolAim } from '@proxytable/shared';
 import { make } from '../../progress/ui.js';
 import { COLOURS, openDesk, reachOf, type PoolFace, type PoolTable, type Spot } from '../poolDesk.js';
 import { BULB, FELT, GOLD, WOOD, paint, type Kit } from './kit.js';
@@ -290,6 +290,25 @@ export function billiards(kit: Kit, s: Station, offer: Offer): Moving {
       mesh.scale.set(wide, 1, from.distanceTo(to));
     };
 
+    /** The line of a shot, the ball it would meet and the cue behind it. */
+    function aimAlong(all: readonly Ball[], at: Spot, u: Spot, back: number): void {
+      const reach = reachOf(all, at, u.x, u.y);
+      const stop = { x: at.x + u.x * reach.far, y: at.y + u.y * reach.far };
+      if (reach.far > BALL_R) {
+        line.visible = true;
+        stretch(line, { x: at.x + u.x * BALL_R, y: at.y + u.y * BALL_R }, stop, 0.006);
+      }
+      ring.visible = true;
+      ring.position.copy(place(stop.x, stop.y, 0.005));
+      if (reach.ball !== null) {
+        // Which way the ball that is hit sets off.
+        const hit = all[reach.ball]!;
+        onward.visible = true;
+        stretch(onward, hit, { x: hit.x + (hit.x - stop.x) * 3, y: hit.y + (hit.y - stop.y) * 3 }, 0.007);
+      }
+      pointCue(at, u, back);
+    }
+
     // ---- where you stand and what you point at
     let table: PoolTable | null = null;
     /** Which way you look along the cloth, in the table's own directions; and from how high and far. */
@@ -302,6 +321,9 @@ export function billiards(kit: Kit, s: Station, offer: Offer): Moving {
     let from: number | null = null;
     let pull = 0;
     let walking = false;
+    /** Another player's aim as it is drawn, and how long the balls have rolled. */
+    let watched: PoolAim | null = null;
+    let struck = 0;
     let mine = false;
     const held = new Set<string>();
     /** The way of the cue as last worked out. */
@@ -419,6 +441,26 @@ export function billiards(kit: Kit, s: Station, offer: Offer): Moving {
         const at = table?.cue();
         for (const help of helps) help.visible = false;
         if (!state || !table) return;
+        struck = table.rolling ? struck + dt : 0;
+        const { shot, theirs } = table;
+        // The cue goes through the ball, whoever holds it, and then out of the way.
+        if (shot && struck < 0.3) {
+          const far = Math.hypot(shot.vx, shot.vy);
+          const white = shot.from[0]!;
+          return pointCue(white, { x: shot.vx / far, y: shot.vy / far }, -0.12 * Math.min(1, struck / 0.08));
+        }
+        if (theirs) {
+          // What is told ten times a second, seen as one movement.
+          const part = watched ? 1 - Math.exp(-dt * 14) : 1;
+          const was = watched ?? theirs;
+          watched = { x: was.x + (theirs.x - was.x) * part, y: was.y + (theirs.y - was.y) * part, dx: was.dx + (theirs.dx - was.dx) * part, dy: was.dy + (theirs.dy - was.dy) * part, pull: was.pull + (theirs.pull - was.pull) * part };
+          put(0, watched.x, watched.y, false);
+          const far = Math.hypot(watched.dx, watched.dy);
+          cue.visible = far > 0.01;
+          if (far > 0.01) aimAlong(state.balls, watched, { x: watched.dx / far, y: watched.dy / far }, watched.pull);
+          return;
+        }
+        watched = null;
         if (table.placing()) {
           ghost = pointed();
           const free = !!ghost && freeSpot(state.balls, ghost.x, ghost.y);
@@ -428,6 +470,7 @@ export function billiards(kit: Kit, s: Station, offer: Offer): Moving {
             balls[0]!.mesh.visible = balls[0]!.shadow.visible = false;
           }
           cue.visible = false;
+          if (ghost) table.aiming({ ...ghost, dx: 0, dy: 0, pull: 0 });
           return;
         }
         cue.visible = mine && !!at;
@@ -440,21 +483,8 @@ export function billiards(kit: Kit, s: Station, offer: Offer): Moving {
         const far = Math.hypot(aim.x, aim.y);
         const u = { x: aim.x / far, y: aim.y / far };
         way = u;
-        const reach = reachOf(state.balls, at, u.x, u.y);
-        const stop = { x: at.x + u.x * reach.far, y: at.y + u.y * reach.far };
-        if (reach.far > BALL_R) {
-          line.visible = true;
-          stretch(line, { x: at.x + u.x * BALL_R, y: at.y + u.y * BALL_R }, stop, 0.006);
-        }
-        ring.visible = true;
-        ring.position.copy(place(stop.x, stop.y, 0.005));
-        if (reach.ball !== null) {
-          // Which way the ball that is hit sets off.
-          const hit = state.balls[reach.ball]!;
-          onward.visible = true;
-          stretch(onward, hit, { x: hit.x + (hit.x - stop.x) * 3, y: hit.y + (hit.y - stop.y) * 3 }, 0.007);
-        }
-        pointCue(at, u, pull);
+        table.aiming({ x: at.x, y: at.y, dx: u.x, dy: u.y, pull });
+        aimAlong(state.balls, at, u, pull);
       },
       press(e) {
         if (!table) return;

@@ -19,11 +19,13 @@ const H = (W * 9) / 16;
 const DOTS = 1280;
 const PLAYER = 'https://www.youtube-nocookie.com';
 const VOLUME = 'casino.tv';
-/** Metres within which it is as loud as it gets, and from which it is not heard. */
+/** Metres within which a TV's own sound is as loud as it gets, and from which it is not heard. */
 const NEAR = 5;
 const FAR = 30;
 /** Nearer than this the casino's music makes way for it. */
 const HUSH = 18;
+/** How loud the hall's loudspeakers play beside the set itself. */
+const HALL = 0.85;
 
 const UNTITLED = 'A YouTube video';
 
@@ -33,8 +35,10 @@ export interface Tv extends Stand {
   hear(video: FloorVideo | null): void;
   /** Lays the player under the picture; `tell` passes on what is put on, false when there is nobody to. */
   hang(page: HTMLElement, canvas: HTMLCanvasElement, tell: (video: { v: string; title: string } | null, on?: string) => boolean): void;
-  /** Every frame, once the picture is drawn; `away` is how far you are from it. */
-  draw(camera: THREE.PerspectiveCamera, away: number): void;
+  /** Every frame, once the picture is drawn; `away` is how far you are from it, and `hall` how loud the hall's loudspeakers play it, 0 to 1. */
+  draw(camera: THREE.PerspectiveCamera, away: number, hall: number): void;
+  /** When what is on began, or null while nothing is. */
+  began(): number | null;
   close(): void;
 }
 
@@ -90,6 +94,7 @@ export function tvSet(kit: Kit, name: string, offer: Offer): undefined {
   let layer: CSS3DRenderer | null = null;
   const scene = new THREE.Scene();
   let on: FloorVideo | null = null;
+  let since = 0;
   let player: HTMLIFrameElement | null = null;
   let object: CSS3DObject | null = null;
   let trouble = '';
@@ -104,6 +109,7 @@ export function tvSet(kit: Kit, name: string, offer: Offer): undefined {
 
   function put(video: FloorVideo | null): void {
     on = video;
+    since = performance.now() - (video?.s ?? 0) * 1000;
     trouble = '';
     loud = -1;
     object?.removeFromParent();
@@ -170,6 +176,7 @@ export function tvSet(kit: Kit, name: string, offer: Offer): undefined {
   const tv: Tv = {
     show() {},
     hear: put,
+    began: () => (on && !trouble ? since : null),
     hang(to, canvas, say) {
       page = to;
       tell = say;
@@ -177,7 +184,7 @@ export function tvSet(kit: Kit, name: string, offer: Offer): undefined {
       layer.domElement.className = 'cs-3d-tv';
       to.insertBefore(layer.domElement, canvas);
     },
-    draw(camera, away) {
+    draw(camera, away, hall) {
       if (!layer || !object || !player || !page) return;
       const now = `${page.clientWidth} ${page.clientHeight}`;
       if (now !== size) layer.setSize(page.clientWidth, page.clientHeight);
@@ -189,13 +196,13 @@ export function tvSet(kit: Kit, name: string, offer: Offer): undefined {
       player.style.visibility = ahead ? 'visible' : 'hidden';
       layer.render(scene, camera);
       const share = Math.min(1, Math.max(0, (FAR - away) / (FAR - NEAR)));
-      const want = Math.round(volume() * share * share);
+      const want = Math.round(volume() * Math.max(share * share, hall * HALL));
       if (want !== loud) {
         loud = want;
         order('unMute');
         order('setVolume', want);
       }
-      const hush = away < HUSH && volume() > 0;
+      const hush = (away < HUSH || hall > 0.5) && volume() > 0;
       if (hush !== hushed) duckMusic((hushed = hush), key);
     },
     close() {
@@ -264,7 +271,7 @@ export function tvSet(kit: Kit, name: string, offer: Offer): undefined {
       });
       const ask = make('div', 'cs-3d-ask');
       ask.append(field, go, off);
-      box.append(title, ask, said, list, slider('Your volume for this TV', volume(), (to) => setPref(key, to)));
+      box.append(title, ask, said, list, slider('Your volume for this TV, all over the casino', volume(), (to) => setPref(key, to)));
       panel.append(box);
       changed = () => {
         title.textContent = on ? `${on.title} · put on by ${on.by}` : 'Nothing is on';
