@@ -14,8 +14,13 @@ The app shows these to players after an update. Add a note with one command, not
 
 ### Better
 
-- **More cards play themselves:** Fourteen more cards work in rules games, such as ones that swap life totals or give each opponent a different creature.
 - **Keyword search:** In the card workshop, Keywords now puts names that start with what you typed at the top.
+
+## 0.1.28
+
+### Better
+
+- **More cards play themselves:** Fourteen more cards work in rules games, such as ones that swap life totals or give each opponent a different creature.
 
 ### Fixed
 
