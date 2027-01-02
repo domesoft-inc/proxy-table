@@ -10,7 +10,7 @@ import { outsideCards } from '../../net/rulesCards.js';
 import { commanderSeatsOf, objectsById } from './adapter.js';
 import { PromptDraft } from './draft.js';
 import { STEP, STEP_WORDS } from './logLines.js';
-import { loadTokenReader, withTokenReader } from './tokenText.js';
+import { withTokenReader } from './tokenText.js';
 import { translateManual, type TranslateContext } from './translate.js';
 import { answerText, passStopText, type Names } from './words.js';
 
@@ -251,7 +251,6 @@ export class RulesController {
     private readonly now: () => number = () => Date.now(),
   ) {
     this.off = link.onRules((m) => this.take(m));
-    void loadTokenReader();
   }
 
   destroy(): void {

@@ -168,6 +168,16 @@ export class FakeElement extends FakeNode {
     return this.elements().find((el) => el.classList.contains(selector.slice(1))) ?? null;
   }
 
+  /** Classes (`.name`) and whether a data attribute is there (`[data-name]`), several with commas between; fails loudly on anything else. */
+  querySelectorAll(selectors: string): FakeElement[] {
+    const tests = selectors.split(',').map((text) => {
+      const [, name, data] = /^(?:\.([\w-]+)|\[data-(\w+)\])$/.exec(text.trim()) ?? [];
+      if (name === undefined && data === undefined) throw new Error(`the fake DOM cannot look for "${text.trim()}"`);
+      return (el: FakeElement): boolean => (name === undefined ? el.dataset[data!] !== undefined : el.classList.contains(name));
+    });
+    return this.elements().filter((el) => tests.some((matches) => matches(el)));
+  }
+
   /** The first element below this one that matches; fails loudly when there is none. */
   find(what: string, matches: (el: FakeElement) => boolean): FakeElement {
     const found = this.elements().find(matches);

@@ -24,8 +24,17 @@ export interface CardState {
   look?: Look;
 }
 
+/** A deck as it was chosen. Read-only through and through, so that a copy of the table may share it. */
+export interface Deck {
+  readonly cards: readonly Readonly<CardRef>[];
+  readonly commanders: readonly Readonly<CardRef>[];
+  readonly looks?: Readonly<Record<string, Look>>;
+  readonly tokens?: readonly Readonly<CardRef>[];
+}
+
 export interface PlayerState {
-  deck: { cards: CardRef[]; commanders: CardRef[]; looks?: Record<string, Look>; tokens?: CardRef[] } | null;
+  /** Never changed in place, only replaced: snapshots share it (snapshot, below). */
+  deck: Deck | null;
   life: number;
   counters: Record<string, number>;
   zones: Record<Zone, CardState[]>;
@@ -83,6 +92,16 @@ export class Refused extends Error {}
 
 /** Applies one message from a seat; true when the table changed (an undoable action). */
 export type Handler = (g: GameState, seat: number, m: Record<string, unknown>) => boolean;
+
+/**
+ * The table as it is now, for an undo or for putting back what a message that failed had changed.
+ * Everything is copied except the decks, which nothing changes in place. In a rules room they are
+ * nearly all of this table (the game itself is the engine's), and every message takes a copy.
+ */
+export function snapshot(table: TableState): TableState {
+  const copy = structuredClone({ ...table, players: table.players.map((p) => ({ ...p, deck: null })) });
+  return { ...copy, players: copy.players.map((p, seat) => ({ ...p, deck: table.players[seat]!.deck })) };
+}
 
 export function emptyZones(): Record<Zone, CardState[]> {
   return { library: [], hand: [], battlefield: [], graveyard: [], exile: [], command: [] };

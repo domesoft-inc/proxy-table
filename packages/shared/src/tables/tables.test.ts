@@ -21,10 +21,10 @@ function playOut(game: TableGame, players: number, options: Options, seed: numbe
     const [seat] = game.turn(s);
     if (seat === undefined) break;
     const move = game.bot(s, seat, random);
-    const copy = structuredClone(s);
-    const refused = game.play(copy, seat, move, random);
+    // The table plays each move on a copy. Copying is most of the time of a long game, so here it is every ninth.
+    if (n % 9 === 0) s = structuredClone(s);
+    const refused = game.play(s, seat, move, random);
     if (refused) throw new Error(`${game.kind}: ${refused} ${JSON.stringify(move)}`);
-    s = copy;
     if (n % 9 === 0) JSON.stringify([game.see(s, seat), game.see(s, null)]);
     each?.(s);
   }

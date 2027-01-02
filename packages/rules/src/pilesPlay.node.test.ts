@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Action } from './actions.js';
 import { apply, goOn } from './engine.js';
 import type { Answer, Prompt } from './prompts.js';
-import type { GameObject, ObjId, Seat } from './state.js';
+import type { GameObject, GameState, ObjId, Seat } from './state.js';
 import { howMany, stamp, tally } from './state.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
@@ -15,6 +15,8 @@ import { basic, creature, expectInvariants, scenario, type CardSpec } from './te
 import { viewFor } from './view.js';
 
 const LIFE = 9_000_000_000;
+/** Cards in each library: more than the seven triggers of the small tables take. Every card more is looked at again for each trigger that is played. */
+const LIBRARY = 8;
 const BIG = [1001, 1_000_000, 2_000_000_000];
 /** The longest one step may take, in ms. Far above what it takes (about two seconds at worst on a busy machine): it is there to catch a pile played one by one, which takes minutes. */
 const SLOW = 15_000;
@@ -27,11 +29,13 @@ const DIES = 'Whenever a creature dies, ';
 /** n Frogs, as a stack or (one: true) one by one, beside the cards; everyone's life is high. */
 function table(n: number, texts: string[], more: { one?: boolean; mine?: CardSpec[]; theirs?: CardSpec[]; players?: number } = {}) {
   const seats = Array.from({ length: more.players ?? 2 }, (_, i) => i);
-  const libraries = seats.map(() => Array.from({ length: 30 }, () => basic('Forest')));
+  const libraries = seats.map(() => Array.from({ length: LIBRARY }, () => basic('Forest')));
   const sc = scenario({ players: seats.length, libraries, battlefield: seats.map((s) => (s === 0 ? [kiln, sweep, ...texts.map((x, i) => beast(x, i)), ...more.mine ?? []] : s === 1 ? more.theirs ?? [] : [])), life: seats.map(() => LIFE) });
   everyoneStopsEverywhere(sc.state);
   const t = {
     sc, state: sc.state, asked: [] as Prompt[], slowest: 0,
+    /** Called once, after the first part of a pile was played and before the next. */
+    afterFirstPart: null as ((s: GameState) => void) | null,
     act(seat: Seat, action: Action): void {
       let from = performance.now();
       const r = apply(t.state, sc.lib, seat, action, t.state.v);
@@ -44,6 +48,7 @@ function table(n: number, texts: string[], more: { one?: boolean; mine?: CardSpe
         if (!next) break;
         t.slowest = Math.max(t.slowest, performance.now() - from);
         t.state = next.state;
+        if (t.afterFirstPart && t.state.pileRun) { t.afterFirstPart(t.state); t.afterFirstPart = null; }
       }
       expectInvariants(t.state, sc.lib);
     },
@@ -99,7 +104,7 @@ const SIMPLE: [string, string[], (t: Table) => unknown, (n: number) => unknown][
   ['damage', [DIES + 'this creature deals 1 damage to each opponent.'], (t) => t.life(1), (n) => -n],
   ['tokens', [DIES + 'create a Treasure token.'], (t) => t.tokens(), (n) => n],
   ['mana, as much as a pool holds', [DIES + 'add {R}.'], (t) => t.state.players[0]!.pool.length, (n) => Math.min(n, 1000)],
-  ['cards milled, as many as there are', [DIES + 'each opponent mills a card.'], (t) => t.state.zones.library[1]!.length, (n) => Math.max(0, 30 - n)],
+  ['cards milled, as many as there are', [DIES + 'each opponent mills a card.'], (t) => t.state.zones.library[1]!.length, (n) => Math.max(0, LIBRARY - n)],
   ['a bonus until end of turn', [DIES + 'this creature gets +0/+1 until end of turn.'], (t) => chars(t.state, t.sc.lib, t.sc.id('Beast A')).toughness, (n) => 9 + n],
   ['a target, asked for once', [DIES + 'target opponent loses 1 life.'], (t) => t.life(1), (n) => -n],
   ['what only may be done', [DIES + 'you may gain 1 life.'], (t) => t.life(0), (n) => n],
@@ -208,15 +213,29 @@ describe('a pile of triggers', () => {
     expect([t.life(0), t.state.zones.stack]).toEqual([5, []]);
   });
 
-  it.each([
+  /** Near the most that are played of a pile, as if so many more had been. The first in the list below goes all the way. */
+  const nearly = (s: GameState): void => {
+    const m = s.piles![0]!;
+    expect([m.played! > 20, m.played! < 9000]).toEqual([true, true]);
+    m.played = 9900;
+  };
+  /** As if 400 more of them had left the effect that the first ones did. */
+  const crowded = (s: GameState): void => {
+    expect([s.effects.length > 20, s.effects.length < 100]).toEqual([true, true]);
+    const last = s.effects.at(-1)!;
+    for (let i = 0; i < 400; i++) s.effects.push({ ...clone(last), id: 'more' + i, timestamp: stamp(s) });
+  };
+  it.each<[string, string, string, ((s: GameState) => void)?]>([
     ['each does more than the one before', DIES + 'put a +1/+1 counter on this creature. Then you gain life equal to this creature\'s power.', 'comes out differently'],
-    ['a coin', DIES + 'flip a coin. If you win the flip, you gain 1 life.', 'chance or hidden cards'],
-    ['an ability that stays apart', DIES + 'creatures you control gain "Whenever this creature attacks, you gain 1 life" until end of turn.', 'an effect that counts by itself'],
-  ])('is not guessed at: %s', (_name, text, why) => {
+    ['a coin', DIES + 'flip a coin. If you win the flip, you gain 1 life.', 'chance or hidden cards', nearly],
+    ['an ability that stays apart', DIES + 'creatures you control gain "Whenever this creature attacks, you gain 1 life" until end of turn.', 'an effect that counts by itself', crowded],
+  ])('is not guessed at: %s', (_name, text, why, jump) => {
     const t = table(1_000_000, [text]);
+    t.afterFirstPart = jump ?? null;
     t.use('Dry Season');
     t.settle(undefined, () => t.notes().includes('cannot be worked out'));
     expect(t.notes()).toContain(why);
+    expect(t.afterFirstPart).toBeNull();
     // What was not done is still there.
     expect(t.triggers()).toBeGreaterThan(900_000);
     expect(t.slowest).toBeLessThan(SLOW);

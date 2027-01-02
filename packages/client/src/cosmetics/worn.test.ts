@@ -5,7 +5,10 @@ import { asElement, fakeGlobals, FakeElement } from '../testing/fakeDom.js';
 /** Which of the invented cosmetics throw, and how often each has been drawn. */
 const bad = new Set<string>();
 const drawn: Record<string, number> = {};
-const draw = (id: string) => (): boolean => {
+/** How far into its life each effect was when it was drawn. */
+const times: number[] = [];
+const draw = (id: string) => (_under: unknown, _over: unknown, t: number): boolean => {
+  times.push(t);
   if (bad.has(id)) throw new Error(`${id} is broken`);
   drawn[id] = (drawn[id] ?? 0) + 1;
   return true;
@@ -355,5 +358,90 @@ describe('the pictures over the window', () => {
     expect(overWindow()).toHaveLength(1);
     expect(overWindow()[0]).not.toBe(first);
     expect((overWindow()[0] as unknown as HTMLCanvasElement).width).toBe(900);
+  });
+});
+
+describe('an app nobody is looking at', () => {
+  let page: { hidden: boolean };
+  const told: Record<string, () => void> = {};
+  const show = (shown: boolean): void => {
+    page.hidden = !shown;
+    told.visibilitychange!();
+  };
+  const SIXTIETH = 1000 / 60;
+  const second = (): number => {
+    const before = drawn['frame-a'] ?? 0;
+    for (let i = 0; i < 60; i++) frame(SIXTIETH);
+    return (drawn['frame-a'] ?? 0) - before;
+  };
+
+  beforeEach(async () => {
+    page = Object.assign(document as unknown as { hidden: boolean }, { hidden: false, addEventListener: (type: string, fn: () => void) => (told[type] = fn) });
+    Object.assign(window, { addEventListener: (type: string, fn: () => void) => (told[type] = fn) });
+    vi.resetModules();
+    worn = await import('./worn.js');
+    times.length = 0;
+  });
+
+  it('is not painted for while it is hidden, and goes on from where it stood', () => {
+    worn.dress(asElement(card()), { border: 'frame-a' });
+    second();
+    const stood = times.at(-1)!;
+    expect(frames).toHaveLength(1);
+    show(false);
+    expect(body.classList.contains('pt-hidden')).toBe(true);
+    expect(second()).toBe(0);
+    expect(frames).toHaveLength(0);
+    now += 60_000;
+    show(true);
+    expect(body.classList.contains('pt-hidden')).toBe(false);
+    expect(frames).toHaveLength(1);
+    expect(second()).toBeGreaterThanOrEqual(28);
+    expect(times.find((t) => t > stood)! - stood).toBeLessThanOrEqual(50);
+  });
+
+  it('keeps one clock when the browser held back a frame asked for before it was hidden', () => {
+    worn.dress(asElement(card()), { border: 'frame-a' });
+    second();
+    const stood = times.at(-1)!;
+    show(false);
+    now += 60_000;
+    show(true);
+    expect(frames).toHaveLength(1);
+    second();
+    expect(frames).toHaveLength(1);
+    expect(times.find((t) => t > stood)! - stood).toBeLessThanOrEqual(50);
+  });
+
+  it('draws what was dressed and played while it was hidden once it is shown', () => {
+    show(false);
+    const el = card();
+    worn.dress(asElement(el), { border: 'frame-a' });
+    expect(frames).toHaveLength(0);
+    // An entrance waits a frame of its own for the card to have a size.
+    worn.playEntrance(asElement(el), 'ground-a');
+    frame();
+    expect(frames).toHaveLength(0);
+    expect(drawn).toEqual({});
+    show(true);
+    frame();
+    frame();
+    expect(drawn['frame-a']).toBeGreaterThan(0);
+    expect(drawn['ground-a']).toBeGreaterThan(0);
+  });
+
+  it('is painted ten times a second behind another window, at the same pace, and as often as ever in front', () => {
+    worn.dress(asElement(card()), { border: 'frame-a' });
+    second();
+    const from = times.at(-1)!;
+    told.blur!();
+    const behind = second();
+    expect(behind).toBeGreaterThanOrEqual(9);
+    expect(behind).toBeLessThanOrEqual(10);
+    // Fewer pictures of the same movement: it is not slowed down.
+    expect(times.at(-1)! - from).toBeGreaterThan(890);
+    expect(body.classList.contains('pt-hidden')).toBe(false);
+    told.focus!();
+    expect(second()).toBeGreaterThanOrEqual(28);
   });
 });

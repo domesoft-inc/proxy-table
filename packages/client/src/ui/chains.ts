@@ -91,7 +91,8 @@ registerTableFeature(({ root, main }) => {
   let chained: HTMLElement[] = [];
 
   const draw = (): void => {
-    const pairs = chainPairs(root);
+    // Asking the browser for one tie is far cheaper than the walk over every card of the table.
+    const pairs = root.querySelector('[data-on], [data-on-seat]') ? chainPairs(root) : [];
     // Nothing is on anything, now or last time: nothing to measure and nothing to take away.
     if (pairs.length === 0 && chained.length === 0 && svg.childNodes.length === 0) return;
     for (const el of chained) el.classList.remove('chained');
