@@ -11,7 +11,7 @@ import type { P, Steps } from './kit.js';
 import { alt, andBetween, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { player } from './player.js';
+import { everyone, player } from './player.js';
 import { count } from './quantity.js';
 import { CARD_TYPES, subtype } from './vocab.js';
 
@@ -133,13 +133,13 @@ const fromHands: P<Steps> = map(
 /** "Exile an instant or sorcery card from each graveyard", "exile a card at random from each opponent's graveyard": you choose one of each (CR 608.2d), then all are exiled at once; "each opponent exiles a card from their graveyard": they do. */
 const fromYards: P<Steps> = alt<P<Steps>[]>(
   // "For each opponent, choose an artifact or land that player controls": not targets (CR 115.1), one of each player's; "the chosen permanents" are all of them (payments.ts mendOffer).
-  map(seq(word('for'), alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), punct(','), opt(word('you')), word('choose'), word('a', 'an'), filterPhrase, opt(lit('that player controls'))),
+  map(seq(word('for'), everyone, punct(','), opt(word('you')), word('choose'), word('a', 'an'), filterPhrase, opt(lit('that player controls'))),
     ([, who, , , , , f, said]) => {
       const { controller, ...what } = f.f;
       return f.plural || (what.zone !== undefined && what.zone !== 'battlefield') || (said === undefined && controller !== 'thatPlayer') || (said !== undefined && controller !== undefined) ? null : [{ op: 'chooses', who, filter: sortFilter(what), n: 1, by: 'you' as const }];
     }),
   // "For each player, choose a creature or planeswalker card in that player's graveyard."
-  map(seq(word('for'), alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), punct(','), opt(word('you')), word('choose'), word('a', 'an'), filterPhrase), ([, who, , , , , f]): Steps | null => {
+  map(seq(word('for'), everyone, punct(','), opt(word('you')), word('choose'), word('a', 'an'), filterPhrase), ([, who, , , , , f]): Steps | null => {
     const { controller, zone, ...what } = f.f;
     return f.plural || zone !== 'graveyard' || controller !== 'thatPlayer' ? null : [{ op: 'chooses', who, filter: sortFilter({ ...what, zone }), n: 1, by: 'you' as const }];
   }),

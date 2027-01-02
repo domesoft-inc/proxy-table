@@ -11,7 +11,7 @@ import { keywordAbility, SAID_BEFORE, SAME_PLAYERS } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex, sliceText } from '../lexer.js';
 import type { P, ParseCtx, Steps } from './kit.js';
-import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, remembered, seq, tok, whole, word, quoted } from './kit.js';
+import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, remembered, seq, tok, whole, word, quoted, breakWord } from './kit.js';
 import { landPermission, loyaltyTwiceNow, nextTurnBan, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
@@ -29,7 +29,7 @@ import { lastingLonger, saidOfThisTurn, untilNextLead } from './untilNextTurn.js
 import { durationFirst } from './durationFirst.js';
 import { forEachDo, forEachFirst, ofEachOne } from './forEachFirst.js';
 import { targetsIn } from './saidBefore.js';
-import { duration } from './duration.js';
+import { duration, forThisTurn } from './duration.js';
 import { sortFilter, filterPhrase } from './filter.js';
 import type { KeywordRead } from './keyword.js';
 import { keywordItems } from './keyword.js';
@@ -932,10 +932,9 @@ const topCards: P<Quantity> = alt(
   map(lit('the top card of your library'), () => 1 as Quantity),
   map(seq(lit('the top'), amount, lit('cards of your library')), ([, n]) => n),
 );
-const breakWord = alt(punct('.'), seq(punct(','), opt(word('then', 'and'))), word('then', 'and'));
 const thoseCards = alt(word('it', 'them'), lit('that card'), lit('those cards'), lit('cards exiled this way'));
 const impulseDur: P<'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn'> = alt(
-  map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const),
+  forThisTurn,
   // Through that turn's cleanup step, not only up to its start (CR 611.2b, 514.2).
   map(lit('until the end of your next turn'), () => 'untilEndOfYourNextTurn' as const),
   map(lit('until your next turn'), () => 'untilYourNextTurn' as const),

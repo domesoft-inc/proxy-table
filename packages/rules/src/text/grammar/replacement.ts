@@ -20,7 +20,7 @@
 // instead of drawing) and an "instead" with a target are not read: nobody but a spell or ability on the stack can target (CR 115.1).
 import type { Duration, EventFilter, ObjectFilter, Quantity, ReplacementIR, ReplacementOutcome, Ref } from '../../ir.js';
 import type { P, Steps } from './kit.js';
-import { ahead, alt, comma, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, comma, insteadOf, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { duration } from './duration.js';
 import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
@@ -53,8 +53,6 @@ const goesInstead: P<Leaving> = alt<P<Leaving>[]>(
   map(seq(lit('return it to the battlefield'), opt(word('tapped')), opt(seq(word('with'), alt(map(word('a', 'an'), () => 1), number), counterKind, word('counter', 'counters'), lit('on it')))),
     ([, tapped, c]): Leaving => ({ k: 'returnInstead', ...(tapped ? { tapped: true as const } : {}), ...(c ? { counters: { kind: c[2], n: c[1] } } : {}) })),
 );
-/** "exile it instead" or "instead exile it". */
-const insteadOf = <T>(p: P<T>): P<T> => alt<P<T>[]>(map(seq(word('instead'), p), ([, v]) => v), map(seq(p, word('instead')), ([v]) => v));
 
 const wouldDie: P<Rep> = map(seq(opt(ONCE), word('if'), selfOr(aThing), lit('would die'), comma, insteadOf(goesInstead)), ([once, , what, , , apply]): Rep =>
   ({ event: 'zoneChange', match: { what, to: ['graveyard'] }, apply, ...(once ? { limit: 'oncePerTurn' as const } : {}) }));

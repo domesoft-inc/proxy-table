@@ -8,6 +8,7 @@ import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
 import { ahead, alt, lit, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { colorWord, orBeyond, thisTurn } from './vocab.js';
+import { SELF } from './referents.js';
 
 const noZone = (f: ObjectFilter): ObjectFilter => { const { zone: _zone, ...rest } = f; return sortFilter(rest); };
 /** Said of the battlefield and of nobody's in particular. */
@@ -72,7 +73,6 @@ const thanAttacker: P<ConditionIR> = map(seq(lit('you control more'), filterPhra
   return what === null ? null : { c: 'forPlayer' as const, who: 'activePlayer' as const, cond: { c: 'compare' as const, a: { count: sortFilter({ ...what, controller: 'you' }) }, cmp: '>' as const, b: { count: sortFilter({ ...what, controller: 'thatPlayer' }) } } };
 });
 
-const SELF: Ref = { t: 'self' };
 /** What a condition of its own static ability says of "it": "its power is 6 or greater", "it's attacking alone" (CR 506.5). */
 export const ofItself: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('its', 'his', 'her'), word('power', 'toughness'), word('is'), number, orBeyond), ([, s, , n, cmp]) =>

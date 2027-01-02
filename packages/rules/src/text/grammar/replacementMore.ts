@@ -4,7 +4,7 @@
 // read whole or not at all.
 import type { EventFilter, ObjectFilter, ReplacementIR, ReplacementOutcome, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, comma, lazy, lit, many, map, number, opt, orBetween, punct, seq, tok, word } from './kit.js';
+import { alt, comma, insteadOf, lazy, lit, many, map, number, opt, orBetween, punct, seq, tok, word } from './kit.js';
 import { auraReplacements } from './replacementAuras.js';
 import { clause } from './effect.js';
 import { condition } from './condition.js';
@@ -152,7 +152,6 @@ const place: P<Move> = alt<P<Move>[]>(
   map(seq(word('exile'), its, opt(seq(alt(word('with'), lit('and put')), alt(map(word('a', 'an'), () => 1), number), counterKind, word('counter', 'counters'), lit('on it')))), ([, , c]) =>
     ({ k: 'moveInstead' as const, to: 'exile' as const, ...(c ? { counters: { kind: c[2], n: c[1] } } : {}) })),
 );
-const insteadOf = <T>(p: P<T>): P<T> => alt<P<T>[]>(map(seq(word('instead'), p), ([, v]) => v), map(seq(p, word('instead')), ([v]) => v));
 /** "a creature dealt damage by ~ this turn" (CR 120.3): by the turn's log. */
 const hurtByIt: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, alt(map(lit('dealt damage by ~ this turn'), () => true as const), map(lit('dealt damage by enchanted creature this turn'), () => 'host' as const))), ([, f, damagedBySource]) => (f.plural || !onBoard(f.f) ? null : sortFilter({ ...f.f, damagedBySource })));
 const wouldDie: P<Rep> = alt<P<Rep>[]>(

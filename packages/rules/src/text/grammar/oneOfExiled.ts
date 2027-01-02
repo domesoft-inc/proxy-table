@@ -4,10 +4,11 @@ import type { Quantity, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { amount } from './quantity.js';
+import { forThisTurn } from './duration.js';
 
 type Dur = 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn';
 const dur: P<Dur> = alt<P<Dur>[]>(
-  map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const),
+  forThisTurn,
   map(lit('until the end of your next turn'), () => 'untilEndOfYourNextTurn' as const),
   map(lit('until your next turn'), () => 'untilYourNextTurn' as const),
 );

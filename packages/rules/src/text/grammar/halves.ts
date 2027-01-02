@@ -1,7 +1,7 @@
 // "Target player mills half their library, rounded down", "each player discards half the cards in their hand, rounded up",
 // "target opponent loses half their life, rounded up" (CR 107.1a, 608.2h): each of them half of their own.
 import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
-import { player } from './player.js';
+import { everyone, player } from './player.js';
 import { target } from './target.js';
 import type { P } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
@@ -25,7 +25,7 @@ const what: P<Half> = alt<P<Half>[]>(
 const rounded: P<boolean> = map(seq(opt(punct(',')), word('rounded'), word('up', 'down')), ([, , way]) => way === 'up');
 
 /** "~ deals damage to each player equal to half that player's life total, rounded down". */
-const halfLifeDamage: P<StepIR[]> = map(seq(lit('~ deals damage to'), alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), lit("equal to half that player's life total"), rounded), ([, who, , up]): StepIR[] =>
+const halfLifeDamage: P<StepIR[]> = map(seq(lit('~ deals damage to'), everyone, lit("equal to half that player's life total"), rounded), ([, who, , up]): StepIR[] =>
   [{ op: 'eachDoes', who, body: { steps: [{ op: 'damage', n: { half: { lifeOf: 'thatPlayer' }, ...(up ? { up: true as const } : {}) }, to: { t: 'bound', name: 'player' } }] } }]);
 
 const amountOf = (h: Half, up: boolean, who: PlayerRef, of: 'thatPlayer' | 'targetPlayer' | 'targetOpponent' | 'you'): StepIR =>

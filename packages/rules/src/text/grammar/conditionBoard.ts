@@ -9,9 +9,8 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { HISTORIC } from './filterMore.js';
 import { spentCondition } from './spent.js';
 import { keywordName, thisTurn } from './vocab.js';
+import { IT, SELF } from './referents.js';
 
-const IT: Ref = { t: 'it' };
-const SELF: Ref = { t: 'self' };
 const not = (cond: ConditionIR): ConditionIR => ({ c: 'not', cond });
 const any = (...conds: ConditionIR[]): ConditionIR => ({ c: 'any', conds });
 const versus = (a: Quantity, cmp: Comparison, b: Quantity): ConditionIR => ({ c: 'compare', a, cmp, b });

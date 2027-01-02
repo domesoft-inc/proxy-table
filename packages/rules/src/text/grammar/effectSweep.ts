@@ -7,6 +7,7 @@ import { EXILED_FOR_COST } from '../../ir.js';
 import { manaRun } from './cost.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { target } from './target.js';
+import { IT } from './referents.js';
 
 type Aimed = Extract<Ref, { t: 'target' }>;
 const dot = punct('.');
@@ -45,7 +46,6 @@ const inExcess: P<Steps> = map(seq(lit('~ deals damage to'), target, lit('equal 
 const turnPerSo: P<Steps> = map(seq(lit('for each'), number, lit('counters removed this way'), comma, lit('take an extra turn after this one')), ([, parts]): Steps | null =>
   (parts < 2 ? null : [{ op: 'extraTurn', who: 'you', n: { half: { x: true }, parts } }]));
 
-const IT: Ref = { t: 'it' };
 const payOrSo = (what: ObjectFilter, who: 'eachPlayer' | 'ownerOfIt', cost: CostIR, otherwise: StepIR): Steps =>
   [{ op: 'eachOne', what: { t: 'each', filter: what }, body: { steps: [{ op: 'pay', who, cost, otherwise: { steps: [otherwise] } }] } }];
 /** "For each land, destroy that land unless any player pays 1 life", "for each Spirit, return it to its owner's hand unless that player pays {3}" (CR 118.12a): asked about one after the other, each with a payment of its own. */

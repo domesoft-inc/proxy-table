@@ -9,11 +9,9 @@ import { cardOnly } from './library.js';
 import { clause } from './effect.js';
 import { condition } from './condition.js';
 import { target } from './target.js';
+import { ASIDE, GONE, IT } from './referents.js';
 
 type Aimed = Extract<Ref, { t: 'target' }>;
-const IT: Ref = { t: 'it' };
-const ASIDE: Ref = { t: 'aside' };
-const GONE: Ref = { t: 'result', of: 'exiled' };
 /** The same target said again. */
 const same = (r: Aimed): Ref => ({ ...r, i: SAME_AIM });
 const comma = seq(opt(punct(',')), opt(word('and', 'then')));

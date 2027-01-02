@@ -18,7 +18,7 @@ import { ARTIFACT_SUBTYPES, BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHE
 import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P, ParseCtx, Steps } from './kit.js';
-import { alt, andBetween, lazy, lit, longest, many, map, not, number, opt, punct, quoted, seq, tok, word } from './kit.js';
+import { alt, andBetween, basePT, lazy, lit, longest, many, map, not, number, opt, punct, quoted, seq, tok, word } from './kit.js';
 import { duration } from './duration.js';
 import { tokenName } from './token.js';
 import type { KeywordRead } from './keyword.js';
@@ -33,8 +33,6 @@ type Affected = Extract<StaticIR, { layer: unknown }>['affected'];
 // What it becomes
 // ---------------------------------------------------------------------------------------------
 
-/** "3/3" as a base power and toughness: plain numbers, no sign. */
-const basePT: P<[number, number]> = tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] : null));
 /** The same, or "X/X" with a "where X is ..." to say what X is (CR 107.3). */
 const sizePT: P<[Quantity, Quantity]> = alt<P<[Quantity, Quantity]>[]>(basePT,
   // "Each equal to X plus 1" (CR 107.3).

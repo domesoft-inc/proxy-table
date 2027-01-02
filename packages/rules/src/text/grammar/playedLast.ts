@@ -10,8 +10,8 @@ import { oneOfEach as kindsApart } from './digs.js';
 import { objectRef } from './target.js';
 import { quantityPhrase } from './quantity.js';
 import { nextAcross, nextClauses } from './playedNext.js';
-
-const IT: Ref = { t: 'it' };
+import { IT } from './referents.js';
+import { everyone } from './player.js';
 
 /** "For each attacking creature, its owner puts it on their choice of the top or bottom of their library" (CR 401.4): each owner says it of all of theirs. */
 const eachTucked: P<Steps> = map(seq(lit('for each'), filterPhrase, punct(','), lit('its owner puts it on their choice of the top or bottom of their library')), ([, f]) =>
@@ -19,7 +19,7 @@ const eachTucked: P<Steps> = map(seq(lit('for each'), filterPhrase, punct(','), 
 
 /** "Each player looks at the top five cards of their library and may reveal a land card and/or a creature card from among them. Each player puts the cards they revealed this way into their hand and the rest ..." */
 const eachDigs: P<Steps> = map(seq(
-  alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), lit('looks at the top'), number, lit('cards of their library and may reveal'), kindsApart, lit('from among them'), punct('.'),
+  everyone, lit('looks at the top'), number, lit('cards of their library and may reveal'), kindsApart, lit('from among them'), punct('.'),
   lit('each player puts the cards they revealed this way into their hand and the rest on the bottom of their library in a random order')),
 ([who, , n, , kinds]) => (who !== 'eachPlayer' ? null : [{ op: 'eachDoes', who, body: { steps: [{ op: 'dig', who: 'thatPlayer', n, take: kinds.length, filter: { anyOf: kinds }, oneOf: kinds, to: 'hand', rest: 'bottom', random: true, revealTaken: true }] } }]));
 

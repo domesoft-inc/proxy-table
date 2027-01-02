@@ -9,8 +9,8 @@ import { laterAcross } from './laterPlayed.js';
 import { quantityPhrase } from './quantity.js';
 import { objectRef } from './target.js';
 import { subtype } from './vocab.js';
+import { IT } from './referents.js';
 
-const IT: Ref = { t: 'it' };
 /** The binding that keeps what was spoken of while other things are done (StepIR hold). */
 export const HELD = 'held';
 

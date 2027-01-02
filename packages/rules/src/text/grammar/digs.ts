@@ -11,7 +11,7 @@ import type { ConditionIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.
 import type { Token } from '../lexer.js';
 import { ifCond } from './condition.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { alt, lazy, lit, map, not, opt, punct, seq, word, type P } from './kit.js';
+import { alt, lazy, lit, map, not, opt, punct, seq, word, type P, stop } from './kit.js';
 import { amount, thatMany, whereX } from './quantity.js';
 
 type Dig = Extract<StepIR, { op: 'dig' }>;
@@ -86,7 +86,6 @@ interface Take { /** "You may put two of them": two or none (CR 608.2d). */ whol
   /** "with mana value X or less from among them, where X is ...": said after what is taken (CR 107.3c). */
   x?: Quantity }
 
-const next = alt(seq(punct('.'), opt(word('then'))), seq(punct(','), opt(word('then', 'and'))), word('then', 'and'));
 const topCards: P<Quantity> = alt(map(lit('the top card of your library'), () => 1 as Quantity), map(seq(lit('the top'), amount, lit('cards of your library')), ([, n]) => n), map(seq(thatMany, lit('cards from the top of your library')), ([n]) => n));
 /** The cards looked at; x: what the sentence says X is, in what is taken too. */
 interface Head { n: Quantity; reveal: boolean; x?: Quantity }
@@ -189,7 +188,7 @@ const takeTheirs: P<{ n: Quantity | 'any'; to: 'exile' | 'graveyard' | 'library'
   ([mayTake, verb, n, , how1]) => (mayTake || (verb === 'put') !== (how1 === 'yard') ? null : { n, to: verb === 'exile' ? 'exile' as const : 'graveyard' as const, ...(how1 === 'faceDown' ? { faceDown: true as const } : {}) }));
 const theirTop: P<{ n: Quantity; of: Ref | undefined; x?: Quantity }> = map(seq(lit('look at the top'), amount, word('cards'), word('of'), whoseLibrary, word('library'), opt(seq(opt(punct(',')), whereX))),
   ([, n, , , of, , x]) => (x === undefined ? { n, of } : typeof n === 'object' && 'x' in n ? { n, of, x: x[1] } : null));
-export const digOf = (defineX: (steps: StepIR[], q: Quantity) => StepIR[]): P<StepIR[]> => map(seq(theirTop, next, takeTheirs, opt(map(seq(next, restTheirs), ([, r]) => r))), ([h, , t, left]): StepIR[] | null => {
+export const digOf = (defineX: (steps: StepIR[], q: Quantity) => StepIR[]): P<StepIR[]> => map(seq(theirTop, stop, takeTheirs, opt(map(seq(stop, restTheirs), ([, r]) => r))), ([h, , t, left]): StepIR[] | null => {
   const r = left ?? { rest: 'top' as const };
   // Your own library: only what is exiled from it is new here, and "that library" is said of another player's.
   if ((h.of === undefined && (t.to !== 'exile' || r.mine === false)) || (h.of !== undefined && r.mine === true) || t.to === r.rest) return null;
@@ -199,9 +198,9 @@ export const digOf = (defineX: (steps: StepIR[], q: Quantity) => StepIR[]): P<St
 });
 
 /** "Put any number of them on the bottom of that library in any order and the rest on top in any order": said of those that stay on top, which is the same choice. */
-const sunk: P<Quantity | 'any'> = map(seq(word('put'), alt<P<Quantity | 'any'>[]>(map(lit('any number'), () => 'any' as const), one), ofThose, lit('on the bottom of'), its, word('library'), opt(lit('in any order')), next, restTheirs),
+const sunk: P<Quantity | 'any'> = map(seq(word('put'), alt<P<Quantity | 'any'>[]>(map(lit('any number'), () => 'any' as const), one), ofThose, lit('on the bottom of'), its, word('library'), opt(lit('in any order')), stop, restTheirs),
   ([, n, , , , , , , r]) => (r.rest === 'top' && r.mine !== true ? n : null));
-export const sinkOf: P<StepIR[]> = map(seq(theirTop, next, sunk), ([h, , n]): StepIR[] | null => {
+export const sinkOf: P<StepIR[]> = map(seq(theirTop, stop, sunk), ([h, , n]): StepIR[] | null => {
   if (h.of === undefined || h.x !== undefined || (n !== 'any' && (typeof n !== 'number' || typeof h.n !== 'number' || n >= h.n))) return null;
   return [{ op: 'dig', who: 'you', n: h.n, take: n === 'any' ? h.n : (h.n as number) - (n as number), to: 'library', rest: 'bottom', order: true, ...(n === 'any' ? { filter: {} } : {}), of: h.of }];
 });
@@ -231,15 +230,15 @@ export function digs(defineX: (steps: StepIR[], q: Quantity) => StepIR[]): P<Ste
   const steps = stepsOf(defineX);
   return alt<P<StepIR[]>[]>(
     // "Put one of them into your hand. If ..., put two of them into your hand instead. Put the rest ..."
-    map(seq(head, next, either, next, instead, next, alt(rest, shuffled)), ([h, , t, , o, , r]) => steps(h, t, r, o)),
+    map(seq(head, stop, either, stop, instead, stop, alt(rest, shuffled)), ([h, , t, , o, , r]) => steps(h, t, r, o)),
     // "Put one of them into your hand and the rest .... If ..., put two of them into your hand instead of one."
-    map(seq(head, next, either, next, rest, punct('.'), instead), ([h, , t, , r, , o]) => steps(h, t, r, o)),
+    map(seq(head, stop, either, stop, rest, punct('.'), instead), ([h, , t, , r, , o]) => steps(h, t, r, o)),
     // "If ..., put two of those cards into your hand. Otherwise, put one of them into your hand. Then put the rest ..."
-    map(seq(head, next, lazy(() => ifCond), opt(punct(',')), either, punct('.'), word('otherwise'), opt(punct(',')), either, next, rest), ([h, , cond, , o, , , , t, , r]) => steps(h, t, r, { cond, t: o })),
-    map(seq(head, next, either, next, alt(rest, shuffled)), ([h, , t, , r]) => steps(h, t, r)),
+    map(seq(head, stop, lazy(() => ifCond), opt(punct(',')), either, punct('.'), word('otherwise'), opt(punct(',')), either, stop, rest), ([h, , cond, , o, , , , t, , r]) => steps(h, t, r, { cond, t: o })),
+    map(seq(head, stop, either, stop, alt(rest, shuffled)), ([h, , t, , r]) => steps(h, t, r)),
     // "You may look at the top four cards of your library. If you do, ..."
-    map(seq(lit('you may'), head, next, lit('if you do'), opt(punct(',')), either, next, rest), ([, h, , , , t, , r]) => { const s = steps(h, t, r); return s && [{ op: 'may', who: 'you', body: { steps: s } }]; }),
+    map(seq(lit('you may'), head, stop, lit('if you do'), opt(punct(',')), either, stop, rest), ([, h, , , , t, , r]) => { const s = steps(h, t, r); return s && [{ op: 'may', who: 'you', body: { steps: s } }]; }),
     // "Put one of them into your graveyard.": the others stay where they are.
-    map(seq(head, next, some), ([h, , t]) => (t.to === 'graveyard' ? steps(h, t, { rest: 'top' }) : null)),
+    map(seq(head, stop, some), ([h, , t]) => (t.to === 'graveyard' ? steps(h, t, { rest: 'top' }) : null)),
   );
 }

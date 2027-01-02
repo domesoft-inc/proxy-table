@@ -13,17 +13,18 @@
 import type { EffectIR, ObjectFilter, PlayerRef, Quantity, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P, Steps } from './kit.js';
-import { ahead, alt, comma, end, lazy, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
+import { ahead, alt, comma, end, lazy, lit, longest, map, number, opt, punct, seq, stop, word } from './kit.js';
 import { effectIf, ifCond } from './condition.js';
 import { bareSearch, filterPhrase, sortFilter } from './filter.js';
 import { LATER } from './filterMore.js';
-import { player } from './player.js';
+import { player, SOMEONE } from './player.js';
 import { amount, count, equalTo, forEach, quantityPhrase, thatMany, whereX } from './quantity.js';
 import { ANY_NUMBER, itRef } from './target.js';
 import { castTheirs } from './aside.js';
 import { untilLeaves } from './linked.js';
 import { together } from './together.js';
 import { sharedKeywords } from './sharedKeywords.js';
+import { them } from './referents.js';
 
 type Look = Extract<StepIR, { op: 'look' }>;
 type Search = Extract<StepIR, { op: 'search' }>;
@@ -41,9 +42,6 @@ const theirs = (zone: string): P<PlayerRef> => alt<P<PlayerRef>[]>(
   map(lit("its controller's " + zone), () => 'controllerOfIt' as const),
   map(lit("its owner's " + zone), () => 'ownerOfIt' as const),
 );
-
-/** One player who can be told to look or to reveal. */
-const ONE: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'defendingPlayer', 'controllerOfIt', 'ownerOfIt'];
 
 const topN: P<Quantity> = alt<P<Quantity>[]>(
   map(lit('the top card of'), () => 1 as Quantity),
@@ -69,13 +67,13 @@ const looks: P<Steps> = alt<P<Steps>[]>(
   // Several players' at once, only to exile them face down: who may look at each is then settled (effects/linked.ts).
   map(seq(lit('look at'), topN, alt(map(lit("each player's library"), () => 'eachPlayer' as const), map(lit("each opponent's library"), () => 'eachOpponent' as const)), ahead(seq(punct(','), lit('then exile (those|them)'), opt(word('cards')), lit('face down')))), ([, n, who]): Steps => [fields(who, 'library', n, { by: 'you' })]),
   // "Target player reveals the top card of their library": everyone sees it.
-  map(seq(player, word('reveals'), topN, lit('their library')), ([who, , n]): Steps | null => (ONE.includes(who) ? [fields(who, 'library', n, { reveal: true })] : null)),
+  map(seq(player, word('reveals'), topN, lit('their library')), ([who, , n]): Steps | null => (SOMEONE.includes(who) ? [fields(who, 'library', n, { reveal: true })] : null)),
   // Hands (CR 402.3).
   map(seq(lit('look at'), theirs('hand')), ([, who]): Steps => [fields(who, 'hand', 0, { by: 'you' })]),
   map(seq(lit('look at'), atRandom, word('in'), theirs('hand')), ([, n, , who]): Steps => [{ ...fields(who, 'hand', 0, { by: 'you' }), random: n }]),
   map(seq(player, word('reveals'), lit('their hand')), ([who]): Steps | null => (who === 'you' ? null : [fields(who, 'hand', 0, { reveal: true })])),
   // "Target opponent reveals a card at random from their hand", "reveal a card at random from your hand".
-  map(seq(player, word('reveals'), atRandom, lit('from their hand')), ([who, , n]): Steps | null => (ONE.includes(who) ? [{ ...fields(who, 'hand', 0, { reveal: true }), random: n }] : null)),
+  map(seq(player, word('reveals'), atRandom, lit('from their hand')), ([who, , n]): Steps | null => (SOMEONE.includes(who) ? [{ ...fields(who, 'hand', 0, { reveal: true }), random: n }] : null)),
   map(seq(word('reveal'), atRandom, lit('from your hand')), ([, n]): Steps => [{ ...fields('you', 'hand', 0, { reveal: true }), random: n }]),
   map(lit('reveal your hand'), (): Steps => [fields('you', 'hand', 0, { reveal: true })]),
 );
@@ -99,7 +97,6 @@ export const cardOnly = (f: ObjectFilter): ObjectFilter | null => {
   if ((zone !== undefined && zone !== 'library') || rest.controller !== undefined) return null;
   return sortFilter(rest);
 };
-export const stop = alt(seq(punct('.'), opt(word('then'))), seq(punct(','), opt(word('then', 'and'))), word('then', 'and'));
 const untilTo: P<{ to: 'hand' | 'battlefield' | 'graveyard'; tapped?: true; attacking?: true }> = alt(
   map(lit('into (your|their) hand'), () => ({ to: 'hand' as const })),
   map(lit('into (your|their) graveyard'), () => ({ to: 'graveyard' as const })),
@@ -211,7 +208,6 @@ export const found: P<{ n: Quantity; anyNumber?: true; upTo?: true }> = alt<P<{ 
   map(seq(lit('up to'), amount), ([, n]) => ({ n, upTo: true as const })),
   map(count, (n) => ({ n })),
 );
-const them = alt(seq(word('that', 'those'), word('card', 'cards')), word('it', 'them'));
 const where: P<{ to: 'hand' | 'battlefield'; tapped?: true }> = alt(
   map(seq(lit('onto the battlefield'), opt(word('tapped'))), ([, tapped]) => ({ to: 'battlefield' as const, ...(tapped ? { tapped: true as const } : {}) })),
   map(lit('into (your|their) hand'), () => ({ to: 'hand' as const })),
@@ -469,7 +465,7 @@ const andOneMore = seq(punct(','), lit('then discards a card at random'));
 const showsAndDiscards: P<Steps> = map(seq(player, lit('reveals their hand'), stop, opt(alt(word('they'), lit('that player'))), word('discards', 'discard'), alt<P<{ f: ObjectFilter; random?: true }>[]>(
   map(seq(word('all'), filterPhrase), ([, f]) => { const g = cardOnly(f.f); return g === null || !f.plural ? null : { f: g }; }),
   map(seq(word('a', 'an'), filterPhrase, lit('at random')), ([, f]) => { const g = cardOnly(f.f); return g === null || f.plural ? null : { f: g, random: true as const }; }),
-)), ([who, , , , , { f, random }]): Steps | null => (!ONE.includes(who) ? null
+)), ([who, , , , , { f, random }]): Steps | null => (!SOMEONE.includes(who) ? null
   : [fields(who, 'hand', 0, { reveal: true }), { op: 'discard', who, ...(random ? { n: 1, random: true as const } : { n: 0, all: true as const }), ...(Object.keys(f).length > 0 ? { filter: f } : {}) }]));
 
 const ifDone = seq(lit('if you do'), punct(','));
@@ -538,7 +534,7 @@ const showsSome: P<Steps> = map(seq(player, word('reveals'), alt(
   map(seq(alt(lit('a number of cards from their hand'), lit('that many cards from their hand')), opt(equalTo)), ([said, q]): Quantity | null => (q === undefined ? null : said === null ? null : q)),
 ), alt(stop, word('and')), lit('you choose'), alt(map(word('one'), () => 1), map(word('two'), () => 2)), word('of'), alt(word('them'), lit('those cards')), alt(stop, word('and')), alt(
   map(discardsIt, () => 'discard' as const), map(seq(alt(lit('that player discards'), lit('they discard')), alt(word('them'), lit('those cards'))), () => 'discardAll' as const), map(alt(seq(word('exile'), word('it')), lit('that player exiles it'), lit('that player exiles that card')), () => 'exile' as const))),
-([who, , n, , , many, , , , done]): Steps | null => (n === null || !ONE.includes(who) || (many === 2) !== (done === 'discardAll') ? null : [
+([who, , n, , , many, , , , done]): Steps | null => (n === null || !SOMEONE.includes(who) || (many === 2) !== (done === 'discardAll') ? null : [
   { op: 'chooses', who, filter: { zone: 'hand' }, n }, { op: 'revealCards', what: { t: 'it' } }, { op: 'chooses', who: 'you', filter: {}, n: many, among: true },
   done !== 'exile' ? { op: 'discard', who, n: 1, what: { t: 'it' } } : { op: 'exile', what: { t: 'it' } }]));
 

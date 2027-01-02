@@ -8,11 +8,8 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { cardOnly } from './library.js';
 import { condition } from './condition.js';
 import { target } from './target.js';
+import { ASIDE, GONE, IT } from './referents.js';
 
-const IT: Ref = { t: 'it' };
-/** What was exiled, as it last was where it came from. */
-const GONE: Ref = { t: 'result', of: 'exiled' };
-const ASIDE: Ref = { t: 'aside' };
 const onePlayer: P<{ who: 'targetPlayer' | 'targetOpponent' }> = alt(map(lit('target player'), () => ({ who: 'targetPlayer' as const })), map(lit('target opponent'), () => ({ who: 'targetOpponent' as const })));
 /** The same target said again. */
 const same = (r: Ref): Ref => ({ ...r, i: SAME_AIM } as Ref);

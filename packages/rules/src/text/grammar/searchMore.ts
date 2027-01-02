@@ -15,6 +15,7 @@ import { alt, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { bareSearch, filterPhrase, sortFilter } from './filter.js';
 import { amount, count, thatMany, whereX } from './quantity.js';
 import { objectRef } from './target.js';
+import { them } from './referents.js';
 
 type Search = Extract<StepIR, { op: 'search' }>;
 interface What { filter: ObjectFilter; n: Quantity; anyNumber?: true; upTo?: true; oneOf?: ObjectFilter[]; fixed?: true }
@@ -48,7 +49,6 @@ const what: P<What> = alt<P<What>[]>(
 const sameName: P<Ref> = map(seq(lit('with the same name as'), objectRef), ([, r]) =>
   (r.t === 'it' || (r.t === 'target' && r.req.what === 'object' && r.req.max === 1 && !r.alike) ? r : null));
 
-const them = alt(seq(word('that', 'those'), word('card', 'cards')), word('it', 'them'));
 const link = seq(opt(alt(punct(','), punct('.'))), opt(word('and', 'then')));
 type Place = { to: 'hand' | 'battlefield' | 'graveyard'; tapped?: true };
 const place: P<Place> = alt<P<Place>[]>(

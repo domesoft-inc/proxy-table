@@ -12,9 +12,7 @@ import { sourceAsIt } from './conditionFacts.js';
 import { eventFacts } from './conditionBoard.js';
 import { quantityPhrase } from './quantity.js';
 import { statWord, timesSaid } from './vocab.js';
-
-const IT: Ref = { t: 'it' };
-const SELF: Ref = { t: 'self' };
+import { IT, SELF } from './referents.js';
 
 /** Who the event was about, as a pronoun or "that creature". */
 const it = alt(word('it'), lit('that (creature|permanent|artifact|land|spell|card|token)'));

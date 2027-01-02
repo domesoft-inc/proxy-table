@@ -6,8 +6,8 @@ import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { eitherPay } from './offers.js';
+import { IT } from './referents.js';
 
-const IT: Ref = { t: 'it' };
 export type Said = { f: ObjectFilter; plural?: boolean };
 /** Permanents with nobody said to control them, or null. */
 export const loose = (f: Said): ObjectFilter | null => (f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : f.f);

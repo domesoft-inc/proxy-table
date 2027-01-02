@@ -20,7 +20,7 @@ import { keywordAbility } from '../../ir.js';
 import { leaveForKind } from './leaveForKind.js';
 import { colorWord } from './vocab.js';
 import type { P, Steps } from './kit.js';
-import { ahead, alt, end, lazy, lit, many, map, opt, punct, not, number, seq, tok, word, dash } from './kit.js';
+import { ahead, alt, end, lazy, lit, many, map, opt, punct, not, number, seq, tok, word, dash, breakWord } from './kit.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
 import { cost, manaRun } from './cost.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
@@ -28,9 +28,10 @@ import { oneExiled } from './linked.js';
 import type { KeywordRead } from './keyword.js';
 import { forEach, withForEach, amount, equalTo } from './quantity.js';
 import { counterKind } from './counterWords.js';
-import { duration } from './duration.js';
+import { duration, forThisTurn } from './duration.js';
 import { aimedCard, objectRef, target } from './target.js';
 import { castCommander, castEachMilled, castMilled } from './aside.js';
+import { IT } from './referents.js';
 
 type Dur = 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'whileSource' | 'whileYouControlSource';
 interface StaticRead { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' | 'graveyard' }
@@ -358,10 +359,9 @@ const topCards: P<Quantity> = alt(
   map(lit('the top card of your library'), () => 1 as Quantity),
   map(seq(lit('the top'), amount, lit('cards of your library')), ([, n]) => n),
 );
-const breakWord = alt(punct('.'), seq(punct(','), opt(word('then', 'and'))), word('then', 'and'));
 const thoseCards = alt(word('it', 'them'), lit('that card'), lit('those cards'));
 const dur: P<Dur> = alt(
-  map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const),
+  forThisTurn,
   // Through that turn's cleanup step (CR 611.2b, 514.2).
   map(lit('until the end of your next turn'), () => 'untilEndOfYourNextTurn' as const),
   map(lit('until your next turn'), () => 'untilYourNextTurn' as const),
@@ -370,7 +370,6 @@ const dur: P<Dur> = alt(
   map(lit('for as long as ~ remains on the battlefield'), () => 'whileSource' as const),
 );
 const unpaid = alt(lit('without paying its mana cost'), lit('without paying their mana costs'), lit('without paying their mana cost'));
-const IT: Ref = { t: 'it' };
 /** Leave to cast it for that long; `play`: a land too, `free`: without paying, `anyMana`: with mana of any type. */
 const mayCast = (what: Ref, d: Dur | 'permanent', said: { play?: boolean; free?: boolean; anyMana?: boolean | 'color' | undefined; after?: 'exile' | 'bottom' | undefined }): Steps =>
   [{ op: 'mayCast', what, dur: d, ...(said.after ? { after: said.after } : {}), ...(said.play ? { play: true as const } : {}), ...(said.free ? { free: true as const } : {}), ...(said.anyMana ? { anyMana: said.anyMana } : {}) }];

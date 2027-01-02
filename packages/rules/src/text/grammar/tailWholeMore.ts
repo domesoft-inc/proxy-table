@@ -9,9 +9,9 @@ import { cardOnly } from './library.js';
 import { condition, effectCondition } from './condition.js';
 import { counterKind } from './counterWords.js';
 import { target } from './target.js';
+import { IT } from './referents.js';
 
 type Aimed = Extract<Ref, { t: 'target' }>;
-const IT: Ref = { t: 'it' };
 /** The same target said again. */
 const same = (r: Aimed): Ref => ({ ...r, i: SAME_AIM });
 const one: P<Aimed> = map(lazy(() => target), (r) => (r.t === 'target' && r.req.what === 'object' && r.req.max === 1 && r.req.min === 1 ? r : null));

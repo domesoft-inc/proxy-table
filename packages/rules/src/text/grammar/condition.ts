@@ -1,7 +1,7 @@
 // Conditions: an intervening "if" (CR 603.4), "as long as" (CR 611.3a) and "if ..., ..." inside an
 // effect (CR 608.2c).
 import { countCondition, ofItself } from './countsMore.js';
-import { thatRef } from './referents.js';
+import { IT, SELF, thatRef } from './referents.js';
 import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { ahead, alt, end, lazy, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
@@ -77,8 +77,6 @@ const hasA: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
 export const THAT_TARGET = 'thatTarget';
 export const CAST_NTH = 'castNth';
 
-const SELF: Ref = { t: 'self' };
-const IT: Ref = { t: 'it' };
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters', 'a', 'an'].includes(tk.w) && tk.n === undefined ? tk.w : null));
 /** The same, and "exactly four", "fewer than four". */
 const soMany: P<[Comparison, number]> = alt(atLeast, map(seq(word('exactly'), number), ([, n]): [Comparison, number] => ['=', n]), map(seq(lit('fewer than'), number), ([, n]): [Comparison, number] => ['<', n]));

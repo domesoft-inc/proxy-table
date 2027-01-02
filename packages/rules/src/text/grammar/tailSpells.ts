@@ -10,6 +10,7 @@ import { duration } from './duration.js';
 import { amount, quantityPhrase } from './quantity.js';
 import { target, targetReq } from './target.js';
 import { tokenPhrase } from './token.js';
+import { everyone } from './player.js';
 
 const theirPower: Quantity = { stat: 'power', of: { t: 'it' } };
 const hits = (from: Ref, to: Ref, more = {}): StepIR => ({ op: 'damage', n: theirPower, from, to, ...more });
@@ -59,7 +60,7 @@ const asMuchAgain: P<StepIR[]> = map(seq(lit('target'), word('player', 'opponent
 });
 
 /** "Each player creates a 1/1 green Cat creature token for each untapped Forest they control" (CR 101.4, 111.2): each by what is theirs. */
-const eachCreates: P<StepIR[]> = map(seq(alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), word('creates'), lazy(() => tokenPhrase), lit('they control')), ([who, , r]) => {
+const eachCreates: P<StepIR[]> = map(seq(everyone, word('creates'), lazy(() => tokenPhrase), lit('they control')), ([who, , r]) => {
   const { spec, n: many, ...rest } = r;
   const n = typeof many === 'object' && 'count' in many && many.of === undefined && many.count.controller === undefined ? { count: sortFilter({ ...many.count, controller: 'thatPlayer' as const }) } : null;
   return n === null || Object.keys(rest).length > 0 || spec.copyOf ? null

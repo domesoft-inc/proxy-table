@@ -17,6 +17,7 @@ import { filterPhrase, sortFilter } from './filter.js';
 import type { KeywordRead } from './keyword.js';
 import { amount, devourable, whereX } from './quantity.js';
 import { objectRef, target } from './target.js';
+import { EVENT_IT, IT, SELF } from './referents.js';
 
 const atLeastOne: P<number> = map(number, (n) => (Number.isInteger(n) && n >= 1 ? n : null));
 
@@ -109,13 +110,6 @@ export const moreKeywordReads: P<KeywordRead>[] = [
 
 const NONLAND: ObjectFilter = { not: { types: ['land'] } };
 
-/**
- * Who connives, where the engine can tell who draws and discards: the permanent's controller does
- * (CR 701.50a), which is "you" for the source of your own ability, for "target creature you
- * control" and for "it" when the event was about a creature you control (settleMore.ts looks).
- */
-/** What the triggering event was about, unless the effect has spoken of another creature since (text/settleSubject.ts). */
-const EVENT_IT: Ref = { t: 'bound', name: 'it' };
 const conniver: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
   map(target, (r) => (r.t === 'target' && r.req.what === 'object' && r.req.min === 1 && r.req.max === 1 && r.req.filter?.controller === 'you' ? r : null)),
@@ -211,17 +205,15 @@ const cumulative: P<Steps> = map(seq(lit('pay the cumulative upkeep'), keptCost)
   { op: 'pay', who: 'you', cost: c, per: { countersOn: { t: 'self' }, kind: 'age' }, otherwise: { steps: [{ op: 'sacrifice', what: { t: 'self' } }] } },
 ]);
 
-const ME: Ref = { t: 'self' };
-
 /**
  * "Monstrosity 3" (CR 701.37a) and "adapt 2" (CR 701.46a): counters on the permanent whose
  * ability says so, if it is not monstrous yet, or if it has no +1/+1 counter.
  */
 const growSteps = (w: 'monstrosity' | 'adapt', n: Quantity): StepIR => {
-  const counters: StepIR = { op: 'counters', kind: '+1/+1', n, on: ME };
+  const counters: StepIR = { op: 'counters', kind: '+1/+1', n, on: SELF };
   return w === 'adapt'
-    ? { op: 'if', cond: { c: 'compare', a: { countersOn: ME, kind: '+1/+1' }, cmp: '=', b: 0 }, then: { steps: [counters] }, adapt: true }
-    : { op: 'if', cond: { c: 'not', cond: { c: 'is', what: ME, filter: { designation: 'monstrous' } } }, then: { steps: [counters, { op: 'designate', what: ME, as: 'monstrous' }] } };
+    ? { op: 'if', cond: { c: 'compare', a: { countersOn: SELF, kind: '+1/+1' }, cmp: '=', b: 0 }, then: { steps: [counters] }, adapt: true }
+    : { op: 'if', cond: { c: 'not', cond: { c: 'is', what: SELF, filter: { designation: 'monstrous' } } }, then: { steps: [counters, { op: 'designate', what: SELF, as: 'monstrous' }] } };
 };
 const grows: P<Steps> = map(seq(word('monstrosity', 'adapt'), amount), ([w, n]): Steps => [growSteps(w as 'monstrosity' | 'adapt', n)]);
 
@@ -253,13 +245,12 @@ const exiledWithIt: P<Ref> = map(seq(word('a', 'an'), filterPhrase), ([, f]): Re
   return f.plural || linkedTo !== 'exiled' ? null : { t: 'linked', key: 'exiled', ...(Object.keys(only).length > 0 ? { only } : {}) };
 });
 
-const IT_IS: Ref = { t: 'it' };
 /** What an assimilated permanent becomes, and that it is remembered as assimilated. */
 const BORG: Steps = [
-  { op: 'become', what: IT_IS, dur: 'permanent', mods: [
+  { op: 'become', what: IT, dur: 'permanent', mods: [
     { layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: ['Borg'], creatureTypes: true } },
     { layer: '4', modify: { k: 'addTypes', supertypes: [], types: ['artifact', 'creature'], subtypes: [] } }] },
-  { op: 'link', what: IT_IS, as: 'chosen' },
+  { op: 'link', what: IT, as: 'chosen' },
 ];
 /** "Assimilate that card", of a card just found (grammar/aside.ts). */
 export const assimilated = (what: Ref): Steps => [{ op: 'move', what, to: 'battlefield', under: 'you', counters: { kind: '+1/+1', n: 1 }, ...(what.t === 'linked' ? { pick: { n: 1 } } : {}) }, ...BORG];
@@ -274,7 +265,7 @@ const assimilate: P<Steps> = map(seq(word('assimilate'), alt(objectRef, exiledWi
   const card = what.t === 'linked' || (what.t === 'it' && what.noun === 'card');
   const zone = card ? 'graveyard' : what.t === 'target' && what.req.what === 'object' ? what.req.filter?.zone ?? 'battlefield' : null;
   if (zone !== 'battlefield' && zone !== 'graveyard') return null;
-  return zone === 'graveyard' ? assimilated(what) : [{ op: 'control', what, dur: 'permanent' }, { op: 'counters', kind: '+1/+1', n: 1, on: IT_IS }, ...BORG];
+  return zone === 'graveyard' ? assimilated(what) : [{ op: 'control', what, dur: 'permanent' }, { op: 'counters', kind: '+1/+1', n: 1, on: IT }, ...BORG];
 });
 
 export const keywordActions: P<Steps>[] = [assimilate, champion, connive, explore, detain, grows, populate, discover, earthbend, airbend, cumulative];

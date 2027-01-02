@@ -8,11 +8,10 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { cardOnly } from './library.js';
 import { eitherPay, unlessEither } from './offers.js';
 import { theirAcross, theirClauses } from './theirTurn.js';
-import { that } from './referents.js';
+import { IT, that } from './referents.js';
 import { target } from './target.js';
 import { unpaid } from './vocab.js';
 
-const IT: Ref = { t: 'it' };
 /** "Instant and/or sorcery cards", "red spells": what a card or spell is, and nothing of where it lies. */
 const bare = (f: ObjectFilter): ObjectFilter => { const { zone: _z, controller: _c, ...rest } = f; return sortFilter(rest); };
 const only = (f: ObjectFilter): { only?: ObjectFilter } => (Object.keys(bare(f)).length > 0 ? { only: bare(f) } : {});

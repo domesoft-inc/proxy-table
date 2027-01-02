@@ -13,6 +13,7 @@ import { energySymbol, quantityPhrase } from './quantity.js';
 import { withoutZone } from './otherPlayers.js';
 import { counterKind } from './counterWords.js';
 import { colorWord, ordinalToFifth, statWord, thisTurn, youHave } from './vocab.js';
+import { IT, SELF } from './referents.js';
 
 const atLeast: P<[Comparison, number]> = alt(
   map(seq(number, lit('or more')), ([n]) => ['>=', n] as [Comparison, number]),
@@ -103,8 +104,6 @@ const wasDealt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(lit('you were'), lit("you've been"), lit('you have been')), dealtN, thisTurn), ([, n]) => did('damageTaken', 'you', n)),
 );
 
-const SELF: Ref = { t: 'self' };
-const IT: Ref = { t: 'it' };
 const attached: P<Ref> = alt<P<Ref>[]>(
   map(seq(opt(word('the')), lit('enchanted (creature|permanent)')), () => ({ t: 'enchanted' as const })),
   map(seq(opt(word('the')), lit('equipped creature')), () => ({ t: 'equipped' as const })),

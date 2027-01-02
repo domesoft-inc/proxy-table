@@ -8,10 +8,10 @@ import { cardOnly } from './library.js';
 import { manaRun } from './cost.js';
 import { HEADS_UP } from './chanceWords.js';
 import { count } from './quantity.js';
-import { thatRef } from './referents.js';
+import { IT, thatRef } from './referents.js';
 import { withTogether } from './together.js';
+import { everyone } from './player.js';
 
-const IT: Ref = { t: 'it' };
 type Group = 'eachPlayer' | 'eachOpponent';
 
 const aPlayer = (players: 'any' | 'opponent'): Ref => ({ t: 'target', i: 0, req: { what: 'player', players, min: 1, max: 1, text: players === 'any' ? 'target player' : 'target opponent' } });
@@ -41,7 +41,7 @@ const counterAll: P<Steps> = alt<P<Steps>[]>(
 /** "Starting with you, each player chooses up to one ... from among permanents your opponents control" (CR 101.4, 608.2d): no targets; what they chose is "them". */
 const eachPicks: P<Steps> = map(seq(
   alt(map(lit('starting with you'), () => 'youFirst' as const), map(lit('starting with the next opponent in turn order'), () => 'youLast' as const)), punct(','),
-  alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)),
+  everyone,
   alt(map(lit('may choose'), () => true), map(seq(word('chooses'), opt(lit('up to'))), ([, u]) => u !== undefined)), count, filterPhrase, opt(lit('from among permanents your opponents control'))),
 ([order, , who, upTo, n, f, theirs]) => {
   if ((f.f.zone ?? 'battlefield') !== 'battlefield' || (f.f.controller !== undefined && f.f.controller !== 'opponent') || (theirs !== undefined && f.f.controller !== undefined)) return null;

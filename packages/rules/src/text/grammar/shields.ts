@@ -11,14 +11,13 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { colorWord, keywordName, thisTurn } from './vocab.js';
 import { amount } from './quantity.js';
 import { damageRecipient, itRef, objectRef, target } from './target.js';
-import { enchantedRef } from './referents.js';
+import { enchantedRef, SELF } from './referents.js';
 import { counterKind } from './counterWords.js';
 import { tokenPhrase } from './token.js';
 
 type Prevent = Extract<StepIR, { op: 'prevent' }>;
 type Whom = Pick<Prevent, 'what' | 'player' | 'andPermanents'>;
 
-const SELF: Ref = { t: 'self' };
 const one = (p: PlayerRef): Whom => ({ player: p });
 
 /** "a source of your choice", "a black or red source of your choice", "a creature of your choice with shadow" (CR 609.7a). */

@@ -12,10 +12,10 @@ import { manaRun } from './cost.js';
 import { tokenPhrase } from './token.js';
 import { target } from './target.js';
 import { colorWord } from './vocab.js';
+import { IT } from './referents.js';
 
 type ManaSym = 'W' | 'U' | 'B' | 'R' | 'G' | 'C';
 type Aimed = Extract<Ref, { t: 'target' }>;
-const IT: Ref = { t: 'it' };
 const same = (r: Aimed): Ref => ({ ...r, i: SAME_AIM });
 const one: P<Aimed> = map(lazy(() => target), (r) => (r.t === 'target' && r.req.max === 1 && r.req.min === 1 ? r : null));
 const thing: P<Aimed> = map(one, (r) => (r.req.what === 'object' ? r : null));

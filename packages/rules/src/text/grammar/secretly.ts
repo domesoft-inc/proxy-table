@@ -4,6 +4,7 @@
 import type { ConditionIR, Quantity } from '../../ir.js';
 import type { P, Steps } from './kit.js';
 import { alt, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { everyone } from './player.js';
 
 type Said = Extract<Quantity, { said: unknown }>;
 const said = (who: Said['said']): Said => ({ said: who });
@@ -16,13 +17,12 @@ const shown = alt(
   seq(punct('.'), lit('then'), alt(lit('the'), lit('those')), word('choices', 'numbers'), lit('are revealed')),
   lit(', then all players reveal those numbers simultaneously and determine the highest and lowest numbers revealed this way'),
 );
-const group = alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const));
 const what: P<{ number: { min: number } } | { options: string[] }> = alt<P<{ number: { min: number } } | { options: string[] }>[]>(
   map(seq(lit('a number'), opt(lit('0 or greater'))), () => ({ number: { min: 0 } })),
   map(seq(many(number, punct(','), 2), punct(','), word('or'), number), ([ns, , , last]) => ({ options: [...ns, last].map(String) })),
   map(seq(name, word('or'), name), ([a, , b]) => (a === b ? null : { options: [a, b] })),
 );
-const chosen: P<Steps> = map(seq(group, lit('secretly chooses'), what, shown), ([who, , w]) => [{ op: 'secretly', who, ...w }]);
+const chosen: P<Steps> = map(seq(everyone, lit('secretly chooses'), what, shown), ([who, , w]) => [{ op: 'secretly', who, ...w }]);
 /** "You and target opponent each secretly choose 1, 2, or 3." */
 const bothChoose: P<Steps> = map(seq(lit('you and target opponent each secretly choose'), what, shown), ([, w]) =>
   [{ op: 'secretly', who: 'you', whoRef: { t: 'target', i: 0, req: { what: 'player', players: 'opponent', min: 1, max: 1, text: 'target opponent' } }, ...w }]);

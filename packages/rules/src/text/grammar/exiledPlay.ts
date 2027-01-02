@@ -9,12 +9,13 @@ import type { Narrow } from './leaveForKind.js';
 import { castAmong, soMany } from './leaveForKind.js';
 import { filterPhrase } from './filter.js';
 import { amount, forEach, thatMany, whereX } from './quantity.js';
+import { forThisTurn } from './duration.js';
 
 type Impulse = Extract<StepIR, { op: 'impulse' }>;
 
 const those = alt(lit('those exiled cards'),  lit('the exiled (card|cards)'), lit('those cards'), lit('that card'), lit('(the|those) cards exiled this way'), lit('cards exiled this way'), word('it', 'them'));
 const dur: P<Impulse['dur']> = alt<P<Impulse['dur']>[]>(
-  map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const),
+  forThisTurn,
   map(lit('until the end of your next turn'), () => 'untilEndOfYourNextTurn' as const),
   map(lit('until your next turn'), () => 'untilYourNextTurn' as const),
   map(lit('until your next end step'), () => 'untilYourNextEndStep' as const),

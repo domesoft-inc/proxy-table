@@ -14,13 +14,11 @@ import { unlikeSpells } from './digs.js';
 import { counterKind } from './counterWords.js';
 import { assimilated } from './keywordsMore.js';
 import { pilesAcross } from './piles.js';
-import { player } from './player.js';
+import { player, refOfPlayer, SOMEONE } from './player.js';
 import { amount, ptChange, quantityPhrase, whereX } from './quantity.js';
 import { suspendsThat } from './suspend.js';
 import { withTogether } from './together.js';
-
-const IT: Ref = { t: 'it' };
-const ASIDE: Ref = { t: 'aside' };
+import { ASIDE, IT } from './referents.js';
 
 /** "If you cast a creature spell this way," (StepIR castNow just before). */
 export const castThisWay: P<ConditionIR> = map(seq(lit('if you cast'), word('a', 'an'), alt(map(ahead(lit('spell this')), (): ObjectFilter => ({})), (t, i, c) => spellKind(t, i, c)), opt(word('spell')), lit('this way'), opt(punct(','))), ([, , filter]) =>
@@ -31,12 +29,7 @@ export const whenTurnedUp: P<{ verb: string; filter: ObjectFilter }> = map(seq(l
   return filter === null ? null : { verb, filter };
 });
 
-/** One other player whose library it is; compile.ts gives a targeted one its target. */
-const OWNERS: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'defendingPlayer', 'controllerOfIt', 'ownerOfIt'];
-const other: P<PlayerRef> = map(player, (p) => (OWNERS.includes(p) ? p : null));
-const libraryOf = (p: PlayerRef): Ref => (p === 'targetPlayer' || p === 'targetOpponent'
-  ? { t: 'target', i: 0, req: { what: 'player', players: p === 'targetOpponent' ? 'opponent' : 'any', min: 1, max: 1, text: p === 'targetOpponent' ? 'target opponent' : 'target player' } }
-  : { t: 'player', p });
+const other: P<PlayerRef> = map(player, (p) => (SOMEONE.includes(p) ? p : null));
 
 type Head = { steps: Steps; /** One card on top of a library, where it stays when nothing is done with it. */ stays?: true; /** Cards were looked for: "that card" is the one found. */ found?: true; /** Everyone sees them. */ open?: true; mine: boolean };
 /** "the top seven cards", "the top X cards ..., where X is ...". */
@@ -57,24 +50,24 @@ const topHead: P<Head> = alt<P<Head>[]>(
   map(seq(word('exile'), topN, lit('of your library'), opt(whereX)), ([, n0, , x]) => { const n = fill(n0, x); return n === null ? null : { steps: [{ op: 'impulse', who: 'you', n, dur: 'untilEOT', now: true }], ...(n === 1 ? { found: true as const } : {}), open: true as const, mine: true }; }),
   // "Exile the top card of each player's library, then you may cast ...": cards of several libraries.
   map(seq(word('exile'), topN, lit('of each'), alt(map(lit("player's library"), () => 'eachPlayer' as const), map(lit("opponent's library"), () => 'eachOpponent' as const))), ([, n, , who]) =>
-    ({ steps: [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }], open: true as const, mine: false })),
+    ({ steps: [{ op: 'impulse', who: 'you', n, of: refOfPlayer(who), dur: 'untilEOT', now: true }], open: true as const, mine: false })),
   // "Exile the top seven cards of that player's library, then put a creature card from among them ...": the player the event is about.
-  map(seq(word('exile'), topN, lit('of'), alt(lit("that player's library"), lit('their library')), opt(whereX)), ([, n0, , , x]) => { const n = fill(n0, x); return n === null || n === 1 ? null : { steps: [{ op: 'impulse', who: 'you', n, of: libraryOf('thatPlayer'), dur: 'untilEOT', now: true }], open: true as const, mine: false }; }),
-  map(seq(other, word('exiles'), topN, lit('of their library'), opt(whereX)), ([who, , n0, , x]) => { const n = fill(n0, x); return n === null ? null : { steps: [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }], ...(n === 1 ? { found: true as const } : {}), open: true as const, mine: false }; }),
+  map(seq(word('exile'), topN, lit('of'), alt(lit("that player's library"), lit('their library')), opt(whereX)), ([, n0, , , x]) => { const n = fill(n0, x); return n === null || n === 1 ? null : { steps: [{ op: 'impulse', who: 'you', n, of: refOfPlayer('thatPlayer'), dur: 'untilEOT', now: true }], open: true as const, mine: false }; }),
+  map(seq(other, word('exiles'), topN, lit('of their library'), opt(whereX)), ([who, , n0, , x]) => { const n = fill(n0, x); return n === null ? null : { steps: [{ op: 'impulse', who: 'you', n, of: refOfPlayer(who), dur: 'untilEOT', now: true }], ...(n === 1 ? { found: true as const } : {}), open: true as const, mine: false }; }),
 );
 
-const EXILES_TOP: readonly PlayerRef[] = [...OWNERS, 'eachPlayer', 'eachOpponent'];
+const EXILES_TOP: readonly PlayerRef[] = [...SOMEONE, 'eachPlayer', 'eachOpponent'];
 /** "That player exiles the top card of their library", "... of target player's library" (CR 406.1): into exile, face up, and no leave to play them. (Of your own library: effect.ts.) */
 export const exilesTop: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('exile'), topN, word('of'), alt<P<PlayerRef>[]>(
     map(lit("that player's library"), () => 'thatPlayer' as const),
     map(lit("target player's library"), () => 'targetPlayer' as const), map(lit("target opponent's library"), () => 'targetOpponent' as const),
     map(lit("each player's library"), () => 'eachPlayer' as const), map(lit("each opponent's library"), () => 'eachOpponent' as const),
-  ), opt(whereX)), ([, n0, , who, x]) => { const n = fill(n0, x); return n === null ? null : [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }]; }),
+  ), opt(whereX)), ([, n0, , who, x]) => { const n = fill(n0, x); return n === null ? null : [{ op: 'impulse', who: 'you', n, of: refOfPlayer(who), dur: 'untilEOT', now: true }]; }),
   // "Target opponent exiles the top half of their library, rounded up" (CR 107.1a).
   map(seq(other, lit('exiles the top half of their library'), opt(punct(',')), word('rounded'), word('up', 'down')), ([who, , , , way]): Steps =>
-    [{ op: 'impulse', who: 'you', n: { half: { cards: 'library', of: who }, ...(way === 'up' ? { up: true as const } : {}) }, of: libraryOf(who), dur: 'untilEOT', now: true }]),
-  map(seq(player, word('exiles'), topN, lit('of their library'), opt(whereX)), ([who, , n0, , x]) => { const n = fill(n0, x); return n === null || !EXILES_TOP.includes(who) ? null : [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }]; }),
+    [{ op: 'impulse', who: 'you', n: { half: { cards: 'library', of: who }, ...(way === 'up' ? { up: true as const } : {}) }, of: refOfPlayer(who), dur: 'untilEOT', now: true }]),
+  map(seq(player, word('exiles'), topN, lit('of their library'), opt(whereX)), ([who, , n0, , x]) => { const n = fill(n0, x); return n === null || !EXILES_TOP.includes(who) ? null : [{ op: 'impulse', who: 'you', n, of: refOfPlayer(who), dur: 'untilEOT', now: true }]; }),
 );
 
 const sentence = alt(dot, seq(punct(','), word('then'), opt(punct(','))));

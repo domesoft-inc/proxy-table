@@ -3,7 +3,7 @@
 // graveyard" said by itself, "no opponent controls a creature", hands against hands, a crime committed
 // this turn (CR 700.13), what entered this turn; and of the source itself, said as "it": "it's
 // attacking", "it's modified", "it hasn't dealt damage yet". condition.ts lists both parsers once.
-import type { Comparison, ConditionIR, ObjectFilter, Quantity, Ref } from '../../ir.js';
+import type { Comparison, ConditionIR, ObjectFilter, Quantity } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, number, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -11,8 +11,8 @@ import { cardName } from './named.js';
 import { counterKind } from './counterWords.js';
 import { withoutZone } from './otherPlayers.js';
 import { thisTurn, youHave } from './vocab.js';
+import { SELF } from './referents.js';
 
-const SELF: Ref = { t: 'self' };
 const compare = (a: Quantity, cmp: Comparison, b: number): ConditionIR => ({ c: 'compare', a, cmp, b });
 const not = (cond: ConditionIR): ConditionIR => ({ c: 'not', cond });
 export const atLeast: P<[Comparison, number]> = alt(
