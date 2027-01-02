@@ -1,17 +1,13 @@
 // What a spell that is cast is compared with (CR 601.2, 603.2): an amount of the source or of its controller as the
 // spell is cast ("mana value less than ~'s power"), and whether its card has an Adventure (CR 716.1).
 import { describe, expect, it } from 'vitest';
-import { aimAt, countersOf, playTable, read, readCard, readings, written } from './testing/play.js';
+import { aimAt, countersOf, playTable, read, readCard, written } from './testing/play.js';
+import { words } from './testing/reading.js';
 import type { CardSpec } from './testing/scenario.js';
-import { explainAbility } from './text/explain.js';
 
 const witness = (text: string, pt?: string): CardSpec => (pt === undefined ? readCard('Test Witness', 'Artifact', '{1}', text) : readCard('Test Witness', 'Creature — Elf', '{1}', text, pt));
 const sorcery = (name: string, cost: string): CardSpec => readCard(name, 'Sorcery', cost, 'You gain 10 life.');
 const scout = (): CardSpec => read(written('Test Scout // Test Trip', 'Creature — Elf // Sorcery — Adventure', '{1} // {5}', 'Vigilance\n---\nYou gain 10 life.', { pt: '1/1', layout: 'adventure' }));
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 
 describe('read, and near misses left by hand', () => {
   it.each([

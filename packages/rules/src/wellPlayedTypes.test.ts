@@ -2,12 +2,10 @@
 // another name, a Vehicle; and every nonbasic land type. Read from invented text and played.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { isAutomatic } from './effects.js';
-import { compileText } from './text/compile.js';
+import { auto } from './testing/reading.js';
 import { aimAt, now as of, playedWhole, readCard } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
-const auto = (text: string, isSpell = false): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
 const knight = readCard('Test Knight', 'Legendary Creature — Human Knight', '{2}{W}', 'Flying\n{T}: You gain 1 life.', '3/4');
 const aura = (text: string, enchant = 'permanent') => readCard('Test Shroud', 'Enchantment — Aura', '{U}', 'Enchant ' + enchant + '\n' + text);
 

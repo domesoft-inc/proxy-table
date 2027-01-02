@@ -2,15 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import { playedWhole, poolSize as left, readCard, sizeOf as size } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
+import { said } from './testing/reading.js';
 import type { CardSpec, Placement } from './testing/scenario.js';
 import { creature, placed } from './testing/scenario.js';
 import { chars } from './characteristics.js';
-import { explainAbility } from './text/explain.js';
 
 const beast = (text: string, cost = '{1}', name = 'Test Beast') => readCard(name, 'Creature — Beast', cost, text, '3/3');
 const ench = (text: string, name = 'Test Law') => readCard(name, 'Enchantment', '{1}', text);
 const land = (name: string, text: string): CardSpec => readCard(name, 'Land', '', text);
-const said = (c: CardSpec): string => c.extra.map((a) => explainAbility(a)).join(' ');
 const table = (mine: Placement[], theirs: Placement[] = [], hand: CardSpec[] = [], more: object = {}): PlayTable =>
   playedWhole({ hands: [hand, []], battlefield: [mine, theirs], libraries: [0, 1].map(() => Array.from({ length: 8 }, () => creature('Filler', '{1}', 1, 1))), ...more });
 const mana = (t: PlayTable, n: number): PlayTable => { const p = t.sc.state.players[0]!; p.pool = p.pool.slice(0, n); return t; };

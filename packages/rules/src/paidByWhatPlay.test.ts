@@ -3,16 +3,15 @@
 import { describe, expect, it } from 'vitest';
 import { playedWhole, readCard, written } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
+import { said } from './testing/reading.js';
 import type { CardSpec, Placement } from './testing/scenario.js';
 import { creature, placed } from './testing/scenario.js';
 import { attackOptions } from './combat.js';
-import { explainAbility } from './text/explain.js';
 
 const beast = (text: string, cost = '{1}', name = 'Test Beast') => readCard(name, 'Creature — Beast', cost, text, '3/3');
 const forest = (name = 'Forest'): CardSpec => readCard(name, 'Basic Land — Forest', '', '{T}: Add {G}.');
 const grove = readCard('Grove', 'Land', '', '{T}: Add {G}.');
 const elf = (name: string): CardSpec => readCard(name, 'Creature — Elf', '{G}', '{T}: Add {G}.', '1/1');
-const said = (c: CardSpec): string => c.extra.map((a) => explainAbility(a)).join(' ');
 const table = (mine: Placement[], theirs: Placement[] = [], hand: CardSpec[] = []): PlayTable =>
   playedWhole({ hands: [hand, []], battlefield: [mine, theirs], libraries: [0, 1].map(() => Array.from({ length: 8 }, () => creature('Filler', '{1}', 1, 1))) });
 const broke = (t: PlayTable): PlayTable => { (t.sc.state.players[0] as { pool: unknown[] }).pool = []; return t; };

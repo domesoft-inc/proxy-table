@@ -2,17 +2,13 @@
 // 701.24), a dilemma (CR 700.17), fights (CR 701.14), evolve and renown, attacks alone at one player, life
 // paid, several players at once, and one event said of two descriptions.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, countersOf, fight, pick, playTable, readCard, readings, say, written } from './testing/play.js';
+import { aimAt, both, countersOf, fight, pick, playTable, readCard, say } from './testing/play.js';
+import { words } from './testing/reading.js';
 import { basic, placed } from './testing/scenario.js';
-import { explainAbility } from './text/explain.js';
 
 const witness = (text: string): ReturnType<typeof readCard> => readCard('Test Witness', 'Enchantment', '{1}', text);
 const sorcery = (name: string, text: string): ReturnType<typeof readCard> => readCard(name, 'Sorcery', '{B}', text);
 const bear = (name: string, pt = '2/2', text = ''): ReturnType<typeof readCard> => readCard(name, 'Creature — Bear', '{G}', text, pt);
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 
 describe('read, and near misses left by hand', () => {
   it.each([

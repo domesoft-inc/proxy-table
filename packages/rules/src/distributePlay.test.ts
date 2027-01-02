@@ -2,14 +2,10 @@
 // targets, offered by "you may", and among creatures that are no targets (CR 608.2d).
 import { describe, expect, it } from 'vitest';
 import type { Chooser } from './testing/play.js';
-import { aimAt, both, countersOf, divideAs as split, fight, playTable, readCard, readings, say, written } from './testing/play.js';
+import { aimAt, both, countersOf, divideAs as split, fight, playTable, readCard, say } from './testing/play.js';
+import { words } from './testing/reading.js';
 import { placed } from './testing/scenario.js';
-import { explainAbility } from './text/explain.js';
 
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 const bear = (name: string, pt = '2/2'): ReturnType<typeof readCard> => readCard(name, 'Creature — Bear', '{1}', '', pt);
 const doom = (name: string): ReturnType<typeof readCard> => readCard(name, 'Instant', '{B}', 'Destroy target creature.');
 const kill = doom('Test Doom');

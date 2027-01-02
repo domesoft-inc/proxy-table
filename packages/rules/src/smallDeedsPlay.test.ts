@@ -2,14 +2,12 @@
 // shield prevents (CR 615.5), life totals set or doubled (CR 119.5, 701.10d), a color chosen first (CR 608.2d), X for a
 // power or toughness (CR 107.3a), emblems for others (CR 114.2), the top or bottom of a library, and more.
 import { describe, expect, it } from 'vitest';
-import { isAutomatic } from './effects/automatic.js';
 import { readManaAbility } from './mana.js';
 import { playTable, readCard, written, aimAt, zoneOf as zone, type PlayTable } from './testing/play.js';
 import { chars } from './characteristics.js';
+import { automaticCard as reads } from './testing/reading.js';
 import { basic, placed } from './testing/scenario.js';
 
-type Read = { extra: Parameters<typeof isAutomatic>[0][] };
-const reads = (type: string, text: string): boolean => (written('Test Words', type, '{1}', text) as Read).extra.every(isAutomatic);
 const deck = (n = 6) => Array.from({ length: n }, () => basic('Forest'));
 const creature = (name: string, pt: string, cost = '{1}{G}') => readCard(name, 'Creature \u{2014} Bear', cost, '', pt);
 const spell = (text: string, name = 'Test Spell', type = 'Sorcery', cost = '{0}') => readCard(name, type, cost, text);

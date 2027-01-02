@@ -1,13 +1,11 @@
 // Cost changes that count something (CR 601.2f, 118.7, 113.6d), played from invented card text:
 // the total the pay prompt asks for, what it says changed it, and whether the spell is offered
 // when only the changed cost can be paid. Each change is seen applying and not applying.
-import type { CostSymbol } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './engine.js';
 import { aimAt, playTable, written, type Chooser, type PlayTable, readCard, renamed as named } from './testing/play.js';
+import { manaWords as words } from './testing/reading.js';
 
-const words = (mana: readonly CostSymbol[] | undefined): string =>
-  (mana ?? []).map((s) => (s.kind === 'generic' ? '{' + s.n + '}' : s.kind === 'color' ? '{' + s.c + '}' : '{?}')).sort().join('');
 /** Casts and resolves; returns what the pay prompt asked for and what it said had changed the cost. */
 const paid = (t: PlayTable, seat: number, name: string, choose?: Chooser): { cost: string; changes: string[] } => {
   const from = t.asked.length;

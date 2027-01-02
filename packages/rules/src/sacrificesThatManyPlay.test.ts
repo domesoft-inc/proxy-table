@@ -1,13 +1,9 @@
 // "That source's controller sacrifices that many permanents of their choice", "each opponent sacrifices that many creatures" (CR 701.21a, 120.3, 603.12).
 import { describe, expect, it } from 'vitest';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { byHand, countNamed, fight, playTable, readCard, readings, written } from './testing/play.js';
-import { explainAbility } from './text/explain.js';
+import { byHand, countNamed, fight, playTable, readCard } from './testing/play.js';
+import { words } from './testing/reading.js';
 
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 const thing = (name: string, type = 'Artifact', pt?: string, text = '') => readCard(name, type, '{1}', text, pt);
 const counts = (t: PlayTable): number[] => [0, 1].map((seat) => t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.controller === seat).length);
 

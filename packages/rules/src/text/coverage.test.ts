@@ -1,12 +1,7 @@
-import type { Card } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
+import { folderCard as card } from '../testing/reading.js';
 import { coverage, featuresOf, formatCoverage, shapeOf } from './coverage.js';
 import { compileText } from './compile.js';
-
-const card = (name: string, text: string, typeLine = 'Creature — Fox'): Card => ({
-  name, text, typeLine, mainType: typeLine.split(' ')[0] as string, manaCost: '', cmc: 0, colors: [], colorIdentity: [],
-  layout: 'normal', side: 'front', isToken: false, related: [], printings: [],
-});
 
 describe('shapeOf: wordings with their particulars replaced', () => {
   it.each<[string, string]>([

@@ -1,16 +1,12 @@
 // Combat rules of much-played cards, read from invented text and played through engine.apply: limits on
 // the whole combat, attacks at a price counted now, a creature that won't attack its owner.
 import { describe, expect, it } from 'vitest';
-import { isAutomatic } from './effects.js';
-import { compileText } from './text/compile.js';
-import { explainAbility } from './text/explain.js';
+import { auto, textSaid as said } from './testing/reading.js';
 import type { Prompt } from './prompts.js';
 import type { Seat } from './state.js';
 import { blockChoices, openPrompt as prompt0, playedWhole, readCard, type PlayTable } from './testing/play.js';
 import { basic, placed } from './testing/scenario.js';
 
-const auto = (text: string, isSpell = false): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
-const said = (text: string): string => compileText(text).map((a) => explainAbility(a)).join(' ');
 const plain = (name: string, pt = '2/2', text = '') => readCard(name, 'Creature — Soldier', '{1}', text, pt);
 const attack = (t: PlayTable, ...pairs: [string, Seat][]) => ({ t: 'answer' as const, prompt: prompt0(t).id, answer: { k: 'attackers' as const, attacks: pairs.map(([n, seat]) => ({ id: t.sc.id(n), target: { player: seat } })) } });
 const block = (t: PlayTable, ...pairs: [string, string][]) => ({ t: 'answer' as const, prompt: prompt0(t).id, answer: { k: 'blockers' as const, blocks: pairs.map(([b, a]) => ({ id: t.sc.id(b), attackers: [t.sc.id(a)] })) } });

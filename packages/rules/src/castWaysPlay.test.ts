@@ -2,7 +2,6 @@
 // 118.9, 305.1, 608.2g, 702.137, 702.138), from invented card text to the table: each wording is
 // written as rules text, compiled, and played through engine.apply in both directions: the play
 // is offered and works while the permission holds, and is refused once it has ended.
-import type { CostSymbol } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
@@ -11,14 +10,13 @@ import type { Prompt } from './prompts.js';
 import type { GameState, Seat } from './state.js';
 import { mainOf } from './testing/advance.js';
 import { aimAt, both, pick, playTable, say, written, type PlayTable, readCard, kinds, castWayOrThrow as way } from './testing/play.js';
+import { manaWords as words } from './testing/reading.js';
 import { asCommander, basic, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
 /** A written card every ability of which the engine carries out by itself. */
 const vanilla = (name: string, cost = '{1}{G}', pt = '2/2'): CardSpec => written(name, 'Creature — Beast', cost, '', { pt });
 const jab = (name = 'Test Jab'): CardSpec => readCard(name, 'Instant', '{R}', '~ deals 1 damage to any target.'.replace('~', name));
-const words = (mana: readonly CostSymbol[] | undefined): string =>
-  (mana ?? []).map((s) => (s.kind === 'generic' ? '{' + s.n + '}' : s.kind === 'color' ? '{' + s.c + '}' : '{?}')).sort().join('');
 const deck = (n = 12, tag = ''): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + tag + i));
 const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => {
   const events = t.d.run(done, 4000);

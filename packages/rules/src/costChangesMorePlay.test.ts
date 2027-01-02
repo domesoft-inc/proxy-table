@@ -2,11 +2,9 @@
 // mana", the first spell of a kind each turn, spells by two colours, by what they target and by what happened
 // this turn (text/grammar/playerRules.ts, casts.ts; costs.ts abilitiesLess): read and played with invented cards.
 import { describe, expect, it } from 'vitest';
-import { isAutomatic } from './effects.js';
-import { compileText } from './text/compile.js';
+import { auto } from './testing/reading.js';
 import { countersOf, playTable, readCard, type PlayTable } from './testing/play.js';
 
-const auto = (text: string, isSpell = false): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
 const FLOOR = " This effect can't reduce the mana in that cost to less than one mana.";
 const pool = (t: PlayTable): number => t.sc.state.players[0]!.pool.reduce((n, m) => n + (m as { n?: number }).n! || n + 1, 0);
 const ox = readCard('Test Ox', 'Creature — Ox', '{1}{G}', '', '2/2');

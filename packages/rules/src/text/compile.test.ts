@@ -1,14 +1,10 @@
-import type { Card } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import type { AbilityIR } from '../ir.js';
+import { folderCard as card } from '../testing/reading.js';
 import { COMPILER_VERSION, compileCard, compileCards, compileText, confidenceOf, learnKeywords } from './compile.js';
 import { EXAMPLES } from './examples.js';
 import { withoutSpans } from './testing.js';
 
-const card = (name: string, text: string, typeLine = 'Creature — Fox'): Card => ({
-  name, text, typeLine, mainType: typeLine.split(' ')[0] as string, manaCost: '', cmc: 0, colors: [], colorIdentity: [],
-  layout: 'normal', side: 'front', isToken: false, related: [], printings: [],
-});
 const span = { line: 1, from: 0, to: 1, text: 'x' };
 
 describe('compileText reads the invented examples', () => {

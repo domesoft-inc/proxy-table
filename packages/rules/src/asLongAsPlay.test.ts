@@ -1,12 +1,11 @@
 // "As long as ..., it ..." (text/grammar/static.ts whileAsIt), a pair of creatures said as a group, two
 // conditions joined, and "a red or white permanent": read and played with invented cards (CR 611.3a, 702.95, 105.2).
 import { describe, expect, it } from 'vitest';
-import { isAutomatic } from './effects.js';
+import { auto } from './testing/reading.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 import { aimAt, now as of, playTable, readCard, type PlayTable } from './testing/play.js';
 
-const auto = (text: string, isSpell = false): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
 const kw = (t: PlayTable, name: string): string[] => [...of(t, name).keywords];
 const ox = readCard('Test Ox', 'Creature — Ox', '{1}{G}', '', '2/2');
 const cub = readCard('Test Cub', 'Creature — Bear', '{R}', '', '1/1');

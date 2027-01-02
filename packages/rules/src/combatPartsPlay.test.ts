@@ -2,15 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import { boardSorted as there, fight, playedWhole, readCard } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
+import { said } from './testing/reading.js';
 import type { CardSpec, Placement } from './testing/scenario.js';
 import { creature } from './testing/scenario.js';
-import { explainAbility } from './text/explain.js';
 
 const ench = (text: string) => readCard('Test Law', 'Enchantment', '{1}', text);
 const beast = (text: string, name = 'Test Beast') => readCard(name, 'Creature — Beast', '{1}', text, '3/3');
 const land = (name: string): CardSpec => readCard(name, 'Land', '', '{T}: Add {C}.');
 const ox = (name = 'Ox', n = 3) => creature(name, '{1}', n, n);
-const said = (c: CardSpec): string => c.extra.map((a) => explainAbility(a)).join(' ');
 const table = (mine: Placement[], theirs: Placement[] = []): PlayTable => playedWhole({ battlefield: [mine, theirs] });
 const naming = (t: PlayTable, ...names: string[]): Chooser => (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: names.map((n) => t.sc.id(n)).filter((id) => p.body.k === 'chooseObjects' && p.body.from.includes(id)) } : undefined);
 

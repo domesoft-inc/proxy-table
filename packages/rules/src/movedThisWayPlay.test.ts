@@ -3,13 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Chooser } from './testing/play.js';
-import { aimAt, byHand, countersOf, countNamed, fight, playTable, readCard, readings, say, written } from './testing/play.js';
-import { explainAbility } from './text/explain.js';
+import { aimAt, byHand, countersOf, countNamed, fight, playTable, readCard, say } from './testing/play.js';
+import { words } from './testing/reading.js';
 
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 const idea = () => readCard('Test Idea', 'Sorcery', '{U}', 'Draw a card.');
 const land = () => readCard('Test Field', 'Land', '', '');
 const bears = () => ['Test Bear', 'Test Ox', 'Test Elk'].map((n) => readCard(n, 'Creature — Beast', '{1}', '', '2/2'));

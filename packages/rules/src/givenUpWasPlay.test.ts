@@ -2,12 +2,10 @@
 // legendary", "the discarded card's mana value", "that creature's power" (CR 601.2b, 608.2h).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { isAutomatic } from './effects/automatic.js';
-import { playTable, readCard, written, type PlayTable } from './testing/play.js';
+import { playTable, readCard, type PlayTable } from './testing/play.js';
+import { automaticCard as reads } from './testing/reading.js';
 import { basic, placed } from './testing/scenario.js';
 
-type Read = { extra: Parameters<typeof isAutomatic>[0][] };
-const reads = (type: string, text: string): boolean => (written('Test Words', type, '{1}', text) as Read).extra.every(isAutomatic);
 const deck = () => Array.from({ length: 6 }, () => basic('Forest'));
 const bear = (name: string, type = 'Creature — Bear', pt = '2/2') => readCard(name, type, '{1}{G}', '', pt);
 const altar = (text: string) => placed(readCard('Test Altar', 'Artifact', '{2}', text), {});

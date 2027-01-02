@@ -2,13 +2,11 @@
 // invented cards: a card revealed or beheld (CR 701.4a, 701.20a), what is given up to pay less (CR 601.2f),
 // life for coloured mana (CR 118.8), a tapped creature returned (CR 702.188a), when a spell may be cast (CR 601.3), and X asked as it enters (CR 107.3m).
 import { describe, expect, it } from 'vitest';
-import { isAutomatic } from './effects.js';
-import { compileText } from './text/compile.js';
+import { auto } from './testing/reading.js';
 import { both, countersOf, countNamed, pick, playedWhole, playTable, poolSize as pool, readCard, type PlayTable } from './testing/play.js';
 import type { Answer, Prompt } from './prompts.js';
 import { placed } from './testing/scenario.js';
 
-const auto = (text: string, isSpell = false): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
 const elf = readCard('Test Elf', 'Creature — Elf', '{G}', '', '1/1');
 const ox = readCard('Test Ox', 'Creature — Ox', '{1}{G}', '', '2/2');
 const fish = readCard('Test Fish', 'Creature — Fish', '{U}', '', '1/1');

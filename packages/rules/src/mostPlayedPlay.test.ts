@@ -8,14 +8,13 @@ import { aimAt, both, countersOf, countNamed, exiled, fight, now as of, pick, pl
 import { castWays } from './castWays.js';
 import type { GameObject, GameState } from './state.js';
 import { goadedBy, ruleBoard } from './rules.js';
+import { understood } from './testing/reading.js';
 import { matchesFilter } from './triggers.js';
-import { compileText } from './text/compile.js';
 import { placed } from './testing/scenario.js';
 
 const being = (name: string, pt = '2/2', text = '', type = 'Creature — Bear', cost = '{1}{G}') => readCard(name, type, cost, text, pt);
 const spell = (text: string, cost = '{1}{G}', name = 'Test Spell', type = 'Sorcery') => readCard(name, type, cost, text);
 const thing = (name: string, text: string, type = 'Artifact', cost = '{2}') => readCard(name, type, cost, text);
-const understood = (text: string, isSpell = true) => compileText(text, { isSpell }).every((a) => a.conf === 'understood');
 
 it("counters that can't be removed pay for nothing (CR 118.3)", () => {
   const keep = thing('Nightmare', "Stun counters can't be removed from permanents your opponents control.");

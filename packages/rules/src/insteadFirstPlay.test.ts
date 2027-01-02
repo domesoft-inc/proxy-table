@@ -1,12 +1,10 @@
 // "If C, instead Y" and "Y instead if C": the condition last, or the word instead first; the instruction before is replaced
 // just the same (CR 608.2c), and what is asked for is only what applies (CR 601.2c).
 import { describe, expect, it } from 'vitest';
-import { isAutomatic } from './effects/automatic.js';
-import { aimAt, playTable, readCard, written } from './testing/play.js';
+import { aimAt, playTable, readCard } from './testing/play.js';
+import { automaticCard as reads } from './testing/reading.js';
 import { basic, placed } from './testing/scenario.js';
 
-type Read = { extra: Parameters<typeof isAutomatic>[0][] };
-const reads = (type: string, text: string): boolean => (written('Test Words', type, '{1}', text) as Read).extra.every(isAutomatic);
 const deck = () => Array.from({ length: 6 }, () => basic('Forest'));
 const bear = (name: string, cost = '{1}{G}') => readCard(name, 'Creature — Bear', cost, '', '2/2');
 const lands = (n: number) => Array.from({ length: n }, () => placed(basic('Forest'), {}));

@@ -2,12 +2,11 @@
 // (text/grammar/castFromMore.ts, castWays.ts): read and played with invented cards (CR 118.8, 118.9, 401.5, 601.2a, 614.1).
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
+import { textSaid as said } from './testing/reading.js';
 import { compileText } from './text/compile.js';
-import { explainAbility } from './text/explain.js';
 import { countersOf, playTable, poolSize as pool, readCard } from './testing/play.js';
 
 const auto = (text: string): boolean => compileText(text).every((a) => a.conf === 'understood' && isAutomatic(a));
-const said = (text: string): string => compileText(text).map((a) => explainAbility(a)).join(' ');
 const cub = readCard('Test Cub', 'Creature — Bear', '{G}', '', '1/1');
 const ox = readCard('Test Ox', 'Creature — Ox', '{1}{G}', '', '2/2');
 const rock = readCard('Test Rock', 'Artifact', '{1}', '');

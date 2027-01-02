@@ -2,15 +2,12 @@
 // what the reader makes of the shape of a card's text before any grammar reads the words.
 import type { Card } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
+import { folderCard as card } from '../testing/reading.js';
 import { compileCard, compileText } from './compile.js';
 import { normalizeLine, normalizeText, stripLabel } from './normalize.js';
 import { splitAbilities } from './split.js';
 import { withoutSpans } from './testing.js';
 
-const card = (name: string, text: string, typeLine = 'Creature — Fox'): Card => ({
-  name, text, typeLine, mainType: typeLine.split(' ')[0] as string, manaCost: '', cmc: 0, colors: [], colorIdentity: [],
-  layout: 'normal', side: 'front', isToken: false, related: [], printings: [],
-});
 const read = (name: string, text: string, typeLine?: string) => compileCard(card(name, text, typeLine)).faces[0]?.abilities ?? [];
 const pieces = (text: string, spell: boolean) => splitAbilities(normalizeText(text, { name: 'Lantern Moth' }), { spell }).pieces;
 

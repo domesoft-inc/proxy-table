@@ -1,7 +1,6 @@
 // Riot, melee, rampage, renown, vanishing, connive, detain and kicker, from invented card text to
 // what happens at the table: each card is written as rules text, compiled, and played through
 // engine.apply over as many turns as its whole behaviour takes.
-import type { CostSymbol } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
@@ -9,12 +8,11 @@ import type { GameEvent } from './events.js';
 import type { GameState, Seat } from './state.js';
 import { mainOf } from './testing/advance.js';
 import { aimAt, both, fight, pick, playTable, playedWhole, say, written, type Chooser, type PlayTable, readCard, countersOf, keywordsOf as keywords, kinds, powerOf as power, renamed as named, spareForests as deck } from './testing/play.js';
+import { manaWords as words } from './testing/reading.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
 const vanilla = (name: string, pt: string): CardSpec => written(name, 'Creature — Beast', '{1}{G}', '', { pt });
-const words = (mana: readonly CostSymbol[] | undefined): string =>
-  (mana ?? []).map((s) => (s.kind === 'generic' ? '{' + s.n + '}' : s.kind === 'color' ? '{' + s.c + '}' : '{?}')).sort().join('');
 /** Everybody takes their default until done holds. */
 const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => {
   const events = t.d.run(done, 4000);

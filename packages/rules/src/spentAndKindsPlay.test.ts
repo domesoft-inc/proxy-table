@@ -2,12 +2,11 @@
 // word for one and many, and keywords opponents' creatures can't have: read and played with invented cards.
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
+import { textSaid as said } from './testing/reading.js';
 import { compileText } from './text/compile.js';
-import { explainAbility } from './text/explain.js';
 import { countersOf, countNamed, hasKeyword as has, playTable, readCard, type PlayTable } from './testing/play.js';
 
 const auto = (text: string): boolean => compileText(text).every((a) => a.conf === 'understood' && isAutomatic(a));
-const said = (text: string): string => compileText(text).map((a) => explainAbility(a)).join(' ');
 const card = (name: string, sub: string, text = ''): ReturnType<typeof readCard> => readCard(name, 'Creature — ' + sub, '{G}', text, '1/1');
 
 describe('reading', () => {

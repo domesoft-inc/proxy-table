@@ -1,13 +1,9 @@
 // "Attach any number of Auras and Equipment you control to target permanent or player" (CR 701.3, 608.2d, 303.4).
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, byHand, pick, playTable, readCard, readings, say, written } from './testing/play.js';
-import { explainAbility } from './text/explain.js';
+import { aimAt, both, byHand, pick, playTable, readCard, say } from './testing/play.js';
+import { words } from './testing/reading.js';
 
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 const bear = (name = 'Test Bear') => readCard(name, 'Creature — Bear', '{1}', '', '2/2');
 const blade = readCard('Test Blade', 'Artifact — Equipment', '{1}', 'Equipped creature gets +1/+1.\nEquip {1}');
 const helm = readCard('Test Helm', 'Artifact — Equipment', '{1}', 'Equipped creature gets +0/+2.\nEquip {1}');

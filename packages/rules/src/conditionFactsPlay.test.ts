@@ -2,13 +2,12 @@
 // played with invented cards: kinds of cards in a graveyard, devotion to two colours, basic land types,
 // a party, a crime, damage dealt, and "it's attacking" (CR 205.2a, 700.5a, 700.8, 700.13, 611.3a).
 import { describe, expect, it } from 'vitest';
-import { isAutomatic } from './effects.js';
+import { auto } from './testing/reading.js';
 import { compileText } from './text/compile.js';
 import { aimAt, blockChoices, countNamed, fight, now as of, playTable, readCard, type PlayTable } from './testing/play.js';
 import { advance, mainOf } from './testing/advance.js';
 import { basic } from './testing/scenario.js';
 
-const auto = (text: string, isSpell = false): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
 const pt = (t: PlayTable, name: string): (number | null)[] => [of(t, name).power, of(t, name).toughness];
 const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
 const relic = readCard('Test Relic', 'Artifact', '{1}', '');

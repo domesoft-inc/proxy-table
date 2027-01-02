@@ -1,13 +1,9 @@
 // "You may pay {1} and 3 life. If you do, ...": both, or nothing is paid (CR 118.12, 119.4).
 import { describe, expect, it } from 'vitest';
-import { playTable, readCard, readings, say, written } from './testing/play.js';
+import { playTable, readCard, say } from './testing/play.js';
+import { words } from './testing/reading.js';
 import { basic } from './testing/scenario.js';
-import { explainAbility } from './text/explain.js';
 
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 const DRAW = 'When this creature enters, you may pay {1} and 3 life. If you do, draw a card.';
 
 describe('read, and near misses left by hand', () => {

@@ -1,14 +1,10 @@
 // "The number of opponents that were dealt combat damage this turn" (CR 510.2), as what a payment costs and gives; a player
 // who lost the game since is still counted (CR 800.4i).
 import { describe, expect, it } from 'vitest';
-import { countNamed, fight, playTable, playedWhole, readCard, readings, say, written } from './testing/play.js';
-import { explainAbility } from './text/explain.js';
+import { countNamed, fight, playTable, playedWhole, readCard, say } from './testing/play.js';
+import { words } from './testing/reading.js';
 
 const PAYS = 'At the beginning of each of your postcombat main phases, you may pay X life, where X is the number of opponents that were dealt combat damage this turn. If you do, draw X cards.';
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 
 describe('read, and near misses left by hand', () => {
   it.each([

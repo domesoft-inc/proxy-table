@@ -1,13 +1,9 @@
 // "If it's the second time, ... If it's the third time, ..." after a sentence that asked how often this ability has resolved this turn (CR 608.2c, 608.2h).
 import { describe, expect, it } from 'vitest';
-import { countNamed, playTable, readCard, readings, say, written } from './testing/play.js';
+import { countNamed, playTable, readCard, say } from './testing/play.js';
+import { words } from './testing/reading.js';
 import { basic } from './testing/scenario.js';
-import { explainAbility } from './text/explain.js';
 
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 const COUNTS = "Whenever a token you control enters, you gain 1 life if this is the first time this ability has resolved this turn. If it's the second time, draw a card. If it's the third time, each opponent loses 2 life.";
 
 describe('read, and near misses left by hand', () => {

@@ -4,14 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { charsOnBoard } from './rules.js';
 import { aimAt, blockChoices, both, countersOf, fight, playedWhole, readCard, written } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
+import { said } from './testing/reading.js';
 import type { CardSpec, Placement } from './testing/scenario.js';
 import { creature, placed } from './testing/scenario.js';
-import { explainAbility } from './text/explain.js';
 
 const aura = (text: string, enchant = 'creature', name = 'Test Veil', cost = '{0}') => readCard(name, 'Enchantment — Aura', cost, 'Enchant ' + enchant + '\n' + text);
 const ox = creature('Ox', '{0}', 2, 2);
 const cow = creature('Cow', '{0}', 3, 3);
-const said = (c: CardSpec): string => c.extra.map((a) => explainAbility(a)).join(' ');
 const of = (t: PlayTable, name: string) => charsOnBoard(t.sc.state, t.sc.lib, t.sc.find(name, { zone: 'battlefield' }).id);
 const size = (t: PlayTable, name: string) => [of(t, name).power, of(t, name).toughness];
 /** An Aura of the first player's on a creature of the second's (or on what is named). */

@@ -2,13 +2,9 @@
 // thing done: "add {W}{W}{W} and you gain 3 life", "you may sacrifice another creature. If you do, add ..."; "they don't lose
 // this mana"; "until end of combat, you don't lose this mana as steps end".
 import { describe, expect, it } from 'vitest';
-import { fight, playTable, readCard, readings, say, written } from './testing/play.js';
-import { explainAbility } from './text/explain.js';
+import { fight, playTable, readCard, say } from './testing/play.js';
+import { words } from './testing/reading.js';
 
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 const EOT = "Until end of turn, you don't lose this mana as steps and phases end.";
 const EOC = "Until end of combat, you don't lose this mana as steps end.";
 

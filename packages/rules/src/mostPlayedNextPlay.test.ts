@@ -3,13 +3,12 @@ import { expect, it } from 'vitest';
 import { legalActions } from './index.js';
 import { untilQuiet as until } from './testing/advance.js';
 import { aimAt, countersOf, countNamed, now as of, pick, playedWhole, readCard, written } from './testing/play.js';
-import { compileText } from './text/compile.js';
+import { auto } from './testing/reading.js';
 import { isAutomatic } from './effects.js';
 
 const being = (name: string, pt = '2/2', text = '', type = 'Creature — Bear', cost = '{0}') => readCard(name, type, cost, text, pt);
 const spell = (text: string, name = 'Test Spell', cost = '{0}', type = 'Sorcery') => readCard(name, type, cost, text);
 const thing = (name: string, text: string, type = 'Artifact', cost = '{0}') => readCard(name, type, cost, text);
-const auto = (text: string, isSpell: boolean): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
 const byHand = (isSpell: boolean, ...texts: string[]): void => { for (const text of texts) expect(auto(text, isSpell), text).toBe(false); };
 const deck = (n: number, tag: string) => Array.from({ length: n }, (_, i) => being(tag + i));
 

@@ -2,14 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Prompt } from './prompts.js';
 import { COIN_TITLE, FLIP_ON_TITLE } from './promptTitles.js';
-import { compileText } from './text/compile.js';
+import { understood } from './testing/reading.js';
 import { aimAt, both, now as of, playedWhole, readCard } from './testing/play.js';
 import { placed } from './testing/scenario.js';
 
 const being = (name: string, pt = '2/2', text = '', type = 'Creature — Bear', cost = '{1}{G}') => readCard(name, type, cost, text, pt);
 const spell = (text: string, cost = '{1}{G}', name = 'Test Spell', type = 'Sorcery') => readCard(name, type, cost, text);
 const thing = (name: string, text: string, type = 'Artifact', cost = '{2}') => readCard(name, type, cost, text);
-const understood = (text: string, isSpell = true) => compileText(text, { isSpell }).every((a) => a.conf === 'understood');
 const modes = (title: string, i: number) => (p: Prompt) => (p.title === title && p.body.k === 'modes' ? { k: 'modes' as const, modes: [i] } : undefined);
 const flips = (events: readonly { e: { k: string } }[]) => events.flatMap((x) => (x.e.k === 'coin' ? [(x.e as { won?: boolean }).won] : []));
 

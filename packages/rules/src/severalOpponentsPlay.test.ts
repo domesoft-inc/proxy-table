@@ -1,16 +1,12 @@
 // One event about several opponents at once (ir.ts TriggerMore.players, CR 603.2c): damage to one or more of
 // your opponents, a player who attacks more than one of them, and what is done "for each opponent dealt damage".
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, countNamed, fight, pick, playTable, readCard, readings, say, written } from './testing/play.js';
+import { aimAt, both, countNamed, fight, pick, playTable, readCard, say } from './testing/play.js';
+import { words } from './testing/reading.js';
 import { basic } from './testing/scenario.js';
-import { explainAbility } from './text/explain.js';
 
 const witness = (text: string): ReturnType<typeof readCard> => readCard('Test Witness', 'Enchantment', '{1}', text);
 const pirate = (name: string): ReturnType<typeof readCard> => readCard(name, 'Creature — Pirate', '{R}', '', '2/2');
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 
 describe('read, and near misses left by hand', () => {
   it.each([

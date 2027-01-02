@@ -2,14 +2,10 @@
 // also "choose up to that many —", and "you may pay {1}. When you do, choose one —" (CR 118.12, 603.12, 700.2).
 import { describe, expect, it } from 'vitest';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { both, countNamed, countersOf, playTable, readCard, readings, written } from './testing/play.js';
+import { both, countNamed, countersOf, playTable, readCard } from './testing/play.js';
+import { words } from './testing/reading.js';
 import { basic } from './testing/scenario.js';
-import { explainAbility } from './text/explain.js';
 
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 const COUNTERS = 'When this creature enters, you may pay {1}{W} any number of times. When you pay this cost one or more times, put that many +1/+1 counters on this creature.';
 const MODES = 'When this creature enters, you may pay {G} up to three times. When you pay this cost one or more times, choose up to that many —\n• Destroy target artifact.\n• You gain 4 life.\n• Draw a card.';
 

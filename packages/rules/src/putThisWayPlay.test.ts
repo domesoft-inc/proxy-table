@@ -1,13 +1,9 @@
 // "If you put a Cave onto the battlefield this way", "if another Desert was returned this way", "if you exiled a land card this way" (CR 608.2c, 608.2i).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { both, byHand, countersOf, countNamed, pick, playTable, readCard, readings, say, written } from './testing/play.js';
-import { explainAbility } from './text/explain.js';
+import { both, byHand, countersOf, countNamed, pick, playTable, readCard, say } from './testing/play.js';
+import { words } from './testing/reading.js';
 
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 const idea = () => readCard('Test Idea', 'Sorcery', '{U}', 'Draw a card.');
 const land = (name: string, type = 'Land') => readCard(name, type, '', '');
 

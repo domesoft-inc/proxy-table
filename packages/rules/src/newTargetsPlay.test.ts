@@ -1,9 +1,9 @@
 // "You may choose new targets for target spell" (CR 115.7d), copies of an ability from a kind of source
 // (CR 113.7a, 707.10), and spells another player may copy in turn, played through the engine.
 import { describe, expect, it } from 'vitest';
-import { isAutomatic } from './effects/automatic.js';
+import { automaticCard as reads } from './testing/reading.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, both, no, playTable, readCard, written, yes, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, no, playTable, readCard, yes, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 /** Answers a question about targets with this title only. */
@@ -21,7 +21,6 @@ const begin = (t: PlayTable, seat: 0 | 1, name: string, choose: Chooser): string
   }
   return t.sc.state.zones.stack.at(-1) as string;
 };
-const reads = (type: string, text: string): boolean => (written('Test Words', type, '{1}', text) as { extra: Parameters<typeof isAutomatic>[0][] }).extra.every(isAutomatic);
 
 describe('new targets for a spell or ability', () => {
   const swerve = readCard('Test Swerve', 'Instant', '{U}', 'You may choose new targets for target spell or ability.');

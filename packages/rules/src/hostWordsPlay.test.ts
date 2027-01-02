@@ -3,11 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import { aimAt, boardSorted as there, fight, playedWhole, readCard, written } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
+import { said } from './testing/reading.js';
 import type { CardSpec, Placed, Placement } from './testing/scenario.js';
 import { creature, placed } from './testing/scenario.js';
 import { allChars } from './characteristics.js';
 import { manaSources } from './mana.js';
-import { explainAbility } from './text/explain.js';
 
 const aura = (text: string, on = 'creature', name = 'Test Veil') => readCard(name, 'Enchantment \u{2014} Aura', '{0}', 'Enchant ' + on + '\n' + text);
 const spell = (text: string, name = 'Test Word') => readCard(name, 'Sorcery', '{0}', text);
@@ -16,7 +16,6 @@ const walker = (name: string): Placed => placed(written(name, 'Legendary Planesw
 const table = (mine: Placement[], theirs: Placement[] = [], hand: CardSpec[] = [], their: CardSpec[] = []): PlayTable =>
   playedWhole({ hands: [hand, their], battlefield: [mine, theirs], libraries: [0, 1].map(() => Array.from({ length: 8 }, () => creature('Filler', '{1}', 1, 1))) });
 const ox = (n = 3, name = 'Ox') => creature(name, '{1}', n, n);
-const said = (c: CardSpec): string => c.extra.map((a) => explainAbility(a)).join(' ');
 const manaAbility = (t: PlayTable, name: string) => manaSources(t.sc.state, t.sc.lib, 0).filter((m) => m.source === t.sc.id(name)).flatMap((m) => m.produces);
 const upkeepOf = (t: PlayTable, seat: number, choose?: Chooser): void => {
   for (let i = 0; i < 900; i++) {

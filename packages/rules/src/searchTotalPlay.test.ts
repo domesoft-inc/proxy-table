@@ -1,13 +1,9 @@
 // "Search your library for any number of creature cards with total mana value 6 or less" (CR 701.23a).
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, pick, playTable, readCard, readings, written } from './testing/play.js';
-import { explainAbility } from './text/explain.js';
+import { aimAt, both, pick, playTable, readCard } from './testing/play.js';
+import { words } from './testing/reading.js';
 
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 const HULK = 'When this creature dies, search your library for any number of creature cards with total mana value 6 or less, put them onto the battlefield, then shuffle.';
 const beast = (name: string, mv: number) => readCard(name, 'Creature — Beast', '{' + mv + '}', '', '1/1');
 

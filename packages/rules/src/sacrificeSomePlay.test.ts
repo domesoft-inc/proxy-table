@@ -2,14 +2,10 @@
 // X ...", "sacrifice any number of artifacts. When you sacrifice one or more artifacts this way, ... that many" (CR 603.12, 118.12, 701.21a).
 import { describe, expect, it } from 'vitest';
 import type { Chooser } from './testing/play.js';
-import { byHand, countNamed, fight, playTable, readCard, readings, written } from './testing/play.js';
+import { byHand, countNamed, fight, playTable, readCard } from './testing/play.js';
 import { chars } from './characteristics.js';
-import { explainAbility } from './text/explain.js';
+import { words } from './testing/reading.js';
 
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 const idea = () => readCard('Test Idea', 'Sorcery', '{U}', 'Draw a card.');
 
 describe('read, and near misses left by hand', () => {

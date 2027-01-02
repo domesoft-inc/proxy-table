@@ -1,13 +1,9 @@
 // "Whenever another creature dies, or ..., or ...", "whenever ~ attacks, blocks, or becomes the target of a spell": each of
 // the three events triggers it (CR 603.2).
 import { describe, expect, it } from 'vitest';
-import { aimAt, byHand, fight, playTable, readCard, readings, written } from './testing/play.js';
-import { explainAbility } from './text/explain.js';
+import { aimAt, byHand, fight, playTable, readCard } from './testing/play.js';
+import { words } from './testing/reading.js';
 
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 const GRAVE = 'Whenever another creature dies, or a creature card is put into a graveyard from anywhere other than the battlefield, or a creature card leaves your graveyard, this creature deals 1 damage to each opponent.';
 const FIGHT = 'Whenever this creature attacks, blocks, or becomes the target of a spell, it deals damage equal to its power to each opponent.';
 

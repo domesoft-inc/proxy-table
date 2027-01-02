@@ -2,14 +2,10 @@
 // keywords that are other lines in short, ravenous and offspring (text/sameWords.ts): read and played
 // with invented cards (CR 506.5, 508.1c, 509.1b-c, 510.1c, 604.3, 702.156a, 702.175a).
 import { describe, expect, it } from 'vitest';
-import { isAutomatic } from './effects.js';
 import { chars } from './characteristics.js';
-import { compileText } from './text/compile.js';
-import { explainAbility } from './text/explain.js';
+import { auto, textSaid as said } from './testing/reading.js';
 import { blockChoices, countNamed, countersOf, fight, playTable, readCard, type Chooser } from './testing/play.js';
 
-const auto = (text: string, isSpell = false): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
-const said = (text: string): string => compileText(text).map((a) => explainAbility(a)).join(' ');
 const ox = readCard('Test Ox', 'Creature — Ox', '{1}{G}', '', '2/2');
 const cub = readCard('Test Cub', 'Creature — Bear', '{R}', '', '1/1');
 const wall = readCard('Test Fence', 'Creature — Wall', '{W}', '', '0/4');

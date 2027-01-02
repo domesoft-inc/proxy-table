@@ -2,14 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, byHand, countersOf, fight, pick, playTable, readCard, readings, say, written, xIs as x } from './testing/play.js';
+import { aimAt, both, byHand, countersOf, fight, pick, playTable, readCard, say, xIs as x } from './testing/play.js';
+import { words as wordsOf } from './testing/reading.js';
 import { basic } from './testing/scenario.js';
-import { explainAbility } from './text/explain.js';
 
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{X}{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
+const words = (text: string): string[] => wordsOf(text, '{X}{1}');
 const idea = (name: string) => readCard(name, 'Sorcery', '{U}', 'Draw a card.');
 const fish = (name: string) => readCard(name, 'Creature — Merfolk', '{U}', '', '1/1');
 const plus = (t: PlayTable, name: string): number => countersOf(t, name);

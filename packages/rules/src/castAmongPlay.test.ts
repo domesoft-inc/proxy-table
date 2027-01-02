@@ -2,15 +2,11 @@
 // (CR 608.2g), and for a while only "noncreature spells", or one "artifact spell" (CR 601.3, 611.2a).
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { countNamed, fight, playTable, readCard, readings, written } from './testing/play.js';
+import { countNamed, fight, playTable, readCard } from './testing/play.js';
+import { words } from './testing/reading.js';
 import { basic } from './testing/scenario.js';
-import { explainAbility } from './text/explain.js';
 import { legalActions } from './engine.js';
 
-const words = (text: string): string[] => {
-  const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
-  return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
-};
 const rite = (name: string, cost = '{3}'): ReturnType<typeof readCard> => readCard(name, 'Sorcery', cost, 'Create a Treasure token.');
 const bear = (name: string): ReturnType<typeof readCard> => readCard(name, 'Creature — Bear', '{1}', '', '2/2');
 const leader = (text: string): ReturnType<typeof readCard> => readCard('Test Leader', 'Creature — Human', '{1}', text, '1/5');
