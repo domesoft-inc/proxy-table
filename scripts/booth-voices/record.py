@@ -160,14 +160,15 @@ def main(clips, files, work, out):
     for i, clip in enumerate(todo):
         kept = work / (hashlib.sha256(f"{VERSION} {clip['who']} {clip['text']}".encode()).hexdigest()[:24] + '.npy')
         if not kept.exists():
-            np.save(kept, studio.take(clip['who'], clip['text']).astype(np.float16))
+            take = studio.take(clip['who'], clip['text'])
+            if studio.speller.unknown:
+                sys.exit('no pronunciation for: ' + ', '.join(sorted(studio.speller.unknown)) + ' (add it to OWN)')
+            np.save(kept, take.astype(np.float16))
         data = opus(studio.finish(np.load(kept).astype(np.float64), 1.12 if '!' in clip['text'] else 1.0))
         where[clip['who']][clip['text']] = [len(sound[clip['who']]), len(data)]
         sound[clip['who']] += data
         if i % 50 == 0:
             print(i, 'of', len(todo), flush=True)
-    if studio.speller.unknown:
-        sys.exit('no pronunciation for: ' + ', '.join(sorted(studio.speller.unknown)) + ' (add it to OWN)')
     for who in WHO:
         listed = json.dumps(where[who], ensure_ascii=False, separators=(',', ':')).encode()
         (out / f'{who}.bin').write_bytes(len(listed).to_bytes(4, 'little') + listed + sound[who])
