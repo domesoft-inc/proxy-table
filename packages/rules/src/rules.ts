@@ -10,7 +10,7 @@ import { readingGifts } from './spellKeywords.js';
 import { allChars, chars } from './characteristics.js';
 import { clone } from './clone.js';
 import type { Comparison, ConditionIR, CostIR, KeywordId, ObjectFilter, Quantity, RuleModIR } from './ir.js';
-import { worksIn } from './ir.js';
+import { conditionOf, worksIn } from './ir.js';
 import { evasionAllows, minBlockers } from './keywords.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
@@ -101,12 +101,13 @@ function readBoard(state: GameState, lib: CardLibrary, all: Derived[]): RuleBoar
       if (ir.kind !== 'static' || !worksIn(ir, where)) continue;
       if (!ir.mods.some((m) => 'rule' in m)) continue;
       // CR 611.3a: a condition the engine cannot tell is left to the players, not guessed.
-      if (ir.cond && condition(state, lib, ir.cond, { controller: src.controller, source: src.id }) !== true) {
-        if (JSON.stringify(ir.cond).includes('"defendingPlayer"')) for (const m of ir.mods) if ('rule' in m && 'affected' in m.rule && (ofEach(m.rule) || (m.rule.k === 'cantAttack' && !m.rule.defender))) byDefender.push({ rule: m.rule, src, cond: ir.cond });
+      const cond = conditionOf(ir);
+      if (cond && condition(state, lib, cond, { controller: src.controller, source: src.id }) !== true) {
+        if (JSON.stringify(cond).includes('"defendingPlayer"')) for (const m of ir.mods) if ('rule' in m && 'affected' in m.rule && (ofEach(m.rule) || (m.rule.k === 'cantAttack' && !m.rule.defender))) byDefender.push({ rule: m.rule, src, cond: cond });
         continue;
       }
       for (const m of ir.mods) if ('rule' in m) {
-        if (ir.cond && 'affected' in m.rule && ofEach(m.rule) && JSON.stringify(ir.cond).includes('"defendingPlayer"')) byDefender.push({ rule: m.rule, src, cond: ir.cond });
+        if (cond && 'affected' in m.rule && ofEach(m.rule) && JSON.stringify(cond).includes('"defendingPlayer"')) byDefender.push({ rule: m.rule, src, cond: cond });
         else mods.push({ rule: pricedNow(state, lib, m.rule, src), src });
       }
     }

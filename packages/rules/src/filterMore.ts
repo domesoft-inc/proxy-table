@@ -59,6 +59,19 @@ function damagedSoFar(state: GameState, id: ObjId): ObjId[] {
   return [...(log?.damagedBy[id] ?? []), ...since.flatMap(({ e }) => (e.k === 'damage' && 'obj' in e.to && e.to.obj === id ? [e.src] : []))];
 }
 
+/** Whether this permanent came onto the battlefield this turn (CR 400.7): by the turn's log, and by what it has not counted yet (state-based actions look before anything triggers; collect counts them first of all, turnFacts.ts noteEntered). */
+export function enteredThisTurn(state: GameState, id: ObjId): boolean {
+  const log = readTurnLog(state);
+  if (log?.entered?.includes(id)) return true;
+  const since = eventsSince(state, Math.max(state.triggerCursor, log?.noted ?? 0));
+  for (let i = since.length - 1; i >= 0; i--) {
+    const e = since[i]!.e;
+    if (e.k === 'step' && e.turn !== state.turn.number) return false;
+    if ((e.k === 'zone' && e.to === 'battlefield' && e.new === id) || (e.k === 'created' && e.zone === 'battlefield' && e.obj === id)) return true;
+  }
+  return false;
+}
+
 /** True when a filter has any of the fields matchesMore judges. */
 export function hasMore(f: ObjectFilter): boolean {
   return f.trait !== undefined || f.loneName === true || f.targetsYou === true || f.targets !== undefined || f.noManaSpent === true || f.notFromHand === true || f.onSource === true
@@ -209,7 +222,7 @@ export function matchesMore(state: GameState, f: ObjectFilter, d: Derived, sourc
   else if (f.diedThisTurn && f.diedThisTurn !== true && !(d.zone === 'graveyard' && (f.diedThisTurn === 'discarded' ? readTurnLog(state)?.discardedCards?.includes(d.id) === true : cameThisTurn(state, d.id, f.diedThisTurn)))) return false;
   if (f.baseEither !== undefined && d.basePower !== f.baseEither && d.baseToughness !== f.baseEither) return false;
   if (f.basePower !== undefined && d.basePower !== f.basePower) return false;
-  if (f.enteredThisTurn && !(d.zone === 'battlefield' && (readTurnLog(state)?.entered?.includes(d.id) ?? false))) return false;
+  if (f.enteredThisTurn && !(d.zone === 'battlefield' && enteredThisTurn(state, d.id))) return false;
   // "exiled with ~", "the chosen creature": the source's own links (CR 607.2a, 607.2d; linked.ts).
   if (f.linkedTo && !isLinked(state, source, f.linkedTo, d.id)) return false;
   // "that attacked this turn": the log has the ids of the creatures declared as attackers (CR 508.1).

@@ -47,6 +47,19 @@ function noteEnteredWith(state: GameState, d: Derived, seq: number): void {
 /** As it is now, without its abilities. */
 export const plain = (d: Derived): Derived => ({ ...clone(d), abilities: [] });
 
+/**
+ * Which permanents these events put onto the battlefield (CR 400.7), into the turn's log before anything else of them is: what
+ * they have as they trigger something may hang on having entered this turn, and triggers are matched one event after another.
+ */
+export function noteEntered(state: GameState, events: readonly GameEvent[]): void {
+  for (const { e } of events) {
+    const id = e.k === 'zone' && e.to === 'battlefield' ? e.new : e.k === 'created' && e.zone === 'battlefield' ? e.obj : null;
+    if (id === null) continue;
+    const entered = (turnLog(state).entered ??= []);
+    if (!entered.includes(id)) entered.push(id);
+  }
+}
+
 /** CR 110.4. */
 const PERMANENT_TYPES: readonly CardType[] = ['artifact', 'battle', 'creature', 'enchantment', 'land', 'planeswalker'];
 
