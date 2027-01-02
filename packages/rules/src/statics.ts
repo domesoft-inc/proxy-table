@@ -18,15 +18,15 @@
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Trait, Quantity, StaticIR } from './ir.js';
 import { askedTypes, creatureTypesOf, howManyDevoured, isOfSubtype } from './creatureTypes.js';
-import { keywordsOfKind, worksIn } from './ir.js';
+import { conditionOf, keywordsOfKind, worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
 import { faceOf, findDef, frontValue, isRoom, manaValueOf, NO_VALUES, printedValues } from './library.js';
 import { chosenFor, chosenOf, landsNamed, ofChosenLand, wordHolds } from './chosen.js';
-import { countersAmong, countersOf, inCombatWith } from './filterMore.js';
+import { countersAmong, countersOf, enteredThisTurn, inCombatWith } from './filterMore.js';
 import { linkedCount, linkedIds, linkedValues } from './linked.js';
 import { intrinsicAbilities } from './layers.js';
 import { abilitiesOfKeyword } from './builtin.js';
-import type { ContinuousEffect, CopiableValues, GameObject, GameState, ObjId, LowerHalf, Seat } from './state.js';
+import type { ContinuousEffect, CopiableValues, Derived, GameObject, GameState, ObjId, LowerHalf, Seat } from './state.js';
 import { paidExtra, wasKicked } from './kicker.js';
 import { forEach } from './swarm.js';
 import { LAYERS, howMany, tally, countersOnPlayers, partOf, apnapOrder, happened, happenedLastTurn, isCommander, isPlaying, differentNames, mostOfAName, objectsIn, lifeAmong, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, whereIs, yourNumber } from './state.js';
@@ -55,7 +55,7 @@ export function quickController(state: GameState, obj: GameObject): Seat {
   return seat;
 }
 
-interface Printed { obj: GameObject; v: CopiableValues; controller: Seat; commander?: boolean; /** To know the cards that have an Adventure by (traits.ts). */ lib?: CardLibrary }
+interface Printed { obj: GameObject; v: CopiableValues; controller: Seat; commander?: boolean; /** To know the cards that have an Adventure by (traits.ts). */ lib?: CardLibrary; /** It is no more: what the turn's log has of it, as it was then. */ was?: Derived }
 
 /** The traits copiable values can tell (text/grammar/staticMore.ts SEEN_TRAITS); with any other nothing fits. */
 function traitPrinted(t: Trait, p: Printed, you: Seat): boolean {
@@ -109,21 +109,22 @@ function matchesPrinted(state: GameState, f: ObjectFilter, p: Printed, you: Seat
   if (f.damaged && p.obj.damage <= 0) return false;
   if (f.designation && !(p.obj.designations ?? []).includes(f.designation)) return false;
   if (f.colorCount && !cmp(v.colors.length, f.colorCount[0], f.colorCount[1])) return false;
-  // Mana value is no layer's to change, the back face of a transformed card having its front's (CR 202.3, 202.3b).
+  // Mana value is no layer's to change: the back face of a transformed card has its front's (CR 202.3b), what lies face down
+  // has none (708.2), and a spell that was cast had the X announced for it (202.3e).
   if (f.manaValue || f.manaValueIs) {
-    const n = (p.lib ? frontValue(state, p.lib, p.obj) : null) ?? manaValueOf(v.manaCost);
+    const n = p.was ? p.was.manaValue : p.obj.status.faceDown ? 0 : (p.lib ? frontValue(state, p.lib, p.obj) : null) ?? manaValueOf(v.manaCost);
     if (f.manaValue && !cmp(n, f.manaValue[0], f.manaValue[1])) return false;
     if (f.manaValueIs && (n % 2 === 0) !== (f.manaValueIs === 'even')) return false;
   }
-  if (f.basePower !== undefined && v.power?.n !== f.basePower) return false;
+  // (basePower is not judged: layer 7b may set it, and this is asked before the layers run. A description with it fits whatever its other fields say.)
   // Who attacks and blocks, and what the turn's log has of a permanent, are facts no layer changes (CR 508.1, 509.1, 400.7).
   const attacker = f.attacking === undefined && f.blocked === undefined ? undefined : state.turn.combat?.attackers.find((a) => a.id === p.obj.id);
-  if (f.attacking !== undefined && (attacker !== undefined) !== f.attacking) return false;
-  if (f.blocking !== undefined && (state.turn.combat?.blockers.some((b) => b.id === p.obj.id) ?? false) !== f.blocking) return false;
+  if (f.attacking !== undefined && (attacker !== undefined || p.was?.leftAttacking === true) !== f.attacking) return false;
+  if (f.blocking !== undefined && (state.turn.combat?.blockers.some((b) => b.id === p.obj.id) || p.was?.leftBlocking === true) !== f.blocking) return false;
   if (f.blocked !== undefined && attacker?.blocked !== f.blocked) return false;
-  if (f.enteredThisTurn && !(p.obj.zone === 'battlefield' && readTurnLog(state)?.entered?.includes(p.obj.id))) return false;
+  if (f.enteredThisTurn && !((p.was ?? p.obj).zone === 'battlefield' && enteredThisTurn(state, p.obj.id))) return false;
   if (f.crewedSource && !(source !== null && readTurnLog(state)?.crewedBy?.[source]?.includes(p.obj.id))) return false;   // CR 702.122c
-  if (f.attackedThisTurn && !(p.obj.zone === 'battlefield' && readTurnLog(state)?.attacked.includes(p.obj.id))) return false;
+  if (f.attackedThisTurn && !((p.was ?? p.obj).zone === 'battlefield' && readTurnLog(state)?.attacked.includes(p.obj.id))) return false;
   if (f.attached) {
     const subtype = f.attachedKind !== undefined ? f.attachedKind.toLowerCase() : f.attached === 'equipped' ? 'equipment' : 'aura';
     if (!all || !all.some((x) => x.obj.attachedTo !== null && 'obj' in x.obj.attachedTo && x.obj.attachedTo.obj === p.obj.id && (f.attachedBy === undefined || x.controller === (f.attachedBy === 'you' ? you : p.controller)) && x.v.subtypes.some((s) => s.toLowerCase() === subtype))) return false;
@@ -363,7 +364,7 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   // "Two or more nonland permanents entered under your control this turn": what the turn's log says of them (state.ts asEntered).
   if ('turned' in q && q.who !== 'thatPlayer') {
     const log = readTurnLog(state);
-    return tally(turnedObjects(state, q.turned).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(state, q.filter, { obj: { id: d.id, kind: d.kind } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller }, you, source)));
+    return tally(turnedObjects(state, q.turned).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(state, q.filter, { obj: { id: d.id, kind: d.kind } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller, was: d }, you, source)));
   }
   if ('turnEvents' in q) return null;
   if ('happened' in q) return (q.who === 'thatPlayer' || q.who === 'enchantedPlayer') ? null : happened(state, q.happened, q.who, you);
@@ -565,8 +566,9 @@ const settledEarly = (f: ObjectFilter): boolean => Object.keys(f).every((k) => S
 /** What "as long as it is ..." asks of the one permanent the whole ability changes, where that is a type or color and the change comes in layer 6 or later. */
 function judgedLater(a: Extract<AbilityIR, { kind: 'static' }>): ObjectFilter | undefined {
   // "Otherwise, ...": while it is not.
-  const no = a.cond?.c === 'not';
-  const c = a.cond?.c === 'not' ? a.cond.cond : a.cond;
+  const cond = conditionOf(a);
+  const no = cond?.c === 'not';
+  const c = cond?.c === 'not' ? cond.cond : cond;
   if (c?.c !== 'is' || !settledEarly(c.filter)) return undefined;
   return a.mods.every((m) => !('rule' in m) && 't' in m.affected && m.affected.t === c.what.t && (m.layer === '6' || m.layer.startsWith('7'))) && ['self', 'enchanted', 'equipped'].includes(c.what.t) ? (no ? { not: c.filter } : c.filter) : undefined;
 }
@@ -587,7 +589,8 @@ function abilityEffects(
   const away = obj.zone === 'battlefield' || !a.cond ? null : printedValues(state, lib, obj);
   // "As long as equipped creature is a Human, it has vigilance": asked of that creature in the layer of the change, as it is by then (CR 613.1).
   const judged = judgedLater(a);
-  if (a.cond && !judged && conditionPrinted(state, a.cond, everyone(), you, obj.id, undefined, away ? { obj, v: away, controller: you, commander: isCommander(state, obj) } : undefined, lib) !== true) return out;
+  const cond = conditionOf(a);
+  if (cond && !judged && conditionPrinted(state, cond, everyone(), you, obj.id, undefined, away ? { obj, v: away, controller: you, commander: isCommander(state, obj) } : undefined, lib) !== true) return out;
   let first = LAYERS.length;
   for (const m of a.mods) if (!('rule' in m)) first = Math.min(first, LAYERS.indexOf(m.layer));
   for (let j = 0; j < a.mods.length; j++) {

@@ -86,8 +86,63 @@ describe('"as long as" conditions ask the whole description (CR 611.3a)', () => 
     expect(flies(t)).toBe(true);
   });
 
-  it('a base power (CR 208.4b)', () => {
-    expect([beside('you control a creature with base power 7', bear), beside('you control a creature with base power 2', bear)]).toEqual([false, true]);
+  it('a base power that an effect has set is not taken for the printed one (CR 208.4b, 613.4b)', () => {
+    const small = readCard('Test Small', 'Enchantment', '{0}', 'Creatures have base power and toughness 1/1.');
+    const t = playedWhole({ battlefield: [[being('Watcher', 'As long as you control a creature with base power 1, ~ gets +3/+3.'), bear, small], []] });
+    expect(chars(t.sc.state, t.sc.lib, t.sc.id('Test Watcher')).power).toBe(4);
+  });
+
+  it('what lies face down has mana value 0, whatever the card is (CR 708.2)', () => {
+    const veiled = being('Veiled', 'Morph {4}{G}', '{4}{G}');
+    for (const [cond, want] of [['you control a creature with mana value 0', true], ['you control a creature with mana value 4 or greater', false]] as const) {
+      const t = playedWhole({ battlefield: [[watcher(cond), veiled], []] });
+      expect(flies(t), cond).toBe(!want);
+      t.sc.find('Test Veiled').status.faceDown = true;
+      t.sc.state.v += 1;
+      expect(flies(t), cond).toBe(want);
+    }
+  });
+
+  it('a spell cast this turn has the X announced for it (CR 202.3e)', () => {
+    const grower = readCard('Test Grower', 'Creature — Ox', '{X}{G}', '', '2/2');
+    for (const [x, want] of [[4, true], [1, false]] as const) {
+      const t = playedWhole({ hands: [[grower], []], battlefield: [[watcher("you've cast a creature spell with mana value 4 or greater this turn")], []] });
+      t.cast(0, 'Test Grower', (p) => (p.body.k === 'x' ? { k: 'x', x } : undefined));
+      expect([t.names(t.sc.state.zones.battlefield).includes('Test Grower'), flies(t)], 'X=' + x).toEqual([true, want]);
+    }
+  });
+
+  it('a 0/0 that lives on having entered this turn lives until the turn ends (CR 704.3, 704.5f)', () => {
+    const seed = (name: string, text: string) => readCard(name, 'Creature — Plant', '{0}', text, '0/0');
+    const lord = readCard('Test Spring', 'Enchantment', '{0}', 'Creatures that entered this turn get +1/+1.');
+    for (const text of ['As long as you control a creature that entered this turn, ~ gets +1/+1.', '~ gets +1/+1 as long as it entered this turn.', '']) {
+      const t = playedWhole({ hands: [[seed('Test Seed', text)], []], battlefield: [text === '' ? [lord] : [], []] });
+      t.cast(0, 'Test Seed');
+      expect(there(t), text).toContain('Test Seed');
+      const now = t.sc.state.turn.number;
+      t.d.run((s) => s.turn.number > now && s.turn.priority !== null);
+      expect(there(t), text).not.toContain('Test Seed');
+    }
+  });
+
+  it('"it" is what the ability changes (CR 611.3a)', () => {
+    const t = playedWhole({ hands: [[being('Newt', '~ has flying as long as it entered this turn.'), readCard('Test Cloak', 'Enchantment — Aura', '{0}', 'Enchant creature\nEnchanted creature has reach as long as it entered this turn.')], []],
+      battlefield: [[being('Old', "~ has flying as long as it's modified.")], []] });
+    const has = (name: string): string[] => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords;
+    t.cast(0, 'Test Newt');
+    t.cast(0, 'Test Cloak', aimAt(['Test Newt']));
+    expect([has('Test Newt').sort(), has('Test Old')]).toEqual([['flying', 'reach'], []]);
+    t.sc.find('Test Old').counters['+1/+1'] = 1;
+    t.sc.state.v += 1;
+    expect(has('Test Old')).toEqual(['flying']);
+    const now = t.sc.state.turn.number;
+    t.d.run((s) => s.turn.number > now);
+    expect(has('Test Newt')).toEqual([]);
+  });
+
+  it('"it" in what it cannot do (CR 509.1b)', () => {
+    const t = playedWhole({ battlefield: [[bear], [being('Idle', "~ can't block unless it entered this turn."), being('Wall')]] });
+    expect(Object.keys(blockChoices(t, [['Test Bear', 1]]))).toEqual(['Test Wall']);
   });
 
   it('attacking, and having attacked this turn (CR 508.1)', () => {

@@ -288,6 +288,26 @@ export type AbilityKind = AbilityIR['kind'];
 export function worksIn(a: { zone?: ZoneName; alsoIn?: ZoneName[] }, zone: ZoneName): boolean {
   return (a.zone ?? 'battlefield') === zone || (a.alsoIn !== undefined && a.alsoIn.includes(zone));
 }
+/**
+ * The "as long as" condition of a static ability, with "it" as what the ability changes: "~ has hexproof as long as it
+ * entered this turn", "enchanted creature can't attack unless it ...". A static ability has no event for "it" to be of.
+ */
+export function conditionOf(a: { mods: StaticIR[]; cond?: ConditionIR }): ConditionIR | undefined {
+  if (!a.cond) return undefined;
+  const said = a.mods.map((m) => ('rule' in m ? ('affected' in m.rule ? m.rule.affected : undefined) : m.affected));
+  const ref = said[0];
+  if (!ref || !('t' in ref) || !['self', 'enchanted', 'equipped'].includes(ref.t) || !said.every((x) => x && 't' in x && x.t === ref.t)) return a.cond;
+  const settle = (c: ConditionIR): ConditionIR => {
+    switch (c.c) {
+      case 'is': return c.what.t === 'it' ? { ...c, what: ref } : c;
+      case 'turnFact': return 'what' in c.fact && c.fact.what.t === 'it' ? { ...c, fact: { ...c.fact, what: ref } } : c;
+      case 'not': return { ...c, cond: settle(c.cond) };
+      case 'all': case 'any': return { ...c, conds: c.conds.map(settle) };
+      default: return c;
+    }
+  };
+  return settle(a.cond);
+}
 export type AbilityOf<K extends AbilityKind> = Extract<AbilityIR, { kind: K }>;
 
 // ---------------------------------------------------------------------------------------------
