@@ -208,7 +208,8 @@ describe('Hearth & Harbour', () => {
   });
   it('is played better by a better computer', () => {
     let won = 0;
-    for (let k = 0; k < 24; k++) {
+    // Of 24 games, three seats in turn: eight would be chance. Once ten are won the rest cannot change that.
+    for (let k = 0; k < 24 && won < 10; k++) {
       const random = seeded(k + 1);
       const s = game.deal(3, cleanOptions(game, { map: MAPS[k % 4]!, add: k % 3 ? 'none' : 'cities' })!, random) as IslesState;
       for (let i = 0; !game.over(s) && i < 20_000; i++) {

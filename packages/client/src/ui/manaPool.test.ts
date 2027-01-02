@@ -2,7 +2,8 @@
 // displays that are never added together.
 import { afterEach, describe, expect, it } from 'vitest';
 import { mountRulesView, obj, objRules, rulesPlayer, seatView } from '../testing/rulesKit.js';
-import { byClass, mountTable, useFakeDom } from '../testing/tableKit.js';
+import { mountTable } from '../testing/mountKit.js';
+import { byClass, useFakeDom } from '../testing/tableKit.js';
 import type { FakeElement } from '../testing/fakeDom.js';
 import { poolCounts, poolTitle, type PoolMana } from './manaPool.js';
 

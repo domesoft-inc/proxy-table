@@ -6,7 +6,8 @@ import { asFake } from '../../testing/fakeDom.js';
 import { indexCard, useFakeDom } from '../../testing/tableKit.js';
 import { CompareView, compareDecks } from './compareView.js';
 import { MAIN, SIDE, addCard, commandersOf, entryKey, removeEntry } from './model.js';
-import { CARDS, cardNamed, flush, makeCtx, testIndex } from './testKit.js';
+import { makeCtx } from './ctxKit.js';
+import { CARDS, cardNamed, flush, testIndex } from './testKit.js';
 
 useFakeDom();
 

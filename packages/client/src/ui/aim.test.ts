@@ -2,7 +2,7 @@
 // again on a watcher's, where the same things sit somewhere else and at another size.
 import { describe, expect, it } from 'vitest';
 import { asElement, FakeElement } from '../testing/fakeDom.js';
-import { aimAt, placeOf } from './aim.js';
+import { aimAt, placeOf, seatsAcross } from './aim.js';
 
 type Box = [left: number, top: number, width: number, height: number];
 
@@ -78,5 +78,22 @@ describe('finding it again on a watcher\'s screen', () => {
   it('falls back to the player\'s plate or area, and gives up on a seat not shown', () => {
     expect(placeOf(b.root, { seat: 0, zone: 'exile', x: 0, y: 0 })).toMatchObject({ x: 0, y: 0 });
     expect(placeOf(b.root, { seat: 3, zone: 'battlefield', x: 0, y: 0 })).toBeNull();
+  });
+
+  it('passes over what is in the page but not drawn', () => {
+    const c = screen(1, 0);
+    const copy = node('card', { iid: 'c2' }, null);
+    c.opp.append(copy, node('card', { iid: 'c2' }, [10, 120, 50, 70]));
+    expect(placeOf(c.root, { seat: 0, zone: 'battlefield', iid: 'c2', x: 0, y: 0 })).toMatchObject({ x: 10, y: 120 });
+    copy.dataset.iid = 'c3';
+    // Not drawn anywhere: the spot on the battlefield it was on.
+    expect(placeOf(c.root, { seat: 0, zone: 'battlefield', iid: 'c3', x: 0, y: 0 })).toMatchObject({ x: 0, y: 200 });
+  });
+
+  it('knows who sits across: everyone but the side drawn as one\'s own, and nobody over the whole table', () => {
+    expect([...seatsAcross(b.root)]).toEqual([0]);
+    b.table.classList.add('watching');
+    expect([...seatsAcross(b.root)]).toEqual([]);
+    b.table.classList.remove('watching');
   });
 });

@@ -9,6 +9,9 @@ const row = (name: string, typeLine: string, cost: string, count: number, comman
 const plains = (n: number) => row('Plains', 'Basic Land — Plains', '', n);
 const island = (n: number) => row('Island', 'Basic Land — Island', '', n);
 
+/** Deals enough where all 99 cards are the same: no deal differs from another. */
+const ALIKE = 20;
+
 describe('buildCastOdds', () => {
   it('is certain on curve when every card is the right land', () => {
     const odds = buildCastOdds([plains(99), row('Captain', 'Legendary Creature', '{2}{W}', 1, true)]);
@@ -67,14 +70,14 @@ describe('a land that taps in one of several ways', () => {
   });
 
   it('settles a cost of many either-or symbols quickly', () => {
-    expect(buildCastOdds([island(99), row('Captain', 'Legendary Creature', '{2/W}'.repeat(16), 1, true)]).commanders[0]!.chances[7]).toBe(0);
+    expect(buildCastOdds([island(99), row('Captain', 'Legendary Creature', '{2/W}'.repeat(16), 1, true)], undefined, ALIKE).commanders[0]!.chances[7]).toBe(0);
   });
 });
 
 describe('an enormous cost', () => {
   it('is paid by enough mana', () => {
     const eight = { card: indexCard('Eight', 'Land', '', '{T}: Add {W}{W}{W}{W}{W}{W}{W}{W}.', {}), set: '', num: '', count: 99 };
-    expect(buildCastOdds([eight, row('Captain', 'Legendary Creature', '{W}'.repeat(31), 1, true)]).commanders[0]!.chances[3]).toBe(1);
+    expect(buildCastOdds([eight, row('Captain', 'Legendary Creature', '{W}'.repeat(31), 1, true)], undefined, ALIKE).commanders[0]!.chances[3]).toBe(1);
   });
 });
 
@@ -108,7 +111,7 @@ describe('a tapped land drawn on the turn it is wanted', () => {
 
   it('leaves tapped lands alone short of the mana they cannot all make', () => {
     const eight = gate('Gate enters tapped.\n{T}: Add {W}{W}{W}{W}{W}{W}{W}{W}.', 99);
-    expect(buildCastOdds([eight, row('Captain', 'Legendary Creature', '{W}'.repeat(31), 1, true)]).commanders[0]!.chances[3]).toBe(0);
+    expect(buildCastOdds([eight, row('Captain', 'Legendary Creature', '{W}'.repeat(31), 1, true)], undefined, ALIKE).commanders[0]!.chances[3]).toBe(0);
   });
 });
 
@@ -125,7 +128,7 @@ describe('an enormous cost in two colors', () => {
   it('takes each land one way or the other', () => {
     const eight = (c: string) => ('{' + c + '}').repeat(8);
     const either = { card: indexCard('Either', 'Land', '', '{T}: Add ' + eight('W') + ' or ' + eight('U') + '.', {}), set: '', num: '', count: 99 };
-    const c = buildCastOdds([either, row('Captain', 'Legendary Creature', '{W}'.repeat(17) + '{U}'.repeat(14), 1, true)]).commanders[0]!.chances;
+    const c = buildCastOdds([either, row('Captain', 'Legendary Creature', '{W}'.repeat(17) + '{U}'.repeat(14), 1, true)], undefined, ALIKE).commanders[0]!.chances;
     expect(c[3]).toBe(0);
     expect(c[4]).toBe(1);
   });

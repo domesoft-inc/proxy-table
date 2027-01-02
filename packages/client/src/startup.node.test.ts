@@ -139,6 +139,14 @@ describe('what is loaded when the app starts', () => {
     expect(names(loadedWith(resolve(src, 'ui/rules/tokenReader.ts')))).toContain('../../rules/src/text/compile.ts');
   });
 
+  it('fetches the engine into the page for a token made by hand, and not for every rules game', () => {
+    const reader = resolve(src, 'ui/rules/tokenText.ts');
+    expect(atStart.has(reader)).toBe(true);
+    // Whoever calls loadTokenReader fetches the engine there and then; withTokenReader is the way to it for a token.
+    const callers = [...atStart].filter((f) => f.endsWith('.ts') && f !== reader && readFileSync(f, 'utf8').includes('loadTokenReader'));
+    expect(names(callers)).toEqual([]);
+  });
+
   it('has an offline room that runs in a page: none of its files imports Node or the socket library', () => {
     const files = [...loadedWith(resolve(src, 'offline/offlineRoom.ts'))].filter((f) => f.endsWith('.ts'));
     const outside = files.flatMap((f) => readText(readFileSync(f, 'utf8'), f).from.filter((spec) => spec.startsWith('node:') || spec === 'ws').map((spec) => relative(src, f) + ' imports ' + spec));
@@ -155,6 +163,20 @@ describe('what is loaded when the app starts', () => {
     // The workshop fetches it with its list of keywords.
     const workshop = names(loadedWith(resolve(src, 'ui/workshop/workshop.ts')));
     expect(workshop.filter((f) => f.startsWith('keywordHelp/') || f === 'ui/workshop/keywordDialog.ts')).toEqual([]);
+  });
+
+  it('leaves the engine alone in the lobby until the computer player builds a deck', () => {
+    const engine = (files: Iterable<string>): string[] => names(files).filter((f) => /^\.\.\/\.\.\/rules\/src\/(engine|effects|text\/compile)\.ts$/.test(f));
+    // The waiting room with its computer player's panel is there at the start, without the engine.
+    expect(names(atStart)).toEqual(expect.arrayContaining(['ui/botPanel.ts', 'ui/botDecks.ts']));
+    expect(engine(atStart)).toEqual([]);
+    // A precon or one of his own files needs no engine; only building a deck does, and that comes last.
+    const decks = readFileSync(resolve(src, 'ui/botDecks.ts'), 'utf8');
+    const fetched = [...decks.matchAll(/await import\('([^']+)'\)/g)].map((m) => m[1]);
+    expect(fetched).toEqual(['../../../rules/src/bot/precons.js', '@proxytable/rules/bot/decks']);
+    expect(engine(loadedWith(resolve(packages, 'rules/src/bot/precons.ts')))).toEqual([]);
+    expect(engine(loadedWith(resolve(packages, 'rules/src/bot/decks.ts')))).not.toEqual([]);
+    expect(decks.indexOf('index.listDecks()')).toBeLessThan(decks.indexOf("import('@proxytable/rules/bot/decks')"));
   });
 
   it('leaves what makes the music and the sounds to the sound worker', () => {

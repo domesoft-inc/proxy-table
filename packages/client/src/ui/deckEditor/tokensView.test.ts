@@ -5,7 +5,8 @@ import { indexCard, useFakeDom } from '../../testing/tableKit.js';
 import { tokenRefFor } from '../viewModel.js';
 import { MAIN } from './model.js';
 import { TokensView, deckTokens } from './tokensView.js';
-import { makeCtx, testIndex } from './testKit.js';
+import { makeCtx } from './ctxKit.js';
+import { testIndex } from './testKit.js';
 
 useFakeDom();
 

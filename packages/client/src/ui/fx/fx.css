@@ -127,3 +127,7 @@ body.pt-motion-minimal .kwfx *, body.pt-motion-off .kwfx *,
 body.pt-motion-minimal .kwfx *::before, body.pt-motion-off .kwfx *::before,
 body.pt-motion-minimal .kwfx *::after, body.pt-motion-off .kwfx *::after,
 body.pt-motion-minimal .card.has-fx-flying, body.pt-motion-off .card.has-fx-flying { animation: none !important; }
+
+/* The app is minimised or covered (ui/sight.ts): the looks stop where they are, and go on from there. */
+body.pt-hidden .kwfx *, body.pt-hidden .kwfx *::before, body.pt-hidden .kwfx *::after,
+body.pt-hidden .card:is(.has-fx-flying, .has-fx-haste):not(.pt-enter, .pt-leave) { animation-play-state: paused !important; }

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mountTable, useFakeDom } from '../testing/tableKit.js';
+import { mountTable } from '../testing/mountKit.js';
+import { useFakeDom } from '../testing/tableKit.js';
 import { monarchWords, SURE_MS } from './monarch.js';
 import { clockText } from './playerClock.js';
 

@@ -63,7 +63,9 @@ suite('rolling a die (CR 706)', () => {
   it('a results table is part of the ability that rolls: one row applies (CR 706.3)', () => {
     expect(blade.extra.map((a) => a.kind)).toStrictEqual(['static', 'triggered', 'keyword']);
     const seen = new Set<number>();
+    // Every seed of the first lot, and of the others until each row has come up.
     for (const seed of [...SEEDS, ...SEEDS.map((s) => s + 100), ...SEEDS.map((s) => s + 200)]) {
+      if (seed > 100 && seen.size === 3) break;
       const t = playTable({ seed, battlefield: [[bear('Test Duelist'), placed(blade, { attachedTo: 'Test Duelist' })], []], libraries: [deck('A'), deck('B')] });
       const before = t.hand(0).length;
       const events = fight(t, [['Test Duelist', 1]]);

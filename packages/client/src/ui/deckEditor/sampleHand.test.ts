@@ -5,7 +5,8 @@ import { indexCard, useFakeDom } from '../../testing/tableKit.js';
 import { work } from './deckReport.js';
 import { MAIN, addCard, entryKey, removeEntry, setCount } from './model.js';
 import { SampleHand, handSummary, oddsRows } from './sampleHand.js';
-import { cardNamed, makeCtx } from './testKit.js';
+import { makeCtx } from './ctxKit.js';
+import { cardNamed } from './testKit.js';
 
 useFakeDom();
 

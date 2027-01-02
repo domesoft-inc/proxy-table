@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { play, type Deed, type Played, type Way, type Wording } from './testing/swarmCheck.js';
 
 const LIFE: [number, number] = [1e15, 1e15];   // Enough to live through it, and to see how much was dealt.
-const AT = 24;
+const AT = 8;   // Single tokens take time by the square of how many they are: enough for three to be sacrificed and five to block.
 const SIZES = [100_000, 1_000_000, 1_000_000_000];
 const NUM = /-?\d+/g;
 
