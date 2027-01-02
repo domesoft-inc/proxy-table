@@ -599,6 +599,8 @@ interface Candidate {
   left: { seq: number; run: number; asEnters?: ObjId; /** The batch in which that permanent entered. */ entry?: number } | null;
   /** A card in a graveyard: only its abilities that trigger from there are looked at (CR 113.6); entered is then when it arrived. */
   zone?: 'graveyard' | 'hand' | 'stack' | 'exile' | 'command';
+  /** What entered at the same time as it did, itself too. */
+  beside?: ReadonlySet<ObjId>;
 }
 
 /** What one event is about, for matching. */
@@ -1538,14 +1540,20 @@ function candidates(state: GameState, lib: CardLibrary, events: readonly GameEve
     if (b.k === 'zone' && b.to === 'battlefield' && b.new !== null) { entered.set(b.new, e.seq); enteredRun.set(b.new, b.batch); }
     if (b.k === 'created' && b.zone === 'battlefield') { entered.set(b.obj, e.seq); enteredRun.set(b.obj, b.with ?? e.seq); }
   }
+  // Only asked of what is done as something enters, and that is rare.
+  const groups = new Map<number, Set<ObjId>>();
+  if (events.some((e) => e.asEnters !== undefined || ((e.e.k === 'zone' || e.e.k === 'life') && e.e.asEnters !== undefined))) {
+    for (const [id, run] of enteredRun) groups.set(run, (groups.get(run) ?? new Set()).add(id));
+  }
+  const beside = (run: number | undefined): { beside?: ReadonlySet<ObjId> } => { const all = run === undefined ? undefined : groups.get(run); return all ? { beside: all } : {}; };
   const out: Candidate[] = [];
   for (const d of characteristics.allChars(state, lib, 'battlefield')) {
     const run = enteredRun.get(d.id);
-    out.push({ d, entered: entered.get(d.id) ?? -1, left: null, ...(run !== undefined ? { enteredRun: run } : {}) });
+    out.push({ d, entered: entered.get(d.id) ?? -1, left: null, ...(run !== undefined ? { enteredRun: run, ...beside(run) } : {}) });
   }
   for (const [id, l] of left) {
     const run = enteredRun.get(id);
-    out.push({ d: l.lki, entered: entered.get(id) ?? -1, left: { seq: l.seq, run: l.run, ...(l.asEnters === undefined ? {} : { asEnters: l.asEnters, entry: enteredRun.get(l.asEnters) }) }, ...(run !== undefined ? { enteredRun: run } : {}) });
+    out.push({ d: l.lki, entered: entered.get(id) ?? -1, left: { seq: l.seq, run: l.run, ...(l.asEnters === undefined ? {} : { asEnters: l.asEnters, entry: enteredRun.get(l.asEnters) }) }, ...(run !== undefined ? { enteredRun: run, ...beside(run) } : {}) });
   }
   // Cards in graveyards with an ability that triggers from there ("return ~ from your graveyard", CR 113.6).
   const arrived = new Map<ObjId, number>();
@@ -1647,6 +1655,9 @@ function saw(c: Candidate, e: GameEvent, fact: Fact, runOf: (seq: number) => num
   // And of whatever else is done as it enters, but for the counters it enters with (CR 122.6).
   if (e.asEnters?.includes(c.d.id) && !(e.e.k === 'counters' && 'obj' in e.e.on && e.e.on.obj === c.d.id)) return false;
   if (c.left?.asEnters !== undefined && ((e.e.k === 'zone' && e.e.to === 'battlefield' && (e.e.new === c.left.asEnters || e.e.batch === c.left.entry)) || (e.e.k === 'created' && e.e.obj === c.left.asEnters))) return false;
+  // What is done as one permanent enters is done before any of those that enter with it is there (CR 603.6a, 614.12), whichever the move took first.
+  if ((e.e.k === 'zone' || e.e.k === 'life') && e.e.asEnters !== undefined && c.beside?.has(e.e.asEnters)) return false;
+  if (e.asEnters?.some((id) => c.beside?.has(id)) && !(e.e.k === 'counters' && 'obj' in e.e.on && c.beside?.has(e.e.on.obj))) return false;
   if (fact.looksBack) {
     if (c.entered >= e.seq) return false;
     return c.left === null || c.left.run >= runOf(e.seq);

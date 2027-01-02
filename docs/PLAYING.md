@@ -1019,7 +1019,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 - When a card says players can't do something (gain life, draw, cast a kind of spell, play a land), the game
   does not offer it and says which card stops it. **Fix…** is never stopped by such a card.
 - **Undo** appears while you can take back your last action: only until someone else acts, and never after
-  a draw, a shuffle, a reveal or a mulligan. A fix that drew, shuffled or showed cards cannot be undone
+  a draw, a shuffle, a reveal, a mulligan, or anything that lets somebody look at a hidden card, such as
+  taking a face-down creature. A fix that drew, shuffled or showed cards cannot be undone
   either.
 - **Concede** (under **More**) leaves the game: you lose and the others play on. Your cards leave the game with you.
 - If a player disconnects and the game waits for them, **Answer for …** gives their usual answer so the

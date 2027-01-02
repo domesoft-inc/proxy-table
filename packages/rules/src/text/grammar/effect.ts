@@ -2445,7 +2445,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         const waits = chain(text, toks, i, u, c);
         // (Joined by "and" or "then", only the last might wait: which is meant is not said here.)
         const joined = toks.slice(i, u).some((tk) => tk.k === 'word' && (tk.w === 'and' || tk.w === 'then'));
-        if (waits.length > 0 && !joined && waits.every((x) => x.op !== 'manual')) return { steps: [{ op: 'delayed', when: r.v, body: { steps: waits } }] };
+        // (A target is chosen now, not as that moment comes.)
+        const steps = waits.length > 0 && !joined ? waiting(r.v, waits, '') : [];
+        if (steps.length > 0 && [...waits, ...steps].every((x) => x.op !== 'manual')) return { steps };
         break;
       }
       return body(i);
@@ -2744,7 +2746,9 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         if (!r || r.i !== e) continue;
         const later = chain(text, toks, cnd.i, u, c);
         if (later.length !== 1 || later[0]?.op === 'manual') break;
-        out.steps.push({ op: 'if', cond: cnd.v[1], then: { steps: [{ op: 'delayed', when: r.v, body: { steps: later } }] } });
+        const steps = waiting(r.v, later, '');
+        if (steps[0]?.op === 'manual') break;
+        out.steps.push({ op: 'if', cond: cnd.v[1], then: { steps } });
         return;
       }
       // "If it's a land card, put it onto the battlefield, otherwise put it into your hand": both halves in one sentence.

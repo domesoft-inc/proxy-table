@@ -299,7 +299,7 @@ type Steps = StepIR[];
 const THIS_TURN = lit('this turn');
 /** References to one object, or to the objects an instruction just spoke of: what an effect made now can be fixed on (CR 611.2c). */
 const ONE: readonly Ref['t'][] = ['it', 'target', 'self', 'enchanted', 'equipped'];
-const forNow = (rep: Rep, dur: Duration, more: { what?: Ref; from?: Ref } = {}): Steps => [{ op: 'replace', rep, dur, ...more }];
+const forNow = (rep: Rep, dur: Duration, more: { what?: Ref; from?: Ref; creature?: true } = {}): Steps => [{ op: 'replace', rep, dur, ...more }];
 
 /** "If it would leave the battlefield, exile it instead of putting it anywhere else" (unearth, CR 702.84a). */
 const leavesInstead: P<Steps> = map(seq(word('if'), objectRef, lit('would leave the battlefield'), comma, lit('exile it instead of putting it anywhere else')), ([, what]): Steps | null =>
@@ -308,12 +308,17 @@ const leavesInstead: P<Steps> = map(seq(word('if'), objectRef, lit('would leave 
 /** "a creature dealt damage this way": settled by thisWay.ts, which asks for one instruction before it that deals damage. */
 export const dealtThisWay: P<Ref> = map(seq(opt(word('a', 'each')), word('creature', 'creatures', 'permanent', 'permanents'), lit('dealt damage this way')), ([, w]) => ({ t: 'dealt' as const, ...(w.startsWith('creature') ? { creature: true as const } : {}) }));
 const oneOrDealt: P<Ref> = alt(dealtThisWay, map(objectRef, (what) => (ONE.includes(what.t) ? what : null)));
+/** The same, and whether it is called "that creature": of "target creature or planeswalker" that is not the planeswalker. */
+const thatOne: P<{ what: Ref; creature?: true }> = (t, i, c) => {
+  const r = oneOrDealt(t, i, c);
+  return r && { i: r.i, v: { what: r.v, ...(r.v.t === 'it' && lit('that creature')(t, i, c)?.i === r.i ? { creature: true as const } : {}) } };
+};
 /** "It can't be regenerated this turn" (CR 701.19c). */
 const noRegeneration: P<Steps> = map(seq(oneOrDealt, lit("can't be regenerated this turn")), ([what]): Steps => [{ op: 'regenerate', what, cant: true }]);
 
 /** "If that creature would die this turn, exile it instead" (CR 614.1a): the creature the instruction before spoke of, or a target; also after "it can't be regenerated this turn, and". */
-const diesThisTurn: P<Steps> = map(seq(opt(seq(noRegeneration, opt(punct(',')), word('and'))), word('if'), oneOrDealt, lit('would die this turn'), comma, insteadOf(map(lit('exile it'), () => true))), ([no, , what]): Steps =>
-  [...(no?.[0] ?? []), ...forNow({ event: 'zoneChange', match: { to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } }, 'untilEOT', { what })]);
+const diesThisTurn: P<Steps> = map(seq(opt(seq(noRegeneration, opt(punct(',')), word('and'))), word('if'), thatOne, lit('would die this turn'), comma, insteadOf(map(lit('exile it'), () => true))), ([no, , { what, creature }]): Steps =>
+  [...(no?.[0] ?? []), ...forNow({ event: 'zoneChange', match: { to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } }, 'untilEOT', { what, ...(creature ? { creature } : {}) })]);
 
 /** "If a creature would die this turn, exile it instead": whichever fits as it would die, also one that comes later (CR 611.2c: no characteristic is changed). */
 const anyDiesThisTurn: P<Steps> = map(seq(word('if'), aThing, alt(lit('would die this turn'), lit('would be put into a graveyard from the battlefield this turn')), comma, insteadOf(map(lit('exile it'), () => true))), ([, what]): Steps =>

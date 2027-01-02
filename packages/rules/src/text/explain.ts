@@ -46,7 +46,8 @@ const plural = (w: string): string => PLURALS[w] ?? (/(?:s|x|ch|sh|ero)$/.test(w
 /** A cost symbol as written: {2}, {G}, {W/U}, {G/P}, {X}. */
 export function symbolText(s: CostSymbol): string {
   switch (s.kind) {
-    case 'generic': return '{' + s.n + '}';
+    // (One that only carries the least mana the cost takes says nothing.)
+    case 'generic': return s.n === 0 && s.least !== undefined ? '' : '{' + s.n + '}';
     case 'color': return '{' + s.c + '}';
     case 'colorless': return '{C}';
     case 'snow': return '{S}';

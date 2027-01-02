@@ -34,6 +34,7 @@ import type { AbilityIR, AbilityOf, CostIR, CostPart, ObjectFilter, RuleModIR } 
 import { GIVEN_WAYS, keywordAbility } from './ir.js';
 import { foretoldBefore } from './foretell.js';
 import { matchBody } from './layers.js';
+import { leastOf } from './leastMana.js';
 import type { Prompt } from './prompts.js';
 import type { CardLibrary } from './library.js';
 import { faceOf, getDef } from './library.js';
@@ -183,6 +184,7 @@ export function payableWith(way: CastWay | null | undefined, mana: readonly Cost
   // How many of them are not generic: mana that pays for nothing generic still pays those.
   let typed = 0;
   const rest: CostSymbol[] = [];
+  const least = leastOf(mana);
   for (const s of mana) {
     if (s.kind === 'generic') { generic += s.n; typed += s.typed ?? 0; }
     else if (s.kind === 'color' || (s.kind === 'colorless' && !way.anyColor)) { generic += 1; typed += 1; }
@@ -195,7 +197,7 @@ export function payableWith(way: CastWay | null | undefined, mana: readonly Cost
     }
     else rest.push(s);
   }
-  return [...(generic > 0 ? [{ kind: 'generic', n: generic, ...(typed > 0 ? { typed } : {}) } as CostSymbol] : []), ...rest];
+  return [...(generic > 0 || least > 0 ? [{ kind: 'generic', n: generic, ...(typed > 0 ? { typed } : {}), ...(least > 0 ? { least } : {}) } as CostSymbol] : []), ...rest];
 }
 
 /** The key of one use a turn that is the same from either of two zones ("from your hand or the top of your library"). */

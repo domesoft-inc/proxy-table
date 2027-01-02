@@ -39,7 +39,8 @@ import { loosenShared, MAX_SWARM_TRIGGERS, readyToChoose, refill, separate, sing
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
-import { asPaid, phyrexianPaid } from './anyMana.js';
+import { asPaid, lifeColors, phyrexianPaid } from './anyMana.js';
+import { withLeast } from './leastMana.js';
 import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { nextInt } from './rng.js';
@@ -211,8 +212,8 @@ function costChanges(state: GameState, lib: CardLibrary, spell: ObjId): CostChan
 /** How much less each permanent sacrificed for it makes a spell cost; 0 for a spell that offers no such thing. */
 const sacrificesForLess = (d: Derived): number => d.abilities.flatMap((a) => (a.ir.kind === 'static' ? a.ir.mods : [])).reduce((n, m) => ('rule' in m && m.rule.k === 'sacrificeForLess' ? m.rule.n ?? 1 : n), 0);
 
-/** "Costs three mana to cast" of what would cost less: the generic part grows by what is missing (CR 601.2f). */
-const atLeast = (generic: number, rest: readonly CostSymbol[], changes: CostChanges): number => Math.max(generic, (changes.least ?? 0) - rest.length);
+/** These as one cost, with "costs three mana to cast" of what would cost less: the generic part grows by what is missing (CR 601.2f, leastMana.ts). */
+const atLeast = (generic: number, rest: readonly CostSymbol[], changes: CostChanges, lifeFor: readonly Color[]): CostSymbol[] => withLeast([...(generic > 0 ? [{ kind: 'generic', n: generic } as CostSymbol] : []), ...rest], changes.least ?? 0, lifeFor);
 
 /** Said of a cost of more symbols than are written out: the players settle it (CostPart 'unread'), and it is never made smaller. */
 export const TOO_MANY: CostPart = { k: 'unread', text: 'more than ' + MAX_POOL + ' mana symbols' };
@@ -247,9 +248,9 @@ function change(sum: { generic: number; rest: CostSymbol[] }, x: number, changes
 }
 
 /** The same for mana symbols, as the whole costs they may become; none when it is too much to write out. */
-export function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostChanges): CostSymbol[][] {
+export function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostChanges, lifeFor: readonly Color[] = []): CostSymbol[][] {
   const sum = split(symbols, x);
-  return change(sum, x, changes).map((rest) => { const n = atLeast(sum.generic, rest, changes); return [...(n > 0 ? [{ kind: 'generic', n } as CostSymbol] : []), ...rest]; });
+  return change(sum, x, changes).map((rest) => atLeast(sum.generic, rest, changes, lifeFor));
 }
 
 /**
@@ -271,7 +272,7 @@ export function changedMana(state: GameState, lib: CardLibrary, seat: Seat, d: D
     const spare = tally(state.zones.battlefield.map((id) => chars(state, lib, id)).filter((o) => o.controller === seat && !o.types.includes('land')));
     if (spare > 0) reduce.push({ s: { kind: 'generic', n: spare * sacrificesForLess(d) }, times: 1 });
   }
-  return changes.add.length + reduce.length + (changes.colored?.length ?? 0) === 0 && changes.least === undefined ? [mana] : applyChanges(mana, 0, { ...changes, reduce });
+  return changes.add.length + reduce.length + (changes.colored?.length ?? 0) === 0 && changes.least === undefined ? [mana] : applyChanges(mana, 0, { ...changes, reduce }, changes.least === undefined ? [] : lifeColors(state, lib, seat));
 }
 
 /**
@@ -518,6 +519,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   if (assemble) base = assemble(base);
   const hasMana = base.mana !== undefined;
   const sum = split(base.mana ?? [], x);
+  let least = 0;
   // Additional costs and cost increases, then reductions (CR 601.2f).
   if (sd.kind === 'spell' && (obj.kind !== 'spellCopy' || sd.castCopy)) {
     if (sd.castFrom === 'command' && obj.card !== null) sum.generic += tax(state, obj.card);
@@ -529,12 +531,13 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
     // (way.less: "spells you cast this way cost {2} less to cast", said by the permission it is cast with.)
     const ways = change(sum, x, changes, sd.way?.less);
     if (ways.length === 0) base = { ...base, parts: [...base.parts, TOO_MANY] };
+    const lifeFor = changes.least === undefined ? [] : lifeColors(state, lib, obj.controller);
     if (ways.length > 1) {
-      const generic = (rest: readonly CostSymbol[]): CostSymbol[] => { const n = atLeast(sum.generic, rest, changes); return n > 0 ? [{ kind: 'generic', n }] : []; };
-      const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: payableWith(sd.way, [...generic(rest), ...rest]), parts: [...base.parts, ...(changes.parts ?? [])] }, sourceOf(state, id), id, sd.x));
+      const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: payableWith(sd.way, atLeast(sum.generic, rest, changes, lifeFor)), parts: [...base.parts, ...(changes.parts ?? [])] }, sourceOf(state, id), id, sd.x));
       if (payable) sum.rest = clone(payable);
     }
-    sum.generic = atLeast(sum.generic, sum.rest, changes);
+    const [raised] = atLeast(sum.generic, sum.rest, changes, lifeFor);
+    if (raised?.kind === 'generic') { sum.generic = raised.n; least = raised.least ?? 0; }
     // "Spells that target ~ cost an additional 3 life to cast": a cost that is not mana (CR 118.8, 601.2f).
     if (changes.parts && changes.parts.length > 0) base = { ...base, parts: [...base.parts, ...clone(changes.parts)] };
   }
@@ -546,7 +549,8 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   sum.generic += all.more + (less?.more ? said : 0);
   const colored = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? [...powerUpLess(state, lib, sourceOf(state, id), sd.ability), ...activationColored(state, lib, obj.controller, sourceOf(state, id), less, sd.targets.flat())] : [];
   takeAllOff(sum, colored, off + all.off, all.floored);
-  const mana = [...genericOf(state, sum.generic, x, base.only, sourceOf(state, id)), ...sum.rest];
+  const settled = [...genericOf(state, sum.generic, x, base.only, sourceOf(state, id)), ...sum.rest];
+  const mana = least > 0 ? withLeast(settled, least, [], true) : settled;
   const total = costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
   if (base.waterbend) total.waterbend = clone(base.waterbend);
   return total;

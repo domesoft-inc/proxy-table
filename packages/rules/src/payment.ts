@@ -37,6 +37,7 @@
 import type { CostSymbol } from '@proxytable/shared';
 import { manaSourcesDetailed, maySpend, payTargetOf, type ManaSourceDetail, type PayTarget } from './mana.js';
 import { asPaid } from './anyMana.js';
+import { leastOf } from './leastMana.js';
 import { lifeBarred, lifeLocked } from './playerRules.js';
 import type { CostIR } from './ir.js';
 import type { PaymentModule } from './contracts.js';
@@ -113,6 +114,18 @@ export function requirementsOf(symbols: readonly CostSymbol[], x: number, apart 
     if (ways.size > MAX_REQUIREMENTS) {
       ways = new Map([...ways].sort((a, b) => a[1].life - b[1].life).slice(0, MAX_REQUIREMENTS));
     }
+  }
+  // What a way of paying lacks of the least mana the cost takes is generic mana (CR 601.2b, 601.2f; leastMana.ts).
+  const least = leastOf(symbols);
+  if (least > 0) {
+    const raised = new Map<string, Requirement>();
+    for (const { need, life } of ways.values()) {
+      const more = Math.max(0, least - need.reduce((a, b) => a + b, 0));
+      const all = need.map((n, slot) => (slot === GEN ? n + more : n));
+      const known = raised.get(all.join(','));
+      if (known === undefined || life < known.life) raised.set(all.join(','), { need: all, life });
+    }
+    ways = raised;
   }
   return [...ways.values()].sort((a, b) => a.life - b.life);
 }
