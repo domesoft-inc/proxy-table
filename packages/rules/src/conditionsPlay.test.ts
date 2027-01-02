@@ -3,10 +3,9 @@
 // out by engine.apply (CR 603.4, 608.2c, 611.3a, 700.2).
 import { describe, expect, it } from 'vitest';
 import type { Prompt } from './prompts.js';
-import { aimAt, fight, playTable, say, type PlayTable, readCard, countNamed, keywordsOf as keywords, powerOf as power } from './testing/play.js';
-import { basic, placed, type CardSpec } from './testing/scenario.js';
+import { aimAt, fight, playTable, say, type PlayTable, readCard, countNamed, keywordsOf as keywords, powerOf as power, renamed as again } from './testing/play.js';
+import { basic, placed } from './testing/scenario.js';
 
-const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
 const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
 const cub = readCard('Test Cub', 'Creature — Bear', '{G}', '', '1/1');
 const knight = readCard('Test Knight', 'Creature — Human Warrior', '{1}{W}', '', '2/2');

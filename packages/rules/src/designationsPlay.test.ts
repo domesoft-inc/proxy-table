@@ -10,14 +10,13 @@ import type { Prompt } from './prompts.js';
 import type { GameState, Seat, Step } from './state.js';
 import { chars } from './characteristics.js';
 import { viewFor } from './view.js';
-import { aimAt, fight, playTable, written, type Chooser, type PlayTable, readCard, notes, sizeOf as pt } from './testing/play.js';
+import { aimAt, fight, playTable, written, type Chooser, type PlayTable, readCard, notes, sizeOf as pt, woodOf as deck } from './testing/play.js';
 import { keywordAbility } from './ir.js';
 import { basic, expectInvariants, token, tokenDefOf, type CardSpec } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
 const vanilla = (name: string, pt = '2/2') => written(name, 'Creature \u{2014} Bear', '{1}{G}', '', { pt });
-const deck = (tag: string): CardSpec[] => Array.from({ length: 24 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
-const libs = (players = 3): CardSpec[][] => Array.from({ length: players }, (_x, s) => deck('S' + s));
+const libs = (players = 3): CardSpec[][] => Array.from({ length: players }, (_x, s) => deck('S' + s, 24));
 const lands = (tag: string, n: number): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + ' ' + (i + 1)));
 type FixOp = Extract<Parameters<PlayTable['d']['act']>[1], { t: 'fix' }>['op'];
 const fix = (t: PlayTable, seat: number, op: FixOp) => t.d.act(seat, { t: 'fix', op });

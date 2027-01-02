@@ -3,12 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { spellCostChanges } from './playerRules.js';
-import { aimAt, both, countNamed, playedWhole, readCard, readings, say, type PlayTable } from './testing/play.js';
+import { aimAt, both, countNamed, ox, playedWhole, readCard, readings, say, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
 const woods = Array.from({ length: 9 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
-const ox = (name = 'Test Ox'): CardSpec => creature(name, '{1}', 2, 2);
 const spell = (text: string): CardSpec => readCard('Test Spell', 'Sorcery', '{0}', text);
 
 describe('a hand and a graveyard of the second player targeted', () => {

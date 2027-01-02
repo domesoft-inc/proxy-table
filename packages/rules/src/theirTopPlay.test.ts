@@ -2,14 +2,13 @@
 // of target opponent's library, exile one of them face down, then put the rest on the bottom ..."), and cards exiled
 // from it face down (CR 406.3, 401.4). Who may see them, who may play them, where the rest go.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, fight, pick, playedWhole, readings, say, written } from './testing/play.js';
+import { aimAt, both, fight, pick, playedWhole, readings, say, woodOf as wood, written } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 import type { GameEvent } from './events.js';
 
 const spell = (name: string, cost = '{G}{G}'): CardSpec => written(name, 'Sorcery', cost, 'You gain 3 life.');
-const wood = (tag: string, n = 6): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const bogs = [basic('Swamp', 'Test Bog A'), basic('Swamp', 'Test Bog B')];
 const entering = (text: string): CardSpec => written('Test Host', 'Enchantment', '{0}', 'When ~ enters, ' + text);
 const biting = (text: string): CardSpec => written('Test Biter', 'Creature — Rat', '{0}', 'Whenever ~ deals combat damage to a player, ' + text, { pt: '1/1' });

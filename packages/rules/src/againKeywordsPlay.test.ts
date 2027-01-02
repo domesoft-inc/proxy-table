@@ -5,17 +5,16 @@ import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import type { GameState, Seat } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, countersOf, fight, mayCast as offered, playTable, readCard, zoneOf as zone, type Chooser } from './testing/play.js';
+import { aimAt, countersOf, fight, mayCast as offered, playTable, readCard, spareForests as deck, zoneOf as zone, type Chooser } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 
-const deck = (n = 12): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
 const upkeepOf = (seat: Seat, after: number) => (s: GameState): boolean => s.turn.active === seat && s.turn.number > after && s.turn.step === 'draw';
 
 describe('rebound', () => {
   const tonic = readCard('Test Tonic', 'Sorcery', '{G}', 'You gain 4 life.\nRebound');
   it('cast from the hand it is exiled, and may be cast again for nothing at the next upkeep, once', () => {
-    const t = playTable({ hands: [[tonic], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[tonic], []], libraries: [deck(12), deck(12)] });
     const start = t.life(0);
     t.cast(0, 'Test Tonic');
     expect([t.life(0) - start, zone(t, 'Test Tonic')]).toStrictEqual([4, 'exile']);
@@ -25,7 +24,7 @@ describe('rebound', () => {
     expect(t.life(0) - start).toBe(8);
   });
   it('declined it stays in exile', () => {
-    const t = playTable({ hands: [[tonic], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[tonic], []], libraries: [deck(12), deck(12)] });
     t.cast(0, 'Test Tonic');
     advance(t, upkeepOf(0, t.sc.state.turn.number), (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: false } : undefined));
     expect(zone(t, 'Test Tonic')).toBe('exile');
@@ -55,7 +54,7 @@ describe('retrace', () => {
 describe('mayhem', () => {
   const imp = readCard('Test Imp', 'Creature — Imp', '{4}{R}', 'Mayhem {R}', '3/3');
   it('only on the turn it was discarded', () => {
-    const t = playTable({ hands: [[imp, readCard('Test Purge', 'Sorcery', '{B}', 'Discard a card.')], []], graveyards: [[readCard('Old Imp', 'Creature — Imp', '{4}{R}', 'Mayhem {R}', '3/3')], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[imp, readCard('Test Purge', 'Sorcery', '{B}', 'Discard a card.')], []], graveyards: [[readCard('Old Imp', 'Creature — Imp', '{4}{R}', 'Mayhem {R}', '3/3')], []], libraries: [deck(12), deck(12)] });
     t.cast(0, 'Test Purge');
     expect([zone(t, 'Test Imp'), offered(t, 0, 'Test Imp'), offered(t, 0, 'Old Imp')]).toStrictEqual(['graveyard', true, false]);
     const red = (): number => t.sc.state.players[0]!.pool.length;
@@ -64,7 +63,7 @@ describe('mayhem', () => {
     expect([zone(t, 'Test Imp'), before - red()]).toStrictEqual(['battlefield', 1]);
   });
   it('not on a later turn', () => {
-    const t = playTable({ hands: [[imp, readCard('Test Purge', 'Sorcery', '{B}', 'Discard a card.')], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[imp, readCard('Test Purge', 'Sorcery', '{B}', 'Discard a card.')], []], libraries: [deck(12), deck(12)] });
     t.cast(0, 'Test Purge');
     advance(t, mainOf(0, t.sc.state.turn.number));
     t.sc.state.players[0]!.pool.push({ type: 'R', snow: false, source: null, restriction: null });
@@ -75,7 +74,7 @@ describe('mayhem', () => {
 describe('unearth and "if it would leave the battlefield, exile it instead"', () => {
   const hound = readCard('Test Hound', 'Creature — Dog', '{4}{B}', 'Unearth {B}', '4/4');
   it('comes back with haste and is exiled at the end step', () => {
-    const t = playTable({ graveyards: [[hound], []], libraries: [deck(), deck()] });
+    const t = playTable({ graveyards: [[hound], []], libraries: [deck(12), deck(12)] });
     const start = t.life(1);
     const act = legalActions(t.sc.state, t.sc.lib, 0).find((h) => h.action.t === 'activate' && h.action.obj === t.sc.id('Test Hound'));
     expect(act).toBeDefined();

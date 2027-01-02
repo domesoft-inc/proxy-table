@@ -1,12 +1,10 @@
 // "Starting with you, each player may pay any amount of mana": each says how much, and X is the total (CR 101.4, 107.3f).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { fight, playTable, readCard, readings, written } from './testing/play.js';
+import { fight, forests as lands, playTable, readCard, readings, written } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { basic } from './testing/scenario.js';
 
 const lead = 'Join forces — Starting with you, each player may pay any amount of mana. ';
-const lands = (n: number) => Array.from({ length: n }, () => basic('Forest'));
 /** Each player offers so much. */
 const offers = (a: number, b: number): Chooser => (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: p.seat === 0 ? a : b } : undefined);
 const numbers = (t: PlayTable) => t.asked.flatMap((p) => (p.body.k === 'chooseNumber' ? [[p.seat, p.body.max]] : []));

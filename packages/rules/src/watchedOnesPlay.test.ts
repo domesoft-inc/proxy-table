@@ -4,10 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Seat } from './state.js';
-import { aimAt, both, fight, playTable, readCard, readings, say, written, type PlayTable } from './testing/play.js';
-import { basic, creature, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, fight, plains as lands, playTable, readCard, readings, say, written, type PlayTable } from './testing/play.js';
+import { creature, type CardSpec } from './testing/scenario.js';
 
-const lands = (n: number): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const libs = (): CardSpec[][] => [lands(9), lands(9), lands(9)];
 
 describe('any of those creatures', () => {

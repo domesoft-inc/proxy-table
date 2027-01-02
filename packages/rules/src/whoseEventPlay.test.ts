@@ -4,11 +4,10 @@ import { expect, it } from 'vitest';
 
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, fight, playedWhole, readings, written } from './testing/play.js';
-import { basic, creature } from './testing/scenario.js';
+import { aimAt, fight, playedWhole, readings, wood, written } from './testing/play.js';
+import { creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 
-const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
 const elk = (name = 'Test Elk'): CardSpec => creature(name, '{G}', 2, 2, { subtypes: ['Elk'] });
 const understood = (c: CardSpec): CardSpec => { expect(readings(c).every((r) => r === 'understood')).toBe(true); return c; };
 const host = (text: string, pt?: string): CardSpec => understood(written('Test Host', pt ? 'Creature \u{2014} Ox' : 'Enchantment', '{1}', text, pt ? { pt } : {}));

@@ -1,12 +1,11 @@
 // What the last audit by play found wrong in wordings that read as understood: one game for each, with invented cards.
 import { describe, expect, it } from 'vitest';
-import { aimAt, fight, playedWhole, readCard, written } from './testing/play.js';
+import { aimAt, fight, forests as wood, playedWhole, readCard, written } from './testing/play.js';
 import type { Card } from '@proxytable/shared';
 import { compileCard } from './text/compile.js';
 import { chars } from './characteristics.js';
 import { basic, creature } from './testing/scenario.js';
 
-const wood = (n: number) => Array.from({ length: n }, () => basic('Forest'));
 const bear = (name: string, p = 2, t = 2) => creature(name, '{1}{G}', p, t);
 
 describe('who does it, and with what', () => {

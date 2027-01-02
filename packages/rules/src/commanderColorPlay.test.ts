@@ -6,14 +6,13 @@ import { identityInGame } from './commander.js';
 import { makeMoveRequest } from './state.js';
 import type { GameState } from './state.js';
 import { driver } from './testing/harness.js';
-import { read, readings, written } from './testing/play.js';
+import { read, readings, spareForests as filler, written } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
-import { basic, commander, find } from './testing/scenario.js';
+import { commander, find } from './testing/scenario.js';
 import { newTable } from './testing/table.js';
 import { moveObject } from './zones.js';
 
 const TEXT = 'If Test Piper is your commander, choose a color before the game begins. Test Piper is the chosen color.';
-const filler = (n: number): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const piper = (): CardSpec => ({ ...read(written('Test Piper', 'Legendary Creature — Shapeshifter', '{5}', TEXT, { pt: '3/3' })), commander: true });
 
 describe('"If ~ is your commander, choose a color before the game begins. ~ is the chosen color."', () => {

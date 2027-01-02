@@ -7,12 +7,11 @@ import { defaultAnswer, waitingOn } from './engine.js';
 import type { Prompt } from './prompts.js';
 import type { Derived, GameState, Step } from './state.js';
 import { isSummoningSick } from './state.js';
-import { aimAt, fight, playTable, written, type PlayTable, readCard, now as d } from './testing/play.js';
+import { aimAt, fight, playTable, written, type PlayTable, readCard, now as d, spareForests as deck } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 const pt = (t: PlayTable, name: string): [number | null, number | null] => [d(t, name).power, d(t, name).toughness];
 const equip = (t: PlayTable, name: string): number => d(t, name).abilities.findIndex((a) => a.ir.kind === 'activated');
-const deck = (n = 12): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 
 /**
  * Plays on until that step of this turn with somebody holding priority and nothing going on:
@@ -45,7 +44,7 @@ describe('a land that becomes a creature (CR 205.1b, 613.1d-e, 613.4b, 302.6)', 
   const diner = readCard('Test Diner', 'Land', '', "{T}: Add {R}.\n{2}{R}{W}: Test Diner becomes a 2/2 red and white Clown creature until end of turn. It's still a land.");
 
   it('is a 2/2 red and white Clown land creature for the turn, takes a pump, attacks, and is a land again', () => {
-    const t = playTable({ hands: [[growth], []], battlefield: [[diner], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[growth], []], battlefield: [[diner], []], libraries: [deck(12), deck(12)] });
     expect(d(t, 'Test Diner')).toMatchObject({ types: ['land'], power: null, toughness: null, colors: [] });
     t.activate(0, 'Test Diner', 1);
     expect(d(t, 'Test Diner')).toMatchObject({ types: ['land', 'creature'], subtypes: ['Clown'], colors: ['W', 'R'], power: 2, toughness: 2, basePower: 2, partial: false });
@@ -172,7 +171,7 @@ describe('base power and toughness, and switching (CR 613.4b-d)', () => {
 
   it('"it has base power 0 until your next turn" lasts through the other player\'s turn', () => {
     const sap = readCard('Test Sap', 'Sorcery', '{B}', 'Target creature has base power 0 until your next turn.');
-    const t = playTable({ hands: [[sap], []], battlefield: [[], [bear]], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[sap], []], battlefield: [[], [bear]], libraries: [deck(12), deck(12)] });
     t.cast(0, 'Test Sap', aimAt(['Test Bear']));
     expect(pt(t, 'Test Bear')).toStrictEqual([0, 2]);
     t.d.run((s) => s.turn.active === 1 && s.turn.step === 'main1' && s.turn.priority === 1, 400);
@@ -243,7 +242,7 @@ describe('losing abilities as a static ability (CR 613.1f, 613.8)', () => {
     const hush = readCard('Test Silence', 'Sorcery', '{2}{U}{B}', 'Creatures your opponents control get -4/-0 and lose all abilities until end of turn.');
     const hawk = readCard('Test Hawk', 'Creature — Bird', '{1}{W}', 'Flying', '1/3');
     const late = readCard('Test Latecomer', 'Creature — Bird', '{W}', 'Flash\nFlying', '1/1');
-    const t = playTable({ hands: [[hush], [late]], battlefield: [[bear], [hawk, basic('Plains')]], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[hush], [late]], battlefield: [[bear], [hawk, basic('Plains')]], libraries: [deck(12), deck(12)] });
     t.cast(0, 'Test Silence');
     expect(d(t, 'Test Hawk')).toMatchObject({ power: -3, toughness: 3, keywords: [] });
     expect(pt(t, 'Test Bear')).toStrictEqual([2, 2]);
@@ -280,7 +279,7 @@ describe('"in addition to its other colors and types" (CR 205.1b, 105.3)', () =>
     const rise = readCard('Test Rising', 'Sorcery', '{3}{B}{B}', 'Return all creature cards from your graveyard to the battlefield. They become black Zombies in addition to their other colors and types.');
     const elf = { ...written('Test Elf', 'Creature — Elf Druid', '{G}', '', { pt: '1/1' }) };
     elf.card = { ...elf.card, colors: ['G'] };
-    const t = playTable({ hands: [[rise], []], graveyards: [[elf, bear], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[rise], []], graveyards: [[elf, bear], []], libraries: [deck(12), deck(12)] });
     t.cast(0, 'Test Rising');
     expect(t.sc.find('Test Elf').zone).toBe('battlefield');
     expect(d(t, 'Test Elf')).toMatchObject({ types: ['creature'], subtypes: ['Elf', 'Druid', 'Zombie'], colors: ['B', 'G'], power: 1 });
@@ -302,7 +301,7 @@ describe('"in addition to its other colors and types" (CR 205.1b, 105.3)', () =>
   it('"It becomes a green Werewolf in addition to its other colors and types and it\'s goaded": both, and the count after sees it', () => {
     const moon = readCard('Test Moon', 'Enchantment', '{1}{G}', "At the beginning of your end step, put a stun counter on target creature you control. It becomes a green Werewolf in addition to its other colors and types and it's goaded. Then if you control three or more Werewolves, draw a card.");
     const wolf = (n: number): CardSpec => written('Test Howler ' + n, 'Creature — Werewolf', '{1}{G}', '', { pt: '2/2' });
-    const t = playTable({ battlefield: [[moon, bear, wolf(1), wolf(2)], []], libraries: [deck(), deck()] });
+    const t = playTable({ battlefield: [[moon, bear, wolf(1), wolf(2)], []], libraries: [deck(12), deck(12)] });
     const hand = t.hand(0).length;
     t.d.run((s) => s.turn.step === 'end' && s.pending !== null, 200);
     t.settle(aimAt(['Test Bear']));

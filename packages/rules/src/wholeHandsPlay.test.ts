@@ -2,13 +2,12 @@
 // a sentence of its own (CR 111.3) or counts the counters on what made it (CR 201.5a), and a counter of one of several kinds.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, both, countersOf, playedWhole, readCard, say, written, type Chooser } from './testing/play.js';
-import { basic, creature } from './testing/scenario.js';
+import { aimAt, both, countersOf, ox, playedWhole, readCard, say, written, type Chooser } from './testing/play.js';
+import { basic } from './testing/scenario.js';
 
 const lib = () => [basic('Forest'), basic('Forest'), basic('Forest')];
 const swap = () => readCard('Test Swap', 'Sorcery', '{B}', "Two target players exchange life totals. You create an X/X colorless Horror artifact creature token, where X is the difference between those players' life totals.");
 const rule = (text: string) => readCard('Test Rule', 'Enchantment', '{W}', text);
-const ox = (name = 'Test Ox') => creature(name, '{1}', 2, 2);
 
 describe('"two target players exchange life totals"', () => {
   const after = (words: string | null, by = 0) => {

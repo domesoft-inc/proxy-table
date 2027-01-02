@@ -4,11 +4,10 @@
 // 'undoVerdict' fix by anyone, also after the game is over. "Can't lose" and "can't win" (CR 101.2,
 // 104.3f) stop both the effect and the state-based losses, and never a concession (CR 104.3a).
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, fight, playTable, say, written, type PlayTable, readCard, notes } from './testing/play.js';
-import { basic, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, fight, playTable, say, written, type PlayTable, readCard, notes, woodOf as deck } from './testing/play.js';
+import { basic } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
-const deck = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const statuses = (t: PlayTable): string[] => t.sc.state.players.map((p) => p.status);
 const verdictPrompt = (t: PlayTable) => t.sc.state.pending?.prompts.find((p) => p.body.k === 'yesNo');
 
@@ -79,7 +78,7 @@ describe('"target player loses the game" always asks first (CR 104.3e)', () => {
 
   it('"you lose the game" said yes to by its own controller: they are out, the others play on with a sound table', () => {
     const pact = readCard('Test Last Pact', 'Sorcery', '{B}', 'Each opponent loses 2 life. You lose the game.');
-    const t = playTable({ players: 3, hands: [[pact], [], []], libraries: [deck('A'), deck('B'), deck('C')] });
+    const t = playTable({ players: 3, hands: [[pact], [], []], libraries: [deck('A', 12), deck('B', 12), deck('C', 12)] });
     t.cast(0, 'Test Last Pact', say(true));
     expect(statuses(t)).toStrictEqual(['lost', 'playing', 'playing']);
     expect([t.life(1), t.life(2)]).toStrictEqual([38, 38]);
@@ -132,7 +131,7 @@ describe('"you win the game" always asks first (CR 104.2b)', () => {
   const toEndStep = (t: PlayTable) => t.d.run((s) => s.pending?.prompts.some((p) => p.body.k === 'yesNo') === true || s.turn.active !== 0);
 
   it('declined, the game goes on to the next turn; accepted, the game is over and that player has won', () => {
-    const t = playTable({ players: 3, libraries: [deck('A'), deck('B'), deck('C')], battlefield: [[crown], [], []] });
+    const t = playTable({ players: 3, libraries: [deck('A', 12), deck('B', 12), deck('C', 12)], battlefield: [[crown], [], []] });
     toEndStep(t);
     const prompt = verdictPrompt(t);
     expect(prompt?.seat).toBe(0);
@@ -140,7 +139,7 @@ describe('"you win the game" always asks first (CR 104.2b)', () => {
     t.d.answerDefault(0);
     t.d.run((s) => s.turn.active === 1);
     expect(t.sc.state.stage).toBe('playing');
-    const won = playTable({ players: 3, libraries: [deck('A'), deck('B'), deck('C')], battlefield: [[crown], [], []] });
+    const won = playTable({ players: 3, libraries: [deck('A', 12), deck('B', 12), deck('C', 12)], battlefield: [[crown], [], []] });
     toEndStep(won);
     won.d.act(0, { t: 'answer', prompt: verdictPrompt(won)!.id, answer: { k: 'yesNo', yes: true } });
     expect(won.sc.state.stage).toBe('over');
@@ -151,7 +150,7 @@ describe('"you win the game" always asks first (CR 104.2b)', () => {
   });
 
   it('without the permanent the "if" fails and nothing is asked', () => {
-    const t = playTable({ players: 3, libraries: [deck('A'), deck('B'), deck('C')], hands: [[crown], [], []] });
+    const t = playTable({ players: 3, libraries: [deck('A', 12), deck('B', 12), deck('C', 12)], hands: [[crown], [], []] });
     toEndStep(t);
     expect(t.sc.state.turn.active).toBe(1);
     expect(t.sc.state.stage).toBe('playing');
@@ -197,7 +196,7 @@ describe('"you can\'t lose the game, and your opponents can\'t win the game" (CR
   it('a player kept in the game below 0 life plays on: lands, mana abilities and spells, but no life to pay (CR 119.4)', () => {
     const bolt = readCard('Test Spark', 'Instant', '{G}', 'Test Spark deals 1 damage to any target.');
     const toll = readCard('Test Toll', 'Artifact', '{0}', 'Pay 1 life: Draw a card.');
-    const t = playTable({ life: [-3, 40], hands: [[bolt, basic('Forest', 'Test Grove')], []], battlefield: [[ring, toll, basic('Forest', 'Test Wood')], []], pools: ['', ''], libraries: [deck('A'), deck('B')] });
+    const t = playTable({ life: [-3, 40], hands: [[bolt, basic('Forest', 'Test Grove')], []], battlefield: [[ring, toll, basic('Forest', 'Test Wood')], []], pools: ['', ''], libraries: [deck('A', 12), deck('B', 12)] });
     const can = (): string[] => viewFor(t.sc.state, t.sc.lib, 0).myActions.map((h) => h.action.t + ' ' + ('obj' in h.action ? t.names([h.action.obj]).join() : ''));
     expect(can()).toEqual(expect.arrayContaining(['playLand Test Grove', 'manaAbility Test Wood', 'cast Test Spark']));
     expect(can()).not.toContain('activate Test Toll');
@@ -211,7 +210,7 @@ describe('"you can\'t lose the game, and your opponents can\'t win the game" (CR
   it('"you don\'t lose the game for having 0 or less life" stops only that loss, and damage may come as poison then', () => {
     const veil = readCard('Test Unveil', 'Enchantment', '{2}{W}', "You don't lose the game for having 0 or less life.\nAs long as you have 0 or less life, all damage is dealt to you as though its source had infect.");
     const bolt = readCard('Test Spark', 'Instant', '{R}', 'Test Spark deals 5 damage to any target.');
-    const t = playTable({ life: [40, 4], hands: [[bolt, { ...bolt, card: { ...bolt.card, name: 'Test Spark Two' } }, { ...bolt, card: { ...bolt.card, name: 'Test Spark Three' } }], []], battlefield: [[], [veil]], libraries: [deck('A'), deck('B')] });
+    const t = playTable({ life: [40, 4], hands: [[bolt, { ...bolt, card: { ...bolt.card, name: 'Test Spark Two' } }, { ...bolt, card: { ...bolt.card, name: 'Test Spark Three' } }], []], battlefield: [[], [veil]], libraries: [deck('A', 12), deck('B', 12)] });
     t.cast(0, 'Test Spark', aimAt([1]));
     expect([t.life(1), t.sc.state.players[1]?.poison, statuses(t)[1]]).toStrictEqual([-1, 0, 'playing']);
     expect(viewFor(t.sc.state, t.sc.lib, 0).players[1]?.keptAliveBy).toBe('Test Unveil');

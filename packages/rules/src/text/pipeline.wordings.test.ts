@@ -5,11 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { chars } from '../characteristics.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { ObjId } from '../state.js';
-import { aimAt, both, fight, pick, playTable, say, type Chooser, type PlayTable, readCard, sizeOf as stats, zoneOf } from '../testing/play.js';
+import { aimAt, both, fight, pick, playTable, say, type Chooser, type PlayTable, readCard, sizeOf as stats, zoneOf, renamed as again } from '../testing/play.js';
 import { basic, placed, type CardSpec } from '../testing/scenario.js';
 
-/** A card whose every ability the compiler understood: the pipeline, not a fallback. */
-const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
 const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
 const cub = readCard('Test Cub', 'Creature — Bear', '{G}', '', '1/1');
 const ogre = readCard('Test Ogre', 'Creature — Ogre', '{3}{R}', '', '4/4');

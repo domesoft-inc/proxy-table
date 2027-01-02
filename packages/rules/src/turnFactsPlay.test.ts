@@ -4,10 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import { defaultAnswer, waitingOn } from './engine.js';
 import { readTurnLog } from './state.js';
-import { aimAt, fight, playTable, readings, written, type Chooser, type PlayTable, readCard, countNamed, countersOf, askedKinds as kinds } from './testing/play.js';
+import { aimAt, fight, playTable, readings, written, type Chooser, type PlayTable, readCard, countNamed, countersOf, askedKinds as kinds, renamed as again } from './testing/play.js';
 import { placed, type CardSpec } from './testing/scenario.js';
 
-const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
 const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
 const cub = readCard('Test Cub', 'Creature — Bear', '{G}', '', '1/1');
 const ox = readCard('Test Ox', 'Creature — Ox', '{3}{G}', '', '5/5');

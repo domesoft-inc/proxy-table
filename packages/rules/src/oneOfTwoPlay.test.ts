@@ -5,12 +5,11 @@ import { chars } from './characteristics.js';
 import { waitingOn } from './engine.js';
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, playedWhole, readings, written } from './testing/play.js';
-import { basic, creature } from './testing/scenario.js';
+import { aimAt, both, playedWhole, readings, wood, written } from './testing/play.js';
+import { creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
-const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
 const host = (text: string): CardSpec => written('Test Host', 'Enchantment', '{1}', text);
 const table = (mine: CardSpec[], more: Parameters<typeof playedWhole>[0] = {}): PlayTable => {
   for (const c of mine) expect(readings(c).every((r) => r === 'understood')).toBe(true);

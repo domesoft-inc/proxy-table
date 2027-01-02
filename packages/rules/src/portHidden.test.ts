@@ -8,11 +8,10 @@
 import { describe, expect, it } from 'vitest';
 import { describe as logLine } from './log.js';
 import type { Seat } from './state.js';
-import { aimAt, both, fight, playTable, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, fight, plains as filler, playTable, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
-const filler = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const land = (n: number): CardSpec => basic('Forest', 'Hid Land' + n);
 const beast = (n: number): CardSpec => creature('Hid Beast' + n, '{1}', 2, 2);
 const spell = (n: number): CardSpec => readCard('Hid Spell' + n, 'Instant', '{1}', 'You gain 1 life.');

@@ -7,11 +7,9 @@ import { controllerOf } from './characteristics.js';
 import { apply, defaultAnswer, legalActions, waitingOn } from './engine.js';
 import type { GameState } from './state.js';
 import type { Prompt } from './prompts.js';
-import { aimAt, fight, say, written, playTable, type Chooser, type PlayTable, readCard, powerOf as power, zoneOf as where } from './testing/play.js';
+import { aimAt, fight, say, written, playTable, type Chooser, type PlayTable, readCard, powerOf as power, zoneOf as where, renamed as named } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
-/** A written card every ability of which the engine carries out by itself. */
-const named = (card: CardSpec, name: string): CardSpec => ({ ...card, card: { ...card.card, name } });
 const vanilla = (name: string, pt = '2/2') => written(name, 'Creature — Bear', '{1}{G}', '', { pt });
 const deck = (tag: string): CardSpec[] => Array.from({ length: 14 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const offered = (t: PlayTable, seat: number, kind: string, name: string): boolean =>

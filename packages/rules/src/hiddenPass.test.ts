@@ -11,12 +11,11 @@ import { decide, newMemory } from './bot/index.js';
 import { apply } from './engine.js';
 import { describe as logLine } from './log.js';
 import type { Seat } from './state.js';
-import { aimAt, both, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, plains as filler, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { asCommander, basic, creature, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
 import { SPLICE_TITLE } from './promptTitles.js';
 import { eventsFor, viewFor } from './view.js';
 
-const filler = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const land = (n: number): CardSpec => basic('Forest', 'Hid Land' + n);
 const beast = (n: number): CardSpec => creature('Hid Beast' + n, '{1}', 2, 2);
 const dud = (n: number): CardSpec => readCard('Hid Dud' + n, 'Enchantment', '{9}{9}', '');

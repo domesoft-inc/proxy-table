@@ -1,15 +1,14 @@
 // "If you do, draw a card and repeat this process", "if two cards that share a color were milled this way, repeat this
 // process" (CR 608.2c, 105.2, 205.2a): each time round asks only about what was done that time.
 import { describe, expect, it } from 'vitest';
-import { playedWhole, readings, written } from './testing/play.js';
+import { playedWhole, readings, woodOf as wood, written } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
-const wood = (tag: string, n = 8): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const spell = (text: string): CardSpec => written('Test Host', 'Sorcery', '{0}', text);
 const yard = (t: PlayTable, seat: number): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []).filter((n) => n !== 'Test Host');
 const go = (text: string, opts: Parameters<typeof playedWhole>[0], choose?: Chooser): PlayTable => {
-  const t = playedWhole({ libraries: [wood('A'), wood('B')], ...opts, hands: [[spell(text), ...(opts?.hands?.[0] ?? [])], []] });
+  const t = playedWhole({ libraries: [wood('A', 8), wood('B', 8)], ...opts, hands: [[spell(text), ...(opts?.hands?.[0] ?? [])], []] });
   t.cast(0, 'Test Host', choose);
   return t;
 };
@@ -30,7 +29,7 @@ describe('repeat this process', () => {
     const top = [basic('Island', 'Test Top 1'), creature('Test Top 2', '{9}', 1, 1), basic('Island', 'Test Top 3')];
     const run = (rounds: number): [number, number] => {
       let n = 0;
-      const t = go(text, { hands: [[basic('Forest', 'Test Mine')], []], libraries: [[...top, ...wood('A')], wood('B')] },
+      const t = go(text, { hands: [[basic('Forest', 'Test Mine')], []], libraries: [[...top, ...wood('A', 8)], wood('B', 8)] },
         (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: n++ < rounds } : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined));
       return [t.sc.state.zones.battlefield.length, t.hand(0).length];
     };
@@ -39,15 +38,15 @@ describe('repeat this process', () => {
   });
   it('the top card for as long as it is a land, and a library that runs out', () => {
     const text = "Reveal the top card of your library. If it's a land card, put it into your graveyard and repeat this process.";
-    const t = go(text, { libraries: [[...wood('A', 3), creature('Test Stop', '{1}', 1, 1), ...wood('C', 2)], wood('B')] });
+    const t = go(text, { libraries: [[...wood('A', 3), creature('Test Stop', '{1}', 1, 1), ...wood('C', 2)], wood('B', 8)] });
     expect([yard(t, 0).length, t.sc.state.zones.library[0]?.length]).toEqual([3, 3]);
-    expect(yard(go(text, { libraries: [wood('A', 3), wood('B')] }), 0)).toHaveLength(3);
+    expect(yard(go(text, { libraries: [wood('A', 3), wood('B', 8)] }), 0)).toHaveLength(3);
   });
 });
 
 describe('two cards that share something', () => {
   const red = (n: number) => creature('Red ' + n, '{R}', 1, 1), blue = (n: number) => creature('Blue ' + n, '{U}', 1, 1), gold = creature('Gold', '{R}{U}', 1, 1);
-  const run = (said: string, top: CardSpec[]): number => yard(go('Target opponent mills two cards. If two ' + said + ' were milled this way, repeat this process.', { libraries: [wood('A'), [...top, ...wood('B')]] }), 1).length;
+  const run = (said: string, top: CardSpec[]): number => yard(go('Target opponent mills two cards. If two ' + said + ' were milled this way, repeat this process.', { libraries: [wood('A', 8), [...top, ...wood('B', 8)]] }), 1).length;
   it('a colour, asked of the two just milled', () => {
     expect([run('cards that share a color', [red(1), blue(1)]), run('cards that share a color', [red(1), red(2), gold, blue(1), red(3), blue(2), red(4), red(5)]), run('cards that share a color', wood('C', 4))]).toEqual([2, 6, 2]);
   });
@@ -57,7 +56,7 @@ describe('two cards that share something', () => {
     expect(run('cards that share a card type', [red(1), blue(1), red(2), basic('Island'), red(3), red(4)])).toBe(4);
   });
   it('a whole library, of one card at the end', () => {
-    const t = go('Target opponent mills two cards. If two cards that share a color were milled this way, repeat this process.', { libraries: [wood('A'), Array.from({ length: 99 }, (_x, i) => red(i))] });
+    const t = go('Target opponent mills two cards. If two cards that share a color were milled this way, repeat this process.', { libraries: [wood('A', 8), Array.from({ length: 99 }, (_x, i) => red(i))] });
     expect(t.sc.state.zones.library[1]).toHaveLength(0);
   });
 });

@@ -5,12 +5,11 @@ import { playableActions } from './casting.js';
 import type { Prompt } from './prompts.js';
 import type { GameState } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { both, countersOf, countNamed, fight, now as derived, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, type CardSpec } from './testing/scenario.js';
+import { both, countersOf, countNamed, fight, now as derived, playTable, readCard, spareForests as deck, type Chooser, type PlayTable } from './testing/play.js';
+import { type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 
-const deck = (n = 10): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const bear = (name: string, pt = '2/2', text = ''): CardSpec => readCard(name, 'Creature — Bear', '{1}', text, pt);
 const way = (re: RegExp): Chooser => (p) => (p.title !== 'choosing how to cast a spell' || p.body.k !== 'modes' ? undefined : { k: 'modes', modes: [p.body.texts.findIndex((o) => re.test(o))] });
 const modes = (...chosen: number[]): Chooser => (p) => (p.title === 'choosing modes' ? { k: 'modes', modes: chosen } : undefined);

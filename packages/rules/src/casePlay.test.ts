@@ -1,12 +1,11 @@
 // Cases (CR 720, 702.169) from card text to the table.
 import { describe, expect, it } from 'vitest';
 import { apply } from './engine.js';
-import { countNamed, fight, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { countNamed, fight, plains as lands, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
 const woods = Array.from({ length: 20 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
-const lands = (n: number) => Array.from({ length: n }, () => basic('Plains'));
 const file = (solve: string, solved: string) => readCard('Test File', 'Enchantment — Case', '{1}', 'When this Case enters, you gain 1 life.\nTo solve — ' + solve + ' (If unsolved, solve at the beginning of your end step.)\nSolved — ' + solved);
 const marks = (t: PlayTable) => viewFor(t.sc.state, t.sc.lib, 1).battlefield.find((o) => o.rules?.name === 'Test File')?.rules?.marks ?? [];
 const size = (t: PlayTable, name: string) => viewFor(t.sc.state, t.sc.lib, 1).battlefield.find((o) => o.rules?.name === name)?.rules?.pt;

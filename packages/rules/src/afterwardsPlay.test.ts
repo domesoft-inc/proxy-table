@@ -6,11 +6,10 @@ import type { KeywordId } from './ir.js';
 import { hasKeyword, type Derived } from './state.js';
 import { advance } from './testing/advance.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, fight, playedWhole, readings, say, written } from './testing/play.js';
+import { aimAt, both, fight, playedWhole, readings, say, wood, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 
-const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
 const host = (text: string, pt?: string): CardSpec => written('Test Host', pt ? 'Creature \u{2014} Ox' : 'Enchantment', '{1}', text, pt ? { pt } : {});
 const table = (mine: CardSpec[], hand: CardSpec[], more: Parameters<typeof playedWhole>[0] = {}): PlayTable =>
   playedWhole({ battlefield: [mine, []], hands: [hand, []], libraries: [wood('A'), wood('B')], turn: { active: 0, step: 'main1', priority: 0 }, ...more });

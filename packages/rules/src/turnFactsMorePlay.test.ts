@@ -3,12 +3,11 @@
 // creature came last turn. Each card is played where its condition holds and where it does not.
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, countNamed, countersOf, fight, pick, playedWhole, readings, say, written } from './testing/play.js';
+import { aimAt, both, countNamed, countersOf, fight, pick, playedWhole, readings, say, written, wood } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 import type { CardSpec } from './testing/scenario.js';
 
-const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
 const host = (text: string, pt?: string): CardSpec => written('Test Host', pt ? 'Creature \u{2014} Ox' : 'Enchantment', '{1}', text, pt ? { pt } : {});
 const spell = (name: string, text: string): CardSpec => written(name, 'Instant', '{0}', text);
 const elk = creature('Test Elk', '{G}', 2, 4);

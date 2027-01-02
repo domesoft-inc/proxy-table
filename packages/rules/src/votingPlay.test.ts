@@ -6,13 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { legalActions } from './index.js';
 import { waitingOn } from './engine.js';
 import type { Seat } from './state.js';
-import { countNamed, pick, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { countNamed, pick, plains as lands, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
 const spell = (name: string, text: string, cost = '{1}', type = 'Sorcery'): CardSpec => readCard(name, type, cost, text);
 const read = (text: string): string[] => readings(written('Test Vote', 'Sorcery', '{1}', text));
-const lands = (n: number): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 /** Each seat votes for its own word, or for the permanent of that name. */
 const ballot = (...votes: (string | null)[]): Chooser => (p, t) => {
   const v = votes[p.seat] ?? null;

@@ -8,14 +8,11 @@ import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import type { GameState, Seat, Step } from './state.js';
 import { viewFor } from './view.js';
-import { aimAt, both, playTable, say, written, type Chooser, type PlayTable, readCard, isTapped as tapped } from './testing/play.js';
-import { basic, placed, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, playTable, say, written, type Chooser, type PlayTable, readCard, isTapped as tapped, renamed as named, woodOf as deck } from './testing/play.js';
+import { placed, type CardSpec } from './testing/scenario.js';
 
-/** The same card under another name. */
-const named = (card: CardSpec, name: string): CardSpec => ({ ...card, card: { ...card.card, name } });
 const vanilla = (name: string, pt = '2/2') => written(name, 'Creature \u{2014} Bear', '{1}{G}', '', { pt });
-const deck = (tag: string): CardSpec[] => Array.from({ length: 24 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
-const libs = (players = 3): CardSpec[][] => Array.from({ length: players }, (_x, s) => deck('S' + s));
+const libs = (players = 3): CardSpec[][] => Array.from({ length: players }, (_x, s) => deck('S' + s, 24));
 type FixOp = Extract<Parameters<PlayTable['d']['act']>[1], { t: 'fix' }>['op'];
 const fix = (t: PlayTable, seat: number, op: FixOp) => t.d.act(seat, { t: 'fix', op });
 const mana = (t: PlayTable, seat: number, letters: string) => fix(t, seat, { op: 'addMana', seat, mana: [...letters] as never });

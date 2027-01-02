@@ -9,14 +9,12 @@ import type { ObjId, Target } from './state.js';
 import { findSBAs } from './sba.js';
 import { firstTargets } from './targetChoice.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, countNamed, countersOf, fight, pick, playTable, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
-import { asCommander, basic, creature, placed, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, countNamed, countersOf, fight, pick, playTable, readCard, say, written, plains as lands, testOx as ox, type Chooser, type PlayTable } from './testing/play.js';
+import { asCommander, placed, type CardSpec } from './testing/scenario.js';
 
-const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard('Test ' + name, 'Creature — ' + type, cost, text, pt);
 const thing = (name: string, type: string, text: string, cost = '{1}'): CardSpec => readCard('Test ' + name, type, cost, text);
 const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard('Test ' + name, 'Instant', cost, text);
-const lands = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const way = (re: RegExp): Chooser => (p) => (p.title === 'choosing how to cast a spell' && p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((x) => re.test(x))] } : undefined);
 /** Whether the seat is offered this action with the card of that name. */
 const offers = (t: PlayTable, seat: number, name: string, k: 'cast' | 'activate'): boolean => legalActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === k && h.obj === t.sc.id(name));

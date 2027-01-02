@@ -1,14 +1,13 @@
 // "If ..., repeat this process" and "... once" (CR 608.2c), and "two cards that share a color were milled this way"
 // (CR 105.2, 205.2a, 201.2): what goes on, and when it ends.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, countNamed, countersOf, pick, playedWhole, readCard, say, written } from './testing/play.js';
+import { aimAt, both, countNamed, countersOf, pick, playedWhole, readCard, say, written, forests } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const red = (n: number) => readCard('Red ' + n, 'Creature — Ox', '{R}', '', '1/1');
 const blue = (n: number) => readCard('Blue ' + n, 'Creature — Ox', '{U}', '', '1/1');
 const rite = (text: string) => readCard('Test Rite', 'Sorcery', '{0}', text);
 const conf = (text: string): string[] => written('Test Rite', 'Sorcery', '{1}', text).extra.map((a) => a.conf);
-const forests = (n: number) => Array.from({ length: n }, () => basic('Forest'));
 /** The spell cast at seat 1 whose library is this, from the top; how many cards it is left with. */
 const milled = (text: string, library: ReturnType<typeof forests>) => {
   const t = playedWhole({ hands: [[rite(text)], []], libraries: [forests(3), library] });

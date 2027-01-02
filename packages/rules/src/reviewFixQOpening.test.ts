@@ -2,16 +2,15 @@
 import { expect, it } from 'vitest';
 import type { GameState, ObjId, Seat } from './state.js';
 import { driver } from './testing/harness.js';
-import { readCard } from './testing/play.js';
+import { readCard, spareForests as filler } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
-import { basic, commander, find } from './testing/scenario.js';
+import { commander, find } from './testing/scenario.js';
 import { newTable } from './testing/table.js';
 
 const TITLE = 'taking actions with their opening hand';
 const MAY = "If this card is in your opening hand, you may begin the game with it on the battlefield.";
 const banner = readCard('Test Banner', 'Enchantment', '{2}{W}', MAY + '\nAs Test Banner enters, choose a color.');
 const grotto = readCard('Test Grotto', 'Land', '', "If this card is in your opening hand and you're not the starting player, you may begin the game with this card on the battlefield with a luck counter on it. If you do, exile a card from your hand.\n{T}: Add {C}.");
-const filler = (n: number): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const question = (s: GameState) => s.pending?.prompts[0];
 
 function begun(first: CardSpec[], second: CardSpec[]) {

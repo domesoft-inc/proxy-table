@@ -3,12 +3,11 @@
 // (CR 202.3).
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, countNamed, playedWhole, readings, written } from './testing/play.js';
-import { basic, creature } from './testing/scenario.js';
+import { aimAt, countNamed, playedWhole, readings, wood, written } from './testing/play.js';
+import { creature } from './testing/scenario.js';
 import { chars } from './characteristics.js';
 import type { CardSpec } from './testing/scenario.js';
 
-const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
 const spell = (name: string, text: string): CardSpec => written(name, 'Instant', '{0}', text);
 const rock = written('Test Rock', 'Artifact', '{5}', '');
 const shrine = written('Test Shrine', 'Enchantment', '{2}', '');

@@ -7,11 +7,10 @@ import { legalActions } from './engine.js';
 import { printedName } from './library.js';
 import type { Prompt } from './prompts.js';
 import type { Answer } from './prompts.js';
-import { both, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, creature, placed } from './testing/scenario.js';
+import { both, forests, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
+import { creature, placed } from './testing/scenario.js';
 
 const rite = (): ReturnType<typeof written> => written('Crypt Rite', 'Sorcery', '{2}{B}', 'Choose one —\n• Destroy target tapped creature.\n• Mill three cards, then return target creature card from your graveyard to your hand.');
-const forests = (n: number) => Array.from({ length: n }, () => basic('Forest'));
 const mode = (...modes: number[]): Chooser => (prompt: Prompt): Answer | undefined => (prompt.body.k === 'modes' ? { k: 'modes', modes } : undefined);
 const offered = (t: PlayTable, name: string): boolean => legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'cast' && h.obj === t.sc.id(name));
 const names = (t: PlayTable, zone: 'hand' | 'graveyard', seat = 0): string[] => t.sc.state.zones[zone][seat]!.map((id) => printedName(t.sc.state, t.sc.lib, t.sc.state.objects[id]!) ?? '?').sort();

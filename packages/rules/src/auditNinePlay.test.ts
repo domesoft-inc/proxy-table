@@ -3,14 +3,11 @@
 import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
-import { aimAt, board as there, both, fight, option, playedWhole, readCard, say, written } from './testing/play.js';
+import { aimAt, board as there, both, fight, option, playedWhole, readCard, say, spareLibraries as libraries, spareWoods as woods, written } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
-import { basic } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
-const woods = (): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
-const libraries = (): CardSpec[][] => [woods(), woods()];
 const bear = (name: string, pt = '2/2', kind = 'Bear'): CardSpec => readCard(name, 'Creature — ' + kind, '{G}', '', pt);
 const walker = (name: string, text: string): CardSpec => written(name, 'Legendary Planeswalker — Test', '{3}', text, { loyalty: '5' });
 const settledWalkers = (t: PlayTable, ...names: string[]): void => { for (const n of names) t.sc.find(n).counters.loyalty = 5; };

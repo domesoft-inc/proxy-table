@@ -5,12 +5,11 @@ import { decide, newMemory } from './bot/mind.js';
 import { chars } from './characteristics.js';
 import type { ActionHint } from './contracts.js';
 import { legalActions } from './engine.js';
-import { aimAt, both, countNamed, exiled, graveyard as yard, playTable, read, written, type PlayTable } from './testing/play.js';
-import { asCommander, basic, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, countNamed, exiled, graveyard as yard, playTable, read, spareForests as deck, written, type PlayTable } from './testing/play.js';
+import { asCommander, type CardSpec } from './testing/scenario.js';
 import { halvesOf } from './halves.js';
 import { viewFor } from './view.js';
 
-const deck = (n = 8): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const cub = written('Test Cub', 'Creature — Bear', '{1}{G}', '', { pt: '2/2' });
 const twin = read(written('Test Spark // Test Flood', 'Instant // Sorcery', '{1}{R} // {3}{U}', 'Test Spark deals 2 damage to any target.\n\n---\n\nDraw two cards.', { layout: 'split' }));
 const sprite = read(written('Test Sprite // Test Scare', 'Creature — Faerie // Instant — Adventure', '{2}{U} // {1}{B}',
@@ -47,7 +46,7 @@ describe('a split card (CR 709)', () => {
     expect([d.manaValue, d.colors, d.types]).toEqual([6, ['U', 'R'], ['instant', 'sorcery']]);
   });
   it('is cast as one half, which is all there is of it on the stack (CR 709.3b), and goes to the graveyard whole', () => {
-    const t = playTable({ hands: [[twin], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[twin], []], libraries: [deck(8), deck(8)] });
     expect(casts(t).map((h) => h.label)).toEqual(['Cast Test Spark', 'Cast Test Flood']);
     const id = t.put(0, 'Test Spark // Test Flood', aimAt([1]));
     expect(chars(t.sc.state, t.sc.lib, id)).toMatchObject({ name: 'Test Spark', manaValue: 2, colors: ['R'], types: ['instant'] });
@@ -58,7 +57,7 @@ describe('a split card (CR 709)', () => {
     expect(yard(t)).toEqual(['Test Spark // Test Flood']);
   });
   it('the other half is paid for and carried out alone', () => {
-    const t = playTable({ hands: [[twin], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[twin], []], libraries: [deck(8), deck(8)] });
     t.cast(0, 'Test Spark // Test Flood', undefined, 'back');
     expect([t.hand(0).length, t.life(1), t.sc.state.players[0]?.pool.length]).toEqual([2, 40, 11]);
   });
@@ -71,7 +70,7 @@ describe('a split card (CR 709)', () => {
   });
   it('cast by an effect, its caster says which half', () => {
     const gift = read(written('Test Gift', 'Sorcery', '{1}{U}', 'Exile target instant card from your graveyard. You may cast it without paying its mana cost.'));
-    const t = playTable({ hands: [[gift], []], graveyards: [[twin], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[gift], []], graveyards: [[twin], []], libraries: [deck(8), deck(8)] });
     const texts: string[][] = [];
     t.cast(0, 'Test Gift', (p) => {
       if (p.body.k === 'yesNo') return { k: 'yesNo', yes: true };
@@ -87,7 +86,7 @@ describe('a split card (CR 709)', () => {
 describe('cascade and a card in two parts (CR 702.85a)', () => {
   const tumbler = read(written('Test Tumbler', 'Creature — Ogre', '{3}{R}', 'Cascade', { pt: '3/3' }));
   const run = (found: CardSpec, part: number) => {
-    const t = playTable({ hands: [[tumbler], []], libraries: [[...deck(4), found], deck()] });
+    const t = playTable({ hands: [[tumbler], []], libraries: [[...deck(4), found], deck(8)] });
     const asked: string[][] = [];
     t.cast(0, 'Test Tumbler', (p) => {
       if (p.body.k === 'yesNo') return { k: 'yesNo', yes: true };
@@ -149,7 +148,7 @@ describe('an Adventure (CR 716)', () => {
 
 describe('an Omen (CR 721)', () => {
   it("is shuffled into its owner's library as it resolves (CR 721.3d), and nobody learns where it lies", () => {
-    const t = playTable({ hands: [[wyrm], []], libraries: [deck(5), deck()] });
+    const t = playTable({ hands: [[wyrm], []], libraries: [deck(5), deck(8)] });
     const events = t.cast(0, 'Test Wyrm', undefined, 'back');
     const library = t.sc.state.zones.library[0] ?? [];
     expect([t.hand(0).length, library.length, yard(t), exiled(t)]).toEqual([1, 5, [], []]);
@@ -205,7 +204,7 @@ describe('a prepare spell (CR 723)', () => {
   it('"enters prepared", and a token copy has the spell too (CR 723.2b)', () => {
     const scribe = read(written('Test Scribe // Test Note', 'Creature — Human // Instant', '{W} // {U}', 'This creature enters prepared.\n\n---\n\nDraw a card.', { pt: '1/1', layout: 'prepare' }));
     const mirror = read(written('Test Mirror', 'Sorcery', '{1}{U}', "Create a token that's a copy of target creature you control."));
-    const t = playTable({ hands: [[scribe, mirror], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[scribe, mirror], []], libraries: [deck(8), deck(8)] });
     t.cast(0, 'Test Scribe');
     expect(casts(t).map((h) => h.label)).toContain('Cast Test Note');
     t.cast(0, 'Test Mirror', aimAt(['Test Scribe']));
@@ -221,7 +220,7 @@ describe('the computer player and a card in two parts', () => {
     return decide(viewFor(t.sc.state, t.sc.lib, 0), memory, { level: 'steady', own: (name) => cards.find((c) => c.card.name === name)?.card, dice: () => 0.99 });
   };
   it('judges each part by itself, and casts the one it can use', () => {
-    const t = playTable({ hands: [[sprite], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[sprite], []], libraries: [deck(8), deck(8)] });
     expect(think(t, [sprite])).toMatchObject({ t: 'cast' });
     const reader = read(written('Test Reader // Test Page', 'Creature — Human // Sorcery', '{W} // {U}', 'This creature enters prepared.\n\n---\n\nDraw two cards.', { pt: '1/1', layout: 'prepare' }));
     const prepared = playTable({ battlefield: [[reader], []], libraries: [deck(20), deck(20)] });

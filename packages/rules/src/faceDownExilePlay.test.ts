@@ -1,12 +1,11 @@
 // Cards looked at and exiled face down (CR 406.3): who may know them, and who may play them for how long,
 // played from invented card text.
 import { describe as suite, expect, it } from 'vitest';
-import { exiled as inExile, fight, pick, playTable, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { exiled as inExile, fight, pick, playTable, readings, woodOf as deck, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, sorcery, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 import type { GameEvent } from './events.js';
 
-const deck = (tag: string, n = 6): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const witch = written('Test Hex Maker', 'Creature \u{2014} Human Hero', '{4}', 'Flying\nWhenever Test Hex Maker deals combat damage to a player, look at the top two cards of your library, then exile them face down. Then you may cast a Hero or noncreature spell from among cards exiled with Test Hex Maker without paying its mana cost.', { pt: '2/2' });
 const seer = written('Test Card Seer', 'Creature \u{2014} Human', '{2}', '{0}: Look at the top card of your library. You may exile it face down.\n{0}: Until end of turn, you may play cards exiled with Test Card Seer. Spells you cast this way cost {2} less to cast.', { pt: '1/1' });
 const thief = written('Test Tape Thief', 'Creature \u{2014} Human', '{2}', "Whenever Test Tape Thief deals combat damage to a player, look at the top card of that player's library, then exile it face down. You may play it for as long as it remains exiled. Mana of any type can be spent to cast a spell this way.", { pt: '1/1' });

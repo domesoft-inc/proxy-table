@@ -4,12 +4,9 @@ import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Prompt } from './prompts.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, fight, pick, playedWhole, readCard, written } from './testing/play.js';
+import { aimAt, both, fight, pick, playedWhole, readCard, spareLibraries as libraries, spareWoods as woods, written } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
-import { basic } from './testing/scenario.js';
 
-const woods = (): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
-const libraries = (): CardSpec[][] => [woods(), woods()];
 const bear = (name: string, pt = '2/2', kind = 'Bear'): CardSpec => readCard(name, 'Creature — ' + kind, '{G}', '', pt);
 
 it('"if a creature dealt damage by enchanted creature this turn would die, exile it instead": also when both die at once (CR 614.4, 704.3)', () => {

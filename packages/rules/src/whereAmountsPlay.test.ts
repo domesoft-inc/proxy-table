@@ -2,12 +2,11 @@
 // each is played, with something beside it that must not be counted.
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, countNamed, fight, playedWhole, readings, say, written } from './testing/play.js';
+import { aimAt, countNamed, fight, playedWhole, readings, say, wood, written } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic, creature } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
-const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
 const host = (text: string, pt?: string): CardSpec => written('Test Host', pt ? 'Creature \u{2014} Ox' : 'Enchantment', '{1}', text, pt ? { pt } : {});
 const two = (name: string, colors: string): CardSpec => written(name, 'Creature \u{2014} Elf', colors, '', { pt: '1/1' });
 const libraries = [wood('A'), wood('B')];

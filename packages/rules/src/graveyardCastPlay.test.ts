@@ -6,8 +6,8 @@ import { chars } from './characteristics.js';
 import { isAutomatic } from './effects.js';
 import type { GameState, Seat } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, mayCast as offered, playTable, written, type PlayTable } from './testing/play.js';
-import { basic, type CardSpec } from './testing/scenario.js';
+import { aimAt, mayCast as offered, playTable, spareForests as deck, written, type PlayTable } from './testing/play.js';
+import { type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
 const warlock = (): CardSpec => {
@@ -19,7 +19,6 @@ const warlock = (): CardSpec => {
 const dragon = (name: string, text = ''): CardSpec => written(name, 'Creature — Dragon', '{2}{R}', text, { pt: '3/3' });
 const ogre = written('Buried Ogre', 'Creature — Ogre', '{2}{R}', '', { pt: '3/3' });
 const doom = (name: string): CardSpec => written(name, 'Instant', '{1}{B}', 'Destroy target creature.');
-const deck = (n = 10): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const refill = (t: PlayTable, seat: Seat): void => { for (const c of 'RRRBBB') t.sc.state.players[seat]!.pool.push({ type: c as 'R', snow: false, source: null, restriction: null }); };
 
 describe('the reader', () => {

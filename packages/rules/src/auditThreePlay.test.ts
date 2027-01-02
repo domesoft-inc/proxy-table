@@ -6,12 +6,10 @@ import { chars } from './characteristics.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { advance } from './testing/advance.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, countersOf, fight, playedWhole, readCard } from './testing/play.js';
+import { aimAt, countersOf, fight, playedWhole, readCard, spareLibraries as libraries, spareWoods as woods } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
-const woods = (): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
-const libraries = (): CardSpec[][] => [woods(), woods()];
 const bear = (name: string, pt = '2/2'): CardSpec => readCard(name, 'Creature — Bear', '{G}', '', pt);
 const kill = (): CardSpec => readCard('Test Doom', 'Instant', '{B}', 'Destroy target creature.');
 const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name, { zone: 'battlefield' }));

@@ -2,10 +2,9 @@
 // (CR 614.11): the draw goes to another player with the record of the effects it has had already
 // (CR 614.5, 616.1f), also over a question. Read from invented card text and played.
 import { describe, expect, it } from 'vitest';
-import { playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
-import { basic, type CardSpec } from './testing/scenario.js';
+import { plains as lands, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { type CardSpec } from './testing/scenario.js';
 
-const lands = (n: number): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const TEXT = 'If an opponent would draw a card except the first one they draw in each of their draw steps, instead that player skips that draw and you draw a card.';
 const thief = (name = 'Test Thief'): CardSpec => readCard(name, 'Creature — Rogue', '{1}', TEXT, '1/1');
 const twice = readCard('Test Twice', 'Enchantment', '{1}', 'If you would draw a card, draw two cards instead.');

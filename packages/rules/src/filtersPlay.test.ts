@@ -4,10 +4,9 @@
 // (CR 122.1, 120.3, 105.2, 301.5, 506.2, 509.1g, 608.2h, 613.8).
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
-import { aimAt, both, fight, pick, playTable, readings, say, written, type PlayTable, readCard, byHand, now as d, zoneOf as zone } from './testing/play.js';
-import { basic, placed, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, fight, pick, playTable, readings, say, written, type PlayTable, readCard, byHand, now as d, zoneOf as zone, renamed as again } from './testing/play.js';
+import { basic, placed } from './testing/scenario.js';
 
-const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
 const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
 const cub = readCard('Test Cub', 'Creature — Bear', '{G}', '', '1/1');
 const ogre = readCard('Test Ogre', 'Creature — Ogre', '{3}{R}', '', '4/4');

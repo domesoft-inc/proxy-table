@@ -2,13 +2,12 @@
 // you control or the cards in your graveyard, and cards revealed until one is kin.
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { both, fight, aimAt, pick, playedWhole, readings, say, written } from './testing/play.js';
+import { both, fight, aimAt, pick, playedWhole, readings, say, written, wood } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 import { chars } from './characteristics.js';
 import { explainAbility } from './text/explain.js';
 
-const wood = (tag: string, n = 20): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + i));
 const beast = (name: string, kinds: string, pt = '2/2', text = ''): CardSpec => written(name, 'Creature \u{2014} ' + kinds, '{0}', text, { pt });
 const host = (text: string): CardSpec => written('Test Host', 'Enchantment', '{1}', text);
 const has = (t: PlayTable, name: string, kw: string): boolean => chars(t.sc.state, t.sc.lib, t.sc.find(name).id).keywords.includes(kw as never);
@@ -46,7 +45,7 @@ it('an ability given to others: "it" there is the one that has it', () => {
 describe('revealed until one is kin of what died', () => {
   const blade = written('Test Blade', 'Artifact \u{2014} Equipment', '{0}', 'Whenever equipped creature dies, you may reveal cards from the top of your library until you reveal a creature card that shares a creature type with it. Put that card into your hand and the rest on the bottom of your library in a random order.\nEquip {1}');
   it.each([[true, ['Test Archer']], [false, []]] as const)('said %s', (yes, got) => {
-    const t = playedWhole({ battlefield: [[blade, ELF, basic('Forest', 'land')], []], hands: [[written('Test Doom', 'Instant', '{0}', 'Destroy target creature.')], []], libraries: [[OX, basic('Forest', 'x'), ELF2, ...wood('A', 5)], wood('B')] });
+    const t = playedWhole({ battlefield: [[blade, ELF, basic('Forest', 'land')], []], hands: [[written('Test Doom', 'Instant', '{0}', 'Destroy target creature.')], []], libraries: [[OX, basic('Forest', 'x'), ELF2, ...wood('A', 5)], wood('B', 20)] });
     t.sc.find('Test Blade').attachedTo = { obj: t.sc.id('Test Elf') };
     t.cast(0, 'Test Doom', both(aimAt(['Test Elf']), say(yes)));
     expect(t.names(t.hand(0))).toEqual(got);
@@ -56,7 +55,7 @@ describe('revealed until one is kin of what died', () => {
 describe('the top card has kin among the creatures you control', () => {
   const path = host("At the beginning of your upkeep, reveal the top card of your library. If it's a creature card that shares a creature type with a creature you control, you may cast it without paying its mana cost. If you don't cast it, put it on the bottom of your library.");
   it.each([[ELF2, true, 'battlefield'], [ELF2, false, 'library'], [OX, true, 'library']] as const)('%#', (top, yes, zone) => {
-    const t = playedWhole({ battlefield: [[path, ELF], [beast('Test Their Ox', 'Ox')]], libraries: [[top, ...wood('A')], wood('B')], turn: { active: 1, step: 'main2', priority: 1 } });
+    const t = playedWhole({ battlefield: [[path, ELF], [beast('Test Their Ox', 'Ox')]], libraries: [[top, ...wood('A', 20)], wood('B', 20)], turn: { active: 1, step: 'main2', priority: 1 } });
     toUpkeep(t, say(yes));
     expect(t.sc.find(top.card.name).zone).toBe(zone);
     if (zone === 'library') expect(t.names(t.sc.state.zones.library[0]!)[0]).toBe(top.card.name);
@@ -72,7 +71,7 @@ it('a creature spell with no kin is copied; kin of yours on the battlefield or i
 });
 it('a card with no kin may be taken from among those looked at, and no other', () => {
   const brown = host("Whenever another creature you control enters, look at the top three cards of your library. You may reveal a creature card that doesn't share a creature type with a creature you control from among those cards and put it into your hand. Put the rest on the bottom of your library in a random order.");
-  const t = playedWhole({ battlefield: [[brown, ELF], []], hands: [[beast('Test Cat', 'Cat')], []], libraries: [[ELF2, beast('Test Lion', 'Cat'), OX, ...wood('A', 5)], wood('B')] });
+  const t = playedWhole({ battlefield: [[brown, ELF], []], hands: [[beast('Test Cat', 'Cat')], []], libraries: [[ELF2, beast('Test Lion', 'Cat'), OX, ...wood('A', 5)], wood('B', 20)] });
   t.cast(0, 'Test Cat', pick('Test Ox'));
   expect(t.names(t.hand(0))).toEqual(['Test Ox']);
 });

@@ -3,14 +3,12 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { counted } from './playerRules.js';
-import { aimAt, both, countersOf, fight, lives, pick, playTable, read, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, lives, pick, plains as lands, playTable, read, readCard, say, testOx as ox, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec, type Placement } from './testing/scenario.js';
 
-const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = ''): CardSpec => readCard('Test ' + name, 'Creature — ' + type, '{1}', text, pt);
 const spell = (name: string, text: string): CardSpec => readCard('Test ' + name, 'Instant', '{0}', text);
 const thing = (name: string, type: string, text: string): CardSpec => readCard('Test ' + name, type, '{1}', text);
-const lands = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 
 describe('F1: "enters with X counters, where X is the greatest mana value among two groups"', () => {
   const words = '~ enters with X +1/+1 counters on it, where X is the greatest mana value among other creatures you control and creature cards in your graveyard.';

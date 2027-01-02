@@ -2,14 +2,12 @@
 // invented cards: the tenth list of the audit by play.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, board, both, choices, exiled, graveyard as yard, pick, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, creature, placed, token, type CardSpec } from './testing/scenario.js';
+import { aimAt, board, both, choices, exiled, graveyard as yard, ox, pick, plainsEach as lands, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, placed, token, type CardSpec } from './testing/scenario.js';
 
-const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = '', cost = '{0}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
 const thing = (name: string, type: string, text: string, cost = '{0}'): CardSpec => readCard(name, type, cost, text);
 const spell = (name: string, text: string): CardSpec => readCard(name, 'Instant', '{0}', text);
-const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
 const doom = spell('Test Doom', 'Destroy target permanent.');
 /** What stands on the battlefield, each with who controls it and its size. */
 const sizes = (t: PlayTable): string[] => t.sc.state.zones.battlefield.map((id) => { const d = chars(t.sc.state, t.sc.lib, id); return d.controller + ' ' + d.name + (d.power === null ? '' : ' ' + d.power + '/' + d.toughness); }).sort();

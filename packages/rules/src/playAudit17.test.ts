@@ -2,15 +2,13 @@
 // one, each with an invented card of the same wording: the seventeenth list of the audit by play.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, askedKinds as kinds, both, countersOf, lives, playTable, readCard, say, zoneOf, type Chooser, type PlayTable } from './testing/play.js';
-import { asCommander, basic, creature, type CardSpec } from './testing/scenario.js';
+import { aimAt, askedKinds as kinds, both, countersOf, lives, plains as lands, playTable, readCard, say, testOx as ox, zoneOf, type Chooser, type PlayTable } from './testing/play.js';
+import { asCommander, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
-const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = ''): CardSpec => readCard('Test ' + name, 'Creature — ' + type, '{1}', text, pt);
 const thing = (name: string, type: string, text: string): CardSpec => readCard('Test ' + name, type, '{1}', text);
 const spell = (name: string, text: string): CardSpec => readCard('Test ' + name, 'Instant', '{0}', text);
-const lands = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const questions = (t: PlayTable): [number, string][] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [[p.seat, p.body.text] as [number, string]] : []));
 const doom = spell('Doom', 'Destroy target permanent.');
 

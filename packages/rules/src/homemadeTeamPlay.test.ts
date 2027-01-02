@@ -8,7 +8,7 @@ import { castProblem } from './casting.js';
 import { waitingOn } from './engine.js';
 import { compileCard, compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { fight, aimAt, both, playTable, readings, say, written, board as on, now as of, type Chooser, type PlayTable } from './testing/play.js';
+import { fight, aimAt, both, playTable, readings, say, written, board as on, now as of, renamed as again, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 const understood = (c: CardSpec, text: string): CardSpec => {
@@ -18,7 +18,6 @@ const understood = (c: CardSpec, text: string): CardSpec => {
 };
 const card = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => understood(written(name, type, cost, text, pt === undefined ? {} : { pt }), text);
 const among = (names: string[], c: CardSpec): CardSpec => understood({ ...c, extra: compileCard({ ...c.card, cmc: 0, printings: [] } as unknown as Card, null, { names }).faces[0]?.abilities ?? [] }, c.card.text);
-const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
 const bear = card('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
 const ogre = card('Test Ogre', 'Creature — Ogre', '{3}{R}', '', '5/5');
 const filler = Array.from({ length: 10 }, (_, i) => again(bear, 'Filler ' + i));

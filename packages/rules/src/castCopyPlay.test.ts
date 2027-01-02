@@ -3,10 +3,9 @@
 import { describe as suite, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { GameEvent } from './events.js';
-import { aimAt, both, fight, playTable, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, fight, playTable, readings, woodOf as deck, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
-const deck = (tag: string, n = 6): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const echo = written('Test Echo Ox', 'Creature \u{2014} Ox', '{2}', 'Whenever Test Echo Ox attacks, exile up to one target instant or sorcery card from your graveyard and copy it. You may cast the copy without paying its mana cost.', { pt: '3/3' });
 const cane = written('Test Blue Staff', 'Artifact \u{2014} Equipment', '{1}', 'Equipped creature gets +0/+2, is a Wizard in addition to its other types, and has "Whenever this creature attacks, exile up to one target instant or sorcery card from defending player\'s graveyard. If you do, copy it. You may cast the copy by paying {3} rather than paying its mana cost."\nEquip {0}');
 const guest = written('Test Odd Guest', 'Creature \u{2014} Human Rogue', '{2}', 'When Test Odd Guest enters, for each graveyard with an instant or sorcery card in it, exile target instant or sorcery card from that graveyard. If two or more cards are exiled this way, choose one of them at random and copy it. You may cast the copy without paying its mana cost.', { pt: '1/1' });

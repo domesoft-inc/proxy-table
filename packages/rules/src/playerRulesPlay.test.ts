@@ -4,17 +4,13 @@
 // never stopped (CR 101.2, 119.7, 119.8, 121.3, 601.3, 602.5, 614.17, 701.21, 701.23, 702.11).
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './engine.js';
-import { aimAt, both, fight, pick, playTable, say, written, type PlayTable, readCard, notes } from './testing/play.js';
+import { aimAt, both, fight, pick, playTable, say, written, type PlayTable, readCard, notes, renamed as named, woodOf as deck } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 
-/** A written card every ability of which the engine carries out by itself. */
-const named = (card: CardSpec, name: string): CardSpec => ({ ...card, card: { ...card.card, name } });
 const colored = (card: CardSpec, colors: string[]): CardSpec => ({ ...card, card: { ...card.card, colors } } as CardSpec);
 const vanilla = (name: string, pt: string, type = 'Creature — Bear') => written(name, type, '{1}{G}', '', { pt });
 const offered = (t: PlayTable, seat: number, kind: string, name?: string): boolean =>
   legalActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === kind && (name === undefined || h.obj === t.sc.id(name)));
-/** A library that lasts a few turns: basic lands with names of their own. */
-const deck = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const fix = (t: PlayTable, seat: number, op: Parameters<PlayTable['d']['act']>[1] extends infer A ? (A extends { t: 'fix'; op: infer O } ? O : never) : never) => t.d.act(seat, { t: 'fix', op });
 
 const balm = readCard('Test Balm', 'Instant', '{W}', 'You gain 3 life.');
@@ -45,7 +41,7 @@ describe('"players can\'t gain life" (CR 119.7)', () => {
 
   it('for a turn only: "your opponents can\'t gain life this turn" ends with the turn', () => {
     const curse = readCard('Test Curse', 'Instant', '{B}', "Your opponents can't gain life this turn.");
-    const t = playTable({ hands: [[curse], [balm, named(balm, 'Later Balm')]], libraries: [deck('My'), deck('Their')] });
+    const t = playTable({ hands: [[curse], [balm, named(balm, 'Later Balm')]], libraries: [deck('My', 12), deck('Their', 12)] });
     t.cast(0, 'Test Curse');
     t.d.pass(0);
     t.cast(1, 'Test Balm');
@@ -190,7 +186,7 @@ describe('"can\'t cast": a number of spells each turn, a kind of spell, for a wh
     const gag = readCard('Test Gag Order', 'Sorcery', '{1}{W}', "Target opponent can't cast spells with mana value 4 or greater until your next turn.");
     const giant = written('Their Giant', 'Creature — Giant', '{3}{R}', 'Flash', { pt: '4/4' });
     const imp = written('Their Imp', 'Creature — Imp', '{R}', 'Flash', { pt: '1/1' });
-    const t = playTable({ hands: [[gag], [giant, imp]], libraries: [deck('My'), deck('Their')] });
+    const t = playTable({ hands: [[gag], [giant, imp]], libraries: [deck('My', 12), deck('Their', 12)] });
     const mana = (seat: number) => fix(t, seat, { op: 'addMana', seat, mana: ['R', 'R', 'R', 'R'] });
     t.cast(0, 'Test Gag Order', aimAt([1]));
     t.d.pass(0);
@@ -233,7 +229,7 @@ describe('land plays: "can\'t play lands", "you may play an additional land this
   const graves = readCard('Test Grave Seal', 'Enchantment', '{1}{B}', "Players can't play lands from graveyards.");
 
   it('"can\'t play lands this turn": not this turn, again the next; a fix still puts the land down', () => {
-    const t = playTable({ hands: [[basic('Forest'), basic('Island')], [drought]], libraries: [deck('My'), deck('Their')] });
+    const t = playTable({ hands: [[basic('Forest'), basic('Island')], [drought]], libraries: [deck('My', 12), deck('Their', 12)] });
     expect(offered(t, 0, 'playLand', 'Forest')).toBe(true);
     t.d.pass(0);
     t.cast(1, 'Test Dust Storm', aimAt([0]));
@@ -246,7 +242,7 @@ describe('land plays: "can\'t play lands", "you may play an additional land this
   });
 
   it('an additional land: one more this turn after the ability resolves, and only this turn', () => {
-    const t = playTable({ hands: [[basic('Forest'), basic('Island'), basic('Swamp'), basic('Plains')], []], libraries: [deck('My'), deck('Their')], battlefield: [[map], []] });
+    const t = playTable({ hands: [[basic('Forest'), basic('Island'), basic('Swamp'), basic('Plains')], []], libraries: [deck('My', 12), deck('Their', 12)], battlefield: [[map], []] });
     t.d.act(0, { t: 'playLand', obj: t.sc.id('Forest'), face: 'front' });
     expect(offered(t, 0, 'playLand')).toBe(false);
     t.activate(0, 'Test Map', 0);

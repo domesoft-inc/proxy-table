@@ -5,11 +5,10 @@
 import { describe as suite, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { GameState } from './state.js';
-import { aimAt, both, countersOf, fight, playTable, readings, say, written, type Chooser } from './testing/play.js';
-import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, countersOf, fight, playTable, readings, say, woodOf as deck, written, type Chooser } from './testing/play.js';
+import { creature, placed, type CardSpec } from './testing/scenario.js';
 
-const deck = (tag: string, n = 8): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
-const libraries = [deck('A'), deck('B')];
+const libraries = [deck('A', 8), deck('B', 8)];
 const modes = (...m: number[]): Chooser => (prompt) => (prompt.body.k === 'modes' ? { k: 'modes', modes: m } : undefined);
 
 const mirror = written('Test Mirror Captain', 'Creature \u{2014} Kree Hero', '{3}', 'Whenever you put one or more counters on another creature, if it\'s not a Kree, you may put the same number and kind of counters on Test Mirror Captain.', { pt: '2/2' });

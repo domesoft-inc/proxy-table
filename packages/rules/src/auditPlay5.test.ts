@@ -2,14 +2,12 @@
 // engine did; each with invented cards. Fifth round: what a ward cost is paid with, the counters a permanent
 // enters with put on another one too, damage that can't be prevented, and tapping for mana that makes none.
 import { describe, expect, it } from 'vitest';
-import { aimAt, board, both, countersOf, pick, playTable, readCard, say, type PlayTable } from './testing/play.js';
+import { aimAt, board, both, countersOf, ox, pick, plainsEach as lands, playTable, readCard, say, type PlayTable } from './testing/play.js';
 import { chars } from './characteristics.js';
-import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
+import { placed, type CardSpec } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text: string): CardSpec => readCard(name, 'Creature — ' + type, '{1}', text, pt);
-const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const zap = readCard('Test Zap', 'Instant', '{1}', 'Test Zap deals 3 damage to any target.');
-const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
 
 describe('who pays a ward cost chooses what with (CR 118.12, 702.21a)', () => {
   const pay = (cost: string, theirs: CardSpec[], hand: CardSpec[], what: string | null): PlayTable => {

@@ -4,12 +4,10 @@
 import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, pick, playedWhole, readCard, say } from './testing/play.js';
+import { aimAt, both, pick, playedWhole, readCard, say, spareLibraries as libraries, spareWoods as woods } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
-const woods = (): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
-const libraries = (): CardSpec[][] => [woods(), woods()];
 const bear = (name: string, pt = '2/2'): CardSpec => readCard(name, 'Creature — Bear', '{G}', '', pt);
 
 it('"whenever you discard a card, you may sacrifice ~. If you do, return that card to your hand": the card discarded, not ~ (CR 608.2c)', () => {

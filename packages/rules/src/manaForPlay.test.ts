@@ -5,13 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import type { ObjId } from './state.js';
-import { both, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { both, ox, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const pay: Chooser = (prompt) => (prompt.body.k === 'pay' ? { k: 'pay', plan: prompt.body.plan } : undefined);
 const rock = (text: string) => placed(readCard('Test Rock', 'Artifact', '{1}', text), {});
-const ox = (name = 'Test Ox') => creature(name, '{1}', 2, 2);
 const gift = () => readCard('Test Gift', 'Instant', '{1}', 'You gain 3 life.');
 /** Whether a card in hand can be paid for with the one mana of the rock and nothing else. */
 function pays(text: string, card: CardSpec, choose: Chooser = pay): boolean {

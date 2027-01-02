@@ -2,12 +2,11 @@
 // the same as others do: each played whole.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, both, pick, playedWhole, readCard, say, written } from './testing/play.js';
-import { basic, creature } from './testing/scenario.js';
+import { aimAt, both, ox, pick, playedWhole, readCard, say, written } from './testing/play.js';
+import { basic } from './testing/scenario.js';
 
 const deck = (n = 12) => Array.from({ length: n }, () => basic('Forest'));
 const spell = (text: string, cost = '{0}') => readCard('Test Rite', 'Sorcery', cost, text);
-const ox = (name = 'Test Ox', p = 2, q = 2) => creature(name, '{1}', p, q);
 const conf = (text: string): string[] => written('Test Rite', 'Sorcery', '{1}', text).extra.map((a) => a.conf);
 
 describe('cards drawn this way', () => {

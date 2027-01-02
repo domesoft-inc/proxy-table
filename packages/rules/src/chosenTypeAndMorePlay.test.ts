@@ -7,12 +7,11 @@ import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
 import type { GameState } from './state.js';
 import { advance } from './testing/advance.js';
-import { countersOf, countNamed, now as derived, playTable, readCard, zonesOf as zone, type Chooser, type PlayTable } from './testing/play.js';
+import { countersOf, countNamed, now as derived, playTable, readCard, spareForests as deck, zonesOf as zone, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 
-const deck = (n = 12): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const beast = (name: string, type: string, pt = '2/2', text = ''): CardSpec => readCard(name, 'Creature — ' + type, '{1}', text, pt);
 const relic = (text: string, name = 'Test Relic'): CardSpec => readCard(name, 'Artifact', '{2}', text);
 const sorcery = (text: string, name = 'Test Edict'): CardSpec => readCard(name, 'Sorcery', '{1}', text);
@@ -59,7 +58,7 @@ describe('a creature type chosen as a spell resolves (CR 608.2d)', () => {
     expect(zone(t, 'Elf A', 'Cat A', 'Elf B', 'Dog B')).toStrictEqual(['battlefield', 'graveyard', 'battlefield', 'graveyard']);
   });
   it('counts the permanents of that type', () => {
-    const t = playTable({ battlefield: [[beast('Elf A', 'Elf'), beast('Elf C', 'Elf'), beast('Cat A', 'Cat')], [beast('Elf B', 'Elf')]], hands: [[sorcery('Choose a creature type. Draw a card for each permanent you control of that type.')], []], libraries: [deck(), deck()] });
+    const t = playTable({ battlefield: [[beast('Elf A', 'Elf'), beast('Elf C', 'Elf'), beast('Cat A', 'Cat')], [beast('Elf B', 'Elf')]], hands: [[sorcery('Choose a creature type. Draw a card for each permanent you control of that type.')], []], libraries: [deck(12), deck(12)] });
     t.cast(0, 'Test Edict', type('Elf'));
     expect(t.hand(0).length).toBe(2);
   });
@@ -99,7 +98,7 @@ describe('what was exiled or discarded (CR 608.2h)', () => {
     expect([countNamed(t, 'Soldier'), t.sc.state.zones.graveyard[1]!.length]).toStrictEqual([n, 0]);
   });
   it.each([[beast('Elf A', 'Elf'), 43], [relic('', 'Plain Relic'), 40]] as const)('discarded as the cost', (card, life) => {
-    const t = playTable({ battlefield: [[relic('{T}, Discard a card: Draw a card. If the discarded card was a creature card, you gain 3 life.')], []], hands: [[card], []], libraries: [deck(), deck()] });
+    const t = playTable({ battlefield: [[relic('{T}, Discard a card: Draw a card. If the discarded card was a creature card, you gain 3 life.')], []], hands: [[card], []], libraries: [deck(12), deck(12)] });
     t.activate(0, 'Test Relic', 0);
     expect(t.life(0)).toBe(life);
   });
@@ -115,7 +114,7 @@ it('all the mana is of the one colour chosen (CR 106.1b)', () => {
 
 describe('cards drawn, discarded and shuffled away', () => {
   it('as many are drawn as were discarded', () => {
-    const t = playTable({ hands: [[sorcery('Discard up to two cards, then draw that many cards.'), beast('Elf A', 'Elf'), beast('Cat A', 'Cat'), beast('Dog A', 'Dog')], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[sorcery('Discard up to two cards, then draw that many cards.'), beast('Elf A', 'Elf'), beast('Cat A', 'Cat'), beast('Dog A', 'Dog')], []], libraries: [deck(12), deck(12)] });
     t.cast(0, 'Test Edict', (p, x) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.filter((id) => x.names([id])[0] === 'Cat A') } : undefined));
     expect([t.hand(0).length, ...zone(t, 'Elf A', 'Cat A', 'Dog A')]).toStrictEqual([3, 'hand', 'graveyard', 'hand']);
   });

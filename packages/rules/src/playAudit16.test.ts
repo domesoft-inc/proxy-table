@@ -4,16 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import { advance } from './testing/advance.js';
-import { aimAt, boardSorted as board, both, choices, fight, graveyard as yard, handNames as hand, lives, pick, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, boardSorted as board, both, choices, fight, graveyard as yard, handNames as hand, lives, ox, pick, plainsEach as lands, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 import { describe as logLine } from './log.js';
 import { eventsFor, viewFor } from './view.js';
 
-const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = '', cost = '{0}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
 const thing = (name: string, type: string, text: string, cost = '{0}'): CardSpec => readCard(name, type, cost, text);
 const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard(name, 'Instant', cost, text);
-const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
 const doom = spell('Test Doom', 'Destroy target permanent.');
 /** Answers what is asked while something is announced, and stops once it is on the stack. */
 const announce = (t: PlayTable, choose: Chooser): void => {

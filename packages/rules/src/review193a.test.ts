@@ -4,15 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Seat } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, both, countersOf, fight, now as see, playTable, read, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
-import { asCommander, basic, creature, placed, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, countersOf, fight, now as see, plains as lands, playTable, read, readCard, testOx as ox, written, type Chooser, type PlayTable } from './testing/play.js';
+import { asCommander, placed, type CardSpec } from './testing/scenario.js';
 
-const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard('Test ' + name, 'Creature — ' + type, cost, text, pt);
 const thing = (name: string, type: string, text: string, cost = '{1}'): CardSpec => readCard('Test ' + name, type, cost, text);
 const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard('Test ' + name, 'Instant', cost, text);
 const readRoom = (name: string, cost: string, left: string, right: string): CardSpec => read(written(name, 'Enchantment — Room', cost, left + '\n\n---\n\n' + right, { layout: 'split' }));
-const lands = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const give = (seat: Seat): Chooser => (p) => (p.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat } : undefined);
 /** Activates a mana ability and answers what it asks. */
 const tapFor = (t: PlayTable, seat: Seat, name: string, choice: number | null = null, choose?: Chooser): void => {

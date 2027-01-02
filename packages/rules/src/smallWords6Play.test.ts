@@ -4,11 +4,10 @@ import { expect, it } from 'vitest';
 
 import { chars } from './characteristics.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, countersOf, fight, pick, playedWhole, readings, sizeOf as size, written, zonesOf as where } from './testing/play.js';
+import { aimAt, countersOf, fight, pick, playedWhole, readings, sizeOf as size, wood, written, zonesOf as where } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 
-const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
 const host = (text: string, pt?: string, cost = '{1}', name = 'Test Host'): CardSpec => written(name, pt ? 'Creature \u{2014} Ox' : 'Enchantment', cost, text, pt ? { pt } : {});
 const elk = (name = 'Test Elk', p = 2, t = 2): CardSpec => creature(name, '{G}', p, t, { subtypes: ['Elk'] });
 const table = (mine: CardSpec[], hand: CardSpec[] = [], theirs: CardSpec[] = [], more: Parameters<typeof playedWhole>[0] = {}): PlayTable => {

@@ -3,12 +3,10 @@
 import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, fight, pick, playedWhole, readCard, say } from './testing/play.js';
+import { aimAt, both, fight, pick, playedWhole, readCard, say, spareLibraries as libraries } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
-const woods = (): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
-const libraries = (): CardSpec[][] => [woods(), woods()];
 const plenty = (kind: 'Forest' | 'Mountain', n: number): CardSpec[] => Array.from({ length: n }, (_x, i) => basic(kind, kind + ' ' + i));
 const bear = (name: string, pt = '2/2', kind = 'Bear'): CardSpec => readCard(name, 'Creature — ' + kind, '{G}', '', pt);
 

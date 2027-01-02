@@ -7,13 +7,12 @@ import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import { defaultStops, type GameState, type Seat } from './state.js';
 import { expectDefaultsValid } from './testing/harness.js';
-import { fight, pick, playTable, written, type PlayTable, readCard, kinds, now as d } from './testing/play.js';
-import { basic, placed, type CardSpec } from './testing/scenario.js';
+import { fight, pick, playTable, written, type PlayTable, readCard, kinds, now as d, spareForests as deck } from './testing/play.js';
+import { placed, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
 /** A written card every ability of which the engine carries out by itself. */
 const vanilla = (name: string, pt: string): CardSpec => written(name, 'Creature — Beast', '{1}{G}', '', { pt });
-const deck = (n = 14): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => {
   const events = t.d.run(done, 6000);
   expect(done(t.sc.state), 'the game did not get there').toBe(true);
@@ -42,7 +41,7 @@ describe('crew (CR 702.122)', () => {
     t.activate(seat, name, ruleAbility(t, name, 'crew'), with_.length > 0 ? pick(...with_) : undefined);
 
   it('asks which creatures to tap, refuses a total below N, and the Vehicle is an artifact creature until end of turn', () => {
-    const t = playTable({ battlefield: [[wagon, vanilla('Test Scout', '1/1'), vanilla('Test Bear', '2/2'), vanilla('Test Cub', '1/1')], []], libraries: [deck(), deck()] });
+    const t = playTable({ battlefield: [[wagon, vanilla('Test Scout', '1/1'), vanilla('Test Bear', '2/2'), vanilla('Test Cub', '1/1')], []], libraries: [deck(14), deck(14)] });
     // CR 301.7: no creature, and no power or toughness, until it is crewed.
     expect(d(t, 'Test Wagon').types).toStrictEqual(['artifact']);
     expect(d(t, 'Test Wagon').power).toBeNull();
@@ -88,7 +87,7 @@ describe('crew (CR 702.122)', () => {
   });
 
   it('a creature that came this turn may crew (CR 302.6), but a Vehicle that came this turn cannot attack though crewed', () => {
-    const t = playTable({ battlefield: [[placed(wagon, { sick: true }), wagon2(), placed(vanilla('Test Bear', '2/2'), { sick: true }), placed(vanilla('Test Ox', '2/2'), { sick: true })], []], libraries: [deck(), deck()] });
+    const t = playTable({ battlefield: [[placed(wagon, { sick: true }), wagon2(), placed(vanilla('Test Bear', '2/2'), { sick: true }), placed(vanilla('Test Ox', '2/2'), { sick: true })], []], libraries: [deck(14), deck(14)] });
     crew(t, 0, 'Test Wagon', 'Test Bear');
     crew(t, 0, 'Old Wagon', 'Test Ox');
     expect(d(t, 'Test Wagon').types).toContain('creature');
@@ -150,7 +149,7 @@ describe('suspend (CR 702.62)', () => {
   });
 
   it('a special action from the hand: the card is exiled face up with N time counters, and nothing was cast or activated', () => {
-    const t = playTable({ hands: [[omen], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[omen], []], libraries: [deck(14), deck(14)] });
     expect(offered(t, 0, 'Test Omen', 'suspend')).toBe(true);
     const pool = t.sc.state.players[0]?.pool.length ?? 0;
     const events = suspendIt(t, 0, 'Test Omen');
@@ -185,7 +184,7 @@ describe('suspend (CR 702.62)', () => {
   });
 
   it('a counter comes off at each of its owner\'s upkeeps, and the last one casts it without paying', () => {
-    const t = playTable({ hands: [[omen], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[omen], []], libraries: [deck(14), deck(14)] });
     suspendIt(t, 0, 'Test Omen');
     const life = t.life(1);
     // The opponent's upkeep is not "your upkeep".
@@ -225,7 +224,7 @@ describe('suspend (CR 702.62)', () => {
 
   it('a creature cast this way has haste and attacks the turn it comes', () => {
     const drake = readCard('Test Drake', 'Creature — Drake', '{4}{U}', 'Flying\nSuspend 1—{U}', '3/3');
-    const t = playTable({ hands: [[drake], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[drake], []], libraries: [deck(14), deck(14)] });
     suspendIt(t, 0, 'Test Drake');
     until(t, mainOf(1, t.sc.state.turn.number));
     until(t, mainOf(0, t.sc.state.turn.number));
@@ -242,7 +241,7 @@ describe('suspend (CR 702.62)', () => {
 
   it('a card that cannot be cast when the last counter comes off stays exiled, with no counters and no more countdown', () => {
     const smash = readCard('Test Smash', 'Sorcery', '{2}{R}', 'Destroy target artifact.\nSuspend 1—{R}');
-    const t = playTable({ hands: [[smash], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[smash], []], libraries: [deck(14), deck(14)] });
     suspendIt(t, 0, 'Test Smash');
     until(t, mainOf(1, t.sc.state.turn.number));
     const events = until(t, mainOf(0, t.sc.state.turn.number));
@@ -291,7 +290,7 @@ describe('time counters on exiled cards (CR 702.62)', () => {
   });
 
   it('not blocked: nothing is exiled', () => {
-    const t = playTable({ battlefield: [[warden], [vanilla('Their Bear', '2/2')]], libraries: [deck(), deck()] });
+    const t = playTable({ battlefield: [[warden], [vanilla('Their Bear', '2/2')]], libraries: [deck(14), deck(14)] });
     const events = fight(t, [['Test Warden', 1]]);
     expect(kinds(events, 'trigger')).toHaveLength(0);
     expect(t.sc.find('Their Bear').zone).toBe('battlefield');
@@ -330,7 +329,7 @@ describe('the usual stops and a Vehicle not yet crewed', () => {
   const pass = (t: PlayTable, seat: Seat): void => void t.d.act(seat, { t: 'pass' });
 
   it('stops at the beginning of the owner\'s combat, while crewing can still make it an attacker', () => {
-    const t = usual({ battlefield: [[wagon, bear()], []], libraries: [deck(), deck()] });
+    const t = usual({ battlefield: [[wagon, bear()], []], libraries: [deck(14), deck(14)] });
     pass(t, 0);
     expect(t.sc.state.turn.step).toBe('beginCombat');
     expect(t.sc.state.turn.priority).toBe(0);
@@ -338,7 +337,7 @@ describe('the usual stops and a Vehicle not yet crewed', () => {
   });
 
   it('stops the attacked player before blocks, and the crewed Vehicle can block', () => {
-    const t = usual({ turn: { active: 1, step: 'main1', priority: 1 }, battlefield: [[wagon, bear()], [vanilla('Their Ox', '3/3')]], libraries: [deck(), deck()] });
+    const t = usual({ turn: { active: 1, step: 'main1', priority: 1 }, battlefield: [[wagon, bear()], [vanilla('Their Ox', '3/3')]], libraries: [deck(14), deck(14)] });
     t.d.act(1, { t: 'pass' });
     for (let i = 0; i < 6 && !(t.sc.state.turn.step === 'declareAttackers' && t.sc.state.turn.priority === 0); i++) {
       const asked = t.sc.state.pending?.prompts[0];
@@ -355,7 +354,7 @@ describe('the usual stops and a Vehicle not yet crewed', () => {
 
   it('does not stop when the creatures cannot crew it, or the Vehicle could not attack', () => {
     for (const mine of [[wagon, vanilla('Test Scout', '1/1')], [placed(wagon, { tapped: true }), bear()], [placed(wagon, { sick: true }), bear()]]) {
-      const t = usual({ battlefield: [mine, []], libraries: [deck(), deck()] });
+      const t = usual({ battlefield: [mine, []], libraries: [deck(14), deck(14)] });
       pass(t, 0);
       expect(t.sc.state.turn.step).not.toBe('beginCombat');
     }

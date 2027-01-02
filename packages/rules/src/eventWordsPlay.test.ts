@@ -4,9 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import { advance } from './testing/advance.js';
 import { asCommander, basic, type CardSpec } from './testing/scenario.js';
-import { aimAt, both, countNamed, fight, keywordsOf, pick, playTable, readCard, say, type PlayTable } from './testing/play.js';
+import { aimAt, both, countNamed, fight, keywordsOf, pick, playTable, readCard, say, spareForests as deck, type PlayTable } from './testing/play.js';
 
-const deck = (n = 12): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const gains = (t: PlayTable, act: () => unknown, seat = 0): number => { const was = t.life(seat); act(); return t.life(seat) - was; };
 const cheer = (when: string): CardSpec => readCard('Test Cheer', 'Enchantment', '{W}', when + ', you gain 1 life.');
 const bolt = (n = 'Test Spark'): CardSpec => readCard(n, 'Instant', '{R}', '~ deals 1 damage to any target.');
@@ -162,7 +161,7 @@ describe('enters tapped unless your opponents control', () => {
 describe("during each other player's untap step", () => {
   const rod = (n: string): CardSpec => readCard(n, 'Artifact', '{1}', '{T}: You gain 1 life.');
   const run = (field: CardSpec[]): boolean[] => {
-    const t = playTable({ battlefield: [[...field, rod('Test Rod'), cub('Own Cub')], [rod('Their Rod')]], libraries: [deck(), deck()] });
+    const t = playTable({ battlefield: [[...field, rod('Test Rod'), cub('Own Cub')], [rod('Their Rod')]], libraries: [deck(12), deck(12)] });
     for (const n of ['Test Rod', 'Own Cub', 'Their Rod']) t.sc.find(n).status.tapped = true;
     advance(t, (s) => s.turn.active === 1 && s.turn.step === 'draw');
     return ['Test Rod', 'Own Cub', 'Their Rod'].map((n) => t.sc.find(n).status.tapped);
@@ -174,7 +173,7 @@ describe("during each other player's untap step", () => {
   it('"doesn\'t untap during your untap step" says nothing of that step', () => {
     const t = playTable({
       battlefield: [[readCard('Test Spring', 'Enchantment', '{G}', "Untap all artifacts you control during each other player's untap step."), readCard('Test Anvil', 'Artifact', '{1}', "~ doesn't untap during your untap step.")], []],
-      libraries: [deck(), deck()],
+      libraries: [deck(12), deck(12)],
     });
     t.sc.find('Test Anvil').status.tapped = true;
     advance(t, (s) => s.turn.active === 1 && s.turn.step === 'draw');

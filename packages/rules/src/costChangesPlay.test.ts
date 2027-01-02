@@ -4,10 +4,8 @@
 import type { CostSymbol } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './engine.js';
-import { aimAt, playTable, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
-import type { CardSpec } from './testing/scenario.js';
+import { aimAt, playTable, written, type Chooser, type PlayTable, readCard, renamed as named } from './testing/play.js';
 
-const named = (card: CardSpec, name: string): CardSpec => ({ ...card, card: { ...card.card, name } });
 const words = (mana: readonly CostSymbol[] | undefined): string =>
   (mana ?? []).map((s) => (s.kind === 'generic' ? '{' + s.n + '}' : s.kind === 'color' ? '{' + s.c + '}' : '{?}')).sort().join('');
 /** Casts and resolves; returns what the pay prompt asked for and what it said had changed the cost. */

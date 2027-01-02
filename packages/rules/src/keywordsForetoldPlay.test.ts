@@ -5,12 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { castableElsewhere } from './castWays.js';
 import type { GameState, Seat } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, both, countersOf, fight, now as of, pick, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, now as of, pick, playTable, readCard, spareForests as deck, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { eventsFor, viewFor } from './view.js';
 
-const deck = (n = 12): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const lands = (type: 'Swamp' | 'Mountain' | 'Forest', n: number): CardSpec[] => Array.from({ length: n }, (_x, i) => basic(type, 'My ' + type + ' ' + i));
 const way = (re: RegExp): Chooser => (p) => {
   if (p.title !== 'choosing how to cast a spell' || p.body.k !== 'modes') return undefined;
@@ -22,7 +21,7 @@ const later = (t: PlayTable, seat: Seat = 0): void => { advance(t, mainOf(seat, 
 
 describe('foretell (CR 702.143)', () => {
   const plan = () => readCard('Test Plan', 'Sorcery', '{4}{B}{B}', 'You gain 3 life. If this spell was foretold, you gain 5 life instead.\nForetell {1}{B}');
-  const table = (card: CardSpec) => playTable({ pools: ['', ''], hands: [[card], []], battlefield: [lands('Swamp', 6), []], libraries: [deck(), deck()] });
+  const table = (card: CardSpec) => playTable({ pools: ['', ''], hands: [[card], []], battlefield: [lands('Swamp', 6), []], libraries: [deck(12), deck(12)] });
   it('is exiled face down for {2}, and cast for its foretell cost on a later turn only', () => {
     const t = table(plan());
     t.activate(0, 'Test Plan', t.sc.state.zones.hand[0]?.length ? of(t, 'Test Plan').abilities.findIndex((a) => a.ir.kind === 'activated') : 0);
@@ -68,7 +67,7 @@ describe('foretell (CR 702.143)', () => {
     expect([t.sc.find('Test Plan').zone, JSON.stringify([viewFor(t.sc.state, t.sc.lib, 1), eventsFor(t.sc.state, t.sc.lib, 1, t.sc.state.events)]).includes('Test Plan')]).toStrictEqual(['hand', false]);
   });
   it('is not foretold on another player\'s turn', () => {
-    const t = playTable({ pools: ['UU', ''], hands: [[plan()], []], turn: { active: 1, priority: 0 }, libraries: [deck(), deck()] });
+    const t = playTable({ pools: ['UU', ''], hands: [[plan()], []], turn: { active: 1, priority: 0 }, libraries: [deck(12), deck(12)] });
     const index = of(t, 'Test Plan').abilities.findIndex((a) => a.ir.kind === 'activated');
     expect(() => t.activate(0, 'Test Plan', index)).toThrow(/only during your own turn/);
   });
@@ -77,7 +76,7 @@ describe('foretell (CR 702.143)', () => {
 describe('what a spell remembers of how it was cast', () => {
   it('"if this spell was cast from exile"', () => {
     const boon = () => readCard('Test Boon', 'Sorcery', '{B}', 'You gain 1 life. If this spell was cast from exile, you gain 4 life.\nForetell {B}');
-    const t = playTable({ pools: ['', ''], hands: [[boon()], []], battlefield: [lands('Swamp', 6), []], libraries: [deck(), deck()] });
+    const t = playTable({ pools: ['', ''], hands: [[boon()], []], battlefield: [lands('Swamp', 6), []], libraries: [deck(12), deck(12)] });
     t.activate(0, 'Test Boon', of(t, 'Test Boon').abilities.findIndex((a) => a.ir.kind === 'activated'));
     later(t);
     const before = t.life(0);
@@ -109,7 +108,7 @@ describe('what a spell remembers of how it was cast', () => {
     const t = playTable({ pools: ['B', ''], hands: [[rise()], []], graveyards: [[bear('Test Ape'), bear('Test Elk')], []] });
     t.cast(0, 'Test Rise', pick('Test Ape'));
     expect([t.sc.find('Test Ape').zone, t.sc.find('Test Elk').zone]).toStrictEqual(['battlefield', 'graveyard']);
-    const u = playTable({ pools: ['', ''], hands: [[rise()], []], graveyards: [[bear('Test Ape'), bear('Test Elk')], []], battlefield: [lands('Swamp', 4), []], libraries: [deck(), deck()] });
+    const u = playTable({ pools: ['', ''], hands: [[rise()], []], graveyards: [[bear('Test Ape'), bear('Test Elk')], []], battlefield: [lands('Swamp', 4), []], libraries: [deck(12), deck(12)] });
     u.activate(0, 'Test Rise', of(u, 'Test Rise').abilities.findIndex((a) => a.ir.kind === 'activated'));
     later(u);
     u.cast(0, 'Test Rise');
@@ -120,20 +119,20 @@ describe('what a spell remembers of how it was cast', () => {
 describe('blitz (CR 702.152)', () => {
   const runner = () => readCard('Test Runner', 'Creature — Human', '{4}{R}', 'Blitz—{1}{R}, Discard a card.\nYou may cast this card from your graveyard using its blitz ability.', '3/2');
   it('has haste, is sacrificed at the end step, and draws a card as it dies', () => {
-    const t = playTable({ pools: ['RR', ''], hands: [[runner(), bear()], []], libraries: [deck(), deck()] });
+    const t = playTable({ pools: ['RR', ''], hands: [[runner(), bear()], []], libraries: [deck(12), deck(12)] });
     t.cast(0, 'Test Runner', way(/blitz/));
     expect([of(t, 'Test Runner').keywords.includes('haste'), t.sc.find('Test Bear').zone, t.hand(0).length]).toStrictEqual([true, 'graveyard', 0]);
     advance(t, (s) => s.turn.active === 1);
     expect([t.sc.find('Test Runner').zone, t.hand(0).length]).toStrictEqual(['graveyard', 1]);
   });
   it('cast for its mana cost it stays and draws nothing', () => {
-    const t = playTable({ pools: ['RRRRR', ''], hands: [[runner(), bear()], []], libraries: [deck(), deck()] });
+    const t = playTable({ pools: ['RRRRR', ''], hands: [[runner(), bear()], []], libraries: [deck(12), deck(12)] });
     t.cast(0, 'Test Runner', way(/^Pay its mana cost/));
     advance(t, (s) => s.turn.active === 1);
     expect([t.sc.find('Test Runner').zone, t.hand(0).length]).toStrictEqual(['battlefield', 1]);
   });
   it('from the graveyard only for its blitz cost (CR 118.9a)', () => {
-    const t = playTable({ pools: ['RRRRR', ''], hands: [[bear()], []], graveyards: [[runner()], []], libraries: [deck(), deck()] });
+    const t = playTable({ pools: ['RRRRR', ''], hands: [[bear()], []], graveyards: [[runner()], []], libraries: [deck(12), deck(12)] });
     t.cast(0, 'Test Runner');
     expect([t.asked.some((p) => p.title === 'choosing how to cast a spell'), t.sc.find('Test Bear').zone, of(t, 'Test Runner').keywords.includes('haste')]).toStrictEqual([false, 'graveyard', true]);
   });
@@ -142,7 +141,7 @@ describe('blitz (CR 702.152)', () => {
 describe('the player with the most life, and the monarch', () => {
   const usurper = () => readCard('Test Usurper', 'Creature — Dragon', '{4}{R}', 'Dethrone', '3/3');
   const attack = (life: number[], seat: Seat): PlayTable => {
-    const t = playTable({ players: 3, life, battlefield: [[usurper()], [], []], libraries: [deck(), deck(), deck()] });
+    const t = playTable({ players: 3, life, battlefield: [[usurper()], [], []], libraries: [deck(12), deck(12), deck(12)] });
     fight(t, [['Test Usurper', seat]]);
     return t;
   };
@@ -178,7 +177,7 @@ describe('the player with the most life, and the monarch', () => {
 describe('backup (CR 702.165)', () => {
   const mentor = () => readCard('Test Mentor', 'Creature — Soldier', '{3}{W}', 'Vigilance\nBackup 1\nFlying\nWhenever this creature attacks, you gain 2 life.', '2/2');
   it('another creature gets the counter and what is printed below until end of turn', () => {
-    const t = playTable({ pools: ['WWWW', ''], hands: [[mentor()], []], battlefield: [[bear()], []], libraries: [deck(), deck()] });
+    const t = playTable({ pools: ['WWWW', ''], hands: [[mentor()], []], battlefield: [[bear()], []], libraries: [deck(12), deck(12)] });
     const before = t.life(0);
     t.cast(0, 'Test Mentor', aimAt(['Test Bear']));
     expect([countersOf(t, 'Test Bear'), of(t, 'Test Bear').keywords.includes('flying'), of(t, 'Test Bear').keywords.includes('vigilance')]).toStrictEqual([1, true, false]);

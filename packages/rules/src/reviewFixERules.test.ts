@@ -11,14 +11,13 @@ import { searchedCards } from './playerRules.js';
 import { isNamed, withinNames } from './sameNames.js';
 import { attackedLastTurn, happened, playerOf } from './state.js';
 import type { GameState } from './state.js';
-import { aimAt, both, fight, keywordsOf as keywords, pick, playedWhole, read, readCard, say, sizeOf as size, written } from './testing/play.js';
-import { basic, creature, placed } from './testing/scenario.js';
+import { aimAt, both, fight, keywordsOf as keywords, ox, pick, playedWhole, read, readCard, say, sizeOf as size, written } from './testing/play.js';
+import { basic, placed } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 import { apartProblem, firstTargets } from './targetChoice.js';
 import type { TargetReq } from './ir.js';
 
 const thing = (name: string, text: string, type = 'Enchantment') => readCard(name, type, '{1}', text);
-const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const deck = (n = 9) => Array.from({ length: n }, (_, i) => basic('Island', 'Spare Island ' + i));
 
 describe('when more is plainly better (ruling 9b)', () => {

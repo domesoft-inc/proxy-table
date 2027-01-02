@@ -6,15 +6,14 @@ import { isAutomatic } from './effects.js';
 import type { Prompt } from './prompts.js';
 import type { GameState } from './state.js';
 import { advance } from './testing/advance.js';
-import { aimAt, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, type CardSpec } from './testing/scenario.js';
+import { aimAt, playTable, spareForests as deck, written, type Chooser, type PlayTable } from './testing/play.js';
+import { type CardSpec } from './testing/scenario.js';
 
 const raider = (): CardSpec => {
   const card = written('Test Raider', 'Legendary Creature — Dragon', '{3}{B}{R}', 'Flying\nDash {2}{R} (You may cast this spell for its dash cost. If you do, it gains haste, and it\'s returned from the battlefield to its owner\'s hand at the beginning of the next end step.)', { pt: '4/5' });
   expect(card.extra.map((a) => [a.conf, isAutomatic(a)])).toStrictEqual(card.extra.map(() => ['understood', true]));
   return card;
 };
-const deck = (n = 10): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const wayQuestion = (p: Prompt): boolean => p.title === 'choosing how to cast a spell';
 const way = (re: RegExp): Chooser => (p) => {
   if (!wayQuestion(p) || p.body.k !== 'modes') return undefined;

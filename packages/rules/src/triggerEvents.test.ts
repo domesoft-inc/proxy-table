@@ -3,11 +3,9 @@
 // (CR 603.2, 603.2c, 603.7b, 603.10a, 701.21, 701.9, 122.6, 508.1, 509.1).
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from './events.js';
-import { aimAt, fight, pick, playTable, written, type PlayTable, readCard, triggersIn as triggersOf } from './testing/play.js';
-import { basic, placed, type CardSpec } from './testing/scenario.js';
+import { aimAt, fight, pick, playTable, written, type PlayTable, readCard, triggersIn as triggersOf, renamed } from './testing/play.js';
+import { basic, placed } from './testing/scenario.js';
 
-/** A written card every ability of which the engine carries out by itself. */
-const renamed = (card: CardSpec, name: string): CardSpec => ({ ...card, card: { ...card.card, name } });
 const vanilla = (name: string, pt: string, type = 'Creature — Bear') => written(name, type, '{1}{G}', '', { pt });
 const tapFor = (t: PlayTable, seat: number, name: string): GameEvent[] => {
   const events = t.d.act(seat, { t: 'manaAbility', obj: t.sc.id(name), ability: 0, choice: null }).events;

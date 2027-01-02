@@ -7,7 +7,7 @@ import { chars } from './characteristics.js';
 import type { AbilityIR } from './ir.js';
 import { compileCard, compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, board as on, both, now as of, playTable, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, board as on, both, now as of, playTable, readings, renamed as again, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { quantity } from './triggers.js';
 import { eventsFor, viewFor } from './view.js';
@@ -20,7 +20,6 @@ const understood = (c: CardSpec, text: string): CardSpec => {
 const card = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => understood(written(name, type, cost, text, pt === undefined ? {} : { pt }), text);
 /** The same, read in a pool that has cards of these names. */
 const among = (names: string[], c: CardSpec): CardSpec => understood({ ...c, extra: compileCard({ ...c.card, cmc: 0, printings: [] } as unknown as Card, null, { names }).faces[0]?.abilities ?? [] }, c.card.text);
-const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
 const bear = card('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
 const drake = card('Test Drake', 'Creature — Dragon', '{2}{R}', '', '4/4');
 const relic = card('Test Relic', 'Artifact', '{1}', '');

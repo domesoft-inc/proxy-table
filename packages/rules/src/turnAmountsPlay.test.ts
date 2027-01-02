@@ -5,10 +5,9 @@
 // number of permanents.
 import { describe, expect, it } from 'vitest';
 import { isPrime } from './turnFacts.js';
-import { countNamed, countersOf, fight, playTable, readCard, readings, written, sizeOf as pt, type PlayTable } from './testing/play.js';
-import { basic, creature, type CardSpec } from './testing/scenario.js';
+import { countNamed, countersOf, fight, playTable, readCard, readings, written, sizeOf as pt, plains as lands, type PlayTable } from './testing/play.js';
+import { basic, creature } from './testing/scenario.js';
 
-const lands = (n: number): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const read = (text: string, type = 'Creature — Bird'): string[] => readings(written('Test Words', type, '{1}', text, type.startsWith('Creature') ? { pt: '1/1' } : {}));
 const toStep = (t: PlayTable, step: string): void => { t.d.run((s) => s.turn.step === step && s.zones.stack.length > 0); t.settle(); };
 

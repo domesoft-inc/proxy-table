@@ -4,13 +4,11 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import { compileText } from './text/compile.js';
-import { aimAt, countersOf, countNamed, damageOn as marked, fight, playTable, readCard, say } from './testing/play.js';
+import { aimAt, countersOf, countNamed, damageOn as marked, fight, playTable, readCard, renamed as again, say } from './testing/play.js';
 import { chars } from './characteristics.js';
-import type { CardSpec } from './testing/scenario.js';
 
 const auto = (text: string): boolean => compileText(text, {}).every((a) => a.conf === 'understood' && isAutomatic(a));
 const bolt = readCard('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.');
-const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
 const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
 const ox = readCard('Test Ox', 'Creature — Ox', '{1}{G}', '', '1/5');
 

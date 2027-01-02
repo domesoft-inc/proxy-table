@@ -1,11 +1,10 @@
 // What follows damage that is prevented (CR 615.5) and damage dealt to another creature instead
 // (CR 614.9), played from invented card text.
 import { describe as suite, expect, it } from 'vitest';
-import { aimAt, both, countNamed, countersOf, fight, playTable, readings, written } from './testing/play.js';
-import { basic, creature, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, countNamed, countersOf, fight, playTable, readings, written, woodOf as deck } from './testing/play.js';
+import { creature } from './testing/scenario.js';
 
-const deck = (tag: string, n = 8): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
-const libraries = [deck('A'), deck('B')];
+const libraries = [deck('A', 8), deck('B', 8)];
 const ink = written('Test Ink Wall', 'Instant', '{3}', 'Prevent all combat damage that would be dealt to you this turn. For each 1 damage prevented this way, create a 2/1 white and black Inkling creature token with flying.');
 const pair = written('Test Pair of Guards', 'Creature \u{2014} Human', '{2}{W}', 'Flash\nWhen ~ enters, choose target creature you control. If damage would be dealt to that creature this turn, prevent that damage and put that many +1/+1 counters on it.'.replace('~', 'Test Pair of Guards'), { pt: '1/1' });
 const hero = written('Test Last Stand', 'Instant', '{1}{W}', 'Choose target creature you control. Until end of turn, all damage that would be dealt to you and creatures you control is dealt to the chosen creature instead. When that creature dies this turn, put its counters on up to one target creature you control and draw a card.');

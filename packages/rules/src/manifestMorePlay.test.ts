@@ -3,12 +3,11 @@
 // (CR 701.40a, 701.40e, 701.58a, 708.5).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, both, fight, pick, playedWhole, readings, written } from './testing/play.js';
+import { aimAt, both, fight, pick, playedWhole, readings, woodOf as wood, written } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
-import { basic, placed, type CardSpec } from './testing/scenario.js';
+import { placed, type CardSpec } from './testing/scenario.js';
 import { canSee, eventsFor } from './view.js';
 
-const wood = (tag: string, n = 6): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const ox = (name: string, text = ''): CardSpec => written(name, 'Creature — Ox', '{1}', text, { pt: '3/3' });
 const down = (t: PlayTable): { name: string; controller: number; owner: number; pt: string }[] => t.sc.state.zones.battlefield
   .map((id) => ({ id, d: chars(t.sc.state, t.sc.lib, id), o: t.sc.state.objects[id] }))

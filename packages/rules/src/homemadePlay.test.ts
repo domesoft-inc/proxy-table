@@ -3,10 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { learnNames } from './text/compile.js';
-import { aimAt, both, pick, playTable, say, written, readCard, now as of, onBoard as on } from './testing/play.js';
-import { basic, placed, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, pick, playTable, say, written, readCard, now as of, onBoard as on, renamed as again } from './testing/play.js';
+import { basic, placed } from './testing/scenario.js';
 
-const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
 const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
 const drake = readCard('Test Drake', 'Creature — Dragon', '{2}{R}', '', '4/4');
 const corpse = readCard('Test Corpse', 'Creature — Zombie', '{B}', '', '1/1');

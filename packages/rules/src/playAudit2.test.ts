@@ -5,14 +5,12 @@ import { chars } from './characteristics.js';
 import { apply, waitingOn } from './engine.js';
 import { decide, newMemory } from './bot/index.js';
 import { advance } from './testing/advance.js';
-import { aimAt, board, both, exiled, fight, graveyard as yard, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, commander, creature, scenario, type CardSpec } from './testing/scenario.js';
+import { aimAt, board, both, exiled, fight, graveyard as yard, ox, pick, plainsEach as lands, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { basic, commander, scenario, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
-const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text: string): CardSpec => readCard(name, 'Creature — ' + type, '{1}', text, pt);
 const spell = (name: string, text: string): CardSpec => readCard(name, 'Instant', '{1}', text);
-const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
 const modes = (...m: number[]): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: m } : undefined);
 /** The activated ability of that permanent whose text has these words. */
 const use = (t: PlayTable, seat: number, name: string, words: string, choose?: Chooser): void => {

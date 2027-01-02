@@ -1,12 +1,11 @@
 // "A source you controlled dealt 5 or more damage this turn": one source, all it dealt in the turn added up (CR 120.7, 608.2i).
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, playedWhole, readings, say, written } from './testing/play.js';
-import { basic, creature } from './testing/scenario.js';
+import { aimAt, both, playedWhole, readings, say, wood, written } from './testing/play.js';
+import { creature } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 import type { CardSpec } from './testing/scenario.js';
 
-const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
 const ox = creature('Test Ox', '{W}', 2, 4);
 const table = (mine: CardSpec[], theirs: CardSpec[], hand: CardSpec[]): PlayTable =>
   playedWhole({ battlefield: [mine, theirs], hands: [hand, []], libraries: [wood('A'), wood('B')], turn: { active: 0, step: 'main2', priority: 0 } });

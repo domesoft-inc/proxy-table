@@ -7,11 +7,10 @@ import { whyNot } from './casting.js';
 import { legalActions } from './engine.js';
 import type { GameState } from './state.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, playTable, written, type PlayTable, readCard, mayCast as offered } from './testing/play.js';
-import { basic, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, playTable, written, type PlayTable, readCard, mayCast as offered, spareForests as deck } from './testing/play.js';
+import { type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
-const deck = (n = 10): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const bolt = (name: string): CardSpec => written(name, 'Instant', '{R}', name + ' deals 1 damage to any target.');
 
 describe('"Your opponents can\'t cast spells during your turn."', () => {

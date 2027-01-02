@@ -2,11 +2,10 @@
 // graveyard", "if you don't cast it, put it into your hand / draw a card" (CR 608.2c), and a card cast at once only if
 // its mana value is odd, less than, or the same as that of the spell just cast (CR 202.3, 608.2g).
 import { describe, expect, it } from 'vitest';
-import { both, playedWhole, readings, written } from './testing/play.js';
+import { both, playedWhole, readings, woodOf as wood, written } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 
-const wood = (tag: string, n = 6): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const gain = (name: string, cost: string): CardSpec => written(name, 'Sorcery', cost, 'You gain 3 life.');
 const host = (text: string): CardSpec => written('Test Host', 'Enchantment', '{0}', text);
 const library = (t: PlayTable): string[] => t.names(t.sc.state.zones.library[0] ?? []).reverse();

@@ -9,11 +9,10 @@ import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import type { GameState } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, both, playTable, say, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
-import { basic, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, playTable, say, written, type Chooser, type PlayTable, readCard, spareForests as deck } from './testing/play.js';
+import { type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
-const deck = (n = 10): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const tokens = (t: PlayTable, name: string): number => Object.values(t.sc.state.objects).filter((o) => o.kind === 'token' && o.zone === 'battlefield' && o.tokenDef?.values.name === name).length;
 
 describe('"If ..., counter that spell instead" on the line after the instruction it changes', () => {

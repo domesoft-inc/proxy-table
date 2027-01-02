@@ -5,12 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, byHand, countNamed, fight, lives, playTable, readCard, say, written } from './testing/play.js';
+import { aimAt, both, byHand, countNamed, fight, lives, playTable, readCard, say, spareLibraries as libraries, spareWoods as woods, written } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { asCommander, basic } from './testing/scenario.js';
 
-const woods = (): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
-const libraries = (): CardSpec[][] => [woods(), woods()];
 const bear = (name: string): CardSpec => readCard(name, 'Creature — Bear', '{G}', '', '2/2');
 const spell = (name: string, text: string, type = 'Sorcery'): CardSpec => readCard(name, type, '{G}', text);
 const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name, { zone: 'battlefield' }));

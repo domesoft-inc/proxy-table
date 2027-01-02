@@ -5,11 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, countNamed, fight, pick, playedWhole, readings, say, written } from './testing/play.js';
+import { aimAt, countNamed, fight, pick, playedWhole, readings, say, wood, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import type { CardSpec, ScenarioOptions } from './testing/scenario.js';
 
-const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
 const table = (mine: CardSpec[], theirs: CardSpec[] = [], more: ScenarioOptions = {}): PlayTable => {
   for (const c of [...mine, ...theirs]) expect(readings(c).filter((r) => r !== 'understood')).toEqual([]);
   return playedWhole({ battlefield: [mine, theirs], libraries: [wood('A'), wood('B')], turn: { active: 0, step: 'main1', priority: 0 }, ...more });

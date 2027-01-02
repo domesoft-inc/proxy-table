@@ -5,11 +5,10 @@ import { defaultAnswer } from './engine.js';
 import { protectedByStatic } from './playerRules.js';
 import { protectedFrom } from './rules.js';
 import { findSBAs } from './sba.js';
-import { aimAt, both, countersOf, now as look, playTable, readCard, say, spellOf, written, type Chooser, type PlayTable } from './testing/play.js';
-import { asCommander, basic, creature, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, countersOf, now as look, plains as filler, playTable, readCard, say, spellOf, written, type Chooser, type PlayTable } from './testing/play.js';
+import { asCommander, creature, type CardSpec } from './testing/scenario.js';
 
 const rock = (name: string): CardSpec => readCard(name, 'Artifact', '{1}', '');
-const filler = (n: number): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const pool = (t: PlayTable, seat: number): string[] => (t.sc.state.players[seat]?.pool ?? []).map((u) => u.type);
 /** Has that seat act next, whoever's turn it is. */
 const now = (t: PlayTable, seat: number): void => { t.sc.state.turn.priority = seat; };

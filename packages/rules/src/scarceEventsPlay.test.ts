@@ -3,12 +3,11 @@ import { describe, expect, it } from 'vitest';
 
 import { advance } from './testing/advance.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, countersOf, fight, playedWhole, readings, written } from './testing/play.js';
+import { aimAt, countersOf, fight, playedWhole, readings, wood, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import type { CardSpec, ScenarioOptions } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
-const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
 /** An enchantment that gains its controller 1 life each time. */
 const bell = (event: string): CardSpec => written('Test Bell', 'Enchantment', '{1}', event + ', you gain 1 life.');
 const table = (mine: CardSpec[], theirs: CardSpec[] = [], more: ScenarioOptions = {}): PlayTable => {

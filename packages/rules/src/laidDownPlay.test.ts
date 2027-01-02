@@ -3,11 +3,10 @@ import { describe, expect, it } from 'vitest';
 
 import { chars } from './characteristics.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, fight, playedWhole, readings, say, written } from './testing/play.js';
-import { basic, creature } from './testing/scenario.js';
+import { aimAt, fight, playedWhole, readings, say, wood, written } from './testing/play.js';
+import { creature } from './testing/scenario.js';
 import type { CardSpec, ScenarioOptions } from './testing/scenario.js';
 
-const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
 const END = written('Test End', 'Sorcery', '{1}', 'Destroy target creature.');
 const table = (mine: CardSpec[], more: ScenarioOptions = {}): PlayTable => {
   for (const c of mine) expect(readings(c).filter((r) => r !== 'understood')).toEqual([]);

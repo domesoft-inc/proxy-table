@@ -6,12 +6,11 @@ import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
 import type { GameState } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { both, countersOf, countNamed, now as derived, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, type CardSpec } from './testing/scenario.js';
+import { both, countersOf, countNamed, now as derived, playTable, readCard, spareForests as deck, type Chooser, type PlayTable } from './testing/play.js';
+import { type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 
-const deck = (n = 12): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const bear = (name: string, pt = '2/2', text = ''): CardSpec => readCard(name, 'Creature — Bear', '{1}', text, pt);
 const relic = (text: string, name = 'Test Relic'): CardSpec => readCard(name, 'Artifact', '{2}', text);
 const sorcery = (text: string, name = 'Test Edict'): CardSpec => readCard(name, 'Sorcery', '{1}', text);
@@ -52,13 +51,13 @@ describe('the lines are read, and what is close to them and means something else
 
 describe('costs', () => {
   it('mana from an ability that mills as its cost: it uses the stack, being no mana ability (CR 605.1a)', () => {
-    const t = playTable({ battlefield: [[relic('{T}, Mill a card: Add {G}.')], []], libraries: [deck(3), deck()] });
+    const t = playTable({ battlefield: [[relic('{T}, Mill a card: Add {G}.')], []], libraries: [deck(3), deck(12)] });
     const had = t.sc.state.players[0]!.pool.length;
     t.activate(0, 'Test Relic', 0);
     expect([t.sc.state.players[0]!.pool.length - had, t.sc.state.zones.library[0]!.length, t.sc.state.zones.graveyard[0]!.length]).toStrictEqual([1, 2, 1]);
   });
   it('is not offered with nothing left to mill (CR 118.3)', () => {
-    const t = playTable({ battlefield: [[relic('{T}, Mill a card: You gain 1 life.')], []], libraries: [[], deck()] });
+    const t = playTable({ battlefield: [[relic('{T}, Mill a card: You gain 1 life.')], []], libraries: [[], deck(12)] });
     expect(playableActions(t.sc.state, t.sc.lib, 0).some((a) => a.obj === t.sc.id('Test Relic'))).toBe(false);
   });
   it('the whole hand is discarded, however many cards it holds', () => {
@@ -98,7 +97,7 @@ describe('players a condition holds for', () => {
     expect(countNamed(even, 'Soldier')).toBe(0);
   });
   it('"that player" of a step is the one whose turn it is', () => {
-    const table = (mine: CardSpec[]) => playTable({ battlefield: [[relic('At the beginning of each opponent\'s end step, if that player controls more creatures than you, you gain 3 life.'), ...mine], [bear('Bear B')]], libraries: [deck(), deck()] });
+    const table = (mine: CardSpec[]) => playTable({ battlefield: [[relic('At the beginning of each opponent\'s end step, if that player controls more creatures than you, you gain 3 life.'), ...mine], [bear('Bear B')]], libraries: [deck(12), deck(12)] });
     const t = table([]);
     nextTurn(t);
     expect(t.life(0)).toBe(40);
@@ -156,12 +155,12 @@ describe('sacrificing the rest (CR 701.21a)', () => {
 
 describe('hands and libraries', () => {
   it('each player discards every card of their own hand', () => {
-    const t = playTable({ hands: [[sorcery('Each player discards their hand, then draws two cards.'), bear('Bear A')], [bear('Bear B'), bear('Bear C'), bear('Bear D')]], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[sorcery('Each player discards their hand, then draws two cards.'), bear('Bear A')], [bear('Bear B'), bear('Bear C'), bear('Bear D')]], libraries: [deck(12), deck(12)] });
     t.cast(0, 'Test Edict');
     expect([t.hand(0).length, t.hand(1).length, t.sc.state.zones.graveyard[1]!.length]).toStrictEqual([2, 2, 3]);
   });
   it('cards go back on top, the last chosen uppermost (CR 401.4)', () => {
-    const t = playTable({ hands: [[sorcery('Draw a card, then put two cards from your hand on top of your library in any order.'), bear('Bear A'), bear('Bear B')], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[sorcery('Draw a card, then put two cards from your hand on top of your library in any order.'), bear('Bear A'), bear('Bear B')], []], libraries: [deck(12), deck(12)] });
     t.cast(0, 'Test Edict', take('Bear A', 'Bear B'));
     const lib = t.sc.state.zones.library[0]!;
     expect([t.hand(0).length, lib.length]).toStrictEqual([1, 13]);
@@ -169,10 +168,10 @@ describe('hands and libraries', () => {
     expect(t.names(lib.slice(-2))).toStrictEqual(['Bear A', 'Bear B']);
   });
   it('"if you do" asks whether a card was discarded', () => {
-    const t = playTable({ hands: [[sorcery('Discard a card. If you do, draw two cards.')], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[sorcery('Discard a card. If you do, draw two cards.')], []], libraries: [deck(12), deck(12)] });
     t.cast(0, 'Test Edict');
     expect(t.hand(0).length).toBe(0);
-    const some = playTable({ hands: [[sorcery('Discard a card. If you do, draw two cards.'), bear('Bear A')], []], libraries: [deck(), deck()] });
+    const some = playTable({ hands: [[sorcery('Discard a card. If you do, draw two cards.'), bear('Bear A')], []], libraries: [deck(12), deck(12)] });
     some.cast(0, 'Test Edict');
     expect(some.hand(0).length).toBe(2);
   });

@@ -1,12 +1,11 @@
 // "Whenever an artifact or creature an opponent controls enters untapped, they may tap that permanent. If they don't, ...",
 // "its controller may sacrifice it", "that opponent may pay {X}. If they don't, they can't attack you this combat" (CR 608.2c-d, 118.12).
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, fight, playedWhole, readings, written } from './testing/play.js';
+import { aimAt, both, fight, playedWhole, readings, woodOf as wood, written } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 
-const wood = (tag: string): CardSpec[] => Array.from({ length: 6 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 const say = (yes: boolean): Chooser => (p) => (p.body.k === 'yesNo' || p.body.k === 'pay' ? (p.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined) : undefined);
 const tokens = (t: PlayTable): number => t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.kind === 'token').length;
 

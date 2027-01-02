@@ -2,13 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import { driver } from './testing/harness.js';
 import { eventsFor, viewFor } from './view.js';
-import { written, readCard, readings } from './testing/play.js';
+import { written, readCard, readings, spareForests as filler } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
-import { basic, commander, find } from './testing/scenario.js';
+import { commander, find } from './testing/scenario.js';
 import { newTable } from './testing/table.js';
 import type { GameState, Seat } from './state.js';
 
-const filler = (n: number): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const line = readCard('Test Leyline', 'Enchantment', '{2}{U}{U}', "If this card is in your opening hand, you may begin the game with it on the battlefield.\nCreatures you control have hexproof.");
 const seer = readCard('Test Chancellor', 'Creature — Giant', '{4}{G}{G}{G}', 'You may reveal this card from your opening hand. If you do, at the beginning of your first main phase of the game, add {G}.', '6/7');
 const cavern = readCard('Test Cavern', 'Land', '', "If this card is in your opening hand and you're not the starting player, you may begin the game with it on the battlefield.\n{T}: Add {C}.");

@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
 import { basic, creature } from './testing/scenario.js';
-import { aimAt, both, playTable, say, written, option } from './testing/play.js';
+import { aimAt, both, playTable, say, written, option, forests } from './testing/play.js';
 
 // Wordings of cards that are played a lot, each a small thing of its own.
 
 const reads = (type: string, text: string): boolean => written('Test Words', type, '{1}', text).extra?.every(isAutomatic) ?? false;
-const forests = (n: number) => Array.from({ length: n }, () => basic('Forest'));
 
 describe('reading them', () => {
   it.each([

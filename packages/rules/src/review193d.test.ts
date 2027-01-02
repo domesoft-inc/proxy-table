@@ -1,13 +1,12 @@
 // Cards a review of the card reader found carried out wrongly: each case is an invented card whose words
 // were read as something else, played to the end.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, countersOf, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, pick, plains as lands, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const ox = (name: string, cost = '{1}', p = 2, t = 2): CardSpec => creature('Test ' + name, cost, p, t);
 const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard('Test ' + name, 'Instant', cost, text);
 const thing = (name: string, type: string, text: string, cost = '{1}'): CardSpec => readCard('Test ' + name, type, cost, text);
-const lands = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const where = (t: PlayTable, ...names: string[]): string[] => names.map((name) => t.sc.find('Test ' + name).zone);
 
 describe('G34: "cards you don\'t own with stash counters on them"', () => {

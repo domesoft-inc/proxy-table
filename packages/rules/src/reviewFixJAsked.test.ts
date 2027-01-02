@@ -2,14 +2,13 @@
 // open question is put again by a fix: every answer stays with the player who gave it, and nobody is passed over.
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { countNamed, libraryDown as libraryOf, playedWhole, readCard } from './testing/play.js';
-import { basic, creature } from './testing/scenario.js';
+import { countNamed, forests as woods, libraryDown as libraryOf, playedWhole, readCard } from './testing/play.js';
+import { creature } from './testing/scenario.js';
 import type { Prompt } from './prompts.js';
 import type { Seat } from './state.js';
 
 const spell = (text: string) => readCard('Test Spell', 'Sorcery', '{B}', text);
 const thing = (name: string) => readCard(name, 'Artifact', '{9}', '');
-const woods = (n: number) => Array.from({ length: n }, () => basic('Forest'));
 const resolve = (t: PlayTable): void => {
   t.put(0, 'Test Spell', (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: p.body.legal } : undefined));
   while (!t.sc.state.pending) t.d.pass(t.sc.state.turn.priority as Seat);

@@ -9,11 +9,10 @@ import { chars } from './characteristics.js';
 import type { Prompt } from './prompts.js';
 import type { GameState } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { countNamed, countersOf, fight, playTable, readCard, say, now as derived, type Chooser, type PlayTable } from './testing/play.js';
+import { countNamed, countersOf, fight, playTable, readCard, say, now as derived, spareForests as deck, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 
-const deck = (n = 10): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const way = (re: RegExp): Chooser => (p) => {
   if (p.title !== 'choosing how to cast a spell' || p.body.k !== 'modes') return undefined;
   return { k: 'modes', modes: [p.body.texts.findIndex((o) => re.test(o))] };

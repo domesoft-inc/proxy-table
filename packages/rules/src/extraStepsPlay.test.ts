@@ -2,11 +2,10 @@
 // triggers in them, and that the turn then goes on where it would have.
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, fight, playedWhole, readings, say, written } from './testing/play.js';
+import { aimAt, both, fight, playedWhole, readings, say, wood, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
-const wood = (tag: string): ReturnType<typeof basic>[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
 const chime = written('Test Chime', 'Enchantment', '{W}', 'At the beginning of your upkeep, you gain 1 life.');
 const sun = written('Test Sun', 'Creature \u{2014} Sphinx', '{6}', 'At the beginning of each of your postcombat main phases, there is an additional beginning phase after this phase.', { pt: '6/6' });
 const seconds = written('Test Seconds', 'Creature \u{2014} Ogre', '{3}', 'Whenever ~ deals combat damage to a player, you get that many additional upkeep steps after this phase.', { pt: '3/3' });

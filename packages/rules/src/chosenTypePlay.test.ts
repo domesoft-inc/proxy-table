@@ -9,8 +9,8 @@ import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import { advance, mainOf } from './testing/advance.js';
-import { playTable, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
-import { basic, placed, type CardSpec } from './testing/scenario.js';
+import { playTable, written, type Chooser, type PlayTable, readCard, spareForests as deck } from './testing/play.js';
+import { placed, type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 import { viewFor } from './view.js';
 
@@ -24,7 +24,6 @@ const ogre = written('Test Ogre', 'Creature — Ogre', '{1}{R}', '', { pt: '2/2'
 const typing = (type: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type } : undefined);
 const looking = (p: Prompt): boolean => p.title === 'looking at the top of their library';
 const offered = (t: PlayTable, name: string): boolean => legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'cast' && h.action.obj === t.sc.id(name));
-const deck = (n = 10): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const reveals = (events: readonly GameEvent[]) => events.filter((ev) => ev.e.k === 'reveal' && ev.e.to === 'all');
 
 describe('the reader', () => {

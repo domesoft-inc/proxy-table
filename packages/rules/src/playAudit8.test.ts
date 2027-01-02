@@ -3,14 +3,12 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, board, both, choices, exiled, fight, graveyard as yard, libraryDown as library, pick, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
-import { artifact, basic, creature, placed, token, type CardSpec } from './testing/scenario.js';
+import { aimAt, board, both, choices, exiled, fight, graveyard as yard, libraryDown as library, ox, pick, plainsEach as lands, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { artifact, basic, placed, token, type CardSpec } from './testing/scenario.js';
 
-const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
 const thing = (name: string, type: string, text: string, cost = '{1}'): CardSpec => readCard(name, type, cost, text);
 const spell = (name: string, text: string): CardSpec => readCard(name, 'Instant', '{0}', text);
-const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
 const abilityOf = (t: PlayTable, name: string, words: string): number => chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated' && a.ir.span.text.includes(words));
 const doom = spell('Test Doom', 'Destroy target permanent.');
 

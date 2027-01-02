@@ -18,6 +18,7 @@ import { driver, everyoneStopsEverywhere } from './harness.js';
 import type { CardSpec, Scenario, ScenarioOptions } from './scenario.js';
 import { scenario } from './scenario.js';
 
+export * from './cards.js';
 export * from './look.js';
 
 /**

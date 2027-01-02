@@ -8,13 +8,12 @@ import { isAutomatic } from './effects.js';
 import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import { isSummoningSick } from './state.js';
-import { aimAt, both, fight, playTable, say, written, type Chooser, type PlayTable, readCard, notes } from './testing/play.js';
+import { aimAt, both, fight, playTable, say, written, type Chooser, type PlayTable, readCard, notes, renamed as named, woodOf as deck } from './testing/play.js';
 import { asCommander, basic, placed, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
 const vanilla = (name: string, pt = '2/2', type = 'Creature — Bear'): CardSpec => written(name, type, '{1}{G}', '', { pt });
-const deck = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
-const table = (opts: ScenarioOptions): PlayTable => playTable({ players: 3, libraries: [deck('A'), deck('B'), deck('C')], ...opts });
+const table = (opts: ScenarioOptions): PlayTable => playTable({ players: 3, libraries: [deck('A', 12), deck('B', 12), deck('C', 12)], ...opts });
 const holder = (t: PlayTable, name: string): number => controllerOf(t.sc.state, t.sc.lib, t.sc.find(name));
 const sick = (t: PlayTable, name: string): boolean => isSummoningSick(t.sc.state, t.sc.find(name));
 const changes = (events: readonly GameEvent[], t: PlayTable): string[] =>
@@ -81,8 +80,6 @@ describe('"gain control of target permanent until ~ leaves the battlefield" (CR 
     expect(t.sc.state.effects).toStrictEqual([]);
   });
 });
-
-function named(card: CardSpec, name: string): CardSpec { return { ...card, card: { ...card.card, name } }; }
 
 describe('"gain control of target creature for as long as you control ~" (CR 611.2b)', () => {
   const keeper = readCard('Test Keeper', 'Creature — Wizard', '{2}{U}', '{T}: Gain control of target creature for as long as you control Test Keeper.', '1/3');

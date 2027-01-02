@@ -2,12 +2,11 @@
 // one, each with an invented card of the same wording: the ninth list of the audit by play.
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './engine.js';
-import { aimAt, both, countersOf, countNamed, fight, lives, pick, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, countNamed, fight, lives, ox, pick, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { viewFor } from './view.js';
-import { basic, creature, type CardSpec, type Placement } from './testing/scenario.js';
+import { basic, type CardSpec, type Placement } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
-const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const rock = (name = 'Test Rock'): CardSpec => readCard(name, 'Artifact', '{1}', '');
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 9 }, () => basic('Plains')));
 const modes = (...chosen: number[]): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: chosen } : undefined);

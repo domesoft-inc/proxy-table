@@ -11,8 +11,8 @@ import type { Prompt } from './prompts.js';
 import type { GameState, ObjId, Seat } from './state.js';
 import { stackTop } from './state.js';
 import { defaultAnswer } from './engine.js';
-import { aimAt, both, pick, say, written, playTable, type Chooser, type PlayTable, readCard, powerOf as power, zoneOf as where } from './testing/play.js';
-import { basic, expectInvariants, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, pick, say, written, playTable, type Chooser, type PlayTable, readCard, powerOf as power, zoneOf as where, woodOf as deck } from './testing/play.js';
+import { basic, expectInvariants } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { eventsFor, viewFor } from './view.js';
 
@@ -23,7 +23,6 @@ const doom2 = readCard('Test Ruin', 'Instant', '{1}{B}', 'Destroy target creatur
 const smash = readCard('Test Smash', 'Instant', '{1}{R}', 'Destroy target artifact.');
 const gust = readCard('Test Gust', 'Instant', '{U}', "Return target creature to its owner's hand.");
 const banish = readCard('Test Banish', 'Instant', '{W}', 'Exile target creature.');
-const deck = (tag: string): CardSpec[] => Array.from({ length: 6 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 
 const controller = (t: PlayTable, name: string): number => controllerOf(t.sc.state, t.sc.lib, t.sc.find(name));
 const linkedOf = (t: PlayTable, name: string) => t.sc.find(name).linked;

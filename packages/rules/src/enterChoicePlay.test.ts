@@ -12,8 +12,8 @@ import { describe as logLine } from './log.js';
 import { spellCostChanges } from './playerRules.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameState, Seat } from './state.js';
-import { aimAt, both, playTable, written, type Chooser, type PlayTable, readCard, keywordsOf as keywords, kinds } from './testing/play.js';
-import { basic, type CardSpec } from './testing/scenario.js';
+import { aimAt, both, playTable, written, type Chooser, type PlayTable, readCard, keywordsOf as keywords, kinds, spareForests as deck } from './testing/play.js';
+import { type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 import { viewFor } from './view.js';
@@ -22,7 +22,6 @@ import { viewFor } from './view.js';
 const creature = (name: string, type: string, pt: string, cost = '{1}{G}'): CardSpec => written(name, 'Creature — ' + type, cost, '', { pt });
 const pt = (t: PlayTable, name: string): string => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return d.power + '/' + d.toughness; };
 const chosen = (t: PlayTable, name: string) => chosenOf(t.sc.find(name));
-const deck = (n = 14): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => {
   const events = t.d.run(done, 6000);
   expect(done(t.sc.state), 'the game did not get there').toBe(true);
@@ -197,7 +196,7 @@ describe('a creature type, and two (CR 614.12, 205.3m)', () => {
   });
 
   it('"a spell of the chosen types": yours draws, an opponent\'s makes them discard, any other spell does neither', () => {
-    const mine = playTable({ hands: [[banner, creature('Cast Bear', 'Beast', '2/2'), creature('Cast Ogre', 'Ogre', '3/3')], []], libraries: [deck(), deck()] });
+    const mine = playTable({ hands: [[banner, creature('Cast Bear', 'Beast', '2/2'), creature('Cast Ogre', 'Ogre', '3/3')], []], libraries: [deck(14), deck(14)] });
     mine.cast(0, 'Brass Banner', typing('Beast', 'Elf'));
     const hand = mine.hand(0).length;
     mine.cast(0, 'Cast Ogre');
@@ -205,7 +204,7 @@ describe('a creature type, and two (CR 614.12, 205.3m)', () => {
     mine.cast(0, 'Cast Bear');
     // One card left the hand, one was drawn.
     expect(mine.hand(0).length).toBe(hand - 2 + 1);
-    const theirs = playTable({ turn: { active: 1, priority: 1 }, battlefield: [[], []], hands: [[banner], [creature('Their Cast Elf', 'Elf', '1/1'), creature('Their Cast Ogre', 'Ogre', '3/3'), bear]], libraries: [deck(), deck()] });
+    const theirs = playTable({ turn: { active: 1, priority: 1 }, battlefield: [[], []], hands: [[banner], [creature('Their Cast Elf', 'Elf', '1/1'), creature('Their Cast Ogre', 'Ogre', '3/3'), bear]], libraries: [deck(14), deck(14)] });
     fix(theirs, 0, { op: 'move', obj: theirs.sc.id('Brass Banner'), to: 'battlefield', pos: 'top', controller: 0, tapped: false });
     theirs.settle();
     // Put there by a fix: nothing was chosen, so nothing fits and nobody discards.
@@ -273,7 +272,7 @@ describe('a player, an opponent (CR 614.12)', () => {
 
   it('an opponent: never yourself; that player loses the life each upkeep, the other opponent does not', () => {
     for (const [pick, lives] of [[2, [40, 40, 39]], [1, [40, 39, 40]]] as const) {
-      const t = playTable({ players: 3, hands: [[idol], [], []], libraries: [deck(), deck(), deck()] });
+      const t = playTable({ players: 3, hands: [[idol], [], []], libraries: [deck(14), deck(14), deck(14)] });
       t.cast(0, 'Grudge Idol', player(pick));
       expect(t.asked.find(entering)!.body).toMatchObject({ k: 'choosePlayer', options: [1, 2] });
       until(t, mainOf(0, t.sc.state.turn.number));
@@ -282,7 +281,7 @@ describe('a player, an opponent (CR 614.12)', () => {
   });
 
   it('with one opponent nobody is asked; a permanent that left and came back by a fix has no chosen player', () => {
-    const t = playTable({ hands: [[idol], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[idol], []], libraries: [deck(14), deck(14)] });
     t.cast(0, 'Grudge Idol');
     expect(t.asked.filter(entering)).toHaveLength(0);
     expect(chosen(t, 'Grudge Idol')).toStrictEqual({ player: 1 });
@@ -306,7 +305,7 @@ describe('anchor words (CR 614.12b)', () => {
   const tokens = (t: PlayTable): number => Object.values(t.sc.state.objects).filter((o) => o.kind === 'token' && o.zone === 'battlefield').length;
 
   it('Dusk: only the line under Dusk is an ability of the permanent', () => {
-    const t = playTable({ hands: [[road], []], battlefield: [[bear], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[road], []], battlefield: [[bear], []], libraries: [deck(14), deck(14)] });
     t.cast(0, 'Split Road', typing('Dusk'));
     expect(t.asked.find(entering)!.body).toMatchObject({ k: 'chooseType', free: false, options: ['Dawn', 'Dusk'] });
     expect(chosen(t, 'Split Road')).toStrictEqual({ word: 'Dusk' });
@@ -318,7 +317,7 @@ describe('anchor words (CR 614.12b)', () => {
   });
 
   it('Dawn: the token each upkeep, and no pump', () => {
-    const t = playTable({ hands: [[road], []], battlefield: [[bear], []], libraries: [deck(), deck()] });
+    const t = playTable({ hands: [[road], []], battlefield: [[bear], []], libraries: [deck(14), deck(14)] });
     t.cast(0, 'Split Road', typing('Dawn'));
     expect(pt(t, 'Test Bear')).toBe('2/2');
     expect(keywords(t, 'Test Bear')).not.toContain('trample');

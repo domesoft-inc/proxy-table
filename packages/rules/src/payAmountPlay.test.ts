@@ -2,14 +2,13 @@
 // 603.12a): declined, paid with nothing and paid in full.
 import { describe, expect, it } from 'vitest';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, fight, playedWhole, readings, say, written } from './testing/play.js';
+import { aimAt, both, countersOf, fight, playedWhole, readings, say, wood, written } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
-import { basic, creature } from './testing/scenario.js';
+import { creature } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
-const wood = (tag: string, n = 20): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + i));
 const host = (text: string, pt?: string): CardSpec => written('Test Host', pt ? 'Creature \u{2014} Ox' : 'Enchantment', '{1}', text, pt ? { pt } : {});
-const libraries = [wood('A'), wood('B')];
+const libraries = [wood('A', 20), wood('B', 20)];
 /** So much, or as much as is allowed. */
 const much = (n: number): Chooser => (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n: Math.min(n, p.body.max) } : undefined);
 const paying = (n: number): Chooser => both(say(true), much(n));

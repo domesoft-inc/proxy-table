@@ -2,12 +2,11 @@
 // of who is attacked (text/grammar/conditionAsked.ts). Each is played where it holds and where it does not.
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, fight, playedWhole, readings, written } from './testing/play.js';
-import { basic, creature, placed } from './testing/scenario.js';
+import { aimAt, fight, playedWhole, readings, wood, written } from './testing/play.js';
+import { creature, placed } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 import type { CardSpec, Placement } from './testing/scenario.js';
 
-const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + i));
 const host = (text: string, pt?: string): CardSpec => written('Test Host', pt ? 'Creature \u{2014} Ox' : 'Enchantment', '{1}', text, pt ? { pt } : {});
 const table = (mine: Placement[], theirs: Placement[], hand: CardSpec[], more: Parameters<typeof playedWhole>[0] = {}): PlayTable =>
   playedWhole({ battlefield: [mine, theirs], hands: [hand, []], libraries: [wood('A'), wood('B')], turn: { active: 0, step: 'main1', priority: 0 }, ...more });
