@@ -514,6 +514,14 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
   return step.then?.steps ?? 'next';
 }
 
+/** The second of two ways to pay, offered to each of several players who did not take the first (text/grammar/offers.ts eitherPay); null for any other payment, or one whose price is still to be worked out. */
+function otherWay(step: Extract<StepIR, { op: 'pay' }>): Extract<StepIR, { op: 'pay' }> | null {
+  const only = step.otherwise?.steps.length === 1 ? step.otherwise.steps[0] : undefined;
+  if (only?.op !== 'pay' || only.who !== 'thatPlayer' || isFree(step.cost) || isFree(only.cost) || Object.keys(only).some((k) => !['op', 'who', 'cost', 'then', 'otherwise'].includes(k))) return null;
+  if (JSON.stringify(only.then) !== JSON.stringify(step.then) || (only.cost.mana ?? []).some((s) => s.kind === 'x') || only.cost.parts.some((p) => p.k === 'unread' || ('n' in p && typeof p.n !== 'number'))) return null;
+  return only;
+}
+
 /**
  * "Each opponent may pay {2}. For each opponent who doesn't, ..." (CR 118.12, 101.4): every player
  * decides, in turn order starting with the active player, before anything happens; then those
@@ -524,47 +532,57 @@ function payEach(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, s
   const { state, memo } = run;
   // No; yes; yes, with these (which of several things to pay with is the payer's own choice, CR 601.2b).
   const said: (boolean | ObjId[])[] = Array.isArray(memo.scr) ? [...(memo.scr as (boolean | ObjId[])[])] : [];
+  // "... unless they sacrifice a nonland permanent or discard a card": each is asked about both before anybody pays either, so there are two answers for each player (CR 101.4).
+  const second = otherWay(step);
+  const ways = second ? [cost, second.cost] : [cost];
+  const last = second ?? step;
+  const now = (): CostIR => ways[said.length % ways.length] as CostIR;
+  const asked = (): Seat | undefined => seats[Math.floor(said.length / ways.length)];
   const free = isFree(cost);
+  /** An answer; who pays the one way is not asked about the other. */
+  const say = (how: boolean | ObjId[]): void => { const more = how !== false && ways.length - 1 > said.length % ways.length; said.push(how); if (more) said.push(false); };
   if (answers) {
     const a = answers[0];
-    const payer = seats[said.length];
-    const which = !free && payer !== undefined && a?.k === 'yesNo' && a.yes ? toPick(run, payer, cost, run.self) : null;
-    if (which && payer !== undefined) return askFor(run, pickPrompt(run, payer, cost, which));
-    said.push(a?.k === 'chooseObjects' ? a.objs.length > 0 && [...a.objs] : a?.k === 'yesNo' && a.yes);
+    const payer = asked();
+    const which = !free && payer !== undefined && a?.k === 'yesNo' && a.yes ? toPick(run, payer, now(), run.self) : null;
+    if (which && payer !== undefined) return askFor(run, pickPrompt(run, payer, now(), which));
+    say(a?.k === 'chooseObjects' ? a.objs.length > 0 && [...a.objs] : a?.k === 'yesNo' && a.yes);
   }
   for (;;) {
-    const seat = seats[said.length];
+    const seat = asked();
     if (seat === undefined) break;
     memo.scr = said;
-    if (!free && !canPayNow(run, seat, cost, run.self)) {
-      const short = cannotPay(run, seat, cost, run.self, run.obj.id);
+    const price = now();
+    const then = second && price === second.cost ? second : step;
+    if (!free && !canPayNow(run, seat, price, run.self)) {
+      const short = cannotPay(run, seat, price, run.self, run.obj.id);
       if (short) return askFor(run, short);
-      said.push(false);
+      say(false);
       continue;
     }
     const yes = step.then ? comesOfIt(run, step.then, seat, 'thatPlayer') : 'nothing more';
-    const no = step.otherwise ? ' If you do not: ' + comesOfIt(run, step.otherwise, seat, 'thatPlayer') + '.' : '';
+    const no = then.otherwise ? ' If you do not: ' + comesOfIt(run, then.otherwise, seat, 'thatPlayer') + '.' : '';
     return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, title: free ? 'deciding whether to allow something' : 'deciding whether to pay',
-      body: { k: 'yesNo', text: (free ? 'Have this happen: ' + yes + '?' : payQuestion(costText(cost)) + (step.then ? ' If you do: ' + yes + '.' : '')) + no }, default: { k: 'yesNo', yes: false },
+      body: { k: 'yesNo', text: (free ? 'Have this happen: ' + yes + '?' : payQuestion(costText(price)) + (step.then ? ' If you do: ' + yes + '.' : '')) + no }, default: { k: 'yesNo', yes: false },
     }));
   }
   // Everyone has chosen: the payments, then what follows for each player in the same order.
   // (Cards discarded and permanents sacrificed for it all go at the same time, CR 608.2f.)
   memo.batches = {};
-  const paid = seats.map((seat, k) => { const how = said[k] ?? false; return how !== false && (free || payNow(run, seat, cost, run.self, how === true ? undefined : how)); });
+  const paid = seats.map((seat, k) => ways.some((price, w) => { const how = said[k * ways.length + w] ?? false; return how !== false && (free || payNow(run, seat, price, run.self, how === true ? undefined : how)); }));
   delete memo.batches;
   memo.accepted = seats.filter((_s, k) => paid[k]);
   const before = run.st.bindings.player ?? null;
   const out: QStep[] = [];
   // "Each opponent sacrifices a permanent unless they pay {1}": those who did not all choose, and then give it up together (CR 101.4).
-  const lone = step.otherwise?.steps.length === 1 ? step.otherwise.steps[0] : undefined;
+  const lone = last.otherwise?.steps.length === 1 ? last.otherwise.steps[0] : undefined;
   const unpaid = seats.filter((_s, k) => !paid[k]);
   const all = lone?.op === 'playerSacrifices' && lone.who === 'thatPlayer' && unpaid.length > 1 ? lone : null;
   if (all) out.push({ op: '_sacrificeTogether', seats: unpaid, step: clone(all) });
   seats.forEach((seat, k) => {
     if (all && !paid[k]) return;
-    const steps = (paid[k] ? step.then : step.otherwise)?.steps ?? [];
+    const steps = (paid[k] ? step.then : last.otherwise)?.steps ?? [];
     if (steps.length > 0) out.push({ op: '_player', binding: { player: seat } }, ...clone(steps));
   });
   if (out.length === 0) return 'next';
