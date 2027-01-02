@@ -15,6 +15,13 @@ The app shows these to players after an update. Add a note with one command, not
 ### Better
 
 - **Music sooner, on less memory:** Songs and sounds get ready in about half the time, and the home screen needs much less memory for its music.
+- **Keyword search:** In the card workshop, Keywords now puts names that start with what you typed at the top.
+- **Crowds of tokens:** Making or losing hundreds of tokens at once takes the game much less time to work out.
+
+### Fixed
+
+- **Creatures with no abilities:** Cards that ask for a creature with no abilities, or count them, now see the abilities other cards give or take away.
+- **Rare card rulings:** Damage dealt at a later step now reaches a player. Creatures that only attack in a group now count against one that only attacks alone.
 
 ## 0.1.28
 

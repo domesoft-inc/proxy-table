@@ -7,10 +7,10 @@ import * as v from '../validate.js';
 import { newCard } from './cards.js';
 import { drawQuiet, HAND_SIZE, shuffleLibrary } from './library.js';
 import { log, name } from './seats.js';
-import { emptyZones, player, randomInt, Refused, settings, type CardState, type GameState, type Handler } from './state.js';
+import { emptyZones, player, randomInt, Refused, settings, type CardState, type Deck, type GameState, type Handler } from './state.js';
 
 /** The library a deck starts with: a commander also listed among the cards leaves it. */
-export function libraryOf(deck: { cards: CardRef[]; commanders: CardRef[] }): CardRef[] {
+export function libraryOf(deck: Pick<Deck, 'cards' | 'commanders'>): CardRef[] {
   const library = [...deck.cards];
   for (const c of deck.commanders) {
     // Exact printing first, else by name.

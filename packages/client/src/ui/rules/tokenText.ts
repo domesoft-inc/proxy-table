@@ -1,6 +1,7 @@
 // What a token's own rules text does, for the tokens a player makes by hand in a rules game. Reading
-// it takes the card-text compiler, which is large, so it is fetched when a rules game is joined and
-// not when the app starts.
+// it takes the card-text compiler, and with it the whole rules engine, so it is fetched when the first
+// such token is made: most games never need one, and a game against the computer already has the engine
+// in its worker.
 import type { Card } from '@proxytable/shared';
 import type { AbilityIR } from '@proxytable/rules';
 

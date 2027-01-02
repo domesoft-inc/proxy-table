@@ -3,7 +3,8 @@
 import type { ClientMsg } from '@proxytable/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { DEMO_SEAT } from '../demo/demoGame.js';
-import { documentListeners, fireOnDocument, mountTable, useFakeDom } from '../testing/tableKit.js';
+import { mountTable } from '../testing/mountKit.js';
+import { documentListeners, fireOnDocument, useFakeDom } from '../testing/tableKit.js';
 import { registerTableFeature } from './tableFeatures.js';
 
 useFakeDom();

@@ -1,6 +1,7 @@
 // Cards picked with Ctrl+Click belong to the table they were picked at.
 import { describe, expect, it } from 'vitest';
-import { cardView, documentListeners, makeView, mountTable, playerSummary, useFakeDom } from '../testing/tableKit.js';
+import { mountTable } from '../testing/mountKit.js';
+import { cardView, documentListeners, makeView, playerSummary, useFakeDom } from '../testing/tableKit.js';
 import { isSelected, selectionSize, toggleSelection } from './selection.js';
 import type { Ui } from './uiTypes.js';
 

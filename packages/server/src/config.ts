@@ -18,7 +18,8 @@ export interface Config {
 
 export type ConfigResult = { ok: true; config: Config } | { ok: false; errors: string[] };
 
-const LIMIT_VARIABLES: readonly (readonly [string, keyof LimitOptions])[] = [
+/** Each has its row in the host settings of docs/PLAYING.md. */
+export const LIMIT_VARIABLES: readonly (readonly [string, keyof LimitOptions])[] = [
   ['MAX_ROOMS', 'maxRooms'],
   ['ROOM_TTL_MS', 'roomTtlMs'],
   ['MAX_SOCKETS_PER_ADDRESS', 'maxSocketsPerAddress'],
