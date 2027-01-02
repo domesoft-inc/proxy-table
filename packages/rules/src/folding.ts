@@ -88,7 +88,7 @@ export function amounts(s: GameState): Map<string, { on: Record<string, unknown>
 }
 
 /** What of the game and of a player is counted elsewhere (loops.ts), or is no part of what the table looks like. All else, also what is added to the state later, has to stay as it is. */
-const COUNTED: ReadonlySet<string> = new Set<keyof GameState>(['v', 'rng', 'players', 'cards', 'objects', 'zones', 'turn', 'effects', 'replacements', 'usedReplacements', 'ruleEffects', 'shields', 'redirects', 'playerRules', 'loops', 'untilMonarch', 'combatRules',
+const COUNTED: ReadonlySet<string> = new Set<keyof GameState>(['v', 'rng', 'players', 'cards', 'objects', 'zones', 'turn', 'effects', 'replacements', 'usedReplacements', 'ruleEffects', 'shields', 'redirects', 'playerRules', 'loops', 'piles', 'pileRun', 'untilMonarch', 'combatRules',
   'leftLinks', 'leftValues', 'leftSpells', 'saves', 'delayed', 'pendingTriggers', 'agenda', 'pending', 'casting', 'events', 'eventSeq', 'triggerCursor', 'nextTimestamp']);
 const OF_PLAYER: ReadonlySet<string> = new Set<keyof PlayerState>(['life', 'poison', 'counters', 'pool', 'castNames', 'stops', 'yields', 'passing', 'passStop']);
 const others = (v: object, but: ReadonlySet<string>): unknown[] => Object.entries(v).filter(([k, x]) => !but.has(k) && x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1));

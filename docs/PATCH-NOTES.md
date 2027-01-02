@@ -31,6 +31,7 @@ The app shows these to players after an update. Add a note with one command, not
 - **Saving files:** Exports ask where to save. The app no longer puts anything in Documents by itself.
 - **Mulligans:** The question now says how many cards you would really keep.
 - **Memory:** Long games with music on use much less of it.
+- **Huge token stacks:** Every token in a stack now triggers, even with billions of them. Triggers share one spot on the stack with a gold count.
 
 ### Fixed
 

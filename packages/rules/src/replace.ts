@@ -44,7 +44,7 @@ import type { EnterAsk } from './enterReveal.js';
 import { entersUntapped, largerFirst, moreIsBetter } from './plainlyBetter.js';
 import { IMPENDING_TAG } from './keywordAbilities.js';
 import type { Share } from './swarm.js';
-import { evenly, forEach, oneByOne, sumOf } from './swarm.js';
+import { evenly, forEach, sumOf } from './swarm.js';
 import { chosenFor, pinChosen } from './chosen.js';
 import type { Chosen } from './chosen.js';
 import { PROTOTYPED, isPrototyped } from './prototype.js';
@@ -518,7 +518,7 @@ export function extraTriggers(state: GameState, lib: CardLibrary, source: Derive
     // One that has just died is looked at as it was, with what it wore (CR 603.10a).
     if (host) return (c.src?.attachedTo != null && 'obj' in c.src.attachedTo && c.src.attachedTo.obj === source.id) || (source.wore ?? []).some((w) => w.id === c.source);
     return s === 'self' ? c.source === source.id : s !== undefined && matchBody(state, s, source, c.controller, c.source);
-  }).reduce((n, c) => n + (c.rep.match.source === 'self' ? 1 : oneByOne(howMany(c.src ?? {}))), 0);
+  }).reduce((n, c) => n + (c.rep.match.source === 'self' ? 1 : howMany(c.src ?? {})), 0);
 }
 
 /** "Room abilities of dungeons you own trigger an additional time" (CR 309.4c, 603.2d): how many times more those of this player do. */

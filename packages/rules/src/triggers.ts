@@ -49,7 +49,7 @@ import type { Binding, Derived, GameObject, GameState, ManaUnit, ObjId, PendingT
 import { ANNOUNCED_X, countersOnPlayers, partOf, happened, happenedLastTurn, howMany, MAX_BATTLEFIELD, mostOfAName, opponentsOf, phaseOf, readTurnLog, sinceLastUpkeep, tally, whereIs, turnLog, yourNumber } from './state.js';
 import { countFrom, spentFrom } from './spent.js';
 import type { Share } from './swarm.js';
-import { addShares, doing, doneForAll, forEach, loosenTargets, OF_SUBJECT, onlyThose, MAX_SWARM, oneByOne, separate } from './swarm.js';
+import { addShares, doing, doneForAll, forEach, loosenTargets, OF_SUBJECT, onlyThose, MAX_SWARM, MAX_SWARM_TRIGGERS, separate, setMany } from './swarm.js';
 import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
 import {
@@ -1218,16 +1218,7 @@ function swarmTimes(effect: EffectIR, has: number, about: number, own: boolean, 
   const times = Math.min(events * (once ? 1 : about), left) * ((own && once) || OF_ITSELF.test(does) ? 1 : has);
   const many = Math.min(MAX_SWARM, Math.min(events * about, left) * has);
   const rest = times < many ? ofNeither(effect, pooled) : null;
-  return { times: oneByOne(times), more: rest ? Math.max(0, oneByOne(many) - times) : 0, rest, many };
-}
-
-/**
- * The same effect so many times over, where all it does is give or take a number of life: what an army greater than can trigger one
- * by one still has to come, all of it with the last one that does. null for any other effect.
- */
-function timesOver(effect: EffectIR, k: number): EffectIR | null {
-  const steps = effect.steps.map((s) => ((s.op === 'gainLife' || s.op === 'loseLife') && typeof s.n === 'number' && s.whoRef === undefined ? { ...s, n: Math.min(MAX_SWARM, s.n * k) } : null));
-  return steps.length > 0 && steps.every((s) => s !== null) ? { ...effect, steps } : null;
+  return { times, more: rest ? many - times : 0, rest, many };
 }
 
 /** The instructions of an effect that do nothing to the source or the subject, when they do not hang on one that does. */
@@ -2109,7 +2100,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           // Of a swarm that dealt damage only those that dealt some are events, each with what it dealt itself.
           const dealt = e.e.k === 'damage' && fact.ev === 'dealsDamage' && !whole && subject && sizeOf(subject) > 1 ? sharesDealt(e, atOnce !== null)
             // Life lost to the damage of a swarm: each that dealt some made its player lose life.
-            : fact.ev === 'losesLife' && !whole ? sharesDealt(e, false) : null;
+            : (fact.ev === 'losesLife' || fact.ev === 'gainsLife') && !whole ? sharesDealt(e, false) : null;
           // Those that have used up their limit are out.
           const some = lefts.some((n) => n <= 0);
           const acting = own && some ? onlyThose(dealt ?? [[1, sizeOf(c.d)]], lefts.map((n, i) => [n > 0, i < (parts.get(source)?.ids.length ?? 1) ? 1 : Infinity] as const)) : dealt;
@@ -2142,9 +2133,19 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
           }
           const swarm = pairs ? { times: pairs.length, more: 0, rest: null, many: pairs.length } : swarms && !few ? swarmTimes(effect, has, about, own, dealt !== null && THAT_MUCH.test(JSON.stringify(effect)), perEvent, left) : { times: has * each, more: 0, rest: null, many: has * each };
           const times = swarm.times + (wholeByHand ? 0 : swarm.more);
-          const over = !wholeByHand && ir.optional !== true && times > 0 && times < swarm.many ? timesOver(times > swarm.times && swarm.rest ? swarm.rest : effect, swarm.many - times + 1) : null;
-          if (over) emit(state, 'public', { k: 'note', text: c.d.name + ' triggers ' + swarm.many + ' times for a stack of tokens: ' + (times - 1) + ' times one by one, and the last one on the stack is all the others together.' });
-          else if (times < swarm.many) emit(state, 'public', { k: 'note', text: c.d.name + ' triggers ' + (times === 1 ? 'once' : times + ' times') + ' for a stack of ' + swarm.many + ' tokens. If that is not enough, set the rest with a fix.' });
+          // Each of a great many that dealt damage speaks of what it dealt itself ("that much"): a pile for those that dealt the same.
+          const lots = !few && !pairs && dealt && acting && does !== '' && THAT_MUCH.test(JSON.stringify(effect)) && !toSubject && !toSource ? acting.filter(([x]) => x > 0) : null;
+          /** How many each object on the stack stands for (piles.ts), with which effect, and how much "that much" is. */
+          const turns: { part: EffectIR; many: number; amount?: number }[] = [];
+          const turn = (part: EffectIR, n: number, amount?: number, most = MAX_BATTLEFIELD): void => {
+            const one = { part, ...(amount === undefined ? {} : { amount }) };
+            if (n > most) turns.push({ ...one, many: n }); else for (let i = 0; i < n; i++) turns.push({ ...one, many: 1 });
+          };
+          if (lots) for (const [x, k] of lots) turn(effect, Math.min(MAX_SWARM, forEach(perEvent * has, { many: k })), x, MAX_SWARM_TRIGGERS);
+          else {
+            turn(effect, swarm.times);
+            if (times > swarm.times && swarm.rest) turn(swarm.rest, times - swarm.times);
+          }
           // What each of them has used up, also of those told apart before.
           for (const id of own && tokens && sources ? tokens.map((x) => sources[x.at] ?? source) : allOf(source)) {
             if (own && leftOf(id) <= 0) continue;
@@ -2152,20 +2153,19 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             const used = limited && findObject(state, id)?.usedAbilities;
             if (used && !used.includes(index)) used.push(index);
           }
-          for (let i = 0; i < times; i++) {
+          for (const [i, { part, many, amount }] of turns.entries()) {
             const event = Math.floor(i / has / perEvent);
             const pair = pairs?.[i];
             const token = pair ?? (few ? tokens?.[own ? i % has : event] : undefined);
             const by = sources?.[pair ? pair.by : own && token ? token.at : i % has] ?? source;
             const it = own ? by : subjects?.[token?.at ?? event] ?? null;
             const queued = state.pendingTriggers.length;
-            const part = over && i === times - 1 ? over : i < swarm.times || swarm.rest === null ? effect : swarm.rest;
             add({
-              controller: ctx.controller, source: by, sourceLki: sources ? oneOf(c.d, by) : clone(c.d), abilityIndex: index,
+              controller: ctx.controller, ...(many > 1 ? { many } : {}), source: by, sourceLki: sources ? oneOf(c.d, by) : clone(c.d), abilityIndex: index,
               ability: wholeByHand ? { ...clone(ir), effect: { steps: [{ op: 'manual', text: ir.span.text }] } } : clone({ ...ir, effect: part }),
               delayed: null, builtin: null, event: e.seq, confidence: wholeByHand ? 'none' : confidence, text: ir.span.text,
               // "that creature" after "blocks a creature" / "becomes blocked by a creature" is the other one.
-              bindings: meaning(subject?.id, it, dealt ? token?.n : undefined, {
+              bindings: meaning(subject?.id, it, amount ?? (dealt ? token?.n : undefined), {
                 // "Whenever an opponent attacks ..., they ...": that player is the one attacking.
                 ...((when.ev === 'attacks' || when.ev === 'unblocked') && when.whose !== undefined && fact.player !== null ? { player: { player: fact.player } } : {}),
                 // "Whenever equipped creature attacks a player, ... that player ...": the one it attacks.
@@ -2271,10 +2271,12 @@ function putOne(state: GameState, lib: CardLibrary, t: PendingTrigger): void {
     bindings: clone(t.bindings),
     sourceLki: t.sourceLki,
   });
-  const placed = findObject(state, id)?.stack;
+  const made = findObject(state, id);
+  if (made && t.many !== undefined) setMany(made, t.many);
+  const placed = made?.stack;
   const aura = placed ? auraInYard(state, placed) : null;
   if (placed && aura !== null) placed.auraCard = aura;
-  emit(state, 'public', { k: 'trigger', obj: id, controller: t.controller });
+  emit(state, 'public', { k: 'trigger', obj: id, controller: t.controller, ...(t.many === undefined ? {} : { many: t.many }) });
   // "Attacking causes a triggered ability of that creature to trigger": said of the ability once it is on the stack.
   if (t.source !== null && t.ability?.kind === 'triggered' && t.ability.when.ev?.startsWith('attack') && t.ability.when.ev !== 'attackTriggers' && state.turn.combat?.attackers.some((a) => a.id === t.source)) {
     emit(state, 'public', { k: 'attackTriggered', obj: id, source: t.source });
@@ -2369,8 +2371,23 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   }
   let reqs = announcedReqs(state, lib, obj);
   const shared = opponentAims(reqs);
+  const splits = howMany(obj) > 1 && !shared && reqs.length === 1 && reqs[0]?.min === 1 && reqs[0].max === 1 && !reqs[0].byChance;
   if (phase === 'targets' && answers && !shared) {
     const a = answers[0];
+    const each = a?.k === 'targets' ? a.chosen[0] ?? [] : [];
+    if (splits && each.length > 1) {
+      // The pile divided evenly among them, the first ones one more where it does not come out even (piles.ts).
+      const all = howMany(obj);
+      let id: ObjId | null = obj.id;
+      for (const [i, target] of each.entries()) {
+        const at: GameObject | undefined = id === null ? undefined : findObject(state, id);
+        if (!at?.stack) break;
+        id = separate(state, at.id, Math.floor(all / each.length) + (i < all % each.length ? 1 : 0));
+        at.stack.targets = [[target]];
+        announceTargets(state, at);
+      }
+      return;
+    }
     if (a?.k === 'targets') st.targets = a.chosen;
     announceTargets(state, obj);
     divide();
@@ -2419,7 +2436,7 @@ export function chooseTargets(state: GameState, lib: CardLibrary, t: TaskOf<'cus
   if (later()) return;
   ask(state, makePrompt(state, {
     seat: whoChooses(state, lib, obj, reqs), for: obj.id, title: 'choosing targets',
-    body: { k: 'targets', reqs: namedReqs(state, lib, obj, reqs), legal },
+    body: { k: 'targets', reqs: namedReqs(state, lib, obj, reqs).map((req) => (splits ? { ...req, max: Math.min((legal[0] as Target[]).length, howMany(obj), MAX_SWARM_TRIGGERS), text: req.text + ' (for all ' + howMany(obj) + ' of these triggers; choose several to divide them evenly)' } : req)), legal },
     default: { k: 'targets', chosen: first },
   }), again('targets'));
 }
@@ -2466,7 +2483,7 @@ function whoseItIs(state: GameState, lib: CardLibrary, mine: readonly PendingTri
 function orderPrompt(state: GameState, lib: CardLibrary, seat: Seat, mine: readonly PendingTrigger[]) {
   // A quoted ability says "~" for what has it: here its name, as the player reads it.
   const said = (t: PendingTrigger): string => (t.sourceLki ? namedWords(t.text, t.sourceLki.name) : t.text);
-  const items: TriggerOption[] = mine.map((t) => ({ id: t.id, source: t.source, text: said(t) + (mine.some((x) => x !== t && x.text === t.text) ? aboutWhich(state, lib, t) : '') }));
+  const items: TriggerOption[] = mine.map((t) => ({ id: t.id, source: t.source, text: said(t) + (t.many === undefined ? '' : ' (' + t.many + ' times)') + (mine.some((x) => x !== t && x.text === t.text) ? aboutWhich(state, lib, t) : '') }));
   const labels = items.map((x) => x.text);
   items.forEach((x, i) => { x.text += whoseItIs(state, lib, mine, labels, i); });
   return makePrompt(state, {
@@ -2526,6 +2543,14 @@ function putFrom(state: GameState, lib: CardLibrary, seats: readonly Seat[]): vo
     if (mine.length >= 2 && !allAlike(mine) && !alikeApart(mine)) {
       ask(state, orderPrompt(state, lib, seat, mine), { k: 'putTriggers', seats: seats.slice(i), stage: 1, memo: {} });
       return;
+    }
+    // More of one ability than a table of single tokens would have are one pile, wherever they came from (piles.ts).
+    const [first] = mine;
+    const many = mine.reduce((n, t) => n + (t.many ?? 1), 0);
+    if (first && mine.length > 1 && many > MAX_BATTLEFIELD && allAlike(mine)) {
+      state.pendingTriggers = state.pendingTriggers.filter((t) => t === first || !mine.includes(t));
+      putOne(state, lib, { ...first, many: Math.min(many, MAX_SWARM) });
+      continue;
     }
     for (const t of mine) putOne(state, lib, t);
   }

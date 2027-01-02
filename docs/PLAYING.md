@@ -842,8 +842,13 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 - **A token with a gold ×2B on it** stands for that many tokens; point at it for the exact number. They attack
   together. Blocking, tapping, sacrificing or targeting takes just one of them. To attack with only some,
   right-click it and choose **Take some out of the stack…** first. An ability that should trigger for each
-  of them does, for up to 1000 tokens. Of a bigger stack it triggers 100 times, and the last one counts for all the
-  others if it only makes players gain or lose a set amount of life; otherwise fix the rest by hand. The log tells you.
+  of them does, however many there are.
+- **A trigger with a gold ×2B on it** stands for that many triggers. When everyone passes, all of them resolve. A
+  question is asked once and holds for all of them. If it needs a target you can choose several, and they share the
+  triggers evenly. To do something before all of them have resolved, right-click it and choose
+  **Split it, to act on the way…** first: the part you split off resolves first. Countering or copying takes just one. Where each trigger has to be played by
+  itself, for example with a coin flip, the game plays up to 10,000 and then tells you in the log how many are left: pass to
+  go on, or fix the rest by hand.
 - **A loop that never ends** and that nobody can lose to makes the game a draw. Everyone is asked: **Agree to a
   draw**, or **I can stop it now**. If you can stop it, for example by sacrificing one of its cards, you can also type how
   often it is repeated first and choose **I stop it after that**. One player who can stop it is enough to play on. They

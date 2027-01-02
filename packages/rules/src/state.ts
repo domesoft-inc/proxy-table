@@ -1645,6 +1645,8 @@ export interface PendingTrigger {
   sourceLki: Derived | null;
   /** The triggered ability. null for a built-in rule trigger and for a manual one. */
   ability: AbilityIR | null;
+  /** It triggered so many times: one object on the stack stands for all of them (piles.ts). Absent: once. */
+  many?: number;
   abilityIndex: number | null;
   /** The id of the DelayedTrigger that fired, if any. */
   delayed: string | null;
@@ -1936,6 +1938,33 @@ export const MAX_BATTLEFIELD = 1000;
 /** The most mana a loop or a count of permanents fills a pool with: each is a thing of its own, which every view carries. */
 export const MAX_POOL = 1000;
 
+/** A pile of triggers of which one has resolved (piles.ts). */
+export interface PileMark {
+  /** What is left of the pile, and how many things were on the stack beneath it. */
+  id: ObjId;
+  base: number;
+  /** The time stamp at which the first of it resolved: tokens as new as that came of it. */
+  since: number;
+  /** One of it resolved since the last time anybody looked. */
+  fresh: boolean;
+  /** The others follow by themselves. */
+  busy?: true;
+  /** What was answered on the way: who, which question, what; and which of them this round has used. */
+  answers: { seat: Seat; q: string; a: Json }[];
+  used: number[];
+  /** What one of them changes; how many followed; how many of those since the last that were counted; when to try counting again. */
+  delta?: Record<string, number>;
+  /** Chance or hidden cards came into it: it is played, never counted. */
+  chance?: true;
+  done?: number;
+  played?: number;
+  /** How many passes and answers the one that is being played has taken. */
+  long?: number;
+  wait?: number;
+  back?: number;
+  name?: string;
+}
+
 export interface GameState {
   /** Bumps once for every applied action. Clients send it back with each action (stale-click guard). */
   v: number;
@@ -1967,6 +1996,9 @@ export interface GameState {
   verdict?: GameVerdict;
   /** What was done in this step, for noticing and repeating loops (loops.ts); absent when there is nothing to remember. */
   loops?: LoopTrack;
+  /** Piles of triggers that are resolving, the innermost last (piles.ts); pileRun: the engine is in the middle of it. */
+  piles?: PileMark[];
+  pileRun?: true;
   /** Whether it is day or night (CR 732.1; dayNight.ts); absent while it is neither. */
   dayNight?: 'day' | 'night';
   /** Who has the initiative (CR 727.1; dungeons.ts); absent while nobody does. */
@@ -2381,7 +2413,7 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
 
   // Swarms (swarm.ts).
   for (const o of Object.values(state.objects)) {
-    if (o.many !== undefined && (!Number.isInteger(o.many) || o.many < 2 || o.kind !== 'token' || (o.zone !== 'battlefield' && o.zone !== 'phased'))) say('object ' + o.id + ' in ' + o.zone + ' stands for ' + o.many);
+    if (o.many !== undefined && (!Number.isInteger(o.many) || o.many < 2 || (o.zone === 'stack' ? o.stack?.kind !== 'triggered' : o.kind !== 'token' || (o.zone !== 'battlefield' && o.zone !== 'phased')))) say('object ' + o.id + ' in ' + o.zone + ' stands for ' + o.many);
   }
 
   // Players.

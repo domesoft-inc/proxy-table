@@ -16,6 +16,7 @@ import { eventsSince } from './events.js';
 import * as fix from './fix.js';
 import type { CardLibrary } from './library.js';
 import * as loops from './loops.js';
+import * as piles from './piles.js';
 import { activateManaAbility } from './mana.js';
 import * as multiplayer from './multiplayer.js';
 import { acknowledge, begin as beginPassing, glimpse } from './passing.js';
@@ -24,7 +25,7 @@ import * as priority from './priority.js';
 import { isAnswerShape } from './prompts.js';
 import type { GameState, ObjId, Seat, StopPrefs } from './state.js';
 import { defaultSettings, findObject, isPlaying, makeState, STEPS, task } from './state.js';
-import { gather, topUp, single, singleAll } from './swarm.js';
+import { CROWD, gather, topUp, single, singleAll } from './swarm.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -97,6 +98,7 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v, seen) 
       return gameAction && outcome.fix === null ? { ...outcome, fix: fix.fixFor(state, lib, seat, action) } : outcome;
     }
     draft.v = state.v + 1;
+    piles.acted(state, draft, seat, action);
     const castBegun = draft.casting?.obj ?? null;
     priority.advance(draft, lib);
     // A payment still being asked gets a proposal for the board as it is now.
@@ -104,7 +106,7 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v, seen) 
     if (action.t === 'fix') reaskStale(draft, lib);
 
     // A crowd of like tokens is kept as one from here on (swarm.ts).
-    const makesMana = (id: ObjId): boolean => chars(draft, lib, id).abilities.some((a) => a.ir.kind === 'activated' && a.ir.mana);
+    const makesMana = makesManaOn(draft, lib);
     gather(draft, makesMana);
     topUp(draft, makesMana);
 
@@ -114,10 +116,16 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v, seen) 
       // A fix or a concession while a loop is played ends it where it is.
       if (action.t !== 'setStops') {
         delete draft.loops;
+        piles.stop(draft);
         const from = draft.eventSeq;
         priority.advance(draft, lib);
         events.push(...eventsSince(draft, from));
       }
+    } else if (piles.goesOn(draft)) {
+      const ran = playPiles(draft, lib);
+      draft = ran.state;
+      shown = ran.final;
+      events.push(...ran.events);
     } else if (loops.readyToRun(draft)) {
       const ran = playLoop(draft, lib);
       draft = ran.state;
@@ -171,6 +179,28 @@ function playLoop(draft: GameState, lib: CardLibrary): { state: GameState; event
   return { state: ran.state, events: [...ran.events, ...more], final: showed() || more.some(isFinal) };
 }
 
+const makesManaOn = (state: GameState, lib: CardLibrary) => (id: ObjId): boolean => chars(state, lib, id).abilities.some((a) => a.ir.kind === 'activated' && a.ir.mana);
+
+/** Plays the next part of the piles of triggers that are resolving (piles.ts). */
+function playPiles(draft: GameState, lib: CardLibrary): { state: GameState; events: GameEvent[]; final: boolean } {
+  const perform = performer(lib);
+  const ran = piles.run(draft, lib, (s, seat, action) => {
+    const from = s.eventSeq;
+    const done = perform(s, seat, action);
+    if (done.ok && eventsSince(s, from).some(isFinal)) loops.markShown(s);
+    // What one of them makes is gathered before the next, as after an action, or the table would be full of single tokens.
+    if (done.ok && s.zones.battlefield.length > CROWD && piles.resting(s)) gather(s, makesManaOn(s, lib), s.piles?.[0]?.since);
+    return done;
+  });
+  const { state } = ran;
+  if (loops.readyToRun(state) || state.stage !== 'playing') return { ...ran, final: loops.wasShown(state) };
+  const from = state.eventSeq;
+  priority.advance(state, lib);
+  const more = eventsSince(state, from);
+  if (piles.goesOn(state)) state.pileRun = true;
+  return { state, events: [...ran.events, ...more], final: loops.wasShown(state) || more.some(isFinal) };
+}
+
 /** Plays an action on the state itself, for loops.ts. */
 const performer = (lib: CardLibrary): loops.Perform => (s, seat, action) => {
   const done = carryOut(s, lib, seat, action, null);
@@ -186,12 +216,13 @@ export function goOn(state: GameState, lib: CardLibrary): Extract<ReturnType<Eng
   const draft = draftOf(state);
   draft.v = state.v + 1;
   try {
-    return { ok: true, ...playLoop(draft, lib) };
+    return { ok: true, ...(draft.pileRun ? playPiles(draft, lib) : playLoop(draft, lib)) };
   } catch {
     // A bug: the loop ends where the last part left it.
     const stopped = draftOf(state);
     stopped.v = state.v + 1;
     delete stopped.loops;
+    piles.stop(stopped);
     return { ok: true, state: stopped, events: [], final: false };
   }
 }

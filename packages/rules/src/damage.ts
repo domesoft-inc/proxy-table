@@ -29,9 +29,9 @@ import type { DamageRedirect, Derived, GameObject, GameState, ObjId, PreventionS
 import { tokensAtOnce } from './zones.js';
 import { commanderKeys } from './merged.js';
 import { chosenFor } from './chosen.js';
-import { apnapOrder, countersOn, findObject, hasType, howMany, isPlaying, turnLog } from './state.js';
+import { MAX_BATTLEFIELD, apnapOrder, countersOn, findObject, hasType, howMany, isPlaying, turnLog } from './state.js';
 import type { Share } from './swarm.js';
-import { addShares, evenly, forEach, oneByOne, sumOf } from './swarm.js';
+import { addShares, evenly, forEach, sumOf } from './swarm.js';
 
 /** n damage from src (as it is, or last was) to a permanent or a player. */
 export interface Hit { src: Derived; to: Target; n: number;
@@ -653,13 +653,11 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     const p = state.players[src.controller];
     if (!p || !isPlaying(state, src.controller) || lifeLocked(state, lib, src.controller, 'gain', 'other', force)) continue;
     const before = state.eventSeq;
-    // Each of a swarm gains what it dealt (swarm.ts), up to as many times as anything triggers for one: the rest that gain the same do so together.
-    let left = oneByOne(shares.reduce((n, [x, k]) => n + (x > 0 ? k : 0), 0));
+    // Each of a swarm gains what it dealt (swarm.ts): one by one where they are no more than single tokens may be, else told as one event that says so.
+    const few = shares.reduce((n, [x, k]) => n + (x > 0 ? k : 0), 0) <= MAX_BATTLEFIELD;
     for (const [x, k] of shares) {
-      const alone = k <= left ? k : Math.max(0, left - 1);
-      for (let i = 0; x > 0 && i < alone; i++) gainLife(state, lib, src.controller, x);
-      gainLife(state, lib, src.controller, x, k - alone);
-      if (x > 0) left = Math.max(0, left - alone);
+      if (!few) gainLife(state, lib, src.controller, x, k);
+      else for (let i = 0; x > 0 && i < k; i++) gainLife(state, lib, src.controller, x);
     }
     for (const ev of eventsSince(state, before)) ev.source ??= src.id;
   }

@@ -31,12 +31,13 @@ import type { GameObject, GameState, MoveCause, ObjId, Seat, Target, TaskOf } fr
 import { creatureTypesOf, everyCreatureType } from './creatureTypes.js';
 import { putAttacking } from './effects/attackWhat.js';
 import { lastSeen } from './effects/context.js';
-import { cardOf, findObject, getObject, makeMoveRequest, stackTop, stamp } from './state.js';
+import { cardOf, findObject, getObject, howMany, makeMoveRequest, stackTop, stamp } from './state.js';
 import { newId } from './rng.js';
 import * as zones from './zones.js';
 import { giftOf, markGifted, markKicked, markPaidExtra, paidExtra, wasKicked } from './kicker.js';
 import { copyBecomesToken } from './copies.js';
 import { faceDownMark } from './faceDown.js';
+import { peel } from './piles.js';
 import { SUSPEND_TAG, gainsFrom, ofKindToo, hasteFromSuspend, hasteThisTurn } from './suspend.js';
 import { BESTOWED, isBestowed } from './bestow.js';
 import { askOver, isMutating, mergeSpell, mutatesWith } from './mutate.js';
@@ -102,6 +103,8 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
 
   switch (t.phase) {
     case 'check': {
+      // One of a pile at a time; what is done by hand is done for all of them at once.
+      if (howMany(obj) > 1 ? st.confidence !== 'none' && !JSON.stringify(st.ability).includes('"op":"manual"') : state.piles) peel(state, obj.id);
       // CR 608.2b: with targets, at least one must still be legal.
       if (isBestowed(obj) && allTargetsIllegal(state, lib, obj)) {
         // CR 702.103e, 608.3b: a bestowed Aura spell with an illegal target goes on as the creature spell its card is.
@@ -165,7 +168,7 @@ export const resolveTop: StackModule['resolveTop'] = (state, lib, t) => {
         seat: obj.controller,
         for: obj.id,
         title: 'resolving by hand',
-        body: { k: 'resolveByHand', obj: obj.id, text: st.text },
+        body: { k: 'resolveByHand', obj: obj.id, text: st.text + (howMany(obj) > 1 ? ' (This triggered ' + howMany(obj) + ' times: do it for all of them.)' : '') },
         default: { k: 'resolveByHand', done: true },
       });
       ask(state, prompt, { ...t, stage: 1, memo: { ...t.memo, mark: fingerprint(state, obj.id) } });

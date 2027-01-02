@@ -19,6 +19,7 @@ import * as costs from './costs.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import * as loops from './loops.js';
+import * as piles from './piles.js';
 import * as mana from './mana.js';
 import * as multiplayer from './multiplayer.js';
 import * as mulligan from './mulligan.js';
@@ -138,6 +139,8 @@ export const advance: PriorityModule['advance'] = (state, lib) => {
       moveOn(state, holder);
       continue;
     }
+    // The rest of a pile of triggers follows by itself: the engine plays it (piles.ts).
+    if (piles.resting(state)) return;
     if (autoPass(state, lib, holder)) {
       // CR 104.4b: triggers that go round with everybody passing by themselves. No choice was made on
       // the way here, or the driver would have stopped to ask.

@@ -953,7 +953,9 @@ export function manaSources(state: GameState, lib: CardLibrary, seat: Seat): Man
 
 export function addMana(state: GameState, seat: Seat, units: readonly ManaUnit[]): void {
   const pool = playerOf(state, seat).pool;
-  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), ...(u.treasure ? { treasure: true as const } : {}), ...(u.creature ? { creature: true as const } : {}), ...(u.basicLand ? { basicLand: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: u.keep } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
+  // (Each is a thing of its own, which every view carries.)
+  if (pool.length < MAX_POOL && pool.length + units.length > MAX_POOL) emit(state, 'public', { k: 'note', text: 'The mana pool is full: it holds ' + MAX_POOL + ' mana, and no more is added.' });
+  for (const u of units.slice(0, Math.max(0, MAX_POOL - pool.length))) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), ...(u.treasure ? { treasure: true as const } : {}), ...(u.creature ? { creature: true as const } : {}), ...(u.basicLand ? { basicLand: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: u.keep } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
 }
 
 /** Mana empties as a step or phase ends (CR 500.5); all: also what an effect lets a player keep until the turn ends; combatOver: what it lets them keep until the combat ends. lib: with it, the rules that keep mana are asked. */

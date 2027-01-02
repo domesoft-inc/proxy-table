@@ -9,6 +9,7 @@ import type { Ui } from '../uiTypes.js';
 import type { RulesController } from './controller.js';
 import { openFixPanel } from './fixPanel.js';
 import { reportEntry } from './reportDialog.js';
+import { bigNumber } from '../bigNumber.js';
 import { objName, seatName, stackKindWord, targetName } from './words.js';
 
 export interface StackPanelHooks {
@@ -72,7 +73,7 @@ export class StackPanel {
       h(
         'div.r-stack-main',
         null,
-        h('div.r-stack-line', null, h('span.r-stack-name', null, name), h('span.r-stack-who', { dataset: { seat: String(item.controller % 6) } }, seatName(names, item.controller))),
+        h('div.r-stack-line', null, h('span.r-stack-name', null, name), item.many !== undefined ? h('span.r-tag.many', { title: 'This triggered ' + item.many.toLocaleString('en-US') + ' times. Once everyone passes, all of them resolve. To act on the way, right-click it and split it first.' }, '×' + bigNumber(item.many)) : null, h('span.r-stack-who', { dataset: { seat: String(item.controller % 6) } }, seatName(names, item.controller))),
         item.text ? h('div.r-stack-text', null, item.text) : null,
         targets.length > 0 ? h('div.r-stack-targets', null, '→ ' + targets.map((t) => targetName(names, t)).join(', ')) : null,
         h(
@@ -84,7 +85,7 @@ export class StackPanel {
           item.inProgress ? h('span.r-tag.warn', null, 'being cast') : null,
           item.confidence !== 'understood' ? h('span.r-tag.hand', { title: 'The game cannot do all of this by itself: its controller does it with fixes' }, 'by hand') : null,
           item.kind === 'triggered' && !rules.spectator
-            ? h('button.btn.small.r-stack-skip', { type: 'button', title: 'Take this trigger off the stack; it does nothing more', onclick: (e: MouseEvent) => {
+            ? h('button.btn.small.r-stack-skip', { type: 'button', title: item.many !== undefined ? 'Take all of these triggers off the stack; they do nothing more' : 'Take this trigger off the stack; it does nothing more', onclick: (e: MouseEvent) => {
                 e.stopPropagation();
                 void rules.fix({ op: 'removeStackItem', obj: item.id, to: 'graveyard' });
               } }, 'Skip')
@@ -104,6 +105,7 @@ export class StackPanel {
         ...(rules.spectator
           ? []
           : [
+              ...(item.many !== undefined ? [{ label: 'Split it, to act on the way…', action: () => void openFixPanel(rules, { kind: 'separate', values: { obj: item.id } }) }] : []),
               { label: 'Take it off the stack', action: () => void rules.fix({ op: 'removeStackItem', obj: item.id, to: 'graveyard' }) },
               { label: 'More fixes…', action: () => void openFixPanel(rules, { kind: 'removeStackItem', values: { obj: item.id } }) },
             ]),

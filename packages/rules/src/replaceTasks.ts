@@ -17,7 +17,7 @@ import type { Applicable, OrderAsk, Picker } from './replace.js';
 import { amountPlan, arrivedWith, counterEffects, dredgeable, drawEffects, drawPlan, lifeGainPlan, markUsed, millEffects, moreCardsBetter, orderPrompt, playerCounterEffects, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
 import { moreIsBetter } from './plainlyBetter.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
-import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList, lifeAfter } from './state.js';
+import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList, lifeAfter, MAX_BATTLEFIELD } from './state.js';
 import { MAX_SWARM_TRIGGERS } from './swarm.js';
 import * as zones from './zones.js';
 
@@ -111,7 +111,7 @@ export function gainLife(state: GameState, lib: CardLibrary, seat: Seat, n: numb
   const plan = lifeGainPlan(state, lib, seat, n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
-    if (plan.draws) { for (let i = 0; i < Math.min(times, MAX_SWARM_TRIGGERS); i++) pushTask(state, drawsLater(seat, plan.n, 0, [])); } else if (plan.lost) lost(state, lib, seat, all(plan.n)); else gained(state, seat, all(plan.n));
+    if (plan.draws) { for (let i = 0; i < Math.min(times, MAX_BATTLEFIELD); i++) pushTask(state, drawsLater(seat, plan.n, 0, [])); } else if (plan.lost) lost(state, lib, seat, all(plan.n)); else gained(state, seat, all(plan.n), times > 1 ? [[plan.n, times]] : undefined);
     return;
   }
   start(state, lib, { k: 'custom', module: 'zones', name: 'replLife', stage: 0, memo: { seat, n: all(n), picks: [] } }, () => undefined);
@@ -125,11 +125,11 @@ function lost(state: GameState, lib: CardLibrary, seat: Seat, n: number): void {
   emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'loss' });
 }
 
-function gained(state: GameState, seat: Seat, n: number): void {
+function gained(state: GameState, seat: Seat, n: number, shares?: [n: number, tokens: number][]): void {
   const p = state.players[seat];
   if (!p || n <= 0) return;
   p.life = lifeAfter(p.life, n);
-  emit(state, 'public', { k: 'life', seat, delta: n, cause: 'gain' });
+  emit(state, 'public', { k: 'life', seat, delta: n, cause: 'gain', ...(shares ? { shares } : {}) });
 }
 
 /**

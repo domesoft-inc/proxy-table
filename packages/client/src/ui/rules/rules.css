@@ -144,6 +144,7 @@
 .r-tag { padding: 0 5px; border-radius: 3px; background: var(--pt-bg); font-size: 10px; font-weight: 600; line-height: 15px; color: var(--pt-text-dim); }
 .r-tag.kind { text-transform: uppercase; letter-spacing: 0.05em; }
 .r-tag.next { background: var(--pt-accent); color: var(--pt-accent-ink); }
+.r-tag.many { background: #40301a; color: var(--pt-gold); }
 .r-tag.warn { color: var(--pt-warn); }
 .r-tag.hand { background: #40301a; color: var(--pt-gold); }
 /* The rail folded away: the stack rides on top of the floating dock. */

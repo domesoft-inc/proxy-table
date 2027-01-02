@@ -374,7 +374,8 @@ export class RulesRoom implements RulesHost {
     }
     this.commit(r, r.final || action.t === 'concede' ? null : seat, action.t === 'fix');
     if (broken && game.undo) game.undo.loop = broken;
-    if (action.t === 'loop' && game.undo) game.loop = { undo: game.undo };
+    // (A pile of triggers that is played in parts too.)
+    if ((action.t === 'loop' || (!game.loop && loopUnderWay(r.state))) && game.undo) game.loop = { undo: game.undo };
     this.automaticInARow = 0;
     return true;
   }

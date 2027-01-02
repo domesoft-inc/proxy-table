@@ -184,10 +184,11 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       return copiableValuesOf(state, lib, obj) ? null : 'A face-down token cannot be copied here.';
     }
     case 'separate': {
-      const where = c.onBattlefield(op.obj);
+      // (Of a pile of triggers those taken out resolve first, piles.ts.)
+      const where = findObject(state, op.obj)?.zone === 'stack' ? null : c.onBattlefield(op.obj);
       if (where) return where;
       const many = howMany(findObject(state, op.obj));
-      if (many < 2) return 'That is one card, not a stack of tokens.';
+      if (many < 2) return 'That is only one, not a stack of many.';
       return inRange(op.n, 1, many - 1) ? null : 'Take out 1 to ' + (many - 1) + ' of them.';
     }
     case 'merge': {

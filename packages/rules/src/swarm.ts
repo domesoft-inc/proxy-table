@@ -12,7 +12,7 @@ import { freshId } from './freshIds.js';
 import type { AbilityIR } from './ir.js';
 import { newId } from './rng.js';
 import type { ContinuousEffect, DelayedTrigger, GameObject, GameState, ObjId, Target } from './state.js';
-import { findObject, howMany, isSummoningSick, MAX_BATTLEFIELD, readTurnLog, tally, turnLog } from './state.js';
+import { findObject, howMany, isSummoningSick, MAX_BATTLEFIELD, readTurnLog, stamp, tally, turnLog } from './state.js';
 
 /** The most tokens a table holds, all swarms together: 2^53 - 1, the last whole number that is exact in JavaScript and JSON. */
 export const MAX_SWARM = Number.MAX_SAFE_INTEGER;
@@ -20,10 +20,8 @@ export const MAX_SWARM = Number.MAX_SAFE_INTEGER;
 export const LOOSE = 20;
 /** So many alike on their own become a swarm (gather). */
 export const CROWD = 100;
-/** How often one ability triggers for a swarm at most: each time is an object on the stack. The log says so when it is fewer than it should be. */
+/** The most tokens of a swarm that are told apart at once: to choose from, to block with, to draw lots for. */
 export const MAX_SWARM_TRIGGERS = 100;
-/** An army no greater than this is no more than a table of single tokens may hold (MAX_BATTLEFIELD): what happens for each of it happens as often as it would for those. */
-export const oneByOne = (many: number): number => (many <= MAX_BATTLEFIELD ? many : Math.min(many, MAX_SWARM_TRIGGERS));
 
 /** A token that was just made stands for so many: what was said of its making says so too, for whoever counts tokens. */
 export function madeMany(state: GameState, obj: GameObject, n: number): void {
@@ -165,6 +163,13 @@ export function separate(state: GameState, id: ObjId, n: number): ObjId | null {
   setMany(other, rest);
   setMany(obj, n);
   state.objects[to] = other;
+  // A pile of triggers (piles.ts): the others are next to resolve after it.
+  if (obj.zone === 'stack') {
+    const at = state.zones.stack.indexOf(id);
+    state.zones.stack.splice(at, 0, to);
+    for (const above of state.zones.stack.slice(at + 1)) (state.objects[above] as GameObject).timestamp = stamp(state);
+    return to;
+  }
   state.zones.battlefield.splice(state.zones.battlefield.indexOf(id) + 1, 0, to);
   speakAlso(state, id, to, true);
   for (const part of [state.combatRules, state.shields, state.turn.log]) nameBeside(part, id, to, rest);
@@ -365,8 +370,8 @@ function idsSpokenOf(state: GameState): Set<string> {
 }
 
 /** Nothing is being asked, cast, resolved or fought that could name one of the tokens. */
-const atRest = (state: GameState): boolean => state.stage === 'playing' && state.pending === null && state.casting === null && state.agenda.length === 0 && state.pendingTriggers.length === 0
-  && state.zones.stack.length === 0 && state.turn.combat === null && state.loops?.run === undefined;
+const atRest = (state: GameState, onStack = false): boolean => state.stage === 'playing' && state.pending === null && state.casting === null && state.agenda.length === 0 && state.pendingTriggers.length === 0
+  && (onStack || state.zones.stack.length === 0) && state.turn.combat === null && state.loops?.run === undefined;
 
 /** All that tells a token from another but its id, its time stamp and how many it stands for (gather). */
 function lookOf(state: GameState, o: GameObject, entered: ReadonlySet<ObjId>, counted: ReadonlyMap<ObjId, string>): string {
@@ -382,11 +387,13 @@ export type MakesMana = (id: ObjId) => boolean;
  * Makes one swarm of tokens that came one by one, once more than CROWD are alike: a table with hundreds
  * of them stays as quick as any. LOOSE stay on their own. Alike is alike in everything but id, time stamp
  * and, past summoning sickness (CR 302.6), the turn it came; and nothing on the table may speak of one of
- * them. Only for a table at rest: a question, a spell or a combat may name any of them.
+ * them. Only for a table at rest: a question, a spell or a combat may name any of them. since: between two of a pile of
+ * triggers (piles.ts), where what waits on the stack is looked through for names like all the rest; a swarm that came since this
+ * time stamp takes in those that come after it.
  */
-export function gather(state: GameState, mana: MakesMana = () => false): void {
-  if (!atRest(state) || state.zones.battlefield.length <= CROWD) return;
-  const alone = state.zones.battlefield.map((id) => state.objects[id] as GameObject).filter((o) => o.many === undefined && canSwarm(o));
+export function gather(state: GameState, mana: MakesMana = () => false, since?: number): void {
+  if (!atRest(state, since !== undefined) || state.zones.battlefield.length <= CROWD) return;
+  const alone = state.zones.battlefield.map((id) => state.objects[id] as GameObject).filter((o) => (o.many === undefined || (since !== undefined && o.timestamp >= since)) && canSwarm(o));
   if (alone.length <= CROWD) return;
   const named = idsSpokenOf(state);
   const entered = new Set(state.turn.log?.entered ?? []);
@@ -394,7 +401,9 @@ export function gather(state: GameState, mana: MakesMana = () => false): void {
   const alike = new Map<string, GameObject[]>();
   for (const o of alone) {
     if (named.has(o.id)) continue;
-    const { echoTurn, ...rest } = o;   // (Of an earlier turn it says nothing any more.)
+    // (A swarm has the uses of all its tokens together: with any it stays as it is.)
+    if (o.many !== undefined && counted.has(o.id)) continue;
+    const { echoTurn, many: _many, ...rest } = o;   // (Of an earlier turn it says nothing any more.)
     const key = JSON.stringify({ ...rest, id: '', timestamp: 0, controlSinceTurn: isSummoningSick(state, o) ? o.controlSinceTurn : 0 }) + entered.has(o.id) + (echoTurn === state.turn.number) + (counted.get(o.id) ?? '');
     const same = alike.get(key);
     if (same) same.push(o); else alike.set(key, [o]);
@@ -402,9 +411,11 @@ export function gather(state: GameState, mana: MakesMana = () => false): void {
   const gone = new Set<ObjId>();
   for (const same of alike.values()) {
     if (same.length <= CROWD) continue;
-    const [one, ...others] = same.slice(looseOf(same[0] as GameObject, mana));
+    const rest = [...same.filter((o) => o.many === undefined).slice(looseOf(same[0] as GameObject, mana)), ...same.filter((o) => o.many !== undefined)];
+    const one = since === undefined ? rest[0] : rest.find((o) => o.many !== undefined) ?? rest.at(-1);
     if (!one) continue;
-    setMany(one, 1 + others.length);
+    const others = rest.filter((o) => o !== one);
+    setMany(one, tally(rest));
     // (Each of them had its own use of "only once each turn": the swarm has all of those.)
     const counts = state.turn.log?.counts ?? {};
     for (const key of Object.keys(counts)) if (key.startsWith(one.id + ':') && key.endsWith(DONE)) counts[key] = (counts[key] as number) * (1 + others.length);

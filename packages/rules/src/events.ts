@@ -121,7 +121,7 @@ export type EventBody =
   | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true; with?: number; many?: number }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */
   /** x: on a cast, the value announced for the spell's X (CR 601.2b). */
-  | { k: 'cast' | 'activate' | 'trigger'; obj: ObjId; controller: Seat; x?: number }
+  | { k: 'cast' | 'activate' | 'trigger'; obj: ObjId; controller: Seat; x?: number; /** It triggered so many times, as one object on the stack (piles.ts). */ many?: number }
   /** A stack object resolved (CR 608), was countered (CR 701.6), or was removed for having no legal target (CR 608.2b). */
   | { k: 'resolve' | 'countered' | 'fizzled'; obj: ObjId }
   /** The last chapter ability of a Saga has resolved (CR 715.2e). */
@@ -135,7 +135,7 @@ export type EventBody =
   | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix';
       /** Paid as this permanent entered: it was not there yet (CR 614.12). */
       asEnters?: ObjId;
-      /** Lost to damage of a source that stands for many: what each of them dealt, as in 'damage'. Each of them made the player lose life once. */
+      /** Lost to damage of a source that stands for many: what each of them dealt, as in 'damage'. Each of them made the player lose life once. Also of life gained so many times at once. */
       shares?: [n: number, tokens: number][] }
   /** A player drew n cards (CR 121); the cards themselves are zone events visible to the drawer. */
   | { k: 'draw'; seat: Seat; n: number }

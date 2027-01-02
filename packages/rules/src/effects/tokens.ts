@@ -12,7 +12,7 @@ import { withExceptions } from '../copies.js';
 import { copiableValuesOf, otherFace } from '../copyValues.js';
 import type { CopiableValues, Derived, GameObject, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
 import { MAX_BATTLEFIELD, findObject, howMany, objectsIn, opponentsOf, readTurnLog, tally, turnLog } from '../state.js';
-import { canSwarm, MAX_SWARM, standForRest } from '../swarm.js';
+import { canSwarm, CROWD, LOOSE, MAX_SWARM, standForRest } from '../swarm.js';
 import { makePrompt } from '../agenda.js';
 import { seatWord } from '../turnOrder.js';
 import * as zones from '../zones.js';
@@ -337,12 +337,15 @@ export function makeTokens(run: Run, step: Extract<StepIR, { op: 'token' }>, ans
       if (!told && !tokenHasHost(run, g.def, seat)) continue;
       const left = Math.max(0, MAX_BATTLEFIELD - state.zones.battlefield.length);
       const making = Math.min(g.n, MAX_TOKENS, room, left, MAX_SWARM - tally(state.zones.battlefield.map((id) => state.objects[id] ?? {})));
-      const lot = zones.createToken(state, lib, g.def, seat, { n: making, tapped: !g.added && step.tapped === true, attacking: g.added ? null : attacking, beside: [...others, ...made], ...(step.enters && !g.added && withN > 0 ? { counters: { kind: step.enters.kind, n: withN } } : {}) });
+      const create = (k: number): ObjId[] => zones.createToken(state, lib, g.def, seat, { n: k, tapped: !g.added && step.tapped === true, attacking: g.added ? null : attacking, beside: [...others, ...made], ...(step.enters && !g.added && withN > 0 ? { counters: { kind: step.enters.kind, n: withN } } : {}) });
+      // While a pile of triggers resolves (piles.ts) a crowd comes as one that stands for many, or the next of the pile would find the table full.
+      const few = state.piles !== undefined && making > CROWD ? LOOSE + 1 : making;
+      const lot = create(few);
       // More than are made one by one: the last of them stands for all the others (swarm.ts).
       const last = findObject(state, lot[lot.length - 1] ?? '');
-      if (last && g.n > making && !step.attachTo && canSwarm(last) && !chars(state, lib, last.id).subtypes.includes('Aura')) {
-        standForRest(state, last, g.n - making + 1);
-      }
+      if (last && g.n > few && !step.attachTo && canSwarm(last) && !chars(state, lib, last.id).subtypes.includes('Aura')) {
+        standForRest(state, last, g.n - few + 1);
+      } else if (few < making) lot.push(...create(making - few));
       made.push(...lot);
     }
   }

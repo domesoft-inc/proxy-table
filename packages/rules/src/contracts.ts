@@ -470,6 +470,8 @@ export interface StackItemView {
   inProgress: boolean;
   /** A copy of a spell (CR 707.10): not a card, and it ceases to exist when it leaves the stack. Absent otherwise. */
   copy?: true;
+  /** It triggered so many times: one item for all of them (piles.ts). Absent for one. */
+  many?: number;
 }
 
 export type CombatView = CombatState;

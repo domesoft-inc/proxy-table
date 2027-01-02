@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { act, sit, spectate } from '../../testkit.js';
 import { defaultMove, lastView, rulesCards, rulesDeck, rulesRegistry, type RulesMsg } from './testkit.js';
 
-function looping() {
+function looping(text = '{0}: You gain 1 life.', rounds = 3) {
   const { reg, clock } = rulesRegistry(5);
   const room = reg.create('LOOP', 'rules')!;
   const people = ['Ann', 'Bob', 'Cam'].map((name) => sit(room, name));
   for (const [s, p] of people.entries()) {
-    const cards = rulesCards('S' + s).map((c) => (c.typeLine.includes('Creature') ? { ...c, text: '{0}: You gain 1 life.' } : c));
+    const cards = rulesCards('S' + s).map((c) => (c.typeLine.includes('Creature') ? { ...c, text } : c));
     act(room, p, { t: 'rulesCards', cards, reset: true } as never);
     act(room, p, rulesDeck('S' + s));
   }
@@ -29,7 +29,7 @@ function looping() {
   advance(() => view(me).turn.step === 'main1' && view(me).turn.priority === me && view(me).myPrompt === null);
   const mite = view(me).hand.find((o) => o.rules?.types.includes('creature'))!;
   does(me, { t: 'fix', op: { op: 'move', obj: mite.id, to: 'battlefield', pos: 'top', controller: me, tapped: false } });
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < rounds; i++) {
     does(me, view(me).myActions.find((h) => h.action.t === 'activate')!.action);
     advance(() => view(me).stack.length === 0 && view(me).turn.priority === me && view(me).myPrompt === null);
   }
@@ -57,6 +57,25 @@ describe('a loop repeated in a room', () => {
     expect(t.view(t.others[0]!).myPrompt).toBeNull();
     expect(t.view(t.me).loop).toBeDefined();
   });
+
+  it('a great pile of triggers that is played in parts is taken back in one go too', () => {
+    const t = looping("Whenever a token you control becomes tapped, put a +1/+1 counter on this creature. Then you gain life equal to this creature's power.\n{0}: Tap all tokens you control.", 0);
+    const def = { values: { name: 'Newt', manaCost: [], colors: ['U'], supertypes: [], types: ['creature'], subtypes: ['Newt'], power: { n: 1, star: false }, toughness: { n: 1, star: false }, loyalty: null, abilities: [] }, def: null };
+    for (let i = 0; i < 11; i++) t.does(t.me, { t: 'fix', op: { op: 'token', def, controller: t.me, n: 100, tapped: false } });
+    t.does(t.me, t.view(t.me).myActions.find((h) => h.action.t === 'activate')!.action);
+    const triggers = (): number => t.view(t.me).stack.reduce((n, s) => n + (s.kind === 'triggered' ? s.many ?? 1 : 0), 0);
+    for (let i = 0; i < 60 && t.life() === 40; i++) {
+      const seat = t.view(0).waiting[0]!.seat;
+      if (triggers() > 0) expect(triggers()).toBe(1100);
+      t.does(seat, defaultMove(t.view(seat)));
+    }
+    const last = t.others[1]!;
+    t.clock.advance(60_000);
+    expect(triggers()).toBe(0);
+    expect(t.life()).toBeGreaterThan(1100 * 550);
+    act(t.room, t.people[last]!, { t: 'undo' });
+    expect([t.life(), triggers()]).toEqual([40, 1100]);
+  }, 120_000);
 
   it('cannot be taken back once somebody said they can respond', () => {
     const t = looping();

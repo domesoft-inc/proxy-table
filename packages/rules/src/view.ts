@@ -367,6 +367,7 @@ const viewNow: ViewModule['viewFor'] = (state, lib, seat) => {
     }
     return {
       id: obj.id,
+      ...(obj.many === undefined ? {} : { many: obj.many }),
       kind: s.kind,
       controller: obj.controller,
       source,
