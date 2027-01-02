@@ -4,17 +4,14 @@ import { expect, it } from 'vitest';
 
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
+import { readTable as table } from './testing/checks.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, fight, pick, playedWhole, readings, say, sizeOf as size, wood, written, zonesOf as where } from './testing/play.js';
+import { aimAt, both, countersOf, fight, pick, readings, say, sizeOf as size, wood, written, zonesOf as where } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 
 const host = (text: string, pt?: string, cost = '{1}', name = 'Test Host'): CardSpec => written(name, pt ? 'Creature \u{2014} Ox' : 'Enchantment', cost, text, pt ? { pt } : {});
 const elk = (name = 'Test Elk', p = 2, t = 2): CardSpec => creature(name, '{G}', p, t, { subtypes: ['Elk'] });
-const table = (mine: CardSpec[], hand: CardSpec[] = [], theirs: CardSpec[] = [], more: Parameters<typeof playedWhole>[0] = {}): PlayTable => {
-  for (const c of [...mine, ...hand]) expect(readings(c).every((r) => r === 'understood')).toBe(true);
-  return playedWhole({ battlefield: [mine, theirs], hands: [hand, []], libraries: [wood('A'), wood('B')], turn: { active: 0, step: 'main1', priority: 0 }, ...more });
-};
 const life = (t: PlayTable, seat: number): number => t.sc.state.players[seat]?.life as number;
 const there = (t: PlayTable, name: string): number => t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.tokenDef?.values.name === name).length;
 

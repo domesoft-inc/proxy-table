@@ -5,15 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from '../effects.js';
 import type { AbilityIR } from '../ir.js';
+import { one } from '../testing/checks.js';
 import { compileText } from './compile.js';
 import { explainAbility } from './explain.js';
 import { withoutSpans } from './testing.js';
 
-const one = (text: string, isSpell = false): AbilityIR => {
-  const abs = compileText(text, { isSpell });
-  expect(abs, text).toHaveLength(1);
-  return abs[0] as AbilityIR;
-};
 /** Understood, carried out by the engine, and explained in words that read back to the same thing. */
 const sound = (text: string, isSpell = false): AbilityIR => {
   const a = one(text, isSpell);

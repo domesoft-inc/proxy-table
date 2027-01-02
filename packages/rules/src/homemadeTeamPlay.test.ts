@@ -6,16 +6,12 @@ import type { Card } from '@proxytable/shared';
 import { payableWith } from './castWays.js';
 import { castProblem } from './casting.js';
 import { waitingOn } from './engine.js';
+import { allUnderstood as understood } from './testing/checks.js';
 import { compileCard, compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { fight, aimAt, both, playTable, readings, say, written, board as on, now as of, renamed as again, type Chooser, type PlayTable } from './testing/play.js';
+import { fight, aimAt, both, playTable, say, written, board as on, now as of, renamed as again, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
-const understood = (c: CardSpec, text: string): CardSpec => {
-  expect(readings(c), text).toStrictEqual(readings(c).map(() => 'understood'));
-  if (text !== '') expect(c.extra.length, text).toBeGreaterThan(0);
-  return c;
-};
 const card = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => understood(written(name, type, cost, text, pt === undefined ? {} : { pt }), text);
 const among = (names: string[], c: CardSpec): CardSpec => understood({ ...c, extra: compileCard({ ...c.card, cmc: 0, printings: [] } as unknown as Card, null, { names }).faces[0]?.abilities ?? [] }, c.card.text);
 const bear = card('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');

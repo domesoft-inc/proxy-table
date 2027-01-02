@@ -3,17 +3,12 @@
 // to the same thing, and that wording with anything left over stays unread.
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from '../effects/automatic.js';
-import type { AbilityIR } from '../ir.js';
+import { one } from '../testing/checks.js';
 import { compileText } from './compile.js';
 import { explainAbility } from './explain.js';
 
 const strip = (x: unknown): unknown => (Array.isArray(x) ? x.map(strip)
   : x !== null && typeof x === 'object' ? Object.fromEntries(Object.entries(x).filter(([k]) => k !== 'span').map(([k, v]) => [k, strip(v)])) : x);
-const one = (text: string, isSpell = false): AbilityIR => {
-  const got = compileText(text, { isSpell });
-  expect(got, text).toHaveLength(1);
-  return got[0] as AbilityIR;
-};
 /** Read whole, carried out by the engine, and explained in words that read back to the same ability. */
 const reads = (text: string, isSpell = false): unknown => {
   const a = one(text, isSpell);

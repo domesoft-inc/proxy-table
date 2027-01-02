@@ -9,6 +9,7 @@ import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import type { GameState, Seat } from './state.js';
 import { mainOf } from './testing/advance.js';
+import { reach } from './testing/checks.js';
 import { aimAt, both, pick, playTable, say, written, type PlayTable, readCard, kinds, castWayOrThrow as way } from './testing/play.js';
 import { manaWords as words } from './testing/reading.js';
 import { asCommander, basic, type CardSpec } from './testing/scenario.js';
@@ -18,11 +19,7 @@ import { eventsFor, viewFor } from './view.js';
 const vanilla = (name: string, cost = '{1}{G}', pt = '2/2'): CardSpec => written(name, 'Creature — Beast', cost, '', { pt });
 const jab = (name = 'Test Jab'): CardSpec => readCard(name, 'Instant', '{R}', '~ deals 1 damage to any target.'.replace('~', name));
 const deck = (n = 12, tag = ''): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + tag + i));
-const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => {
-  const events = t.d.run(done, 4000);
-  expect(done(t.sc.state), 'the game did not get there').toBe(true);
-  return events;
-};
+const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => reach(t, done, 4000);
 const offered = (t: PlayTable, seat: Seat, kind: 'cast' | 'playLand', name: string): boolean =>
   legalActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === kind && h.obj === t.sc.id(name));
 /** The last payment asked: its mana and what the prompt says changed it. */

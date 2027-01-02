@@ -7,6 +7,7 @@ import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { GameState, Seat } from './state.js';
 import { mainOf } from './testing/advance.js';
+import { reach } from './testing/checks.js';
 import { aimAt, both, fight, pick, playTable, playedWhole, say, written, type Chooser, type PlayTable, readCard, countersOf, keywordsOf as keywords, kinds, powerOf as power, renamed as named, spareForests as deck } from './testing/play.js';
 import { manaWords as words } from './testing/reading.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
@@ -14,11 +15,7 @@ import { basic, placed, type CardSpec } from './testing/scenario.js';
 /** A written card every ability of which the engine carries out by itself. */
 const vanilla = (name: string, pt: string): CardSpec => written(name, 'Creature — Beast', '{1}{G}', '', { pt });
 /** Everybody takes their default until done holds. */
-const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => {
-  const events = t.d.run(done, 4000);
-  expect(done(t.sc.state), 'the game did not get there').toBe(true);
-  return events;
-};
+const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => reach(t, done, 4000);
 const riotQuestion = (p: { body: { k: string; text?: string } }): boolean => p.body.k === 'yesNo' && /^Riot:/.test(p.body.text ?? '');
 
 describe('riot (CR 702.136)', () => {

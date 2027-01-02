@@ -3,14 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from '../effects.js';
 import type { AbilityIR, StepIR } from '../ir.js';
-import { compileText } from './compile.js';
+import { one } from '../testing/checks.js';
 import { explainAbility } from './explain.js';
 
-const one = (text: string, isSpell = false): AbilityIR => {
-  const got = compileText(text, { isSpell });
-  expect(got, text).toHaveLength(1);
-  return got[0] as AbilityIR;
-};
 const steps = (a: AbilityIR): StepIR[] => (a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered' ? a.effect.steps : []);
 const mods = (a: AbilityIR): unknown[] => steps(a).flatMap((s) => (s.op === 'become' ? s.mods.map((m) => [m.layer, m.modify.k]) : []));
 

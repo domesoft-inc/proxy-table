@@ -7,6 +7,7 @@ import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import { defaultStops, type GameState, type Seat } from './state.js';
 import { mainOf } from './testing/advance.js';
+import { reach } from './testing/checks.js';
 import { expectDefaultsValid } from './testing/harness.js';
 import { fight, pick, playTable, written, type PlayTable, readCard, kinds, now as d, spareForests as deck } from './testing/play.js';
 import { placed, type CardSpec } from './testing/scenario.js';
@@ -14,11 +15,7 @@ import { viewFor } from './view.js';
 
 /** A written card every ability of which the engine carries out by itself. */
 const vanilla = (name: string, pt: string): CardSpec => written(name, 'Creature — Beast', '{1}{G}', '', { pt });
-const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => {
-  const events = t.d.run(done, 6000);
-  expect(done(t.sc.state), 'the game did not get there').toBe(true);
-  return events;
-};
+const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => reach(t, done, 6000);
 /** The index of the ability a keyword stands for (builtin.ts gives it the origin 'rule'). */
 const ruleAbility = (t: PlayTable, name: string, rule: string): number =>
   d(t, name).abilities.findIndex((a) => a.ir.kind === 'activated' && a.origin.k === 'rule' && a.origin.rule === rule);

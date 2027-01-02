@@ -4,17 +4,14 @@
 import { expect, it } from 'vitest';
 
 import { advance } from './testing/advance.js';
+import { readTable as table } from './testing/checks.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, countersOf, fight, playedWhole, readings, say, wood, written, zoneOf as inZone } from './testing/play.js';
+import { aimAt, countersOf, fight, say, written, zoneOf as inZone } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 
 const host = (text: string, pt?: string, cost = '{1}'): CardSpec => written('Test Host', pt ? 'Creature \u{2014} Ox' : 'Enchantment', cost, text, pt ? { pt } : {});
 const elk = (name = 'Test Elk'): CardSpec => creature(name, '{G}', 2, 2, { subtypes: ['Elk'] });
-const table = (mine: CardSpec[], hand: CardSpec[] = [], theirs: CardSpec[] = [], more: Parameters<typeof playedWhole>[0] = {}): PlayTable => {
-  for (const c of [...mine, ...hand]) expect(readings(c).every((r) => r === 'understood')).toBe(true);
-  return playedWhole({ battlefield: [mine, theirs], hands: [hand, []], libraries: [wood('A'), wood('B')], turn: { active: 0, step: 'main1', priority: 0 }, ...more });
-};
 const nextTurn = (t: PlayTable, choose = say(false)): void => { const n = t.sc.state.turn.number; advance(t, (s) => s.turn.number > n && s.turn.step === 'main1', choose); };
 const plus = (t: PlayTable, name: string): number => countersOf(t, name);
 

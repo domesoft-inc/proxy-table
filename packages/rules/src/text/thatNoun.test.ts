@@ -3,15 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from '../effects/automatic.js';
 import type { AbilityIR, StepIR } from '../ir.js';
+import { one } from '../testing/checks.js';
 import { compileText } from './compile.js';
 import { explainAbility } from './explain.js';
 import { settleThat } from './settleThat.js';
 
-const one = (text: string, isSpell = false): AbilityIR => {
-  const got = compileText(text, { isSpell });
-  expect(got, text).toHaveLength(1);
-  return got[0]!;
-};
 const steps = (a: AbilityIR): StepIR[] => (a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered' ? a.effect.steps : []);
 
 describe('"that <noun>" after an instruction about something the noun does not fit', () => {

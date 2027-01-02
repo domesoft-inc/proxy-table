@@ -3,14 +3,10 @@
 // chosen type" (CR 106.6).
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from '../effects/automatic.js';
+import { one } from '../testing/checks.js';
 import { compileText } from './compile.js';
 import { explainAbility } from './explain.js';
 
-const one = (text: string, isSpell = false) => {
-  const got = compileText(text, { isSpell });
-  expect(got, text).toHaveLength(1);
-  return got[0]!;
-};
 const targets = (text: string, isSpell = true): unknown[] => [...JSON.stringify(one(text, isSpell)).matchAll(/"req":(\{.*?"text":"[^"]*"(?:,"apart":true)?\})/g)].map((m) => JSON.parse(m[1] as string));
 
 describe('"another target" after an earlier target (CR 115.3)', () => {

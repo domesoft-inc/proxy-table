@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import { advance } from './testing/advance.js';
+import { readTable as table } from './testing/checks.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { aimAt, both, countersOf, fight, pick, playedWhole, readings, say, written, option, sizeOf as size, zonesOf as where } from './testing/play.js';
 import { compileCard, learnNames } from './text/compile.js';
@@ -15,10 +16,6 @@ const wood = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => 
 const host = (text: string, pt?: string, cost = '{1}', name = 'Test Host'): CardSpec => written(name, pt ? 'Creature \u{2014} Ox' : 'Enchantment', cost, text, pt ? { pt } : {});
 const elk = (name = 'Test Elk', p = 2, t = 2): CardSpec => creature(name, '{G}', p, t, { subtypes: ['Elk'] });
 const bolt = (): CardSpec => written('Test Bolt', 'Instant', '{1}', 'Destroy target creature.');
-const table = (mine: CardSpec[], hand: CardSpec[] = [], theirs: CardSpec[] = [], more: Parameters<typeof playedWhole>[0] = {}): PlayTable => {
-  for (const c of [...mine, ...hand]) expect(readings(c).every((r) => r === 'understood')).toBe(true);
-  return playedWhole({ battlefield: [mine, theirs], hands: [hand, []], libraries: [wood('A'), wood('B')], turn: { active: 0, step: 'main1', priority: 0 }, ...more });
-};
 const life = (t: PlayTable, seat: number): number => t.sc.state.players[seat]?.life as number;
 /** The seat that was asked to choose targets. */
 const choosers = (t: PlayTable): number[] => t.asked.filter((p) => p.body.k === 'targets').map((p) => p.seat);

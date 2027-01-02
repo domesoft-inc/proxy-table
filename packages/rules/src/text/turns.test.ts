@@ -3,15 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import type { AbilityIR, StaticIR, StepIR } from '../ir.js';
 import { isAutomatic } from '../effects.js';
+import { one } from '../testing/checks.js';
 import { compileText } from './compile.js';
 import { explainAbility } from './explain.js';
 import { withoutSpans } from './testing.js';
 
-const one = (text: string, isSpell = false): AbilityIR => {
-  const abs = compileText(text, { isSpell });
-  expect(abs, text).toHaveLength(1);
-  return abs[0] as AbilityIR;
-};
 const steps = (a: AbilityIR): StepIR[] => (a.kind === 'spell' || a.kind === 'activated' || a.kind === 'triggered' ? a.effect.steps : []);
 const mods = (a: AbilityIR): StaticIR[] => (a.kind === 'static' ? a.mods : []);
 /** Understood, carried out by the engine, and explained in words that read back to the same thing. */

@@ -4,15 +4,11 @@
 import { describe, expect, it } from 'vitest';
 import type { AbilityIR } from '../ir.js';
 import { isAutomatic } from '../effects/automatic.js';
+import { one } from '../testing/checks.js';
 import { compileText } from './compile.js';
 import { explainAbility } from './explain.js';
 import { withoutSpans } from './testing.js';
 
-const one = (text: string, isSpell = false): AbilityIR => {
-  const irs = compileText(text, { isSpell });
-  expect(irs, text).toHaveLength(1);
-  return irs[0] as AbilityIR;
-};
 const manual = (ir: AbilityIR): string[] => [...JSON.stringify(ir).matchAll(/"op":"manual","text":"([^"]*)"/g)].map((m) => m[1] as string);
 
 describe('read, and read back from their own explanation', () => {

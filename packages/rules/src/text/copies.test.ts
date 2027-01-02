@@ -4,14 +4,10 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from '../effects.js';
 import type { AbilityIR } from '../ir.js';
+import { one } from '../testing/checks.js';
 import { compileText } from './compile.js';
 import { explainAbility } from './explain.js';
 
-const one = (text: string, isSpell = false): AbilityIR => {
-  const got = compileText(text, { isSpell });
-  expect(got, text).toHaveLength(1);
-  return got[0] as AbilityIR;
-};
 const bare = (a: AbilityIR): string => JSON.stringify(a, (k, v: unknown) => (k === 'span' || k === 'text' || k === 'texts' ? undefined : v));
 const steps = (a: AbilityIR): unknown[] => (a.kind === 'spell' || a.kind === 'triggered' || a.kind === 'activated' ? a.effect.steps : []);
 

@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from '../../effects.js';
 import type { AbilityIR } from '../../ir.js';
+import { one } from '../../testing/checks.js';
 import { compileText } from '../compile.js';
 import { explainAbility } from '../explain.js';
 
 const bare = (a: AbilityIR): unknown => { const { conf: _c, span: _s, why: _w, ...rest } = a as AbilityIR & { why?: string; span?: unknown }; return rest; };
-const one = (text: string, isSpell = false): AbilityIR => {
-  const got = compileText(text, { isSpell });
-  expect(got, text).toHaveLength(1);
-  return got[0] as AbilityIR;
-};
 const B = { kind: 'color', c: 'B' } as const;
 const G = { kind: 'color', c: 'G' } as const;
 

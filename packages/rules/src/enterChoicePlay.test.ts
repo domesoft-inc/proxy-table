@@ -13,6 +13,7 @@ import { spellCostChanges } from './playerRules.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameState, Seat } from './state.js';
 import { fix, mainOf } from './testing/advance.js';
+import { reach } from './testing/checks.js';
 import { aimAt, both, playTable, written, type Chooser, type PlayTable, readCard, keywordsOf as keywords, kinds, spareForests as deck } from './testing/play.js';
 import { type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
@@ -23,11 +24,7 @@ import { viewFor } from './view.js';
 const creature = (name: string, type: string, pt: string, cost = '{1}{G}'): CardSpec => written(name, 'Creature — ' + type, cost, '', { pt });
 const pt = (t: PlayTable, name: string): string => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return d.power + '/' + d.toughness; };
 const chosen = (t: PlayTable, name: string) => chosenOf(t.sc.find(name));
-const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => {
-  const events = t.d.run(done, 6000);
-  expect(done(t.sc.state), 'the game did not get there').toBe(true);
-  return events;
-};
+const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => reach(t, done, 6000);
 /** The question asked as a permanent enters. */
 const entering = (p: Prompt): boolean => /^making a choice as /.test(p.title);
 const color = (c: 'W' | 'U' | 'B' | 'R' | 'G'): Chooser => (p) => (entering(p) && p.body.k === 'chooseColor' ? { k: 'chooseColor', color: c } : undefined);

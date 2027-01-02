@@ -5,18 +5,14 @@ import type { Card } from '@proxytable/shared';
 import { activateProblem } from './casting.js';
 import { chars } from './characteristics.js';
 import type { AbilityIR } from './ir.js';
+import { allUnderstood as understood } from './testing/checks.js';
 import { compileCard, compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, board as on, both, now as of, option as mode, playTable, readings, renamed as again, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, board as on, both, now as of, option as mode, playTable, renamed as again, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { quantity } from './triggers.js';
 import { eventsFor, viewFor } from './view.js';
 
-const understood = (c: CardSpec, text: string): CardSpec => {
-  expect(readings(c), text).toStrictEqual(readings(c).map(() => 'understood'));
-  if (text !== '') expect(c.extra.length, text).toBeGreaterThan(0);
-  return c;
-};
 const card = (name: string, type: string, cost: string, text: string, pt?: string): CardSpec => understood(written(name, type, cost, text, pt === undefined ? {} : { pt }), text);
 /** The same, read in a pool that has cards of these names. */
 const among = (names: string[], c: CardSpec): CardSpec => understood({ ...c, extra: compileCard({ ...c.card, cmc: 0, printings: [] } as unknown as Card, null, { names }).faces[0]?.abilities ?? [] }, c.card.text);
