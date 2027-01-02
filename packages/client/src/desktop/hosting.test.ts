@@ -6,6 +6,7 @@ const STATUS = JSON.stringify({ BackendState: 'Running', Self: { DNSName: 'den.f
 function world(options: { status?: string | null; hosts?: string[]; approveFirst?: boolean; says?: string; portTaken?: boolean } = {}) {
   const up = new Set<string>();
   const log: string[] = [];
+  const envs: Record<string, string>[] = [];
   let funnelSays: (line: string) => void = () => {};
   const exits: { server?: (code: number | null) => void; funnel?: (code: number | null) => void } = {};
   const child = (name: string, onKill: () => void): Child => ({
@@ -21,6 +22,7 @@ function world(options: { status?: string | null; hosts?: string[]; approveFirst
     },
     async startServer(env, onExit) {
       log.push(`server ${env.HOST}:${env.PORT}`);
+      envs.push(env);
       exits.server = onExit;
       if (!options.portTaken) up.add('ws://127.0.0.1:8787/ws');
       return child('server', () => up.delete('ws://127.0.0.1:8787/ws'));
@@ -37,7 +39,7 @@ function world(options: { status?: string | null; hosts?: string[]; approveFirst
   const hosting = createHosting({ shell, probe: async (url) => up.has(url), hosts: () => options.hosts ?? [], sleep: async () => {} });
   const steps: string[] = [];
   hosting.onChange(() => steps.push(hosting.state.step));
-  return { hosting, log, up, steps, exits, funnelSays: (line: string) => funnelSays(line) };
+  return { hosting, log, envs, up, steps, exits, funnelSays: (line: string) => funnelSays(line) };
 }
 
 describe('hosting a game', () => {
@@ -46,6 +48,12 @@ describe('hosting a game', () => {
     await w.hosting.start();
     expect(w.log).toEqual(['server 127.0.0.1:8787', 'funnel 8787']);
     expect(w.hosting.state).toEqual({ step: 'on', address: 'den.fox-hare.ts.net', listed: false });
+  });
+
+  it('raises the limits for one address, since through the funnel everyone comes from the same one', async () => {
+    const w = world();
+    await w.hosting.start();
+    expect(w.envs).toEqual([expect.objectContaining({ MAX_SOCKETS_PER_ADDRESS: '200', MAX_ROOM_CREATES_PER_MINUTE: '60' })]);
   });
 
   it('knows when the address is already in the group\'s list, however it is written there', async () => {

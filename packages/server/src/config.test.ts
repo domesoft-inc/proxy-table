@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readConfig } from './config.js';
+import { LIMIT_VARIABLES, readConfig } from './config.js';
+import { DEFAULT_MAX_PLAYMAT_BYTES_PER_ROOM } from './playmats.js';
 
 type Env = Record<string, string | undefined>;
 const errorsFor = (env: Env): string[] => {
@@ -48,6 +50,13 @@ describe('readConfig', () => {
       }
     },
   );
+
+  it('has every limit in the table for hosts, with the real default for playmats', () => {
+    const doc = readFileSync(new URL('../../../docs/PLAYING.md', import.meta.url), 'utf8');
+    const row = (name: string): string | undefined => doc.split('\n').find((line) => line.startsWith(`| \`${name}\` |`));
+    for (const [name] of LIMIT_VARIABLES) expect(row(name), name).toBeDefined();
+    expect(row('MAX_PLAYMAT_BYTES_PER_ROOM')).toContain(`| ${DEFAULT_MAX_PLAYMAT_BYTES_PER_ROOM} (`);
+  });
 
   it('reports every bad value at once', () => {
     expect(errorsFor({ PORT: 'x', MAX_ROOMS: 'y' })).toHaveLength(2);
