@@ -46,6 +46,19 @@ describe('game settings controls', () => {
     expect(sent).toEqual([{ startingLife: 20 }, { autoUntap: false }, { autoDraw: false }, { skipFirstDraw: false }]);
   });
 
+  it('let only the host choose the seats, and no fewer than are taken', () => {
+    const { panel, root, sent } = controls();
+    const seats = root.find('seats choice', (el) => el.tagName === 'select' && el.className.includes('max-players'));
+    panel.update(DEFAULT_SETTINGS, true, undefined, { host: false, seated: 3 });
+    expect([seats.value, seats.disabled]).toEqual(['4', true]);
+    panel.update({ ...DEFAULT_SETTINGS, maxPlayers: 6 }, true, undefined, { host: true, seated: 3 });
+    expect([seats.value, seats.disabled]).toEqual(['6', false]);
+    expect(seats.elements().filter((o) => !o.disabled).map((o) => o.value)).toEqual(['3', '4', '5', '6', '7', '8']);
+    seats.value = '8';
+    seats.dispatch('change');
+    expect(sent).toEqual([{ maxPlayers: 8 }]);
+  });
+
   it('are greyed out while there is no connection', () => {
     const { panel, root } = controls();
     panel.update(DEFAULT_SETTINGS, false);

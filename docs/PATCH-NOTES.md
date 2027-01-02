@@ -12,6 +12,12 @@ The app shows these to players after an update. Add a note with one command, not
 
 ## Next version
 
+### New
+
+- **Bigger tables:** The host can open up to 8 seats in Game settings. It works at free tables and in rules games.
+
+## 0.1.26
+
 ### Important
 
 - **Proxy Table Decks folder:** The app no longer updates it. Your decks are safe. To keep using it, choose it again under Open… in the deck editor.

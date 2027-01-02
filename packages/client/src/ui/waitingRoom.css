@@ -26,6 +26,10 @@
 .ptl .ptl-seated .ptl-plate[data-seat='1'] { --seat: var(--pt-accent-2, #62b2ea); }
 .ptl .ptl-seated .ptl-plate[data-seat='2'] { --seat: var(--pt-ok, #4fcf8e); }
 .ptl .ptl-seated .ptl-plate[data-seat='3'] { --seat: #c99cf2; }
+.ptl .ptl-seated .ptl-plate[data-seat='4'] { --seat: #ee86ad; }
+.ptl .ptl-seated .ptl-plate[data-seat='5'] { --seat: #c9cf5c; }
+.ptl .ptl-seated .ptl-plate[data-seat='6'] { --seat: #f07f6e; }
+.ptl .ptl-seated .ptl-plate[data-seat='7'] { --seat: #9fb0d6; }
 .ptl .ptl-seated .ptl-plate.ready { border-top-color: var(--pt-ok, #4fcf8e); }
 .ptl .ptl-seated .ptl-plate.choosing { border-top-color: var(--pt-gold, #f2c14e); }
 .ptl .ptl-seated .ptl-plate.open { justify-content: center; min-height: 262px; background: transparent; border: 2px dashed var(--pt-border, #333c4e); box-shadow: none; }

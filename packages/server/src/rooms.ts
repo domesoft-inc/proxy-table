@@ -320,7 +320,6 @@ export class Room {
 
   private addBot(level: BotLevel): string | null {
     const roster = this.game.roster();
-    if (roster.length >= LIMITS.maxPlayers) return 'The room is full.';
     const joined = this.game.join(botName(roster.map((s) => s.name), this.rng));
     if ('error' in joined) return joined.error;
     const act = (msg: AnyClientMsg): void => {
@@ -579,6 +578,7 @@ export class Room {
       mode: this.game.mode,
       host: seats[0]?.name ?? '',
       seats,
+      ...(this.game.maxPlayers === undefined ? {} : { maxPlayers: this.game.maxPlayers }),
       spectators: this.spectators.size,
       started: this.game.started,
       ...(turn === null ? {} : { turn }),

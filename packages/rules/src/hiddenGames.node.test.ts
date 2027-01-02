@@ -7,6 +7,7 @@
 // Proven able to fail: with view.ts changed to show every hand, this test names the seed, the
 // action and the card (docs/RULES-ENGINE.md, testing). RULES_PROPERTY_RUNS=300 for a long run.
 import { describe, expect, it } from 'vitest';
+import { MAX_SEATS } from './state.js';
 import { play } from './testing/games.js';
 import { written } from './testing/play.js';
 import { MEDDLING } from './testing/player.js';
@@ -32,6 +33,12 @@ describe('no seat is ever shown a card hidden from it', () => {
     expect(steps).toBeGreaterThan(RUNS * ACTIONS * 0.6);
     expect(fixes).toBeGreaterThan(RUNS);
   }, 120_000 + RUNS * 15_000);
+
+  it('holds at the biggest table too, where no other property breaks either', () => {
+    const g = play({ seed: 2100, players: MAX_SEATS, actions: ACTIONS, player: MEDDLING, secret: true });
+    expect(Object.values(g.broken).flat()).toStrictEqual([]);
+    expect(g.steps.length).toBeGreaterThan(ACTIONS * 0.6);
+  }, 120_000);
 
   // The same scan over the raw events of apply does fail: a public event can hold the id of a
   // card that is hidden by the time it is sent (returned to a hand, named by a fix). So the scan

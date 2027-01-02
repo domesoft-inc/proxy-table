@@ -446,7 +446,7 @@ export class OpponentArea {
     this.life.dataset.lifeSeat = String(p.seat);
 
     setText(this.avatar, initialOf(p.name));
-    this.avatar.dataset.seat = String(p.seat % 6);
+    this.avatar.dataset.seat = String(p.seat);
     setText(this.name, p.name);
     const pick = ui.pickSeat !== undefined;
     this.name.classList.toggle('pick-seat', pick);

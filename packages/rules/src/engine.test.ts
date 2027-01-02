@@ -101,10 +101,12 @@ describe('newGame (CR 103)', () => {
     expect(seed).toStrictEqual(seedFrom([5]));
   });
 
-  it('refuses a table of one or of five', () => {
+  it('refuses a table of one or of nine, and seats eight', () => {
     const { lib, setup } = decks(2);
-    expect(() => engine.newGame(lib, { ...setup, decks: setup.decks.slice(0, 1) }, seedFrom([1]))).toThrow(/2 to 4 players/);
-    expect(() => engine.newGame(lib, { ...setup, decks: [...setup.decks, ...setup.decks, ...setup.decks] }, seedFrom([1]))).toThrow(/2 to 4 players/);
+    expect(() => engine.newGame(lib, { ...setup, decks: setup.decks.slice(0, 1) }, seedFrom([1]))).toThrow(/2 to 8 players/);
+    expect(() => engine.newGame(lib, { ...setup, decks: Array.from({ length: 9 }, () => setup.decks[0]!) }, seedFrom([1]))).toThrow(/2 to 8 players/);
+    const eight = decks(8);
+    expect(engine.newGame(eight.lib, eight.setup, seedFrom([1])).players).toHaveLength(8);
   });
 
   it('after the mulligans the starting player is in the first main phase of turn 1; the mulligan was final', () => {

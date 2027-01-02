@@ -1,7 +1,7 @@
 // The host's controls for the computer player, in a rules room before the start: seat it, choose its
 // deck (his own until you say otherwise, botDecks.ts), how well it plays and whether it talks. Its deck
 // goes to the server for its seat, just as yours goes for yours. docs/COMPUTER-PLAYER.md.
-import { LIMITS, type BotOptions, type BotInfo, type BotLevel, type BotMsg, type ClientMsg, type Playmat, type PlayerView } from '@proxytable/shared';
+import { seatLimit, type BotOptions, type BotInfo, type BotLevel, type BotMsg, type ClientMsg, type Playmat, type PlayerView } from '@proxytable/shared';
 import type { CardIndex } from '../data/cardIndex.js';
 import { chunkCards, deckCardData } from '../net/rulesCards.js';
 import { BOT_NAME, forgetDeck, manners, ownDeck, ownMat, recentDecks, rememberDeck, type OwnDeck } from './botDecks.js';
@@ -319,11 +319,11 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
         }
         row.update(info, view.players.find((p) => p.seat === info.seat)?.hasDeck === true, connected);
       }
-      const full = view.players.length >= LIMITS.maxPlayers;
+      const full = view.players.length >= seatLimit(view.settings);
       add.hidden = full;
       add.disabled = !connected;
       setText(add, bots.length === 0 ? `Play against ${BOT_NAME}` : 'Add another computer player');
-      setText(hint, bots.length === 0 ? 'Short a player? The computer can take a seat, alone against you or as the fourth.' : 'A game counts for XP, Pizza Rolls and challenges when at least two people play it. Alone against computer players it is practice.');
+      setText(hint, bots.length === 0 ? 'Short a player? The computer can take a seat, alone against you or fill up the table.' : 'A game counts for XP, Pizza Rolls and challenges when at least two people play it. Alone against computer players it is practice.');
     },
   };
 }

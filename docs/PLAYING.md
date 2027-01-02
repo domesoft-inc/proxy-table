@@ -153,7 +153,7 @@ there is nothing to reload, and no code to type or pass on. Everyone connected t
 sees the same list.
 
 Each room shows its name, whether it is a **Free table** or a **Rules table**, who the host is, how many
-of the 4 seats are taken and by whom (a crossed-out name is a player who is disconnected), how many
+of its seats are taken and by whom (a crossed-out name is a player who is disconnected), how many
 people are watching, whether it is **Waiting to start** or **In progress**, and how long ago it was made.
 
 1. Type **your name**. It is remembered for next time. No two players in a room can have the same name.
@@ -188,6 +188,8 @@ people are watching, whether it is **Waiting to start** or **In progress**, and 
    **Ready up** says whom it is waiting for. The top of the waiting room names the room and its host.
    If the host leaves before the start, the next player becomes the host.
 6. In the waiting room anyone can change the **game settings**, and everyone sees them:
+   - **Seats at the table:** 2 to 8 players, 4 unless changed. Only the host can change it, and not to fewer than are
+     already seated. With five or more, your opponents sit in two rows.
    - **Starting life:** 20, 30 or 40. It is 40 unless changed.
    - **Untap automatically** at the start of a turn, and **draw automatically** in the draw step. Both
      are on.
@@ -195,7 +197,7 @@ people are watching, whether it is **Waiting to start** or **In progress**, and 
 7. When you have a deck, press **Ready up**. The game starts by itself once **everyone** has. Choosing
    another deck takes back your Ready, and changing a setting takes back everyone's. There is a
    **Room chat** beside the settings, a **Deck editor** button at the top (its menu has **Send to a
-   player…**, which opens a box to tick any number of players and decks), and a **Chat** tab at the table next to **Log**. Rooms hold up to 4 players, and nobody new
+   player…**, which opens a box to tick any number of players and decks), and a **Chat** tab at the table next to **Log**. Rooms hold 4 players unless the host allows more, and nobody new
    can take a seat after the start (they can still watch). The room stays in the list as
    **In progress**. You can start alone to try things out.
 

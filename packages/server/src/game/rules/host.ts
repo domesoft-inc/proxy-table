@@ -260,7 +260,7 @@ export class RulesRoom implements RulesHost {
   start(): void {
     const g = this.g;
     if (g.table.started) throw new Refused('The game has already started.');
-    if (g.seats.length < 2) throw new Refused('A rules game needs 2 to 4 players.');
+    if (g.seats.length < 2) throw new Refused('A rules game needs at least 2 players.');
     const waiting = g.seats.filter((_, i) => !g.table.players[i]?.deck).map((s) => s.name);
     if (waiting.length) throw new Refused('Waiting for decks from: ' + waiting.join(', '));
     const defs: CardDef[] = [];

@@ -31,6 +31,25 @@ describe('room settings in the lobby', () => {
     expect(game.viewFor(0).log.at(-1)).toBe('Bob changed the settings: starting life 20');
   });
 
+  it('let the host alone choose how many can play, never fewer than are seated', () => {
+    const game = room('Ann', 'Bob', 'Cat', 'Dan');
+    expect(game.join('Eve')).toEqual({ error: 'The room is full.' });
+    change(game, 1, { maxPlayers: 8 });
+    expect(errors(game, 1)).toEqual(['Only the host (the first seat) can change how many can play.']);
+    change(game, 0, { maxPlayers: 8 });
+    expect(settings(game, 3).maxPlayers).toBe(8);
+    expect(game.viewFor(0).log.at(-1)).toBe('Ann changed the settings: up to 8 players');
+    for (const name of ['Eve', 'Fay', 'Gus', 'Hal']) joined(game, name);
+    expect(game.join('Ida')).toEqual({ error: 'The room is full.' });
+    for (const bad of [1, 9, 2.5, '4', null]) change(game, 0, { maxPlayers: bad });
+    expect(errors(game, 0)).toEqual(Array(5).fill('Malformed settings.'));
+    change(game, 0, { maxPlayers: 6 });
+    expect(errors(game, 0)).toEqual(['8 players are already seated.']);
+    expect(settings(game).maxPlayers).toBe(8);
+    start(game);
+    expect(game.viewFor(7).players.map((p) => p.handCount)).toEqual(Array(8).fill(7));
+  });
+
   it('changes only what is named, and logs only what really changed', () => {
     const game = room('Ann', 'Bob');
     change(game, 0, { startingLife: 30 });

@@ -21,7 +21,7 @@ export interface Room {
   height: number;
   /** The width of a battlefield card (the card size setting). */
   cardW: number;
-  /** Rows of opponents above the viewer: 1 for up to three opponents, 2 for four or five. */
+  /** Rows of opponents above the viewer: 1 for up to three opponents, 2 for more. */
   rows: number;
 }
 

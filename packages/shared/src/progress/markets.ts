@@ -173,7 +173,7 @@ const outRanges = (players: number): Range[] => [
 function foeRanges(each: number, players: number): Range[] {
   const foes = players - 1;
   const choose = (k: number): number => Array.from({ length: k }, (_, i) => (foes - i) / (i + 1)).reduce((a, b) => a * b, 1);
-  return [0, 1, 2, 3].map((k) => ({ label: k ? `exactly ${k}` : 'none', holds: (x) => x === k, guess: k > foes ? 0 : choose(k) * each ** k * (1 - each) ** (foes - k) }));
+  return Array.from({ length: Math.max(3, foes) + 1 }, (_, k) => ({ label: k ? `exactly ${k}` : 'none', holds: (x) => x === k, guess: k > foes ? 0 : choose(k) * each ** k * (1 - each) ** (foes - k) }));
 }
 
 type Row = (typeof ADVANCED_GROUPS)[number]['rows'][number];

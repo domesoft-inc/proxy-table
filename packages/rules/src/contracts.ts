@@ -533,7 +533,7 @@ export interface DeckSetup {
 }
 
 export interface GameSetup {
-  /** One deck per seat, in seat order; 2 to 4 of them. */
+  /** One deck per seat, in seat order; 2 to MAX_SEATS of them. */
   decks: DeckSetup[];
   settings: Partial<RulesSettings>;
   /** null: chosen at random (CR 103.1). */

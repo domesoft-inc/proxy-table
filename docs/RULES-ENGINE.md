@@ -228,7 +228,7 @@ type CardKey = string;         // a physical card, stable for the whole game (co
 interface GameState {
   v: number;                   // bumps on every applied action; clients send it back (stale-click guard)
   rng: RngState;
-  seats: number;               // 2..4, seating order = turn order (806.3: random seating optional)
+  seats: number;               // 2..8 (MAX_SEATS), seating order = turn order (806.3: random seating optional)
   players: PlayerState[];
   cards: Record<CardKey, PhysicalCard>;
   objects: Record<ObjId, GameObject>;          // everything in every zone, incl. stack abilities, emblems
@@ -691,7 +691,7 @@ invents and explains in reminder text is read from the explanation (3.2).
 | Setup | 103.2c, 903.6, 903.7 | Commanders go face up to the command zone; library shuffled; life 40 (103.4c, already `DEFAULT_SETTINGS.startingLife`); 7 cards drawn |
 | Turn order | 103.1, 806.3 | Keep seat (join) order with a random starting player, as `lobby.ts start()` does; optional room setting "random seating" (806.3) |
 | First draw | 103.8a / 103.8c | The starting player skips the first draw at any number of players, unless the room turns that off (`settingsFor` in the server's `settings.ts`). The rules say so for two players only |
-| Mulligan | 103.5, 103.5c | London mulligan. **The first mulligan is free in multiplayer games (3-4 players)** but not in 2-player Commander (103.5c says "multiplayer"; the Brawl exception does not apply). `freeFirstMulligan` defaults by player count; the room setting `freeMulligans` overrides it |
+| Mulligan | 103.5, 103.5c | London mulligan. **The first mulligan is free in multiplayer games (3 or more players)** but not in 2-player Commander (103.5c says "multiplayer"; the Brawl exception does not apply). `freeFirstMulligan` defaults by player count; the room setting `freeMulligans` overrides it |
 | Commander tax | 903.8, 702.124d | `PhysicalCard.castsFromCommand`, per commander; added in 601.2f as generic mana |
 | Zone-change replacement | 903.9b | Built-in `ReplacementEffect { repeatable: true }` (exception to 614.5) on hand/library moves; `commanderToCommand` prompt, default **yes** |
 | Graveyard/exile return | 903.9a, 704.6d | SBA prompt to the owner, default yes. Seat preference "always move my commander" answers it automatically |
@@ -836,7 +836,7 @@ Both are changed with the ordinary `{ t: 'settings', absentSeconds?, turnTimerSe
 | `{ t: 'rulesCards', cards: RulesCard[], reset?: boolean }` | lobby | Stores card data for the sender's own deck, by name (case and spacing aside; a later entry with the same name replaces the earlier). `reset: true` forgets the sender's earlier data **and their deck** first. Send in chunks that fit a message. Refused (`error`) when an entry is malformed ("Card data entry N is malformed."), past the limits, or after the start. Nothing else is sent back; the report comes with the deck. |
 | `{ t: 'deck', cards, commanders }` | lobby | The manual table's message, same limits (400 cards with commanders, 4 commanders, so partner pairs too). Refused unless every card it names has card data from the sender ("No card data for N cards of this deck (A, B, C, ...). Send its cards first."). Accepted: the usual log line, the sender's `rulesReport` and a new `rulesSummary` for everyone. |
 | `{ t: 'rulesOverrides', file: OverrideFile \| null }` | lobby, seat 0 (the host) only | The room's override file (the JSON of `packages/rules` `overrides.ts`), checked with `validateOverrides`, at most 60,000 bytes; `null` drops it. Always answered with `rulesOverridesResult` to the sender. Accepted: a public log line ("Ann set the card-reading file (N cards, K keywords, T typos)"), every deck read again, new reports and summary. The file applies to every seat's cards, by exact card name. |
-| `{ t: 'start' }` | lobby | 2 to 4 seats, each with a deck. Builds the library and the engine's game (seeded from the server's randomness), logs "The game starts with the rules engine. Ann goes first." |
+| `{ t: 'start' }` | lobby | 2 seats or more, each with a deck. Builds the library and the engine's game (seeded from the server's randomness), logs "The game starts with the rules engine. Ann goes first." |
 | `{ t: 'rules', action: Action, v: number }` | game | One engine `Action`. `v` is the `v` of the last `rulesView` the client got. |
 | `{ t: 'rulesOutside', prompt, picks: CardRef[], cards: RulesCard[], v }` | game | The answer to an `outside` question that picks cards (none, or a card in exile, is answered with `rules`). Taken only from the seat asked, while it is asked. `cards` is the data of the cards picked, their other faces, their tokens, and a card that is no token where their text creates a token by that name alone (CR 111.11), at most `maxOutsideCards` entries and `maxOutsideBytes` bytes, and is checked and read as a deck's is, within the same limits for the seat; any other entry is refused. The engine judges the cards with a library that has them, and only an accepted answer keeps them. Refusals are `rulesRefused`. |
 | `{ t: 'undo' }` | game | The manual table's message: undoes the sender's own last action (below). Refused with `error`. |

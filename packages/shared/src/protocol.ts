@@ -42,8 +42,10 @@ export interface RoomSummary {
   mode: 'manual' | 'rules';
   /** The first seat's name; '' while nobody is seated. */
   host: string;
-  /** The seats in order (at most LIMITS.maxPlayers); seat 0 is the host. */
+  /** The seats in order (at most `seatLimit`); seat 0 is the host. */
   seats: { name: string; connected: boolean }[];
+  /** How many may sit here, when the host chose it. Read it with `seatLimit`. */
+  maxPlayers?: number;
   /** How many are watching without a seat. */
   spectators: number;
   started: boolean;
@@ -190,6 +192,8 @@ export type ClientMsg =
 export type BookieMsg = { t: 'bookie'; op: 'on' | 'off' | 'lock' | 'unlock' | 'skip' } | { t: 'bookie'; op: 'scout'; scout: Scout; seat?: number };
 
 export interface GameSettings {
+  /** How many may sit here, which only the host changes: 2 to LIMITS.maxPlayers. Absent: DEFAULT_PLAYERS. Read it with `seatLimit`. */
+  maxPlayers?: number;
   startingLife: number;
   /** Untap the new active player's permanents on passTurn. */
   autoUntap: boolean;
@@ -217,6 +221,11 @@ export const DEFAULT_SETTINGS: GameSettings = {
   skipFirstDraw: true,
 };
 
+/** The seats of a room whose host has not chosen. */
+export const DEFAULT_PLAYERS = 4;
+/** How many may sit in a room, from its settings or its line in the room list. */
+export const seatLimit = (room: { maxPlayers?: number }): number => room.maxPlayers ?? DEFAULT_PLAYERS;
+
 /** The refusal of a join (or a watch) to a room that does not exist, so a client can tell it from the others. */
 export const ROOM_GONE = 'That room is no longer open.';
 
@@ -233,7 +242,8 @@ export interface SharedDeck {
 
 /** Input bounds the server enforces; clients can use them to shape their controls. */
 export const LIMITS = {
-  maxPlayers: 4,
+  /** The most seats a host can give a room; how many it has is `seatLimit`. */
+  maxPlayers: 8,
   /** Cards plus commanders, per player. */
   maxDeckSize: 400,
   maxCommanders: 4,

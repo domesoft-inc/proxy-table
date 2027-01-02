@@ -3,7 +3,7 @@
 // hidden, the limits, and getting back in after a reload. Invented names and cards only.
 import { describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { LIMITS, RULES_LIMITS, type AnyServerMsg, type RoomSummary } from '@proxytable/shared';
+import { DEFAULT_PLAYERS, LIMITS, RULES_LIMITS, type AnyServerMsg, type RoomSummary } from '@proxytable/shared';
 import { seeded } from './game/testkit.js';
 import { boot, bootClocked, connect, deck, eventually, MIN, seated, type TestClient } from './testkit.js';
 import type { RunningServer } from './server.js';
@@ -212,12 +212,12 @@ describe('the room list', () => {
 });
 
 describe('creating and joining from the list', () => {
-  it('seats two to four players in a room of either kind, and refuses a fifth', async () => {
+  it('seats four players in a room of either kind unless the host says otherwise, and refuses a fifth', async () => {
     const server = await boot();
     for (const mode of ['manual', 'rules'] as const) {
       const first = await host(server, 'P0', { mode });
       const players = [first];
-      for (let i = 1; i < LIMITS.maxPlayers; i++) {
+      for (let i = 1; i < DEFAULT_PLAYERS; i++) {
         players.push(await joiner(server, first.room, 'P' + i));
         const all = players;
         await first.until(() => first.view.players.length === all.length, 'seat ' + i);

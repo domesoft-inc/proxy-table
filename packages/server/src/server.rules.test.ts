@@ -440,7 +440,7 @@ describe('a rules room over WebSockets', () => {
     expect(await errorFor(rulesDeck('S0'))).toMatch(/^No card data for 40 cards of this deck/);
     // A manual table's messages are not for a rules room.
     expect(await errorFor({ t: 'rules', action: { t: 'pass' }, v: 0 })).toBe('The game has not started yet.');
-    expect(await errorFor({ t: 'start' })).toBe('A rules game needs 2 to 4 players.');
+    expect(await errorFor({ t: 'start' })).toBe('A rules game needs at least 2 players.');
   });
 });
 

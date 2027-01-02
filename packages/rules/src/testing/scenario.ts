@@ -21,7 +21,7 @@ import { newCardKey, newObjId, seedFrom, shuffle } from '../rng.js';
 import type {
   CardKey, GameObject, GameState, ManaType, ObjId, PhysicalCard, RulesSettings, Seat, Step, Supertype, TokenDef, ZoneName,
 } from '../state.js';
-import { defaultSettings, invariants, makeObject, makeState, objectsIn, stamp, task, zoneList } from '../state.js';
+import { defaultSettings, invariants, makeObject, makeState, MAX_SEATS, objectsIn, stamp, task, zoneList } from '../state.js';
 
 // ---------------------------------------------------------------------------------------------
 // Invented cards
@@ -177,7 +177,7 @@ export function placed(card: CardSpec, state: Omit<Placed, 'spec'>): Placed {
 }
 
 export interface ScenarioOptions {
-  /** 2 to 4; default 2. */
+  /** 2 to MAX_SEATS; default 2. */
   players?: number;
   /** Seeds the state's generator; default 1. The same options give the same state, ids included. */
   seed?: number;
@@ -258,7 +258,7 @@ const isPlaced = (p: Placement): p is Placed => 'spec' in p;
  */
 export function scenario(opts: ScenarioOptions = {}): Scenario {
   const seats = opts.players ?? 2;
-  if (!Number.isInteger(seats) || seats < 2 || seats > 4) throw new Error('scenario: players must be 2, 3 or 4');
+  if (!Number.isInteger(seats) || seats < 2 || seats > MAX_SEATS) throw new Error('scenario: players must be 2 to ' + MAX_SEATS);
   const settings = { ...defaultSettings(seats), ...opts.settings };
   const state = makeState(seats, seedFrom([opts.seed ?? 1]), settings);
   const starting = opts.decks !== undefined;

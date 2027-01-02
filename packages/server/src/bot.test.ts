@@ -191,6 +191,11 @@ describe('seating the computer player', () => {
     expect(ann.bot({ op: 'add' })).toBeNull();
     expect(COLLEAGUES).toContain(room.game.roster().at(-1)!.name);
     expect(ann.bot({ op: 'add' })).toBe('The room is full.');
+    room.game.applyMessage(0, { t: 'settings', maxPlayers: 8 });
+    for (let i = 0; i < 4; i++) expect(ann.bot({ op: 'add' })).toBeNull();
+    expect(ann.bot({ op: 'add' })).toBe('The room is full.');
+    expect(new Set(room.game.roster().map((s) => s.name)).size).toBe(8);
+    for (let seat = 7; seat > 3; seat--) expect(ann.bot({ op: 'remove', seat })).toBeNull();
     expect(ann.bot({ op: 'remove', seat: 2 })).toBeNull();
     expect(ann.of('room').at(-1)!.bots).toMatchObject([{ seat: 2, level: 'steady', quiet: false, open: true }]);
 

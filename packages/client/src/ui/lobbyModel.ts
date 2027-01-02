@@ -1,6 +1,6 @@
 // The lobby's logic, without any DOM: what a deck file turns into, who can be its commander, the
 // rows of the room list, and the lines the waiting room and the connection banner show.
-import { colorIdentityOf, LIMITS, type CardRef, type Color, type DeckList, type PlayerView, type RoomSummary } from '@proxytable/shared';
+import { colorIdentityOf, LIMITS, seatLimit, type CardRef, type Color, type DeckList, type PlayerView, type RoomSummary } from '@proxytable/shared';
 import { cardRefForEntry, DeckLoadError, type CardIndex } from '../data/cardIndex.js';
 import type { ConnectionStatus } from '../net/connection.js';
 import type { DeckChoice } from '../net/roomClient.js';
@@ -246,7 +246,7 @@ export function roomRow(room: RoomSummary, me: { name: string; hasSeatKey: boole
   const named = me.name.trim() !== '';
   const mineByName = room.seats.some((s) => !s.connected && sameName(s.name, me.name));
   const mine = me.hasSeatKey || mineByName;
-  const full = room.seats.length >= LIMITS.maxPlayers;
+  const full = room.seats.length >= seatLimit(room);
   let seat: RoomRow['seat'] = null;
   let seatWhy = '';
   if (mine) {
@@ -266,7 +266,7 @@ export function roomRow(room: RoomSummary, me: { name: string; hasSeatKey: boole
     mode: room.mode,
     kind: KIND_LABEL[room.mode],
     host: room.host,
-    players: `${room.seats.length} of ${LIMITS.maxPlayers} players`,
+    players: `${room.seats.length} of ${seatLimit(room)} players`,
     seats: room.seats.map((s) => ({ name: s.name, away: !s.connected, you: mine && sameName(s.name, me.name) })),
     watching: watchingText(room.spectators),
     state: roomStateText(room),

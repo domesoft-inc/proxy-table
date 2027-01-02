@@ -1,6 +1,6 @@
 // The room before the game starts: its name and kind, who is seated (and who is host) and who has
 // a deck, how many are watching, the game settings, your deck, and Start.
-import { LIMITS, PERSONAS, type BotInfo, type BotMsg, type CardRef, type GameSettings, type PlayerView } from '@proxytable/shared';
+import { PERSONAS, seatLimit, type BotInfo, type BotMsg, type CardRef, type GameSettings, type PlayerView } from '@proxytable/shared';
 import { imageUrl } from '../data/imageResolver.js';
 import { cardArt, cardBack, ImageCache } from './cardFace.js';
 import type { CardIndex } from '../data/cardIndex.js';
@@ -241,19 +241,19 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
       const rows = seatRows(view);
       const votes = info?.ready;
       chat.update(view.log, view.players.map((p) => p.name));
-      const open = Math.max(0, LIMITS.maxPlayers - rows.length);
+      const open = Math.max(0, seatLimit(view.settings) - rows.length);
       setChildren(seats, [
         ...rows.map((row) => seatPlate(row, rulesRoom, info?.bots?.find((b) => b.seat === row.seat), art, votes?.includes(row.seat), info?.evil?.find(([seat]) => seat === row.seat)?.[1])),
         ...Array.from({ length: open }, () => h('li.ptl-plate.open', null, h('span.ptl-avatar', { 'aria-hidden': 'true' }), h('span.ptl-plate-body', null, h('span.ptl-dim', null, 'Open seat')))),
       ]);
-      setText(seatCount, `${rows.length} of ${LIMITS.maxPlayers} seats`);
+      setText(seatCount, `${rows.length} of ${seatLimit(view.settings)} seats`);
       setChildren(readiness, [
         ...rows.map((row) => h((votes ? votes.includes(row.seat) : row.ready) ? 'span.ptl-ready-dot.ok' : 'span.ptl-ready-dot', { title: row.name })),
         h('span.ptl-ready-count', null, `${rows.filter((row) => (votes ? votes.includes(row.seat) : row.ready)).length} of ${rows.length} ready`),
       ]);
       // Without a connection what the plates say may be out of date.
       seats.classList.toggle('stale', !connected);
-      settings.update(view.settings, connected && !options.spectator, info?.betting && { on: info.betting.on, host: view.seat === 0 });
+      settings.update(view.settings, connected && !options.spectator, info?.betting && { on: info.betting.on, host: view.seat === 0 }, { host: view.seat === 0, seated: rows.length });
       bots.update(view, options.spectator ? undefined : info?.bots, connected, info?.botOptions);
       if (rulesRoom && rules) {
         if (!rulesLobby) {

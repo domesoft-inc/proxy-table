@@ -1,5 +1,5 @@
 // Small pure helpers that shape a PlayerView for display.
-import { PHASES, type Card, type CardRef, type CardView, type Phase, type PlayerSummary, type PlayerView, type Zone } from '@proxytable/shared';
+import { LIMITS, PHASES, type Card, type CardRef, type CardView, type Phase, type PlayerSummary, type PlayerView, type Zone } from '@proxytable/shared';
 import type { CardIndex, IndexCard } from '../data/cardIndex.js';
 import { normalizeCollectorNumber } from '../data/collectorNumber.js';
 import { tokenArt } from '../data/tokenArt.js';
@@ -172,8 +172,8 @@ export function unitSpan(unit: BattlefieldUnit): number {
   return one(unit.cards[0]!) + unit.attachments.length * 0.24 + (unit.cards.length > 1 ? 0.08 : 0);
 }
 
-/** The most opponents the table draws: a table of six. */
-export const MAX_OPPONENTS = 5;
+/** The most opponents the table draws. */
+export const MAX_OPPONENTS = LIMITS.maxPlayers - 1;
 
 /** Where one opponent's area goes in the grid above the viewer (1-based row and column, columns spanned). */
 export interface SeatSpot {
@@ -190,17 +190,18 @@ export interface SeatArrangement {
 }
 
 /**
- * The opponents' places for a table of 2 to 6 players. Up to three opponents sit across the top.
- * Four or five take two rows, and turn order still runs clockwise: the next player is at the
- * viewer's left in the near row, the far row runs left to right, the last player is at the right.
+ * The opponents' places. Up to three sit across the top. More take two rows, and turn order still
+ * runs clockwise: the next player is at the viewer's left in the near row, the far row runs left to
+ * right, the last player is at the right.
  */
 export function arrangeSeats(opponents: number): SeatArrangement {
   const spot = (row: number, column: number, span = 1): SeatSpot => ({ row, column, span });
   if (opponents <= 3) return { rows: 1, columns: Math.max(1, opponents), spots: Array.from({ length: Math.max(0, opponents) }, (_, i) => spot(1, i + 1)) };
-  if (opponents === 4) return { rows: 2, columns: 2, spots: [spot(2, 1), spot(1, 1), spot(1, 2), spot(2, 2)] };
-  if (opponents === 5) return { rows: 2, columns: 6, spots: [spot(2, 1, 3), spot(1, 1, 2), spot(1, 3, 2), spot(1, 5, 2), spot(2, 4, 3)] };
-  // More than six players: three to a row, in order.
-  return { rows: Math.ceil(opponents / 3), columns: 3, spots: Array.from({ length: opponents }, (_, i) => spot(Math.floor(i / 3) + 1, (i % 3) + 1)) };
+  // Columns that both rows divide evenly, the near one into two (styles.css has a line for each number).
+  const far = opponents - 2;
+  const wide = far % 2 === 0 ? 1 : 2;
+  const half = (far * wide) / 2;
+  return { rows: 2, columns: far * wide, spots: [spot(2, 1, half), ...Array.from({ length: far }, (_, i) => spot(1, i * wide + 1, wide)), spot(2, half + 1, half)] };
 }
 
 /**

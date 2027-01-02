@@ -1,6 +1,6 @@
 // The room's game settings in the waiting room. The controls are built once and show the server's
 // values; a change sends only the field the player touched.
-import type { GameSettings } from '@proxytable/shared';
+import { LIMITS, seatLimit, type GameSettings } from '@proxytable/shared';
 import { h, setChildren } from './dom.js';
 import { heading } from './lobbyKit.js';
 
@@ -19,9 +19,10 @@ export interface RoomSettingsPanel {
   element: HTMLElement;
   /**
    * `enabled` is false while there is no connection to send a change on. `betting`: whether the
-   * Bookie Zone is on, which only the host can change; left out by a server that has none.
+   * Bookie Zone is on, which only the host can change; left out by a server that has none. `table`:
+   * whether this is the host, who alone sets the number of seats, and how many are taken.
    */
-  update(settings: GameSettings, enabled: boolean, betting?: { on: boolean; host: boolean }): void;
+  update(settings: GameSettings, enabled: boolean, betting?: { on: boolean; host: boolean }, table?: { host: boolean; seated: number }): void;
 }
 
 /** Choices for a rules room's timers, in seconds; a room holding another value shows that one too. */
@@ -48,6 +49,10 @@ function secondsSelect(choices: number[], off: string, change: (n: number) => vo
 export function createRoomSettings(onChange: (change: Partial<GameSettings>) => void, onBetting: (on: boolean) => void = () => {}): RoomSettingsPanel {
   const life = h('select.start-life');
   life.addEventListener('change', () => onChange({ startingLife: Number(life.value) }));
+  const players = h('select.max-players');
+  players.addEventListener('change', () => onChange({ maxPlayers: Number(players.value) }));
+  const sizes = Array.from({ length: LIMITS.maxPlayers - 1 }, (_, i) => h('option', { value: String(i + 2) }, String(i + 2)));
+  setChildren(players, sizes);
   const options = new Map<number, HTMLOptionElement>();
   const option = (n: number): HTMLOptionElement => {
     let found = options.get(n);
@@ -93,6 +98,7 @@ export function createRoomSettings(onChange: (change: Partial<GameSettings>) => 
     'section.room-settings.ptl-card.ptl-settings',
     null,
     heading('Game settings', 'anyone here can change these until the start'),
+    h('div.ptl-set-group', null, h('h4', null, 'Players'), h('label.life-row', { title: 'Only the host can change this.' }, h('span', null, 'Seats at the table'), players)),
     h('div.ptl-set-group', null, h('h4', null, 'Life'), h('label.life-row', null, h('span', null, 'Starting life'), life)),
     h('div.ptl-set-group', null, h('h4', null, 'Opening hand'), mulliganRow),
     h('div.ptl-set-group', null, h('h4', null, 'Each turn'), ...boxes.map((box) => box.row)),
@@ -102,7 +108,11 @@ export function createRoomSettings(onChange: (change: Partial<GameSettings>) => 
 
   return {
     element,
-    update(settings, enabled, zone) {
+    update(settings, enabled, zone, table) {
+      // Nobody is put out of their seat: a smaller table than that is not offered.
+      for (const size of sizes) size.disabled = Number(size.value) < (table?.seated ?? 0);
+      if (players.value !== String(seatLimit(settings))) players.value = String(seatLimit(settings));
+      players.disabled = !enabled || !table?.host;
       betting.hidden = zone === undefined;
       if (zone) bets.checked = zone.on;
       bets.disabled = !enabled || !zone?.host;
