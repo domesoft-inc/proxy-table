@@ -4,6 +4,7 @@
 import { casinoMusic } from './audio/musicPlayer.js';
 import type { CardIndex } from './data/cardIndex.js';
 import { noteSeen, updated } from './data/seenVersion.js';
+import { coverOpen } from './ui/escape.js';
 import type { MatchReport } from './progress/scoreboard.js';
 import type { payGameSaved } from './progress/profile.js';
 import { backOf } from './ui/cardBacks.js';
@@ -166,7 +167,8 @@ export async function showNewsAfterUpdate(atHome: () => boolean = () => true): P
   if (!news) return;
   try {
     const notes = await import('./ui/patchNotes.js');
-    if (!atHome()) return;
+    // (Not behind Settings or a question that is open: the next start shows them.)
+    if (!atHome() || coverOpen()) return;
     notes.showNews(news.from);
     noteSeen();
   } catch (error) {

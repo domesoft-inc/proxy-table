@@ -309,7 +309,7 @@ export class CardElements {
     }
     for (const [kind, n] of Object.entries(card.counters)) {
       if (n === 0) continue;
-      badges.push(kind === 'tax' ? { cls: 'tax', title: 'Commander tax', text: `tax ${n}` } : { cls: 'counter', title: `${kind} counters: ${n}`, text: counterLabel(kind, n) });
+      badges.push(kind === 'tax' ? { cls: 'tax', title: 'Commander tax', text: `tax ${n}` } : { cls: 'counter', title: `${kind} counters: ${n}`, text: counterLabel(kind, n), exact: true });
     }
     if (card.token) badges.push({ cls: 'tok', text: 'token' });
     if (!ui.rules && zone === 'battlefield' && card.attacking !== undefined) {

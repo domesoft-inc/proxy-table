@@ -362,6 +362,25 @@ describe('the folder for deck copies', () => {
     expect(at.files.get('Harbor.cod')).toContain('later');
   });
 
+  it('takes no empty file of the player’s for one it could not write', async () => {
+    const at = folder({ 'Mine.cod': '' });
+    const write = at.write;
+    at.write = async () => { throw new Error('no room'); };
+    const both = deckFolder(at, memoryStore());
+    await expect(both.save(named('Harbor'))).rejects.toThrow('no room');
+    at.write = write;
+    await both.save(named('Harbor'));
+    expect([at.files.get('Mine.cod'), at.files.has('Harbor.cod')]).toEqual(['', true]);
+  });
+
+  it('never cuts an emoji in half to make a name fit', async () => {
+    const at = folder();
+    const save = deckFolder(at, memoryStore()).save;
+    for (const n of [75, 79]) for (let i = 0; i < 2; i++) await save(named('x'.repeat(n) + '\u{1F525}'.repeat(4)));
+    expect(at.files.size).toBe(4);
+    for (const name of at.files.keys()) expect(encodeURIComponent(name)).toContain('.cod');
+  });
+
   it('numbers a second file for a very long name', async () => {
     const at = folder();
     const save = deckFolder(at, memoryStore()).save;

@@ -63,6 +63,8 @@ export function deckFolder(folder: DeckFolder, store: KeyValueStore, record = FI
     const fresh: { file: string; text: string | null }[] = [];
     for (const file of cods(there)) if (!files[file]) fresh.push({ file, text: await folder.read(file).catch(() => null) });
     for (const [old, about] of gone) {
+      // (One that was never written has no text to know it by: an empty file is the player's.)
+      if (about.disk === '') continue;
       const same = fresh.filter((f) => f.text === about.disk);
       if (about.id === '' || same.length !== 1 || gone.filter(([, other]) => other.disk === about.disk).length !== 1) continue;
       files[same[0]!.file] = { ...about, named: true };
