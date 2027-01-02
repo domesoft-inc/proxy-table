@@ -13,6 +13,7 @@ import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { emit } from './events.js';
 import { matchBody } from './layers.js';
+import { leastOf, withLeast } from './leastMana.js';
 import { nextSpellGets } from './playerRules.js';
 import { ruleBoard } from './rules.js';
 import type { CostIR } from './ir.js';
@@ -44,7 +45,8 @@ export const waterbendAmount = (portion: readonly CostSymbol[], x: number): numb
 /** A cost once taps have paid up to n generic mana of its waterbend portion; used says how many did. */
 export function waterbendReduce(cost: CostIR, n: number, x: number): { cost: CostIR; used: number } {
   const portion = waterbendAmount(cost.waterbend ?? [], x);
-  const mana = clone(cost.mana ?? []);
+  const least = leastOf(cost.mana ?? []);
+  let mana = clone(cost.mana ?? []) as CostSymbol[];
   // The printed generic mana and an additional cost's are one amount (CR 601.2f).
   let used = 0;
   const most = Math.max(0, Math.min(n, portion));
@@ -56,6 +58,7 @@ export function waterbendReduce(cost: CostIR, n: number, x: number): { cost: Cos
     if (g.n === take) mana.splice(i--, 1);
     else g.n -= take;
   }
+  if (least > 0) mana = withLeast(mana, least - used, [], true);
   const { waterbend: _w, ...rest } = cost;
   return { cost: { ...rest, ...(cost.mana ? { mana } : {}), ...(portion > used ? { waterbend: [{ kind: 'generic', n: portion - used }] } : {}) }, used };
 }
@@ -176,7 +179,10 @@ const MAX_WAYS = 256;
  * {1}{G/P} and no mana a green creature must pay {1}, and with {G/W}{G/U} and {W} it must pay {G/U}.
  * Or a symbol like {2/W} is paid as {2}, by two creatures where a white one could pay it alone.
  */
-export function convokeWays(mana: readonly CostSymbol[], creatures: readonly Convoker[]): { mana: CostSymbol[]; paid: ObjId[] }[] {
+export function convokeWays(printed: readonly CostSymbol[], creatures: readonly Convoker[]): { mana: CostSymbol[]; paid: ObjId[] }[] {
+  // The least mana the cost takes counts what the creatures pay for as well (leastMana.ts).
+  const least = leastOf(printed);
+  const mana = least === 0 ? printed : printed.map((s) => (s.kind === 'generic' ? { kind: s.kind, n: s.n, ...(s.typed === undefined ? {} : { typed: s.typed }) } : s)).filter((s) => s.kind !== 'generic' || s.n > 0);
   // The symbols a creature could pay by its color, those alike together: it does not matter which of them are kept.
   const kinds = new Map<string, number[]>();
   mana.forEach((s, i) => {
@@ -194,7 +200,8 @@ export function convokeWays(mana: readonly CostSymbol[], creatures: readonly Con
   for (const { kept, generic } of plans) {
     const open = mana.flatMap((s, i): CostSymbol[] => (kept.includes(i) ? [] : [generic.includes(i) ? { kind: 'generic', n: genericOption(s) } : s]));
     const { mana: left, paid } = convokeReduce(open, creatures);
-    const way = { mana: [...left, ...kept.map((i) => clone(mana[i] as CostSymbol))], paid };
+    const unpaid = [...left, ...kept.map((i) => clone(mana[i] as CostSymbol))];
+    const way = { mana: least === 0 ? unpaid : withLeast(unpaid, least - paid.length, [], true), paid };
     const key = JSON.stringify([way.mana.map((s) => JSON.stringify(s)).sort(), [...paid].sort()]);
     if (!ways.has(key)) ways.set(key, way);
   }

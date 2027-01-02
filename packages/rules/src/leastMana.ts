@@ -1,0 +1,28 @@
+// "Each spell that would cost less than three mana to cast costs three mana to cast" of a cost that is not one amount of mana
+// yet: a Phyrexian symbol may be paid with life and {2/W} with one mana or two. Which it is, is chosen before the total cost
+// is worked out (CR 601.2b, 601.2f), but here it is known only as the payment is made. So the cost carries the least mana it
+// takes, on its generic symbol, and payment.ts requirementsOf adds to each way of paying what that way lacks.
+import type { Color, CostSymbol } from '@proxytable/shared';
+
+const options = (s: CostSymbol): (Color | 'C' | number)[] => ((s.kind === 'hybrid' || s.kind === 'phyrexian') ? s.options ?? [] : []);
+/** The most mana one symbol that is not generic takes. */
+const most = (s: CostSymbol): number => Math.max(1, ...options(s).map((o) => (typeof o === 'number' ? o : 1)));
+
+/** Whether a symbol may take less mana than most says. lifeFor: the colors a rule lets the payer pay life for (anyMana.ts). */
+const varies = (s: CostSymbol, lifeFor: readonly Color[]): boolean =>
+  s.kind === 'phyrexian' || (s.kind === 'color' && lifeFor.includes(s.c)) || options(s).some((o) => typeof o === 'number' || (o !== 'C' && lifeFor.includes(o)));
+
+/** The least mana a cost takes however it is paid, where it carries that. */
+export const leastOf = (symbols: readonly CostSymbol[]): number => symbols.reduce((n, s) => (s.kind === 'generic' ? Math.max(n, s.least ?? 0) : n), 0);
+
+/** This cost made to take at least so much mana. It carries the least only where a way of paying it could take less. */
+export function withLeast(symbols: readonly CostSymbol[], least: number, lifeFor: readonly Color[] = [], carried = false): CostSymbol[] {
+  let generic = 0;
+  let typed = 0;
+  const rest: CostSymbol[] = [];
+  for (const s of symbols) if (s.kind === 'generic') { generic += s.n; typed += s.typed ?? 0; } else rest.push(s);
+  const n = Math.max(generic, least - rest.reduce((sum, s) => sum + most(s), 0));
+  const carry = least > 0 && rest.length > 0 && (carried || rest.some((s) => varies(s, lifeFor)));
+  if (n === 0 && !carry) return rest;
+  return [{ kind: 'generic', n, ...(typed > 0 ? { typed } : {}), ...(carry ? { least } : {}) }, ...rest];
+}
