@@ -524,20 +524,23 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       if (target && !countersForbidden(state, lib, { obj: target.id }, rider.kind, force)) putCounters(state, lib, target.id, rider.kind, rider.n, undefined, 0, rider.src);
     }
     // (Of damage that can't be prevented, "that many" is what is dealt, and nothing was "prevented this way", CR 615.12a.)
-    for (const p of n < whole || hit.unpreventable ? staticPreventions(state, lib, board, hit, target, combat) : []) {
-      const stopped = hit.unpreventable ? whole : whole - Math.max(0, n) - byShields;
-      if (p.takes && target && stopped > 0) {
-        const key = p.src + p.takes.kind + p.takes.n;
-        const t = taken.get(key) ?? { obj: target.id, kind: p.takes.kind, n: 0, ...(p.takes.rads ? { rads: { by: p.you, src: p.src } } : {}) };
-        t.n = p.takes.n === 'one' ? 1 : t.n + stopped;
-        taken.set(key, t);
-      }
+    const statics = n < whole || hit.unpreventable ? staticPreventions(state, lib, board, hit, target, combat) : [];
+    const takeOff = (p: (typeof statics)[number], stopped: number): void => {
+      if (!p.takes || !target || stopped <= 0) return;
+      const key = p.src + p.takes.kind + p.takes.n;
+      const t = taken.get(key) ?? { obj: target.id, kind: p.takes.kind, n: 0, ...(p.takes.rads ? { rads: { by: p.you, src: p.src } } : {}) };
+      t.n = p.takes.n === 'one' ? 1 : t.n + stopped;
+      taken.set(key, t);
+    };
+    for (const p of statics) {
+      if (hit.unpreventable) takeOff(p, whole);
       // What was prevented is one effect's, the first that says something of it (CR 616.1); of damage that can't be, "that many" is what is dealt (CR 615.12a).
-      if (p.then && (hit.unpreventable ? !p.ofPrevented : rest > 0)) {
-        besides(p.src, p.you, p.name, p.then, hit, hit.unpreventable ? whole : p.n === 'all' ? rest : Math.min(p.n * (hit.sources ?? 1), rest), p.each === true);
-        if (!hit.unpreventable) rest -= p.n === 'all' ? rest : Math.min(p.n * (hit.sources ?? 1), rest);
-      }
-      if (p.gain && !hit.unpreventable && rest > 0) { addGain(gained, p.src, p.you, rest); rest = 0; }
+      const mine = p.n === 'all' ? rest : Math.min(p.n * (hit.sources ?? 1), rest);
+      if (p.then && (hit.unpreventable ? !p.ofPrevented : mine > 0)) besides(p.src, p.you, p.name, p.then, hit, hit.unpreventable ? whole : mine, p.each === true);
+      if (hit.unpreventable || mine <= 0 || !(p.then || p.gain)) continue;
+      if (p.gain) addGain(gained, p.src, p.you, mine);
+      takeOff(p, mine);
+      rest -= mine;
     }
     // What a shield of this turn has follow the damage it prevented (CR 615.5); where another could have prevented it too, the affected player would take this one.
     const followed = rest > 0 && !hit.unpreventable ? (state.shields ?? []).findIndex((s) => s.after !== undefined && followsFrom(state, board, s, hit) && shieldCovers(state, board, s, hit, target, combat)) : -1;
@@ -551,6 +554,13 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (by) back.push({ reflected: true, src: by, n: rest, to: hit.src.types.includes('creature') ? { obj: hit.src.id } : { player: hit.src.controller } });
     else if (rest > 0 && !follows && 'player' in hit.to) tellShields(state, lib, hit.to.player, rest, combat);
     else if (rest > 0 && 'player' in hit.to && libraryFacts(lib).heedsPrevented) emit(state, 'public', { k: 'prevented', shield: '', to: hit.to, n: rest });
+    // What nothing that says more stopped was stopped by one that gives counters up for it, the first there is: no other loses any (CR 615.5, 616.1).
+    if (!hit.unpreventable && !follows && !by) for (const p of statics) {
+      if (!p.takes || p.then || p.gain) continue;
+      const mine = p.n === 'all' ? rest : Math.min(p.n * (hit.sources ?? 1), rest);
+      takeOff(p, mine);
+      rest -= mine;
+    }
     // Damage that can't be prevented: each such effect applies all the same, prevents nothing, and puts "that many"
     // counters (CR 615.12, 615.12a); what is said "for each 1 damage prevented this way" is nothing then.
     if (hit.unpreventable && target) {
