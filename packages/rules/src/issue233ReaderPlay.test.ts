@@ -39,6 +39,60 @@ describe('"players you attacked this combat" (CR 508.1)', () => {
   });
 });
 
+describe('"you may look at an additional two cards each time you surveil" (CR 701.25)', () => {
+  const more = charm('Test Lens', 'You may look at an additional two cards each time you surveil.');
+  const toll = charm('Test Toll', 'Whenever you surveil, you lose 1 life for each card looked at while surveilling this way.');
+  const look = sorcery('Test Look', 'Surveil 1.');
+  it.each([[true, -3], [false, -1]])('asked where the cards are counted (%s)', (yes, life) => {
+    const t = tableOf([[more, toll], []], { hands: [[look], []] });
+    expect(gained(t, 0, () => t.cast(0, 'Test Look', say(yes)))).toBe(life);
+  });
+  it('each of two is asked about for itself', () => {
+    let n = 0;
+    const t = tableOf([[more, charm('Test Glass', 'You may look at an additional three cards each time you surveil.'), toll], []], { hands: [[look], []] });
+    expect(gained(t, 0, () => t.cast(0, 'Test Look', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: n++ === 1 } : undefined)))).toBe(-4);
+  });
+  it('not asked where it makes no difference', () => {
+    const t = tableOf([[more], []], { hands: [[look], []] });
+    t.cast(0, 'Test Look');
+    expect(t.asked.map((p) => p.body.k)).not.toContain('yesNo');
+    expect(t.asked.find((p) => p.body.k === 'chooseObjects')?.body).toMatchObject({ max: 3 });
+  });
+});
+
+describe('a card that is exiled instead of going to a graveyard, on a condition (CR 614.1a)', () => {
+  const card = beast('Test Wisp', 'If Test Wisp would be put into a graveyard from anywhere, exile it instead during your turn.');
+  it.each([[0, 'exile'], [1, 'graveyard']] as const)('discarded from a hand in the turn of player %i: %s', (active, zone) => {
+    const t = tableOf([[], []], { hands: active === 0 ? [[card, sorcery('Test Rot', 'Each player discards a card.')], []] : [[card], [sorcery('Test Rot', 'Each player discards a card.')]], turn: { active, step: 'main1', priority: active } });
+    t.cast(active, 'Test Rot');
+    expect(t.sc.find('Test Wisp').zone).toBe(zone);
+  });
+});
+
+describe('numbers chosen in secret are those numbers (CR 608.2d)', () => {
+  it.each([['1, 2, or 3', '3', 3], ['2, 4, or 6', '4', 4]])('%s', (among, said, life) => {
+    const t = tableOf([[], []], { hands: [[sorcery('Test Nerve', `Each player secretly chooses ${among}, then those numbers are revealed. Each player with the highest number loses that much life.`)], []] });
+    const before = t.life(0);
+    t.cast(0, 'Test Nerve', (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: p.seat === 0 ? said : p.body.options[0] as string } : undefined));
+    expect([before - t.life(0), before - t.life(1)]).toStrictEqual([life, 0]);
+  });
+  it('words are still told apart', () => {
+    const t = tableOf([[], []], { hands: [[sorcery('Test Cell', 'Each opponent secretly chooses silence or snitch, then the choices are revealed. If each opponent chose silence, Test Cell deals 1 damage to each of them. If each opponent chose snitch, Test Cell deals 4 damage to each of them. Otherwise, Test Cell deals 6 damage to each opponent who chose silence.')], []] });
+    const before = t.life(1);
+    t.cast(0, 'Test Cell', typed('snitch'));
+    expect(before - t.life(1)).toBe(4);
+  });
+});
+
+describe('votes counted for creatures (CR 701.38)', () => {
+  it('a land that was voted for gets nothing', () => {
+    const words = 'Each player secretly votes for a permanent, then those votes are revealed. For each creature with one or more votes, put that many stun counters on it, then tap it.';
+    const t = tableOf([[ox()], [basic('Forest', 'Test Wood')]], { hands: [[sorcery('Test Poll', words)], []] });
+    t.cast(0, 'Test Poll', (p, x) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: [x.sc.id(p.seat === 0 ? 'Test Ox' : 'Test Wood')] } : undefined));
+    expect([countersOf(t, 'Test Ox', 'stun'), t.sc.find('Test Ox').status.tapped, countersOf(t, 'Test Wood', 'stun'), t.sc.find('Test Wood').status.tapped]).toStrictEqual([1, true, 0, false]);
+  });
+});
+
 describe('an Aura returned attached to a creature of your choice (CR 303.4i, 608.2d)', () => {
   const kite = readCard('Test Kite', 'Enchantment — Aura', '{1}', 'Enchant creature with flying\nEnchanted creature gets +1/+1.');
   const bird = (name: string) => creature(name, '{1}', 1, 1, { keywords: ['flying'] });

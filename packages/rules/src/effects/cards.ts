@@ -1,7 +1,7 @@
 // Drawing, discarding, milling, looking at and searching a library (CR 121, 701.9, 701.13, 701.16,
 // 701.22-701.25).
 import { controllersOfEach } from './context.js';
-import { amountPlan, markUsed, millEffects, orderPrompt, surveilsMore } from '../replace.js';
+import { amountPlan, looksAreCounted, markUsed, millEffects, orderPrompt, surveilsMore } from '../replace.js';
 import { scryBecomes } from './replace.js';
 import { sourceHere } from './linked.js';
 import { makePrompt } from '../agenda.js';
@@ -364,7 +364,20 @@ function scryEach(run: Run, surveil: boolean, said: number, seats: readonly Seat
     memo.scr = { done, picks };
     let n = said;
     // A scry of nothing is none to replace (CR 701.22c).
-    if (said > 0 && surveil) n += surveilsMore(state, run.lib, seat);
+    if (said > 0 && surveil) {
+      // "You may look at an additional two cards": asked where something counts them; else whoever looks at more can leave it all as it was.
+      const more = surveilsMore(state, run.lib, seat);
+      const counted = more.length > 0 && looksAreCounted(state, run.lib);
+      if (counted && answers?.[0]?.k === 'yesNo') { picks.push(answers[0].yes ? 1 : 0); answers = null; }
+      const next = counted ? more[picks.length] : undefined;
+      if (next) {
+        memo.scr = { done, picks };
+        return askFor(run, makePrompt(state, {
+          seat, for: run.obj.id, title: 'surveilling', body: { k: 'yesNo', text: next.name + ': look at ' + next.by + ' more card' + (next.by === 1 ? '' : 's') + ' as you surveil?' }, default: { k: 'yesNo', yes: true },
+        }));
+      }
+      n += more.reduce((sum, m, i) => sum + (!counted || picks[i] === 1 ? m.by : 0), 0);
+    }
     else if (said > 0) {
       const becomes = scryBecomes(run, seat, said, picks);
       if (becomes === 'asked') return 'asked';

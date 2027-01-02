@@ -269,7 +269,7 @@ function refText(r: Ref): string {
     case 'encoded': return 'the encoded card';
     case 'wasAttached': return r.noted ? 'all ' + filterText(r.filter, true) + ' that were attached to it' : article(filterText(r.filter)) + ' that was attached to ~';
     case 'convoked': return 'each creature that convoked ~';
-    case 'voted': if (r.any) return 'each of those with one or more votes';
+    case 'voted': if (r.any) return (r.only ? 'each ' + filterText(r.only) : 'each of those') + ' with one or more votes';
       return 'each ' + (r.only ? filterText(r.only) : 'of those') + ' with the most votes or tied for most votes';
     case 'several': {
       // A hand and a graveyard at once (grammar/zoneMove.ts).
