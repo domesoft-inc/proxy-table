@@ -2,22 +2,13 @@
 import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { apply } from './engine.js';
-import { aimAt, both, countersOf, countNamed, pick, playedWhole, read, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
-import type { GameState } from './state.js';
+import { aimAt, countNamed, playedWhole, readCard, written, type PlayTable } from './testing/play.js';
 import { placed } from './testing/scenario.js';
 
-const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const being = (name: string, pt = '2/2', text = '', type = 'Creature — Bear', cost = '{1}{G}') => readCard(name, type, cost, text, pt);
 const spell = (text: string, cost = '{1}{G}', name = 'Test Spell', type = 'Sorcery') => readCard(name, type, cost, text);
 const thing = (name: string, text: string, type = 'Artifact', cost = '{2}') => readCard(name, type, cost, text);
 const names = (t: PlayTable, zone: 'hand' | 'library' | 'graveyard', seat: number) => t.names(t.sc.state.zones[zone][seat] ?? []);
-/** Passes, answering with choose, until the game is at such a moment with an empty stack. */
-const until = (t: PlayTable, at: (s: GameState) => boolean, choose: Chooser = () => undefined): void => {
-  for (let i = 0; i < 400 && !(at(t.sc.state) && t.sc.state.zones.stack.length === 0 && t.sc.state.pending === null); i++) {
-    if (t.sc.state.pending || t.sc.state.zones.stack.length > 0) { t.settle(choose); continue; }
-    t.d.act(t.sc.state.turn.priority ?? 0, { t: 'pass' });
-  }
-};
 
 it('a target spell goes on top or on the bottom, as its owner likes (CR 608.2d)', () => {
   const sub = readCard('Calm', 'Creature — Elemental', '{2}{U}{U}', "Flash\nFlying\nWhen this creature enters, choose up to one target creature spell or planeswalker spell. Its owner puts it on their choice of the top or bottom of their library.\nEvoke—Exile a blue card from your hand.", '3/3');

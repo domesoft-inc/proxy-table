@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, fight, playedWhole, readCard, readings, say, written } from './testing/play.js';
+import { aimAt, both, countersOf, fight, playedWhole, readCard, readings, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const deck = Array.from({ length: 12 }, () => basic('Forest'));

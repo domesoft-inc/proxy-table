@@ -20,7 +20,6 @@ const until = (t: PlayTable, at: (s: GameState) => boolean, choose: Chooser = ()
   }
 };
 const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
-const named = (t: PlayTable, name: string) => t.sc.state.zones.battlefield.filter((id) => chars(t.sc.state, t.sc.lib, id).name === name);
 const deck = (n: number, tag: string) => Array.from({ length: n }, (_, i) => being(tag + i));
 
 const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);

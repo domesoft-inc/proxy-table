@@ -13,7 +13,6 @@ const auto = (text: string, isSpell = false): boolean => compileText(text, { isS
 const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const pt = (t: PlayTable, name: string): (number | null)[] => [of(t, name).power, of(t, name).toughness];
 const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
-const relic = readCard('Test Relic', 'Artifact', '{1}', '');
 const golem = readCard('Test Golem', 'Artifact Creature — Golem', '{3}', '', '1/1');
 const note = readCard('Test Note', 'Instant', '{U}', 'You gain 1 life.');
 const rite = readCard('Test Rite', 'Sorcery', '{2}{B}', 'You gain 1 life.');

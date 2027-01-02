@@ -3,7 +3,6 @@
 import { expect, it } from 'vitest';
 
 import { chars } from './characteristics.js';
-import { advance } from './testing/advance.js';
 import type { PlayTable } from './testing/play.js';
 import { aimAt, both, countersOf, fight, pick, playedWhole, readings, say, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';

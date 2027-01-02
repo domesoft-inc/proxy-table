@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ask, makePrompt } from './agenda.js';
 import { activateManaAbility, addMana, emptyPools, manaSources, readManaAbility } from './mana.js';
 import type { AbilityOf, SpendRestrictionIR } from './ir.js';

@@ -8,7 +8,6 @@ import { basic, creature } from './testing/scenario.js';
 
 const pay: Chooser = (p) => (p.body.k === 'pay' ? { k: 'pay', plan: p.body.plan } : undefined);
 const shade = readCard('Test Shade', 'Creature — Spirit', '{9}', 'Morph {C}', '4/4');
-const relic = readCard('Test Relic', 'Artifact', '{9}', 'Morph {C}');
 const omen = readCard('Test Omen', 'Sorcery', '{9}', 'Foretell {C}\nYou gain 1 life.');
 const school = readCard('Test School', 'Enchantment — Class', '{9}', '(Gain the next level as a sorcery to add its ability.)\n{C}: Level 2\nCreatures you control have vigilance.\n{9}: Level 3\nCreatures you control have trample.');
 const well = readCard('Test Well', 'Enchantment', '{9}', '{C}: You gain 1 life.');

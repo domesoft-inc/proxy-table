@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { openPrompts, recordAnswer } from './agenda.js';
 import { emit } from './events.js';
 import type { AbilityIR, ConditionIR, TriggerIR } from './ir.js';

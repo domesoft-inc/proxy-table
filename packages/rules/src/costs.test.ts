@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { openPrompts, recordAnswer } from './agenda.js';
 import { findNonJson, hashState } from './clone.js';
 import { canPay, canPayFor, checkAnswer, payCost, runTask, totalCost } from './costs.js';

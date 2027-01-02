@@ -1,5 +1,5 @@
 // Public log lines: one per public event, naming a card only when everyone can see it.
-import { describe as group, expect, it, vi } from 'vitest';
+import { describe as group, expect, it } from 'vitest';
 import type { EventBody, GameEvent } from './events.js';
 import { emit } from './events.js';
 import { describe } from './log.js';

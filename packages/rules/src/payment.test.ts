@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { CostIR, SpendRestrictionIR } from './ir.js';
 import { dataSpan, tapForMana } from './ir.js';
 import { planPayment, planPaymentWith, maxAffordableX } from './payment.js';

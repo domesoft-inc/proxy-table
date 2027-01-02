@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Seat } from './state.js';
-import { advance, mainOf } from './testing/advance.js';
+import { advance } from './testing/advance.js';
 import { aimAt, both, countersOf, fight, playTable, read, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
 import { asCommander, basic, creature, placed, type CardSpec } from './testing/scenario.js';
 

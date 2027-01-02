@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
 import { explainAbility } from './text/explain.js';
-import { both, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const rod = (text: string) => readCard('Test Rod', 'Artifact', '{2}', '{0}: ' + text);

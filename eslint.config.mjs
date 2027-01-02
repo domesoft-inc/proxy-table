@@ -43,8 +43,9 @@ export default tseslint.config(
     },
   },
   {
-    // Left-over imports, in some fifty files there. Worth turning on for packages/rules one day.
-    files: ['packages/rules/**', '**/*.test.ts'],
+    // Left-over imports in the tests of the other packages. Worth turning on there one day.
+    files: ['**/*.test.ts'],
+    ignores: ['packages/rules/**'],
     rules: { '@typescript-eslint/no-unused-vars': 'off' },
   },
   { files: ['**/*.test.ts'], rules: { 'no-sparse-arrays': 'off' } },

@@ -2,7 +2,6 @@
 // invented card text and played through engine.apply (CR 101.4, 106, 111.4, 118.12, 601.2h).
 import type { Card } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
-import type { GameEvent } from './events.js';
 import type { Seat } from './state.js';
 import { compileCard } from './text/compile.js';
 import { aimAt, both, pick, playTable, readings, say, written, type Chooser, readCard } from './testing/play.js';
@@ -10,7 +9,6 @@ import { basic, defInput, type CardSpec } from './testing/scenario.js';
 import { chars } from './characteristics.js';
 import { extendLibrary, makeDef } from './library.js';
 
-const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 /** The same, read knowing the other card names of the pool. */
 const readWith = (names: readonly string[], name: string, type: string, cost: string, text: string, pt?: string): CardSpec => {
   const card = written(name, type, cost, text, pt === undefined ? {} : { pt });

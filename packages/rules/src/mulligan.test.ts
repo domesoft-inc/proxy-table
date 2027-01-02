@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { openPrompts, recordAnswer } from './agenda.js';
 import * as multiplayer from './multiplayer.js';
 import * as mulligan from './mulligan.js';

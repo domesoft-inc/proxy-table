@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ask, makePrompt } from './agenda.js';
 import * as multiplayer from './multiplayer.js';
 import type { GameObject, ObjId, PendingTrigger, Seat } from './state.js';

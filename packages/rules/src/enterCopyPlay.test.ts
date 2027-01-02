@@ -6,7 +6,7 @@ import { chars } from './characteristics.js';
 import type { Derived } from './state.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic, placed } from './testing/scenario.js';
-import { aimAt, both, countNamed, pick, playTable, readCard, readings, written, type Chooser } from './testing/play.js';
+import { aimAt, both, countNamed, pick, playTable, readCard, written, type Chooser } from './testing/play.js';
 
 const COPY = 'You may have Test Mirror enter as a copy of any creature on the battlefield';
 const mirror = (text = COPY + '.', cost = '{3}{U}'): ReturnType<typeof readCard> => written('Test Mirror', 'Creature — Shapeshifter', cost, text, { pt: '0/0' });

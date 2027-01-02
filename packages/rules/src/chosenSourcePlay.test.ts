@@ -5,7 +5,7 @@ import { SOURCE_TITLE } from './promptTitles.js';
 import { compileCard } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 import { aimAt, both, playTable, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
-import { creature, placed } from './testing/scenario.js';
+import { placed } from './testing/scenario.js';
 
 const payPlan: Chooser = (prompt) => (prompt.body.k === 'pay' ? { k: 'pay', plan: prompt.body.plan } : undefined);
 /** Names the source when asked for it. */

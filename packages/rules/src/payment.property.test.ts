@@ -5,7 +5,7 @@
 // The oracles below are written separately from payment.ts on purpose: plain recursion over the
 // symbols and the units, with no memo and no matching algorithm.
 import { evaluateCast, parseManaCost, type CostSymbol, type SourceProfile } from '@proxytable/shared';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { payCost } from './costs.js';
 import type { AbilityOf } from './ir.js';
 import { dataSpan, tapForMana } from './ir.js';

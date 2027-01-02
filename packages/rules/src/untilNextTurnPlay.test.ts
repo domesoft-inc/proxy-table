@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { PlayTable } from './testing/play.js';
 import { aimAt, fight, playTable, readCard, written } from './testing/play.js';
-import { creature, sorcery } from './testing/scenario.js';
+import { sorcery } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
 const library = () => [1, 2, 3, 4, 5, 6].map((n) => sorcery('Page ' + n, '{1}'));

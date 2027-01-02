@@ -1,6 +1,6 @@
 // Zone changes (CR 400-408, 400.7, 111.8, 121, 701.24, 903.9b): tables over the from/to pairs that
 // matter, the new-object and last-known-information rules, tokens, commanders, draw and shuffle.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { recordAnswer } from './agenda.js';
 import type { EventOf, GameEvent } from './events.js';
 import { printedName } from './library.js';

@@ -1,7 +1,7 @@
 // Well-played cards once more, one construct each, read from invented text and played.
 import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, countersOf, countNamed, pick, playedWhole, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, countNamed, pick, playedWhole, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
 import type { GameState } from './state.js';
 import { compileText } from './text/compile.js';
 import { isAutomatic } from './effects.js';

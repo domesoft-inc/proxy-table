@@ -2,7 +2,6 @@
 // doubts and by the shapes of what was read. One play for each, with invented cards, on a table that
 // throws as soon as anything is left to the players.
 import { expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
 import { aimAt, both, pick, playedWhole, readCard, say } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';

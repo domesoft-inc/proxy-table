@@ -1,7 +1,7 @@
 // Shorter ways to say what the reader knows: a kind "of your choice", "attacks or blocks", "second from the top",
 // "one or more target" (CR 608.2d, 508.1d, 509.1c, 601.2c, 601.3).
 import { describe, expect, it } from 'vitest';
-import { playTable, readCard, readings, written, aimAt, fight } from './testing/play.js';
+import { playTable, readCard, written, aimAt, fight } from './testing/play.js';
 import { chars } from './characteristics.js';
 
 const being = (name: string, kind = 'Beast', text = '') => readCard('Test ' + name, 'Creature — ' + kind, '{1}', text, '2/2');

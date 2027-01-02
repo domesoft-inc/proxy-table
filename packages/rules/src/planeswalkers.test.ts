@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Action } from './actions.js';
 import { chars } from './characteristics.js';
-import { apply, defaultAnswer, legalActions, viewFor, waitingOn } from './index.js';
+import { defaultAnswer, legalActions, viewFor, waitingOn } from './index.js';
 import { makeDef } from './library.js';
 import type { Prompt } from './prompts.js';
 import type { Seat } from './state.js';
