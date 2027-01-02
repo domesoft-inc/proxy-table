@@ -12,6 +12,17 @@ The app shows these to players after an update. Add a note with one command, not
 
 ## Next version
 
+### Better
+
+- **Older host:** The waiting room tells you when the host has an older version, since new features may be missing there.
+
+### Fixed
+
+- **Endless combos:** After repeating a combo, the next offer shows the right amounts. Mill combos go on until every library is empty.
+- **Splitting an attack:** Split a token stack while choosing attackers, and every part can attack a different player.
+
+## 0.1.26
+
 ### Important
 
 - **Proxy Table Decks folder:** The app no longer updates it. Your decks are safe. To keep using it, choose it again under Open… in the deck editor.

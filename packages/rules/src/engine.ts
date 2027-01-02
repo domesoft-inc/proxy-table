@@ -103,7 +103,7 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v, seen) 
     priority.advance(draft, lib);
     // A payment still being asked gets a proposal for the board as it is now.
     refreshPayPrompt(draft, lib);
-    if (action.t === 'fix') reaskStale(draft, lib);
+    if (action.t === 'fix') reaskStale(draft, lib, action.op.op === 'separate' ? action.op.obj : null);
 
     // A crowd of like tokens is kept as one from here on (swarm.ts).
     const makesMana = makesManaOn(draft, lib);
@@ -244,18 +244,23 @@ function keepVerdict(state: GameState, draft: GameState, action: Action, final: 
   }
 }
 
+/** Questions in which a stack is picked whole. (Where one permanent is, it is taken out of the stack as it is chosen.) */
+const OFFERS: ReadonlySet<string> = new Set(['attackers', 'blockers']);
+
 /**
  * After a fix: a question the fix made unanswerable is asked again for the board as it now is.
  * A fix may take away what an open question is about (the spell being paid for, the only legal
  * target); the question's own default would then be refused, and whoever takes defaults (an
  * away player's clock, "OK") could not go on. Asking again is what the 'reaskPrompt' fix does,
  * and what every asking task supports (the stage rule, agenda.ts).
+ * divided: a stack of tokens that the fix divided (swarm.ts). A question that offers it has to offer both parts.
  */
-function reaskStale(draft: GameState, lib: CardLibrary): void {
+function reaskStale(draft: GameState, lib: CardLibrary, divided: ObjId | null): void {
   for (let round = 0; round < 3; round++) {
     const group = draft.pending;
     if (!group) return;
-    const stale = group.prompts.some((p, k) => group.answers[k] === null && validateAnswer(draft, lib, p, p.default) !== null);
+    const stale = group.prompts.some((p, k) => group.answers[k] === null && (validateAnswer(draft, lib, p, p.default) !== null
+      || (round === 0 && divided !== null && OFFERS.has(p.body.k) && JSON.stringify(p.body).includes('"' + divided + '"'))));
     if (!stale) return;
     const waiting = dropPending(draft);
     if (waiting) pushTask(draft, { ...waiting, stage: Math.max(0, waiting.stage - 1) });

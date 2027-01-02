@@ -822,14 +822,41 @@ export const loopUnderWay = (state: GameState): boolean => readyToRun(state) || 
 export const canLeap = (delta: Record<string, number>): boolean => Object.keys(delta).every((k) => k === '+effects' || /^.(life|poison|pcounter|counter|damage|token|mana)\|/.test(k));
 const makes = (delta: Record<string, number>): boolean => Object.keys(delta).some((k) => /^.(token|mana)\|/.test(k));
 
+/** Whether all a round does with the library of this player is to put its cards into their graveyard (CR 701.17). */
+const onlyMills = (delta: Record<string, number>, seat: number): boolean =>
+  (delta['-library|' + seat] ?? 0) < 0 && delta['+graveyard|' + seat] === -(delta['-library|' + seat] ?? 0) && !('+hand|' + seat in delta);
+
+/**
+ * What the rounds change from here on, when this one differed only in that a library had too few cards left to mill (CR 701.17b);
+ * null when it differed in anything else, or when nothing would be left to do.
+ */
+function ranOut(state: GameState, delta: Record<string, number>, got: Record<string, number> | null): Record<string, number> | null {
+  if (!got) return null;
+  const rest = { ...delta };
+  const now = { ...got };
+  for (const { seat } of state.players) {
+    if (!onlyMills(delta, seat) || (state.zones.library[seat] ?? []).length > 0) continue;
+    const milled = -(got['-library|' + seat] ?? 0);
+    if (milled !== (got['+graveyard|' + seat] ?? 0)) return null;
+    for (const d of [rest, now]) { delete d['-library|' + seat]; delete d['+graveyard|' + seat]; }
+  }
+  return Object.keys(rest).length > 0 && sameDelta(rest, now) ? rest : null;
+}
+
 /** How often a loop may be repeated from here; pile: or the triggers of a pile (piles.ts). */
 export function mostTimes(state: GameState, delta: Record<string, number>, pile = false): number {
   let most = canLeap(delta) ? MAX_LOOP_TIMES : MAX_PLAYED;
   // A round that moves cards takes them out of a library, and does so for as long as there are any.
+  // One who only mills holds nobody up: the others go on once that library is empty (ranOut).
+  let milled = 0;
   for (const p of state.players) {
     const cards = -(delta['-library|' + p.seat] ?? 0);
-    if (cards > 0) most = Math.min(most, Math.max(1, Math.floor((state.zones.library[p.seat] ?? []).length / cards)));
+    if (cards <= 0) continue;
+    const rounds = (state.zones.library[p.seat] ?? []).length / cards;
+    if (onlyMills(delta, p.seat)) milled = Math.max(milled, Math.ceil(rounds));
+    else most = Math.min(most, Math.max(1, Math.floor(rounds)));
   }
+  if (Object.keys(delta).some((k) => k.startsWith('-library|') && onlyMills(delta, Number(k.split('|')[1])))) most = Math.min(most, Math.max(1, milled));
   // Effects that do not become one pile up, unless they are of the tokens a round makes: those are made with them (makeMore).
   const left = delta['+effects'] ?? 0;
   // (Of a pile of triggers no rounds were played by hand that would show it: leap finds out.)
@@ -1013,6 +1040,19 @@ function growPast(b: GameState, c: GameState, far: GameState, rounds: number): b
 interface Pile { round: (s: GameState) => GameState | null; skip: (s: GameState, rounds: number) => boolean }
 
 /**
+ * The tables remembered of earlier actions, as they would be had the rounds just counted come before them: else those rounds
+ * would look like one that did all of it, and that would be offered as the loop (notice).
+ */
+function catchUp(state: GameState, delta: Record<string, number>, rounds: number): void {
+  for (const e of state.loops?.entries ?? []) {
+    if (e.board === '') continue;
+    const board = JSON.parse(e.board) as Board;
+    for (const [key, d] of Object.entries(delta)) board.n[key] = (board.n[key] ?? 0) + d * rounds;
+    e.board = JSON.stringify(board);
+  }
+}
+
+/**
  * Takes up to want rounds at once: plays two to see what moves, adds or makes the rest, and plays two more.
  * Those not coming out the same (something on the table asks for 50 life, say) means it went too far,
  * and it tries fewer. full: a number got as high as it can be exact, so no more rounds can follow. null: it cannot be done here, or not enough is left to do; nothing was changed.
@@ -1104,6 +1144,7 @@ export function leap(start: GameState, lib: CardLibrary, perform: Perform, run: 
   }
   for (let rounds = most; rounds >= least - 2 - LANDING; rounds = Math.floor(rounds / 4)) {
     let end = goTo(rounds);
+    if (end) catchUp(end, run.delta, rounds);
     for (let i = 0; end && i < LANDING; i++) end = next(end);
     if (end) return { state: end, rounds: 2 + rounds + LANDING, full: full && rounds === most };
   }
@@ -1211,7 +1252,12 @@ export function run(start: GameState, lib: CardLibrary, perform: Perform): { sta
       if (r.whole) done += 1;
     } else {
       done += 1;
-      if (done < going.times && !sameDelta(going.delta, deltaOf(before, JSON.parse(boardOf(state, lib)) as Board))) why = 'that round did not come out like the ones before';
+      const got = done < going.times ? deltaOf(before, JSON.parse(boardOf(state, lib)) as Board) : going.delta;
+      if (!sameDelta(going.delta, got)) {
+        const rest = ranOut(state, going.delta, got);
+        if (rest) going.delta = rest;
+        else why = 'that round did not come out like the ones before';
+      }
     }
     if (why === '' && done < going.times) {
       const now = piled(state);
