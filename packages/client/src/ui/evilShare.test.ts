@@ -1,10 +1,9 @@
-// The evil score in the waiting room: told only by a player who shares it, and only to a server that knows it.
+// The evil score in the waiting room: told of every player's deck, but only to a server that knows it.
 import type { ClientMsg, ServerMsg } from '@proxytable/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { emitServerMessage, leftRoom } from '../net/serverBus.js';
-import { setPref } from '../prefs.js';
 import { indexCard, useFakeDom } from '../testing/tableKit.js';
-import { ownDeck, SHARE_EVIL, summaryEvil } from './evilShare.js';
+import { ownDeck, summaryEvil } from './evilShare.js';
 import { summarizeDeck, type DeckSelection } from './lobbyModel.js';
 
 useFakeDom();
@@ -22,30 +21,26 @@ const join = (t = 'seat'): void => emitServerMessage({ t, room: 'ABCD', seat: 0 
 const evils = () => sent.filter((m) => m.t === 'myEvil').map((m) => (m as { score: number | null }).score);
 
 afterEach(async () => {
-  setPref(SHARE_EVIL, undefined);
   await ownDeck(null, index as never);
   sent = [];
 });
 
-describe('sharing the evil score', () => {
-  it('tells nothing until it is turned on, then the number, and takes it back', async () => {
+describe('telling the evil score', () => {
+  it('tells the number of each deck chosen, and takes it back with the deck', async () => {
     join();
     room({ evil: [] });
-    await ownDeck(deckOf('Bare Earth', 'Bear'), index as never);
     expect(evils()).toEqual([]);
-    setPref(SHARE_EVIL, true);
-    room({ evil: [] });
+    await ownDeck(deckOf('Bare Earth', 'Bear'), index as never);
     expect(evils()).toHaveLength(1);
     expect(evils()[0]).toBeGreaterThan(0);
     await ownDeck(deckOf('Bear'), index as never);
-    setPref(SHARE_EVIL, false);
+    await ownDeck(null, index as never);
     expect(evils().slice(1)).toEqual([0, null]);
   });
 
   it('is told again on a new connection, and never to an older server or by someone watching', async () => {
     join();
     room();
-    setPref(SHARE_EVIL, true);
     await ownDeck(deckOf('Bare Earth'), index as never);
     expect(evils()).toEqual([]);
     join();
@@ -59,7 +54,6 @@ describe('sharing the evil score', () => {
   });
 
   it('tells the next room nothing of the deck of the one that was left', async () => {
-    setPref(SHARE_EVIL, true);
     join();
     room({ evil: [] });
     await ownDeck(deckOf('Bare Earth'), index as never);

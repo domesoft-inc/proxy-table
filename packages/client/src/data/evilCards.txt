@@ -1,2478 +1,3571 @@
-76 A Realm Reborn
-57 Aang, Airbending Master
-65 Aang, Destined Savior
-51 Aang, Master of Elements
-65 Aang, at the Crossroads
-65 Aang, at the Crossroads // Aang, Destined Savior
-107 Abaddon the Despoiler
-278 Abandon Hope
-151 Aberrant
-131 Absolute Virtue
-75 Absolving Lammasu
-50 Absorb Essence
-55 Absorbing Man and Titania
-215 Abyssal Horror
-102 Academy Manufactor
-106 Academy Rector
-583 Acid Rain
-158 Act of Authority
-133 Active Volcano
-183 Ad Nauseam
-57 Adelbert Steiner
-68 Adrix and Nev, Twincasters
-67 Adéwalé, Breaker of Chains
-67 Aerie Ouphes
-107 Aesi, Tyrant of Gyre Strait
-94 Aether Flash
-57 Aether Gale
-62 Aether Refinery
-143 Aetherflux Reservoir
-59 Aetherspouts
-53 Aettir and Priwen
-60 Agatha of the Vile Cauldron
-123 Agatha's Soul Cauldron
-58 Agent Phil Coulson
-55 Agonizing Remorse
-60 Ajani Steadfast
-52 Ajani, Nacatl Avenger
-52 Ajani, Nacatl Pariah
-52 Ajani, Nacatl Pariah // Ajani, Nacatl Avenger
-57 Ajani, Valiant Protector
-85 Akroma's Memorial
-119 Akroma's Will
-79 Akroma, Vision of Ixidor
-203 Al Bhed Salvagers
-56 Alabaster Leech
-50 Alaborn Trooper
-50 Alexi, Zephyr Mage
-79 Alexios, Deimos of Kosmos
-58 Alhammarret's Archive
-65 Ali from Cairo
-69 All Hallow's Eve
-422 All Is Dust
-91 All Will Be One
-83 Allosaurus Shepherd
-53 Alluring Scent
-53 Almighty Brushwagg
-53 Alpha Status
-113 Alpharael, Stonechosen
-219 Altar of Dementia
-230 Altar of the Brood
-249 Aluren
-51 Ambassador Blorpityblorpboop
-107 Amnesia
-148 Amulet of Unmaking
-78 Amulet of Vigor
-174 An Offer You Can't Refuse
-97 Anarchy
-53 Ancestral Statue
-75 Ancient Brass Dragon
-55 Ancient Bronze Dragon
-135 Ancient Copper Dragon
-76 Ancient Gold Dragon
-70 Ancient Greenwarden
-101 Ancient Silver Dragon
-144 Ancient Tomb
-80 Angel of Destiny
-59 Angel of Jubilation
-84 Angel's Grace
-78 Angel's Trumpet
-332 Angelic Arbiter
-123 Animar, Soul of Elements
-50 Animate Dead
-53 Animate Wall
-101 Ankh of Mishra
-97 Anointed Procession
-89 Anti-Venom, Horrifying Healer
-56 Antler Skulkin
-60 Anzrag's Rampage
-158 Apathy
-59 Apex Altisaur
-92 Apex Devastator
-69 Apple of Eden, Isu Relic
-333 Approach of the Second Sun
-175 Arabella, Abandoned Doll
-65 Aragorn, the Uniter
-59 Archangel of Thune
-62 Archetype of Endurance
-264 Archfiend of Despair
-78 Archfiend of Ifnir
-61 Archfiend of Spite
-155 Archipelagore
-161 Archive Trap
-155 Archmage Ascension
-76 Archon of Coronation
-309 Archon of Cruelty
-126 Archon of Justice
-88 Archon of the Triumvirate
-73 Arclight Phoenix
-98 Arcum Dagsson
-58 Ardyn, the Usurper
-56 Arena Rector
-53 Argivian Restoration
-206 Argothian Enchantress
-928 Armageddon
-50 Armix, Filigree Thrasher
-50 Arna Kennerüd, Skycaptain
-164 Artifact Blast
-50 Artifact Possession
-67 Asceticism
-75 Ashaya, Soul of the Wild
-57 Ashcoat of the Shadow Swarm
-218 Ashiok, Dream Render
-50 Ashling, Flame Dancer
-50 Ashling, the Extinguisher
-103 Ashling, the Limitless
-113 Ashnod's Altar
-56 Asinine Antics
-53 Asmodeus the Archfiend
-83 Asmoranomardicadaistinaculdacar
-52 Astarion, the Decadent
-71 Astral Dragon
-51 Atarka, World Render
-71 Athreos, God of Passage
-62 Athreos, Shroud-Veiled
-55 Atla Palani, Nest Tender
-155 Atraxa, Grand Unifier
-177 Atraxa, Praetors' Voice
-60 Audacious Reshapers
-71 Auntie Ool, Cursewretch
-112 Aura Flux
-56 Aura Gnarlid
-302 Aura Shards
-50 Aurelia, Exemplar of Justice
-80 Aurification
-354 Authority of the Consuls
-58 Auton Soldier
-62 Avacyn's Memorial
-135 Avacyn, Angel of Hope
-96 Avacyn, Angel of Horror
-51 Avatar Aang
-51 Avatar Aang // Aang, Master of Elements
-53 Avatar Kyoshi, Earthbender
-209 Avatar Yangchen
-50 Avatar of Slaughter
-163 Avatar of Woe
-128 Aven Mindcensor
-69 Aven Warcraft
-67 Avenger of Zendikar
-56 Aviary Mechanic
-119 Awakening
-58 Axis of Mortality
-82 Azusa, Lost but Seeking
-636 Back to Basics
-145 Badgermole Cub
-91 Badlands
-232 Baeloth Barrityl, Entertainer
-53 Bagel and Schmear
-53 Baloth Woodcrasher
-83 Bane of Bala Ged
-155 Bar the Gate
-121 Baral, Chief of Compliance
-50 Barbed Sliver
-58 Bard, King of Dale
-160 Baron Helmut Zemo
-108 Basalt Monolith
-53 Basking Broodscale
-50 Basri's Lieutenant
-112 Battering Sliver
-73 Battle Sliver
-83 Baylen, the Haymaker
-78 Bayou
-58 Bazaar Trader
-101 Bazaar of Baghdad
-64 Beacon of Unrest
-57 Bear Umbra
-53 Beastmaster Ascension
-89 Bedlam
-64 Beledros Witherbloom
-50 Belisarius Cawl
-83 Belligerent Brontodon
-50 Belligerent Sliver
-63 Bello, Bard of the Brambles
-50 Bellowing Elk
-67 Bellowing Mauler
-100 Benefactor's Draught
-100 Bereavement
-230 Beseech the Mirror
-50 Bessie, the Doctor's Roadster
-50 Betor, Ancestor's Voice
-50 Bilbo, Birthday Celebrant
-163 Bind
-65 Binding Mummy
-138 Biorhythm
-105 Birgi, God of Storytelling
-105 Birgi, God of Storytelling // Harnfel, Horn of Bounty
-106 Birthing Pod
-57 Birthing Ritual
-90 Bitter Ordeal
-50 Bituminous Blast
-202 Black Cat
-53 Black Cat, Cunning Thief
-52 Black Market
-63 Black Market Connections
-71 Black Panther, Hope Enduring
-50 Blade of Selves
-64 Bladeback Sliver
-51 Blast-Furnace Hellkite
-82 Blaster, Combat DJ
-82 Blaster, Combat DJ // Blaster, Morale Booster
-82 Blaster, Morale Booster
-83 Blasting Station
-72 Blight
-442 Blightsteel Colossus
-55 Blightwing Bandit
-338 Blind Obedience
-70 Blinding Light
-205 Bloated Contaminator
-73 Bloatfly Swarm
-209 Blood Artist
-644 Blood Moon
-111 Blood Tribute
-105 Bloodchief Ascension
-225 Bloodhusk Ritualist
-123 Bloodletter of Aclazotz
-50 Bloodline Shaman
-138 Bloodthirsty Conqueror
-51 Bloom Tender
-59 Blowfly Infestation
-62 Blue Mage's Cane
-75 Blur Sliver
-74 Body of Research
-574 Boil
-577 Boiling Seas
-56 Bojuka Bog
-177 Bolas's Citadel
-53 Bolrac-Clan Crusher
-95 Bonescythe Sliver
-100 Bonfire of the Damned
-348 Boom
-52 Borne Upon a Wind
-192 Boseiju, Who Endures
-326 Bottomless Pit
-80 Bounty of the Hunt
-97 Brago, King Eternal
-50 Braided Net
-50 Braided Net // Braided Quipu
-50 Braided Quipu
-112 Braids, Arisen Nightmare
-63 Brainstealer Dragon
-58 Bramble Sovereign
-58 Branching Evolution
-98 Brand of Ill Omen
-58 Brash Taunter
-208 Breach the Multiverse
-177 Breaching Leviathan
-62 Breaker of Armies
-75 Breath of Dreams
-57 Breathkeeper Seraph
-77 Bria, Riptide Rogue
-100 Bridge from Below
-100 Bristly Bill, Spine Sower
-59 Brood Butcher
-62 Brood Sliver
-51 Brotherhood Regalia
-78 Bruce Banner
-155 Bruvac the Grandiloquent
-77 Bubble Matrix
-56 Burden of Proof
-116 Burgeoning
-68 Buried Alive
-56 Burn at the Stake
-187 Burning Earth
-78 Burning Inquiry
-170 Burning Sands
-73 Burning Wish
-287 Burning of Xinye
-245 Buster Sword
-67 By Force
-106 Cabal Coffers
-54 Cabal Ritual
-66 Caduceus, Staff of Hermes
-57 Caged Sun
-56 Caldera Pyremaw
-205 Call for Aid
-50 Call of the Death-Dweller
-148 Callidus Assassin
-114 Candelabra of Tawnos
-122 Capsize
-74 Captain America, First Avenger
-262 Captain N'ghathrod
-91 Captain Sisay
-92 Captive Audience
-55 Carnifex Demon
-64 Carnival Carnivore
-56 Carnival of Souls
-52 Carpet of Flowers
-60 Cartel Aristocrat
-71 Cass, Hand of Vengeance
-101 Cathars' Crusade
-69 Cathedral of Serra
-80 Cautery Sliver
-87 Cavern of Souls
-69 Cavern-Hoard Dragon
-67 Cecil, Dark Knight
-67 Cecil, Dark Knight // Cecil, Redeemed Paladin
-67 Cecil, Redeemed Paladin
-50 Celeborn the Wise
-61 Celebr-8000
-124 Celestial Convergence
-64 Celestial Mantle
-56 Ceta Sanctuary
-61 Chain Stasis
-255 Chain of Smog
-132 Chain of Vapor
-316 Chains of Mephistopheles
-58 Champion of Lambholt
-82 Champions of Minas Tirith
-61 Chancellor of the Dross
-148 Chandler
-56 Chandra's Ignition
-65 Chandra, Awakened Inferno
-60 Chandra, Chill of Compliance
-50 Change of Plans
-100 Chaos Moon
-60 Chaos Shrine's Black Crystal
-89 Charismatic Conqueror
-107 Chatterfang, Squirrel General
-64 Chevill, Bane of Monsters
-434 Child of Alara
-53 Child of Gaea
-411 Chill
-73 Chimil, the Inner Sun
-164 Cho-Arrim Legate
-53 Chocobo Knights
-215 Choice of Damnations
-60 Chord of Calling
-63 Chorus of Might
-56 Chromatic Orrery
-53 Chromatic Sphere
-149 Chrome Mox
-59 Chromescale Drake
-65 Chronic Flooding
-53 Chronicle of Victory
-110 Chulane, Teller of Tales
-69 Circle of Dreams Druid
-53 Circle of Protection: Green
-162 Circular Logic
-166 Citadel of Pain
-65 City of Solitude
-59 City of Traitors
-81 City on Fire
-121 Cityscape Leveler
-418 Clarion Conqueror
-56 Clash of Realities
-117 Cleansing
-63 Clever Concealment
-98 Clock of Omens
-55 Clone Legion
-73 Cloud, Ex-SOLDIER
-76 Cloud, Midgar Mercenary
-100 Cloud, Planet's Champion
-86 Cloudshredder Sliver
-80 Cloudstone Curio
-50 Clown Car
-132 Clutch of the Undercity
-313 Coalition Victory
-82 Coat of Arms
-56 Collective Inferno
-437 Collector Ouphe
-68 Collision of Realms
-78 Colossal Dreadmaw
-73 Colossal Grave-Reaver
-53 Colossus Hammer
-77 Comet, Stellar Pup
-74 Command the Dreadhorde
-134 Commander Sofia Daguerre
-87 Commander's Plate
-50 Commodore Guff
-50 Complaints Clerk
-59 Compost
-88 Confession Dial
-157 Confirm Suspicions
-392 Consecrated Sphinx
-71 Conspiracy Unraveler
-236 Constant Mists
-159 Constricting Sliver
-69 Consuming Aberration
-74 Contagion Engine
-100 Containment Priest
-204 Contaminant Grafter
-169 Contamination
-53 Contraband Kingpin
-73 Contractual Safeguard
-116 Conversion
-62 Copperhorn Scout
-74 Copy Artifact
-351 Core Prowler
-67 Cori-Steel Cutter
-72 Cosmic Crucible
-94 Cosmic Spider-Man
-53 Cosmogoyf
-310 Counterbalance
-201 Counterspell
-155 Countervailing Winds
-59 Court Street Denizen
-167 Court of Ambition
-58 Cover of Darkness
-112 Cowardice
-57 Crab Umbra
-60 Crackle with Power
-83 Crafty Cutpurse
-60 Cranial Extraction
-60 Craterclaw Colossus
-153 Craterhoof Behemoth
-95 Crawlspace
-83 Crop Rotation
-66 Crucible of Worlds
-68 Cruel Entertainment
-313 Cruel Reality
-162 Cruel Tutor
-208 Cruel Ultimatum
-50 Crumbling Sanctuary
-63 Crux of Fate
-129 Cryoclasm
-65 Crypt Ghast
-100 Crypt Sliver
-56 Cryptek
-60 Cryptothrall
-97 Crystalline Sliver
-73 Culling the Weak
-69 Cultivator Colossus
-50 Cultivator of Blades
-62 Cunning Nightbonder
-62 Curiosity
-70 Curious Colossus
-50 Curse of Bloodletting
-111 Curse of Conformity
-86 Curse of Death's Hold
-53 Curse of Echoes
-58 Curse of Fool's Wisdom
-58 Curse of Opulence
-59 Curse of Shaken Faith
-56 Curse of Surveillance
-100 Curse of Unbinding
-208 Curse of the Cabal
-63 Curse of the Nightly Hunt
-100 Cursed Rack
-436 Cursed Totem
-199 Cut Your Losses
-52 Cyberdrive Awakener
-67 Cybermen Squadron
-50 Cyclone
-515 Cyclonic Rift
-74 Dack Fayden, Helping Hand
-123 Damage Control Crew
-428 Damping Matrix
-416 Damping Sphere
-55 Danny Pink
-65 Dark Depths
-209 Dark Inquiry
-63 Dark Leo & Shredder
-65 Dark Ritual
-88 Darksteel Angel
-55 Darksteel Colossus
-102 Darksteel Forge
-98 Darksteel Monolith
-326 Darksteel Mutation
-139 Dauthi Voidwalker
-55 Dawn's Truce
-52 Dawnsire, Sunstar Dreadnought
-164 Daze
-160 Dazzling Denial
-55 Deadeye Navigator
-280 Deadly Rollick
-206 Deadpool, Trading Card
-56 Death Match
-88 Death Pits of Rath
-71 Death or Glory
-129 Decorum Dissertation
-53 Deep-Cavern Bat
-56 Deepchannel Mentor
-157 Deepfire Elemental
-405 Defense Grid
-133 Defense of the Heart
-57 Defensive Formation
-221 Defiant Bloodlord
-64 Deflecting Palm
-278 Deflecting Swat
-72 Delighted Halfling
-73 Delivery Moogle
-89 Delney, Streetwise Lookout
-53 Deluge
-217 Demogorgon's Clutches
-284 Demon of Loathing
-60 Demonfire
-188 Demonic Consultation
-240 Demonic Pact
-266 Demonic Tutor
-59 Dense Foliage
-96 Denying Wind
-120 Deputy of Detention
-52 Deranged Hermit
-139 Derevi, Empyrial Tactician
-58 Descent into Avernus
-117 Descent into Madness
-310 Desecrated Earth
-56 Desecration Elemental
-181 Desertion
-171 Desolation
-145 Detention Sphere
-62 Devil Dinosaur
-74 Devoted Druid
-50 Devouring Swarm
-178 Diabolic Intent
-583 Dictate of Erebos
-111 Diffusion Sliver
-205 Dihada, Binder of Wills
-57 Diminishing Returns
-62 Dionus, Elvish Archdruid
-67 Dirtcowl Wurm
-98 Disciple of Caelus Nin
-155 Dismal Failure
-71 Dismiss into Dream
+36 A Realm Reborn
+80 Abaddon the Despoiler
+396 Abduction
+308 Abeyance
+365 Abolisher of Bloodlines
+113 Absolute Virtue
+35 Absolving Lammasu
+290 Abyssal Gatekeeper
+299 Abyssal Horror
+250 Abyssal Nocturnus
+345 Abyssal Specter
+290 Abzan Advantage
+294 Academic Probation
+285 Academy Loremaster
+73 Academy Manufactor
+78 Academy Rector
+301 Accursed Marauder
+427 Acererak the Archlich
+486 Aclazotz, Deepest Betrayal
+486 Aclazotz, Deepest Betrayal // Temple of the Dead
+414 Acquire
+253 Acquisitions Expert
+186 Ad Nauseam
+253 Addle
+626 Admiral Beckett Brass
+25 Adrix and Nev, Twincasters
+289 Aerial Extortionist
+80 Aesi, Tyrant of Gyre Strait
+828 Aether Barrier
+62 Aether Flash
+326 Aether Sting
+540 Aether Storm
+179 Aetherflux Reservoir
+365 Aetherize
+385 Aethersnatch
+471 Aethersquall Ancient
+185 Aetherworks Marvel
+304 Aeve, Progenitor Ooze
+250 Agadeem Occultist
+102 Agatha's Soul Cauldron
+410 Agent of the Fates
+216 Aggravate
+300 Aggressive Sabotage
+209 Agitator Ant
+187 Aisha of Sparks and Smoke
+239 Ajani Unrelenting
+481 Ajani Vengeant
+279 Akki Battle Squad
+453 Akki Blizzard-Herder
+394 Akki Underminer
+243 Akroan Conscriptor
+49 Akroma's Memorial
+343 Akroma's Vengeance
+97 Akroma's Will
+41 Akroma, Vision of Ixidor
+185 Alaundo the Seer
+581 Alchemist's Gambit
+232 Alela, Cunning Conqueror
+41 Alexios, Deimos of Kosmos
+277 Alhammarret, High Arbiter
+301 Aligned Hedron Network
+27 All Hallow's Eve
+57 All Will Be One
+308 All of History, All at Once
+216 All-Out Assault
+46 Allosaurus Shepherd
+528 Alms Collector
+88 Alpharael, Stonechosen
+662 Alpine Moon
+579 Alrund's Epiphany
+170 Altar of Dementia
+229 Aluren
+508 Amalia Benavides Aguirre
+250 Ammit Eternal
+80 Amnesia
+430 Amphibian Downpour
+453 Amulet of Safekeeping
+39 Amulet of Vigor
+630 An-Zerrin Ruins
+329 Ana Battlemage
+66 Anarchy
+35 Ancient Brass Dragon
+119 Ancient Copper Dragon
+28 Ancient Greenwarden
+71 Ancient Silver Dragon
+132 Ancient Tomb
+42 Angel of Destiny
+336 Angel of the Dire Hour
+48 Angel's Grace
+39 Angel's Trumpet
+224 Anger of the Gods
+290 Angrath's Rampage
+427 Angrath, the Flame-Chained
+102 Animar, Soul of Elements
+71 Ankh of Mishra
+401 Annex
+212 Annex Sentry
+66 Anointed Procession
+396 Anowon, the Ruin Sage
+55 Anti-Venom, Horrifying Healer
+298 Anzrag, the Quake-Mole
+59 Apex Devastator
+187 Apex Observatory
+966 Apocalypse
+364 Apocalypse Chime
+27 Apple of Eden, Isu Relic
+546 Arachne, Psionic Weaver
+196 Arachnus Web
+348 Arashi, the Sky Asunder
+273 Arasta of the Endless Web
+239 Arbiter of Woe
+308 Arboria
+491 Arc of Fortune
+330 Arcane Heist
+700 Arcane Laboratory
+319 Arcane Omens
+224 Arcbond
+216 Archangel Avacyn // Avacyn, the Purifier
+370 Archangel of Tithes
+290 Archelos, Lagoon Mystic
+812 Archfiend of Depravity
+39 Archfiend of Ifnir
+189 Archfiend of Sorrows
+253 Archivist of Oghma
+224 Archmage Ascension
+469 Archmage's Charm
+352 Archon of Absolution
+36 Archon of Coronation
+817 Archon of Emeria
+538 Archon of Valor's Reach
+53 Archon of the Triumvirate
+32 Arclight Phoenix
+67 Arcum Dagsson
+225 Arcum's Whistle
+745 Arena of the Ancients
+429 Arenson's Aura
+272 Ark of Blight
+945 Armageddon
+385 Army Ants
+300 Arterial Flow
+558 Artisan of Kozilek
+35 Ashaya, Soul of the Wild
+290 Ashen Firebeast
+253 Ashen-Skin Zubera
+43 Ashes of the Abhorrent
+350 Ashiok's Adept
+319 Ashiok's Erasure
+199 Ashiok, Dream Render
+272 Ashiok, Sculptor of Fears
+318 Ashling the Pilgrim
+216 Ashling's Command
+74 Ashling, the Limitless
+88 Ashnod's Altar
+46 Asmoranomardicadaistinaculdacar
+296 Aspect of Lamprey
+271 Assassin's Strike
+475 Assault Suit
+29 Astral Dragon
+312 Astral Steel
+256 Atemsis, All-Seeing
+29 Athreos, God of Passage
+147 Atraxa, Grand Unifier
+178 Atraxa, Praetors' Voice
+304 Augur of Skulls
+29 Auntie Ool, Cursewretch
+253 Auntie's Sentence
+87 Aura Flux
+408 Aura Graft
+285 Aura Shards
+413 Aura Thief
+606 Aura of Silence
+294 Aurelia's Fury
+289 Aurelia, the Warleader
+42 Aurification
+355 Austere Command
+119 Avacyn, Angel of Hope
+64 Avacyn, Angel of Horror
+216 Avacyn, the Purifier
+264 Avalanche Riders
+505 Avarice Totem
+685 Avatar Kuruk
+223 Avatar Yangchen
+667 Aven Interrupter
+109 Aven Mindcensor
+27 Aven Warcraft
+341 Avenge
+379 Avengers Disassembled
+282 Awaken the Blood Avatar
+522 Awaken the Erstwhile
+97 Awakening
+277 Away
+295 Ayara's Oathsworn
+440 Ayesha Tanaka
+505 Azlask, the Swelling Scourge
+260 Azor's Elocutors
+279 Azor, the Lawbringer
+453 Azorius Guildmage
+45 Azusa, Lost but Seeking
+371 Back to Nature
+287 Bad Deal
+133 Badgermole Cub
+57 Badlands
+356 Baird, Steward of Argive
+220 Baki's Curse
+345 Bala Ged Thief
+682 Balancing Act
+309 Balefire Dragon
+273 Baleful Beholder
+277 Balor
+290 Balthier and Fran
+304 Bandit's Talent
+46 Bane of Bala Ged
+363 Bane of Progress
+220 Bane of the Living
+340 Banshee of the Dread Choir
+215 Baral and Kari Zev
+99 Baral, Chief of Compliance
+320 Barbed Shocker
+394 Barrensteppe Siege
+345 Barter in Blood
+81 Basalt Monolith
+281 Basandra, Battle Seraph
+194 Basilica Shepherd
+87 Battering Sliver
+32 Battle Sliver
+260 Battle of Wits
+318 Battle-Scarred Goblin
+46 Baylen, the Haymaker
+39 Bayou
+71 Bazaar of Baghdad
+195 Bazaar of Wonders
+566 Beacon of Tomorrows
+290 Bearer of Silence
+916 Bearer of the Heavens
+396 Become the Pilot
+279 Bedazzle
+279 Bedeck // Bedazzle
+55 Bedlam
+264 Befoul
+481 Beguiler of Wills
+276 Behold the Beyond
+46 Belligerent Brontodon
+274 Benalish Emissary
+290 Benalish Sleeper
+866 Bend or Break
+70 Benefactor's Draught
+297 Beseech the Mirror
+213 Beseech the Queen
+482 Besmirch
+347 Beyond the Quiet
+202 Bhaal, Lord of Murder
+399 Bilbo's Burglaring
+327 Bilbo's Gambit
+408 Bilbo, Luckwearer // Burglar's Plot
+396 Binding Grasp
+123 Biorhythm
+278 Biovisionary
+77 Birgi, God of Storytelling
+77 Birgi, God of Storytelling // Harnfel, Horn of Bounty
+295 Birth of the Imperium
+78 Birthing Pod
+394 Bite of the Black Rose
+220 Biting Rain
+390 Biting Tether
+56 Bitter Ordeal
+260 Bjorna, Nightfall Alchemist
+259 Black Cat
+29 Black Panther, Hope Enduring
+250 Black Widow, Agile Avenger
+308 Blackcleave Goblin
+258 Blackmail
+239 Bladecoil Serpent
+299 Blast Zone
+45 Blaster, Combat DJ
+45 Blaster, Combat DJ // Blaster, Morale Booster
+45 Blaster, Morale Booster
+394 Blatant Thievery
+337 Blazing Archon
+345 Blazing Specter
+230 Blazing Volley
+290 Blessed Alliance
+31 Blight
+249 Blight Grenade
+318 Blight Mamba
+181 Blightbelly Rat
+420 Blightsteel Colossus
+308 Blightwidow
+243 Blinding Angel
+28 Blinding Light
+264 Blink
+621 Blizzard
+246 Blizzard Specter
+32 Bloatfly Swarm
+385 Blood Funnel
+338 Blood Money
+435 Blood Sun
+85 Blood Tribute
+341 Blood on the Snow
+206 Bloodboil Sorcerer
+77 Bloodchief Ascension
+207 Bloodfire Colossus
+230 Bloodfire Dwarf
+220 Bloodfire Kavu
+102 Bloodletter of Aclazotz
+458 Bloodroot Apothecary
+283 Bloodthirster
+123 Bloodthirsty Conqueror
+243 Bloodtithe Collector
+246 Bloodvial Purveyor
+408 Blue Sun's Twilight
+35 Blur Sliver
+386 Blustersquall
+331 Bog Down
+209 Bohn, Beguiling Balladeer
+227 Boiling Earth
+178 Bolas's Citadel
+192 Bolg, Erebor's Reckoning
+312 Bone Flute
+63 Bonescythe Sliver
+70 Bonfire of the Damned
+357 Bontu's Last Reckoning
+803 Boom // Bust
+493 Boompile
+579 Boromir, Warden of the Tower
+227 Borrowing the East Wind
+130 Boseiju, Who Endures
+213 Bothersome Quasit
+196 Bound in Gold
+196 Bound in Silence
+42 Bounty of the Hunt
+66 Brago, King Eternal
+250 Braids's Frightful Return
+87 Braids, Arisen Nightmare
+416 Brain Freeze
+253 Brain Pry
+296 Brain Weevil
+190 Brain in a Jar
+246 Brainbite
+202 Brainwash
+318 Branchblight Stalker
+562 Brand of Ill Omen
+463 Braska's Final Aeon
+185 Bre of Clan Stoutarm
+286 Break Under Pressure
+527 Break the Ice
+571 Breaker of Creation
+357 Breaking Point
+227 Breath of Darigaaz
+35 Breath of Dreams
+220 Breath of Fury
+344 Breathstealer's Crypt
+38 Bria, Riptide Rogue
+110 Bridge from Below
+386 Brine Elemental
+385 Brine Shaman
+269 Bringer of the Black Dawn
+370 Bringer of the Last Gift
+231 Bringer of the Red Dawn
+484 Brink of Madness
+70 Bristly Bill, Spine Sower
+282 Bronze Bombshell
+316 Brotherhood's End
+460 Brown Ouphe
+39 Bruce Banner
+313 Bruce Banner // The Incredible Hulk
+243 Brutal Nightstalker
+147 Bruvac the Grandiloquent
+38 Bubble Matrix
+264 Bumi Bash
+282 Bumi, Unleashed
+92 Burgeoning
+253 Burglar Rat
+408 Burglar's Plot
+25 Buried Alive
+271 Burn Down the House
+351 Burn the Impure
+579 Burning Earth
+39 Burning Inquiry
+32 Burning Wish
+803 Bust
+402 Butcher of Malakir
+285 By Invitation Only
+78 Cabal Coffers
+235 Cabal Conditioning
+404 Cabal Executioner
+427 Cabal Inquisitor
+356 Cabal Interrogator
+461 Cabal Shrine
+350 Cabal Slaver
+246 Cackling Fiend
+200 Cagemail
+220 Calamitous Cave-In
+298 Calamity of the Titans
+302 Calamity's Wake
+216 Caldera Hellion
+312 Caligo Skin-Witch
+269 Call the Spirit Dragons
+532 Call to the Grave
+295 Call to the Void
+482 Callous Oppressor
+446 Callow Jushi // Jaraku the Interloper
+196 Calming Licid
+362 Calming Verse
+90 Candelabra of Tawnos
+227 Canopy Surge
+407 Cao Cao, Lord of Wei
+273 Capital Punishment
+34 Captain America, First Avenger
+191 Captain N'ghathrod
+57 Captain Sisay
+246 Captivating Crew
+482 Captivating Glance
+415 Captivating Vampire
+95 Captive Audience
+600 Capture of Jingzhou
+196 Captured by Lagacs
+348 Captured by the Consulate
+304 Caress of Phyrexia
+291 Carnage
+324 Carnival // Carnage
+329 Carrion Call
+245 Case of the Stashed Skeleton
+29 Cass, Hand of Vengeance
+288 Casualties of War
+345 Cat Burglar
+942 Cataclysm
+538 Cataclysmic Gearhulk
+227 Cataclysmic Prospecting
+857 Catastrophe
+498 Catch // Release
+71 Cathars' Crusade
+227 Cathedral Membrane
+27 Cathedral of Serra
+196 Caught in the Brights
+216 Cave-In
+340 Cavern Whisperer
+52 Cavern of Souls
+27 Cavern-Hoard Dragon
+331 Cease // Desist
+300 Cease-Fire
+364 Ceaseless Conflict
+185 Cecily, Haunted Mage
+104 Celestial Convergence
+290 Celestial Flare
+290 Celestial Judgment
+433 Celestial Kirin
+253 Central Elevator // Promising Stairs
+272 Cephalid Illusionist
+201 Cephalid Shrine
+300 Cerebral Confiscation
+282 Chain Devil
+220 Chain Reaction
+299 Chained Throatseeker
+290 Chainer's Edict
+45 Champions of Minas Tirith
+264 Chance Encounter
+602 Chance for Glory
+582 Chancellor of the Annex
+363 Chancellor of the Spires
+317 Chandra Ablaze
+216 Chandra's Fury
+244 Chandra, Flamecaller
+210 Chaos Maw
+70 Chaos Moon
+187 Chaos Wand
+200 Charge of the Mites
+495 Charisma
+95 Charismatic Conqueror
+548 Charitable Levy
+80 Chatterfang, Squirrel General
+335 Chatterstorm
+402 Chef's Kiss
+381 Chemister's Trick
+578 Chill
+357 Chilling Apparition
+250 Chimeric Egg
+32 Chimil, the Inner Sun
+383 Chittering Harvester
+395 Choice of Damnations
+775 Choke
+224 Choking Miasma
+196 Choking Restraints
+139 Chrome Mox
+399 Chromeshell Crab
+84 Chulane, Teller of Tales
+308 Cinder Giant
+227 Cinderclasm
+340 Cinderhaze Wretch
+213 Cinderslash Ravager
+352 Cindervines
+288 Circle of Confinement
+27 Circle of Dreams Druid
+285 Circu, Dimir Lobotomist
+253 Citanul Druid
+665 City in a Bottle
+43 City on Fire
+366 Citywide Bust
+533 Clarion Conqueror
+220 Claws of Wirewood
+361 Cleanfall
+94 Cleansing
+359 Cleansing Meditation
+350 Cleansing Nova
+272 Cleansing Wildfire
+204 Cleave Shadows
+290 Clip Wings
+67 Clock of Omens
+397 Cloud's Limit Break
+32 Cloud, Ex-SOLDIER
+36 Cloud, Midgar Mercenary
+70 Cloud, Planet's Champion
+213 Cloudkill
+50 Cloudshredder Sliver
+42 Cloudstone Curio
+213 Cloudthresher
+356 Coastal Breach
+45 Coat of Arms
+187 Codie, Vociferous Codex
+390 Coerced to Kill
+250 Coercion
+352 Coercive Portal
+243 Coercive Recruiter
+253 Collective Brutality
+302 Collective Defiance
+25 Collision of Realms
+39 Colossal Dreadmaw
+32 Colossal Grave-Reaver
+34 Command the Dreadhorde
+52 Commander's Plate
+288 Compelling Deterrence
+290 Comply
+300 Compulsive Research
+200 Compulsory Rest
+258 Concealing Curtains // Revealing Eye
+308 Conductor of Cacophony
+53 Confession Dial
+390 Confiscate
+390 Confiscation Coup
+461 Conjured Currency
+294 Conjurer's Ban
+372 Connive
+372 Connive // Concoct
+391 Conquer
+295 Conqueror's Flail
+273 Consecrate // Consume
+362 Consecrated Sphinx
+314 Consign // Oblivion
+29 Conspiracy Unraveler
+201 Constant Mists
+102 Constricting Sliver
+658 Construct a Cosmic Cube
+359 Consulate Crackdown
+300 Consult the Necrosages
+273 Consume
+295 Consume the Meek
+286 Consumed by Greed
+27 Consuming Aberration
+264 Consuming Sinkhole
+360 Consuming Tide
+282 Consuming Vapors
+34 Contagion Engine
+312 Contagious Nim
+70 Containment Priest
+700 Contamination
+32 Contractual Safeguard
+412 Control Magic
+92 Conversion
+308 Cool but Rude
+200 Cooped Up
+34 Copy Artifact
+187 Coral Colony
+298 Cornered Market
+304 Cornered by Black Mages
+308 Corpse Cur
+345 Corpse Traders
+425 Corrosion
+230 Corrosive Gale
+253 Corrupt Court Official
+568 Corrupted Conscience
+31 Cosmic Crucible
+62 Cosmic Spider-Man
+190 Cosmium Catalyst
+220 Cosmotronic Wave
+287 Council of the Absolute
+442 Counterflux
+192 Counterlash
+195 Counterpoint
+185 Court of Locthwain
+202 Coveted Peacock
+282 Coveted Prize
+512 Covetous Elegy
+87 Cowardice
+202 Cowed by Wisdom
+201 Cower in Fear
+294 Crack the Earth
+644 Crackdown
+250 Cracked Skull
+286 Crackling Doom
+304 Crackling Spellslinger
+46 Crafty Cutpurse
+213 Crater Hellion
+144 Craterhoof Behemoth
+271 Craterize
+202 Crawling Chorus
+63 Crawlspace
+361 Creeping Corrosion
+345 Creeping Dread
+370 Crime // Punishment
+343 Crisis of Conscience
+46 Crop Rotation
+286 Crude Bent Blade
+290 Cruel Edict
+25 Cruel Entertainment
+239 Cruel Grimnarch
+227 Cruel Tutor
+362 Cruel Ultimatum
+297 Crumble to Dust
+358 Crush of Tentacles
+224 Crush the Weak
+259 Cry of Contrition
+308 Crypt Cobra
+312 Crypt Rats
+70 Crypt Sliver
+414 Cryptwailing
+66 Crystalline Sliver
+200 Crystallization
+307 Culling Ritual
+295 Culling Sun
+32 Culling the Weak
+356 Cult Guildmage
+27 Cultivator Colossus
+393 Cultural Exchange
+345 Cunning Advisor
+364 Cunning Lethemancer
+28 Curious Colossus
+85 Curse of Conformity
+50 Curse of Death's Hold
+677 Curse of Exhaustion
+733 Curse of Marit Lage
+599 Curse of Obsession
+292 Curse of Silence
+70 Curse of Unbinding
+276 Curse of Vengeance
+505 Curse of the Cabal
+220 Curse-Marred Demon
+70 Cursed Rack
+388 Custodi Lich
+336 Cyclone Summoner
+565 Cyclonic Rift
+295 Cynical Loner
+316 Cystbearer
+488 Cytoplast Manipulator
+429 Dack Fayden
+34 Dack Fayden, Helping Hand
+246 Daemogoth Woe-Eater
+220 Dagger Caster
+253 Dai Li Indoctrination
+216 Dakmor Plague
+414 Damn
+360 Damnation
+348 Damning Verdict
+573 Damping Engine
+812 Damping Field
+837 Damping Sphere
+282 Dance of the Dead
+277 Danse Macabre
+482 Daring Thief
+279 Dark Deal
+259 Dark Inquiry
+277 Dark Intimations
+216 Dark Petition
+53 Darksteel Angel
+73 Darksteel Forge
+67 Darksteel Monolith
+271 Darksteel Reactor
+453 Dauntless Dismantler
+125 Dauthi Voidwalker
+296 Davriel's Shadowfugue
+250 Davriel, Rogue Shadowmage
+373 Davros, Dalek Creator
+194 Dawn Charm
+355 Day of Judgment
+294 Dazzling Theater // Prop Room
+318 Dead Drop
+250 Deadbridge Shaman
+250 Deadeye Tormentor
+290 Deadly Brew
+347 Deadly Cover-Up
+248 Deadly Rollick
+352 Deadly Tempest
+331 Deadly Vanity
+218 Deadpool, Trading Card
+224 Deafening Clarion
+332 Death Begets Life
+225 Death Charmer
+873 Death Cloud
+216 Death Frenzy
+53 Death Pits of Rath
+29 Death or Glory
+224 Death's-Head Buzzard
+336 Deathbringer Regent
+396 Deathgrip
+402 Debt of Loyalty
+239 Deceit
+303 Deception
+308 Decimator Web
+111 Decorum Dissertation
+332 Decree of Pain
+561 Decree of Silence
+196 Deep Freeze
+231 Deep-Sea Kraken
+253 Defacing Duskmage
+253 Defacing Duskmage // Vandal's Edit
+575 Defense Grid
+116 Defense of the Heart
+516 Defiler of Souls
+271 Deflecting Swat
+276 Deftblade Elite
+31 Delighted Halfling
+224 Delirium
+338 Delirium Skeins
+32 Delivery Moogle
+55 Delney, Streetwise Lookout
+224 Deluge of Doom
+429 Deluxe Dragster
+277 Demanding Dragon
+291 Dementia Bat
+243 Dementia Sliver
+313 Demogorgon's Clutches
+297 Demolition Field
+213 Demon of Dark Schemes
+395 Demon of Loathing
+277 Demon of Wailing Agonies
+286 Demon's Disciple
+224 Demonic Bargain
+216 Demonic Collusion
+193 Demonic Consultation
+358 Demonic Hordes
+196 Demonic Torment
+220 Demonic Tutor
+331 Denizen of the Deep
+64 Denying Wind
+358 Depopulate
+125 Derevi, Empyrial Tactician
+360 Descend upon the Sinful
+187 Descendants' Path
+94 Descent into Madness
+405 Desecrated Earth
+224 Desert Sandstorm
+277 Desert Were-Worm
+196 Desert's Hold
+331 Desist
+840 Desolation Angel
+352 Desolation Giant
+246 Despair
+258 Despise
+264 Despoil
+260 Destroy the Evidence
+933 Destructive Force
+611 Destructive Urge
+362 Desynchronization
+200 Detained by Legionnaires
+202 Detainment Spell
+202 Detention Vortex
+418 Detritivore
+368 Deus of Calamity
+373 Devastate
+928 Devastating Dreams
+341 Devastating Mastery
+973 Devastation
+364 Devastation Tide
+34 Devoted Druid
+290 Devour Flesh
+258 Devour Intellect
+290 Diabolic Edict
+285 Diabolic Revelation
+220 Diabolic Tutor
+484 Dictate of Erebos
+186 Diffusion Sliver
+315 Diluvian Primordial
+920 Dimensional Breach
+350 Dimir Cutpurse
+356 Dimir Guildmage
+449 Din of the Fireherd
+239 Dinrova Horror
+250 Diplomacy of the Wastes
+453 Diplomatic Escort
+340 Dire Undercurrents
+210 Disaster Radius
+67 Disciple of Caelus Nin
+295 Disciple of Deceit
+246 Disciple of Phenax
+243 Discordant Dirge
+250 Disinformation Campaign
+312 Dismal Failure
+391 Dismantling Wave
+29 Dismiss into Dream
+343 Dispense Justice
+363 Displacement Wave
 176 Displacer Kitten
-206 Disrupt Decorum
-63 Dissipation Field
-62 Distorted Curiosity
-53 Distorting Wake
-129 Divide by Zero
-164 Divine Intervention
-50 Divine Light
-70 Divine Reckoning
-52 Divine Visitation
-56 Divining Witch
-56 Doc Ock's Henchmen
-73 Doc Ock's Tentacles
-77 Dolmen Gate
-222 Dominating Vampire
-59 Donatello, Mutant Mechanic
-105 Doomsday
-55 Doomwake Giant
-374 Doorkeeper Thrull
-68 Doubling Cube
-124 Doubling Season
-422 Dovescape
-177 Dovin's Veto
-53 Dr. Madison Li
-214 Dracogenesis
-58 Draconic Visitor
-62 Dragon Tempest
-77 Drain Power
-178 Dramatic Accusation
-67 Dramatic Reversal
-667 Drannith Magistrate
-183 Dread Wight
-110 Dread of Night
-160 Dreadwaters
-125 Dream Halls
-156 Dream Harvest
-215 Dreamborn Muse
-71 Dredge the Mire
-60 Drivnod, Carnage Dominus
-119 Drought
-144 Drown in Shapelessness
-158 Druid's Deliverance
-74 Dualcaster Mage
-69 Dubious Challenge
-91 Dueling Grounds
-50 Duneblast
-165 Dungeon Geists
-290 Dystopia
-59 Early Frost
-50 Earnest Fellowship
-50 Earthbind
-92 Earthcraft
-105 Earthlink
-69 Earwig Squad
-106 Eater of Days
-220 Ebonblade Reaper
-76 Echo of Eons
-111 Echoes of Eternity
-88 Eddie Brock
-88 Eddie Brock // Venom, Lethal Protector
-211 Edgar Markov
-61 Eerie Ultimatum
-69 Eidolon of Obstruction
-161 Eidolon of the Great Revel
-152 Eject
-56 Eladamri's Call
-118 Eladamri, Lord of Leaves
-150 Eldrazi Displacer
-71 Eldrazi Monument
-63 Eldritch Evolution
-73 Electro, Assaulting Battery
-180 Electrosiphon
-65 Elesh Norn
-423 Elesh Norn, Grand Cenobite
-437 Elesh Norn, Mother of Machines
-53 Ellie and Alan, Paleontologists
-80 Elminster's Simulacrum
-53 Elsha of the Infinite
-165 Elspeth, Storm Slayer
-71 Eluge, the Shoreless Sea
-64 Elvish Archdruid
-81 Elvish Piper
-50 Elvish Spirit Guide
-55 Embercleave
-58 Emergency Powers
-200 Emergent Ultimatum
-51 Emiel the Blessed
-62 Emissary Green
-126 Empty City Ruse
-50 Empty the Laboratory
-59 Emrakul, the Exigent Doom
-524 Emrakul, the World Anew
-57 Emry, Lurker of the Loch
-60 Enchanted Evening
-71 Endless Whispers
-81 Enduring Ideal
-225 Enduring Tenacity
-60 Enduring Vitality
-50 Energy Chamber
-433 Energy Flux
-78 Energy Tap
-158 Energy Vortex
-67 Engulf the Shore
-112 Enlightened Tutor
-50 Ensnare
-345 Ensnaring Bridge
-68 Enter the Infinite
-196 Entomb
-56 Entreat the Angels
-620 Epicenter
-196 Equilibrium
-116 Equipoise
-159 Erebos, God of the Dead
-64 Eruth, Tormented Prophet
-113 Esika, God of the Tree
-113 Esika, God of the Tree // The Prismatic Bridge
-50 Esoteric Duplicator
-571 Esper Sentinel
-65 Espers to Magicite
-50 Essence Fracture
-53 Estinien Varlineau
-290 Etali, Primal Conqueror
-483 Etali, Primal Conqueror // Etali, Primal Sickness
-430 Etali, Primal Sickness
-235 Etali, Primal Storm
-78 Eternity Vessel
-350 Ethersworn Canonist
-79 Eureka
-78 Evelyn, the Covetous
-58 Evendo, Waking Haven
-199 Everlasting Torment
-69 Everybody Lives!
-50 Everything Pizza
-123 Evil Twin
-59 Evolution Sage
-156 Exalted Flamer of Tzeentch
-62 Exalted Sunborn
-58 Excalibur, Sword of Eden
-106 Exchange of Words
-153 Exhaustion
-52 Exocrine
-89 Exploration
-84 Explore the Vastlands
-123 Expose to Daylight
-89 Exquisite Archangel
-160 Exquisite Blood
-78 Exsanguinate
-78 Extract
-96 Eye of Ugin
-236 Eye of the Storm
-53 Eyeblight Massacre
-51 Ezuri's Predation
-55 Ezuri, Renegade Leader
-57 Fabricate
-58 Faerie Artisans
-53 Fallen Shinobi
-58 Fallow Earth
-50 False Cure
-82 Falthis, Shadowcat Familiar
-53 Familiar Ground
-158 Familiar's Ruse
-53 Fanatic of Rhonas
-56 Fanatical Devotion
-54 Fandaniel, Telophoroi Ascian
-56 Fang, Fearless l'Cie // Ragnarok, Divine Deliverance
-512 Farewell
-120 Fate of the Sun-Cryst
-58 Fateful Discovery
-53 Fateful Showdown
-132 Fatespinner
-60 Fauna Shaman
-52 Favor of the Mighty
-71 Fear of Sleep Paralysis
-50 Feast of Sanity
-72 Feather, the Redeemed
-68 Felidar Guardian
-318 Felidar Sovereign
-57 Ferocious Pup
-414 Feroz's Ban
-150 Field of the Dead
-387 Fierce Guardianship
-83 Fiery Emancipation
-53 Fight the _____ Fight
-53 Filigree Angel
-234 Fill with Fright
-60 Fin Fang Foom
-50 Final Strike
-89 Final-Word Phantom
-121 Finale of Devastation
-97 Fire Lord Azula
-73 Fire Lord Sozin
-120 Fire of Orthanc
-75 Firewake Sliver
-158 Firja's Retribution
-53 Fishliver Oil
-54 Fist of Suns
-56 Flamethrower Sonata
-214 Flare of Denial
-580 Flashfires
-211 Flawless Maneuver
-242 Fleet Swallower
-57 Flickerform
-72 Flickering Hound
-312 Flooded Woodlands
-61 Flotsam
-50 Flourishing Defenses
-94 Flubs, the Fool
-56 Flux Channeler
-165 Fog
-195 Foil
-145 Food Chain
-53 Fool's Demise
-165 Forbid
-215 Forbidden Ritual
-60 Force Bubble
-300 Force of Negation
-149 Force of Vigor
-320 Force of Will
-303 Forced Fruition
-60 Forcefield
-56 Formidable Speaker
-87 Forsaken Monument
-135 Fractured Identity
-170 Fractured Sanity
-133 Fraying Omnipotence
-64 Fraying Sanity
-102 Freed from the Real
-56 Frenetic Sliver
-50 Frenzy Sliver
-129 Freyalise's Winds
-331 Frozen Aether
-234 Fugue
-58 Fungal Sprouting
-60 Furnace of Rath
-50 Fury Sliver
-376 Fynn, the Fangbearer
-76 Gadwick, the Wizened
-223 Gaea's Cradle
-51 Gaea's Herald
-135 Galactus, Devourer of Worlds
-56 Galadhrim Ambush
-73 Galadriel's Dismissal
-67 Galadriel, Light of Valinor
-63 Galerider Sliver
-176 Gamble
-75 Gandalf of the Secret Fire
-50 Gandalf, Friend of the Shire
-100 Garth One-Eye
-83 Gather Specimens
-53 Geist-Fueled Scarecrow
-53 Geistblast
-126 Geistwave
-56 Gemhide Sliver
-83 Gemstone Caverns
-65 Genemorph Imago
-50 General Leo Cristophe
-78 Genesis Storm
-51 Genesis Wave
-59 Genesis of the Daleks
-56 Genestealer Locus
-71 Geosurge
-55 Geralf, the Fleshwright
-52 Germination Practicum
-53 Gerrard's Hourglass Pendant
-50 Ghalta, Primal Hunger
-115 Ghalta, Stampede Tyrant
-53 Ghirapur Aether Grid
-53 Ghirapur Osprey
-64 Ghired, Mirror of the Wilds
-50 Ghost-Spider, Gwen Stacy
-56 Ghostform
-409 Ghostly Prison
-106 Ghyrson Starn, Kelermorph
-56 Giada, Font of Hope
-58 Giant-Man, Gargantuan Genius
-214 Gibbering Descent
-120 Gideon Blackblade
-213 Gifts Ungiven
-56 Giggling Skitterspike
-67 Gilded Cerodon
-518 Gilded Drake
-80 Gisela, Blade of Goldnight
-92 Gishath, Sun's Avatar
-56 Gitaxian Probe
-61 Giver of Runes
-379 Glacial Chasm
-125 Glaciers
-64 Glamerdye
-147 Glare of Subdual
-167 Glaring Fleshraker
-65 Glaring Spotlight
-50 Glasses of Urza
-327 Gleaming Splendor
-161 Glen Elendra Archmage
-50 Glistening Sphere
-402 Gloom
-130 Glowing Anemone
-56 Glowing One
-66 Goblin Bombardment
-98 Goblin Game
-61 Goblin Goliath
-154 Goblin Grenadiers
-64 Goblin King
-60 Goblin Lackey
-80 Goblin Recruiter
-63 Goblin Sharpshooter
-50 Goblin Spymaster
-58 Goblin War Strike
-64 Goblin Welder
-69 Goblin Wizard
-493 God-Pharaoh's Statue
-111 Godhead of Awe
-61 Gogo, Master of Mimicry
-62 Goldnight Castigator
-76 Goldspan Dragon
-55 Golgari Grave-Troll
-56 Gonti, Canny Acquisitor
-353 Grafted Exoskeleton
-556 Grand Arbiter Augustin IV
-88 Grand Melee
-55 Granite Grip
-58 Grave Betrayal
-593 Grave Pact
-54 Gravecrawler
-50 Gravestorm
-93 Gray Merchant of Asphodel
-170 Great Intelligence's Plan
-83 Greater Auramancy
-59 Greater Good
-69 Green Goblin
-65 Green Goblin, Nemesis
-85 Green Sun's Zenith
-59 Grey Host Reinforcements
-120 Grey Knight Paragon
-51 Greymond, Avacyn's Stalwart
-107 Grid Monitor
-50 Gridlock
-219 Grief
-116 Grievous Wound
-51 Grim Hireling
-158 Grim Monolith
-186 Grim Tutor
-230 Grinding Station
-238 Grindstone
-69 Grinning Ignus
-75 Grinning Totem
-142 Grip of Chaos
-123 Grip of Desolation
-62 Growing Rites of Itlimoc
-62 Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun
-50 Gruesome Slaughter
-60 Guardian Project
-50 Guile
-50 Gulf Squid
-56 Gush
-60 Guy in the Chair
-80 Gwenom, Remorseless
-71 Hakbal of the Surging Soul
-112 Hall of Gemstone
-60 Hallowed Moonlight
-50 Hallowed Spiritkeeper
-54 Hammer of Nazahn
-148 Hammerhead Tyrant
-358 Hand of the Praetors
-59 Hanna's Custody
-129 Harbinger of Night
-53 Harbinger of Spring
-91 Hare Apparent
-55 Harmless Offering
-52 Harmonic Convergence
-52 Harmonic Prodigy
-203 Harmonic Sliver
-105 Harnfel, Horn of Bounty
-50 Harold and Bob, First Numens
-80 Harsh Justice
-78 Hashaton, Scarab's Fist
-76 Hatchery Sliver
-50 Haunting Wind
-73 Havengul Lich
-287 Havoc Festival
-50 Haystack
-64 Haze Frog
-50 Hazerider Drake
-112 Head Games
-57 Headliner Scarlett
-186 Hearthhull, the Worldseed
-98 Heartless Hidetsugu
-120 Heartseeker
-74 Heat Wave
-65 Heedless One
-87 Hei Bai, Forest Guardian
-67 Helga, Skittish Seer
-87 Heliod, Sun-Crowned
-57 Heliod, the Radiant Dawn
-57 Heliod, the Radiant Dawn // Heliod, the Warped Eclipse
-57 Heliod, the Warped Eclipse
-60 Hellkite Courser
-165 Helm of Obedience
-88 Helm of the Host
-57 Henry Wu, InGen Geneticist
-109 Herald of Eternal Dawn
-61 Herald of Hoofbeats
-71 Herald of Secret Streams
-67 Herald of Slaanesh
-62 Heritage Druid
-58 Hermit Druid
-52 Heroes in a Half Shell
-85 Heroic Intervention
-60 Hesitation
-128 Hexhaven Invigorator
-112 Hexing Squelcher
-78 Hibernation
-62 Hibernation Sliver
-58 High Fae Trickster
-107 High Perfect Morcant
-57 High Tide
-93 Hinata, Dawn-Crowned
-58 Hit-Monkey
-110 Hive Mind
-164 Hoarding Broodlord
-652 Hokori, Dust Drinker
-56 Homing Sliver
-59 Honden of Infinite Rage
-323 Honden of Night's Reach
-50 Honor of the Pure
-219 Hope Estheim
-161 Hornswoggle
-103 Horobi, Death's Wail
-141 Hostage Taker
-50 Huatli's Raptor
-270 Hullbreaker Horror
-528 Humility
-69 Hunter Sliver
-382 Hushbringer
-202 Hydroblast
-53 Hylda's Crown of Winter
-212 Hymn to Tourach
-72 Hyperion, Supreme Hero
-50 Ian Malcolm, Chaotician
-82 Ice Cave
-326 Ice Storm
-188 Icefall Regent
-110 Icetill Explorer
-167 Icy Blast
-114 Identity Crisis
-63 Idyllic Tutor
-71 Illicit Auction
-68 Illuminor Szeras
-118 Illusionary Terrain
-59 Immolating Gyre
-172 Imodane, the Pyrohammer
-55 Imoti, Celebrant of Bounty
-176 Impact Tremors
-57 Imperial Recruiter
-225 Imperial Seal
-155 Imperious Mindbreaker
-302 Imposing Sovereign
-63 Impostor Syndrome
-97 Imprisoned in the Moon
-289 Improvisation Capstone
-441 In the Eye of Chaos
-79 Inalla, Archmage Ritualist
-176 Increasing Confusion
-67 Indestructibility
-94 Indominus Rex, Alpha
-67 Industrial Advancement
-180 Inertia Bubble
-55 Inevitable End
-58 Inexorable Tide
-140 Infernal Darkness
-100 Inferno of the Star Mounts
-196 Inkshield
-73 Inner Sanctum
-50 Innkeeper's Talent
-216 Inquisition of Kozilek
-53 Inquisitor Greyfax
-65 Inside Information
-72 Insidious Dreams
-250 Insurrection
-62 Intervention Pact
-53 Into the Night
-53 Into the Time Vortex
-230 Intuition
-85 Invasion Plans
-50 Invasion of Kaldheim
-50 Invasion of Kaldheim // Pyre of the World Tree
-71 Inversion Behemoth
-52 Irenicus's Vile Duplication
-54 Iroas, God of Victory
-59 Iron Man, Bleeding Edge
-54 Iron Man, Futurist Paragon
-83 Iron Man, Titan of Innovation
-67 Ironscale Hydra
-57 Isengard Unleashed
-68 Island Sanctuary
-279 Isochron Scepter
-77 Isshin, Two Heavens as One
-62 Itlimoc, Cradle of the Sun
-82 Ivory Mask
-94 Ixidron
-53 J. Jonah Jameson
-56 Jace, Reality Sculptor
-209 Jaws, Relentless Predator
-53 Jecht, Reluctant Guardian
-156 Jeska's Will
-95 Jester's Mask
-76 Jetmir, Nexus of Revels
-50 Jhoira, Weatherlight Captain
-60 Jidoor, Aristocratic Capital
-165 Jidoor, Aristocratic Capital // Overture
-85 Jin Sakai, Ghost of Tsushima
-102 Jin-Gitaxias
-207 Jin-Gitaxias // The Great Synthesis
-565 Jin-Gitaxias, Core Augur
-606 Jin-Gitaxias, Progress Tyrant
-53 Jinxed Ring
-95 Jodah, Archmage Eternal
-333 Jodah, the Unifier
-50 Johtull Wurm
-85 Jumbo Cactuar
-156 Junk Winder
-139 K'rrik, Son of Yawgmoth
-145 Kaalia of the Vast
-53 Kaalia, Zenith Seeker
-58 Kaervek, the Spiteful
-67 Kaito, Bane of Nightmares
-88 Kalamax, the Stormsire
-166 Kambal, Profiteering Mayor
-50 Kangee, Aerie Keeper
-62 Kappa Cannoneer
-50 Karlov Watchdog
-180 Karma
-157 Karmic Justice
-191 Karn Liberated
-375 Karn, Argent Defender
-442 Karn, the Great Creator
-203 Karumonix, the Rat King
-419 Kataki, War's Wage
-63 Katara's Reversal
-89 Katara, Waterbending Master
-53 Kazuul's Toll Collector
-51 Kediss, Emberclaw Familiar
-241 Keening Stone
-220 Kefka, Dancing Mad
-173 Kefka, Ruler of Ruin
-55 Kellogg, Dangerous Mind
-57 Kemba's Skyguard
-107 Kenrith, the Returned King
-62 Kheru Mind-Eater
-62 Khorvath's Fury
-131 Kiki-Jiki, Mirror Breaker
-218 Kill Switch
-71 Kindle the Carnage
-71 King T'Challa
-71 King T'Challa // Black Panther, Hope Enduring
-56 King of the Oathbreakers
-202 Kinnan, Bonder Prodigy
-75 Kira, Great Glass-Spinner
-354 Kismet
-193 Kitsune's Technique
-62 Kjeldoran Warrior
-59 Klauth, Unrivaled Ancient
-60 Klothys, God of Destiny
-53 Knacksaw Clique
-173 Knight of Dusk's Shadow
-205 Knowledge Exploitation
-251 Knowledge Pool
-303 Knuckles the Echidna
-92 Kodama of the East Tree
-63 Kodama of the West Tree
-53 Kokusho, the Evening Star
-149 Koma, Cosmos Serpent
-73 Koma, World-Eater
-85 Kona, Rescue Beastie
-100 Kormus Bell
-127 Korvold, Fae-Cursed King
-271 Kotis, the Fangkeeper
-135 Kozilek's Command
-55 Kozilek's Pathfinder
-77 Kozilek, the Broken Reality
-426 Kozilek, the Great Distortion
-113 Krang, Utrom Warlord
-60 Krang, the All-Powerful
-60 Krark's Thumb
-69 Krark, the Thumbless
-116 Krark-Clan Ironworks
-164 Kratos, God of War
-73 Kraum, Violent Cacophony
-150 Krenko, Mob Boss
-50 Krosan Restorer
-53 Kudzu
-158 Kuja, Genome Sorcerer
-158 Kuja, Genome Sorcerer // Trance Kuja, Fate Defied
-71 Kuldotha Forgemaster
-50 Kuldotha Ringleader
-58 Kwia Vigorbloom
-53 Kydele, Chosen of Kruphix
-60 Kykar, Wind's Fury
-63 Kyoki, Sanity's Eclipse
-302 Laboratory Maniac
-57 Lady Zhurong, Warrior Queen
-65 Lancer Sliver
-174 Land Equilibrium
-83 Land Tax
-287 Larceny
-105 Last March of the Ents
-224 Last Rites
-96 Lathril, Blade of the Elves
-73 Lavabelly Sliver
-82 Lavinia of the Tenth
-50 Lazav, Dimir Mastermind
-80 Lazotep Sliver
-128 Leave No Trace
-52 Ledger Shredder
-75 Leeching Sliver
-51 Legion Loyalty
-123 Legion's End
-120 Legion's Judgment
-82 Legolas's Quick Reflexes
-50 Legolas, Counter of Kills
-50 Leonardo da Vinci
-62 Leonardo, the Balance
-163 Lethal Vapors
-60 Level Up
-122 Leveler
-56 Leyline of Abundance
-70 Leyline of Anticipation
-62 Leyline of Lifeforce
-164 Leyline of Punishment
-95 Leyline of Resonance
-119 Leyline of the Void
-53 Lhurgoyf
-51 Library of Leng
-53 Lich Lord of Unx
-74 Lich's Mirror
-50 Lich's Tomb
-58 Lier, Disciple of the Drowned
-56 Liesa, Forgotten Archangel
-100 Liesa, Shroud of Dusk
-86 Life Finds a Way
-51 Life from the Loam
-211 Life of the Party
-106 Life's Finale
-88 Lifeline
-108 Light-Paws, Emperor's Voice
-53 Lightning Greaves
-53 Lightning Storm
-195 Lightning, Army of One
-69 Liliana's Talent
-53 Lim-Dûl the Necromancer
-424 Linvala, Keeper of Silence
-164 Lion's Eye Diamond
-82 Living Death
-50 Living End
-53 Living Lands
-103 Living Plane
-67 Lizard, Connors's Curse
-53 Llanowar Scout
-72 Loki, Lord of Misrule
-52 Lolth, Spider Queen
-135 Long Goodbye
-52 Loot, Exuberant Explorer
-52 Loot, the Key to Everything
-334 Lord Xander, the Collector
-57 Lord of the Void
-53 Lorehold, the Historian
-162 Lorthos, the Tidemaker
-180 Lose Focus
-71 Lost Legacy
-69 Lotho, Corrupt Shirriff
-75 Lotus Cobra
-97 Lotus Petal
-158 Louisoix's Sacrifice
-329 Loxodon Gatekeeper
-56 Loyal Inventor
-50 Loyal Retainers
-50 Lu Meng, Wu General
-59 Lucius the Eternal
-172 Lull
-65 Lulu, Stern Guardian
-61 Luminous Broodmoth
-100 Lumra, Bellow of the Woods
-78 Lure of Prey
-63 Lurrus of the Dream-Den
-82 Lynde, Cheerful Tormentor
-55 Lyra, Archangel of Dawn
-62 Lys Alana Scarblade
-189 Maddening Cacophony
-62 Maddening Hex
-166 Maddening Wind
-80 Maelstrom Nexus
-79 Maelstrom Wanderer
-50 Maga, Traitor to Mortals
-104 Magda, Brazen Outlaw
-99 Magister Sphinx
-51 Magma Sliver
-55 Magma Spray
-100 Magnus the Red
-64 Magus Lucea Kane
-182 Magus of the Abyss
-51 Magus of the Candelabra
-65 Magus of the Future
-319 Magus of the Moat
-613 Magus of the Moon
-57 Magus of the Order
-432 Magus of the Tabernacle
-282 Magus of the Unseen
-428 Maha, Its Feathers Night
-59 Mai, Scornful Striker
-72 Mairsil, the Pretender
-68 Make a _____ Splash
-65 Makindi Ox
-701 Mana Breach
-52 Mana Chains
-308 Mana Drain
-70 Mana Echoes
-90 Mana Geyser
-356 Mana Maze
-51 Mana Reflection
-162 Mana Sculpt
-127 Mana Short
-173 Mana Skimmer
-167 Mana Tithe
-152 Mana Vapors
-178 Mana Vault
-164 Mana Web
-239 Manabarbs
-50 Manascape Refractor
-50 Manaweft Sliver
-195 Maralen, Fae Ascendant
-61 Marchesa, the Black Rose
-50 Maritime Guard
-56 Marrow-Gnawer
-120 Marshdrinker Giant
-67 Martyr's Cause
-112 Martyr's Cry
-61 Marvin, Murderous Mimic
-62 Marwyn, the Nurturer
-215 Mass Mutiny
-263 Massacre Girl
-63 Massacre Girl, Known Killer
-228 Massacre Wurm
-118 Master Thief
-62 Master Warcraft
-114 Master of Cruelties
-65 Maw of Kozilek
-53 Mayhem Devil
-301 Maze of Ith
-50 Meddle
-100 Megatron, Destructive Force
-310 Megatron, Tyrant
-310 Megatron, Tyrant // Megatron, Destructive Force
-196 Mental Misstep
-158 Merchant Raiders
-53 Merchant Scroll
-70 Meren of Clan Nel Toth
-88 Merieke Ri Berit
-147 Mesmeric Orb
-88 Mesmeric Sliver
-76 Metal Fatigue
-112 Metalworker
-53 Metamorphosis
-53 Michelangelo, Improviser
-50 Michelangelo, Weirdness to 11
-64 Michelangelo, the Heart
-281 Michiko Konda, Truth Seeker
-61 Midnight Banshee
-89 Might Sliver
-50 Might of Old Krosa
-58 Mightform Harmonizer
-167 Miirym, Sentinel Wyrm
-79 Mikaeus, the Unhallowed
-53 Miles "Tails" Prower
-61 Minamo, School at Water's Edge
-207 Mind Drain
-68 Mind Extraction
-60 Mind Flayer
-56 Mind Funeral
-98 Mind Over Matter
-250 Mind Shatter
-246 Mind Sludge
-65 Mind Swords
-258 Mind Twist
-214 Mind Warp
-63 Mindbender Spores
-95 Mindbreak Trap
-185 Mindclaw Shaman
-260 Mindcrank
-247 Mindleech Mass
-552 Mindslaver
-234 Mindstab
-228 Mindwhip Sliver
-100 Mine Layer
-67 Mirari's Wake
-185 Mirkwood Bats
-68 Mirri, Weatherlight Duelist
-105 Mirror Universe
-61 Mirror of Life Trapping
-51 Mirrorform
-76 Mirrorwing Dragon
-95 Misdirection
-160 Mishra's Workshop
-96 Misstep
-53 Mistbind Clique
-54 Mister Fantastic, Reed Richards
-107 Mister Negative
-80 Mists of Lórien
-70 Mithril Coat
-75 Mizzix of the Izmagnus
-352 Moat
-208 Mob Rule
-161 Mogis, God of Slaughter
-194 Mole Worms
-88 Molecule Man
-304 Molten Rain
-53 Molting Skin
-186 Moment's Peace
-111 Mondrak, Glory Dominus
-64 Monk Gyatso
-125 Monomania
-62 Monsoon
-55 Monument to Endurance
-79 Moogles' Valor
-74 Moonshaker Cavalry
-56 Morbius the Living Vampire
-64 Mordenkainen
-67 Morophon, the Boundless
-95 Mossborn Hydra
-89 Mother of Runes
-104 Mox Amber
+350 Disrupting Scepter
+448 Disruptive Pitmage
+462 Disruptive Student
+220 Distant Memories
+231 Distended Mindbender
+255 Distress
+258 Divest
+160 Divine Intervention
+28 Divine Reckoning
+478 Djinn of Infinite Deceits
+380 Do or Die
+32 Doc Ock's Tentacles
+200 Dog Umbra
+253 Dogged Detective
+38 Dolmen Gate
+396 Domestication
+402 Dominate
+402 Dominating Licid
+412 Domineer
+243 Dominus of Fealty
+548 Doom Foretold
+231 Doom Reigns Supreme
+77 Doomsday
+432 Doomsday Confluence
+458 Doomsday Excruciator
+347 Doomskar
+187 Doorkeeper
+654 Dosan the Falling Leaf
+25 Doubling Cube
+104 Doubling Season
+392 Douse
+400 Dovin Baan
+385 Dovin, Architect of Law
+534 Dovin, Hand of Control
+282 Down
+282 Down // Dirty
+283 Down for Repairs
+250 Down, Down to Goblin-town
+224 Downdraft
+386 Downsize
+345 Dr. Eggman
+174 Dracogenesis
+220 Drag to the Bottom
+303 Dragon Mage
+187 Dragon-Kami's Egg
+239 Dragonback Assault
+265 Dragonlair Spider
+284 Dragonlord Dromoka
+316 Dragonlord Kolaghan
+301 Dragonstorm
+38 Drain Power
+264 Drain the Well
+258 Drainpipe Vermin
+510 Drana and Linvala
+267 Draugr Necromancer
+258 Dread Fugue
+84 Dread of Night
+196 Dreadful Apathy
+190 Dreadhorde Arcanist
+105 Dream Halls
+417 Dream Leash
+246 Dream Seizer
+754 Dream Tides
+353 Dreamstealer
+29 Dredge the Mire
+508 Dress Down
+250 Drill Bit
+246 Driven // Despair
+478 Dromar, the Banisher
+290 Dromoka's Command
+97 Drought
+224 Drown in Sorrow
+299 Druid of Purification
+321 Drumbellower
+227 Dry Spell
+34 Dualcaster Mage
+27 Dubious Challenge
+57 Dueling Grounds
+181 Duelist of Deep Faith
+181 Dune Mover
+262 Duress
+282 Dusk
+282 Dusk // Dawn
+269 Dusk Mangler
+478 Duskmourn's Domination
+418 Dust Bowl
+458 Dwarven Blastminer
+370 Dwarven Driller
+274 Dwarven Landslide
+435 Dwarven Miner
+304 Dying Wail
+557 Dystopia
+363 Dáin, Lord of the Iron Hills
+246 Earsplitting Rats
+224 Earth
+270 Earth Rift
+327 Earth-Cult Elemental
+381 Earthblighter
+59 Earthcraft
+496 Earthlink
+230 Earthquake
+298 Earthshaker
+27 Earwig Squad
+220 Easy Pickings
+200 Eaten by Piranhas
+78 Eater of Days
+235 Ebon Dragon
+268 Ebony Horse
+408 Echo of Death's Wail
+36 Echo of Eons
+85 Echoes of Eternity
+53 Eddie Brock
+53 Eddie Brock // Venom, Lethal Protector
+246 Edea, Possessed Sorceress
+263 Edgar Markov
+185 Efreet Flamepainter
+258 Ego Drain
+27 Eidolon of Obstruction
+694 Eidolon of Rhetoric
+95 Eladamri, Lord of Leaves
+401 Elder Mastery
+253 Elderfang Disciple
+567 Eldrazi Conscription
+29 Eldrazi Monument
+470 Eldrazi Ravager
+421 Electrickery
+32 Electro, Assaulting Battery
+316 Elemental Eruption
+377 Elephant Grass
+417 Elesh Norn // The Argent Etchings
+487 Elesh Norn, Mother of Machines
+185 Elite Arcanist
+42 Elminster's Simulacrum
+519 Elrond of the White Council
+305 Elspeth Conquers Death
+318 Elspeth Tirel
+283 Elspeth's Nightmare
+130 Elspeth, Storm Slayer
+324 Elspeth, Sun's Champion
+29 Eluge, the Shoreless Sea
+253 Elvish Doomsayer
+43 Elvish Piper
+276 Elvish Scout
+764 Embargo
+579 Ember Swallower
+222 Emberwilde Djinn
+220 Emeritus of Woe // Demonic Tutor
+503 Empress Galina
+106 Empty City Ruse
+329 Empty the Warrens
+248 Empyrial Archangel
+795 Emrakul, the Promised End
+449 Emrakul, the World Anew
+250 Enchanted River's Grasp
+406 Enchanter's Bane
+258 Encroach
+297 Encroaching Wastes
+250 Encrust
+365 End Hostilities
+299 Endemic Plague
+29 Endless Whispers
+323 Ends
+43 Enduring Ideal
+337 Enemy of Enlightenment
+227 Energy Arc
+272 Energy Field
+746 Energy Flux
+646 Energy Storm
+39 Energy Tap
+298 Energy Vortex
+299 Engineered Explosives
+87 Enlightened Tutor
+398 Enslave
+334 Ensnared by the Mara
+25 Enter the Infinite
+390 Enthralling Hold
+246 Entomber Exarch
+408 Entrancing Melody
+304 Entrapment Maneuver
+468 Entropic Battlecruiser
+340 Entropic Specter
+251 Eon Hub
+264 Epic Struggle
+530 Epicenter
+185 Epistolary Librarian
+137 Equilibrium
+460 Equinox
+92 Equipoise
+394 Eradicator Valkyrie
+437 Eriette of the Charmed Apple
+296 Eriette's Whisper
+475 Eriette, the Beguiler
+225 Errant Minion
+446 Ertai, Wizard Adept
+434 Ertai, the Corrupted
+88 Esika, God of the Tree
+88 Esika, God of the Tree // The Prismatic Bridge
+334 Esper Charm
+357 Essence Filter
+220 Essence Pulse
+282 Etali, Primal Conqueror
+453 Etali, Primal Conqueror // Etali, Primal Sickness
+406 Etali, Primal Sickness
+39 Eternity Vessel
+452 Ethereal Absolution
+264 Etrata, the Silencer
+41 Eureka
+360 Evacuation
+390 Evangelize
+39 Evelyn, the Covetous
+27 Everybody Lives!
+394 Evin, Waterdeep Opportunist
+220 Evincar's Justice
+78 Exchange of Words
+309 Exclusion Ritual
+390 Exert Influence
+230 Exhibition Tidecaller
+277 Exile into Darkness
+295 Expel the Interlopers
+55 Exploration
+48 Explore the Vastlands
+249 Explosive Getaway
+55 Exquisite Archangel
+154 Exquisite Blood
+39 Exsanguinate
+336 Exterminatus
+357 Extinction
+299 Extinction Event
+238 Extinguisher Battleship
+243 Extortion
+39 Extract
+290 Extract a Confession
+417 Extract the Truth
+268 Extraplanar Lens
+299 Extus, Oriq Overlord // Awaken the Blood Avatar
+352 Eye of Doom
+187 Eye of Ojer Taq // Apex Observatory
+498 Eye of Singularity
+64 Eye of Ugin
+482 Eyes Everywhere
+281 Eyes of the Wisent
+281 Ezio Auditore da Firenze
+217 Fade Away
+370 Fade from History
+363 Faerie Slumber Party
+323 Failure // Comply
+194 Faith's Fetters
+268 Faithbound Judge // Sinner's Judgment
+391 Fall of the First Civilization
+845 Fall of the Thran
+373 Fallen Ferromancer
+499 False Floor
+361 False Prophet
+45 Falthis, Shadowcat Familiar
+216 Famine
+246 Fanatic of the Harrowing
+310 Far // Away
+507 Farewell
+207 Fast // Furious
+328 Fate Unraveler
+347 Fated Clash
+336 Fated Retribution
+115 Fatespinner
+260 Fatigue
+227 Fault Line
+253 Faultgrinder
+272 Fblthp, Impossibly Lost
+212 Fealty to the Realm
+295 Fear of Missing Out
+264 Fear, Fire, Foes!
+213 Feast of Succession
+437 Feast of Worms
+31 Feather, the Redeemed
+25 Felidar Guardian
+350 Fell Flagship
+409 Fell Specter
+295 Fell the Mighty
+548 Feroz's Ban
+285 Fervent Mastery
+318 Festercreep
+304 Festering Evil
+195 Festering March
+297 Field of Ruin
+179 Field of the Dead
+399 Fierce Guardianship
+253 Fiery Confluence
+46 Fiery Emancipation
+304 Fiery Encore
+351 Final Act
+598 Final Fortune
+353 Final Judgment
+260 Final Parting
+216 Final Revels
+481 Final Showdown
+55 Final-Word Phantom
+99 Finale of Devastation
+207 Finality
+207 Find // Finality
+282 Finest Hour
+312 Fire Ants
+312 Fire Juggler
+66 Fire Lord Azula
+32 Fire Lord Sozin
+230 Fire Magic
+260 Fire Snake
+210 Fire Tempest
+351 Fires of Invention
+224 Firespout
+276 Firestorm Phoenix
+35 Firewake Sliver
+202 Firkraag, Cunning Instigator
+292 Fissure Vent
+224 Flame Sweep
+224 Flamebreak
+246 Flames of the Raze-Boar
+375 Flamescroll Celebrant // Revel in Silence
+181 Flare of Denial
+289 Flare of Malice
+201 Flatline
+177 Flawless Maneuver
+326 Flay
+660 Flayer of Loyalties
+224 Flaying Tendrils
+318 Flensermite
+308 Flesh-Eater Imp
+293 Fleshbag Marauder
+31 Flickering Hound
+353 Flood of Tears
+256 Flood the Engine
+350 Flotsam // Jetsam
+271 Flowstone Flood
+62 Flubs, the Fool
+404 Flusterstorm
+250 Flux
+227 Fog Bank
+196 Fog on the Barrow-Downs
+189 Font of Progress
+133 Food Chain
+294 Forbidden Ritual
+302 Force of Negation
+327 Force of Will
+304 Forced March
+200 Forced Worship
+308 Forerunner of the Empire
+187 Forger's Foundry
+304 Forget
+330 Form of the Dragon
+52 Forsaken Monument
+347 Fortunate Few
+286 Foul-Tongue Invocation
+220 Founding the Third Path
+198 Foundry Hornet
+224 Foxfire
+347 Fracturing Gust
+116 Fraying Omnipotence
+73 Freed from the Real
+261 Frenzied Tilling
+253 Freyalise's Charm
+616 Freyalise's Radiance
+111 Freyalise's Winds
+317 Frightful Delusion
+276 Frodo, Sauron's Bane
+830 From the Ashes
+196 Frozen in Ice
+224 Fuel the Flames
+302 Fulminator Mage
+257 Fulminous Forte
+443 Fumble
+347 Fumigate
+258 Funeral Charm
+329 Fungal Shambler
+207 Furious
+347 Furnace Dragon
+210 Fury of the Horde
+312 Fyndhorn Pollen
+36 Gadwick, the Wizened
+242 Gaea's Cradle
+294 Gaius van Baelsar
+32 Galadriel's Dismissal
+216 Gale Force
+207 Gallifrey Falls
+207 Gallifrey Falls // No More
+312 Galvanic Relay
+347 Game Over
+35 Gandalf of the Secret Fire
+185 Gandalf, Party Guest
+332 Gandalf, Shadow's Foe
+224 Gangrenous Zombies
+480 Garland, Royal Kidnapper
+440 Garruk, Veiled Butcher
+70 Garth One-Eye
+224 Gaseous Form
+250 Gastal Raider
+290 Gatekeeper of Malakir
+224 Gates Ablaze
+46 Gather Specimens
+390 Gauntlets of Chaos
+306 Gaze of Granite
+202 Gelid Shackles
+46 Gemstone Caverns
+187 General Kreat, the Boltbringer
+39 Genesis Storm
+291 Genji Glove
+200 Geode Rager
+268 Geomancer's Gambit
+29 Geosurge
+304 Gerrard's Verdict
+246 Geth's Grimoire
+396 Geth's Summons
+290 Geth's Verdict
+198 Geyadrone Dihada
+91 Ghalta, Stampede Tyrant
+390 Ghastly Haunting
+264 Ghost Quarter
+504 Ghost-Lit Stalker
+453 Ghost-Lit Warder
+253 Ghostly Pilferer
+224 Ghostly Possession
+78 Ghyrson Starn, Kelermorph
+396 Giant's Grasp
+366 Gideon's Intervention
+348 Gideon's Triumph
+409 Gisa's Favorite Shovel
+42 Gisela, Blade of Goldnight
+59 Gishath, Sun's Avatar
+250 Gix's Caress
+434 Gix's Command
+188 Gix, Yawgmoth Praetor
+411 Glacial Chasm
+105 Glaciers
+195 Glacierwood Siege
+190 Glamdring
+136 Glare of Subdual
+305 Glass Asp
+250 Gleeful Arsonist
+379 Glen Elendra Guardian
+299 Glissa's Retriever
+322 Glistener Elf
+224 Glistening Deluge
+290 Glistening Goremonger
+318 Glistening Oil
+957 Global Ruin
+566 Gloom
+275 Gloomlance
+552 Glowrider
+377 Gluttonous Hellkite
+220 Glóin the Mighty // Easy Pickings
+209 Glóin, Dwarf Emissary
+276 Gnat Miser
+282 Gnottvold Slumbermound
+300 Go Blank
+187 Go-Shintai of Lost Wisdom
+67 Goblin Game
+268 Goblin Gardener
+206 Goblin Racketeer
+42 Goblin Recruiter
+302 Goblin Ruinblaster
+264 Goblin Settler
+311 Goblin Snowman
+27 Goblin Wizard
+727 God-Pharaoh's Statue
+85 Godhead of Awe
+290 Godsend
+222 Golden Argosy
+224 Golden Demise
+36 Goldspan Dragon
+260 Golgari Charm
+185 Goliath Daydreamer
+253 Gollum, Riddle Master
+561 Gonti's Aether Heart
+273 Goremand
+308 Gouged Zealot
+386 Govern the Guildless
+396 Grab the Reins
+98 Grafdigger's Cage
+396 Grafted Identity
+377 Grand Abolisher
+771 Grand Arbiter Augustin IV
+53 Grand Melee
+299 Granulate
+360 Grapeshot
+273 Grave Exchange
+503 Grave Pact
+216 Gravebreaker Lamia
+286 Gravelighter
+60 Gray Merchant of Asphodel
+312 Great Train Heist
+46 Greater Auramancy
+466 Greater Harvester
+407 Greel, Mind Raker
+27 Green Goblin
+342 Green Goblin, Back for More
+49 Green Sun's Zenith
+307 Grenzo's Rebuttal
+80 Grid Monitor
+92 Grievous Wound
+346 Grim Giganotosaurus
+151 Grim Monolith
+216 Grim Reaper's Sprint
+220 Grim Servant
+187 Grindclock
+27 Grinning Ignus
+35 Grinning Totem
+129 Grip of Chaos
+420 Grip of Phyresis
+402 Grishnákh, Brash Instigator
+322 Ground Rift
+185 Grub's Command
+299 Gruesome Discovery
+201 Gruesome Realization
+227 Gruul Charm
+185 Gríma, Saruman's Footman
+341 Guan Yu's 1,000-Li March
+396 Guardian Beast
+345 Guul Draz Specter
+315 Gwafa Hazid, Profiteer
+345 Gwendlyn Di Corci
+42 Gwenom, Remorseless
+375 HYDRA Infiltration
+250 Hag Hedge-Mage
+29 Hakbal of the Surging Soul
+187 Halimar Excavator
+87 Hall of Gemstone
+362 Hallowed Burial
+325 Halls of Mist
+297 Halo Fountain
+431 Hammer Mage
+298 Hammerfist Giant
+455 Hand of Emrakul
+293 Hand to Hand
+268 Happily Ever After
+111 Harbinger of Night
+304 Harbinger of the Hunt
+699 Harbinger of the Seas
+84 Hare Apparent
+166 Harmonic Sliver
+77 Harnfel, Horn of Bounty
+42 Harsh Justice
+304 Harsh Mercy
+258 Harsh Scrutiny
+282 Harvest Fear
+39 Hashaton, Scarab's Fist
+36 Hatchery Sliver
+454 Haunted Cadaver
+338 Haunting Hymn
+32 Havengul Lich
+253 Havoc
+210 Havoc Demon
+220 Hazardous Blast
+318 Haze of Rage
+343 He Who Hungers
+87 Head Games
+356 Headhunter
+350 Headless Specter
+335 Heartless Conscription
+67 Heartless Hidetsugu
+300 Heartless Pillage
+42 Heat Stroke
+34 Heat Wave
+224 Heaven
+224 Heaven // Earth
+253 Hecteyes
+268 Hedron Alignment
+91 Hei Bai, Forest Guardian
+200 Heliod's Punishment
+52 Heliod, Sun-Crowned
+276 Helix Pinnacle
+230 Hell Swarm
+360 Helldozer
+347 Hellfire
+246 Hellhole Rats
+277 Hellkite Charger
+618 Hellkite Tyrant
+246 Helm of the Ghastlord
+53 Helm of the Host
+282 Henrika Domnathi
+282 Henrika Domnathi // Henrika, Infernal Seer
+329 Herald of Anguish
+83 Herald of Eternal Dawn
+723 Herald of Leshrac
+29 Herald of Secret Streams
+250 Hermit of the Natterknolls
+250 Hermit of the Natterknolls // Lone Wolf of the Natterknolls
+49 Heroic Intervention
+109 Hexhaven Invigorator
+87 Hexing Squelcher
+282 Hexplate Wallbreaker
+39 Hibernation
+220 Hideous Laughter
+553 Hideous Taskmaster
+304 Hidetsugu Consumes All
+384 Hidetsugu Consumes All // Vessel of the All-Consuming
+722 High Noon
+80 High Perfect Morcant
+546 High Seas
+60 Hinata, Dawn-Crowned
+374 Hindering Touch
+350 Hint of Insanity
+383 Hisoka, Minamo Sensei
+265 Hit
+265 Hit // Run
+84 Hive Mind
+196 Hobble
+246 Hold for Questioning
+350 Hollow Specter
+345 Hollowsage
+202 Honest Work
+298 Hope of Ghirapur
+258 Hopeless Nightmare
+74 Horobi, Death's Wail
+258 Horrifying Revelation
+345 Hostile Investigator
+216 Hostile Takeover
+253 Hot Pursuit
+216 Hour of Devastation
+337 Hour of Reckoning
+355 Hour of Revelation
+241 Hour of Victory
+227 Howling Gale
+277 Howling Moon
+352 Hulk, Always Angry
+257 Hullbreaker Horror
+542 Hum of the Radix
+253 Humiliate
+635 Humility
+27 Hunter Sliver
+311 Hunting Pack
+345 Hurkyl's Final Meditation
+387 Hurkyl's Recall
+449 Hurloon Shaman
+227 Hurly-Burly
+230 Hurricane
+363 Hush
+423 Hushwing Gryff
+315 Hymn to Tourach
+31 Hyperion, Supreme Hero
+334 Hypnotic Cloud
+414 Hypnotic Siren
+361 Hypnotic Specter
+425 Hypnox
+329 Ib Halfheart, Goblin Tactician
+200 Ice Cage
+45 Ice Cave
+372 Icebreaker Kraken
+268 Icequake
+84 Icetill Explorer
+331 Ichneumon Druid
+210 Ichor Explosion
+330 Ichor Rats
+318 Ichorclaw Myr
+607 Ichormoon Gauntlet
+196 Ichthyomorphosis
+90 Identity Crisis
+187 Idol of Endurance
+616 Idol of False Gods
+308 Ifh-Bíff Efreet
+304 Ignite Memories
+484 Ill-Gotten Gains
+220 Ill-Timed Explosion
+29 Illicit Auction
+216 Illicit Shipment
+25 Illuminor Szeras
+190 Illusionary Mask
+95 Illusionary Terrain
+224 Illusionist's Gambit
+392 Illusory Gains
+809 Imi Statue
+246 Immersturm Skullcairn
+444 Immortal Obligation
+902 Impending Disaster
+253 Implement of Malice
+260 Implode
+477 Imposing Grandeur
+66 Imprisoned in the Moon
+281 Improvisation Capstone
+385 In Bolas's Clutches
+332 In Garruk's Wake
+190 In Search of Greatness
+200 In Too Deep
+191 In the Darkness Bind Them
+41 Inalla, Archmage Ritualist
+452 Incendiary Command
+220 Incendiary Sabotage
+298 Incinerator of the Guilty
+260 Increasing Ambition
+290 Incriminate
+194 Indoctrination Attendant
+62 Indominus Rex, Alpha
+451 Induced Amnesia
+388 Indulgent Tormentor
+405 Inevitable Betrayal
+312 Infected Vermin
+318 Infectious Bite
+312 Infectious Inquiry
+677 Infernal Darkness
+447 Infernal Denizen
+227 Infernal Tutor
+213 Inferno
+136 Inferno of the Star Mounts
+224 Infest
+209 Infested Fleshcutter
+268 Infested Roothold
+250 Infinite Coursework
+230 Inflame
+187 Ingris Stingerquill
+187 Ink Dissolver
+318 Inkmoth Nexus
+32 Inner Sanctum
+294 Innocent Blood
+230 Insatiable Avarice
+334 Inscription of Ruin
+258 Insidious Bookworms
+31 Insidious Dreams
+250 Insight
+196 Intercessor's Arrest
+292 Interdict
+224 Into the Fire
+288 Into the Maw of Hell
+763 Intruder Alarm
+338 Invader Parasite
+49 Invasion Plans
+400 Invasion of Amonkhet
+400 Invasion of Amonkhet // Lazotep Convert
+290 Invasion of Azgol
+290 Invasion of Azgol // Ashen Reaper
+296 Invasion of Eldraine
+296 Invasion of Eldraine // Prickle Faeries
+341 Invasion of Fiora
+341 Invasion of Fiora // Marchesa, Resolute Monarch
+220 Invasion of Karsus
+299 Invasion of Karsus // Refraction Elemental
+319 Inventive Iteration // Living Breakthrough
+29 Inversion Behemoth
+469 Invert Polarity
+282 Invoke Despair
+390 Invoke the Winds
+192 Ipnu Rivulet
+348 Iridian Maelstrom
+548 Irini Sengir
+260 Iroh's Demonstration
+510 Iroh, Tea Master
+46 Iron Man, Titan of Innovation
+249 Ishai, Ojutai Dragonspeaker
+335 Ishi-Ishi, Akki Crackshot
+25 Island Sanctuary
+255 Isochron Scepter
+663 Isolation Cell
+38 Isshin, Two Heavens as One
+881 It That Betrays
+253 Ith, High Arcanist
+230 Ivory Charm
+45 Ivory Mask
+304 Ivorytusk Fortress
+319 Ixalan's Binding
+325 Ixhel, Scion of Atraxa
+62 Ixidron
+390 Jabari's Influence
+328 Jace's Archivist
+214 Jace's Mindseeker
+253 Jace, Ingenious Mind-Mage
+219 Jace, Memory Adept
+294 Jace, Unraveler of Secrets
+367 Jace, Wielder of Mysteries
+262 Jace, the Mind Sculptor
+350 Jagged Poppet
+446 Jaraku the Interloper
+181 Jawbone Duelist
+360 Jaya Ballard, Task Mage
+463 Jecht, Reluctant Guardian // Braska's Final Aeon
+181 Jeering Instigator
+185 Jeleva, Nephalia's Scourge
+302 Jennifer Walters
+302 Jennifer Walters // The Sensational She-Hulk
+224 Jennika's Technique
+148 Jeska's Will
+63 Jester's Mask
+201 Jester's Scepter
+36 Jetmir, Nexus of Revels
+350 Jetsam
+49 Jin Sakai, Ghost of Tsushima
+73 Jin-Gitaxias
+566 Jin-Gitaxias, Core Augur
+590 Jin-Gitaxias, Progress Tyrant
+348 Jiwari, the Earth Aflame
+63 Jodah, Archmage Eternal
+325 Jodah, the Unifier
+49 Jumbo Cactuar
+224 Jund Charm
+291 Junji, the Midnight Sky
+627 Juntu Stakes
+406 Juxtapose
+125 K'rrik, Son of Yawgmoth
+133 Kaalia of the Vast
+216 Kagemaro, First to Suffer
+185 Kaho, Minamo Historian
+206 Kaima, the Fractured Calm
+300 Kaito's Pursuit
+53 Kalamax, the Stormsire
+347 Kalemne's Captain
+658 Kang the Conqueror
+202 Karazikar, the Eye Tyrant
+280 Kardur's Vicious Return
+242 Kardur, Doomscourge
+246 Kari Zev's Expertise
+285 Karlach, Fury of Avernus
+146 Karn Liberated
+318 Karn's Sylex
+606 Karn's Temporal Sundering
+378 Karrthus, Tyrant of Jund
+556 Katabatic Winds
+749 Kataki, War's Wage
+55 Katara, Waterbending Master
+306 Kaya's Guile
+355 Kaya's Wrath
+246 Kaya, Ghost Assassin
+331 Kederekt Leviathan
+341 Kederekt Parasite
+172 Kefka, Ruler of Ruin
+396 Kefnet's Last Word
+390 Keiga, the Tide Star
+459 Keldon Arsonist
+855 Keldon Firebombers
+187 Keldon Flamesage
+540 Keldon Twilight
+187 Kellan, the Kid
+243 Kemuri-Onna
+80 Kenrith, the Returned King
+198 Kheru Spellsnatcher
+401 Kibo, Uktabi Prince
+113 Kiki-Jiki, Mirror Breaker
+167 Kill Switch
+209 Killian, Decisive Mentor
+400 Killmonger, Ruthless Usurper
+29 Kindle the Carnage
+296 Kindred Dominance
+290 Kindred Judgment
+29 King T'Challa
+29 King T'Challa // Black Panther, Hope Enduring
+297 Kinjalli's Sunwing
+213 Kinnan, Bonder Prodigy
+437 Kiora Bests the Sea God
+202 Kirtar's Desire
+365 Kirtar's Wrath
+449 Kitnap
+461 Kitsune, Dragon's Daughter
+224 Kitt Kanto, Mayhem Diva
+268 Klauth's Will
+250 Klaw, Sonic Subjugator
+59 Kodama of the East Tree
+283 Kolaghan's Command
+176 Koma, Cosmos Serpent
+209 Komainu Battle Armor
+49 Kona, Rescue Beastie
+70 Kormus Bell
+108 Korvold, Fae-Cursed King
+366 Koskun Falls
+240 Kotis, the Fangkeeper
+224 Kozilek's Return
+688 Kozilek, Butcher of Truth
+38 Kozilek, the Broken Reality
+88 Krang, Utrom Warlord
+27 Krark, the Thumbless
+92 Krark-Clan Ironworks
+195 Krasis Incubation
+243 Kraum, Ludevic's Opus
+32 Kraum, Violent Cacophony
+191 Krenko, Mob Boss
+206 Kros, Defense Contractor
+396 Krovikan Whispers
+357 Kroxa, Titan of Death's Hunger
+485 Kukemssa Pirates
+29 Kuldotha Forgemaster
+309 Kulrath Knight
+38 Kunoros, Hound of Athreos
+536 Kuon's Essence
+536 Kuon, Ogre Ascendant // Kuon's Essence
+312 Kusari-Gama
+302 Kutzil, Malamet Exemplar
+406 Labyrinth Raptor
+193 Lady Octopus, Inspired Inventor
+317 Lagomos, Hand of Hatred
+46 Land Tax
+220 Languish
+359 Larceny
+209 Laser Screwdriver
+590 Last Chance
+308 Last Laugh
+77 Last March of the Ents
+216 Last Night Together
+103 Lathril, Blade of the Elves
+209 Laurine, the Diversion
+306 Lava Blister
+401 Lavaball Trap
+32 Lavabelly Sliver
+220 Lavabrink Floodgates
+45 Lavinia of the Tenth
+874 Lavinia, Azorius Renegade
+196 Lawmage's Binding
+253 Lay Bare the Heart
+378 Lay Claim
+42 Lazotep Sliver
+35 Leeching Sliver
+250 Leela, Sevateem Warrior
+410 Legacy's Allure
+405 Legate Lanius, Caesar's Ace
+420 Legerdemain
+45 Legolas's Quick Reflexes
+564 Leonin Arbiter
+259 Leshrac's Sigil
+213 Let the Galaxy Burn
+394 Let's Play a Game
+101 Leveler
+28 Leyline of Anticipation
+63 Leyline of Resonance
+97 Leyline of the Void
+216 Library of Lat-Nam
+34 Lich's Mirror
+70 Liesa, Shroud of Dusk
+50 Life Finds a Way
+78 Life's Finale
+385 Lifeforce
+53 Lifeline
+265 Light of Day
+81 Light-Paws, Emperor's Voice
+693 Lighthouse Chronologist
+288 Lightning Runner
+420 Lightning Skelemental
+200 Lignify
+466 Liliana Vess
+594 Liliana of the Veil
+340 Liliana's Caress
+263 Liliana's Contract
+371 Liliana's Reaver
+250 Liliana's Specter
+246 Liliana's Spoils
+258 Liliana's Steward
+27 Liliana's Talent
+290 Liliana's Triumph
+350 Liliana, Defiant Necromancer
+363 Liliana, Dreadhorde General
+368 Liliana, Heretical Healer // Liliana, Defiant Necromancer
+345 Liliana, Waker of the Dead
+310 Lim-Dûl's Hex
+487 Linessa, Zephyr Mage
+406 Lingering Death
+160 Lion's Eye Diamond
+224 Lithobraking
+227 Lively Dirge
+285 Living Breakthrough
+45 Living Death
+185 Living Lore
+74 Living Plane
+572 Llawan, Cephalid Empress
+342 Lo and Li, Royal Advisors
+347 Localized Destruction
+628 Lodestone Golem
+282 Lokhust Heavy Destroyer
+31 Loki, Lord of Misrule
+250 Lone Wolf of the Natterknolls
+224 Long-Term Plans
+577 Lord Xander, the Collector
+308 Lord of Shatterskull Pass
+290 Lorehold Charm
+195 Loss
+590 Lost Isle Calling
+29 Lost Legacy
+318 Lost Leonin
+27 Lotho, Corrupt Shirriff
+35 Lotus Cobra
+66 Lotus Petal
+268 Luck Bobblehead
+191 Lukka, Bound to Ruin
+480 Lullmage Mentor
+402 Lullmage's Domination
+345 Lumengrid Augur
+196 Luminous Bonds
+70 Lumra, Bellow of the Woods
+190 Lunar Convocation
+39 Lure of Prey
+247 Lurking Predators
+45 Lynde, Cheerful Tormentor
+448 M.O.D.O.K.
+404 M.O.D.O.K., Evil Intellect
+302 Maelstrom Artisan // Rocket Volley
+42 Maelstrom Nexus
+41 Maelstrom Wanderer
+206 Maeve, Insidious Singer
+187 Magar of the Magic Strings
+76 Magda, Brazen Outlaw
+246 Mage Hunter
+191 Mage Hunters' Onslaught
+419 Mageta the Lion
+69 Magister Sphinx
+341 Magister of Worth
+683 Magistrate's Scepter
+210 Magma Giant
+216 Magma Phoenix
+312 Magma Vein
+227 Magmaquake
+297 Magmatic Hellkite
+635 Magnetic Mountain
+108 Magnus the Red
+659 Magosi, the Waterveil
+911 Magus of the Balance
+510 Magus of the Disk
+693 Magus of the Jar
+735 Magus of the Tabernacle
+270 Magus of the Wheel
+31 Mairsil, the Pretender
+201 Make Obsolete
+25 Make a _____ Splash
+190 Malcolm, Alluring Scoundrel
+276 Malfegor
+224 Malicious Eclipse
+224 Malicious Malfunction
+399 Malik, Grim Manipulator
+315 Mana Drain
+28 Mana Echoes
+56 Mana Geyser
+108 Mana Short
+179 Mana Vault
+604 Manabarbs
+200 Manacles of Decay
+299 Mandate of Abaddon
+303 Mandate of Peace
+246 Mangara, the Diplomat
+321 Manglehorn
+187 Manic Scribe
+652 Maralen of the Mornsong
+629 Marble Titan
+347 March of Souls
+265 March of the World Ooze
+294 Mardu Charm
+253 Mardu Skullhunter
+388 Marisi, Breaker of the Coil
+402 Mark of the Oni
+246 Marsh Crocodile
+230 Marsh Gas
+312 Marsh Viper
+386 Martial Coup
+230 Martyr of Ashes
+402 Martyr's Bond
+87 Martyr's Cry
+347 Mass Calcify
+405 Mass Manipulation
+286 Massacre
+187 Master Pakku
+95 Master Thief
+90 Master of Cruelties
+187 Master's Councillors
+220 Mastermind's Acquisition
+260 Maw of the Mire
+278 Mayael's Aria
+264 Maze of Shadows
+267 Maze's End
+382 Meathook Massacre II
+274 Mechanized Production
+655 Medomai the Ageless
+675 Meekstone
+248 Megaton's Fate
+70 Megatron, Destructive Force
+331 Megrim
+210 Meishin, the Mind Cage
+318 Melira, Sylvok Outcast
+264 Melt Terrain
+312 Meltdown
+476 Memnarch
+264 Memorial to War
+334 Memory Erosion
+723 Memory Jar
+330 Memory Plunder
+250 Memory Theft
+246 Memory Vampire
+281 Memory Vessel
+356 Memory Worm
+297 Mental Agony
+246 Mental Vapors
+224 Mephitic Vapors
+282 Merchant of Venom
+286 Merciless Executioner
+28 Meren of Clan Nel Toth
+53 Merieke Ri Berit
+136 Mesmeric Orb
+53 Mesmeric Sliver
+36 Metal Fatigue
+87 Metalworker
+258 Miasmic Mummy
+411 Michiko Konda, Truth Seeker
+517 Midnight Crusader Shuttle
+239 Might Makes Right
+55 Might Sliver
+164 Miirym, Sentinel Wyrm
+41 Mikaeus, the Unhallowed
+334 Mind Burst
+395 Mind Control
+308 Mind Drain
+25 Mind Extraction
+425 Mind Harness
+253 Mind Knives
+67 Mind Over Matter
+258 Mind Peel
+525 Mind Rake
+246 Mind Raker
+250 Mind Ravel
+300 Mind Roots
+300 Mind Rot
+350 Mind Slash
+222 Mind Whip
+305 Mind's Desire
+335 Mind's Dilation
+243 Mind's Eye
+63 Mindbreak Trap
+193 Mindcrank
+287 Mindculling
+262 Mindlash Sliver
+562 Mindlock Orb
+187 Mindscour Dragon
+525 Mindslicer
+331 Mindsparker
+345 Mindwarper
+70 Mine Layer
+196 Minimus Containment
+189 Minister of Inquiries
+201 Minister of Pain
+293 Mire in Misery
+296 Mire's Malice
+258 Mire's Toll
+202 Mirrex
+25 Mirri, Weatherlight Duelist
+295 Mirrodin Besieged
+77 Mirror Universe
+420 Mirrorshell Crab
+36 Mirrorwing Dragon
+63 Misdirection
+286 Misguided Rage
+154 Mishra's Workshop
+430 Misstep
+744 Mist of Stagnation
+80 Mister Negative
+453 Mistfolk
+42 Mists of Lórien
+202 Mite Overseer
+28 Mithril Coat
+414 Mizzium Mortars
+35 Mizzix of the Izmagnus
+450 Mizzix's Mastery
+352 Mjölnir, Hammer of Thor
+390 Modify Memory
+347 Mogg Infestation
+258 Mogg Sentry
+258 Mold Adder
+520 Molder Slug
+53 Molecule Man
+227 Molten Disaster
+290 Momentum Breaker
+402 Momo's Heist
+85 Mondrak, Glory Dominus
+326 Mondronen Shaman // Tovolar's Magehunter
+254 Monologue Tax
+105 Monomania
+318 Monument to Perfection
+66 Moogles' Valor
+268 Moonlight Geist
+34 Moonshaker Cavalry
+287 Moraug, Fury of Akoum
+304 Mordor on the March
+634 Mornsong Aria
+272 Mortal Combat
+63 Mossborn Hydra
+55 Mother of Runes
+285 Mournwhelk
+76 Mox Amber
 174 Mox Diamond
-139 Mox Opal
-128 Ms. Bumbleflower
-89 Muldrotha, the Gravetide
-50 Multiversal Incursion
-53 Muscle Sliver
-62 Musician
-53 Mutated Cultist
-63 Muxus, Goblin Grandee
-87 Mycosynth Golem
-123 Mycosynth Lattice
-56 Myojin of Life's Web
-53 Myr Welder
-67 Mysterio, Master of Illusion
-61 Mystic Forge
-116 Mystical Tutor
-58 Nael, Avizoa Aeronaut
-120 Naked Singularity
-126 Nantuko Calmer
-73 Narset's Reversal
-215 Narset, Enlightened Exile
-262 Narset, Enlightened Master
-521 Narset, Parter of Veils
-66 Nathan Drake, Treasure Hunter
-69 Natural Affinity
-108 Natural Balance
-144 Natural Order
-81 Nature's Revolt
-55 Nature's Rhythm
-71 Nature's Ruin
-104 Nature's Will
-296 Nature's Wrath
-65 Nautiloid Ship
-63 Nazgûl
-123 Necrodominance
-318 Necrogen Mists
-168 Necron Deathmark
-64 Necron Overlord
-172 Necropotence
-58 Necroskitter
-100 Necrotic Plague
-140 Necrotic Sliver
-405 Nekusar, the Mindrazer
-68 Nemesis of Reason
-64 Neoform
-498 Nether Void
-61 Nethroi, Apex of Death
-76 Nettlevine Blight
-50 Neurok Stealthsuit
-50 Neverending Torment
-71 News Helicopter
-284 Nezumi Shortfang
-59 Nibelheim Aflame
-167 Niblis of Frost
-57 Niblis of the Urn
-61 Nick Fury, Agent of S.H.I.E.L.D.
-166 Nicol Bolas, Dragon-God
-95 Nicol Bolas, the Arisen
-52 Nightcreep
-93 Nightmare Incursion
-245 Nihiloor
-81 Nimble Larcenist
-56 Nine Lives
-50 Nissa's Expedition
-68 Nissa, Resurgent Animist
-55 Nissa, Who Shakes the World
-65 Niv-Mizzet, Dracogenius
-88 Niv-Mizzet, Ghost Counsel
-125 Niv-Mizzet, Parun
-106 Niv-Mizzet, Visionary
-90 Niv-Mizzet, the Firemind
-127 No Mercy
-100 Noetic Scales
-64 Norin the Wary
-69 Norman Osborn
-69 Norman Osborn // Green Goblin
-61 Noxious Ghoul
-231 Noxious Vapors
-50 Nuclear Fallout
-57 Nuka-Cola Vending Machine
-427 Null Rod
-58 Nullhide Ferox
-406 Nullstone Gargoyle
-53 Nurgle's Rot
-91 Nykthos, Shrine to Nyx
-73 Nymris, Oona's Trickster
-126 Nyxbloom Ancient
-75 Oath of Druids
-59 Oath of Ghouls
-65 Ob Nixilis, Captive Kingpin
-53 Ob Nixilis, the Adversary
-53 Ob Nixilis, the Fallen
-62 Obeka, Splitter of Seconds
-126 Oblivion Ring
-56 Oboro Breezecaller
-177 Obscuring Haze
-118 Ocelot Pride
-50 Octavia, Living Thesis
-54 Odric, Master Tactician
-58 Ohran Frostfang
-56 Ohran Viper
-81 Ojer Axonil, Deepest Might
-81 Ojer Axonil, Deepest Might // Temple of Power
-97 Ojer Taq, Deepest Foundation
-97 Ojer Taq, Deepest Foundation // Temple of Civilization
-135 Old Gnawbone
-50 Old Man Willow
-56 Olivia's Wrath
-106 Oloro, Ageless Ascetic
-411 Omen of Fire
-60 Omnath, Locus of All
-113 Omnath, Locus of Creation
-76 Omnath, Locus of Mana
-63 Omnath, Locus of Rage
-161 Omnipresence
-265 Omniscience
-67 Omnivorous Flytrap
-55 Ondu Spiritdancer
-173 One with the Multiverse
-94 Opaline Sliver
-73 Ophidian Eye
-92 Opposition
-589 Opposition Agent
-372 Oppression
-345 Orb of Dreams
-419 Orcish Bowmasters
-52 Orcish Lumberjack
-53 Order of Succession
-73 Origin of Spider-Man
-62 Orim's Touch
-120 Orvar, the All-Form
-51 Oswald Fiddlebender
-157 Otawara, Soaring City
-71 Oubliette
-133 Ouroboroid
-55 Out Cold
-82 Out of Time
-63 Over the Top
-59 Overabundance
-165 Overture
-197 Overwhelming Splendor
-55 Overwhelming Stampede
-51 Ozai, the Phoenix King
-253 Pact of Negation
-425 Painful Quandary
-76 Painter's Servant
-79 Palantír of Orthanc
-72 Pale Moon
-95 Palinchron
-74 Pandemonium
-91 Panharmonicon
-261 Panoptic Mirror
-96 Pantlaza, Sun-Favored
-56 Paradigm Shift
-56 Paradoxical Outcome
-333 Parallax Tide
-120 Parallax Wave
-97 Parallel Lives
-161 Paralyzing Grasp
-305 Pardic Miner
-94 Part Water
-122 Path to Exile
-71 Pattern of Rebirth
-112 Peace Talks
-120 Peak Eruption
-53 Pearled Unicorn
-55 Peer Pressure
-103 Peer into the Abyss
-88 Pemmin's Aura
-441 Pendrell Mists
-82 Peregrine Drake
-105 Perish
-119 Persecute
-69 Persistent Constrictor
-212 Persistent Petitioners
-58 Personal Tutor
-65 Pestilent Spirit
-151 Phelia, Exuberant Shepherd
-177 Phenax, God of Deception
-120 Phthisis
-132 Phyrexian Altar
-63 Phyrexian Negator
-141 Phyrexian Obliterator
-66 Phyrexian Tower
-251 Phyrexian Tyranny
-52 Phyrexian Vindicator
-205 Pilfer
-52 Pili-Pala
-81 Piracy
-89 Pithing Needle
-63 Pitiless Plunderer
-81 Plague Drone
-50 Plague Engineer
-63 Plague Sliver
-184 Plague Spores
-135 Planar Chaos
-116 Planar Overlay
-161 Plasm Capture
-75 Plateau
-116 Platinum Angel
-285 Platinum Emperion
-100 Plow Under
-158 Plumes of Peace
-202 Polluted Bonds
-120 Polymorph
-58 Polymorphist's Jest
-68 Polyraptor
-86 Pontiff of Blight
-50 Porphyry Nodes
-87 Portal Manipulator
-438 Portal to Phyrexia
-113 Portcullis
-279 Possibility Storm
-73 Poultice Sliver
-73 Power Artifact
-74 Power Matrix
-217 Power Sink
-59 Powerstone Minefield
-140 Pox
-101 Pox Plague
-72 Poxwalkers
-101 Praetor's Grasp
-121 Pramikon, Sky Rampart
-71 Precognition
-57 Predatory Focus
-56 Predatory Sliver
-410 Presence of the Master
-179 Preston, the Vanisher
-169 Price of Glory
-65 Priest of Titania
-173 Primal Order
-79 Primal Surge
-59 Primal Vigor
-54 Primevals' Glorious Rebirth
-55 Primordial Hydra
-477 Prismari, the Inspiration
-53 Prismatic Boon
-62 Prisoner's Dilemma
-50 Pristine Skywise
-71 Privileged Position
-53 Progenitus
-407 Propaganda
-71 Prosper, Tome-Bound
-139 Protean Hulk
-52 Protean Hydra
-50 Protective Bubble
-82 Prowler, Clawed Thief
-50 Psionic Sliver
-161 Psychic Barrier
-69 Psychic Battle
-215 Psychic Corrosion
-67 Psychic Frog
-83 Psychic Intrusion
-64 Psychic Possession
-56 Psychic Transfer
-166 Psychogenic Probe
-175 Psychosis Crawler
-71 Pulmonic Sliver
-50 Puresteel Paladin
-50 Purging Stormbrood
-50 Purging Stormbrood // Absorb Essence
-210 Purphoros, God of the Forge
-351 Putrefax
-50 Pyre of the World Tree
-56 Pyromancer's Goggles
-148 Qasali Slingers
-65 Quake, Agent of S.H.I.E.L.D.
-63 Quandrix, the Proof
-50 Quantum Riddler
-93 Quarum Trench Gnomes
-50 Quick Sliver
-57 Quicksilver Amulet
-74 Quicksilver Fountain
-51 Quicksilver, Speedster
-160 Quiet Contemplation
-207 Quietus Spike
-51 Radagast of Rhosgobel
-81 Radiate
-50 Rag Man
-132 Ragavan, Nimble Pilferer
-106 Raging River
-328 Rain of Salt
-67 Rakdos's Return
-187 Ral, Leyline Prodigy
-82 Ral, Monsoon Mage
-187 Ral, Monsoon Mage // Ral, Leyline Prodigy
-60 Rally at the Hornburg
-51 Rampaging Baloths
-169 Rampaging Ferocidon
-60 Ranger of Eos
-106 Raph & Mikey, Troublemakers
-59 Raphael, the Muscle
-51 Raphael, the Nightwatcher
-50 Ratchet, Field Medic
-50 Ratchet, Field Medic // Ratchet, Rescue Racer
-50 Ratchet, Rescue Racer
-201 Raven's Crime
-53 Ravenous Trap
-53 Rayami, First of the Fallen
-211 Razaketh, the Foulblooded
-50 Razorjaw Oni
-52 Reality Spasm
-120 Reality Twist
-81 Reanimate
-188 Reaper King
-166 Reaper from the Abyss
-328 Reclamation
-50 Reclusive Wight
-79 Reconnaissance
-50 Recurring Insight
-50 Recycle
-69 Redirect Lightning
-67 Rediscover the Way
-167 Reduce
-60 Redwood Treefolk
-61 Reed Richards, Smartest Man
-51 Reflections of Littjara
-150 Reflector Mage
-50 Reflex Sliver
-71 Regicide
-191 Reign of Chaos
-208 Reins of Power
-59 Reiterate
-50 Relic Bane
-53 Remedy
-208 Render Silent
-65 Repay in Kind
-97 Repercussion
-61 Replenish
-63 Reshape
-62 Reshape the Earth
-53 Resolute Archangel
-133 Rest in Peace
-53 Retro-Mutation
-62 Rev, Tithe Extractor
-323 Revel in Riches
-79 Revelation
-76 Reverse the Sands
-158 Rewind
-58 Rhystic Scrying
-667 Rhystic Study
-61 Rile
-66 Rings of Brighthearth
-53 Riot Spikes
-73 Riptide
-87 Rise of the Dark Realms
-159 Rishkar's Expertise
-651 Rising Waters
-52 Rite of the Dragoncaller
-130 Ritual of Subdual
-56 Roalesk, Apex Hybrid
-160 Roaming Throne
-65 Rocco, Cabaretti Caterer
-62 Rock Hydra
-95 Rograkh, Son of Rohgahh
-116 Roil Elemental
-159 Roiling Vortex
-80 Rooftop Storm
-339 Root Maze
-88 Root Sliver
-56 Rootpath Purifier
-100 Rootwater Thief
-50 Rosa, Resolute White Mage
-56 Rosheen Meanderer
-50 Rotted Hulk
-167 Rubble
-63 Rubinia Soulsinger
-57 Rug of Smothering
-215 Ruin Crab
-601 Rule of Law
-50 Run Wild
-50 Runadi, Behemoth Caller
-60 Rune-Tail's Essence
-60 Rune-Tail, Kitsune Ascendant
-60 Rune-Tail, Kitsune Ascendant // Rune-Tail's Essence
-69 Runed Halo
-212 Ruric Thar, the Unbowed
-62 Sab-Sunen, Luxa Embodied
-55 Sacred Ground
-257 Sadistic Hypnotist
-111 Sadistic Sacrament
-148 Sage-Eye Avengers
-59 Saheeli Rai
-92 Sakashima of a Thousand Faces
-52 Sakashima the Impostor
-57 Sakiko, Mother of Summer
-50 Sally Sparrow
-100 Salvaging Station
-52 Salvation Colossus
-84 Sami, Wildcat Captain
-71 Samurai of the Pale Curtain
-127 Samut, Tyrant of Naktamun
-94 Sanctifier en-Vec
-56 Sanctum Weaver
-76 Sanctum of All
-286 Sanguine Bond
-158 Sarkhan's Unsealing
-75 Sarkhan, Dragonsoul
-68 Satoru Umezawa
-328 Sauron, the Dark Lord
-68 Savage Order
-69 Savannah
-127 Saw in Half
-63 Sawhorn Nemesis
-217 Scald
-148 Scalelord Reckoner
-106 Scapeshift
-155 Scatter Ray
-53 Scheming Symmetry
-50 Scion of Oona
-99 Scion of the Ur-Dragon
-348 Scorched Earth
-59 Scourge of Valkas
-612 Scrambleverse
-55 Scrap Mastery
-56 Scrapdiver Serpent
-65 Screamer-Killer
-226 Screaming Nemesis
-174 Screeching Sliver
-73 Scroll Rack
-65 Scroll of Isildur
-112 Scrubland
-55 Scurry Oak
-151 Scute Swarm
-76 Scythecat Cub
-61 Sealed Fate
-81 Seasoned Buttoneer
-53 See the Unwritten
-425 Seedborn Muse
-220 Seer's Vision
-56 Seething Song
-78 Seizures
-50 Selvala's Stampede
-68 Selvala, Heart of the Wilds
-607 Sen Triplets
-52 Sengir Nosferatu
-145 Sensei's Divining Top
-59 Sephara, Sky's Blade
-284 Sephiroth, Fabled SOLDIER
-284 Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel
-144 Sephiroth, One-Winged Angel
-60 Sephiroth, Planet's Heir
-50 Seraph of the Suns
-139 Serra Ascendant
-100 Serra's Emissary
-152 Serra's Sanctum
-84 Shadow of the Enemy
-128 Shadow of the Second Sun
-93 Shadow the Hedgehog
-79 Shadowspear
-59 Shalai, Voice of Plenty
-79 Shallow Grave
-51 Shang-Chi, Martial Mentor
-66 Shang-Chi, Master of Kung Fu
-60 Shantotto, Tactician Magician
-71 Shared Fate
-94 Shatter Assumptions
-50 Shatterskull Giant
-80 Shaun, Father of Synths
-148 She-Hulk, Jade Defender
-55 Shelob, Dread Weaver
-121 Sheltered by Ghosts
-351 Sheoldred, Whispering One
-438 Sheoldred, the Apocalypse
-101 Shifting Sliver
-62 Shimian Specter
-123 Shimmer
-55 Shorikai, Genesis Engine
-72 Show and Tell
-215 Shredder, Shadow Master
-165 Shriek, Treblemaker
-62 Shrieking Drake
-112 Shriekwood Devourer
-71 Shrine of Boundless Growth
-75 Shroofus Sproutsire
-59 Shu Elite Companions
-120 Sidar Jabari of Zhalfir
-53 Sidequest: Play Blitzball
-53 Sidequest: Play Blitzball // World Champion, Celestial Weapon
-67 Sigarda's Aid
-82 Sigarda's Summons
-172 Sigil of Sleep
-376 Silence
-125 Silent Arbiter
-218 Silent-Blade Oni
-73 Silumgar, the Drifting Death
-54 Silver Shroud Costume
-57 Simian Spirit Guide
-84 Simulacrum Synthesizer
-56 Sin, Unending Cataclysm
-67 Sire of Seven Deaths
-91 Sire of Stagnation
-58 Sisay's Ring
-108 Sisay, Weatherlight Captain
-54 Skateboard
-69 Skinrender
-58 Skirk Commando
-369 Skithiryx, the Blight Dragon
-201 Skrelv, Defector Mite
-79 Skullclamp
-56 Sky Swallower
-74 Skyshroud Poacher
-72 Skyshroud Vampire
-62 Slash of Light
-161 Slash, Reptile Rampager
-94 Sleep
-90 Slicer, High-Speed Antagonist
-123 Slight Malfunction
-50 Slime Against Humanity
-110 Sliver Gravemother
-148 Sliver Hivelord
-121 Sliver Legion
-120 Sliver Queen
-50 Slogurk, the Overslime
-59 Sluggishness
-100 Smallpox
-158 Smashing Success
-100 Smaug the Impenetrable
-61 Smaug the Magnificent
-61 Smaug, Wicked Worm
-56 Smogsteed Rider
-418 Smokestack
-647 Smothering Tithe
-50 Sméagol, Helpful Guide
-50 Snake Cult Initiation
-128 Snap
-57 Snapcaster Mage
-112 Sneak Attack
-126 Snuff Out
-159 Sol Ring
-53 Soldier of Fortune
-134 Solemnity
-303 Solfatara
-275 Solitary Confinement
-150 Solitude
-76 Solphim, Mayhem Dominus
-53 Somber Hoverguard
-50 Song of Eärendil
-61 Song of the Dryads
-56 Sonic Screwdriver
-88 Sorceress Queen
-82 Sothera, the Supervoid
-71 Soul Conduit
-56 Soul Snuffers
-59 Soul Warden
-50 Soul of Eternity
-56 Soulblast
-64 Sower of Discord
-233 Space-Time Anomaly
-60 Spark Double
-56 Spark Rupture
-53 Spawnbed Protector
-50 Spectra Ward
-56 Spectral Guardian
-56 Spectrum Sentinel
-155 Spell Snuff
-156 Spell Swindle
-173 Spelljack
-66 Spellseeker
-185 Spellshock
-73 Spellskite
-62 Sphere of Annihilation
-435 Sphere of Resistance
-407 Sphere of Safety
-65 Sphinx Ambassador
-56 Sphinx of the Final Word
-120 Spider-Byte, Web Warden
-53 Spider-Man India
-59 Spider-Man No More
-51 Spider-Punk
-57 Spider-Slayer, Hatred Honed
-100 Spider-UK
-58 Spider-Verse
-316 Spider-Woman, Stunning Savior
-63 Spike Cannibal
-59 Spin into Myth
-50 Spinneret and Spiderling
-452 Spirit of the Labyrinth
-163 Spiteful Visions
-58 Splendid Reclamation
-177 Spore Frog
-63 Springheart Nantuko
-60 Squandered Resources
-60 Squee, Dubious Monarch
-402 Squeeze
-114 Squirrel Squatters
-228 Stabwhisker the Odious
-193 Staff of Compleation
-95 Staff of Domination
-70 Standstill
-198 Starlight Snare
-52 Starlight Spectacular
-213 Starscream, Power Hungry
-213 Starscream, Power Hungry // Starscream, Seeker Leader
-73 Starscream, Seeker Leader
-930 Stasis
-691 Static Orb
-50 Staunch Shieldmate
-53 Steal Enchantment
-120 Steam Clean
-61 Steam Frigate
-131 Steam Vines
-50 Steamflogger Boss
-109 Steel Golem
-154 Steel Wrecking Ball
-53 Steelshaper's Gift
-81 Steely Resolve
-70 Stella Lee, Wild Card
-89 Sterling Grove
-176 Stifle
-155 Stigma Lasher
-100 Stiltstrider
-155 Stoic Rebuttal
-160 Stolen Goods
-50 Stolen Strategy
-301 Stone Rain
-61 Stone of Erech
-65 Stoneforge Masterwork
-66 Stoneforge Mystic
-67 Stonehoof Chieftain
-426 Stony Silence
-168 Storage Matrix
-154 Storm Cauldron
-65 Storm of Saruman
-113 Storm, Force of Nature
-76 Storm-Kiln Artist
-303 Stormtide Leviathan
-60 Storvald, Frost Giant Jarl
-63 Storyteller Pixie
-161 Strago and Relm
-486 Stranglehold
-53 Striking Sliver
-56 Strionic Resonator
-363 Strip Mine
-162 Strix Serenade
-51 Strong Back
-50 Struggle for Sanity
-62 Stuffy Doll
-80 Subtlety
-86 Subway Train
-53 Succumb to the Cold
-72 Sudden Spoiling
-176 Sulfuric Vortex
-165 Summon: Bahamut
-75 Summon: G.F. Cerberus
-55 Summon: Valefor
-58 Summoner's Egg
-73 Summoner's Pact
-166 Summons of Saruman
-87 Sun Quan, Lord of Wu
-50 Sunderflock
-52 Sundial of the Infinite
-78 Sunken Hope
-171 Sunspine Lynx
-67 Super Shredder
-83 Super State
-50 Superior Foes of Spider-Man
-135 Suppression Field
-53 Supreme Inquisitor
-53 Surprise Deployment
-51 Surrak Dragonclaw
-158 Survival of the Fittest
-125 Suspend
-51 Suture Priest
-184 Swan Song
-154 Sway of the Stars
-67 Swift Silence
-312 Sword of Feast and Famine
-59 Sword of Fire and Ice
-54 Sword of Hearth and Home
-50 Sword of Light and Shadow
-218 Sword of Once and Future
-156 Sword of Sinew and Steel
-164 Sword of War and Peace
-58 Sword of Wealth and Power
-125 Swords to Plowshares
-90 Sylvan Library
-58 Sylvan Safekeeper
-71 Sylvan Tutor
-58 Synapse Sliver
-155 Syphon Essence
-50 Syrix, Carrier of the Flame
-225 Sythis, Harvest's Hand
-50 TARDIS
-84 Taiga
-76 Taigam, Ojutai Master
-155 Tainted Pact
-93 Tainted Remedy
-358 Tainted Strike
-56 Tale of Tinúviel
-183 Tale's End
-58 Talon Gates of Madara
-75 Talon Sliver
-55 Tam, the Possibility
-170 Tamiyo, Compleated Sage
-86 Tanazir Quandrix
-258 Tangle
-119 Tangle Wire
-91 Tasha's Hideous Laughter
-87 Tatyova, Benthic Druid
-65 Taunt
-204 Taunt from the Rampart
-246 Taunting Sliver
-62 Tavern Ruffian
-62 Tavern Ruffian // Tavern Smasher
-62 Tavern Smasher
-75 Tectonic Hellion
-150 Tectonic Instability
-56 Teferi's Ageless Insight
-371 Teferi's Protection
-134 Teferi's Puzzle Box
-97 Teferi's Realm
-181 Teferi, Hero of Dominaria
-65 Teferi, Temporal Pilgrim
-56 Teferi, Who Slows the Sunset
-60 Tekuthal, Inquiry Dominus
-188 Telekinesis
-72 Telekinetic Sliver
-102 Telepathy
-97 Temple of Civilization
-81 Temple of Power
-75 Temple of the Dead
-229 Temporal Distortion
-53 Tempt with Discovery
-53 Tend the Pests
-207 Tendrils of Despair
-124 Terastodon
-50 Teremko Griffin
-281 Tergrid's Lantern
-806 Tergrid, God of Fright
-806 Tergrid, God of Fright // Tergrid's Lantern
-83 Terisian Mindbreaker
-53 Termagant Swarm
-60 Terrasymbiosis
-81 Terrifying Presence
-118 Terror of the Peaks
-305 Test of Endurance
-50 Teval, Arbiter of Virtue
-70 Teval, the Balanced Scale
-61 Teysa Karlov
-57 Teysa, Envoy of Ghosts
-60 Tezzeret the Seeker
-59 Tezzeret, Agent of Bolas
-70 Tezzeret, Cruel Captain
-71 Tezzeret, Master of the Bridge
-81 Thada Adel, Acquisitor
-307 Thalia and The Gitrog Monster
-64 Thalia's Lancers
-332 Thalia, Heretic Cathar
-460 Thassa's Oracle
-52 Thassa, Deep-Dwelling
-207 The Abyss
-281 The Beamtown Bullies
-63 The Book of Exalted Deeds
-53 The Chain Veil
-63 The Council of Four
-185 The Cyber-Controller
-66 The Darkness Crystal
-51 The Endstone
-78 The Face of Boe
-51 The Fantastic Four
-67 The Fantasticar
-171 The First Sliver
-50 The First Tyrannic War
-58 The Fourth Doctor
-54 The Ghoul, Gunslinger
-85 The Gitrog Monster
-60 The Gitrog, Ravenous Ride
-53 The Grand Evolution
-107 The Great Aurora
-137 The Great Henge
-207 The Great Synthesis
-69 The Great Work
-59 The Haunt of Hightower
-155 The Howling Abomination
-89 The Immortal Sun
-53 The Infamous Cruelclaw
-50 The Kenriths' Royal Funeral
-209 The Legend of Yangchen
-209 The Legend of Yangchen // Avatar Yangchen
-56 The Locust God
-204 The Lord of Pain
-64 The Master, Multiplied
-336 The Meathook Massacre
-57 The Meep
-51 The Mighty Thor, Jane Foster
-92 The Mind Stone
-193 The Mindskinner
-148 The Most Dangerous Gamer
-70 The Necrobloom
-58 The Ninth Doctor
-420 The One Ring
-90 The Ozolith
-113 The Prismatic Bridge
-184 The Rack
-63 The Reaver Cleaver
-181 The Scarab God
-55 The Scarlet Witch
-53 The Sixth Doctor
-123 The Soul Stone
-563 The Tabernacle at Pendrell Vale
-170 The Theorist, Jace Beleren
-62 The Thirteenth Doctor
-78 The Unbeatable Squirrel Girl
-199 The Ur-Dragon
-55 The Vision and Scarlet Witch
-79 The Walls of Ba Sing Se
-140 The Wanderer
-75 The Wandering Minstrel
-50 The Watcher in the Water
-225 The Water Crystal
-103 The Wise Mothman
-50 The Wondrous Wasp
-60 Theft of Dreams
-158 Thelon's Chant
-56 Thief of Blood
-52 This Is How It Ends
-406 Thorn of Amethyst
-66 Thornbite Staff
-56 Thought Devourer
-53 Thought Dissector
-161 Thought Prison
-541 Thoughts of Ruin
-224 Thoughtseize
-83 Thousand-Year Storm
-65 Thran Temporal Gateway
-67 Thranduil, the Elvenking
-112 Thrasios, Triton Hero
-220 Three Tragedies
-57 Three Tree City
-157 Throne of the God-Pharaoh
-65 Through the Breach
-83 Thrumming Hivepool
-98 Thrumming Stone
-56 Thunderous Debut
-106 Tiamat
-62 Tiamat's Fanatics
-165 Tibalt, Cosmic Impostor
-83 Ticketomaton
-81 Tide of War
-158 Tidebinder Mage
-50 Tideforce Elemental
-220 Tidespout Tyrant
-68 Tidus, Yuna's Guardian
-103 Tifa Lockhart
-50 Tiller Engine
-50 Time Reversal
-106 Time Spiral
-116 Time Stop
-60 Time Wipe
-158 Timetwister
-70 Tinybones, Trinket Thief
-56 Tireless Provisioner
-55 Tishana's Tidebinder
-109 Tivit, Seller of Secrets
-53 Tocasia, Dig Site Mentor
-364 Tocatli Honor Guard
-63 Tolarian Contempt
-93 Tom Bombadil
-50 Tombstone Stairwell
-50 Tooth and Claw
-77 Tooth and Nail
-54 Toph, Earthbending Master
-56 Toph, Greatest Earthbender
-71 Toph, the First Metalbender
-50 Tor Wauki the Younger
-55 Torbran, Thane of Red Fell
-301 Torment of Hailfire
-433 Torpor Orb
-56 Torrent Sculptor
-56 Torrent Sculptor // Flamethrower Sonata
-50 Toshiro Umezawa
-82 Total War
-256 Toxic Deluge
-67 Toxicrene
-83 Toxin Sliver
-478 Toxrill, the Corrosive
-53 Training Grounds
-53 Trance Kuja, Fate Defied
-53 Transcendence
-229 Transcendent Dragon
-125 Transmogrify
-99 Transmute Artifact
-50 Trap the Trespassers
-215 Traumatize
-85 Traveling Chocobo
-57 Treacherous Pit-Dweller
-82 Treacherous Urge
-83 Treasonous Ogre
-92 Tree of Perdition
-71 Trelasarra, Moon Dancer
-50 Triarch Stalker
-170 Trinisphere
-72 Triskaidekaphobia
-382 Triumph of the Hordes
-99 Tropical Island
-123 Trouble in Pairs
-87 True-Name Nemesis
-148 Tsabo Tavoc
-206 Tsabo's Web
-585 Tsunami
-89 Tundra
-140 Turf War
-58 Turnabout
-74 Turtles Forever
-80 Twinflame Tyrant
-72 Twinning Staff
-124 Twins of Discord
-234 Twist Allegiance
-120 Tymna the Weaver
-94 Tyrant of Discord
-51 Tyvar, the Pummeler
-92 Uba Mask
-56 Ugin's Labyrinth
-333 Ugin, Eye of the Storms
-142 Ugin, the Ineffable
-403 Ugin, the Spirit Dragon
-120 Uktabi Faerie
-147 Ulalek, Fused Atrocity
-59 Ulamog's Dreadsire
-168 Ulamog, the Ceaseless Hunger
-166 Ultima Weapon
-74 Ultima, Origin of Oblivion
-69 Ultimate Nullification
-67 Ultimecia, Temporal Threat
-56 Ultimecia, Time Sorceress
-59 Ultra Magnus, Armored Carrier
-59 Ultra Magnus, Tactician
-59 Ultra Magnus, Tactician // Ultra Magnus, Armored Carrier
-60 Ultron, Artificial Malevolence
-68 Umbra Mystic
-79 Umbral Mantle
-106 Umbris, Fear Manifest
-58 Umezawa's Jitte
-69 Unbound Flourishing
-63 Uncage the Menagerie
-65 Uncontrolled Infestation
-158 Undead Alchemist
-53 Undercover Operative
-77 Underground Sea
-50 Undermountain Adventurer
-179 Underworld Breach
-54 Unholy Citadel
-50 United Battlefront
-64 Unnatural Growth
-63 Unsettled Mariner
-66 Unstoppable Plan
-95 Unstoppable Slasher
-162 Unwind
-381 Unwinding Clock
-59 Upwelling
-69 Urabrask
-69 Urabrask // The Great Work
-56 Urabrask, Heretic Praetor
-50 Urborg, Tomb of Yawgmoth
-111 Ureni of the Unwritten
-110 Ureni, the Song Unending
-50 Uril, the Miststalker
-70 Uro, Titan of Nature's Wrath
-62 Urza's Incubator
-123 Urza's Saga
-223 Urza, Lord High Artificer
-54 Uthros, Titanic Godcore
-66 Utvara Hellkite
-65 Valakut, the Molten Pinnacle
-98 Valgavoth, Harrower of Souls
-144 Valgavoth, Terror Eater
-95 Valki, God of Lies
-165 Valki, God of Lies // Tibalt, Cosmic Impostor
-53 Valkmira, Protector's Shield
-56 Valley Floodcaller
-255 Vampiric Tutor
-74 Vanishing
-141 Vault 13: Dweller's Journey
-60 Vault 21: House Gambit
-86 Vault 87: Forced Evolution
-98 Vaultborn Tyrant
-105 Vedalken Humiliator
-58 Vedalken Orrery
-61 Veil of Summer
-100 Veilstone Amulet
-352 Venerated Rotpriest
-55 Venom Sliver
-88 Venom, Lethal Protector
-50 Verrak, Warped Sengir
-67 Vexilus Praetor
-80 Vexing Shusher
-66 Veyran, Voice of Duality
-50 Vhati il-Dal
-75 Vigor
-58 Vile Aggregate
-73 Vilis, Broker of Blood
-180 Villainous Wealth
-59 Virtue's Ruin
-94 Virulent Sliver
-52 Vision Quest
-247 Vito, Thorn of the Dusk Rose
-376 Vivi Ornitier
-57 Vivi's Persistence
-93 Vivien on the Hunt
-50 Vivien's Invocation
-50 Vodalian Wave-Knight
-210 Voices from the Void
-158 Void Shatter
-617 Void Winnower
-166 Voidmage Husher
-149 Voja, Jaws of the Conclave
-60 Volatile Chimera
-300 Volcanic Eruption
-78 Volcanic Island
-126 Volcanic Submersion
-72 Volley Veteran
-64 Voltaic Key
-53 Vorinclex
-53 Vorinclex // The Grand Evolution
-179 Vorinclex, Monstrous Raider
-518 Vorinclex, Voice of Hunger
-123 Vronos, Masked Inquisitor
-411 Wake of Destruction
-132 Walking Ballista
-71 Wall Crawl
-172 Wall of Frost
-65 Wall of Shields
-61 Wan Shi Tong, All-Knowing
-56 Wand of the Elements
-55 Wandering Eye
-355 War's Toll
-119 Ward Sliver
-53 Warkite Marauder
-610 Warp World
-53 Warren Instigator
-83 Warren Soultrader
-54 Warstorm Surge
-162 Wash Away
-409 Wash Out
-56 Wave of Indifference
-56 Waxing Moon
-57 Wayta, Trainer Prodigy
-94 Web of Life and Destiny
-158 Weftwalking
-161 Wheel of Torture
-214 Whetwheel
-114 Whims of the Fates
-50 Whir of Invention
-59 Whirlpool Warrior
-57 Whispersilk Cloak
-54 White Plume Adventurer
-56 Wicker Picker
-56 Widespread Panic
-56 Wild Pair
-85 Wilderness Reclamation
-51 Wilhelt, the Rotcleaver
-174 Will of the Naga
-98 Willbreaker
-135 Willow Satyr
-84 Winds of Change
-59 Winged Hive Tyrant
-157 Winota, Joiner of Forces
-652 Winter Moon
-713 Winter Orb
-52 Wirewood Channeler
-53 Wirewood Elf
-50 Wirewood Pride
-157 Witch Hunter
-73 Witherbloom, the Balancer
-173 Withering Boon
-89 Witness the End
-59 Wizard's Staff
-74 Wolverine, Best There Is
-61 Wolverine, Claws Out
-99 Words of Wind
-53 World Champion, Celestial Weapon
-256 World War Hulk
-61 Worldgorger Dragon
-53 Worldheart Phoenix
-109 Worldly Tutor
-184 Wound Reflection
-138 Wrecking Ball
-205 Wrench Mind
-50 Wrenn and Six
-56 Wu Elite Cavalry
-62 Xander's Pact
-50 Xiahou Dun, the One-Eyed
-50 Xolatoyac, the Smiling Flood
-307 Xyris, the Writhing Storm
-284 Y'shtola, Night's Blessed
-68 Yarok, the Desecrated
-124 Yasharn, Implacable Earth
-128 Yawgmoth's Will
-121 Yawgmoth, Thran Physician
-50 Ydwen Efreet
-214 Yennett, Cryptic Sovereign
-93 Ygra, Eater of All
-100 Yidris, Maelstrom Wielder
-69 Yisan, the Wanderer Bard
-52 Yorion, Sky Nomad
-54 Yuna, Grand Summoner
-210 Yuriko, the Tiger's Shadow
-182 Zacama, Primal Calamity
-61 Zada, Hedron Grinder
-50 Zaxara, the Exemplary
-60 Zedruu the Greathearted
-161 Zhulodok, Void Gorger
-240 Zidane, Tantalus Thief
-56 Zimone, Infinite Analyst
-50 Zimone, Quandrix Prodigy
-111 Zo-Zu the Punisher
-50 Zombie Infestation
-57 Zombie Mob
-72 Zopandrel, Hunger Dominus
-138 Zur the Enchanter
-130 Zur's Weirding
-69 Zur, Eternal Schemer
-81 _____ Goblin
-56 _____ _____ Rocketship
+125 Mox Opal
+109 Ms. Bumbleflower
+555 Mu Yanling
+626 Mudslide
+55 Muldrotha, the Gravetide
+362 Multani's Decree
+446 Mundungu
+41 Mungha Wurm
+416 Murderous Spoils
+304 Murkfiend Liege
+220 Mutilate
+372 Mutinous Massacre
+264 Mwonvuli Acid-Moss
+312 Mycosynth Fiend
+52 Mycosynth Golem
+102 Mycosynth Lattice
+331 Myojin of Cleansing Fire
+795 Myojin of Infinite Rage
+467 Myojin of Night's Reach
+181 Myr Convert
+185 Myra the Magnificent
+290 Myrkul's Edict
+663 Mystic Remora
+200 Mystic Subdual
+92 Mystical Tutor
+220 Mythos of Brokkos
+538 Mythos of Snapdax
+218 Mythos of Vadrok
+314 Nafs Asp
+196 Nahiri's Binding
+98 Naked Singularity
+268 Naktamun Lorespinner // Wheel of Fortune
+280 Narset Transcendent
+32 Narset's Reversal
+480 Nath of the Gilt-Leaf
+27 Natural Affinity
+81 Natural Balance
+132 Natural Order
+43 Nature's Revolt
+29 Nature's Ruin
+76 Nature's Will
+407 Nature's Wrath
+227 Nausea
+195 Navigator's Ruin
+733 Nazgûl Battle-Mace
+260 Near-Death Experience
+476 Nebuchadnezzar
+102 Necrodominance
+327 Necrogen Communion
+314 Necrogen Rotpriest
+258 Necrogen Spellbomb
+342 Necrogoyf
+194 Necromaster Dragon
+318 Necropede
+425 Necroplasm
+171 Necropotence
+437 Necrotic Hex
+70 Necrotic Plague
+353 Needle Specter
+224 Needle Storm
+383 Nefarox, Overlord of Grixis
+350 Neheb, the Worthy
+215 Neko-Te
+206 Nelly Borca, Impulsive Accuser
+25 Nemesis of Reason
+560 Nether Void
+36 Nettlevine Blight
+209 Nettling Nuisance
+503 Nevinyrral's Disk
+361 Nevinyrral, Urborg Tyrant
+396 New Blood
+356 Nezumi Bone-Reader
+253 Nezumi Informant
+374 Nezumi Shortfang
+455 Nezumi Shortfang // Stabwhisker the Odious
+264 Nico Minoru, Runaway
+550 Nicol Bolas
+113 Nicol Bolas, Dragon-God
+439 Nicol Bolas, Planeswalker
+112 Nicol Bolas, the Arisen
+420 Nicol Bolas, the Deceiver
+201 Night Clubber
+216 Night Incarnate
+225 Night of Souls' Betrayal
+60 Nightmare Incursion
+295 Nightmare Unmaking
+246 Nightmare Void
+268 Nightscape Battlemage
+296 Nightsnare
+357 Nils, Discipline Enforcer
+43 Nimble Larcenist
+304 Nimraiser Paladin
+350 Ninja of the Hand
+25 Nissa, Resurgent Animist
+53 Niv-Mizzet, Ghost Counsel
+171 Niv-Mizzet, Parun
+78 Niv-Mizzet, Visionary
+108 No Mercy
+318 No Way Out
+352 No Witnesses
+70 Noetic Scales
+247 Noggin Whack
+200 Noggle the Mind
+27 Norman Osborn
+27 Norman Osborn // Green Goblin
+363 Norn's Annex
+322 Norn's Decree
+561 Notion Thief
+595 Notorious Throng
+369 Nova Cleric
+471 Novablast Wurm
+304 Noxious Assault
+224 Noxious Field
+250 Noxious Toad
+370 Noxious Vapors
+374 Null Brooch
+552 Null Chamber
+462 Nulldrifter
+208 Numbing Dose
+446 Numot, the Devastator
+57 Nykthos, Shrine to Nyx
+227 Nylea's Intervention
+32 Nymris, Oona's Trickster
+106 Nyxbloom Ancient
+197 Oath of Chandra
+35 Oath of Druids
+194 Oath of Kaya
+312 Oath of Liliana
+502 Ob Nixilis, Unshackled
+362 Ob Nixilis, the Ascended
+337 Ob Nixilis, the Hate-Twisted
+282 Oblivion
+392 Oblivion Sower
+357 Oblivion Stone
+194 Observed Stasis
+292 Obsidian Charmaw
+136 Ocelot Pride
+385 Odds // Ends
+345 Odylic Wraith
+489 Oft-Nabbed Goat
+264 Ogre Arsonist
+239 Ogre Geargrabber
+400 Ogre Marauder
+308 Ogre Menial
+312 Ohabi Caleria
+246 Oildeep Gearhulk
+43 Ojer Axonil, Deepest Might
+43 Ojer Axonil, Deepest Might // Temple of Power
+66 Ojer Taq, Deepest Foundation
+66 Ojer Taq, Deepest Foundation // Temple of Civilization
+411 Okiba-Gang Shinobi
+119 Old Gnawbone
+482 Old Man of the Sea
+78 Oloro, Ageless Ascetic
+544 Omen Machine
+88 Omnath, Locus of Creation
+36 Omnath, Locus of Mana
+246 Omniscience
+325 Onakke Oathkeeper
+331 Ondu Inversion
+331 Ondu Inversion // Ondu Skyruins
+405 One Ring to Rule Them All
+273 One Thousand Lashes
+356 Oona's Blackguard
+250 Opal Acrolith
+62 Opaline Sliver
+32 Ophidian Eye
+559 Opportunistic Dragon
+59 Opposition
+435 Oppression
+204 Oppressive Rays
+435 Orcish Bowmasters
+369 Orcish Settlers
+372 Orcish Squatters
+220 Orcus, Prince of Undeath
+304 Ordeal of Erebos
+345 Order of Yawgmoth
+384 Order of the Sacred Torch
+409 Ore Gorger
+190 Ore-Rich Stalactite // Cosmium Catalyst
+331 Organic Extinction
+346 Ori, Plate Stacker
+286 Origin of Black Widow
+286 Oriq Loremage
+290 Oriss, Samite Guardian
+98 Orvar, the All-Form
+201 Orzhov Pontiff
+340 Orzhov Racketeers
+258 Ostracize
+29 Oubliette
+116 Ouroboroid
+45 Out of Time
+645 Overburden
+300 Overencumbered
+216 Overpowering Attack
+364 Oversimplify
+253 Overtaker
+341 Overwhelming Forces
+542 Overwhelming Splendor
+342 Overwrite the Multiverse
+300 Ozai's Cruelty
+235 Pact of Negation
+243 Pain
+381 Pain // Suffering
+355 Pain Magnification
+36 Painter's Servant
+292 Paladin Class
+294 Paladin of Predation
+41 Palantír of Orthanc
+31 Pale Moon
+63 Palinchron
+34 Pandemonium
+57 Panharmonicon
+64 Pantlaza, Sun-Favored
+66 Parallel Lives
+301 Paralyze
+357 Paraselene
+241 Parasitic Impetus
+239 Pardic Dragon
+270 Pariah
+260 Pariah's Shield
+62 Part Water
+352 Part the Veil
+572 Part the Waterveil
+227 Path of Mettle
+227 Path of Mettle // Metzali, Tower of Triumph
+304 Path of Peril
+217 Path to Redemption
+618 Pathrazer of Ulamog
+419 Patrician's Scorn
+465 Patron Wizard
+29 Pattern of Rebirth
+87 Peace Talks
+328 Peacekeeper
+74 Peer into the Abyss
+250 Pelakka Predation
+250 Pelakka Predation // Pelakka Caverns
+187 Pelargir Survivor
+53 Pemmin's Aura
+740 Pendrell Mists
+187 Perception Bobblehead
+628 Perch Protection
+45 Peregrine Drake
+482 Perforating Artist
+277 Perilous Predicament
+352 Perilous Vault
+77 Perish
+304 Pernicious Deed
+317 Perplex
+590 Perplexing Chimera
+347 Perplexing Test
+97 Persecute
+27 Persistent Constrictor
+390 Persuasion
+304 Persuasive Interrogators
+308 Pest Control
+308 Pestilence
+290 Pestilence Demon
+224 Pestilent Haze
+304 Pestilent Souleater
+181 Pestilent Syphoner
+308 Petradon
+264 Petravark
+200 Petrify
+213 Phantom Carriage
+286 Pharika's Libation
+282 Pharika's Spawn
+322 Phyresis Outbreak
+115 Phyrexian Altar
+818 Phyrexian Censor
+312 Phyrexian Crusader
+312 Phyrexian Digester
+250 Phyrexian Espionage
+315 Phyrexian Hydra
+482 Phyrexian Infiltrator
+299 Phyrexian Juggernaut
+127 Phyrexian Obliterator
+314 Phyrexian Rebirth
+352 Phyrexian Scriptures
+330 Phyrexian Swarmlord
+806 Phyrexian Tyranny
+312 Phyrexian Unlife
+308 Phyrexian Vatmother
+234 Pick Your Poison
+261 Pilfer
+258 Pilfering Imp
+528 Pillar Tombs of Aku
+196 Pillory of the Sleepless
+321 Pinnacle Starcage
+671 Piper of the Swarm
+43 Piracy
+258 Piracy Charm
+346 Pistus Strike
+312 Pit Scorpion
+55 Pithing Needle
+357 Plague Boiler
+216 Plague Dogs
+43 Plague Drone
+201 Plague Mare
+318 Plague Myr
+308 Plague Nurse
+312 Plague Spitter
+137 Plague Spores
+323 Plague Stinger
+334 Plague Wind
+298 Plaguecrafter
+218 Planar Chaos
+352 Planar Cleansing
+216 Planar Despair
+200 Planar Disruption
+368 Planar Guide
+347 Planar Outburst
+92 Planar Overlay
+277 Planar Portal
+187 Planeswalker's Mischief
+909 Planetary Annihilation
+190 Plargg, Dean of Chaos
+190 Plargg, Dean of Chaos // Augusta, Dean of Order
+35 Plateau
+92 Platinum Angel
+575 Plea for Power
+70 Plow Under
+367 Poison the Waters
+264 Poison the Well
+402 Political Trickery
+466 Pollen Lullaby
+260 Polluted Dead
+253 Pollywog Prodigy
+25 Polyraptor
+50 Pontiff of Blight
+491 Poppet Factory
+518 Poppet Stitcher // Poppet Factory
+288 Port Razer
+52 Portal Manipulator
+88 Portcullis
+745 Possessed Portal
+249 Possibility Storm
+32 Poultice Sliver
+308 Powder Keg
+32 Power Artifact
+229 Power Leak
+34 Power Matrix
+189 Power Sink
+310 Power Taint
+402 Power of Persuasion
+349 Powerbalance
+126 Pox
+71 Pox Plague
+31 Poxwalkers
+71 Praetor's Grasp
+99 Pramikon, Sky Rampart
+485 Preacher
+29 Precognition
+258 Predatory Hunger
+277 Predatory Nightstalker
+312 Priests of Norn
+41 Primal Surge
+551 Prince of Thralls
+423 Prismari, the Inspiration
+196 Prison Sentence
+198 Prison Term
+29 Privileged Position
+300 Probe
+220 Profane Tutor
+353 Professor Onyx
+195 Profit // Loss
+320 Prologue to Phyresis
+351 Promise of Loyalty
+253 Promising Stairs
+294 Prop Room
+29 Prosper, Tome-Bound
+125 Protean Hulk
+225 Protection Racket
+256 Protector of the Crown
+45 Prowler, Clawed Thief
+27 Psychic Battle
+46 Psychic Intrusion
+253 Psychic Miasma
+258 Psychic Spear
+239 Psychic Symbiont
+302 Psychic Whorl
+220 Psychotic Haze
+485 Puca's Mischief
+304 Pulling Teeth
+29 Pulmonic Sliver
+254 Pulse of the Dross
+341 Pulverize
+286 Punishment
+209 Puppet Master, String Puller
+308 Puppet's Verdict
+296 Purge the Profane
+350 Purify
+355 Putrefaction
+290 Pyretic Prankster // Glistening Goremonger
+227 Pyroclasm
+304 Pyroclast Consul
+316 Pyrohemia
+200 Quantum Reduction
+60 Quarum Trench Gnomes
+187 Queen Brahne
+295 Queen Mother Ramonda
+318 Quest for Renewal
+258 Quest for the Nihil Stone
+34 Quicksilver Fountain
+208 Quintorius, Loremaster
+224 Radiant Flames
+294 Radiant Grace // Radiant Restraints
+294 Radiant Restraints
+43 Radiate
+220 Radiating Lightning
+310 Radstorm
+246 Rafter Demon
+115 Ragavan, Nimble Pilferer
+78 Raging River
+216 Raging Swordtooth
+207 Rags
+475 Rags // Riches
+508 Raiders' Wake
+537 Raiding Party
+341 Rain of Daggers
+227 Rain of Embers
+292 Rain of Rust
+273 Rain of Tears
+288 Rain of Thorns
+367 Raise the Palisade
+286 Raiyuu, Storm's Edge
+334 Rakdos Ringleader
+290 Rakdos Riteknife
+540 Rakdos the Defiler
+341 Rakdos, the Showstopper
+300 Rakshasa's Secret
+616 Ral Zarek
+663 Ral Zarek, Guest Lecturer
+216 Ral and the Implicit Maze
+213 Ral, Caller of Storms
+344 Ral, Crackling Wit
+45 Ral, Monsoon Mage
+352 Rampage of the Clans
+406 Rampage of the Valkyries
+379 Rancid Earth
+253 Rank Rat
+277 Rankle and Torbran
+513 Rankle's Prank
+414 Rankle, Master of Pranks
+292 Raph & Leo, Sibling Rivals
+78 Raph & Mikey, Troublemakers
+470 Raphael's Technique
+278 Raphael, Tag Team Tough
+185 Rashmi, Eternities Crafter
+256 Ravager Wurm
+260 Ravaging Horde
+446 Raven Guild Master
+263 Raven's Crime
+297 Ravenous Baboons
+253 Ravenous Rats
+280 Ravenous Rotbelly
+364 Ravnica at War
+253 Ray of Frost
+216 Razaketh's Rite
+282 Raze
+427 Razing Snidd
+312 Razor Swine
+405 Reality Smasher
+98 Reality Twist
+826 Realm Razer
+200 Realmbreaker's Grasp
+43 Reanimate
+264 Reap and Sow
+282 Reaper of Night // Harvest Fear
+316 Reaper of Sheoldred
+312 Reaping the Graves
+357 Rebuild
+216 Reckless Blaze
+250 Reckoner Shakedown
+283 Recoil
+41 Reconnaissance
+196 Recumbent Bliss
+27 Redirect Lightning
+358 Reduce to Dreams
+260 Reforge the Soul
+246 Refurbished Familiar
+678 Regenerations Restored
+29 Regicide
+654 Reidane, God of the Worthy
+688 Reidane, God of the Worthy // Valkmira, Protector's Shield
+148 Reign of Chaos
+290 Reign of the Pit
+198 Reinterpret
+415 Release
+225 Relentless Assault
+320 Relic Putrescence
+291 Remorseless Punishment
+246 Render Speechless
+209 Renegade Silent
+352 Renet, Temporal Apprentice
+290 Renounce the Guilds
+250 Reparations
+66 Repercussion
+300 Resounding Scream
+210 Response // Resurgence
+116 Rest in Peace
+192 Restless Reef
+915 Restore Balance
+357 Restore the Peace
+282 Restricted Office
+282 Restricted Office // Lecture Hall
+210 Resurgence
+368 Retract
+304 Retribution of the Meek
+258 Revealing Eye
+294 Revel in Silence
+41 Revelation
+301 Reverence
+36 Reverse the Sands
+196 Revoke Privileges
+250 Rewards of Diversity
+840 Rhystic Study
+224 Rhystic Tutor
+202 Ria Ivor, Bane of Bladehold
+308 Ribskiff
+372 Riches
+341 Righteous Fury
+440 Rimewind Cryomancer
+369 Ring of Immortals
+282 Ring of Three Wishes
+224 Ringsight
+246 Ripclaw Wrangler
+32 Riptide
+486 Riptide Entrancer
+356 Riptide Pilferer
+52 Rise of the Dark Realms
+216 Rise of the Deathbringer
+607 Rise of the Eldrazi
+282 Rise of the Witch-king
+356 Rishadan Brigand
+366 Rishadan Cutpurse
+361 Rishadan Footpad
+220 Rising Miasma
+387 Risky Move
+323 Rite of Ruin
+347 Rite of the Raging Storm
+313 Rith's Charm
+299 Ritual of Soot
+653 Ritual of Subdual
+396 Ritual of the Machine
+187 River Song's Diary
+280 River's Grasp
+286 Riveteers Charm
+345 Rix Maadi, Dungeon Palace
+154 Roaming Throne
+321 Robber Fly
+294 Rockcaster Platoon
+302 Rocket Volley
+63 Rograkh, Son of Rohgahh
+92 Roil Elemental
+264 Roiling Terrain
+412 Role Reversal
+230 Rolling Earthquake
+388 Rolling Spoil
+224 Rolling Temblor
+190 Rona, Herald of Invasion // Rona, Tolarian Obliterator
+190 Rona, Tolarian Obliterator
+304 Ronin Cliffrider
+42 Rooftop Storm
+352 Root Greevil
+53 Root Sliver
+299 Rootcast Apprenticeship
+475 Rootwater Matriarch
+70 Rootwater Thief
+312 Rot Wolf
+277 Rot-Tide Gargantua
+246 Rottenheart Ghoul
+389 Rottenmouth Viper
+255 Rotting Rats
+207 Rough
+207 Rough // Tumble
+357 Rout
+264 Rubble Reading
+381 Ruin Ghost
+470 Ruin Grinder
+887 Ruination
+304 Ruinous Rampage
+224 Ruinous Waterbending
+706 Rule of Law
+360 Rumbling Crescendo
+294 Run Afoul
+210 Rune-Scarred Demon
+27 Runed Halo
+256 Runehorn Hellkite
+576 Rush of Dread
+383 Ruthless Deathfang
+534 Ruthless Winnower
+187 Ryan Sinclair
+216 Ryusei, the Falling Star
+425 Sabertooth Cobra
+85 Sadistic Sacrament
+700 Sage of Hours
+257 Sagittars' Volley
+484 Sail into the West
+59 Sakashima of a Thousand Faces
+396 Sakashima's Will
+70 Salvaging Station
+48 Sami, Wildcat Captain
+29 Samurai of the Pale Curtain
+108 Samut, Tyrant of Naktamun
+62 Sanctifier en-Vec
+253 Sanctimony
+581 Sanctum Prelate
+36 Sanctum of All
+224 Sandman's Quicksand
+228 Sandskin
+402 Sandswirl Wanderglyph
+260 Sandworm
+306 Sandwurm Convergence
+246 Sangromancer
+249 Sanguine Bond
+393 Sanguine Praetor
+250 Sanity Gnawers
+185 Sarevok's Tome
+189 Sarkhan Vol
+206 Sarkhan's Unsealing
+35 Sarkhan, Dragonsoul
+452 Sarulf, Realm Eater
+25 Satoru Umezawa
+257 Savage Alliance
+216 Savage Beating
+25 Savage Order
+227 Savage Twister
+27 Savannah
+585 Savor the Moment
+412 Savra, Queen of the Golgari
+331 Scab-Clan Berserker
+610 Scald
+312 Scalding Salamander
+335 Scalding Viper
+352 Scalding Viper // Steam Clean
+345 Scandalmonger
+78 Scapeshift
+282 Scarring Memories
+475 Scarwood Bandits
+346 Scattershot
+322 Scattershot Archer
+356 Scepter of Fugue
+429 Scheming Fence
+69 Scion of the Ur-Dragon
+260 Scorch the Fields
+304 Scourge Servant
+337 Scourge of Fleets
+290 Scourge of Kher Ridges
+277 Scourge of the Throne
+295 Scourglass
+227 Scouring Sands
+348 Scrawling Crawler
+198 Screaming Nemesis
+304 Screams of the Damned
+246 Screeching Buzzard
+198 Screeching Silcaw
+32 Scroll Rack
+258 Scroll of Griselbrand
+87 Scrubland
+303 Sculpted Sunburst
+181 Scute Swarm
+334 Scythe Specter
+36 Scythecat Cub
+648 Search the City
+290 Season of Gathering
+277 Season of Loss
+341 Season of Weaving
+43 Seasoned Buttoneer
+581 Second Chance
+628 Secret of Bloodbending
+215 Secure Detention
+350 Sedraxis Specter
+406 Seedborn Muse
+357 Seeds of Innocence
+608 Seedtime
+400 Seeker's Folly
+185 Seifer Almasy
+206 Seifer, Balamb Rival
+224 Seismic Rupture
+268 Seismic Shift
+227 Seismic Shudder
+220 Seize the Day
+352 Selective Obliteration
+290 Self-Inflicted Wound
+357 Selfless Glyphweaver // Deadly Vanity
+25 Selvala, Heart of the Wilds
+575 Sen Triplets
+272 Send in the Pest
+321 Sensation Gorger
+133 Sensei's Divining Top
+251 Sephiroth, Fabled SOLDIER
+251 Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel
+132 Sephiroth, One-Winged Angel
+312 Septic Rats
+378 Sepulchral Primordial
+532 Serenity
+325 Serpent Generator
+125 Serra Ascendant
+200 Serra Bestiary
+70 Serra's Emissary
+143 Serra's Sanctum
+246 Serum Raker
+227 Servant of the Stinger
+360 Settle the Wreckage
+212 Shackles of Treachery
+331 Shadow in the Warp
+245 Shadow of Doubt
+48 Shadow of the Enemy
+109 Shadow of the Second Sun
+60 Shadow the Hedgehog
+269 Shadowgrange Archfiend
+41 Shadowspear
+230 Shadowstorm
+224 Shake the Foundations
+264 Shaleskin Plower
+41 Shallow Grave
+290 Shaman's Trance
+216 Shard Phoenix
+377 Shard of the Void Dragon
+272 Share the Spoils
+29 Shared Fate
+499 Sharkey, Tyrant of the Shire
+62 Shatter Assumptions
+352 Shatter the Sky
+258 Shattered Dreams
+394 Shattergang Brothers
+359 Shatterstorm
+42 Shaun, Father of Synths
+210 Shefet Archfiend
+494 Sheoldred // The True Scriptures
+291 Sheoldred's Edict
+308 Sheoldred's Headcleaver
+431 Sheoldred, the Apocalypse
+396 Shield Broker
+396 Shifting Borders
+408 Shifting Grift
+392 Shifting Loyalties
+71 Shifting Sliver
+102 Shimmer
+260 Shinryu, Transcendent Rival
+410 Shisato, Whispering Hunter
+440 Shivan Harvest
+326 Shocker
+298 Shockmaw Dragon
+31 Show and Tell
+300 Shredder's Revenge
+390 Shrewd Negotiation
+304 Shriek Raptor
+250 Shrieking Grotesque
+87 Shriekwood Devourer
+277 Shrike Harpy
+29 Shrine of Boundless Growth
+250 Shrine of Limitless Power
+227 Shrivel
+204 Shrouded Shepherd // Cleave Shadows
+250 Sibsig Icebreakers
+227 Sickening Dreams
+98 Sidar Jabari of Zhalfir
+216 Sidisi, Undead Vizier
+294 Siege Dragon
+196 Sigarda's Imprisonment
+45 Sigarda's Summons
+200 Sightless Brawler
+383 Silence
+105 Silent Arbiter
+401 Silent Specter
+304 Silklash Spider
+32 Silumgar, the Drifting Death
+386 Silverclad Ferocidons
+282 Silverquill Command
+253 Silverquill Silencer
+280 Simic Ascendancy
+499 Simic Manipulator
+227 Simoon
+294 Simplify
+87 Simulacrum Synthesizer
+666 Single Combat
+434 Singularity Rupture
+248 Sink into Takenuma
+268 Sinner's Judgment
+57 Sire of Stagnation
+390 Siren of the Fanged Coast
+423 Siren of the Silent Song
+347 Sirocco
+81 Sisay, Weatherlight Captain
+222 Sivriss, Nightmare Speaker
+27 Skinrender
+216 Skirk Fire Marshal
+209 Skrelv's Hive
+258 Skull Fracture
+296 Skull Raid
+291 Skull Rend
+41 Skullclamp
+345 Skullknocker Ogre
+304 Skullscorch
+246 Skullslither Worm
+252 Skyfire Kirin
+227 Skyreaping
+34 Skyshroud Poacher
+31 Skyshroud Vampire
+224 Slagstorm
+295 Slash the Ranks
+318 Slaughter Singer
+392 Slave of Bolas
+364 Slavering Nulls
+62 Sleep
+213 Slice and Dice
+56 Slicer, High-Speed Antagonist
+363 Slicer, Hired Muscle
+363 Slicer, Hired Muscle // Slicer, High-Speed Antagonist
+187 Slimefoot, the Stowaway
+331 Slinn Voda, the Rising Deep
+84 Sliver Gravemother
+137 Sliver Hivelord
+99 Sliver Legion
+506 Sliver Overlord
+136 Sliver Queen
+513 Slow Motion
+488 Sludge Monster
+282 Slum Reaper
+209 Sly Instigator
+70 Smallpox
+260 Smash to Dust
+102 Smashing Success
+70 Smaug the Impenetrable
+181 Smelt-Ward Ignus
+215 Smirking Spelljacker
+847 Smoke
+631 Smokestack
+191 Smoldering Tar
+220 Smuggler Captain
+185 Smuggler's Buggy
+273 Snake Pit
+87 Sneak Attack
+484 Snort
+286 Social Snub
+153 Sol Ring
+290 Solar Tide
+253 Solarium Sentry
+258 Soldier of the Pantheon
+118 Solemnity
+36 Solphim, Mayhem Dominus
+253 Solve for Disappointment
+202 Sontaran General
+260 Soratami Cloud Chariot
+440 Soratami Savant
+53 Sorceress Queen
+335 Sorcerous Squall
+204 Sorin of House Markov // Sorin, Ravenous Neonate
+204 Sorin, Ravenous Neonate
+45 Sothera, the Supervoid
+349 Soul Barrier
+29 Soul Conduit
+669 Soul Partition
+396 Soul Ransom
+390 Soul Seizer // Ghastly Haunting
+287 Soul Shatter
+527 Soul Tithe
+83 Soulless Jailer
+348 Soulscour
+185 Soundwave, Sonic Spy
+211 Soundwave, Sonic Spy // Soundwave, Superior Captain
+468 Souvenir Snatcher
+400 Sower of Temptation
+264 Sowing Mycospawn
+187 Space-Time Anomaly
+410 Spawnbroker
+559 Spawnsire of Ulamog
+462 Spectacular Showdown
+216 Specter of Mortality
+356 Specter's Shroud
+258 Specter's Wail
+341 Spectral Deluge
+187 Spellbinder
+246 Spellscorn Coven
+280 Spellscorn Coven // Take It Back
+198 Spellshift
+32 Spellskite
+910 Spelltithe Enforcer
+187 Spellweaver Helix
+685 Sphere of Resistance
+308 Sphinx's Decree
+70 Spider-UK
+390 Spinal Embrace
+304 Spinebiter
+200 Spiral into Solitude
+378 Spirit Away
+275 Spirit of Resistance
+586 Spirit of the Labyrinth
+227 Spiteful Banditry
+216 Spitting Spider
+216 Splatter Technique
+220 Splinter's Technique
+362 Split Up
+296 Splitting Headache
+224 Spontaneous Combustion
+290 Sporogenic Infection
+390 Spreading Insurrection
+260 Spreading Rot
+404 Spring Cleaning
+312 Sprouting Vines
+224 Squall
+227 Squall Line
+308 Squallmonger
+345 Squeaking Pie Grubfellows
+558 Squeeze
+128 Squirrel Squatters
+133 Staff of Compleation
+63 Staff of Domination
+28 Standstill
+361 Star of Extinction
+475 Stardew Valley
+347 Starfall Invocation
+32 Starscream, Seeker Leader
+227 Starstorm
+200 Stasis Field
+220 Statecraft
+401 Steal Artifact
+250 Steal the Show
+224 Steam Blast
+113 Steam Vines
+83 Steel Golem
+215 Steel Hellkite
+250 Steelburr Champion
+43 Steely Resolve
+28 Stella Lee, Wild Card
+649 Stench of Evil
+55 Sterling Grove
+520 Stick Together
+486 Stilt-Man, Towering Terror
+70 Stiltstrider
+196 Stinging Hivemaster
+593 Stitch in Time
+806 Stoic Angel
+607 Stoneshaker Shaman
+254 Stony-Voiced Goblins
+246 Stop Cold
+834 Storage Matrix
+277 Storm Fleet Arsonist
+369 Storm of Memories
+220 Storm's Wrath
+88 Storm, Force of Nature
+304 Storm, Windrider
+36 Storm-Kiln Artist
+305 Stormscale Scion
+296 Strands of Undeath
+266 Stream of Acid
+421 Street Spasm
+470 Strict Proctor
+339 Strip Mine
+268 Strixhaven Stadium
+379 Stromgald Cabal
+253 Strongarm Tactics
+379 Stronghold Biologist
+379 Stronghold Machinist
+350 Stronghold Rats
+216 Structural Assault
+427 Structural Collapse
+255 Stuck in Summoner's Sanctum
+200 Stupefying Touch
+250 Stupor
+384 Subjugate the Hobbits
+336 Sublime Exhalation
+220 Subterranean Shambler
+304 Subterranean Spirit
+386 Subterranean Tremors
+42 Subtlety
+50 Subway Train
+230 Sudden Demise
+341 Sudden Disappearance
+290 Sudden Edict
+31 Sudden Spoiling
+396 Sudden Substitution
+260 Suffering
+201 Suffocating Fumes
+195 Suicidal Charge
+220 Sulfurous Blast
+273 Summon: Anima
+109 Summon: Bahamut
+35 Summon: G.F. Cerberus
+342 Summon: Leviathan
+296 Summon: Primal Odin
+191 Summon: Yojimbo
+32 Summoner's Pact
+52 Sun Quan, Lord of Wu
+341 Sunblast Angel
+268 Sundering Eruption
+268 Sundering Eruption // Volcanic Fissure
+368 Sunfall
+187 Sunforger
+458 Sunken Field
+39 Sunken Hope
+243 Sunscorch Regent
+354 Sunscour
+46 Super State
+455 Suppress
+194 Suppression Bonds
+119 Suppression Field
+369 Supreme Verdict
+312 Suq'Ata Assassin
+253 Surging Dementia
+220 Surtland Frostpyre
+277 Survey the Wreckage
+151 Survival of the Fittest
+277 Susurian Dirgecraft
+187 Svella, Ice Shaper
+318 Swamp Mosquito
+298 Swathcutter Giant
+224 Sweltering Suns
+194 Swift Demise
+378 Swindler's Scheme
+220 Swirling Sandstorm
+390 Switcheroo
+243 Swooping Pteranodon
+266 Sword of Body and Mind
+264 Sycorax Commander
+56 Sylvan Library
+29 Sylvan Tutor
+185 Synthesis Pod
+295 Syphon Flesh
+246 Syphon Mind
+305 Szat's Will
+48 Taiga
+36 Taigam, Ojutai Master
+147 Tainted Pact
+60 Tainted Remedy
+499 Tainted Specter
+264 Take Down
+382 Take Possession
+299 Take the Bait
+253 Talara's Bane
+337 Talion, the Kindly Lord
+35 Talon Sliver
+246 Tamiyo's Compleation
+371 Tamiyo's Journal
+185 Tamiyo, Field Researcher
+50 Tanazir Quandrix
+308 Tangle Angler
+614 Tangle Wire
+239 Tar Fiend
+371 Tariff
+57 Tasha's Hideous Laughter
+287 Tasigur's Cruelty
+360 Taste of Death
+256 Tataru Taru
+187 Tatsunari, Toad Rider
+52 Tatyova, Benthic Druid
+216 Taunting Kobold
+250 Taurean Mauler
+290 Tax Collector
+914 Tectonic Break
+297 Tectonic Edge
+35 Tectonic Hellion
+427 Teferi's Care
+299 Teferi's Moat
+293 Teferi's Protection
+118 Teferi's Puzzle Box
+66 Teferi's Realm
+109 Teferi, Hero of Dominaria
+656 Teferi, Mage of Zhalfir
+733 Teferi, Time Raveler
+277 Teferi, Timebender
+364 Tegwyll's Scouring
+308 Tel-Jilad Fallen
+31 Telekinetic Sliver
+73 Telepathy
+308 Tempest Technique
+360 Tempest of Light
+66 Temple of Civilization
+43 Temple of Power
+35 Temple of the Dead
+180 Temporal Distortion
+572 Temporal Extortion
+216 Temporal Firestorm
+336 Temporal Fissure
+253 Temporal Intervention
+608 Temporal Manipulation
+589 Temporal Mastery
+570 Temporal Trespass
+304 Temporary Lockdown
+401 Tempted by the Oriq
+320 Tendrils of Agony
+317 Tendrils of Despair
+323 Tergrid's Lantern
+347 Tergrid's Shadow
+759 Tergrid, God of Fright
+759 Tergrid, God of Fright // Tergrid's Lantern
+46 Terisian Mindbreaker
+220 Terisiare's Devastation
+43 Terrifying Presence
+213 Territorial Aetherkite
+663 Territorial Dispute
+220 Terror Tide
+95 Terror of the Peaks
+341 Tetzimoc, Primal Death
+230 Tevesh Szat, Doom of Fools
+28 Tezzeret, Cruel Captain
+29 Tezzeret, Master of the Bridge
+43 Thada Adel, Acquisitor
+475 Thalakos Deceiver
+567 Thalia, Guardian of Thraben
+534 Thalia, the Survivor
+444 Thanos, the Mad Titan
+481 Thassa's Oracle
+151 The Abyss
+475 The Akroan War
+306 The Argent Etchings
+304 The Battle of Bywater
+201 The Black Breath
+257 The Cabbage Merchant
+301 The Coming of Galactus
+224 The Creation of Avacyn
+351 The Cruelty of Gix
+401 The Dalek Emperor
+347 The Day of the Doctor
+661 The Dominion Bracelet
+187 The Dragon-Kami Reborn // Dragon-Kami's Egg
+363 The Echoverse Fulcrum
+238 The Elder Dragon War
+399 The Eldest Reborn
+440 The Eternal Wanderer
+39 The Face of Boe
+363 The Fall of Kroog
+342 The Filigree Sylex
+224 The First Eruption
+169 The First Sliver
+326 The Frightful Four
+49 The Gitrog Monster
+80 The Great Aurora
+122 The Great Henge
+27 The Great Work
+406 The Grim Captain
+529 The Horus Heresy
+55 The Immortal Sun
+271 The Kami War
+271 The Kami War // O-Kagachi Made Manifest
+190 The Key to the Vault
+341 The Last Ronin
+685 The Legend of Kuruk // Avatar Kuruk
+223 The Legend of Yangchen
+223 The Legend of Yangchen // Avatar Yangchen
+282 The Long Reach of Night
+282 The Long Reach of Night // Animus of Night's Reach
+206 The Master, Mesmerist
+59 The Mind Stone
+308 The Moment
+409 The Motherlode, Excavator
+344 The Night of the Doctor
+440 The Nipton Lottery
+361 The One Ring
+56 The Ozolith
+352 The Phasing of Zhalfir
+88 The Prismatic Bridge
+255 The Queen of Dale
+206 The Rani
+383 The Raven Man
+461 The Reaper, King No More
+352 The Rise of Sozin
+352 The Rise of Sozin // Fire Lord Sozin
+324 The Ruinous Wrecking Crew
+284 The Sensational She-Hulk
+588 The Serpent Society
+102 The Soul Stone
+475 The Super Hero Civil War
+833 The Tabernacle at Pendrell Vale
+138 The Theorist, Jace Beleren
+246 The Torment of Gollum
+396 The Trickster-God's Heist
+372 The True Scriptures
+243 The Unagi of Kyoshi Island
+209 The Ur-Dragon
+460 The Ur-Sphinx
+41 The Walls of Ba Sing Se
+181 The War Games
+74 The Wise Mothman
+341 Their Name Is Death
+632 Thelon's Curse
+210 Themberchaud
+269 Thermokarst
+948 Thieves' Auction
+408 Thieving Skydiver
+250 Thieving Sprite
+576 Thorn of Amethyst
+253 Thought Erasure
+440 Thought Lash
+334 Thoughtrender Lamia
+341 Thousand Winds
+46 Thousand-Year Storm
+192 Thranduil's Decree
+304 Thrashing Wumpus
+87 Thrasios, Triton Hero
+382 Thraximundar
+410 Threads of Disloyalty
+334 Three Tragedies
+406 Throne of the Grim Captain // The Grim Captain
+253 Thrull Surgeon
+379 Thrull Wizard
+67 Thrumming Stone
+210 Thunder Dragon
+220 Thunder of Hooves
+243 Thundering Mightmare
+216 Thundermaw Hellkite
+334 Thunderscape Battlemage
+220 Thunderwave
+78 Tiamat
+110 Tibalt, Cosmic Impostor
+308 Tibor and Lumia
+46 Ticketomaton
+286 Tidal Barracuda
+382 Tidal Control
+43 Tide of War
+165 Tidespout Tyrant
+25 Tidus, Yuna's Guardian
+74 Tifa Lockhart
+286 Tifa, Martial Artist
+736 Time Sieve
+78 Time Spiral
+92 Time Stop
+614 Time Warp
+405 Time of Ice
+694 Timesifter
+590 Timestream Navigator
+151 Timetwister
+320 Tine Shrike
+330 Tinybones Joins Up
+574 Tinybones, Bauble Burglar
+335 Tinybones, Pocket Nuisance
+28 Tinybones, Trinket Thief
+359 Tinybones, the Pickpocket
+224 Tip the Scales
+285 Tithe Taker
+290 Tithing Blade
+371 Tithing Blade // Consuming Sepulcher
+83 Tivit, Seller of Secrets
+286 To the Slaughter
+283 Toby, Beastie Befriender
+489 Tolarian Entrancer
+250 Toll of the Invasion
+60 Tom Bombadil
+38 Tooth and Nail
+29 Toph, the First Metalbender
+370 Torment of Hailfire
+250 Tormented Thoughts
+210 Tornado Elemental
+495 Torpor Orb
+227 Torrent of Lava
+45 Total War
+246 Tourach's Canticle
+436 Tourach, Dread Cantor
+326 Tovolar's Magehunter
+220 Tower of Murmurs
+299 Toxic Nim
+46 Toxin Sliver
+585 Toxrill, the Corrosive
+449 Tractor Beam
+390 Trade the Helm
+402 Tragic Arrogance
+308 Trailblazer's Torch
+509 Tranquil Grove
+355 Tranquil Path
+379 Tranquility
+69 Transmute Artifact
+253 Traumatic Revelation
+191 Traumatize
+49 Traveling Chocobo
+45 Treacherous Urge
+46 Treasonous Ogre
+224 Treasure Chest
+638 Treasure Nabber
+59 Tree of Perdition
+29 Trelasarra, Moon Dancer
+456 Tremble
+230 Tremor
+415 Trench Wurm
+352 Trial
+418 Trial // Error
+290 Trial of Ambition
+426 Tribute to Horobi // Echo of Death's Wail
+286 Tribute to Hunger
+290 Tribute to the Wild
+299 Trickbind
+196 Trickster's Elk
+334 Trigon of Infestation
+683 Trinisphere
+272 Triskaidekaphile
+31 Triskaidekaphobia
+350 Triumph of Cruelty
+69 Tropical Island
+230 Tropical Storm
+102 Trouble in Pairs
+52 True-Name Nemesis
+349 Tsabo's Decree
+152 Tsabo's Web
+207 Tumble
+55 Tundra
+126 Turf War
+290 Turf Wound
+34 Turtles Forever
+352 Turtles in Time
+264 Twenty-Toed Toad
+555 Twice Upon a Time
+555 Twice Upon a Time // Unlikely Meeting
+42 Twinflame Tyrant
+185 Twinning Glass
+31 Twinning Staff
+104 Twins of Discord
+273 Twisted Justice
+98 Tymna the Weaver
+554 Tyrannize
+62 Tyrant of Discord
+290 Tyrant's Choice
+315 Tyrranax Atrocity
+59 Uba Mask
+392 Ugin's Binding
+600 Ugin's Nexus
+306 Ugin, Eye of the Storms
+136 Ulalek, Fused Atrocity
+557 Ulamog's Crusher
+874 Ulamog, the Defiler
+729 Ulamog, the Infinite Gyre
+359 Ultima
+34 Ultima, Origin of Oblivion
+217 Ultimate Magic: Meteor
+27 Ultimate Nullification
+566 Ultimecia, Omnipotent
+566 Ultimecia, Time Sorceress // Ultimecia, Omnipotent
+385 Ultimo, Civilization's End
+225 Umbilicus
+25 Umbra Mystic
+304 Umbral Juke
+41 Umbral Mantle
+78 Umbris, Fear Manifest
+202 Unable to Scream
+27 Unbound Flourishing
+300 Unburden
+286 Undercity's Embrace
+38 Underground Sea
+181 Underworld Breach
+341 Underworld Dreams
+227 Underworld Fires
+217 Uneasy Alliance
+253 Unhinge
+707 Unifying Theory
+247 Unmask
+296 Unnerve
+295 Unstable Glyphbridge
+495 Unstable Glyphbridge // Sandswirl Wanderglyph
+63 Unstoppable Slasher
+286 Uphill Battle
+27 Urabrask
+27 Urabrask // The Great Work
+293 Urborg Justice
+250 Urborg Mindsucker
+268 Urborg Phantom
+85 Ureni of the Unwritten
+84 Ureni, the Song Unending
+334 Urgoros, the Empty One
+28 Uro, Titan of Nature's Wrath
+361 Urza's Ruinous Blast
+128 Urza's Saga
+268 Urza, Lord High Artificer
+200 Utopia Vow
+200 Utter Insignificance
+187 Vadrok, Apex of Thunder
+383 Vaevictis Asmadi, the Dire
+67 Valgavoth, Harrower of Souls
+132 Valgavoth, Terror Eater
+307 Valiant Endeavor
+63 Valki, God of Lies
+113 Valki, God of Lies // Tibalt, Cosmic Impostor
+310 Vampiric Tutor
+431 Vandalblast
+292 Vandalize
+34 Vanishing
+336 Vanquish the Horde
+405 Vapor Snare
+402 Varchild, Betrayer of Kjeldor
+491 Variable Chaser // Arc of Fortune
+299 Vault 75: Middle School
+50 Vault 87: Forced Evolution
+67 Vaultborn Tyrant
+243 Vazi, Keen Negotiator
+322 Vector Asp
+402 Vedalken Plotter
+488 Vedalken Shackles
+312 Veiled Serpent
+70 Veilstone Amulet
+258 Venarian Glimmer
+206 Vengeful Ancestor
+253 Vengeful Tracker
+53 Venom, Lethal Protector
+308 Venomous Brutalizer
+200 Venser, Corpse Puppet
+475 Vexing Bauble
+42 Vexing Shusher
+299 Vicious Rivalry
+258 Vicious Rumors
+350 Victor, Valgavoth's Seneschal
+35 Vigor
+728 Vile Consumption
+220 Vile Entomber
+269 Vile Mutilator
+32 Vilis, Broker of Blood
+216 Village Pillagers
+347 Villainous Wrath
+438 Vindictive Lich
+202 Viper's Kiss
+317 Viral Drake
+196 Viral Spawning
+312 Viridian Betrayers
+346 Viridian Corrupter
+62 Virulent Sliver
+322 Virulent Wound
+253 Virus Beetle
+253 Visage of Dread
+253 Visage of Dread // Dread Osseosaur
+328 Vishgraz, the Doomhive
+402 Visions of Dread
+402 Visions of Duplicity
+282 Visions of Ruin
+428 Vivi Ornitier
+86 Vivien on the Hunt
+385 Vodalian Hexcatcher
+356 Vodalian Hypnotist
+446 Vodalian Mage
+281 Voice of Resurgence
+310 Void
+472 Void Mirror
+469 Voidmage Prodigy
+181 Voidwing Hybrid
+139 Voja, Jaws of the Conclave
+297 Volatile Fault
+220 Volatile Rig
+414 Volatile Stormdrake
+224 Volcanic Fallout
+39 Volcanic Island
+292 Volcanic Offering
+227 Volcanic Spray
+216 Volcanic Torrent
+267 Volcanic Upheaval
+365 Voldaren Pariah // Abolisher of Bloodlines
+395 Volition Reins
+31 Volley Veteran
+200 Volrath's Curse
+400 Vona's Hunger
+273 Voracious Fell Beast
+181 Vorinclex, Monstrous Raider
+495 Vorinclex, Voice of Hunger
+281 Vorpal Sword
+456 Vraska's Fall
+556 Vryn Wingmare
+288 Wail of the Forgotten
+224 Wail of the Nim
+401 Wake of Destruction
+401 Wake the Dragon
+305 Waking Nightmare
+273 Waking the Trolls
+588 Walk the Aeons
+183 Walking Ballista
+345 Wall of Distortion
+470 Wand of Ith
+185 Wand of Wonder
+650 Wanderwine Prophets
+653 War's Toll
+97 Ward Sliver
+661 Ward of Bones
+614 Wardscale Dragon
+308 Warmonger
+253 Warmth
+367 Warped Devotion
+46 Warren Soultrader
+290 Warren Weirding
+590 Warrior's Oath
+414 Wasitora, Nekoru Queen
+312 Wasteland
+347 Waterspout Elemental
+357 Wave Goodbye
+425 Wave of Terror
+610 Wave of Vitriol
+324 Weather the Storm
+73 Weathered Runestone
+62 Web of Life and Destiny
+253 Weeping Angel
+345 Wei Night Raiders
+200 Weight of Conscience
+396 Welcome to the Fold
+250 Wellspring
+347 What Must Be Done
+264 Wheel of Fate
+268 Wheel of Fortune
+361 Whelming Wave
+90 Whims of the Fates
+290 Whiptongue Hydra
+308 Whirling Catapult
+299 Whirlwind
+264 Whispering Madness
+522 Whispering Specter
+304 Whispers of Emrakul
+348 Whispersteel Dagger
+306 White Orchid Phantom
+412 White Sun's Twilight
+49 Wilderness Reclamation
+931 Wildfire
+257 Wildfire Howl
+282 Will of the Abzan
+484 Will of the Jeskai
+67 Willbreaker
+119 Willow Satyr
+372 Windborn Muse
+420 Winds of Abandon
+48 Winds of Change
+348 Winds of Rath
+230 Windstorm
+456 Wing Shards
+383 Winnowing
+150 Winota, Joiner of Forces
+923 Winter Orb
+230 Winter Sky
+268 Winter's Grasp
+286 Winter, Tormented Loner
+301 Wishclaw Talisman
+185 Wishing Well
+491 Wit's End
+390 Witch of the Moors
+394 Witch-king of Angmar
+395 Witch-king, Bringer of Ruin
+250 Witchstalker
+264 With Great Power . . .
+32 Witherbloom, the Balancer
+224 Withering Curse
+312 Withering Wisps
+55 Witness the End
+520 Woebringer Demon
+34 Wolverine, Best There Is
+658 Word of Command
+69 Words of Wind
+402 World Queller
+238 World War Hulk
+221 World at War
+970 Worldfire
+83 Worldly Tutor
+937 Worldpurge
+336 Worlds Within Worlds
+930 Worldslayer
+546 Wormfang Manta
+726 Worms of the Earth
+625 Worst Fears
+181 Wrangle
+355 Wrath of God
+630 Wrath of Marit Lage
+308 Wrath of the Skies
+312 Wrench Mind
+253 Wretched Camel
+432 Wrexial, the Risen Deep
+187 Wurmquake
+482 Xanathar, Guild Kingpin
+306 Xantid Swarm
+298 Y'shtola, Night's Blessed
+286 Yahenni's Expertise
+227 Yamabushi's Storm
+25 Yarok, the Desecrated
+104 Yasharn, Implacable Earth
+250 Yasova Dragonclaw
+372 Yavimaya's Embrace
+335 Yawgmoth's Edict
+109 Yawgmoth's Will
+99 Yawgmoth, Thran Physician
+461 Yawning Fissure
+60 Ygra, Eater of All
+70 Yidris, Maelstrom Wielder
+27 Yisan, the Wanderer Bard
+499 Yixlid Jailer
+411 Yosei, the Morning Star
+185 Yue, the Moon Spirit
+285 Yuriko, Blade of the Mighty
+224 Yuriko, the Tiger's Shadow
+187 Yusri, Fortune's Flame
+280 Zariel, Archduke of Avernus
+204 Zealous Persecution
+210 Zellix, Sanity Flayer
+260 Zenos yae Galvus // Shinryu, Transcendent Rival
+368 Zero Point Ballad
+334 Zhang Liao, Hero of Hefei
+805 Zhao, the Moon Slayer
+155 Zhulodok, Void Gorger
+185 Ziatora's Envoy
+347 Zimone's Hypothesis
+85 Zo-Zu the Punisher
+416 Zodiark, Umbral God
+31 Zopandrel, Hunger Dominus
+123 Zur the Enchanter
+112 Zur's Weirding
+27 Zur, Eternal Schemer
+356 Zuran Enchanter
+311 Zurzoth, Chaos Rider
+43 _____ Goblin
+286 Éomer, Marshal of Rohan

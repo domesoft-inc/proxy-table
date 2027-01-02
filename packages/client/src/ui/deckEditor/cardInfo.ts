@@ -107,10 +107,10 @@ export class CardInfo {
     const card = this.card();
     this.evil.hidden = !card;
     if (!card) return;
-    const { value, shown, reasons } = evilOf(card);
+    const { value, reasons } = evilOf(card);
     this.evil.title = 'How annoying this card is to play against, estimated from its text';
     setChildren(this.evil, [
-      h('p.de-evil-line', null, h('strong', null, evilLabel(titleOfCard(shown), value))),
+      h('p.de-evil-line', null, h('strong', null, evilLabel(titleOfCard(value), value))),
       reasons.length > 0 ? h('p.de-dim', null, reasons.map((r) => r.why).join(' · ')) : h('span'),
     ]);
   }

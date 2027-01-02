@@ -139,7 +139,7 @@ export class Room {
   /** Who has pressed Ready, and each player's level, by the connection, since seats move. */
   private readonly readied = new Set<Peer>();
   private readonly levels = new WeakMap<Peer, number>();
-  /** How evil each player says their deck is; only of those who share it, and of every computer player, as the host's app says. */
+  /** How evil each player's app says their deck is, and the host's app of every computer player's. */
   private readonly evils = new WeakMap<Peer, number>();
   private botOptions: BotOptions = { personalities: true, chat: true, cosmetics: true };
   /** The group's own lines for the computer players, as the host's app sent them. */

@@ -573,7 +573,7 @@ describe('the evil score', () => {
     for (const tab of ['Cosmetics', 'Image', 'Description', 'Both']) {
       panel.button(tab).click();
       expect(line().hidden).toBe(false);
-      expect(line().textContent).toBe('Abyssal · 9.00 Evil ScoreDestroys all lands');
+      expect(line().textContent).toBe('Abyssal · 9.20 Evil ScoreDestroys all lands');
     }
     made.state.show({ name: 'Bear', set: '', num: '' });
     expect(line().textContent).toBe('Harmless · 0.00 Evil Score');
@@ -581,8 +581,8 @@ describe('the evil score', () => {
     const view = new AnalyticsView(made.ctx);
     view.setVisible(true);
     const section = asFake(view.element).find('evil', (x) => x.dataset.section === 'evil');
-    expect(section.textContent).toMatch(/12\.\d\d/);
-    expect(section.textContent).toContain('Bare Earth Destroys all lands9.00');
+    expect(section.textContent).toMatch(/13\.\d\d/);
+    expect(section.textContent).toContain('Bare Earth Destroys all lands9.20');
   });
 });
 

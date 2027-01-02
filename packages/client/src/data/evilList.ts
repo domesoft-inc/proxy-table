@@ -1,10 +1,9 @@
-// Our own evil scores of real cards that are worse than their text lets on (evilCards.txt, made by
-// scripts/build-evil.mjs), fetched when a score is first wanted. Every other card, and every homemade
+// Our own evil scores of real cards that players mind more, or less, than their text lets on
+// (evilCards.txt, made by scripts/build-evil.mjs), fetched when a score is first wanted. Every other card, and every homemade
 // one, is scored from its text alone (evil.ts).
-import type { Card } from '@proxytable/shared';
-import { cardEvil, deckEvil, type CardEvil, type DeckEvil, type EvilRow } from './evil.js';
+import { cardEvil, deckEvil, type CardEvil, type DeckEvil, type EvilRow, type Scored as Readable } from './evil.js';
 
-type Scored = Pick<Card, 'text' | 'typeLine' | 'name'> & { isCustom?: boolean };
+type Scored = Readable & { isCustom?: boolean };
 
 let known: ReadonlyMap<string, number> = new Map();
 let loading: Promise<void> | undefined;

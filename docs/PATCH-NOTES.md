@@ -12,6 +12,13 @@ The app shows these to players after an update. Add a note with one command, not
 
 ## Next version
 
+### Better
+
+- **Evil score:** Scores are finer and fairer: cards that stop others from playing count most, and similar cards no longer tie.
+- **Evil scores in the waiting room:** Everyone now sees how evil each deck is before the game starts. The setting to hide yours is gone.
+
+## 0.1.26
+
 ### Important
 
 - **Proxy Table Decks folder:** The app no longer updates it. Your decks are safe. To keep using it, choose it again under Open… in the deck editor.

@@ -69,7 +69,7 @@ export interface RoomInfo {
   bots?: BotInfo[] | undefined;
   /** The seats that have readied up; undefined from a server that takes no votes. */
   ready?: number[] | undefined;
-  /** How evil the decks are whose players share it, by seat. */
+  /** How evil each player's deck is, by seat; not of a player whose app does not say. */
   evil?: [seat: number, score: number][] | undefined;
   /** What the computer players show. */
   botOptions?: BotOptions | undefined;

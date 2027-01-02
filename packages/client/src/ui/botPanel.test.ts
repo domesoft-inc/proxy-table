@@ -80,7 +80,7 @@ describe('the computer player box', () => {
     expect(given(sent)).toHaveLength(first * 2);
   });
 
-  it('says how evil each deck it gives him is, whatever the host shares of their own', async () => {
+  it('says how evil each deck it gives him is', async () => {
     const deck = await selectDeck(index, 'Soldiers.cod');
     const { p, root, sent } = panel(deck, async () => ({ selection: { ...deck }, about: 'a deck', key: 'A' }));
     p.update(view(['Ann', BOT_NAME]), [bot(1)], true);

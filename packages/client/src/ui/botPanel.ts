@@ -29,7 +29,7 @@ export function deckMessages(seat: number, deck: DeckSelection, index: CardIndex
   const give = (msg: Extract<BotMsg, { op: 'give' }>['msg']): BotMsg => ({ t: 'bot', op: 'give', seat, msg });
   return [
     ...chunkCards(deckCardData({ cards, commanders }, index).cards).map((chunk, i) => give({ t: 'rulesCards', cards: chunk, ...(i === 0 ? { reset: true } : {}) })),
-    // Everyone may know how evil a computer player's deck is, whatever the host shares of their own.
+    // Everyone is told how evil a computer player's deck is, as of every other deck.
     { t: 'bot', op: 'give', seat, evil: summaryEvil(deck.summary, deck.commanders, index).score, msg: { t: 'deck', cards, commanders } },
   ];
 }
