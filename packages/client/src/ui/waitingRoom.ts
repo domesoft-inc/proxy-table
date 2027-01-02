@@ -68,7 +68,7 @@ export interface WaitingRoom {
 }
 
 /** One seat as a plate: initial, name, badges, deck state, connection and commanders. */
-export function seatPlate(row: SeatRow, rules: boolean, bot?: BotInfo, art?: (ref: CardRef) => HTMLElement, ready?: boolean, evil?: number): HTMLElement {
+export function seatPlate(row: SeatRow, rules: boolean, bot?: BotInfo, art?: (ref: CardRef) => HTMLElement, ready?: boolean, evil?: number, streak?: number): HTMLElement {
   const badges = [
     bot?.persona ? h('span.ptl-tag', { title: 'How it talks' }, PERSONAS.find((p) => p.id === bot.persona)?.label ?? '') : null,
     bot ? h('span.ptl-tag.bot', { title: 'Played by the computer' }, 'Computer') : null,
@@ -78,6 +78,7 @@ export function seatPlate(row: SeatRow, rules: boolean, bot?: BotInfo, art?: (re
     row.host
       ? h('span.ptl-tag.host', { title: rules ? 'The host chose how this room plays and alone can set the card-reading file.' : 'The host chose how this room plays.' }, 'Host')
       : null,
+    streak ? h('span.ptl-tag.streak', { title: 'Games won in a row. It multiplies their match XP until somebody beats them.' }, `🔥 Win streak: ${streak.toLocaleString('en-US')}`) : null,
     evil === undefined ? null : evilTag(evil),
   ];
   return h(
@@ -243,7 +244,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
       chat.update(view.log, view.players.map((p) => p.name));
       const open = Math.max(0, LIMITS.maxPlayers - rows.length);
       setChildren(seats, [
-        ...rows.map((row) => seatPlate(row, rulesRoom, info?.bots?.find((b) => b.seat === row.seat), art, votes?.includes(row.seat), info?.evil?.find(([seat]) => seat === row.seat)?.[1])),
+        ...rows.map((row) => seatPlate(row, rulesRoom, info?.bots?.find((b) => b.seat === row.seat), art, votes?.includes(row.seat), info?.evil?.find(([seat]) => seat === row.seat)?.[1], info?.streaks?.find(([seat]) => seat === row.seat)?.[1])),
         ...Array.from({ length: open }, () => h('li.ptl-plate.open', null, h('span.ptl-avatar', { 'aria-hidden': 'true' }), h('span.ptl-plate-body', null, h('span.ptl-dim', null, 'Open seat')))),
       ]);
       setText(seatCount, `${rows.length} of ${LIMITS.maxPlayers} seats`);
