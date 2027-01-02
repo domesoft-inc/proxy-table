@@ -265,7 +265,7 @@ function mostObeyed(state: GameState, b: Board, rb: RuleBoard, options: readonly
   const obeyed = (ids: readonly ObjId[]): number => mostForced(rb, options, ids, weight, size).reduce((n, a) => n + weight(a.id), 0);
   let must = all.filter((id) => !solos.includes(id));
   let most = obeyed(must);
-  if (paired.length > 0) { const group = pairedGroup(state, b, rb, options, weight, size); const n = group.reduce((sum, id) => sum + weight(id), 0); if (n > most) { must = group; most = n; } }
+  if (paired.length > 0) { const group = pairedGroup(state, b, rb, options, paired, weight, size); const n = group.reduce((sum, id) => sum + weight(id), 0); if (n > most) { must = group; most = n; } }
   // (A stack is more than one: it cannot attack alone, swarm.ts.)
   for (const id of solos) { const n = size(id) > 1 ? 0 : obeyed([id]); if (n > most) { must = [id]; most = n; } }
   return { must, most, weight, alone: solos.length > 0 };
@@ -273,14 +273,31 @@ function mostObeyed(state: GameState, b: Board, rb: RuleBoard, options: readonly
 
 /**
  * A group that can really attack together for nothing, with the creatures in it that may only attack beside another (CR 508.1c): those that
- * obey a requirement, and of the rest no more than it takes to have those there. (Where no more than N may attack, one that obeys more may
- * take the place of a companion: the group is then a smaller one, and nobody is asked for more than can be done.)
+ * obey a requirement, and of the rest no more than it takes to have those there. Where no more than N may attack, such a creature gets its
+ * place together with the companions it needs, one after the other as long as the group obeys more for it. (Not every choice of companions is
+ * tried: the group may now and then not be the best there is, but it can always be declared, so nobody is asked for more than can be done.)
  */
-function pairedGroup(state: GameState, b: Board, rb: RuleBoard, options: readonly AttackOption[], weight: (id: ObjId) => number, size: (id: ObjId) => number): ObjId[] {
+function pairedGroup(state: GameState, b: Board, rb: RuleBoard, options: readonly AttackOption[], paired: readonly ObjId[], weight: (id: ObjId) => number, size: (id: ObjId) => number): ObjId[] {
   const met = (ids: readonly ObjId[]): ObjId[] => { const left = [...ids]; for (let id = loneAttacker(state, b, rb, left); id !== null; id = loneAttacker(state, b, rb, left)) left.splice(left.indexOf(id), 1); return left; };
-  let group = met(eachMustAttack(state, b, rb, options, true, true).filter((id) => solo0(state, b, rb, [id]) === undefined));
-  for (const id of group.filter((x) => weight(x) === 0)) { const less = group.filter((x) => x !== id); if (loneAttacker(state, b, rb, less) === null) group = less; }
-  return met(mostForced(rb, options, group, weight, size).map((a) => a.id));
+  /** These without those that nobody needs, of them in this order. */
+  const without = (ids: readonly ObjId[], spare: readonly ObjId[]): ObjId[] => spare.reduce<ObjId[]>((kept, id) => { const less = kept.filter((x) => x !== id); return loneAttacker(state, b, rb, less) === null ? less : kept; }, [...ids]);
+  const free = met(eachMustAttack(state, b, rb, options, true, true).filter((id) => solo0(state, b, rb, [id]) === undefined));
+  const group = without(free, free.filter((id) => weight(id) === 0));
+  const worth = (ids: readonly ObjId[]): number => ids.reduce((n, id) => n + weight(id), 0);
+  const placed = (ids: readonly ObjId[], first: readonly ObjId[]): ObjId[] => met(mostForced(rb, options, ids, (id) => weight(id) + (first.includes(id) ? worth(free) + 1 : 0), size).map((a) => a.id));
+  let best = placed(group, []);
+  if (best.length === group.length) return best;
+  /** Each of them with the companions it needs, those that obey the most themselves. */
+  const sets = paired.filter((id) => free.includes(id)).map((id) => without(free, free.filter((x) => x !== id).sort((x, y) => weight(x) - weight(y))));
+  for (let first: ObjId[] = [], more = true; more;) {
+    more = false;
+    for (const set of sets) {
+      const ids = [...new Set([...first, ...set])];
+      const next = placed([...new Set([...group, ...ids])], ids);
+      if (worth(next) > worth(best)) { best = without(next, next.filter((id) => weight(id) === 0)); first = ids; more = true; }
+    }
+  }
+  return best;
 }
 
 /** beside: every creature that could attack for nothing, told to or not. paired: also one that may only attack beside another. */

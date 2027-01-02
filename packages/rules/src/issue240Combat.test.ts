@@ -65,5 +65,16 @@ describe('creatures that cannot attack alone beside one that can only attack alo
       expect(ask(board, [two, all]).act('Test Shy A', 'Test Ox')).toThrow('attacks this combat if able');
       expect(ask(board, [two, all]).act('Test Loner')).toThrow('attacks this combat if able');
     });
+    it('the companion one needs comes before another that obeys less', () => {
+      const page = beast('Test Page', "Test Page can't attack unless a Knight is also attacking.\nTest Page" + KEEN);
+      const keen = beast('Test Keen', 'Test Keen' + KEEN);
+      const knight = readCard('Test Sir', 'Creature — Knight', '{1}', '', '2/2');
+      const board = [lone, goad('Test Loner'), page, goad('Test Page'), goad('Test Page', ' again'), keen, knight];
+      expect(ask(board, [two]).suggested).toStrictEqual(['Test Page', 'Test Sir']);
+      expect(ask(board, [two]).act('Test Loner')).toThrow('Test Page attacks this combat if able');
+      expect(ask(board, [two]).act('Test Page', 'Test Sir')).not.toThrow();
+      // With room for three, all of them.
+      expect(ask(board).suggested).toStrictEqual(['Test Keen', 'Test Page', 'Test Sir']);
+    });
   });
 });
