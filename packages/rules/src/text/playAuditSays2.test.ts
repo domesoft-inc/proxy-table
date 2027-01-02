@@ -9,9 +9,10 @@ const automatic = (text: string): boolean => compileText(text, {}).every((a) => 
 
 describe('a static ability in quotes that a permanent is given', () => {
   const land = (quoted: string): boolean => automatic('{2}: Until end of turn, this land becomes a 2/1 Elemental creature with "' + quoted + '" It\'s still a land.');
-  it('is carried out when it gives the permanent itself keywords or power, and by hand when it gives anything to others', () => {
+  it('is carried out when it gives the permanent itself keywords or power, or others keywords, and by hand when it gives them more or who they are hangs on what they can do', () => {
     expect([land('During your turn, this creature has first strike.'), land('During your turn, this creature gets +2/+0.')]).toStrictEqual([true, true]);
-    expect(land('Other creatures you control have flying.')).toBe(false);
+    expect(land('Other creatures you control have flying.')).toBe(true);
+    expect([land('Creatures you control with flying have haste.'), land('Other creatures you control are Goblins.'), land('Other creatures you control have "{T}: Add {G}."')]).toStrictEqual([false, false, false]);
   });
 });
 

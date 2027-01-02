@@ -91,7 +91,7 @@ import { halvesOf } from '../halves.js';
  * together with a hash of what the invented fixture cards and example lines compile to, so a
  * change of reading that forgets the number fails there.
  */
-export const COMPILER_VERSION = 71;
+export const COMPILER_VERSION = 72;
 
 /**
  * Definitions of keywords the engine does not know, learned from reminder text on the cards
@@ -557,7 +557,7 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'takeCounters': return { ...s, from: ref(s.from) };
       case 'moveCounters': return { ...s, from: ref(s.from), to: ref(s.to) };
       case 'changeTarget': return { ...s, what: ref(s.what), ...(s.to ? { to: ref(s.to) } : {}) };
-      case 'phaseOut': case 'newTargets': case 'revealCards': case 'colorShield': return { ...s, what: ref(s.what) };
+      case 'handOut': case 'phaseOut': case 'newTargets': case 'revealCards': case 'colorShield': return { ...s, what: ref(s.what) };
       case 'unattach': return { ...s, from: ref(s.from) };
       case 'tapByControl': return { ...s, each: s.each.map(ref) };
       case 'regenerate': return { ...s, what: ref(s.what) };
@@ -1431,7 +1431,11 @@ function readActivated(printed: string, lexed: readonly Token[], colon: number, 
   // As printed the line does not say when: it is read once sameWords.ts has written that out.
   if ((called === 'boast' && !(eff.oncePerTurn && eff.cond)) || (called === 'outlast' && !eff.sorcery)) return null;
   if (powerUp && (mana || loyalty !== undefined || pieces.mana === undefined)) return null;
-  if (loyalty !== undefined) return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn' };
+  if (loyalty !== undefined) {
+    // "Activate only if ..." holds of a loyalty ability too (CR 602.5b). Any other limit has no meaning there that the game could keep.
+    if (eff.asInstant || eff.during || eff.perTurn !== undefined || eff.onlyOnce || eff.who || eff.inYard || eff.yardToo || eff.suspended) return null;
+    return { ...body, loyalty, ...(loyaltyX ? { loyaltyX } : {}), limit: 'oncePerTurn', ...(eff.cond ? { cond: eff.cond } : {}) };
+  }
   // Paid for by discarding itself, so it works from hand (CR 113.6).
   if (pieces.parts.some((p) => p.k === 'discard' && p.what.t === 'self')) {
     // A mana ability has no way to be activated from hand, so it is left to the players.
