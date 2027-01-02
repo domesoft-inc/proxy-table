@@ -12,6 +12,12 @@ The app shows these to players after an update. Add a note with one command, not
 
 ## Next version
 
+### Fixed
+
+- **Rare card rulings:** Damage dealt at a later step now reaches a player. Creatures that only attack in a group now count against one that only attacks alone.
+
+## 0.1.28
+
 ### Better
 
 - **More cards play themselves:** Fourteen more cards work in rules games, such as ones that swap life totals or give each opponent a different creature.
