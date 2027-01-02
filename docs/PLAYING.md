@@ -412,6 +412,8 @@ already past it, drops a **Casino Chip** on your receipt, and from then on **Cas
   and you are in a chair; a friend who walks up sits down beside you, and everyone leaves when they like.
 - At Battleship, Tic-Tac-Toe, Air Hockey, Billiards and the Marble Race you open a table instead, and a friend who
   walks up is offered **Join**.
+- **Picture**, in the menu (Esc), switches between the full picture and a lighter one, without smooth edges and glow,
+  for a computer that finds the casino slow.
 - **Games list**, in the menu, shows every game on one board instead: click one to play it. The casino then
   opens that way until you press **Walk the floor**. A computer that cannot draw the 3D floor always gets
   the board.

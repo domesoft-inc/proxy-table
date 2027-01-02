@@ -19,6 +19,17 @@ export function quick(texture: THREE.Texture): THREE.Texture {
 const DECODE = `${READ}
     diffuseColor.rgb = mix(pow((diffuseColor.rgb + 0.055) / 1.055, vec3(2.4)), diffuseColor.rgb / 12.92, vec3(lessThanEqual(diffuseColor.rgb, vec3(0.04045))));`;
 
+/** What a screen with a game on it is made of. Darker than white, or the glow of the hall washes it out. */
+export function screenOf(map: THREE.Texture): THREE.MeshBasicMaterial {
+  const material = new THREE.MeshBasicMaterial({ map });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(READ, `${DECODE}
+    diffuseColor.rgb *= 0.694;`);
+  };
+  material.customProgramCacheKey = () => 'screen';
+  return material;
+}
+
 export interface Screen<L> {
   /** What to paint, or null for the machine's own picture. */
   show(look: L | null): void;
@@ -46,14 +57,7 @@ export function screenOn<L>(mesh: THREE.Mesh, W: number, H: number, paint: (g: C
       if (!next) return void (mesh.material = idle);
       if (!canvas) {
         const texture = quick(painted(W, H, () => {}));
-        // Darker than white, or the glow of the hall washes it out.
-        const material = new THREE.MeshBasicMaterial({ map: texture });
-        material.onBeforeCompile = (shader) => {
-          shader.fragmentShader = shader.fragmentShader.replace(READ, `${DECODE}
-    diffuseColor.rgb *= 0.694;`);
-        };
-        material.customProgramCacheKey = () => 'screen';
-        canvas = { g: (texture.image as HTMLCanvasElement).getContext('2d')!, texture, material };
+        canvas = { g: (texture.image as HTMLCanvasElement).getContext('2d')!, texture, material: screenOf(texture) };
       }
       mesh.material = canvas.material;
     },

@@ -71,9 +71,11 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
     }
   };
   draw();
+  pieces.rest();
 
   function sit(host: Host): Played {
     playing = true;
+    pieces.wake();
     seen = bare();
     const s = seen;
     s.angle = liked();
@@ -480,6 +482,7 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
     },
     move(dt, away) {
       if (playing || away < 16) pieces.move(dt);
+      if (!playing && !seen.v) pieces.rest();
     },
     sit,
   });
