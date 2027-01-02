@@ -221,6 +221,13 @@ describe('scouting', () => {
     const tooLong = { games: 1, seen: { knockedOut: Array(9).fill(1), draws: Array(6).fill(1) } };
     expect(normalizeScout({ form: tooLong }).form.seen).toEqual({});
   });
+  it('offers every place in the turn order, and every number of opponents', () => {
+    for (const players of [2, 4, 5, 8]) {
+      for (const kind of ['turnOrder', 'knockedOut', 'opponentsHit']) expect(rangesFor(kind, 40, players).reduce((sum, r) => sum + r.guess, 0), kind + players).toBeCloseTo(1);
+    }
+    expect(rangesFor('turnOrder', 40, 8).map((r) => r.label).at(-1)).toBe('goes eighth');
+    expect(rangesFor('turnOrder', 40, 2)).toHaveLength(4);
+  });
   it('keeps the odds numbers whatever counts a report holds', () => {
     const huge = Number.MAX_VALUE;
     const scout = normalizeScout({ deck: { name: 'D', average: huge }, form: { games: huge, wins: huge, deckGames: huge, deckWins: huge, sums: { draws: [huge, huge] }, seen: { draws: [huge, huge, huge, huge, huge] } } });

@@ -169,6 +169,9 @@ const outRanges = (players: number): Range[] => [
   { label: 'some other way', holds: (x) => x >= WAYS.length, guess: (1 - 1 / players) * 0.03 },
 ];
 
+/** One for each seat of the biggest table (LIMITS.maxPlayers). */
+const PLACES = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'];
+
 /** So many of the others, each as likely as the next. */
 function foeRanges(each: number, players: number): Range[] {
   const foes = players - 1;
@@ -367,7 +370,7 @@ export function rangesFor(kind: string, startingLife: number, players = 2): Rang
     case 'knockedOut':
       return foeRanges(0.6 / players, players);
     case 'turnOrder':
-      return [1, 2, 3, 4].map((at) => ({ label: ['goes first', 'goes second', 'goes third', 'goes fourth'][at - 1]!, holds: (x) => x === at, guess: at > players ? 0 : 1 / players }));
+      return PLACES.slice(0, Math.max(4, players)).map((place, i) => ({ label: `goes ${place}`, holds: (x) => x === i + 1, guess: i < players ? 1 / players : 0 }));
     case 'vs:favorite':
       return yesNo(players > 2 ? 0.95 / (players - 1) : 0.94);
     default:
