@@ -98,6 +98,20 @@ describe('"this way" says whose it was (CR 608.2c)', () => {
   });
 });
 
+describe('a hand and a graveyard exiled at once (CR 608.2c)', () => {
+  const bell = charm('Test Bell', 'Whenever one or more cards are exiled, you gain 1 life.');
+  it.each(["Exile all cards from target player's hand and graveyard.", 'Exile all cards from all hands and graveyards.', "Exile all cards from all opponents' hands and graveyards."])('%s', (words) => {
+    const t = playedWhole({ battlefield: [[bell], []], hands: [[sorcery('Test Void', words)], [ox('In Hand')]], graveyards: [[], [ox('In Yard')]], libraries: [wood('A'), wood('B')] });
+    const life = gained(t, 0, () => t.cast(0, 'Test Void', aimAt([1])));
+    expect([t.sc.find('In Hand').zone, t.sc.find('In Yard').zone, life]).toStrictEqual(['exile', 'exile', 1]);
+  });
+  it('after another target the player is the second', () => {
+    const t = tableOf([[], [ox('Gone')]], { hands: [[sorcery('Test Void', "Destroy target creature. Exile all cards from target player's hand and graveyard.")], [ox('In Hand')]] });
+    t.cast(0, 'Test Void', aimAt(['Gone'], [1]));
+    expect([t.sc.find('In Hand').zone, t.sc.find('Gone').zone]).toStrictEqual(['exile', 'exile']);
+  });
+});
+
 describe('a creature chosen as the source dies (CR 608.2c)', () => {
   it.each([['The chosen creature gets +2/+2 until end of turn.', 4], ['The chosen creature gains trample until end of turn. The chosen creature gets +2/+2 until end of turn.', 4]])('%s', (words, power) => {
     const t = tableOf([[beast('Test Heir', 'When Test Heir dies, choose a creature you control. ' + words), ox(), ox('Test Cow')], []], { hands: [[instant('Test Axe', 'Destroy target creature.')], []] });

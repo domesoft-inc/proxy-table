@@ -271,7 +271,16 @@ function refText(r: Ref): string {
     case 'convoked': return 'each creature that convoked ~';
     case 'voted': if (r.any) return 'each of those with one or more votes';
       return 'each ' + (r.only ? filterText(r.only) : 'of those') + ' with the most votes or tied for most votes';
-    case 'several': return list(r.of.map(refText), 'and');
+    case 'several': {
+      // A hand and a graveyard at once (grammar/zoneMove.ts).
+      const [a, b] = r.of;
+      if (r.of.length === 2 && a?.t === 'each' && b?.t === 'each' && b.filter.zone === 'graveyard' && Object.keys(b.filter).every((k) => k === 'zone' || k === 'controller')) {
+        if (a.filter.zone === 'hand' && a.of?.t === 'target') return refText(a) + ' and graveyard';
+        if (a.filter.zone === 'hand' && !a.of) return refText(a) + ' and graveyards';
+        if (a.filter.zone === undefined && !a.of && !a.on && b.filter.controller === undefined) return 'all ' + filterText(a.filter, true) + ' and graveyards';
+      }
+      return list(r.of.map(refText), 'and');
+    }
     case 'dealt': return (r.creature ? 'a creature' : 'a permanent') + ' dealt damage this way';
     case 'result': return 'each ' + (r.counter === undefined ? resultNoun(r.of, r.only, false, r.card) : filterText(r.only ?? {}) + ' that had ' + article(r.counter) + ' counter put on it') + ' this way' + (r.yours === 'not' ? ' that another player owns' : r.yours ? ' from your graveyard' : '');
     // "the exiled card", "a creature card with mana value X or less exiled with ~", "the chosen creature" (CR 607.2).
