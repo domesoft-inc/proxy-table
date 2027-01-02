@@ -12,17 +12,24 @@ const val = (c: Curve, t: number): number => (typeof c === 'number' ? c : c(t));
 const size = (seconds: number): number => Math.max(1, Math.round(seconds * RATE));
 
 /** A straight-line path through [seconds, value] points. */
-export const path = (...points: [number, number][]) => (t: number): number => {
-  if (t <= points[0]![0]) return points[0]![1];
-  for (let i = 1; i < points.length; i++) {
-    const [at, v] = points[i]!;
-    if (t <= at) {
-      const [a, va] = points[i - 1]!;
-      return va + ((v - va) * (t - a)) / Math.max(1e-6, at - a);
+export function path(...points: [number, number][]): (t: number) => number {
+  // Asked for every sample: two flat lists are much quicker to read than pairs.
+  const last = points.length - 1;
+  const at = new Float64Array(points.length);
+  const value = new Float64Array(points.length);
+  for (let i = 0; i <= last; i++) [at[i], value[i]] = points[i]!;
+  return (t) => {
+    if (t <= at[0]!) return value[0]!;
+    for (let i = 1; i <= last; i++) {
+      if (t <= at[i]!) {
+        const a = at[i - 1]!;
+        const va = value[i - 1]!;
+        return va + ((value[i]! - va) * (t - a)) / Math.max(1e-6, at[i]! - a);
+      }
     }
-  }
-  return points[points.length - 1]![1];
-};
+    return value[last]!;
+  };
+}
 
 /** Multiplies by an attack ramp and an exponential fall that reaches silence at the end. */
 export function env(w: Wave, attack = 0.005, curve = 4, hold = 0): Wave {
