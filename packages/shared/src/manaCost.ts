@@ -18,7 +18,8 @@ export type CostSymbol =
    * `options` is a Phyrexian hybrid: `{G/W/P}` is G or W or 2 life, `{2/P}` is two mana or 2 life,
    * `{C/P}` is colorless mana or 2 life.
    */
-  | { kind: 'phyrexian'; c?: Color; options?: (Color | 'C' | number)[] }
+  /** byRule: no Phyrexian symbol of the cost, but one that a rule in force lets be paid with life all the same. */
+  | { kind: 'phyrexian'; c?: Color; options?: (Color | 'C' | number)[]; byRule?: true }
   | { kind: 'snow' }
   | { kind: 'x' };
 

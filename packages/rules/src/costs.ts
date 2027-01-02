@@ -39,8 +39,8 @@ import { loosenShared, MAX_SWARM_TRIGGERS, readyToChoose, refill, separate, sing
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
-import { asPaid, phyrexianPaid } from './anyMana.js';
-import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
+import { asPaid, paidThisWay, phyrexianPaid } from './anyMana.js';
+import { timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
 import { nextInt } from './rng.js';
 import { holdsSecret, showInHand } from './hidden.js';
@@ -531,7 +531,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
     if (ways.length === 0) base = { ...base, parts: [...base.parts, TOO_MANY] };
     if (ways.length > 1) {
       const generic = (rest: readonly CostSymbol[]): CostSymbol[] => { const n = atLeast(sum.generic, rest, changes); return n > 0 ? [{ kind: 'generic', n }] : []; };
-      const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: payableWith(sd.way, [...generic(rest), ...rest]), parts: [...base.parts, ...(changes.parts ?? [])] }, sourceOf(state, id), id, sd.x));
+      const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: paidThisWay(state, lib, obj.controller, sd.way, [...generic(rest), ...rest]), parts: [...base.parts, ...(changes.parts ?? [])] }, sourceOf(state, id), id, sd.x));
       if (payable) sum.rest = clone(payable);
     }
     sum.generic = atLeast(sum.generic, sum.rest, changes);

@@ -77,9 +77,11 @@ export function runAssist(state: GameState, lib: CardLibrary, t: Task): void {
     }), { ...t, stage: 1, memo: { ...t.memo, seats } });
     return;
   }
-  const answer = takeAnswers(state).answers[0];
+  // Asked how much once more (fix.ts reaskPrompt): who is asked was said already.
+  const again = t.stage === 1 && state.pending === null && typeof t.memo.helper === 'number' ? t.memo.helper : null;
+  const answer = again === null ? takeAnswers(state).answers[0] : undefined;
   if (t.stage === 1) {
-    const helper = answer?.k === 'modes' && answer.modes[0] !== undefined ? (t.memo.seats as Seat[])[answer.modes[0]] : undefined;
+    const helper = again ?? (answer?.k === 'modes' && answer.modes[0] !== undefined ? (t.memo.seats as Seat[])[answer.modes[0]] : undefined);
     const max = helper === undefined ? 0 : couldGive(state, lib, helper, limit);
     if (helper === undefined || max === 0) return;
     ask(state, makePrompt(state, {
