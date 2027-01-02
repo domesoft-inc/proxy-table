@@ -29,7 +29,7 @@ function open(change: Partial<ZoneState> = {}) {
   const zone = createBookieZone({ index: demoIndex(), send: (m) => void sent.push(m), onBack() {}, onLeave() {} });
   const state: ZoneState = {
     room: 'QWER', names: ['Ann', 'Bo', 'Robot'], mine: 0, startingLife: 40, rules: true, bots: [2], connected: true, log: [], scouts: [null, null, null],
-    seats: [0, 1, 2].map(() => ({ commanders: [], away: false })), zone: { until: Date.now() + 60_000, locked: [], skipped: [] }, ...change,
+    seats: [0, 1, 2].map(() => ({ commanders: [], away: false, streak: 0 })), zone: { until: Date.now() + 60_000, locked: [], skipped: [] }, ...change,
   };
   zone.update(state);
   const root = zone.element as unknown as FakeElement;
@@ -63,6 +63,12 @@ describe('the Bookie Zone screen', () => {
     expect(held.profile.wagers ?? []).toHaveLength(0);
     expect(held.profile.rolls).toBe(1000);
     expect(at.sent).toContainEqual({ t: 'bookie', op: 'skip' });
+    at.zone.destroy();
+  });
+
+  it('shows who is on a win streak', () => {
+    const at = open({ seats: [0, 3, 0].map((streak) => ({ commanders: [], away: false, streak })) });
+    expect(at.text().match(/Win streak: \d+/g)).toEqual(['Win streak: 3']);
     at.zone.destroy();
   });
 

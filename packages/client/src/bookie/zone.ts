@@ -4,7 +4,7 @@
 // hears only whether they are done (server bookie.ts) and the lobby says when it is over.
 import './zone.css';
 import {
-  CURVE, MARKETS, PARLAY_LEGS, WAGERS_OPEN, chance, clash, describePick, describeWager, hasSportsbook, legOf, marketOf, quoteParlay, rangesFor, sayTimes, specials, timesFor, unhinged, wagerPays,
+  CURVE, MARKETS, MOST_TIMES, PARLAY_LEGS, WAGERS_OPEN, chance, clash, describePick, describeWager, hasSportsbook, legOf, marketOf, quoteParlay, rangesFor, sayTimes, specials, timesFor, unhinged, wagerPays,
   type BookieMsg, type CardRef, type ClientMsg, type Market, type MarketGroup, type Scout, type TableAsk, type Trait, type Wager, type WagerPick,
 } from '@proxytable/shared';
 import { testRefill } from '../casino/refill.js';
@@ -30,7 +30,7 @@ export interface ZoneState {
   /** The computer players' seats. */
   bots: number[];
   /** By seat. */
-  seats: { commanders: CardRef[]; away: boolean }[];
+  seats: { commanders: CardRef[]; away: boolean; streak: number }[];
   zone: OpenZone;
   scouts: (Scout | null)[];
   log: readonly string[];
@@ -221,6 +221,12 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
     const words = make('span', 'bz-pwords');
     const leaders = (at.seats[s]?.commanders ?? []).map((c) => c.name).join(' & ');
     words.append(make('b', '', who(s)), make('span', 'bz-deck', scout?.deck?.name ?? ''), make('span', 'bz-cmdr', leaders === scout?.deck?.name ? '' : leaders), badge);
+    const streak = at.seats[s]?.streak;
+    if (streak) {
+      const won = make('span', 'bz-badge streak', `🔥 Win streak: ${n(streak)}`);
+      won.title = 'Games won in a row. It multiplies their match XP until somebody beats them.';
+      words.append(won);
+    }
     head.append(pictures, words);
     const odds = make('span', 'bz-podds');
     const fill = make('span', 'bz-fill');
@@ -477,7 +483,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
         const box = make('section', 'bz-panel');
         box.append(
           make('h2', '', 'How a parlay works'),
-          make('p', 'bz-about', `Put two to ${PARLAY_LEGS} picks on the slip from any page. They ride on one stake, and every one of them must come in. The odds multiply, and there is no top to what they pay. Once a pick is on the slip, the bets it already settles turn gray: with exactly 24 life, every range of that player’s life. Picks that only go together, such as one player’s damage and attacks, pay less than two that have nothing to do with each other.`),
+          make('p', 'bz-about', `Put two to ${PARLAY_LEGS} picks on the slip from any page. They ride on one stake, and every one of them must come in. The odds multiply, up to ${MOST_TIMES} times the stake. Once a pick is on the slip, the bets it already settles turn gray: with exactly 24 life, every range of that player’s life. Picks that only go together, such as one player’s damage and attacks, pay less than two that have nothing to do with each other.`),
         );
         const cards = make('div', 'bz-cards');
         cards.append(...ready().map(specialCard));

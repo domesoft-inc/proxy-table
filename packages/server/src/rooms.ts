@@ -48,6 +48,8 @@ export type Presence = 'here' | 'away' | 'left' | 'bot';
 
 /** The highest player level a room passes on: an app may claim anything. */
 const MAX_LEVEL = 1_000_000;
+/** The same for a win streak. */
+const MAX_STREAK = 100_000;
 
 type CountedResult = GameResult & { seconds: number };
 
@@ -141,6 +143,8 @@ export class Room {
   private readonly levels = new WeakMap<Peer, number>();
   /** How evil each player says their deck is; only of those who share it, and of every computer player, as the host's app says. */
   private readonly evils = new WeakMap<Peer, number>();
+  /** How many games in a row each player says they have won; not there for none. */
+  private readonly streaks = new WeakMap<Peer, number>();
   private botOptions: BotOptions = { personalities: true, chat: true, cosmetics: true };
   /** The group's own lines for the computer players, as the host's app sent them. */
   private extraLines: ExtraLines = {};
@@ -476,8 +480,20 @@ export class Room {
     return now !== before;
   }
 
-  private sharedEvils(): [number, number][] {
-    return [...this.peers].flatMap(([seat, peer]): [number, number][] => (this.evils.has(peer) ? [[seat, this.evils.get(peer)!]] : [])).sort((a, b) => a[0] - b[0]);
+  /** True when what the room is told has changed. Anything that is no number of wins is none. */
+  setStreak(from: number, wins: unknown): boolean {
+    const peer = this.peers.get(from);
+    if (!peer) return false;
+    const before = this.streaks.get(peer) ?? 0;
+    const now = typeof wins === 'number' && wins >= 1 ? Math.min(MAX_STREAK, Math.floor(wins)) : 0;
+    if (now) this.streaks.set(peer, now);
+    else this.streaks.delete(peer);
+    return now !== before;
+  }
+
+  /** What is known of the players in the seats, by seat. */
+  private bySeat(known: WeakMap<Peer, number>): [number, number][] {
+    return [...this.peers].flatMap(([seat, peer]): [number, number][] => (known.has(peer) ? [[seat, known.get(peer)!]] : [])).sort((a, b) => a[0] - b[0]);
   }
 
   /** One of the built-in mats, a different one for each seat. */
@@ -604,7 +620,7 @@ export class Room {
    */
   private info(): { msg: AnyServerMsg; json: string } {
     const bots = this.game.mode === 'rules' ? { bots: this.bots.map(({ seat, bot }) => ({ seat, level: bot.level, quiet: bot.quiet, open: bot.open, persona: bot.persona })), botOptions: { ...this.botOptions }, booth: { ...this.booth.options } } : {};
-    const msg: AnyServerMsg = { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.spectators.size, ...(this.watchers.size === this.spectators.size ? {} : { watching: this.watchers.size }), ready: this.readySeats(), evil: this.sharedEvils(), ...bots, ...this.bookie.info };
+    const msg: AnyServerMsg = { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.spectators.size, ...(this.watchers.size === this.spectators.size ? {} : { watching: this.watchers.size }), ready: this.readySeats(), evil: this.bySeat(this.evils), streaks: this.bySeat(this.streaks), ...bots, ...this.bookie.info };
     const json = JSON.stringify(msg);
     if (this.lastInfo?.json !== json) this.lastInfo = { msg, json };
     return this.lastInfo;

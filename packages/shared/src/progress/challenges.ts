@@ -1,5 +1,5 @@
 // The challenge catalogue, how a board is dealt from it for a deck, and how a game moves it on.
-import { MANA, manaTotal, scoreOf, type Mana, type MatchStats } from './stats.js';
+import { MANA, countedOf, manaTotal, scoreOf, type Mana, type MatchStats } from './stats.js';
 
 /** What the board needs to know about the equipped deck. */
 export interface DeckProfile {
@@ -229,30 +229,33 @@ export function deal(slot: number, board: readonly Challenge[], deck: DeckProfil
   return card === undefined ? challenge : { ...challenge, card };
 }
 
-function valueOf(c: Challenge, t: { metric: string }, s: MatchStats): number {
+function valueOf(c: Challenge, t: { metric: string }, s: MatchStats, players: number): number {
   if (t.metric === 'card') return s.played[c.card ?? ''] ?? 0;
   if (t.metric === 'mana') return manaTotal(s);
   if (t.metric.startsWith('mana-')) return s.mana[t.metric.slice(5) as Mana] ?? 0;
-  if (t.metric === 'score') return scoreOf(s);
+  if (t.metric === 'score') return scoreOf(s, players);
   if (t.metric === 'wins') return 1;
   return (s as unknown as Record<string, number>)[t.metric] ?? 0;
 }
 
-/** The challenge after one game. */
-export function advance(c: Challenge, s: MatchStats, won: boolean): { challenge: Challenge; done: boolean } {
+/** The same for a challenge over many games, which no single game may finish with an endless combo. */
+const addedBy = (c: Challenge, t: { metric: string }, s: MatchStats, players: number): number => countedOf(t.metric, valueOf(c, t, s, players), players);
+
+/** The challenge after one game at a table of `players`. */
+export function advance(c: Challenge, s: MatchStats, won: boolean, players: number): { challenge: Challenge; done: boolean } {
   const t = templateOf(c);
   if (!t) return { challenge: c, done: false };
   let progress = c.progress;
   let done = false;
   if (t.also && t.shape === 'total') {
-    const first = Math.min(c.progress + valueOf(c, t, s), t.target);
-    const second = Math.min((c.progress2 ?? 0) + valueOf(c, t.also, s), t.also.target);
+    const first = Math.min(c.progress + addedBy(c, t, s, players), t.target);
+    const second = Math.min((c.progress2 ?? 0) + addedBy(c, t.also, s, players), t.also.target);
     return { challenge: { ...c, progress: first, progress2: second }, done: first >= t.target && second >= t.also.target };
   }
   if (t.also) {
     if (t.shape === 'win' && !won) return { challenge: c, done: false };
-    const first = Math.min(valueOf(c, t, s), t.target);
-    const second = Math.min(valueOf(c, t.also, s), t.also.target);
+    const first = Math.min(valueOf(c, t, s, players), t.target);
+    const second = Math.min(valueOf(c, t.also, s, players), t.also.target);
     // Both in one game; what is shown is the closest any one game has come.
     const better = first / t.target + second / t.also.target > c.progress / t.target + (c.progress2 ?? 0) / t.also.target;
     return { challenge: better ? { ...c, progress: first, progress2: second } : c, done: first >= t.target && second >= t.also.target };
@@ -266,8 +269,7 @@ export function advance(c: Challenge, s: MatchStats, won: boolean): { challenge:
     if (won) progress += 1;
     done = progress >= t.target;
   } else {
-    const value = valueOf(c, t, s);
-    progress = t.shape === 'total' ? progress + value : Math.max(progress, value);
+    progress = t.shape === 'total' ? progress + addedBy(c, t, s, players) : Math.max(progress, valueOf(c, t, s, players));
     done = progress >= t.target;
   }
   return { challenge: { ...c, progress: Math.min(progress, t.target) }, done };
