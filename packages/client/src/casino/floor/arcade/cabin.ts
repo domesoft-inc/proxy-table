@@ -2,7 +2,7 @@
 // looks over your shoulder. A game is a plain state, a `tick` that moves it on and a `draw` that shows
 // it: the others are sent the state and draw it themselves.
 import * as THREE from 'three';
-import { ARCADE, ARCADE_CHEST_HOURS, arcadeChest, arcadeChestWait, arcadePays, arcadeStars, type ArcadeGame } from '@proxytable/shared';
+import { ARCADE, ARCADE_CHEST_HOURS, arcadeChest, arcadeChestWait, arcadePays, arcadeStars, bestOf, type ArcadeGame } from '@proxytable/shared';
 import { act, onProfile, profile } from '../../../progress/profile.js';
 import { button, make } from '../../../progress/ui.js';
 import { clock as clockOf } from '../../prize.js';
@@ -47,6 +47,12 @@ export interface Arcade<S extends Round> {
   place: { x: number; z: number; yaw: number };
   /** Whether what another player sent is whole, where its shape alone does not say so. */
   whole?(s: S): boolean;
+  /** More to choose under the prizes; `again` draws the whole panel anew. */
+  extras?(again: () => void): HTMLElement;
+  /** Keys it wants besides the usual ones (KeyboardEvent.code). */
+  keys?(): readonly string[];
+  /** Before a play is paid for: gets things ready, or says why it cannot be played. */
+  ready?(): Promise<string | null>;
   /** Called when a round starts and when the player leaves: for music. */
   play?(on: boolean): void;
 }
@@ -140,6 +146,8 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
       const why = make('p', 'cs-arcade-why');
       why.setAttribute('aria-live', 'polite');
 
+      let more: HTMLElement | undefined;
+      let trouble = '';
       const waits = (): number => arcadeChestWait(profile().arcadeChests, game, Date.now());
       /** What the top goal says of its chest: that it gives one, or when it does again. */
       const chestSays = make('span', 'cs-arcade-chest');
@@ -151,7 +159,7 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
       }
       function menu(): void {
         sayChest();
-        const best = profile().casinoStats?.[game]?.best ?? 0;
+        const best = bestOf(game, profile().casinoStats?.[game]);
         const go = button('cs-spin cs-arcade-go', `${ended ? 'Play again' : 'Play'} · ${cost} Pizza Rolls`, () => void begin());
         go.disabled = busy;
         const prizes = make('div', 'cs-arcade-goals');
@@ -162,17 +170,33 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
           prizes.append(chip);
         });
         const head = ended ? `${n(ended.score)} point${ended.score === 1 ? '' : 's'}${ended.best ? ', your best yet!' : '.'} ${ended.stars === 1 ? `You got your ${n(ended.prize)} Pizza Rolls back.` : ended.prize ? `You won ${n(ended.prize)} Pizza Rolls${ended.chest ? ' and a chest! It is in your Inventory.' : '!'}` : `${STARS[0]} needs ${n(goals[0])}.`}` : title;
-        box.replaceChildren(make('b', 'cs-arcade-title', head), make('p', 'cs-arcade-how', it.how), prizes, go, make('small', '', `${n(profile().rolls)} Pizza Rolls${best ? ` · Your best: ${n(best)}` : ''}`), why, ...testRefill());
+        more ??= it.extras?.(menu);
+        if (!busy) why.textContent = trouble;
+        box.replaceChildren(make('b', 'cs-arcade-title', head), make('p', 'cs-arcade-how', it.how), prizes, ...(more ? [more] : []), go, make('small', '', `${n(profile().rolls)} Pizza Rolls${best ? ` · Your best: ${n(best)}` : ''}`), why, ...testRefill());
       }
 
       async function begin(): Promise<void> {
         if (busy || mine) return;
         busy = true;
+        trouble = '';
+        if (it.ready) {
+          why.textContent = 'Getting it ready…';
+          const go = box.querySelector<HTMLButtonElement>('.cs-arcade-go');
+          if (go) go.disabled = true;
+          trouble = (await it.ready()) ?? '';
+          if (gone) return;
+          if (trouble) {
+            busy = false;
+            menu();
+            return deny();
+          }
+        }
         const came = await act({ k: 'arcade', game });
         busy = false;
         if (gone) return;
         if (!came.ok) {
-          why.textContent = came.reason ?? 'That did not go through.';
+          trouble = came.reason ?? 'That did not go through.';
+          menu();
           deny();
           return;
         }
@@ -193,7 +217,7 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
         mine = null;
         it.play?.(false);
         const score = Math.round(s.score);
-        const before = profile().casinoStats?.[game]?.best ?? 0;
+        const before = bestOf(game, profile().casinoStats?.[game]);
         const stars = arcadeStars(game, score);
         settling = true;
         if (stars > 1) jingle(stars > 2);
@@ -205,7 +229,7 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
           if (gone) return;
           // Only what was really paid is said to be won.
           ended = came.ok ? { score, stars, prize: arcadePays(game, stars), best: score > before, chest: !!came.chest } : { score, stars: 0, prize: 0, best: false, chest: false };
-          if (!came.ok) why.textContent = came.reason ?? 'That did not go through.';
+          trouble = came.ok ? '' : came.reason ?? 'That did not go through.';
           menu();
           host.purse();
         });
@@ -223,6 +247,7 @@ export function arcadeStand<S extends Round>(game: ArcadeGame, title: string, it
         view: () => it.view(host, mine),
         stand: () => it.place,
         held: keys,
+        claims: (code) => !!mine && !!it.keys?.().includes(code),
         press(e) {
           if (e.button) return;
           down = press = true;

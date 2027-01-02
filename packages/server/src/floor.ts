@@ -1,6 +1,6 @@
 // The casino floor: passes each walker's place, and what their machine shows, on to the others. Held in memory only, and gone with
 // the connection.
-import { FLOOR_LOOK_MAX, FLOOR_TVS, LAST_BETS_MS, VIDEO_ID, spinRoulette, type FloorServerMsg, type FloorShow, type FloorWalker } from '@proxytable/shared';
+import { FLOOR_LOOK_MAX, FLOOR_TVS, LAST_BETS_MS, VIDEO_ID, readCard, spinRoulette, type FloorServerMsg, type FloorShow, type FloorWalker, type ScoreCard } from '@proxytable/shared';
 import { realTimers, type Timers } from './clock.js';
 import { cleanText } from './validate.js';
 
@@ -29,6 +29,8 @@ export class FloorHall {
   /** The machines whose wheel is about to be spun. */
   private readonly spinning = new Set<number>();
   private made = 0;
+  /** Each walker's numbers for the monitors: passed on, and forgotten when they go. */
+  private readonly scores = new Map<FloorSocket, ScoreCard>();
   /** What is on each TV, and when it was put on. */
   private readonly videos = new Map<number, { v: string; title: string; by: string; from: number }>();
 
@@ -44,6 +46,14 @@ export class FloorHall {
       if (show) this.shows.set(conn, show);
       else this.shows.delete(conn);
       this.tell(conn, { t: 'floorShow', id: walker.id, show });
+      return true;
+    }
+    if (m.a === 'scores') {
+      const walker = this.walkers.get(conn);
+      const scores = readCard(m.scores);
+      if (!walker || !scores) return false;
+      this.scores.set(conn, scores);
+      this.tell(conn, { t: 'floorScores', id: walker.id, scores });
       return true;
     }
     if (m.a === 'spin') {
@@ -79,6 +89,7 @@ export class FloorHall {
       const walker: FloorWalker = { id: ++this.made, name, ...look, x, z, yaw, game: null };
       conn.send({ t: 'floorIn', you: walker.id, walkers: [...this.walkers.values()] });
       for (const [other, show] of this.shows) conn.send({ t: 'floorShow', id: this.walkers.get(other)!.id, show });
+      for (const [other, scores] of this.scores) conn.send({ t: 'floorScores', id: this.walkers.get(other)!.id, scores });
       for (const at of this.videos.keys()) this.tellVideo(conn, at);
       this.walkers.set(conn, walker);
       this.tell(conn, { t: 'floorAt', walker });
@@ -122,6 +133,7 @@ export class FloorHall {
     if (!walker) return;
     this.walkers.delete(conn);
     this.shows.delete(conn);
+    this.scores.delete(conn);
     if (!this.walkers.size) this.videos.clear();
     this.tell(conn, { t: 'floorOut', id: walker.id });
   }

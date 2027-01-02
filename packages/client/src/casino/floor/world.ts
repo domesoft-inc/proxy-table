@@ -7,8 +7,9 @@ import ogreRoom from '../art/ogre/room.svg';
 import wheelRoom from '../art/wheel-room.svg';
 import { fountain } from './fountain.js';
 import { furnish } from './furniture.js';
-import { BULB, chase, GOLD, make3d } from './kit.js';
+import { BULB, chase, DARK, GOLD, make3d } from './kit.js';
 import { buildMachine, type Moving } from './machines.js';
+import { monitors, type Monitors } from './monitors.js';
 import { neonLines } from './neon.js';
 import { carpet, marbled, neon, picture, wallpaper } from './paint.js';
 import { COLUMNS, HALL, PLOTS, STATIONS, STATUE, type Station } from './plan.js';
@@ -31,12 +32,14 @@ export interface World {
   look(camera?: THREE.PerspectiveCamera): void;
   /** `t` is the time in seconds; everything that turns or blinks follows it. */
   move(t: number): void;
+  /** The scores beside the machines. */
+  monitors: Monitors;
   /** The machines that are played where they stand (play.ts). */
   stands: ReadonlyMap<Station, { group: THREE.Group; stand: Stand }>;
 }
 
 /** Takes a second or more, in which the page goes on. */
-export async function buildWorld(renderer: THREE.WebGLRenderer): Promise<World> {
+export async function buildWorld(renderer: THREE.WebGLRenderer, nameOf: (kind: string) => string | undefined): Promise<World> {
   const pause = breaks();
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0a0408');
@@ -93,6 +96,11 @@ export async function buildWorld(renderer: THREE.WebGLRenderer): Promise<World> 
   const stone = new THREE.MeshStandardMaterial({ color: '#7a1f33', roughness: 0.25, metalness: 0.15 });
   for (const [x, z] of COLUMNS) {
     cylinder(0.42, 0.46, H, stone, x, H / 2, z, 28);
+    // The TVs are heard everywhere: two loudspeakers on each column.
+    for (const side of [-1, 1]) {
+      box(0.34, 0.62, 0.26, DARK, x + side * 0.56, 4.2, z).rotation.y = side * 0.5;
+      for (const [y, r] of [[4.06, 0.12], [4.36, 0.07]] as const) cylinder(r, r, 0.3, GOLD, x + side * 0.56, y, z, 20).rotation.set(Math.PI / 2, 0, side * -0.5);
+    }
     for (const [y, r, h] of [[0.25, 0.62, 0.5], [0.6, 0.53, 0.2], [H - 1, 0.55, 0.25], [H - 0.65, 0.68, 0.5]] as const) cylinder(r, r, h, GOLD, x, y, z, 28);
   }
 
@@ -240,6 +248,7 @@ export async function buildWorld(renderer: THREE.WebGLRenderer): Promise<World> 
     furnish(plot, group);
     scene.add(group);
   }
+  const boards = monitors(scene, STATIONS, nameOf);
   moving.push(chase);
   const move = (t: number): void => {
     for (const step of moving) step(t);
@@ -257,5 +266,5 @@ export async function buildWorld(renderer: THREE.WebGLRenderer): Promise<World> 
     for (const { group, room } of places) group.visible = !camera || sight.intersectsSphere(room);
     for (const child of scene.children) if (child.visible) child.updateMatrixWorld();
   };
-  return { scene, move, look, stands };
+  return { scene, move, look, stands, monitors: boards };
 }

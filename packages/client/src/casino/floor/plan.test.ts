@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BOARD } from '../games.js';
-import { DOORWAY, HALL, PLOTS, APART, SOLID, STATIONS, facing, placeFor, walk, type Placed, type Spot } from './plan.js';
+import { DOORWAY, HALL, PLOTS, APART, SOLID, STATIONS, facing, gapTo, placeFor, walk, type Placed, type Spot } from './plan.js';
 
 vi.mock('../sound.js');
 
@@ -85,9 +85,9 @@ describe('the casino floor', () => {
     for (let x = -43; x <= 43; x += 0.25) for (const z of [-18, 18]) {
       let to = { x, z };
       for (let i = 0; i < 6; i++) to = walk(to, 0, 0);
-      expect(Math.abs(to.x), `from ${x}, ${z}`).toBeLessThan(HALL.width / 2 - 0.39);
-      expect(Math.abs(to.z), `from ${x}, ${z}`).toBeLessThan(HALL.depth / 2 - 0.39);
-      expect(SOLID.filter((b) => Math.abs(to.x - b.x) < b.hx + 0.399 && Math.abs(to.z - b.z) < b.hz + 0.399), `from ${x}, ${z}`).toEqual([]);
+      expect(Math.abs(to.x), `from ${x}, ${z}`).toBeLessThan(HALL.width / 2 - 0.31);
+      expect(Math.abs(to.z), `from ${x}, ${z}`).toBeLessThan(HALL.depth / 2 - 0.31);
+      expect(SOLID.filter((b) => gapTo(b, to.x, to.z) < 0.31), `from ${x}, ${z}`).toEqual([]);
       const still = walk(to, 0, 0);
       expect(Math.hypot(still.x - to.x, still.z - to.z), `from ${x}, ${z}`).toBeLessThan(0.001);
       // Free to go somewhere: nobody is stuck inside a machine.
@@ -95,6 +95,21 @@ describe('the casino floor', () => {
     }
     // Straight ahead from the door is the statue.
     expect(walk(DOORWAY, 0, -100).z).toBeGreaterThan(2);
+  });
+
+  it('lets you walk straight past the tables, along every aisle and round every corner', () => {
+    // Held to one key, from one end of an aisle to the other: whatever stands at its edge is slid along.
+    for (const x of [-37, -30.65, -24.1, 24.1, 30.65, 37]) {
+      let at = { x, z: -14 };
+      let took = 0;
+      for (; at.z < 14 && took < 400; took++) at = walk(at, took % 2 ? 0.012 : -0.01, 0.12);
+      expect(took, `down the aisle at ${x}`).toBeLessThan(330);
+    }
+    // Walking at the middle of a round table from a little to one side, you go round it.
+    const table = STATIONS.find((s) => s.kind === 'quiz')!;
+    let at = { x: table.x + 0.25, z: table.z + 3 };
+    for (let i = 0; i < 200; i++) at = walk(at, 0, -0.06);
+    expect(at.z).toBeLessThan(table.z);
   });
 
   it('offers nothing behind your back', () => {

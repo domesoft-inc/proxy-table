@@ -1,5 +1,5 @@
 // The casino's games: what the board lists and what stands on the floor.
-import type { CasinoGame } from '@proxytable/shared';
+import { bestOf, isArcade, type CasinoGame } from '@proxytable/shared';
 import { profile } from '../progress/profile.js';
 import { openAirHockey } from './airHockey.js';
 import { openArcade } from './arcade.js';
@@ -206,7 +206,8 @@ export function recordOf(game: Pick<Choice, 'stats'>): string {
   if (!game.stats || !totals?.plays) return '';
   const net = totals.gained - totals.spent;
   const count = `${played(game.stats)}: ${n(totals.plays)}`;
-  if (totals.best) return `${count} · Your best: ${n(totals.best)}`;
+  const best = isArcade(game.stats) ? bestOf(game.stats, totals) : 0;
+  if (best) return `${count} · Your best: ${n(best)}`;
   // Only where something was staked is there an up or a down.
   return totals.spent ? `${count} · ${net < 0 ? 'Down' : 'Up'} ${n(Math.abs(net))} Pizza Rolls` : count;
 }

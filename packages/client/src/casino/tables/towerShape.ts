@@ -23,6 +23,9 @@ export function floorAt(floor: number, top: number): { y: number; r: number } {
   return { y: FOOT + (floor / top) * highOf(top), r: radius(Math.min(parts - 1, Math.floor(floor / DOOR)), parts) };
 }
 
+/** How far round the tower its floors lead, from the foot up to `floor`: the way up winds. */
+export const windOf = (floor: number, top: number): number => (floor / top) * Math.PI * 2 * (1.2 + top * 0.035);
+
 /** The same numbers each time, so that the tower is the same for everyone. */
 const seeded = (seed: number) => (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
 

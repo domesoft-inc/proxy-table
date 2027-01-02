@@ -15,8 +15,10 @@ export { CARDS_KEPT, ITEM_CHANCE, MAX_DROPS, MONEY_CHANCE, SCORE_PER_CARD, SCRAT
 export { WHEEL_BETS, WHEEL_PRIZES, hiloPays, winningRanks, type Guess, type HiLo } from './games.js';
 export { FIRST_GROUP, ROULETTE_GROUPS, ROULETTE_SPOTS, WHEEL_NUMBERS, isPocket, rouletteColour, roulettePays, rouletteStake, spinRoulette, type RouletteBet } from './roulette.js';
 export { POKER_PAYS, pokerRank, pokerWin, type PokerHand } from './poker.js';
-export { ARCADE, ARCADE_CHEST_HOURS, HORSES, HORSE_MOST, arcadeChest, arcadeChestWait, arcadePays, arcadeStars, horseBet, horsePays, isArcade, type ArcadeGame } from './arcade.js';
+export { ARCADE, bestOf, ARCADE_CHEST_HOURS, HORSES, HORSE_MOST, arcadeChest, arcadeChestWait, arcadePays, arcadeStars, horseBet, horsePays, isArcade, type ArcadeGame } from './arcade.js';
 export { CLAW_COST, clawOdds, type Grab } from './claw.js';
+export { BROKE_MS, LATE_MS, LOANS, LOAN_MS, LOAN_MOST, debtOf, growsIn, isLate, loanKind, loanStart, owedOn, type Loan, type LoanId } from './loans.js';
+export { DEBT_KIND, SCORE_KIND, measureOf, rank, readCard, scoreCard, scoreKey, type Measure, type Ranked, type ScoreCard } from './scores.js';
 export * from './profile.js';
 export * from './state.js';
 export * from './stats.js';

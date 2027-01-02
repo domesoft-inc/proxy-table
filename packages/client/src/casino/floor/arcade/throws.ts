@@ -1,11 +1,13 @@
 // The arcade games you throw at: Buzzer Beater (hoops, on NBA night), Hail Mary Heat (footballs through rings) and
 // Lucky Lane (balls rolled up a ramp). Aim with the mouse; how long you hold is how hard you throw.
 import * as THREE from 'three';
-import { blip, clack, plop, rise, strike } from '../../sound.js';
+import { blip, clack, jingle, plop, rise, strike } from '../../sound.js';
 import { CHROME, DARK, GOLD, WOOD, glow, paint, type Kit } from '../kit.js';
+import { spray } from '../motion.js';
 import { fitText, painted } from '../paint.js';
 import { corners, frame, live, type Host, type Offer } from '../play.js';
 import { arcadeStand, type Hand, type Round } from './cabin.js';
+import { BALLS, LINE, PLANE, RINGS, TOUCHDOWN, defenders, kickoff, pass, play, quarter, ringAt, type Passing } from './passing.js';
 import { TAU, bulbs, clamp, flatten, marquee } from './shell.js';
 
 const G = 9.8;
@@ -258,11 +260,15 @@ export function hoops(kit: Kit, group: THREE.Group, offer: Offer): void {
 
 // ---- Hail Mary Heat --------------------------------------------------------------------------------
 
-const RINGS = [{ x: -0.62, y: 1.55, r: 0.26, pay: 10 }, { x: 0.62, y: 1.62, r: 0.24, pay: 10 }, { x: 0, y: 2.05, r: 0.22, pay: 20 }, { x: 0, y: 2.72, r: 0.18, pay: 40 }] as const;
+const disc2 = (g: CanvasRenderingContext2D, x: number, y: number, r: number, colour: string): void => {
+  g.fillStyle = colour;
+  g.beginPath();
+  g.arc(x, y, r, 0, TAU);
+  g.fill();
+};
 export function gridiron(kit: Kit, group: THREE.Group, offer: Offer): void {
   const w = 2.3;
   const BACK = -1.75;
-  const PLANE = -1.35;
   const turf = new THREE.MeshStandardMaterial({ roughness: 0.95, map: painted(256, 512, (g) => {
     for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#2f8a45' : '#277a3b'; g.fillRect(0, i * 64, 256, 64); }
     g.fillStyle = '#ffffff';
@@ -315,64 +321,101 @@ export function gridiron(kit: Kit, group: THREE.Group, offer: Offer): void {
     group.add(m);
     return m;
   };
-  const balls = Array.from({ length: 6 }, ball);
+  const balls = Array.from({ length: 4 }, ball);
   const ready = ball();
-  const place = (i: number, time: number): number => RINGS[i]!.x + (i === 3 ? Math.sin(time * 1.2) * 0.65 : i === 2 ? Math.sin(time * 0.8 + 1) * 0.35 : 0);
+  // The defenders: painted players on rails, arms up, in the other team's colours.
+  const shirt = new THREE.MeshStandardMaterial({ roughness: 0.6, transparent: true, alphaTest: 0.4, side: THREE.DoubleSide, map: painted(256, 640, (g) => {
+    g.lineJoin = g.lineCap = 'round';
+    const limb = (colour: string, wide: number, ...at: number[]): void => {
+      g.strokeStyle = colour;
+      g.lineWidth = wide;
+      g.beginPath();
+      for (let i = 0; i < at.length; i += 2) g.lineTo(at[i]!, at[i + 1]!);
+      g.stroke();
+    };
+    for (const s of [-1, 1]) {
+      limb('#f4f4f4', 50, 128 + s * 32, 390, 128 + s * 44, 500, 128 + s * 40, 600);
+      limb('#8d1430', 30, 128 + s * 42, 540, 128 + s * 40, 606);
+      limb('#16161c', 34, 128 + s * 34, 618, 128 + s * 58, 620);
+      limb('#8d1430', 44, 128 + s * 62, 226, 128 + s * 84, 150);
+      limb('#a86a45', 30, 128 + s * 84, 146, 128 + s * 78, 66);
+      disc2(g, 128 + s * 78, 44, 22, '#f4f4f4');
+    }
+    g.fillStyle = '#b3122c';
+    g.beginPath();
+    g.roundRect(52, 196, 152, 210, 40);
+    g.fill();
+    g.fillStyle = '#ffffff';
+    fitText(g, '66', 128, 300, 110, 110);
+    disc2(g, 128, 140, 52, '#8d1430');
+    g.fillStyle = '#ffffff';
+    g.fillRect(119, 88, 18, 50);
+    limb('#d8d8e0', 9, 84, 156, 172, 156);
+    limb('#d8d8e0', 9, 88, 176, 168, 176);
+  }) });
+  const men = [0, 1].map(() => {
+    const m = live(new THREE.Mesh(new THREE.PlaneGeometry(0.5, 1.25), shirt));
+    group.add(m);
+    return m;
+  });
+  kit.box(w - 0.14, 0.03, 0.05, CHROME, 0, 0.74, LINE);
+  // The balls still to throw stand in a rack at your left.
+  const rack = Array.from({ length: BALLS }, (_, i) => {
+    const m = live(new THREE.Mesh(shape, skin));
+    m.scale.setScalar(0.52);
+    m.position.set(-0.98 + (i % 2) * 0.085, 0.86 + Math.floor(i / 2) * 0.1, 0.55);
+    group.add(m);
+    return m;
+  });
+  kit.box(0.2, 1.05, 0.02, CHROME, -0.94, 1.32, 0.46);
+  const burst = spray(group, new THREE.Vector3(0, 2.4, -1), 1.2);
+  const drive = Array.from({ length: 4 }, (_, i) => {
+    const material = glow('#5cf08a', 1.3).clone();
+    live(kit.mesh(new THREE.SphereGeometry(0.035, 14, 10), material, 0.72 + i * 0.09, 3.12, BACK + 0.1));
+    return material;
+  });
   let t = 0;
-  offer(arcadeStand<Throwing & { lit: number[] }>('gridiron', 'Hail Mary Heat', {
-    how: 'Point at a ring and press to throw. The ball takes a moment to get there, so lead the rings that move. Hitting the lit ring pays double.',
-    fresh: () => ({ score: 0, left: 45, over: false, say: 'Throw!', balls: [], pull: -1, aim: [0, 2], time: 0, streak: 0, lit: [0, 0, 0, 0] }),
+  let downs = 0;
+  offer(arcadeStand<Passing>('gridiron', 'Hail Mary Heat', {
+    how: `You have ${BALLS} footballs. Point at a ring and click to throw; the ball takes a moment to get there, so lead the rings that move. Now and then a ring you already have flashes: it pays double, if the ball gets there before it goes dark. Hit the same ring twice in a row and it pays less and less. Hit all four for a TOUCHDOWN: +${TOUCHDOWN}. From the second quarter defenders knock down what flies low.`,
+    fresh: () => kickoff(),
     place: { x: 0, z: 2.3, yaw: 0 },
     view: (host: Host) => frame(corners(-1.02, 1.02, 0.85, 3.25, -1.6, 0.8), new THREE.Vector3(0, 0.04, 1), host.aspect(), host.below()),
     tick(s, dt, hand) {
-      s.time += dt;
-      s.lit = s.lit.map((v) => Math.max(0, v - dt * 2));
       const ray = hand.ray();
       const k = (PLANE - ray.origin.z) / (ray.direction.z || -1);
       s.aim = [clamp(ray.origin.x + ray.direction.x * k, -1, 1), clamp(ray.origin.y + ray.direction.y * k, 0.9, 3.1)];
-      s.pull = Math.max(-1, s.pull - dt * 3);
-      if (hand.press && s.left > 0 && s.pull <= 0 && s.balls.length < 6) {
-        const air = 0.62;
-        const from = [0.12, 1.25, 1.35];
-        s.balls.push([...from, (s.aim[0]! - from[0]!) / air, (s.aim[1]! - from[1]! + 0.5 * G * 0.45 * air * air) / air, (PLANE - from[2]!) / air, 0, 0]);
-        s.pull = 1;
+      const q = quarter(s);
+      if (hand.press && pass(s)) {
         plop();
+        if (quarter(s) !== q) s.say = `${['', '2nd', '3rd', '4th'][quarter(s)]} quarter`;
       }
-      for (const b of s.balls) {
-        const was = b[2]!;
-        b[4]! -= G * 0.45 * dt;
-        b[0]! += b[3]! * dt;
-        b[1]! += b[4]! * dt;
-        b[2]! += b[5]! * dt;
-        b[6]! += dt;
-        if (was > PLANE && b[2]! <= PLANE) {
-          const at = RINGS.findIndex((r, i) => Math.hypot(b[0]! - place(i, s.time), b[1]! - r.y) < r.r - 0.035);
-          if (at >= 0) {
-            const twice = Math.floor(s.time / 6) % 4 === at ? 2 : 1;
-            s.streak += 1;
-            s.score += RINGS[at]!.pay * twice;
-            s.lit[at] = 1;
-            s.say = `${twice > 1 ? 'Double! ' : ''}+${RINGS[at]!.pay * twice}`;
-            if (twice > 1) rise(4);
-            else blip();
-          } else {
-            s.streak = 0;
-            strike(0.3);
-          }
-        }
-        if (b[2]! < BACK + 0.15) { b[2] = BACK + 0.15; b[5] = 0.7; b[3]! *= 0.3; b[4]! *= 0.2; }
-        if (b[1]! < 0.82) { b[1] = 0.82; b[4]! *= -0.3; b[3]! *= 0.8; }
+      for (const what of play(s, dt)) {
+        if (what === 'touchdown') jingle(true);
+        else if (what === 'double') rise(4);
+        else if (what === 'hit') blip();
+        else if (what === 'caught') clack();
+        else strike(0.3);
       }
-      s.balls = s.balls.filter((b) => b[6]! < 1.7);
-      if (s.left <= 0 && !s.balls.length) s.over = true;
     },
     draw(s, dt) {
       t += dt;
       const time = s?.time ?? t;
+      const q = s ? quarter(s) : 1;
       rings.forEach(({ g, material }, i) => {
-        g.position.set(place(i, time), RINGS[i]!.y, PLANE);
-        const hot = Math.floor(time / 6) % 4 === i;
-        material.emissiveIntensity = (hot ? 1.5 + Math.sin(t * 12) : 0.5) + (s?.lit[i] ?? 0) * 3;
+        const { x, y } = ringAt(i, time, q);
+        g.position.set(x, y, PLANE);
+        const hot = s ? s.hot === i : Math.floor(time / 2) % 4 === i;
+        // What was just hit is covered, and dim.
+        material.emissiveIntensity = (hot ? 1.5 + Math.sin(t * 12) : s?.last === i ? 0.12 : 0.5) + (s?.lit[i] ?? 0) * 3;
+      });
+      const at = defenders(time, q);
+      men.forEach((m, i) => {
+        const x = at[i];
+        m.visible = x !== undefined;
+        const up = s?.caught[i] ?? 0;
+        m.position.set(x ?? 0, 1.36 + Math.sin(Math.min(1, up) * Math.PI) * 0.16 + Math.abs(Math.sin(time * 7 + i)) * 0.02, LINE);
+        m.rotation.z = Math.sin(time * 7 + i) * 0.04;
       });
       balls.forEach((m, i) => {
         const b = s?.balls[i];
@@ -382,10 +425,17 @@ export function gridiron(kit: Kit, group: THREE.Group, offer: Offer): void {
         m.lookAt(group.localToWorld(new THREE.Vector3(b[0]! + b[3]!, b[1]! + b[4]!, b[2]! + b[5]!)));
         m.rotateZ(b[6]! * 14);
       });
-      ready.visible = !s || (s.pull <= 0 && s.left > 0);
+      const inHand = !s || (s.snap <= 0 && s.left > 0 && s.stock > 0);
+      ready.visible = inHand;
       ready.position.set(0.12, 1.2, 1.35);
       ready.rotation.set(-0.35, s ? -s.aim[0]! * 0.4 : 0, 0);
-      show(s ? String(s.score) : 'THROW', s ? String(Math.ceil(s.left)) : '');
+      // One of them is in your hand.
+      rack.forEach((m, i) => void (m.visible = i < (s ? s.stock - (inHand ? 1 : 0) : BALLS)));
+      drive.forEach((m, i) => void (m.emissiveIntensity = s?.drive[i] ? 2 : 0.08));
+      if (s && s.downs > downs) burst.go(26);
+      downs = s?.downs ?? 0;
+      burst.move(dt);
+      show(s ? String(s.score) : 'THROW', s ? `×${s.stock}` : '');
     },
   }));
 }

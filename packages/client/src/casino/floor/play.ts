@@ -78,6 +78,8 @@ export interface Played {
   key?(code: string): boolean;
   /** Keys held down that the game follows (KeyboardEvent.code). */
   held?: Set<string>;
+  /** Whether this key is the game's now, whatever else it does in the hall. */
+  claims?(code: string): boolean;
   /** The server's word on the shared wheel. */
   heard?(msg: { ms?: number; at?: number }): void;
   /** Pizza Rolls already paid but not yet shown. */

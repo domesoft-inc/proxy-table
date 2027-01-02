@@ -4,11 +4,12 @@ import * as THREE from 'three';
 import { BELL, DOOR, SUBJECTS, doorAt, type TowerView } from '@proxytable/shared/tables';
 import { GOLD, WOOD, glow, paint } from '../floor/kit.js';
 import { fitText } from '../floor/paint.js';
+import { motionLevel } from '../../ui/motion.js';
 import { bell, deny, flip, plop, register, rise } from '../sound.js';
 import { lines, paper, parchment } from './paper.js';
 import type { Thing, V3 } from './pieces.js';
 import { COLOURS, around, boxFrom, fromSeat, ring, tag, type Seen, type TableSet } from './set.js';
-import { LANE, floorAt, tower } from './towerShape.js';
+import { LANE, floorAt, tower, windOf } from './towerShape.js';
 import { TOP, group3, roundTable } from './wares.js';
 
 const R = 1.12;
@@ -139,17 +140,26 @@ const before = (yaw: number, r: number, side: number, up: number): V3 => {
 const LEAN = 1.12;
 /** Whose climb is watched. */
 const climber = (s: Seen<TowerView>): number => (s.v.phase === 'bell' && s.seat !== null ? s.seat : s.v.turn);
-/** How high the papers hang: they wait where they were while an answer is read. */
-const liftOf = (s: Seen<TowerView>): number => {
-  const { v } = s;
+/** A wizard's place round the tower: everyone begins on their own side of it and winds up from there. */
+const windsAt = (s: Seen<TowerView>, i: number): number => place(i, s.n || s.v.at.length).yaw + windOf(s.v.at[i]!, s.v.top);
+/** Seconds an answer is looked at before the climb begins, and how long the climb takes. */
+const READ_S = 0.9;
+const CLIMB_S = 1.6;
+/** Where the papers hang: before the climber, with whom they go up and round. */
+const papersAt = (s: Seen<TowerView>): { yaw: number; up: number } => {
   const who = climber(s);
-  return Math.max(0, floorAt(v.phase === 'show' || v.phase === 'over' ? v.was[who]! : v.at[who]!, v.top).y - floorAt(0, v.top).y);
+  return { yaw: windsAt(s, who), up: Math.max(0, floorAt(s.v.at[who]!, s.v.top).y - floorAt(0, s.v.top).y) };
 };
-function ask(s: Seen<TowerView>, yaw: number): Thing[] {
+/** The eyes go after them, softly. */
+interface Follow { yaw: number; up: number; still: number; to: string }
+const nearest = (from: number, to: number): number => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
+function ask(s: Seen<TowerView>): Thing[] {
   const { v } = s;
-  const out: Thing[] = [];
+  const { yaw, up } = papersAt(s);
   const turn: V3 = [LEAN, yaw, 0];
-  const up = liftOf(s);
+  const papers: Thing[] = [];
+  // Together round the tower, and not before the answer has been seen.
+  const out = { push: (t: Thing): void => void papers.push({ ...t, wind: yaw, slow: CLIMB_S, wait: READ_S, hop: 0 }) };
   if (v.phase === 'pick') {
     const mine = s.mine;
     v.offer.forEach((subject, k) => {
@@ -157,9 +167,9 @@ function ask(s: Seen<TowerView>, yaw: number): Thing[] {
       out.push({ id: `offer${v.n}-${k}`, shape: `~offer:${subject}`, at: before(yaw, 0.8, side, up + 0.27), turn });
       if (mine) for (let level = 1; level <= 3; level++) out.push({ id: `dare${v.n}-${k}-${level}`, shape: `~dare:${level}:${SUBJECTS[subject]!.colour}`, at: before(yaw, 0.86, side + (level - 2) * 0.128, up + 0.13), turn, press: () => s.play({ subject, level }) });
     });
-    return out;
+    return papers;
   }
-  if (!v.q) return out;
+  if (!v.q) return papers;
   const { q } = v;
   out.push({ id: `q${q.n}`, shape: `~ask:${JSON.stringify([q.subject, q.level, q.ask, v.phase === 'show' && !v.told.some((a) => a >= 0) ? 0 : v.phase === 'bell' ? 1 : 0])}`, at: before(yaw, 0.76, 0, up + 0.305), turn });
   const told = v.phase === 'bell' && s.seat !== null ? v.told[s.seat]! : v.answer ?? -1;
@@ -170,7 +180,7 @@ function ask(s: Seen<TowerView>, yaw: number): Thing[] {
       ...(s.mine && (v.phase === 'ask' || v.phase === 'bell') ? { press: () => s.play({ answer: i }) } : {}),
     });
   });
-  return out;
+  return papers;
 }
 const MARK: Record<string, readonly [string, string]> = { '': ['#fff6dc', '#2b1a10'], mine: ['#ffe27a', '#2b1a10'], right: ['#43c96a', '#06240f'], wrong: ['#e05246', '#fff4ec'] };
 
@@ -241,17 +251,24 @@ export const TOWER_SET: TableSet<TowerView> = {
     const at = v?.at ?? [0, 0, 0];
     const mine = s?.seat ?? null;
     const many = at.length;
-    at.forEach((floor, i) => {
-      // Whoever plays sees everyone on their own side of the tower, themselves in the middle.
-      const beside = mine === null ? 0 : ((i - mine + many + Math.floor((many - 1) / 2)) % many) - Math.floor((many - 1) / 2);
-      const yaw = mine === null ? place(i, many).yaw : place(mine, s!.n).yaw + beside * 0.5;
-      const { r, y } = floorAt(floor, top);
-      const { x, z } = ring(yaw, r + LANE);
+    const taken: V3[] = [];
+    // Whose climb is watched keeps to the wall; who would fly into another flies farther out.
+    const first = s && v ? climber(s) : 0;
+    const order = at.map((_, i) => (i + first) % many);
+    for (const i of order) {
+      const floor = at[i]!;
+      const yaw = place(i, many).yaw + windOf(floor, top);
+      const { y } = floorAt(floor, top);
+      let r = floorAt(floor, top).r + LANE;
+      while (taken.some(([x, h, z]) => Math.hypot(ring(yaw, r).x - x, (y - h) * 0.7, ring(yaw, r).z - z) < 0.13)) r += 0.04;
+      const { x, z } = ring(yaw, r);
+      taken.push([x, y, z]);
+      const climb = { wind: yaw, slow: CLIMB_S, wait: s ? READ_S : 0, hop: 0.02 };
       const now = !!s && !!v && v.phase !== 'bell' && s.turn.includes(i);
-      out.push({ id: `w${i}`, shape: `wizard:${i}`, at: [x, y, z], turn: [0, yaw, 0], hop: 0.02, slow: 1.5, size: now ? 1.25 : 1.05 });
-      if (s && v && i !== mine) out.push({ id: `n${i}`, shape: `tag:${s.name(i)}|floor ${floor}|${now ? '#ffd23f' : COLOURS[i]}|0.17`, at: [ring(yaw, r + LANE + 0.03).x, y + 0.205, ring(yaw, r + LANE + 0.03).z], slow: 1.5 });
-    });
-    if (s && v && s.phase === 'playing') out.push(...ask(s, place(mine ?? 0, s.n || 2).yaw));
+      out.push({ id: `w${i}`, shape: `wizard:${i}`, at: [x, y, z], turn: [0, yaw, 0], ...climb, size: now ? 1.25 : 1.05 });
+      if (s && v && i !== mine) out.push({ id: `n${i}`, shape: `tag:${s.name(i)}|floor ${floor}|${now ? '#ffd23f' : COLOURS[i]}|0.17`, at: [ring(yaw, r + 0.03).x, y + 0.205, ring(yaw, r + 0.03).z], ...climb });
+    }
+    if (s && v && s.phase === 'playing') out.push(...ask(s));
     return out;
   },
   score: (s, i) => `${s.v.at[i]} of ${s.v.top}`,
@@ -265,14 +282,33 @@ export const TOWER_SET: TableSet<TowerView> = {
     return doorAt(v, s.seat!) === null ? 'Pick a subject, and how much you dare' : 'A door: it only opens to a right answer';
   },
   view(s) {
-    const yaw = place(s.seat ?? 0, s.n || 1).yaw;
     const { top } = s.v;
-    if (s.angle === 'far') return { points: boxFrom(yaw, -0.45, 0.45, TOP, floorAt(top, top).y + 0.42, -0.45, 0.45), way: new THREE.Vector3(Math.sin(yaw), 0.16, Math.cos(yaw)) };
-    const up = s.phase === 'playing' ? liftOf(s) : 0;
+    const home = place(s.seat ?? 0, s.n || 1).yaw;
+    if (s.angle === 'far') return { points: boxFrom(home, -0.45, 0.45, TOP, floorAt(top, top).y + 0.42, -0.45, 0.45), way: new THREE.Vector3(Math.sin(home), 0.16, Math.cos(home)) };
+    const { yaw, up } = (s.ui.follow as Follow | undefined) ?? (s.phase === 'playing' ? papersAt(s) : { yaw: home, up: 0 });
     const points = [...boxFrom(yaw, -0.62, 0.62, TOP + up, TOP + up + 0.3, 0.8, 0.9), ...boxFrom(yaw, -0.25, 0.25, TOP + up + 0.35, TOP + up + 1, 0.3, 0.3)];
     return fromSeat(yaw, 2, points, TOP + up + 0.72);
   },
   angles: ['seat', 'far'],
+  // The eyes keep their place from one answer to the next.
+  keeps: true,
+  frame(s, dt) {
+    if (!s.v) return;
+    const to = s.phase === 'playing' ? papersAt(s) : { yaw: place(s.seat ?? 0, s.n || 1).yaw, up: 0 };
+    const key = `${to.yaw} ${to.up}`;
+    const now = (s.ui.follow ??= { ...to, still: 0, to: key }) as Follow;
+    if (motionLevel() !== 'full') return void Object.assign(now, to);
+    if (now.to !== key) {
+      // They wait as long as the climber does.
+      now.still = s.v.phase === 'show' ? READ_S : 0;
+      now.to = key;
+    }
+    now.still -= dt;
+    if (now.still > 0) return;
+    const part = 1 - Math.exp(-dt * 3.4);
+    now.yaw += (nearest(now.yaw, to.yaw) - now.yaw) * part;
+    now.up += (to.up - now.up) * part;
+  },
   place,
   rules: [
     `Fly up the tower by answering questions. On your turn pick one of three subjects and how hard the question may be: the harder, the more floors you climb if you are right. If you are wrong you sink back, except after an easy one. In a tower of 50 or 100 floors every answer counts for more.`,

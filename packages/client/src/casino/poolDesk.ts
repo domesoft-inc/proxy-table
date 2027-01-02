@@ -2,11 +2,10 @@
 // shot it is and the balls rolling. The room (billiards.ts) and the table in the 3D hall
 // (floor/playBilliards.ts) are both faces of this one. The server works out every shot of an online
 // game; this shows it by rolling the same shot again.
-import { BALL_R, FRAME_S, MAX_SPEED, POOL_SEATS, TABLE, freeSpot, groupFor, rack, roll, shoot, versionProtocol, type Ball, type Frame, type PoolServerMsg, type PoolState, type Shot } from '@proxytable/shared';
+import { BALL_R, FRAME_S, MAX_SPEED, POOL_SEATS, TABLE, freeSpot, groupFor, rack, roll, shoot, versionProtocol, type Ball, type Frame, type PoolAim, type PoolServerMsg, type PoolState, type Shot } from '@proxytable/shared';
 import { findServer } from '../net/serverAddress.js';
-import { myPlayerId } from '../progress/profile.js';
+import { act, myPlayerId } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
-import { motionLevel } from '../ui/motion.js';
 import { clack, jingle, pocket, strike } from './sound.js';
 import { knownName } from './machine.js';
 import { keepKey, seatKey } from './tableKey.js';
@@ -15,10 +14,14 @@ import { keepKey, seatKey } from './tableKey.js';
 export const COLOURS = ['#f7f3e6', '#f4c20d', '#1d4fd8', '#d7262f', '#6b2fa0', '#e8730c', '#118a3c', '#7a1b24', '#111'];
 const NAME_KEY = 'proxytable:name';
 const RETRY_MS = 2000;
+/** How often the others are told how you aim, at the most. */
+const AIM_MS = 70;
 
 /** For a profile with no id (the testing screen): good for as long as the page is open. */
 let passing = '';
 const playerId = (): string => myPlayerId() ?? (passing ||= `guest-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`);
+
+const round = (v: number): number => Math.round(v * 1000) / 1000;
 
 interface Seated {
   state: PoolState;
@@ -54,6 +57,10 @@ export interface PoolTable {
   put(at: Spot): void;
   /** Strikes it that way, with a part of the full strength. */
   strike(way: Spot, power: number): void;
+  /** How another player stands to the shot that is theirs; null while there is nothing to see. */
+  readonly theirs: PoolAim | null;
+  /** Tells the others how you stand to yours: call it as often as you like. */
+  aiming(aim: PoolAim | null): void;
 }
 
 export interface PoolFace {
@@ -121,7 +128,7 @@ export function openDesk(body: HTMLElement, look: (table: PoolTable) => PoolFace
   // ---- the table ------------------------------------------------------------------------------
 
   /** The table on screen. `send` takes a shot; `again` racks for another game. */
-  function tableView(id: string, send: (shot: Shot) => void, again: () => void) {
+  function tableView(id: string, send: (shot: Shot) => void, again: () => void, tell: (aim: PoolAim | null) => void = () => {}) {
     const mine = view;
     let table: Seated | null = null;
     /** While a shot is rolling: newer news waits for it to finish. */
@@ -130,6 +137,9 @@ export function openDesk(body: HTMLElement, look: (table: PoolTable) => PoolFace
     /** Where the cue ball has been put, when it is in hand. */
     let placed: Spot | null = null;
     let sent = false;
+    let theirs: PoolAim | null = null;
+    let told = 'null';
+    let toldAt = 0;
     /** The seat that took the last shot seen. */
     let last: number | null = null;
 
@@ -146,6 +156,16 @@ export function openDesk(body: HTMLElement, look: (table: PoolTable) => PoolFace
       get rolling() { return rolling; },
       myShot,
       placing,
+      get theirs() { return rolling || myShot() ? null : theirs; },
+      aiming(aim) {
+        if (!myShot() || performance.now() - toldAt < AIM_MS) return;
+        const short = aim && { x: round(aim.x), y: round(aim.y), dx: round(aim.dx), dy: round(aim.dy), pull: round(aim.pull) };
+        const now = JSON.stringify(short);
+        if (now === told) return;
+        told = now;
+        toldAt = performance.now();
+        tell(short);
+      },
       cue: () => placed ?? (table && !table.state.balls[0]!.down ? table.state.balls[0]! : null),
       put(at) {
         if (placing() && freeSpot(table!.state.balls, at.x, at.y)) placed = at;
@@ -202,7 +222,10 @@ export function openDesk(body: HTMLElement, look: (table: PoolTable) => PoolFace
       const before = table?.state;
       table = next;
       rolling = null;
-      if (before && next.state.winner !== null && before.winner === null) jingle(true);
+      if (before && next.state.winner !== null && before.winner === null) {
+        jingle(true);
+        if (next.seat !== null && next.seat % 2 === next.state.winner) void act({ k: 'won', game: 'billiards' });
+      }
       paint();
       words();
     }
@@ -220,13 +243,15 @@ export function openDesk(body: HTMLElement, look: (table: PoolTable) => PoolFace
         return settle(next);
       }
       last = table?.shooter ?? null;
+      theirs = null;
+      told = 'null';
       placed = null;
       const balls = shot.from.map((b) => ({ ...b }));
       if (shot.x !== undefined) balls[0] = { x: shot.x, y: shot.y!, down: false };
       const frames = roll(balls, shot.vx, shot.vy, true).frames;
       shotNow = { vx: shot.vx, vy: shot.vy, from: balls };
       strike(Math.min(1, Math.hypot(shot.vx, shot.vy) / MAX_SPEED));
-      if (motionLevel() !== 'full') return settle(next);
+      // Also with less motion asked for: the balls rolling is the game itself.
       let i = 0;
       rolling = frames[0]!;
       words();
@@ -249,6 +274,12 @@ export function openDesk(body: HTMLElement, look: (table: PoolTable) => PoolFace
     return {
       element,
       show,
+      /** How the one whose shot it is stands to it. */
+      aimed(seat: number, aim: PoolAim | null): void {
+        if (mine !== view || seat === table?.seat) return;
+        theirs = aim;
+        if (!rolling) paint();
+      },
       /** A shot was refused. */
       refused(text: string): void {
         sent = false;
@@ -325,6 +356,7 @@ export function openDesk(body: HTMLElement, look: (table: PoolTable) => PoolFace
     /** The table this screen sits at, to go back to after a dropped line. */
     let sitting: { id: string; name: string } | null = first ? { id: first, name: knownName() } : null;
     let table: ReturnType<typeof tableView> | null = null;
+    let aims = false;
     const getUp = (): void => {
       say({ a: 'leave' });
       sitting = null;
@@ -364,12 +396,14 @@ export function openDesk(body: HTMLElement, look: (table: PoolTable) => PoolFace
         } else if (msg.t === 'poolTable') {
           keepKey(msg.id);
           sitting = { id: msg.id, name: msg.names[msg.seat] ?? '' };
+          aims = msg.aims === true;
           if (!table) {
-            table = tableView(msg.id, (shot) => say({ a: 'shot', ...shot }), () => say({ a: 'again' }));
+            table = tableView(msg.id, (shot) => say({ a: 'shot', ...shot }), () => say({ a: 'again' }), (aim) => void (aims && say({ a: 'aim', aim })));
             body.replaceChildren(table.element, button('st-btn', 'Leave the table', getUp));
           }
           table.show({ state: msg.state, names: msg.names, here: msg.here, seat: msg.seat, shooter: msg.shooter }, msg.shot);
-        } else if (msg.t === 'poolError' || msg.t === 'error') {
+        } else if (msg.t === 'poolAim') table?.aimed(msg.seat, msg.aim);
+        else if (msg.t === 'poolError' || msg.t === 'error') {
           if (table) table.refused(msg.text);
           else status.textContent = msg.text;
           // The table went while the line was down.

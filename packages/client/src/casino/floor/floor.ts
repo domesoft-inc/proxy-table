@@ -6,7 +6,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import type { FloorWalker } from '@proxytable/shared';
+import { measureOf, scoreCard, type FloorWalker } from '@proxytable/shared';
 import '../casino.css';
 import './floor.css';
 import { getPref, setPref } from '../../prefs.js';
@@ -19,6 +19,7 @@ import { BOARD, recordOf, type Choice } from '../games.js';
 import { n } from '../room.js';
 import { numberOf } from './human/look.js';
 import { joinFloor } from './link.js';
+import { playerKey } from './monitors.js';
 import { Mouse } from './mouse.js';
 import { Peek } from './peek.js';
 import { clear, Crowd } from './people.js';
@@ -83,7 +84,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
   // Nothing that casts one moves far: the shadows are painted once.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  const world = await buildWorld(renderer);
+  const world = await buildWorld(renderer, (kind) => (GAMES.get(kind)?.open ? GAMES.get(kind)!.name : undefined));
   // The casino was closed while it was built.
   if (!page.isConnected) {
     for (const { stand } of world.stands.values()) (stand as Partial<Tv>).close?.();
@@ -124,7 +125,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
   const people = make('p', 'cs-3d-people');
   const prompt = button('cs-3d-prompt', '', () => use());
   prompt.hidden = true;
-  const help = make('p', 'cs-3d-help', 'W A S D to walk, Shift to run, E to play. The mouse looks around: click if it does not. Esc for the menu.');
+  const help = make('p', 'cs-3d-help', 'W A S D to walk, Shift to run, E to play, Z to zoom. The mouse looks around: click if it does not. Esc for the menu.');
   const hint = make('p', 'cs-3d-hint');
   page.append(canvas, make('i', 'cs-3d-dot'), people, purse, prompt, help, wait);
 
@@ -149,16 +150,32 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
   const tvs = STATIONS.filter((s) => s.kind === 'tv').map((place) => ({ place, set: world.stands.get(place)!.stand as Tv }));
   const link = joinFloor(myName(), myLook(), () => you, crowd, shows, () => count(), (at, msg) => {
     if (seated && STATIONS[at] === seated.station) seated.game.heard?.(msg);
-  }, (video, which) => tvs[which]?.set.hear(video));
+  }, (video, which) => tvs[which]?.set.hear(video), (walker, card) => world.monitors.put(playerKey(walker.name, walker.look), walker.name, card));
   tvs.forEach(({ set }, which) => set.hang(page, canvas, (video, on) => link.tv(which, video, on)));
-  const offProfile = onProfile(say);
+  let told = '';
+  /** Your own numbers, for the monitors here and at the others'. Money waits until you get up, or it would tell how a spin ends. */
+  const score = (): void => {
+    if (playing && measureOf(playing) === 'money') return;
+    const card = scoreCard(profile(), Date.now());
+    const now = JSON.stringify(card);
+    if (now === told) return;
+    told = now;
+    world.monitors.mine(myName(), card);
+    link.scores(card);
+  };
+  const offProfile = onProfile(() => {
+    say();
+    score();
+  });
   say();
+  score();
   count();
 
   // ---- looking and walking
   function look(dx: number, dy: number): void {
-    you.yaw -= dx * 0.0023;
-    you.pitch = Math.min(1.2, Math.max(-1.2, you.pitch - dy * 0.0023));
+    const pace = 0.0023 / zoom;
+    you.yaw -= dx * pace;
+    you.pitch = Math.min(1.2, Math.max(-1.2, you.pitch - dy * pace));
   }
   const on = new AbortController();
   const heard = { signal: on.signal };
@@ -181,6 +198,18 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
     hand.set(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2);
   }
   const peek = new Peek();
+  /** Z looks twice as near. At a machine what the pointer is on stays under it, so that moving it goes all over the picture. */
+  let closer = false;
+  let zoom = 1;
+  function magnify(dt: number): void {
+    const to = closer ? 2 : 1;
+    if (zoom === 1 && to === 1) return;
+    zoom = Math.abs(zoom - to) < 0.004 || motionLevel() === 'off' ? to : zoom + (to - zoom) * (1 - Math.exp(-dt * 14));
+    if (zoom === 1) return camera.clearViewOffset();
+    const [w, h] = [page.clientWidth || 1, page.clientHeight || 1];
+    const [x, y] = seated ? [hand.x, hand.y] : [0, 0];
+    camera.setViewOffset(w, h, ((w - w / zoom) * (x + 1)) / 2, ((h - h / zoom) * (1 - y)) / 2, w / zoom, h / zoom);
+  }
   canvas.addEventListener('pointerdown', (e) => {
     if (!seated) return;
     reach(e);
@@ -236,6 +265,18 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
     }
     // The menu's own buttons still hear Tab, Enter and Space.
     if (paused()) return e.stopPropagation();
+    if (seated?.game.claims?.(e.code) && !e.metaKey) {
+      seated.game.held?.add(e.code);
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (e.code === 'KeyZ' && !e.ctrlKey && !e.altKey && !e.metaKey && !(e.target instanceof HTMLInputElement && e.target.type !== 'range')) {
+      if (!e.repeat) closer = !closer;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (seated && !(e.target instanceof HTMLInputElement && e.target.type !== 'range')) {
       if (e.code === 'KeyE' && !e.ctrlKey && !e.altKey && !e.metaKey) {
         if (!e.repeat) prize ? prize.click() : standUp();
@@ -290,8 +331,8 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
     const go = button('cs-3d-menu-go', seated ? 'Back to the game' : 'Back to the casino', () => resume());
     const keys = make('dl');
     for (const [key, what] of seated
-      ? [['E', 'Leave the game'], ...(seated.game.key ? [['V', 'Change the view']] : []), ['Right-click, held', 'Turn the view around the game'], ...(seated.game.orbit ? [['Mouse wheel', 'Nearer or farther']] : []), ['F11', 'Full screen']]
-      : [['W A S D', 'Walk'], ['Shift', 'Run'], ['Mouse', 'Look around'], ['E', 'Play what you stand at'], ['F11', 'Full screen']]) keys.append(make('dt', '', key!), make('dd', '', what!));
+      ? [['E', 'Leave the game'], ['Z', 'Look twice as near'], ...(seated.game.key ? [['V', 'Change the view']] : []), ['Right-click, held', 'Turn the view around the game'], ...(seated.game.orbit ? [['Mouse wheel', 'Nearer or farther']] : []), ['F11', 'Full screen']]
+      : [['W A S D', 'Walk'], ['Shift', 'Run'], ['Mouse', 'Look around'], ['E', 'Play what you stand at'], ['Z', 'Look twice as near'], ['F11', 'Full screen']]) keys.append(make('dt', '', key!), make('dd', '', what!));
     box.append(
       make('h2', 'cs-neon', 'Casino'), go,
       ...(seated ? [button('st-btn', 'Leave the game', () => { resume(); standUp(); })] : []),
@@ -334,6 +375,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
       playing = null;
       root.append(page);
       say();
+      score();
       ask();
       last = performance.now();
       frame = requestAnimationFrame(draw);
@@ -368,7 +410,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
     seated = { game, group, station, stand, place: null, left: () => void (here = false) };
     speed.x = speed.z = 0;
     page.classList.add('seated');
-    hint.textContent = `E to leave · ${game.key ? 'V for another view · ' : ''}hold right-click to ${game.orbit ? 'look all around it' : 'turn the view'} · Esc for the menu`;
+    hint.textContent = `E to leave · Z to zoom · ${game.key ? 'V for another view · ' : ''}hold right-click to ${game.orbit ? 'look all around it' : 'turn the view'} · Esc for the menu`;
     page.append(hint, game.panel);
     say();
   }
@@ -388,8 +430,10 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
     hint.remove();
     peek.reset();
     page.classList.remove('seated');
+    closer = false;
     crowd.makeWay(null);
     say();
+    score();
     ask();
     mouse.take();
   }
@@ -489,6 +533,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
 
     if (seated) lookAtGame(dt);
     else wander(dt);
+    magnify(dt);
     if (seated) {
       const { spot, place } = besideIt(seated);
       link.tell(spot, playing, place);
@@ -496,10 +541,18 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
     for (const [at, { stand }] of world.stands) stand.move?.(dt, Math.hypot(at.x - you.x, at.z - you.z));
     crowd.move(dt);
     world.move(motionLevel() === 'off' ? 0 : now / 1000);
+    world.monitors.draw(dt);
     world.look(camera);
     composer.render(dt);
-    for (const { place, set } of tvs) set.draw(camera, Math.hypot(place.x - camera.position.x, place.z - camera.position.z));
+    sound();
     keepUp(real);
+  }
+
+  /** The TVs. The hall's loudspeakers play the one put on last, lower where you stand right before another. */
+  function sound(): void {
+    const all = tvs.map(({ place, set }) => ({ set, began: set.began(), away: Math.hypot(place.x - camera.position.x, place.z - camera.position.z) }));
+    const last = all.reduce<(typeof all)[number] | null>((best, it) => (it.began !== null && (!best || it.began > best.began!) ? it : best), null);
+    for (const it of all) it.set.draw(camera, it.away, it !== last ? 0 : all.some((o) => o !== it && o.began !== null && o.away < 9) ? 0.2 : 1);
   }
 
   /** Where the others see you while you play. */

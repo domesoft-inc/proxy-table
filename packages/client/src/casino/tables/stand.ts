@@ -239,7 +239,11 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
       if (s.mine && !was.mine && before) bell();
       if (msg.winners && !before?.winners && before) {
         if (!msg.winners.length) draws();
-        else if (msg.seat !== null) msg.winners.includes(msg.seat) ? jingle(false) : womp();
+        else if (msg.seat !== null) {
+          const won = msg.winners.includes(msg.seat);
+          won ? jingle(false) : womp();
+          if (won && !game.cash) void act({ k: 'won', game: set.kind });
+        }
       }
       if (game.cash) keepChips();
       host.show({ table: set.kind, v: msg.pub, chairs: msg.chairs, phase: msg.phase, turn: msg.turn, winners: msg.winners } satisfies Look, {});

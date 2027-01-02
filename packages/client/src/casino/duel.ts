@@ -107,6 +107,7 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
     const { stage, said } = board();
     const paid = !fun;
     stop = screen.computer(level, stage, said, () => {
+      void act({ k: 'won', game });
       if (!paid) return jingle(false);
       void act({ k: 'duelBot', level }).then((came) => {
         if (!came.ok) return;
@@ -208,6 +209,7 @@ export function openDuel(root: HTMLElement, onClose: () => void, game: DuelGame,
       const me = t.players[t.seat]!;
       const them = t.players[1 - t.seat];
       sitting = { id: t.id, name: me.name };
+      if (before?.phase === 'playing' && t.phase === 'over' && t.winner === t.seat) void act({ k: 'won', game });
       // The stakes go down as the game starts.
       if (before?.phase === 'setup' && t.phase === 'playing' && t.wager) chips(6);
       if (before?.id !== t.id) {

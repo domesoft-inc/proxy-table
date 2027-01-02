@@ -74,5 +74,5 @@ export { FLOOR_LOOK_MAX, FLOOR_TVS, LAST_BETS_MS, VIDEO_ID } from './floorProtoc
 export type { FloorClientMsg, FloorServerMsg, FloorShow, FloorVideo, FloorWalker } from './floorProtocol.js';
 export type { DuelClientMsg, DuelGame, DuelPlayer, DuelServerMsg, SeaView } from './duelProtocol.js';
 export { MARBLE_SEATS, seededRandom, type MarbleClientMsg, type MarblePlayer, type MarbleServerMsg } from './marbleProtocol.js';
-export { POOL_SEATS } from './poolProtocol.js';
-export type { PoolClientMsg, PoolServerMsg, PoolTableInfo } from './poolProtocol.js';
+export { POOL_SEATS, readAim } from './poolProtocol.js';
+export type { PoolAim, PoolClientMsg, PoolServerMsg, PoolTableInfo } from './poolProtocol.js';

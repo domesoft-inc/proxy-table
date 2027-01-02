@@ -116,6 +116,23 @@ describe('the casino floor', () => {
     expect(late.got).toHaveLength(1);
   });
 
+  it('passes on what each has scored, also to those who come in later, until they go', () => {
+    const { hall, people: [ann, bo, cy] } = floorWith('Ann', 'Bo', 'Cy');
+    expect(ann!.say({ a: 'scores', scores: { slots: 5 } })).toBe(false);
+    ann!.enter();
+    bo!.enter();
+    ann!.say({ a: 'scores', scores: { slots: -500, chess: 2 } });
+    expect(bo!.got.at(-1)).toEqual({ t: 'floorScores', id: 1, scores: { slots: -500, chess: 2 } });
+    expect(ann!.say({ a: 'scores', scores: { slots: 'a lot' } })).toBe(false);
+    hall.close(bo!.conn);
+    cy!.enter();
+    expect(cy!.got.at(-1)).toEqual({ t: 'floorScores', id: 1, scores: { slots: -500, chess: 2 } });
+    hall.close(ann!.conn);
+    bo!.got.length = 0;
+    bo!.enter();
+    expect(bo!.got.some((m) => m.t === 'floorScores')).toBe(false);
+  });
+
   it('is full at some point', () => {
     const { people } = floorWith(...Array.from({ length: MAX_WALKERS + 1 }, (_, i) => `P${i}`));
     for (const p of people) p.enter();

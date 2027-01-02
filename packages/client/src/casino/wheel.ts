@@ -14,6 +14,7 @@ const EACH = 360 / WHEEL_PRIZES.length;
 const FACE = (prize: (typeof WHEEL_PRIZES)[number]): string => (prize === 'chest' ? '' : prize === 'featured' ? '★' : prize === 0.5 ? '½×' : `${prize}×`);
 
 export function openWheel(root: HTMLElement, onClose: () => void, machine?: Machine): () => void {
+  const open = new AbortController();
   let spinning = false;
   let turned = 0;
   const wheel = make('div', 'cs-wheel');
@@ -44,7 +45,10 @@ export function openWheel(root: HTMLElement, onClose: () => void, machine?: Mach
       }),
     ]
     : [];
-  const room: Room = openRoom(root, onClose, {
+  const room: Room = openRoom(root, () => {
+    open.abort();
+    onClose();
+  }, {
     game: 'wheel',
     title: 'Wheel of Fortune',
     pays: [['5×', 'once round'], ['2×', 'four places'], ['1×', 'your bet back'], ['½×', 'half back'], ['0×', 'nothing'], [[picture('🎁', 'small', 'Chest')], 'a chest']],
@@ -57,7 +61,16 @@ export function openWheel(root: HTMLElement, onClose: () => void, machine?: Mach
       spinButton.disabled = spinning;
     },
   });
-  room.said.textContent = 'Pick a bet and spin the wheel.';
+  room.said.textContent = 'Pick a bet, then press the space bar or Spin.';
+  // Whatever button was clicked last, the space bar spins.
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || e.ctrlKey || e.altKey || e.metaKey || e.target instanceof HTMLInputElement || root.querySelector('.cs-win')) return;
+    e.preventDefault();
+    if (!e.repeat) void spin();
+  }, { signal: open.signal });
+  addEventListener('keyup', (e) => {
+    if (e.code === 'Space' && e.target instanceof HTMLButtonElement && !root.querySelector('.cs-win')) e.preventDefault();
+  }, { signal: open.signal });
   room.play.append(stand, bets.element);
   room.draw();
   let spins = 0;

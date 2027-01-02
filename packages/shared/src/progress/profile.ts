@@ -16,8 +16,10 @@ import { FEATURED_ODDS, featuredEnds, featuredItem } from './featured.js';
 import { WHEEL_BETS, WHEEL_PRIZES, guessHiLo, hiloOf, startHiLo, turnWheel, type Guess, type HiLo } from './games.js';
 import { isPocket, roulettePays, rouletteStake, spinRoulette, type RouletteBet } from './roulette.js';
 import { dealPoker, drawPoker, pokerOf, pokerWin, type PokerHand } from './poker.js';
-import { ARCADE, HORSES, arcadeChest, arcadeChestWait, arcadePays, arcadeStars, horseBet, horsePays, isArcade, pickHorse, type ArcadeChests, type ArcadeGame } from './arcade.js';
+import { ARCADE, HORSES, arcadeChest, arcadeChestWait, arcadePays, arcadeStars, horseBet, horsePays, isArcade, pickHorse, type ArcadeChests, type ArcadeGame, keepBest } from './arcade.js';
 import { CLAW_COST, clawOdds, type Grab } from './claw.js';
+import { BROKE_MS, isLate, loanKind, loanStart, loansOf, payOff, shakeDown, type Loan, type LoanId } from './loans.js';
+import { SCORE_KIND } from './scores.js';
 import { normalizeMatches, type MatchRecord } from './history.js';
 import { isPlayerId } from './people.js';
 import { templateOf, type Challenge, type DeckProfile } from './challenges.js';
@@ -78,6 +80,14 @@ export interface Profile extends Progress {
   arcade?: ArcadeGame;
   /** When each arcade game last gave a chest. */
   arcadeChests?: ArcadeChests;
+  /** What the loan shark is owed; absent when nothing. */
+  loans?: Loan[];
+  /** When you last went bankrupt on him. */
+  broke?: number;
+  /** When his boys last stood at the casino's door. */
+  shaken?: number;
+  /** Games won at the tables that are not played for money, by their kind. */
+  wins?: Record<string, number>;
   /** What was saved that this version does not know; absent when there is nothing. */
   kept?: Kept;
 }
@@ -88,6 +98,7 @@ export interface WheelKeys {
 }
 
 export const PAID_GAMES_KEPT = 50;
+const WINS_KEPT = 100;
 
 const freshKeys = (): Profile['keys'] => ({
   emote: { open: 'v', slots: Array<string>(SLOTS.emote).fill('') },
@@ -285,7 +296,7 @@ export function normalizeProfile(raw: unknown): Profile {
     const saved = record(r.casinoStats)[game];
     if (saved === undefined) continue;
     const s = record(saved);
-    out.casinoStats = { ...out.casinoStats, [game]: { plays: count(s.plays), spent: count(s.spent), gained: count(s.gained), ...(count(s.money) ? { money: count(s.money) } : {}), ...(count(s.items) ? { items: count(s.items) } : {}), ...(count(s.best) ? { best: count(s.best) } : {}) } };
+    out.casinoStats = { ...out.casinoStats, [game]: { plays: count(s.plays), spent: count(s.spent), gained: count(s.gained), ...(count(s.money) ? { money: count(s.money) } : {}), ...(count(s.items) ? { items: count(s.items) } : {}), ...(count(s.best) ? { best: count(s.best) } : {}), ...(count(s.rules) ? { rules: count(s.rules) } : {}) } };
   }
   const wagers = (Array.isArray(r.wagers) ? r.wagers : []).flatMap((raw): Wager[] => {
     const w = record(raw);
@@ -306,6 +317,12 @@ export function normalizeProfile(raw: unknown): Profile {
   const hand = handOf(r.blackjack);
   if (hand) out.blackjack = hand;
   if (isArcade(r.arcade)) out.arcade = r.arcade;
+  const loans = loansOf(r.loans);
+  if (loans.length) out.loans = loans;
+  if (count(r.broke)) out.broke = count(r.broke);
+  if (count(r.shaken)) out.shaken = count(r.shaken);
+  const wins = Object.entries(record(r.wins)).filter(([kind, won]) => SCORE_KIND.test(kind) && count(won) > 0).slice(0, WINS_KEPT);
+  if (wins.length) out.wins = Object.fromEntries(wins.map(([kind, won]) => [kind, count(won)]));
   const given = Object.entries(record(r.arcadeChests)).filter(([game, at]) => isArcade(game) && typeof at === 'number' && Number.isFinite(at));
   if (given.length) out.arcadeChests = Object.fromEntries(given) as ArcadeChests;
   const duel = record(r.duelStake);
@@ -417,7 +434,14 @@ export type ProfileAction =
   | { k: 'arcade'; game: ArcadeGame }
   /** `run`: which play, so that none is paid out twice. */
   | { k: 'arcadeEnd'; game: ArcadeGame; run: number; score: number }
-  | { k: 'horses'; bet: number; horse: number };
+  | { k: 'horses'; bet: number; horse: number }
+  /** A game won at a table that is not played for money. */
+  | { k: 'won'; game: string }
+  | { k: 'borrow'; loan: LoanId }
+  | { k: 'repay'; loan: LoanId; amount: number }
+  /** The loan shark's boys at the casino's door. */
+  | { k: 'shakeDown' }
+  | { k: 'bankrupt' };
 
 export interface ActionResult {
   ok: boolean;
@@ -818,9 +842,28 @@ function arcadeEnd(p: Profile, { game, run, score }: Extract<ProfileAction, { k:
     p.arcadeChests = { ...p.arcadeChests, [game]: now };
   }
   tally(p, game, 0, 0, prize);
-  const best = Math.max(stats.best ?? 0, Math.round(score));
-  if (best) p.casinoStats![game]!.best = best;
+  keepBest(game, p.casinoStats![game]!, score);
   return { ok: true, prize, ...(chest ? { chest } : {}) };
+}
+
+function borrow(p: Profile, id: LoanId, now: number): ActionResult {
+  const loan = loanKind(id);
+  if (!loan) return no('He does not lend that.');
+  if (p.loans?.some((l) => l.id === id)) return no('Pay that one back first.');
+  if (p.broke && now >= p.broke && now - p.broke < BROKE_MS) return no('He remembers what you did. Come back in a week.');
+  p.rolls += loan.lend;
+  p.loans = [...(p.loans ?? []), { id, owed: loanStart(id), at: now, from: now }];
+  return { ok: true };
+}
+
+/** All you have against all you owe. */
+function bankrupt(p: Profile, now: number): ActionResult {
+  if (!p.loans?.some((l) => isLate(l, now))) return no('Nobody is after you yet.');
+  const took = p.rolls;
+  p.rolls = 0;
+  delete p.loans;
+  p.broke = now;
+  return { ok: true, prize: took };
 }
 
 function horses(p: Profile, bet: number, horse: number, random: () => number): ActionResult {
@@ -961,6 +1004,20 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       return arcadeEnd(p, action, now);
     case 'horses':
       return horses(p, action.bet, action.horse, random);
+    case 'won':
+      if (!SCORE_KIND.test(action.game)) return no('There is no such game.');
+      p.wins = { ...p.wins, [action.game]: (p.wins?.[action.game] ?? 0) + 1 };
+      return { ok: true };
+    case 'borrow':
+      return borrow(p, action.loan, now);
+    case 'repay': {
+      const paid = payOff(p, action.loan, action.amount, now);
+      return paid ? { ok: true, prize: paid } : no('There is nothing to pay with, or nothing to pay.');
+    }
+    case 'shakeDown':
+      return { ok: true, prize: shakeDown(p, now) };
+    case 'bankrupt':
+      return bankrupt(p, now);
     case 'merge':
       if (action.from === action.into) return no('That is the same player.');
       setSame(p, [...Object.entries(p.same ?? {}).filter(([from]) => from !== action.into && from !== action.from), [action.from, action.into]]);

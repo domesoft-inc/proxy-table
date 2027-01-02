@@ -1,7 +1,7 @@
 // The casino floor's own line to the game server: says where you are and what
 // your machine shows, and hears it of the others.
 // With no server, or one from before there was a floor, you walk alone.
-import { versionProtocol, FLOOR_LOOK_MAX, FLOOR_TVS, type FloorClientMsg, type FloorServerMsg, type FloorVideo, type FloorWalker } from '@proxytable/shared';
+import { versionProtocol, FLOOR_LOOK_MAX, FLOOR_TVS, type FloorClientMsg, type FloorServerMsg, type FloorVideo, type FloorWalker, type ScoreCard } from '@proxytable/shared';
 import { findServer } from '../../net/serverAddress.js';
 import type { Crowd } from './people.js';
 import type { Shows } from './shows.js';
@@ -22,17 +22,21 @@ export interface FloorLink {
   spin(station: number): boolean;
   /** What the machine you play at shows; null when you leave it. Told as often as your place is. */
   show(station: number, look: object | null): void;
+  /** Your numbers for the monitors. */
+  scores(card: ScoreCard): void;
   /** Puts a video on one of the TVs for everyone, or turns off the one that is on; false without a server. */
   tv(which: number, video: { v: string; title: string } | null, on?: string): boolean;
   close(): void;
 }
 
 /** `look` is the number of your own figure, where you have one. */
-export function joinFloor(name: string, look: number | undefined, where: () => Spot, crowd: Crowd, shows: Shows, changed: () => void, spun: (station: number, msg: { ms?: number; at?: number }) => void, video: (it: FloorVideo | null, which: number) => void): FloorLink {
+export function joinFloor(name: string, look: number | undefined, where: () => Spot, crowd: Crowd, shows: Shows, changed: () => void, spun: (station: number, msg: { ms?: number; at?: number }) => void, video: (it: FloorVideo | null, which: number) => void, scored: (walker: FloorWalker, card: ScoreCard) => void = () => {}): FloorLink {
   let socket: WebSocket | null = null;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   let inside = false;
+  const known = new Map<number, FloorWalker>();
+  let card: ScoreCard | null = null;
   let me = 0;
   let told = '';
   let toldAt = 0;
@@ -70,13 +74,22 @@ export function joinFloor(name: string, look: number | undefined, where: () => S
         me = msg.you;
         told = shown = '';
         for (const walker of msg.walkers) crowd.put(walker);
-      } else if (msg.t === 'floorAt') crowd.put(msg.walker);
+        for (const walker of msg.walkers) known.set(walker.id, walker);
+        if (card) say({ t: 'floor', a: 'scores', scores: card });
+      } else if (msg.t === 'floorAt') {
+        crowd.put(msg.walker);
+        known.set(msg.walker.id, msg.walker);
+      } else if (msg.t === 'floorScores') {
+        const walker = known.get(msg.id);
+        if (walker) scored(walker, msg.scores);
+      }
       else if (msg.t === 'floorShow') shows.put(msg.id, msg.show);
       else if (msg.t === 'floorBets') spun(msg.station, { ms: msg.ms });
       else if (msg.t === 'floorSpun') spun(msg.station, { at: msg.at });
       else if (msg.t === 'floorTv') video(msg.video, msg.n ?? 0);
       else if (msg.t === 'floorOut') {
         crowd.drop(msg.id);
+        known.delete(msg.id);
         shows.put(msg.id, null);
       }
       else if (!inside) {
@@ -91,6 +104,7 @@ export function joinFloor(name: string, look: number | undefined, where: () => S
       socket = null;
       inside = false;
       crowd.empty();
+      known.clear();
       shows.empty();
       for (let i = 0; i < FLOOR_TVS; i++) video(null, i);
       changed();
@@ -140,6 +154,10 @@ export function joinFloor(name: string, look: number | undefined, where: () => S
       if (!inside || socket?.readyState !== WebSocket.OPEN) return false;
       say(it ? { t: 'floor', a: 'tv', n: which, video: it } : { t: 'floor', a: 'tvOff', n: which, v: on });
       return true;
+    },
+    scores(to) {
+      card = to;
+      if (inside) say({ t: 'floor', a: 'scores', scores: to });
     },
     show: (station, look) => void (showing = look && { station, look }),
     close() {
