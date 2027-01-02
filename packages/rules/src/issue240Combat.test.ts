@@ -55,4 +55,26 @@ describe('creatures that cannot attack alone beside one that can only attack alo
   it('where no creature attacks alone they are still left to the players', () => {
     expect(ask([shy('A'), shy('B')]).act()).not.toThrow();
   });
+  describe('where no more than two creatures can attack each combat', () => {
+    const two = readCard('Test Gate', 'Enchantment', '{1}', 'No more than two creatures can attack each combat.');
+    it('beside a rule that all attack if one does, the pair that obeys the most is a legal attack', () => {
+      const all = readCard('Test Law', 'Enchantment', '{1}', 'If a creature an opponent controls attacks, all creatures that opponent controls attack if able.');
+      const board = [lone, shy('A'), shy('B'), ox];
+      expect(ask(board, [two, all]).suggested).toStrictEqual(['Test Shy A', 'Test Shy B']);
+      expect(ask(board, [two, all]).act('Test Shy A', 'Test Shy B')).not.toThrow();
+      expect(ask(board, [two, all]).act('Test Shy A', 'Test Ox')).toThrow('attacks this combat if able');
+      expect(ask(board, [two, all]).act('Test Loner')).toThrow('attacks this combat if able');
+    });
+    it('the companion one needs comes before another that obeys less', () => {
+      const page = beast('Test Page', "Test Page can't attack unless a Knight is also attacking.\nTest Page" + KEEN);
+      const keen = beast('Test Keen', 'Test Keen' + KEEN);
+      const knight = readCard('Test Sir', 'Creature — Knight', '{1}', '', '2/2');
+      const board = [lone, goad('Test Loner'), page, goad('Test Page'), goad('Test Page', ' again'), keen, knight];
+      expect(ask(board, [two]).suggested).toStrictEqual(['Test Page', 'Test Sir']);
+      expect(ask(board, [two]).act('Test Loner')).toThrow('Test Page attacks this combat if able');
+      expect(ask(board, [two]).act('Test Page', 'Test Sir')).not.toThrow();
+      // With room for three, all of them.
+      expect(ask(board).suggested).toStrictEqual(['Test Keen', 'Test Page', 'Test Sir']);
+    });
+  });
 });

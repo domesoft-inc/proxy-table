@@ -56,8 +56,9 @@ function* choicesOf(ids: readonly ObjId[], k: number, from = 0): Generator<ObjId
 /**
  * Pays a cost as part of an effect (CR 118.12): the engine's own plan for the mana, the first
  * candidates for anything to be chosen. False when it could not be paid; nothing is paid then.
+ * amounts: the counters the payer chose to take off, as the shares answered or already as costs.spreadPicks names them.
  */
-function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked?: ObjId[], amounts?: readonly number[]): boolean {
+function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked?: ObjId[], amounts?: readonly number[] | { counters: string[] }): boolean {
   const { state, lib } = run;
   cost = costs.freed(cost);
   if (cost.waterbend) {
@@ -92,7 +93,7 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked
     return false;
   }
   const asked = picked ? toPick(run, seat, cost, source)?.part : undefined;
-  const given = cost.parts.map((part) => (part.k === 'removeCounters' ? costs.spreadPicks(state, lib, seat, part, source, amounts) : part === asked ? picked : undefined))
+  const given = cost.parts.map((part) => (part.k === 'removeCounters' ? (amounts && 'counters' in amounts ? amounts.counters : costs.spreadPicks(state, lib, seat, part, source, amounts)) : part === asked ? picked : undefined))
     .map((ids) => (ids?.length === 0 ? undefined : ids));
   // The mana and the rest of it are not paid with the same things (CR 118.3).
   const found = costs.payTogether(state, lib, seat, cost, source, { x: null, forObj: null, given });
@@ -531,28 +532,34 @@ function otherWay(step: Extract<StepIR, { op: 'pay' }>): Extract<StepIR, { op: '
 function payEach(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, seats: Seat[], answers: Answer[] | null): Out {
   const { state, memo } = run;
   // No; yes; yes, with these (which of several things to pay with is the payer's own choice, CR 601.2b).
-  const said: (boolean | ObjId[])[] = Array.isArray(memo.scr) ? [...(memo.scr as (boolean | ObjId[])[])] : [];
+  type Said = boolean | ObjId[] | { counters: string[] };
+  const said: Said[] = Array.isArray(memo.scr) ? [...(memo.scr as Said[])] : [];
   // "... unless they sacrifice a nonland permanent or discard a card": each is asked about both before anybody pays either, so there are two answers for each player (CR 101.4).
   const second = otherWay(step);
   const ways = second ? [cost, second.cost] : [cost];
   const last = second ?? step;
   const now = (): CostIR => ways[said.length % ways.length] as CostIR;
   const asked = (): Seat | undefined => seats[Math.floor(said.length / ways.length)];
-  const free = isFree(cost);
   /** An answer; who pays the one way is not asked about the other. */
-  const say = (how: boolean | ObjId[]): void => { const more = how !== false && ways.length - 1 > said.length % ways.length; said.push(how); if (more) said.push(false); };
+  const say = (how: Said): void => { const more = how !== false && ways.length - 1 > said.length % ways.length; said.push(how); if (more) said.push(false); };
   if (answers) {
     const a = answers[0];
     const payer = asked();
-    const which = !free && payer !== undefined && a?.k === 'yesNo' && a.yes ? toPick(run, payer, now(), run.self) : null;
+    const which = payer !== undefined && !isFree(now()) && a?.k === 'yesNo' && a.yes ? toPick(run, payer, now(), run.self) : null;
     if (which && payer !== undefined) return askFor(run, pickPrompt(run, payer, now(), which));
-    say(a?.k === 'chooseObjects' ? a.objs.length > 0 && [...a.objs] : a?.k === 'yesNo' && a.yes);
+    // Counters of several kinds or on several permanents: which, as above.
+    const spread = payer !== undefined && a?.k === 'yesNo' && a.yes ? costs.askSpread(state, run.lib, payer, now(), run.self, run.obj.id) : null;
+    if (spread) return askFor(run, spread);
+    if (payer !== undefined && a?.k === 'divide') say({ counters: now().parts.flatMap((part) => costs.spreadPicks(state, run.lib, payer, part, run.self, a.amounts)) });
+    else say(a?.k === 'chooseObjects' ? a.objs.length > 0 && [...a.objs] : a?.k === 'yesNo' && a.yes);
   }
   for (;;) {
     const seat = asked();
     if (seat === undefined) break;
     memo.scr = said;
     const price = now();
+    // (Each way by itself: with an X of 0 one may be a plain choice and the other still a payment.)
+    const free = isFree(price);
     const then = second && price === second.cost ? second : step;
     if (!free && !canPayNow(run, seat, price, run.self)) {
       const short = cannotPay(run, seat, price, run.self, run.obj.id);
@@ -570,7 +577,12 @@ function payEach(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, s
   // Everyone has chosen: the payments, then what follows for each player in the same order.
   // (Cards discarded and permanents sacrificed for it all go at the same time, CR 608.2f.)
   memo.batches = {};
-  const paid = seats.map((seat, k) => ways.some((price, w) => { const how = said[k * ways.length + w] ?? false; return how !== false && (free || payNow(run, seat, price, run.self, how === true ? undefined : how)); }));
+  const pays = (seat: Seat, price: CostIR, how: Exclude<Said, false>): boolean => {
+    if (how === true || Array.isArray(how)) return payNow(run, seat, price, run.self, how === true ? undefined : how);
+    // (Where a player before took the last of those counters, others are taken: this one said they would pay.)
+    return payNow(run, seat, price, run.self, undefined, how) || payNow(run, seat, price, run.self);
+  };
+  const paid = seats.map((seat, k) => ways.some((price, w) => { const how = said[k * ways.length + w] ?? false; return how !== false && (isFree(price) || pays(seat, price, how)); }));
   delete memo.batches;
   memo.accepted = seats.filter((_s, k) => paid[k]);
   const before = run.st.bindings.player ?? null;
