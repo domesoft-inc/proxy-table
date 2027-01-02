@@ -161,7 +161,7 @@ export const CALLS: Readonly<Record<Kind, readonly string[]>> = {
     ?comeback What a comeback! {a} was on the floor! [I take back at least half of what I said.|They will be telling that story for years.]
     ?close By a whisker! {a} wins it on {life}! {life} life left! [I need to sit down.|One more attack, and it is somebody else's night.]
     ?quick And it is over already! {a} wins it! [I had material for another hour.|That was not a game. That was an appointment.]
-    ?long At last! We have a winner! {a} outlasts them all! [I have aged.|Somebody open a window.]`),
+    ?long At last! We have a winner! {a} outlasts them all! [I have aged.|I had more hair when this began.]`),
 };
 
 /**
