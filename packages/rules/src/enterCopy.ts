@@ -18,7 +18,7 @@ import { emit } from './events.js';
 import type { ReplacementIR, ReplacementOutcome } from './ir.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
-import { printedName } from './library.js';
+import { mayReplace, printedName } from './library.js';
 import { asEntering, enteredTogether, entryExcused, without } from './replace.js';
 import type { CopiableValues, Derived, GameObject, GameState, ObjId, StackData, Task } from './state.js';
 import { newId } from './rng.js';
@@ -47,6 +47,7 @@ interface Imposed { c: AsCopy; model: ObjId; /** What it says and whose it is: t
 /** "Creatures you control enter as a copy of ~" on other permanents (CR 614.12): all that say so of this one, which enters under seat's control. */
 function imposed(state: GameState, lib: CardLibrary, obj: GameObject, seat: number, from: GameObject | null, beside: readonly ObjId[] = []): Imposed[] {
   const before = without(state, [obj.id, ...beside]);
+  if (!mayReplace(before, lib, 'enters as a copy of it')) return [];
   // As it would be there, with what the permanents make of it (CR 614.12).
   let d: Derived | null = null;
   const out: Imposed[] = [];

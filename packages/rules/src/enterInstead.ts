@@ -6,7 +6,7 @@
 import { allChars, chars } from './characteristics.js';
 import type { AbilityIR, ReplacementOutcome } from './ir.js';
 import { matchBody } from './layers.js';
-import type { CardLibrary } from './library.js';
+import { mayReplace, type CardLibrary } from './library.js';
 import { cantBeSacrificed } from './playerRules.js';
 import { asEntering, effectsOn, excused } from './replace.js';
 import type { GameObject, GameState, ObjId, Seat } from './state.js';
@@ -45,7 +45,8 @@ export function pricePrompt(state: GameState, seat: Seat, name: string, id: ObjI
 
 /** The name of the effect that exiles this object instead of letting it enter, or null. It is looked at as it would be on the battlefield (CR 614.12). faceDown: it enters so, as what the effect makes of it where that says. */
 export function exiledInstead(state: GameState, lib: CardLibrary, obj: GameObject, controller: Seat, faceDown: boolean | NonNullable<GameObject['downAs']> = false): string | null {
-  const on = effectsOn(state, lib, 'enter').filter((c) => c.rep.apply.k === 'moveInstead' && c.rep.apply.to === 'exile');
+  // (Of a permanent only one that says just this counts: the battlefield is not worked out for a land that enters tapped.)
+  const on = effectsOn(state, lib, 'enter', mayReplace(state, lib, 'enters exiled') ? undefined : []).filter((c) => c.rep.apply.k === 'moveInstead' && c.rep.apply.to === 'exile');
   if (on.length === 0) return null;
   // Only a spell that resolves was cast (CR 601.2i); one put onto the battlefield from anywhere else was not.
   const cast = obj.zone === 'stack' && obj.stack?.kind === 'spell';
