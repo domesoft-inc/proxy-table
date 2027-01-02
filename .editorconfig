@@ -10,6 +10,7 @@ indent_size = 2
 
 # Fixtures are compared byte for byte (.gitattributes): an editor leaves them as they are.
 [packages/shared/fixtures/**]
+charset = unset
 end_of_line = unset
 insert_final_newline = unset
 indent_style = unset
