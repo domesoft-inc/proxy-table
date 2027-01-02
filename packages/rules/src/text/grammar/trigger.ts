@@ -369,7 +369,8 @@ const stepEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(lit('the beginning of'), whoseStep, lit('first upkeep each turn')), ([, w]) => ({ ev: 'step' as const, step: 'upkeep' as const, whose: w, more: { time: ['=', 1] as [Comparison, number] } })),
   map(seq(lit('the beginning of'), whoseStep, stepName), ([, w, s]) => ({ ev: 'step' as const, step: s, whose: w })),
   map(alt(lit('the beginning of combat on your turn'), lit('the beginning of your combat on your turn')), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'your' as const })),
-  map(lit('the beginning of each combat'), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'each' as const })),
+  // (On each player's turn: every combat there is, CR 507.1; "that player" is whose turn it is, CR 603.2b.)
+  map(alt(lit('the beginning of each combat'), lit("the beginning of combat on each player's turn")), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'each' as const })),
   map(lit('end of combat on your turn'), () => ({ ev: 'step' as const, step: 'endCombat' as const, whose: 'your' as const })),
   map(lit('the end of combat'), () => ({ ev: 'step' as const, step: 'endCombat' as const, whose: 'each' as const })),
 );
