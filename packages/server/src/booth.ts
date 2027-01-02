@@ -3,13 +3,16 @@
 // at once. Play never waits for it. Free of Node APIs: a game in the page runs it too.
 import type { AnyServerMsg, BoothOptions } from '@proxytable/shared';
 import type { GameEvent, SeatView } from '@proxytable/rules';
-import { Booth, Director, Talker } from '@proxytable/rules/booth';
+import { Booth, Director, Talker, type Said } from '@proxytable/rules/booth';
 import type { TimerId, Timers } from './clock.js';
 
 /** The breath between two things they have to say. */
 const BREATH_MS = 900;
 /** About as long as it stays up, pauses and all. */
 export const sayingMs = (text: string): number => 1_900 + text.length * 60;
+
+/** What they have said in any game since this server started: the next game begins with something else. */
+const SAID: Said = new Map();
 
 export interface BoothRoom {
   timers: Timers;
@@ -47,7 +50,11 @@ export class RoomBooth {
 
   /** What a watcher is about to be sent: the events, and the table as it is after them. */
   watch(messages: readonly AnyServerMsg[], table: () => readonly AnyServerMsg[]): void {
-    if (messages.some((m) => m.t === 'rulesUndone')) this.director.clear();
+    if (messages.some((m) => m.t === 'rulesUndone')) {
+      this.director.clear();
+      const now = table().find((m) => m.t === 'rulesView');
+      if (now?.t === 'rulesView') this.booth?.takeBack((now.view as SeatView).turn.number);
+    }
     const events = messages.flatMap((m) => (m.t === 'rulesEvents' ? (m.events as GameEvent[]) : []));
     if (events.length === 0) return;
     const view = table().find((m) => m.t === 'rulesView');
@@ -85,7 +92,7 @@ export class RoomBooth {
     }
     const moment = this.director.next(this.room.now());
     if (!moment) return;
-    this.talker ??= new Talker({ dice: this.room.dice, names: this.room.names(), clean: this.options.clean });
+    this.talker ??= new Talker({ dice: this.room.dice, names: this.room.names(), clean: this.options.clean, said: SAID });
     const lines = this.talker.lines(moment).map((l) => ({ who: l.voice, text: l.text }));
     if (lines.length > 0) {
       this.freeAt = this.room.now() + lines.reduce((ms, l) => ms + sayingMs(l.text), BREATH_MS);

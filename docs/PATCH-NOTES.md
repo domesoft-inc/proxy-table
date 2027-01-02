@@ -12,6 +12,10 @@ The app shows these to players after an update. Add a note with one command, not
 
 ## Next version
 
+### New
+
+- **Voices in the booth:** J.A.R.V.I.S. and Veronica can be heard now, and say something different each game. Mute them or set how loud they are in Settings.
+
 ### Better
 
 - **Music sooner, on less memory:** Songs and sounds get ready in about half the time, and the home screen needs much less memory for its music.
