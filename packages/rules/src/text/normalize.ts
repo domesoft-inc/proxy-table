@@ -324,12 +324,12 @@ export function replaceSelf(s: string, names: SelfNames): string {
   let out = s;
   for (const n of names.exact) {
     if (!out.toLowerCase().includes(firstWordOf(n))) continue;
-    // "Each Garruk you control" on a card named Garruk: the planeswalker type, not the card (CR 205.3j).
+    // "Each Garruk you control" on a card named Garruk: the planeswalker type, not the card (CR 205.3j); "empower Jace" is a keyword action (CR 701.71a).
     out = out.replace(nameRe(n), (hit: string, ...rest: unknown[]) => {
       const at = rest[rest.length - 2] as number;
       const src = rest[rest.length - 1] as string;
       if (isTheAction(hit, src, at)) return hit;
-      if (names.kinds?.includes(n.toLowerCase()) && /\beach $/i.test(src.slice(0, at))) return hit;
+      if (names.kinds?.includes(n.toLowerCase()) && /\b(?:each|empower) $/i.test(src.slice(0, at))) return hit;
       // A card named as a keyword or another word of the rules ("Enchanted creature has fear" on Fear): the word, unless written as a name.
       if (!n.includes(' ') && /^[a-z]/.test(hit) && (RULES_WORDS.has(hit) || KEYWORD_ALONE.test(hit) || keywordByName(hit) !== null)) return hit;
       return saysOther(src, at, hit, names, true) ? hit : '~';

@@ -77,6 +77,8 @@ const deedCost: P<CostIR> = map(costPart, (p) => ('part' in p && p.part && !('al
 const thoseSame = (who: Affected, deed: P<unknown>): P<true> => map(seq(lit('for each'), filterPhrase, lit('they control'), deed), ([, f]) =>
   ('filter' in who && !f.plural && JSON.stringify(sortFilter(f.f)) === JSON.stringify(sortFilter(who.filter)) ? true : null));
 
+/** "can't attack planeswalkers you control", "can't attack Jaces you control": which of your permanents, and not you. */
+const cantAttackThese: P<ObjectFilter> = map(seq(lit("can't attack"), alt<P<ObjectFilter>[]>(map(word('planeswalkers'), () => ({ types: ['planeswalker' as const] })), map(subtype, (s) => ({ subtypes: [s.subtype] }))), lit('you control')), ([, f]) => sortFilter(f));
 /** "can't attack you", "can't attack you or planeswalkers you control". */
 const cantAttackYours: P<'you' | 'yours'> = map(seq(lit("can't attack you"), opt(lit('or planeswalkers you control'))), ([, walkers]) => (walkers === undefined ? 'you' as const : 'yours' as const));
 /** "... planeswalkers you control unless their controller pays {1} for each creature they control that's attacking a planeswalker you control": the two places named alike. */
@@ -303,8 +305,12 @@ const predicate = (what: Ref, lead: Duration | undefined): P<Steps> => {
       const dur = one(d);
       return dur === null || dur.startsWith('whileCounter:') ? null : [step(what, { k: 'cantAttackYou', ...(whose === 'yours' ? { walkers: true as const } : {}) }, dur)];
     }),
-    // "Creatures they control can't attack Jaces you control this turn."
-    map(seq(lit("can't attack"), subtype, lit('you control this turn')), ([, s]) => (lead !== undefined ? null : [step(what, { k: 'cantAttackYou', only: sortFilter({ subtypes: [s.subtype] }) }, 'untilEOT')])),
+    // "Creatures they control can't attack Jaces you control this turn", "... planeswalkers you control this turn": those permanents and not you (CR 506.2, 508.1c).
+    map(seq(cantAttackThese, lit('this combat')), ([only]) => (lead !== undefined || what.t !== 'each' ? null : [step(what, { k: 'cantAttackYou', only }, 'untilEOT', true)])),
+    map(seq(cantAttackThese, opt(duration), not(word('unless')), not(lit('for as long as'))), ([only, d]) => {
+      const dur = one(d);
+      return dur === null || dur.startsWith('whileCounter:') ? null : [step(what, { k: 'cantAttackYou', only }, dur)];
+    }),
     // "... for as long as it has a vow counter on it" (CR 611.2b).
     map(seq(cantAttackYours, lit('for as long as (it|they) (has|have)'), word('a', 'an'), counterKind, lit('counter on (it|them)')), ([whose, , , kind]) =>
       (lead !== undefined || what.t === 'each' ? null : [{ ...step(what, { k: 'cantAttackYou', ...(whose === 'yours' ? { walkers: true as const } : {}) }, 'permanent'), whileCounter: kind } as StepIR])),

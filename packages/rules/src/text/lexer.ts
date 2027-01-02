@@ -22,12 +22,15 @@ export type Token =
   | { k: 'quote'; text: string; from: number; to: number }
   | { k: 'punct'; p: string; from: number; to: number };
 
-/** Number words up to twenty, as card text writes them. */
+const UNITS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const TENS: readonly (readonly [string, number])[] = [['twenty', 20], ['thirty', 30], ['forty', 40], ['fifty', 50], ['sixty', 60], ['seventy', 70], ['eighty', 80], ['ninety', 90]];
+
+/** Number words up to ninety-nine, as card text writes them. */
 export const NUMBER_WORDS: Readonly<Record<string, number>> = {
   zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
   eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17,
-  eighteen: 18, nineteen: 19, twenty: 20, 'ninety-nine': 99,
-  thirty: 30, forty: 40, fifty: 50, sixty: 60,
+  eighteen: 18, nineteen: 19,
+  ...Object.fromEntries(TENS.flatMap(([word, n]) => [[word, n], ...UNITS.map((unit, i) => [word + '-' + unit, n + i + 1])])),
 };
 
 const PT = /^[+-]?(?:\d+|X|\*)\/[+-]?(?:\d+|X|\*)(?![\w])/i;
