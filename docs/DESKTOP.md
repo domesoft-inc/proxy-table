@@ -216,6 +216,12 @@ The window has `dragDropEnabled: false` in `tauri.conf.json`. Leave it: with the
 file-drop handling on, Windows never gives the page a drop, and no card can be dragged on the
 table or in the deck editor.
 
+It also has `additionalBrowserArgs`. Setting that replaces the arguments Tauri passes by default
+(`--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection`), so they are repeated there; keep
+them when adding one. `--js-flags=--max-semi-space-size=4` keeps the page's script engine from
+holding on to a large young generation: a game drops a whole state and view at every step, and
+without the cap the memory kept for that garbage grew by a hundred megabytes and more.
+
 A change that adds something the window asks the shell for (a file, an address, a plugin) needs
 the matching permission in `packages/desktop/src-tauri/capabilities/default.json`, or it fails only
 in the built app. A command of the shell's own is also named in `packages/desktop/src-tauri/build.rs`. Keep those permissions narrow.
