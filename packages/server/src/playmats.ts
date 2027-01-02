@@ -85,7 +85,7 @@ export class RoomPlaymats {
     let mat: Playmat | null | undefined;
     if (m.mat !== undefined) {
       mat = m.mat === null ? null : parsePlaymat(m.mat);
-      if (m.mat !== null && mat === null) return { error: 'That playmat was not accepted (PNG, JPEG or WebP up to 256 KB).', abuse: true };
+      if (m.mat !== null && mat === null) return { error: 'That playmat was not accepted (a picture up to 256 KB, or a moving GIF or WebP up to 4 MB).', abuse: true };
     }
 
     this.subscribe(peer, m.hideOthers, seat);
@@ -96,7 +96,7 @@ export class RoomPlaymats {
   place(seat: number, host: PlaymatPeer, value: unknown): { error: string; abuse: boolean } | null {
     if (!host.playmat.bucket.take()) return { error: 'Too many playmat changes; wait a moment.', abuse: true };
     const mat = value === null ? null : parsePlaymat(value);
-    if (value !== null && mat === null) return { error: 'That playmat was not accepted (PNG, JPEG or WebP up to 256 KB).', abuse: true };
+    if (value !== null && mat === null) return { error: 'That playmat was not accepted (a picture up to 256 KB, or a moving GIF or WebP up to 4 MB).', abuse: true };
     return this.lay(seat, mat);
   }
 

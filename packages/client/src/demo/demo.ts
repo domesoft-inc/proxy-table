@@ -63,6 +63,10 @@ export function startDemo(root: HTMLElement, options: { lobby?: boolean; rules?:
     }
   };
   const act = (seat: number, msg: ClientMsg): void => {
+    // The demo has no room, so there is nobody else to show the piles to.
+    if (msg.t === 'piles') return;
+    // The room passes a ping on, not the game.
+    if (msg.t === 'pingCard') return emitServerMessage({ t: 'cue', cue: 'ping', from: seat, iid: msg.iid }, () => false);
     game.applyMessage(seat, msg);
     // Later, like a reply from a server.
     setTimeout(render, 0);

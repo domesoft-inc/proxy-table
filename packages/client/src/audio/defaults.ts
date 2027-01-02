@@ -76,6 +76,15 @@ const DESIGNS: Record<SlotId, Design> = {
       F.thud(m, 0, 0.4, 140);
     },
   },
+  // A card was pinged: two light, rising notes, so that it is not taken for the bell.
+  ping: {
+    level: 0.7,
+    room: [0.6, 0.3],
+    build: (m) => {
+      F.bell(m, 0, 1319, 0.7, 0.7);
+      F.bell(m, 0.11, 1976, 0.8, 0.9);
+    },
+  },
   attacked: {
     level: 1,
     room: [0.7, 0.28],

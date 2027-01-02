@@ -19,7 +19,7 @@ export function createPlaymatSync(store: PlaymatStore, now: () => number = Date.
   const remote = new Map<number, Playmat>();
   let send: ((m: ClientMsg) => boolean) | null = null;
   /** What the server was told on this connection: undefined, nothing yet. */
-  let sentMat: string | undefined;
+  let sentMat: Playmat | null | undefined;
   let sentHide: boolean | undefined;
   let sentAt = -Infinity;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -34,16 +34,16 @@ export function createPlaymatSync(store: PlaymatStore, now: () => number = Date.
     if (!send) return;
     const mat = store.mat;
     const hideOthers = store.hideOthers;
-    const key = JSON.stringify(mat);
-    if (key === sentMat && hideOthers === sentHide) return;
+    // The store hands out the same object until the choice changes, so a large picture is not compared.
+    if (mat === sentMat && hideOthers === sentHide) return;
     const wait = sentAt + SEND_GAP_MS - now();
     if (wait > 0) {
       timer = setTimeout(flush, wait);
       return;
     }
     // `t` stays first: the server looks for it before reading a large message.
-    if (!send({ t: 'playmat', ...(key === sentMat ? {} : { mat }), hideOthers })) return;
-    sentMat = key;
+    if (!send({ t: 'playmat', ...(mat === sentMat ? {} : { mat }), hideOthers })) return;
+    sentMat = mat;
     sentAt = now();
     if (hideOthers !== sentHide) {
       sentHide = hideOthers;

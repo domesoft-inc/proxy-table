@@ -81,6 +81,10 @@ export interface RulesHost {
   turnNumber(): number | null;
   /** For the timers; null when the game is not waiting on anyone it may answer for. */
   waiting(): RulesWaiting | null;
+  /** Every seat a decision is being waited on from, timers or none. */
+  onClock(): number[];
+  /** A permanent as everyone may name it; null when it is not on the battlefield. */
+  boardName(id: string): string | null;
   /** A timer fired: give the seat's default answer if the table is still at v. True when something was applied. */
   timeout(seat: number, v: number, present: boolean): boolean;
   /** The objects in the seat's hand, as that seat sees them, and their printings. */

@@ -149,6 +149,16 @@ describe('two open copies of the app', () => {
     expect(file.text).toBe(before);
   });
 
+  it('hold back the winnings of falling Plinko balls on the other copy\'s purse too', async () => {
+    const bet = { k: 'plinko', bet: 25, unseen: 10 } as const;
+    for (const [here, saved, ok] of [[30, 50, true], [20, 30, false], [20, 35, true]] as const) {
+      file.text = JSON.stringify({ ...freshProfile(), rolls: here });
+      const a = await open();
+      file.text = JSON.stringify({ ...freshProfile(), rolls: saved });
+      expect((await a.act(bet)).ok, `${here} here, ${saved} saved`).toBe(ok);
+    }
+  });
+
   it('do not take a draft the player was never shown, when the other copy has saved one since', async () => {
     file.text = JSON.stringify(freshProfile());
     const a = await open();
