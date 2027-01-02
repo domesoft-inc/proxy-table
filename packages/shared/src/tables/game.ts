@@ -65,7 +65,12 @@ export function shuffle<T>(list: readonly T[], random: Random): T[] {
 export const pick = <T>(list: readonly T[], random: Random): T => list[int(random, list.length)]!;
 /** A whole number from `low` to `high`. */
 export const whole = (v: unknown, low: number, high: number): v is number => Number.isInteger(v) && (v as number) >= low && (v as number) <= high;
-export const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
+/** 0 to n - 1. A plain loop: the computer players ask for it all the time, and `Array.from` with a function is several times slower. */
+export function range(n: number): number[] {
+  const out: number[] = [];
+  for (let i = 1; i <= n; i++) out.push(i - 1);
+  return out;
+}
 /** In what is said, `{2}` stands for the name of the player in seat 2. */
 export const who = (seat: number): string => `{${seat}}`;
 /** The one with the best `worth`, a tie settled by chance. */

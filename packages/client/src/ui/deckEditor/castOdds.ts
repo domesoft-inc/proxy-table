@@ -137,11 +137,31 @@ function payWithBundles(need: Need, turn: number, lands: readonly Land[]): boole
   }));
 }
 
-/** Deals repeat the same few lands, so what was worked out once is kept, per cost. */
-const worked = new WeakMap<Need, Map<string, boolean>>();
+/**
+ * Deals repeat the same few lands, so what was worked out once is kept, per cost. `codes`: a land's
+ * ways written out with only the colors this cost asks for, since the others make no difference to it.
+ */
+const worked = new WeakMap<Need, { asked: number; codes: Map<readonly Bundle[], string>; answers: Map<string, boolean> }>();
 
-/** Whether these lands, one more a turn, can pay the cost by this turn. */
+/** Whether these lands, one more a turn, can pay the cost by this turn. Their order does not matter, nor when an untapped one was drawn. */
 function castable(need: Need, turn: number, lands: readonly Land[]): boolean {
+  let known = worked.get(need);
+  if (!known) {
+    const asked = [...need.pips, ...need.either.map((e) => e.mask)].reduce((all, mask) => all | mask, 0);
+    worked.set(need, (known = { asked, codes: new Map(), answers: new Map() }));
+  }
+  const { asked, codes, answers } = known;
+  const key = turn + ':' + lands.map(({ ways, tapped, drawn }) => {
+    let code = codes.get(ways);
+    if (code === undefined) codes.set(ways, (code = [...new Set(ways.map((w) => w.map((unit) => unit & asked).join(',')))].sort().join('/')));
+    return tapped ? 't' + drawn + ':' + code : code;
+  }).sort().join(';');
+  let can = answers.get(key);
+  if (can === undefined) answers.set(key, (can = workOut(need, turn, lands)));
+  return can;
+}
+
+function workOut(need: Need, turn: number, lands: readonly Land[]): boolean {
   const merged = lands.map(({ ways }) => Array.from({ length: Math.max(0, ...ways.map((w) => w.length)) }, (_, i) => ways.reduce((mask, w) => mask | (w[i] ?? 0), 0)));
   const units = merged.flat();
   // A land a turn: the most mana that many of these lands can make.
@@ -164,12 +184,7 @@ function castable(need: Need, turn: number, lands: readonly Land[]): boolean {
     const enough = open.length >= count && colorsPaid(pips, open.flatMap((l) => l.ways.reduce((mask, w) => mask | (w[0] ?? 0), 0)));
     if (enough || (count < turn && inTime(lands, turn).length === lands.length)) return true;
   }
-  const known = worked.get(need) ?? new Map<string, boolean>();
-  worked.set(need, known);
-  const key = turn + ':' + lands.map((l) => (l.tapped ? 't' + l.drawn : '') + l.ways.map((w) => w.join(',')).join('/')).sort().join(';');
-  let can = known.get(key);
-  if (can === undefined) known.set(key, (can = payWithBundles(need, turn, lands)));
-  return can;
+  return payWithBundles(need, turn, lands);
 }
 
 /** A card's mana value: as its file says, or counted from its cost where the file says nothing. */

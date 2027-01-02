@@ -37,13 +37,13 @@ export class Tape {
     const from = Math.round(at * MUSIC_RATE);
     const l = gain * Math.cos(((pan + 1) * Math.PI) / 4);
     const r = gain * Math.sin(((pan + 1) * Math.PI) / 4);
-    for (let i = 0; i < samples.length; i++) {
-      const j = (((from + i) % this.n) + this.n) % this.n;
+    const { n, dry: [dryL, dryR], send: [sendL, sendR] } = this;
+    for (let i = 0, j = ((from % n) + n) % n; i < samples.length; i++, j = j + 1 === n ? 0 : j + 1) {
       const v = samples[i]!;
-      this.dry[0][j]! += v * l;
-      this.dry[1][j]! += v * r;
-      this.send[0][j]! += v * l * room;
-      this.send[1][j]! += v * r * room;
+      dryL[j]! += v * l;
+      dryR[j]! += v * r;
+      sendL[j]! += v * l * room;
+      sendR[j]! += v * r * room;
     }
   }
 
@@ -52,22 +52,29 @@ export class Tape {
     const n = this.n;
     const out = new Float64Array(n);
     for (const seconds of delays) {
-      const line = new Float64Array(Math.round(seconds * MUSIC_RATE));
+      const size = Math.round(seconds * MUSIC_RATE);
+      const line = new Float64Array(size);
       let low = 0;
-      for (let i = 0, p = 0; i < n * 2; i++, p = (p + 1) % line.length) {
-        const y = line[p]!;
-        low += 0.45 * (y - low);
-        line[p] = input[i % n]! + low * 0.82;
-        if (i >= n) out[i - n]! += y / delays.length;
+      for (let pass = 0, p = 0; pass < 2; pass++) {
+        for (let i = 0; i < n; i++, p = p + 1 === size ? 0 : p + 1) {
+          const y = line[p]!;
+          low += 0.45 * (y - low);
+          line[p] = input[i]! + low * 0.82;
+          if (pass === 1) out[i]! += y / delays.length;
+        }
       }
     }
     for (const seconds of [0.0051, 0.0017]) {
-      const line = new Float64Array(Math.round(seconds * MUSIC_RATE));
-      const source = out.slice();
-      for (let i = 0, p = 0; i < n * 2; i++, p = (p + 1) % line.length) {
-        const held = line[p]!;
-        line[p] = source[i % n]! + held * 0.5;
-        if (i >= n) out[i - n] = held - 0.5 * line[p]!;
+      const size = Math.round(seconds * MUSIC_RATE);
+      const line = new Float64Array(size);
+      // The first time round only fills the line, so what goes in is still whole the second time.
+      for (let pass = 0, p = 0; pass < 2; pass++) {
+        for (let i = 0; i < n; i++, p = p + 1 === size ? 0 : p + 1) {
+          const held = line[p]!;
+          const fed = out[i]! + held * 0.5;
+          line[p] = fed;
+          if (pass === 1) out[i] = held - 0.5 * fed;
+        }
       }
     }
     return out;
@@ -76,11 +83,27 @@ export class Tape {
   /** The finished loop, its loudest sample at `peakDb`. */
   finish(wetness: number, peakDb = -6): Loop {
     const wet = [this.room(this.send[0], [0.0297, 0.0371, 0.0411, 0.0437]), this.room(this.send[1], [0.0313, 0.0359, 0.0427, 0.0461])];
-    const mix = this.dry.map((channel, c) => channel.map((v, i) => v + wet[c]![i]! * wetness));
+    // Plain loops over a million samples or more: `Float32Array.from` first makes a list of them all.
     let peak = 0;
-    for (const channel of mix) for (const v of channel) peak = Math.max(peak, Math.abs(v));
+    const mix: Samples[] = [];
+    for (let c = 0; c < 2; c++) {
+      const channel = this.dry[c]!;
+      const room = wet[c]!;
+      const out = new Float64Array(this.n);
+      for (let i = 0; i < out.length; i++) {
+        const v = channel[i]! + room[i]! * wetness;
+        out[i] = v;
+        peak = Math.max(peak, Math.abs(v));
+      }
+      mix.push(out);
+    }
     const level = 10 ** (peakDb / 20) / peak;
-    return [Float32Array.from(mix[0]!, (v) => v * level), Float32Array.from(mix[1]!, (v) => v * level)];
+    const levelled = (channel: Samples): Float32Array<ArrayBuffer> => {
+      const out = new Float32Array(channel.length);
+      for (let i = 0; i < out.length; i++) out[i] = channel[i]! * level;
+      return out;
+    };
+    return [levelled(mix[0]!), levelled(mix[1]!)];
   }
 }
 
