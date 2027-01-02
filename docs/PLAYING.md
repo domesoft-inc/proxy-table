@@ -1187,14 +1187,11 @@ number stops the program with a message.
 | `MAX_SOCKETS_PER_ADDRESS` | Connections at once from one address | 20 |
 | `MAX_ROOM_CREATES_PER_MINUTE` | New rooms one address may make per minute | 10 |
 | `SOLO_ROOM_TTL_MS` | How long a room with one person waits after they drop, in milliseconds. Never longer than `ROOM_TTL_MS` | 300000 (5 minutes) |
-| `MAX_PLAYMAT_BYTES_PER_ROOM` | Room for all the playmat pictures of one room, in bytes | about 1400000 |
+| `MAX_PLAYMAT_BYTES_PER_ROOM` | Room for all the playmat pictures of one room, in bytes. All rooms together have 64 MB, which has no setting | 22373728 (four of the largest moving pictures) |
 
 `STATIC_DIR` (a folder) serves the web client from that folder instead of the built-in one. The window
 says so if that folder has no `index.html`. Files whose names start with a dot, and links that lead out of
 that folder, are not served.
-
-Two limits have no setting here yet: the 5 minutes for a one-player game, and how much of the 64 MB
-allowance for playmat pictures one room may use (about 22 MB).
 
 An unexpected error is written in the window and the program keeps running, so games are not lost. If a
 game then misbehaves, close the window and start again.

@@ -82,7 +82,7 @@ export interface ServerOptions {
   maxMessageBytes?: number;
   /** Most playmat picture text held for all rooms together. Default 64 MiB. */
   maxPlaymatBytes?: number;
-  /** Most playmat picture text one room may hold. Default: four of the largest pictures (about 1.4 MB). */
+  /** Most playmat picture text one room may hold. Default: four of the largest pictures (about 22 MB). */
   maxPlaymatBytesPerRoom?: number;
   /** Per-socket limit: `burst` messages at once, refilled at `perSecond`. Default 30/s, burst 60. */
   rateLimit?: { perSecond?: number; burst?: number };
