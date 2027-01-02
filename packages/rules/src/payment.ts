@@ -89,13 +89,14 @@ function waysOf(symbol: CostSymbol, x: number): Way[] {
 
 /**
  * Every distinct way to pay the symbols (CR 107.4e-f), cheapest in life first. Ways that differ
- * only in life keep the cheaper one. apart: generic mana and what any type of mana may pay are not the same.
+ * only in life keep the cheaper one, or with everyLife each of them: a player may choose to pay more life (CR 107.4f). apart: generic mana and what any type of mana may pay are not the same.
  */
-export function requirementsOf(symbols: readonly CostSymbol[], x: number, apart = false): Requirement[] {
+export function requirementsOf(symbols: readonly CostSymbol[], x: number, apart = false, everyLife = false): Requirement[] {
   const first = new Array<number>(DIMS).fill(0);
   const typed = (s: CostSymbol): number => (apart && s.kind === 'generic' ? Math.min(s.typed ?? 0, s.n) : 0);
   const any = symbols.reduce((n, s) => n + typed(s), 0);
   if (any > 0) first[ANY] = any;
+  const keyOf = (need: readonly number[], life: number): string => need.join(',') + (everyLife ? '/' + life : '');
   let ways = new Map<string, Requirement>([[first.join(','), { need: first, life: 0 }]]);
   for (const symbol of symbols) {
     const options = waysOf(symbol.kind === 'generic' ? { kind: 'generic', n: symbol.n - typed(symbol) } : symbol, x);
@@ -105,7 +106,7 @@ export function requirementsOf(symbols: readonly CostSymbol[], x: number, apart 
         const need = way.need.slice();
         if (o.slot !== null) need[o.slot] = (need[o.slot] ?? 0) + o.size;
         const life = way.life + o.life;
-        const key = need.join(',');
+        const key = keyOf(need, life);
         const known = next.get(key);
         if (known === undefined || life < known.life) next.set(key, { need, life });
       }
@@ -122,8 +123,8 @@ export function requirementsOf(symbols: readonly CostSymbol[], x: number, apart 
     for (const { need, life } of ways.values()) {
       const more = Math.max(0, least - need.reduce((a, b) => a + b, 0));
       const all = need.map((n, slot) => (slot === GEN ? n + more : n));
-      const known = raised.get(all.join(','));
-      if (known === undefined || life < known.life) raised.set(all.join(','), { need: all, life });
+      const known = raised.get(keyOf(all, life));
+      if (known === undefined || life < known.life) raised.set(keyOf(all, life), { need: all, life });
     }
     ways = raised;
   }
@@ -188,7 +189,7 @@ export function assignUnits(req: Requirement, units: readonly Unit[]): number[] 
 
 /** Whether exactly these units pay exactly this cost, with this much life (a manual payment, CR 118.3). */
 export function exactlyPays(symbols: readonly CostSymbol[], x: number, units: readonly Unit[], life: number): boolean {
-  for (const req of requirementsOf(symbols, x, units.some(notGeneric))) {
+  for (const req of requirementsOf(symbols, x, units.some(notGeneric), true)) {
     if (req.life !== life) continue;
     const total = req.need.reduce((a, b) => a + b, 0);
     if (total !== units.length) continue;

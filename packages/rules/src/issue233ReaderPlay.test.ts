@@ -186,13 +186,17 @@ describe('"the other" is the one that was not chosen (CR 608.2c)', () => {
     t.cast(0, 'Test Trade', both(aimAt(['Test One', 'Test Two']), pick('Test One')));
     expect([t.sc.find('Test One').zone, countersOf(t, 'Test Two')]).toStrictEqual(['exile', 2]);
   });
-  it('a sacrifice that is not possible', () => {
-    const keep = charm('Test Ward', "Creatures you control can't be sacrificed.");
+  describe('of a sacrifice', () => {
     const words = "Choose two target creatures controlled by the same player. That player sacrifices one of them. Return the other to its owner's hand.";
-    const t = tableOf([[], [ox('Test One'), ox('Test Two')]], { hands: [[sorcery('Test Rift', words)], []] });
-    t.cast(0, 'Test Rift', both(aimAt(['Test One', 'Test Two']), pick('Test Two')));
-    expect([t.sc.find('Test One').zone, t.sc.find('Test Two').zone]).toStrictEqual(['hand', 'graveyard']);
-    expect(keep.extra.length).toBe(1);
+    const rift = (...more: CardSpec[]): string[] => {
+      const t = tableOf([[], [ox('Test One'), ox('Test Two'), ...more]], { hands: [[sorcery('Test Rift', words)], []] });
+      t.cast(0, 'Test Rift', both(aimAt(['Test One', 'Test Two']), (p, x) => (p.body.k === 'chooseObjects' ? pick('Test Two')(p, x) : undefined)));
+      return ['Test One', 'Test Two'].map((n) => t.sc.find(n).zone);
+    };
+    it('the one that is not sacrificed', () => expect(rift()).toStrictEqual(['hand', 'graveyard']));
+    it('one that is not possible: none was chosen, so none is the other', () => {
+      expect(rift(charm('Test Ward', "Creatures you control can't be sacrificed."))).toStrictEqual(['battlefield', 'battlefield']);
+    });
   });
 });
 

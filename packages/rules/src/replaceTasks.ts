@@ -53,6 +53,13 @@ export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind:
   start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, ...(noEffect ? { noEffect } : {}), ...(entering ? { entering } : {}), ...(total === undefined ? {} : { total }), picks: [] } }, () => undefined);
 }
 
+/** How many counters would come there of n that a cost or an effect puts on a permanent, as putCounters does it; n where its controller would be asked about the order first. */
+export function countersPut(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, noEffect = false): number {
+  if (n <= 0 || countersForbidden(state, lib, { obj: on }, kind)) return 0;
+  const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind, undefined, by, noEffect), n, { picks: [], used: 0 }, () => countersWanted(state, lib, on, kind));
+  return plan.ask ? n : Math.min(plan.n, roomOn(state, lib, on, kind));
+}
+
 /** Of the effects on counters put on a permanent, for those it enters with: the ones in force before it entered, without what entered at the same moment, and its own where it speaks of itself alone (CR 614.12). */
 function inForce(state: GameState, effects: Applicable[], on: ObjId, entering: boolean): Applicable[] {
   if (!entering || effects.length === 0) return effects;

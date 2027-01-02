@@ -482,8 +482,8 @@ export const lossEffects = (state: GameState, lib: CardLibrary, seat: Seat, boar
 export const scryEffects = (state: GameState, lib: CardLibrary, seat: Seat): Applicable[] => effectsOn(state, lib, 'scry').filter((c) => (c.rep.apply.k === 'instead' || c.rep.apply.k === 'change') && seatFits(state, lib, c, seat));
 
 /** How many more cards this player may look at as they surveil (CR 614.1a), for each effect that lets them: every one adds its own, so their order does not matter. */
-export function surveilsMore(state: GameState, lib: CardLibrary, seat: Seat): { by: number; name: string }[] {
-  return effectsOn(state, lib, 'surveil').flatMap((c) => (c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' && seatFits(state, lib, c, seat) ? [{ by: c.rep.apply.by, name: c.name }] : []));
+export function surveilsMore(state: GameState, lib: CardLibrary, seat: Seat): { by: number; name: string; key: string }[] {
+  return effectsOn(state, lib, 'surveil').flatMap((c) => (c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' && seatFits(state, lib, c, seat) ? [{ by: c.rep.apply.by, name: c.name, key: c.key }] : []));
 }
 
 /** Whether a permanent counts the cards somebody looks at ("lose 1 life for each card looked at"), so that looking at more is not for nothing. */

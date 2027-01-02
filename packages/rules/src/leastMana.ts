@@ -5,8 +5,13 @@
 import type { Color, CostSymbol } from '@proxytable/shared';
 
 const options = (s: CostSymbol): (Color | 'C' | number)[] => ((s.kind === 'hybrid' || s.kind === 'phyrexian') ? s.options ?? [] : []);
+/** A Phyrexian symbol that life is to pay for: it takes no mana (CR 107.4f, 601.2b). It keeps a color only to be shown by. */
+export const byLife = (s: Extract<CostSymbol, { kind: 'phyrexian' }>): CostSymbol => {
+  const c = s.c ?? s.options?.find((o): o is Color => typeof o === 'string' && o !== 'C');
+  return { kind: 'phyrexian', ...(c === undefined ? {} : { c }), options: [], ...(s.byRule ? { byRule: s.byRule } : {}) };
+};
 /** The most mana one symbol that is not generic takes. */
-const most = (s: CostSymbol): number => Math.max(1, ...options(s).map((o) => (typeof o === 'number' ? o : 1)));
+export const most = (s: CostSymbol): number => (s.kind === 'phyrexian' && s.options?.length === 0 ? 0 : Math.max(1, ...options(s).map((o) => (typeof o === 'number' ? o : 1))));
 
 /** Whether a symbol may take less mana than most says. lifeFor: the colors a rule lets the payer pay life for (anyMana.ts). */
 const varies = (s: CostSymbol, lifeFor: readonly Color[]): boolean =>

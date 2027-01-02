@@ -335,7 +335,10 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     // CR 201.5a. Of a swarm that was divided since (swarm.ts): each part is "this creature".
     case 'giver': return ref.id !== undefined && findObject(state, ref.id)?.zone === 'battlefield' ? [ref.id] : [];
     case 'self': { const now = run.self ?? openly(state, run.memo.card) ?? becameOf(run); return [...(now !== null ? [now] : []), ...Object.entries(run.st.bindings).flatMap(([name, b]) => (PART.test(name) && 'obj' in b && b.obj !== now && findObject(state, b.obj) ? [b.obj] : []))]; }
-    case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t && !(ref.unpicked && run.memo.picked?.includes(t.obj)) ? [t.obj] : [])); return ref.alike ? [...aim, ...alikeTo(run, aim, ref, ref.alike)] : aim; }
+    case 'target': {
+      // Where none of them could be chosen ("sacrifices one of them", and nothing can be sacrificed), none is "the other".
+      if (ref.unpicked && run.memo.picked?.length === 0) return [];
+      const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t && !(ref.unpicked && run.memo.picked?.includes(t.obj)) ? [t.obj] : [])); return ref.alike ? [...aim, ...alikeTo(run, aim, ref, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
       // The card the cost exiled, while it is where the cost put it (CR 400.7j, 608.2h).
