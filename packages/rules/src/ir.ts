@@ -900,6 +900,8 @@ export type StepIR =
   | { op: 'takeInitiative'; who: PlayerRef; whoRef?: Ref }
   /** Around a draw that is to be revealed: which cards were in the hand before, then the new ones are shown for as long as the effect resolves and are what "them" means (CR 701.20). */
   | { op: '_drawn'; at: 'before' | 'after' }
+  /** "Sacrifice an artifact, a creature, and a land" (a dungeon's room): a different permanent for each, chosen one after the other and sacrificed together (CR 701.21a, 609.3). */
+  | { op: '_sacrificeKinds'; kinds: CardType[] }
   /** "It becomes night" (CR 732.1). */
   | { op: 'dayNight'; is: 'day' | 'night' }
   /** "You become the monarch", "target player becomes the monarch" (CR 726.1, 726.3): the one player of who; the monarch before stops being it. */
@@ -3908,8 +3910,8 @@ export interface TokenSpec {
    * so they are copiable values of the token (CR 707.9a-b), applied in order. Only modifications
    * that need nothing worked out: removeTypes, addTypes, setTypes, setPT with numbers, setColors, addAbilities.
    */
-  /** noManaCost: "except it has no mana cost" (CR 202.1b, 702.129a). */
-  except?: { mods: Modification[]; halve?: true; noManaCost?: true };
+  /** noManaCost: "except it has no mana cost" (CR 202.1b, 702.129a). embalmed: the token embalm makes (CR 702.128a), which a card may ask about. */
+  except?: { mods: Modification[]; halve?: true; noManaCost?: true; embalmed?: true };
 }
 
 /** How long a one-shot effect's continuous part lasts (CR 611.2a); state.EffectDuration is the stored form. */

@@ -44,12 +44,13 @@ export function pricePrompt(state: GameState, seat: Seat, name: string, id: ObjI
 }
 
 /** The name of the effect that exiles this object instead of letting it enter, or null. It is looked at as it would be on the battlefield (CR 614.12). */
-export function exiledInstead(state: GameState, lib: CardLibrary, obj: GameObject, controller: Seat): string | null {
+export function exiledInstead(state: GameState, lib: CardLibrary, obj: GameObject, controller: Seat, faceDown = false): string | null {
   const on = effectsOn(state, lib, 'enter').filter((c) => c.rep.apply.k === 'moveInstead' && c.rep.apply.to === 'exile');
   if (on.length === 0) return null;
   // Only a spell that resolves was cast (CR 601.2i); one put onto the battlefield from anywhere else was not.
   const cast = obj.zone === 'stack' && obj.stack?.kind === 'spell';
-  const as = asEntering(state, lib, obj, controller);
+  // CR 708.2a, 614.12: what enters face down is a creature with nothing else about it.
+  const as = asEntering(state, lib, faceDown ? { ...obj, status: { ...obj.status, faceDown: true } } : obj, controller);
   const by = on.find((c) => !(c.rep.match.notCast && cast) && c.rep.match.what !== undefined && c.rep.match.what !== 'self' && matchBody(state, c.rep.match.what, as, c.controller, c.source));
   return by?.name ?? null;
 }

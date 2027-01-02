@@ -39,7 +39,7 @@ import { loosenShared, MAX_SWARM_TRIGGERS, readyToChoose, refill, separate, sing
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
-import { asPaid, lifeColors, phyrexianPaid } from './anyMana.js';
+import { asPaid, lifeColors, paidThisWay, phyrexianPaid } from './anyMana.js';
 import { withLeast } from './leastMana.js';
 import { payableWith, timelyAnyway, wayCost, wayNotes } from './castWays.js';
 import { hasAttached } from './filterMore.js';
@@ -533,7 +533,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
     if (ways.length === 0) base = { ...base, parts: [...base.parts, TOO_MANY] };
     const lifeFor = changes.least === undefined ? [] : lifeColors(state, lib, obj.controller);
     if (ways.length > 1) {
-      const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: payableWith(sd.way, atLeast(sum.generic, rest, changes, lifeFor)), parts: [...base.parts, ...(changes.parts ?? [])] }, sourceOf(state, id), id, sd.x));
+      const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: paidThisWay(state, lib, obj.controller, sd.way, atLeast(sum.generic, rest, changes, lifeFor)), parts: [...base.parts, ...(changes.parts ?? [])] }, sourceOf(state, id), id, sd.x));
       if (payable) sum.rest = clone(payable);
     }
     const [raised] = atLeast(sum.generic, sum.rest, changes, lifeFor);
@@ -851,6 +851,8 @@ function checkParts(
   const counters: { on: ObjId; kind: string; n: number }[] = [];
   const put: { kind: string; n: number }[] = [];
   const taken = new Set<ObjId>();
+  /** What the payer named, or the cost itself does, for its other parts: nothing of that is there to be taken at random. */
+  const said = new Set<ObjId>(cost.parts.flatMap((part, i) => (!namesObjects(part) || part.random ? [] : [...(chosen[i] ?? []), ...[theOne(state, part, source)].filter((id) => id != null)])));
   let life = 0;
   let energy = 0;
   let mill = 0;
@@ -922,7 +924,7 @@ function checkParts(
       objs = candidatesFor(state, lib, seat, part, source);
     } else if (part.random) {
       // Which of them is settled as the cost is paid (payCost); here only that there are enough.
-      objs = candidatesFor(state, lib, seat, part, source).filter((id) => !taken.has(id)).slice(0, n);
+      objs = candidatesFor(state, lib, seat, part, source).filter((id) => !taken.has(id) && !said.has(id)).slice(0, n);
       if (objs.length !== n) return refuse('There are not enough cards in your hand to discard.');
     } else {
       objs = [...(chosen[i] ?? [])];
@@ -1657,13 +1659,13 @@ function choosingParts(cost: CostIR, x: number | null, who: { state: GameState; 
  *   3  take the answer and pay; a payment that fails pays nothing and asks again as 2.
  */
 export const runTask: TaskRunner<'pay'> = (state, lib, asked) => {
-  const t = asksValueX(asked.cost) ? { ...asked, cost: atX(asked.cost, contextOf(state, asked).x) } : asked;
-  if (!findObject(state, t.obj)?.stack) {
+  if (!findObject(state, asked.obj)?.stack) {
     // What was being paid for is gone (a fix took it off the stack): nothing is paid. An answer
     // already given is taken, so that nobody waits for it (agenda.ts).
-    if (t.stage > 0 && state.pending && state.pending.answers.every((a) => a !== null)) takeAnswers(state);
+    if (asked.stage > 0 && state.pending && state.pending.answers.every((a) => a !== null)) takeAnswers(state);
     return;
   }
+  const t = asksValueX(asked.cost) ? { ...asked, cost: atX(asked.cost, contextOf(state, asked).x) } : asked;
   const ctx = contextOf(state, t);
   const sd = getObject(state, t.obj).stack;
   if (!sd) throw new Error('pay: ' + t.obj + ' is not on the stack');

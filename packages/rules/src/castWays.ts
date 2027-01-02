@@ -43,7 +43,7 @@ import { newId } from './rng.js';
 import { castThisTurn, nextSpellGets } from './playerRules.js';
 import { ruleBoard } from './rules.js';
 import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, PlayerRuleEffect, RuleEffect, Seat, Task, TurnLog, ZoneName } from './state.js';
-import { cameThisTurn, cardOf, findObject, isCommander, livingSeats, objectsIn, opponentsOf, readTurnLog, turnLog, zoneList } from './state.js';
+import { cameThisTurn, cardOf, findObject, isCommander, isSummoningSick, livingSeats, objectsIn, opponentsOf, readTurnLog, turnLog, zoneList } from './state.js';
 import { costText } from './text/explain.js';
 import { condition, quantity as amountOf } from './triggers.js';
 import { canSee } from './view.js';
@@ -193,7 +193,7 @@ export function payableWith(way: CastWay | null | undefined, mana: readonly Cost
     else if (s.kind === 'phyrexian') {
       const amounts = (s.options ?? []).filter((o) => typeof o === 'number');
       const typed = s.options === undefined || amounts.length < s.options.length;
-      rest.push({ kind: 'phyrexian', options: [...amounts, ...(typed ? ['W', 'U', 'B', 'R', 'G', 'C'] as const : [])] });
+      rest.push({ kind: 'phyrexian', options: [...amounts, ...(typed ? ['W', 'U', 'B', 'R', 'G', 'C'] as const : [])], ...(s.byRule ? { byRule: true as const } : {}) });
     }
     else rest.push(s);
   }
@@ -357,6 +357,14 @@ function earned(state: GameState, seat: Seat, kw: string, d: Derived): boolean {
   return struckWith(state, seat, (x) => x.commander === true || (x.by.types.includes('creature') && (x.by.subtypes.includes('Assassin') || everyCreatureType(x.by))));
 }
 
+/** All there is to say of a token but which one it is and how many it stands for: two with the same are given up alike. */
+const sameToken = (state: GameState, o: GameObject, d: Derived): string =>
+  JSON.stringify([{ ...o, controlSinceTurn: isSummoningSick(state, o) }, d], (k, v: unknown) => (k === 'id' || k === 'timestamp' || k === 'many' ? undefined : v));
+/** What could name one permanent among others like it, in one text to look its id up in: what is attached or paired, effects, fights, and what is on the stack or still to come. */
+const namesSomewhere = (state: GameState, casting: ObjId): string =>
+  JSON.stringify([state.zones.battlefield.map((id) => ({ ...findObject(state, id), id: '' })), state.zones.stack.filter((id) => id !== casting).map((id) => findObject(state, id)),
+    state.effects, state.ruleEffects, state.replacements, state.shields ?? [], state.redirects ?? [], state.delayed, state.pendingTriggers, state.turn.combat]);
+
 /**
  * Emerge (CR 702.119): one way for each permanent that could be sacrificed, since the sacrifice is chosen with the cost
  * (702.119c) and its mana value comes off the total. The least first, so that the way suggested gives up no more than it must.
@@ -365,6 +373,7 @@ function emergeWays(state: GameState, lib: CardLibrary, seat: Seat, a: AbilityOf
   const filter: ObjectFilter = a.filter ?? { types: ['creature'] };
   const part = (only: ObjId): Extract<CostPart, { k: 'sacrifice' }> => ({ k: 'sacrifice', what: { t: 'choose', filter, only }, n: 1 } as Extract<CostPart, { k: 'sacrifice' }>);
   const seen = new Set<string>();
+  let names: string | undefined;
   return candidatesFor(state, lib, seat, { k: 'sacrifice', what: { t: 'choose', filter }, n: 1 }, source)
     .map((id) => ({ id, d: chars(state, lib, id) }))
     .sort((x, y) => x.d.manaValue - y.d.manaValue || (x.d.power ?? 0) - (y.d.power ?? 0))
@@ -372,7 +381,7 @@ function emergeWays(state: GameState, lib: CardLibrary, seat: Seat, a: AbilityOf
       const o = findObject(state, id);
       const name = d.name || 'a face-down creature';
       // Of tokens that are all the same one will do.
-      const key = o?.kind === 'token' && o.attachedTo === null && Object.keys(o.counters).length === 0 ? JSON.stringify([d.name, d.manaValue, d.power, d.toughness, o.status, o.damage]) : id;
+      const key = o?.kind === 'token' && !(names ??= namesSomewhere(state, source)).includes('"' + id + '"') ? sameToken(state, o, d) : id;
       if (seen.has(key)) return [];
       seen.add(key);
       const less: CostSymbol[] = [...(p.less ?? []), ...(d.manaValue > 0 ? [{ kind: 'generic', n: d.manaValue } as CostSymbol] : [])];

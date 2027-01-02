@@ -440,7 +440,7 @@ function moveAsItIs(
   if (req.to === 'battlefield' && obj.zone !== 'battlefield' && req.cause !== 'fix') {
     const seat = req.controller ?? obj.owner;
     // "If a nontoken creature would enter and it wasn't cast, exile it instead": a card already in exile stays there (CR 614.12).
-    const by = req.faceDown ? null : exiledInstead(state, lib, obj, seat);
+    const by = exiledInstead(state, lib, obj, seat, req.faceDown);
     if (by !== null) {
       emit(state, 'public', { k: 'note', text: by + ': ' + (obj.zone === 'exile' ? 'a card stays in exile' : 'a card is exiled') + ' instead of entering.' });
       return obj.zone === 'exile' ? { k: 'gone' } : moveOne(state, lib, makeMoveRequest(obj.id, 'exile', 'effect'), lki, batch, memo, queueAt, batchNo);

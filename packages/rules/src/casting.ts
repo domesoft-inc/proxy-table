@@ -17,6 +17,7 @@ import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
 import { ask, dropPending, makePrompt, openPrompts, pushTask, pushTasks, takeAnswer, takeAnswers } from './agenda.js';
 import { nextAim, opponentAims, takeAim } from './aims.js';
 import { chars, controlledBy, controllerOf } from './characteristics.js';
+import { paidThisWay } from './anyMana.js';
 import { clone } from './clone.js';
 import { showInHand } from './hidden.js';
 import { tax as commanderTax } from './commander.js';
@@ -66,7 +67,7 @@ import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './fac
 import { plotProblem } from './plot.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
 import { SNEAK_TAG } from './dash.js';
-import { OVERLOAD_TAG, sneakTime, castWays, disturbCost, turnedCost, castableElsewhere, extraForFlash, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, yardOnly, zonePermits } from './castWays.js';
+import { OVERLOAD_TAG, sneakTime, castWays, disturbCost, turnedCost, castableElsewhere, extraForFlash, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, yardOnly, zonePermits } from './castWays.js';
 import { alsoPrototype, prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
 import { asPrototyped, byPrototype } from './prototype.js';
 import { runSplice, spliceTask, withSpliced } from './splice.js';
@@ -1195,11 +1196,11 @@ function summedCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: 
   const creatures = helped(state, lib, obj);
   if (creatures.length > 0 && cost.mana) {
     // Every creature tapped (and artifact, or card exiled, CR 702.126a, 702.66a) pays for something; of the ways to share it out, the first whose rest can be paid.
-    const ways = convokeWays(obj.stack?.way?.anyMana ? payableWith(obj.stack.way, cost.mana) : cost.mana, creatures).filter((w) => w.paid.length === creatures.length);
+    const ways = convokeWays(obj.stack?.way?.anyMana ? paidThisWay(state, lib, obj.controller, obj.stack.way, cost.mana) : cost.mana, creatures).filter((w) => w.paid.length === creatures.length);
     const rest = ways.map((w) => ({ ...cost, mana: w.mana }));
     return rest.find((left) => costs.couldPayFor(state, lib, obj.controller, left, obj.id, obj.stack?.x ?? 0)) ?? rest[0] ?? cost;
   }
-  return obj.stack?.way?.anyMana && cost.mana ? { ...cost, mana: payableWith(obj.stack.way, cost.mana) } : cost;
+  return obj.stack?.way?.anyMana && cost.mana ? { ...cost, mana: paidThisWay(state, lib, obj.controller, obj.stack.way, cost.mana) } : cost;
 }
 
 /** CR 601.2b, 601.2f: the additional costs of the modes chosen join the total cost. */
@@ -1558,6 +1559,8 @@ export function modalMax(state: GameState, lib: CardLibrary, obj: GameObject, mo
   const more = modal.maxIf !== undefined && condition(state, lib, modal.maxIf.cond, { controller: obj.controller, source: obj.id }) === true;
   // CR 702.102a: both halves only from the hand.
   if (modal.halves && obj.stack?.castFrom !== 'hand') return 1;
+  // Of modes worth so much each it is what they may be worth together, not how many (CR 700.2i).
+  if (modal.worth) return modal.max;
   return Math.min(more && modal.maxIf ? Math.max(modal.max, modal.maxIf.max) : modal.max, modal.modes.length, modal.upToX ? obj.stack?.x ?? 0 : modal.modes.length);
 }
 
@@ -1965,7 +1968,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     const parts = partsOfWay(at, lib, seat, way, info, asCast);
     // CR 702.51a: untapped creatures may pay part of a spell with convoke.
     const help = [...helpers(at, lib, seat, helpWords(at, lib, seat, asCast), card.id, way?.tag), ...assistPayers(state, lib, seat, asCast, 0)];
-    return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts, ...(own.waterbend.length > 0 ? { waterbend: own.waterbend } : {}) }, card.id, face === card.face ? card.id : null, null,
+    return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: paidThisWay(state, lib, seat, way, mana), parts, ...(own.waterbend.length > 0 ? { waterbend: own.waterbend } : {}) }, card.id, face === card.face ? card.id : null, null,
       // The other face is paid for as the spell it would be (CR 712.8c).
       face === card.face ? undefined : { kind: 'spell', d: asCast, from: card.zone, disturb: card.zone === 'graveyard' && disturbCost(at, lib, card) !== null }));
   });
@@ -2182,7 +2185,7 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
     const base = wayCost(way, info.manaCost);
     const halves = way?.cost === 'free' ? null : halfCosts(d.abilities.map((x) => x.ir));
     const manas = (halves ?? [[]]).flatMap((half) => costs.changedMana(state, lib, seat, chars(state, lib, id), [...(base.mana ?? []), ...half, ...own.mana, ...(tax > 0 ? [{ kind: 'generic', n: tax } as CostSymbol] : [])], way?.less ?? []));
-    return manas.map((mana) => ({ mana: payableWith(way, mana), parts: [...base.parts, ...own.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] }));
+    return manas.map((mana) => ({ mana: paidThisWay(state, lib, seat, way, mana), parts: [...base.parts, ...own.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] }));
   });
   const [first] = costsOf;
   if (!first && ways[0]) add(wayProblem(state, lib, seat, card, 'front', info, ways[0].way));

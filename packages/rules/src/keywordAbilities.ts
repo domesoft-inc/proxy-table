@@ -193,7 +193,7 @@ const fromYard = (a: AbilityOf<'keyword'>, effect: AbilityOf<'activated'>['effec
 } satisfies Activated & Pick<AbilityOf<'activated'>, 'conf' | 'span'>]);
 
 /** CR 702.128a, 702.129a: a copy of the card with no mana cost, a Zombie besides, white; or black and 4/4. */
-const embalmed = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => fromYard(a, { steps: [{ op: 'token', n: 1, spec: { ...OF_CARD, except: { noManaCost: true, mods: [
+const embalmed = (a: AbilityOf<'keyword'>): readonly AbilityIR[] => fromYard(a, { steps: [{ op: 'token', n: 1, spec: { ...OF_CARD, except: { noManaCost: true, ...(a.kw === 'embalm' ? { embalmed: true as const } : {}), mods: [
   { k: 'setColors', colors: [a.kw === 'embalm' ? 'W' : 'B'] },
   ...(a.kw === 'embalm' ? [] : [{ k: 'setPT' as const, power: 4, toughness: 4 }]),
   { k: 'addTypes', supertypes: [], types: [], subtypes: ['Zombie'] },

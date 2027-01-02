@@ -4,7 +4,7 @@ import { chooseAttacked, enterAttacking } from './attackWhat.js';
 import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { noteBend } from '../bends.js';
 import { makePrompt } from '../agenda.js';
-import type { Derived } from '../state.js';
+import type { CardType, Derived } from '../state.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
 import type { ObjectFilter, Ref, StepIR } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
@@ -29,7 +29,7 @@ import { ordersOf, tuck } from './tuck.js';
 import { hasOtherFace, boundToDay } from '../dayNight.js';
 import { attach, turnUpsideDown } from './permanents.js';
 import { exileLinked } from './linked.js';
-import { loosenShared, readyToChoose, refill, shownOf, withParts } from '../swarm.js';
+import { loosen, loosenShared, readyToChoose, refill, shownOf, single, withParts } from '../swarm.js';
 import { noteLinks } from '../linked.js';
 import { movedTo, playersOfRef, sourceDerived } from './context.js';
 
@@ -219,6 +219,56 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
     run.st.bindings['cant' + seat] = { player: seat };
     return { op: 'discard' as const, who: 'thatPlayer' as const, whoRef: { t: 'bound' as const, name: 'cant' + seat }, n: step.elseDiscard as number };
   });
+}
+
+/**
+ * "Sacrifice an artifact, a creature, and a land" (CR 701.21a): a different permanent for each, chosen one after the other, then all
+ * sacrificed at once. As many as there can be (CR 609.3): an artifact creature is no choice for the artifact where nothing else is a creature and another artifact is there.
+ */
+export function sacrificeKinds(run: Run, step: StepOf<'_sacrificeKinds'>, answers: Answer[] | null): Out {
+  const { state, lib, memo, you } = run;
+  /** What was chosen for each kind so far; null where there was nothing for it. */
+  const done = Array.isArray(memo.scr) ? [...(memo.scr as (ObjId | null)[])] : [];
+  // One out of a swarm is one permanent given up, and there may be another of it for the next kind (swarm.ts).
+  if (done.length === 0 && !answers) loosen(state, allChars(state, lib, 'battlefield').filter((d) => d.controller === you && step.kinds.some((k) => d.types.includes(k))).map((d) => d.id), step.kinds.length);
+  for (;;) {
+    const kind = step.kinds[done.length];
+    if (kind === undefined) break;
+    const mine = allChars(state, lib, 'battlefield').filter((d) => d.controller === you && !done.includes(d.id) && !cantBeMadeToSacrifice(state, lib, d.id));
+    const later = step.kinds.slice(done.length + 1);
+    const from = mine.filter((d) => d.types.includes(kind));
+    const filled = (without: ObjId | null): number => mostOfKinds(later, mine.filter((d) => d.id !== without).map((d) => later.map((k) => d.types.includes(k))));
+    const rest = from.map((d) => filled(d.id));
+    const most = Math.max(...rest);
+    const options = from.filter((_d, i) => rest[i] === most).map((d) => d.id);
+    const said = chosenOf(answers, 0)[0];
+    if (answers || options.length < 2) { done.push(said !== undefined && options.includes(said) ? said : options[0] ?? null); answers = null; continue; }
+    memo.scr = done;
+    return askFor(run, makePrompt(state, {
+      seat: you, for: run.obj.id, title: 'choosing what to sacrifice',
+      body: { k: 'chooseObjects', from: options, min: 1, max: 1, text: 'Sacrifice one of these for the ' + kind + '.' },
+      default: { k: 'chooseObjects', objs: options.slice(0, 1) },
+    }));
+  }
+  const all = done.filter((id): id is ObjId => id !== null && findObject(state, id)?.zone === 'battlefield');
+  for (const id of all) single(state, id);
+  memo.them = [...moveNoted(run, 'sacrificed', all, 'graveyard', 'sacrifice'), ...vanished(run)];
+  return 'next';
+}
+
+/** How many of some kinds can have a permanent of their own, of permanents that are each of some of them. */
+function mostOfKinds(kinds: readonly CardType[], are: readonly boolean[][]): number {
+  // Those that are the same kinds are alike, and no more of them count than there are kinds.
+  const alike = new Map<string, { is: boolean[]; n: number }>();
+  for (const is of are) { const had = alike.get(is.join()); if (had) had.n += 1; else alike.set(is.join(), { is, n: 1 }); }
+  const groups = [...alike.values()];
+  const from = (k: number): number => {
+    if (k >= kinds.length) return 0;
+    let best = from(k + 1);
+    for (const g of groups) if (g.is[k] && g.n > 0) { g.n -= 1; best = Math.max(best, 1 + from(k + 1)); g.n += 1; }
+    return best;
+  };
+  return from(0);
 }
 
 /** What an instruction about where things go moves. The spell or ability that is resolving goes where it does in the end (CR 608.2n), unless it is told to go by itself: "return ~ to its owner's hand". */
