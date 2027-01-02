@@ -149,7 +149,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `ir.ts` | Ability IR types (§3.1) | 113 |
 | `text/`: `normalize.ts`, `split.ts`, `lexer.ts`, `grammar/*.ts`, `templates/*.ts`, `compile.ts`, `explain.ts`, `coverage.ts`, `gaps.ts` | The text compiler (§3) | 113, 207.2, 702 |
 | `overrides.ts` | Card override file format (versioned JSON), merging, validation | — |
-| `testing/` | `scenario.ts` (invented cards, a state built from lists), `harness.ts` (a driver and small builders), `table.ts` (whole games from `newGame`, stock decks), `player.ts` (the random table, with fixes), `games.ts` (a random game with every per-action property checked) | — |
+| `testing/` | `scenario.ts` (invented cards, a state built from lists), `harness.ts` (a driver and small builders), `play.ts` (cards written as text and a table that plays them; hands on `look.ts`, what to read off a table, `choosers.ts`, answers to prompts, and `cards.ts`, libraries and plain creatures), `advance.ts` (playing on to a moment), `reading.ts` and `checks.ts` (how a text was read), `table.ts` (whole games from `newGame`, stock decks), `player.ts` (the random table, with fixes), `games.ts` (a random game with every per-action property checked) | — |
 
 **Where an executor goes.** `effects.ts` holds only the driver (`runEffects`, `fingerprint`) and
 `EXECUTORS`, the table that names one function per IR op; its type makes every op in `ir.ts` need
