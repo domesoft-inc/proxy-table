@@ -45,7 +45,8 @@ import { addsMana, moveLibrary, notItsOwn } from './grammar/addsMana.js';
 import { ENLIST, enlistLine } from './grammar/enlist.js';
 import { aboutTarget } from './grammar/eventsWide.js';
 import { exertLine, NOT_EXERTED } from './grammar/exert.js';
-import { mendOffer, momentFirst } from './grammar/payments.js';
+import { momentFirst } from './grammar/payments.js';
+import { ABILITY_WORDS, LINE_WORDS, mobilizeX, reworded } from './rewordings.js';
 import { settleBecome } from './grammar/become.js';
 import { settleInTurn } from './settleInTurn.js';
 import { settleThatOrController } from './settleCopies.js';
@@ -1663,8 +1664,7 @@ function attackedWords(toks: Token[]): Token[] {
 
 /** Reads one ability's text (no reminder text) into IR bodies. Never throws. */
 function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: ParseCtx): { bodies: AbilityBody[]; why?: string; loose?: boolean } | null {
-  // (Two people on one card: "Whenever ~ enters or attack", the first verb as normalize.ts mended it.)
-  const text = mendOffer(written).replace(/^(when(?:ever)? ~ (?:enters|attacks|blocks|dies) or) (attack|block|die)(?=,)/i, '$1 $2s');
+  const text = reworded(written, ABILITY_WORDS);
   // "As long as ~ is in the command zone or on the battlefield, ..." and the same words as the
   // condition of a trigger: where the ability works (CR 113.6, ir.worksIn), not a condition to check.
   // "At the beginning of your upkeep, if ~ is in the command zone, ...": there alone (CR 113.6b).
@@ -1803,8 +1803,6 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   }
   // "That creature" after "enlists a creature" is the one tapped, which only enlist's own trigger speaks of.
   if (/^when(?:ever)? [^,]* enlists a creature,.*\b(?:that|enlisted) creature\b/i.test(text)) return null;
-  // "Whenever a creature you control attacks, ... the creature that attacked ...": that creature.
-  if (/^whenever an? [^,]*\battacks,.*\bthe creature that attacked\b/i.test(text)) return readAbility(text.replace(/\bthe creature that attacked\b/gi, 'that creature'), modes, f, c);
   // "You may exert ~ as it attacks. When you do, ..." (CR 701.43d; grammar/exert.ts).
   const exerting = f.isSpell ? null : exertLine(text);
   if (exerting) {
@@ -2265,12 +2263,8 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   // "Mobilize X, where X is its power": the number is worked out as the trigger resolves, so it is read as the trigger it stands for (CR 702.181a).
   const mobilized = /^mobilize x, where x is (.+?)\.?$/i.exec(piece.text);
-  if (mobilized) piece = { ...piece, text: 'Whenever ~ attacks, create X 1/1 red Warrior creature tokens that are tapped and attacking, where X is ' + (mobilized[1] as string) + '. Sacrifice them at the beginning of the next end step.', reminders: [] };
-  // "... where X is Y. It's still a land.": the second sentence says of the first what "in addition to its other types" says (CR 205.1b), where the sentence's own X can reach it.
-  const stillLand = /(becomes an? X\/X [^.]*?) until end of turn(, where X is [^.]+)\. It's still a land\./i;
-  if (stillLand.test(piece.text)) piece = { ...piece, text: piece.text.replace(stillLand, '$1 in addition to its other card types until end of turn$2.') };
-  const leading = /until end of turn, (~ becomes an? X\/X [^.]*?)(, where X is [^.]+)\. It's still a land\./i;
-  if (leading.test(piece.text)) piece = { ...piece, text: piece.text.replace(leading, '$1 in addition to its other card types until end of turn$2.') };
+  if (mobilized) piece = { ...piece, text: mobilizeX('~', mobilized[1] as string), reminders: [] };
+  piece = { ...piece, text: reworded(piece.text, LINE_WORDS) };
   // "..., you may A. If C, instead you may B.": the trigger is read with A, and its effect is then B while C holds and A otherwise (CR 608.2c).
   const upgraded = /^(.*?, )you may ([^.]+)\. (If [^.]+?), instead you may ([^.]+)\.$/i.exec(piece.text);
   if (upgraded) {
@@ -2281,15 +2275,6 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
     const only = base[0];
     if (base.length === 1 && only && only.kind === 'triggered' && only.conf === 'understood' && !steps.some((s) => s.op === 'manual')) return [{ ...only, optional: false, effect: { steps }, span }];
   }
-  // "A card from it with mana value 3 or less": the description goes before "from it".
-  piece = { ...piece, text: piece.text.replace(/\b((?:non[a-z]+,? )*card) from it (with mana value \d+ or (?:less|greater))/gi, '$1 $2 from it') };
-  // "Your opponents are dealt combat damage, if any of it was dealt by a Warrior": once, when Warriors deal it.
-  piece = { ...piece, text: piece.text.replace(/\bchoose up to one target creature, then airbend all other creatures\./i, 'Airbend all creatures other than up to one target creature.') };
-  // "If that spell is a Lesson, put an additional counter": the same earthbend with one more counter.
-  piece = { ...piece, text: piece.text.replace(/\bearthbend (\d+)\. If that spell is (an? \w+), put an additional \+1\/\+1 counter on that land\./i, (_m, n: string, kind: string) => 'if that spell is ' + kind + ', earthbend ' + (Number(n) + 1) + '. Otherwise, earthbend ' + n + '.') };
-  piece = { ...piece, text: piece.text.replace(/^Whenever your opponents are dealt combat damage, if any of that damage was dealt by an? ([A-Z][a-z]+),/, 'Whenever one or more $1s deal combat damage to one or more of your opponents,') };
-  // "Whenever ..., if this card is in your graveyard, you may return it to ...": from there, which is what makes it trigger there and do nothing elsewhere (CR 113.6b, 603.4).
-  piece = { ...piece, text: piece.text.replace(/^((?:When|Whenever|At) [^."]+), if (?:~|this card) is in your graveyard, (you may )?return it to (?=the battlefield|your hand)/, (_m, when: string, may: string | undefined) => when + ', ' + (may ?? '') + 'return ~ from your graveyard to ') };
   // "..., if this card is in your graveyard or on the battlefield, ...": it works from either (CR 113.6b), which is an ability in each.
   const inBoth = /^((?:When|Whenever|At) [^."]+?), if (?:~|this card|this creature) is in your graveyard or on the battlefield, /i.exec(piece.text);
   if (inBoth) {
@@ -2306,16 +2291,6 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   const away = /^((?:When|Whenever|At) [^."]+?), if (?:~|this (?:card|creature)) is (in your graveyard|suspended|exiled), /i.exec(piece.text);
   if (away) return elsewhere(piece, f, span, away[0], away[1] as string, away[2] as string);
-  // "Exile a card from your graveyard. You may play the exiled card this turn.": the card the sentence before exiled (CR 608.2c).
-  piece = { ...piece, text: piece.text.replace(/\b(exile (?:a|target|the top) [^."]*\. you may (?:play|cast) )the exiled card\b/i, '$1that card')
-    // "You may exile a nonland card from among them. Put the rest on the bottom .... Until end of turn, you may cast the exiled card".
-    .replace(/\b(you may exile an? [^."]* from among them\. put the rest [^."]*\. (?:until end of turn, )?you may (?:play|cast) )the exiled card\b/i, '$1that card') };
-  // "Draw cards equal to the sacrificed creature's toughness, then discard cards equal to its power": the same creature's.
-  piece = { ...piece, text: piece.text.replace(/(\bthe sacrificed creature's (?:power|toughness|mana value), then [a-z ]+ equal to )its (?=power|toughness|mana value)/i, "$1the sacrificed creature's ") };
-  // "Return target nonland permanent card from your graveyard to your hand. If ..., you may return that nonland permanent card ...": the target, in the same words.
-  piece = { ...piece, text: piece.text.replace(/(\btarget ([a-z -]+ card) from your graveyard[^.]*\. If [^.]*\breturn that )\2\b/, '$1card') };
-  // "Has mobilize X, where X is its power" (CR 702.181a), written out: the keyword takes only a number.
-  piece = { ...piece, text: piece.text.replace(/\b(Equipped creature has menace) and mobilize X, where X is its power\./i, '$1 and "Whenever this creature attacks, create X 1/1 red Warrior creature tokens that are tapped and attacking, where X is this creature\'s power. Sacrifice them at the beginning of the next end step."') };
   // "If you do, repeat this process" (CR 608.2c): read as a draw, then given its real instructions below.
   const again = /^(When ~ enters, (create [^,.]+), then you may exile (two|three|four) cards from your graveyard\. If you do, )repeat this process\.$/i.exec(piece.text);
   if (again) {
@@ -2327,14 +2302,6 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
       return [{ ...whole, effect: { steps: [made, { ...may, again: n, ifYouDo: { steps: [made] } }] } }];
     }
   }
-  // "For each opponent, choose up to one target creature that player controls. ~ deals X damage to each of those creatures."
-  piece = { ...piece, text: piece.text.replace(/\bFor each opponent, choose up to one target creature that player controls\. (.+?) deals X damage to each of those creatures\. You create\b/i, 'For each opponent, $1 deals X damage to up to one target creature that player controls. Create') };
-  // "Where X is that Saga's mana value": the Saga the event is about.
-  if (/final chapter ability of a Saga/i.test(piece.text)) piece = { ...piece, text: piece.text.replace(/\bthat Saga's mana value\b/i, 'its mana value') };
-  // "Sacrifice this artifact: It deals 20 damage": with nothing else spoken of, "it" is what was sacrificed.
-  piece = { ...piece, text: piece.text.replace(/(\bsacrifice ~[^:"]*: )it deals\b/i, '$1~ deals') };
-  // "Its controller may pay 1 life. If they do, they draw a card": "they" is that controller.
-  piece = { ...piece, text: piece.text.replace(/(its controller may pay [^.]*\. If they do, )they draw\b/i, '$1its controller draws') };
   const told = explainedAction(piece.text, piece.reminders, f.book);
   if (told) f.book[told.word] = told.def;
   const c = parseCtxFor(f);
