@@ -351,7 +351,8 @@ function beginNextTurn(state: GameState, lib: CardLibrary): void {
   }
 }
 
-function offsetTableTurn(state: GameState, by: number): void {
+/** The count of table turns is off by this much more from here on (TurnState.offset). */
+export function offsetTableTurn(state: GameState, by: number): void {
   const offset = (state.turn.offset ?? 0) + by;
   if (offset) state.turn.offset = offset; else delete state.turn.offset;
 }

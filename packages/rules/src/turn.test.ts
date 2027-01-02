@@ -158,6 +158,18 @@ describe('turn order (CR 101.4, 500.7, 800.4k)', () => {
     expect(t.sc.state.turn.offset).toBeUndefined();
   });
 
+  it.each([
+    ['on to the last player', 0, 3, 3],
+    ['back to the one before', 1, 0, -1],
+    ['from the last player on to the first', 3, 0, 1],
+  ])('keeps the count of table turns when the turn is given by hand %s', (_name, from, to, offset) => {
+    const t = table({ players: 4, libraries: Array.from({ length: 4 }, () => filler(4)) });
+    for (let i = 0; i < from; i++) passThroughTurn(t);
+    t.d.act(0, { t: 'fix', op: { op: 'setStep', step: 'main1', active: to } });
+    expect(t.sc.state.turn.active).toBe(to);
+    expect(t.sc.state.turn.offset).toBe(offset);
+  });
+
   it('carries on the turn of a player who left, without an active player (CR 800.4j)', () => {
     const t = table({ players: 3, hands: [filler(9), [], []], libraries: [filler(2), filler(2), filler(2)], battlefield: [[placed(bear, { tapped: true })], [], []] });
     t.d.act(0, { t: 'concede' });
