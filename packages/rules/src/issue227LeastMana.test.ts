@@ -5,7 +5,7 @@ import { convokeWays } from './convoke.js';
 import { exactlyPays } from './payment.js';
 import { viewFor } from './view.js';
 import { pick, playTable, readCard, type PlayTable } from './testing/play.js';
-import { creature, type CardSpec } from './testing/scenario.js';
+import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 const weir = readCard('Test Weir', 'Artifact', '{3}', 'Each spell that would cost less than three mana to cast costs three mana to cast.');
 const song = (cost: string, text = 'You gain 1 life.') => readCard('Test Song', 'Instant', cost, text);
@@ -80,4 +80,46 @@ it('of two ways to pay with the same mana, the one that takes life too is the pl
 it('a cost of plain symbols is as it was', () => {
   expect(price(song('{B}'), 'BRR')).toStrictEqual([3, 0]);
   expect(price(song('{B}'), 'BR')).toBeNull();
+});
+
+it('helpers pay for what life by a rule leaves, as they do beside a Phyrexian symbol', () => {
+  const pact = readCard('Test Pact', 'Enchantment', '{3}', 'For each {B} in a cost, you may pay 2 life rather than pay that mana.');
+  const elves = ['A', 'B', 'C'].map((n) => creature('Test Elf ' + n, '{R}', 1, 1));
+  const call = song('{1}{B}{B}', 'Convoke\nYou gain 1 life.');
+  expect(price(call, '', [weir, pact, ...elves])).toStrictEqual([0, 4]);
+  expect(price(call, '', [weir, pact, ...elves.slice(1)])).toBeNull();
+  expect(price(call, 'B', [weir, pact, ...elves.slice(1)])).toStrictEqual([1, 2]);
+  expect(price(call, '', [weir, ...elves])).toBeNull();
+});
+
+it('helpers pay for what {2/W} leaves when one white mana pays it (CR 107.4e)', () => {
+  const elves = ['A', 'B'].map((n) => creature('Test Elf ' + n, '{R}', 1, 1));
+  const call = song('{2/W}', 'Convoke\nYou gain 1 life.');
+  const cast = (type: 'W' | 'R', board: CardSpec[]): number | null => {
+    const t = playTable({ hands: [[call]], battlefield: [board] });
+    t.sc.state.players[0]!.pool = [{ type, snow: false, source: null, restriction: { k: 'notGeneric' } }];
+    if (!viewFor(t.sc.state, t.sc.lib, 0).myActions.some((a) => a.action.t === 'cast')) return null;
+    t.cast(0, 'Test Song');
+    return t.life(0);
+  };
+  expect([cast('W', [weir, ...elves]), cast('W', [weir, elves[0]!]), cast('R', [weir, ...elves])]).toStrictEqual([41, null, null]);
+});
+
+it('so does a player who assists, where the caster could not pay otherwise (CR 702.132a)', () => {
+  const call = song('{B/P}', "Assist (Another player can pay up to {3} of this spell's cost.)\nYou gain 1 life.");
+  const play = (mine: number, theirs: number): { max: number; life: number; tapped: number } | null => {
+    const t = playTable({ pools: ['', ''], hands: [[call], []], battlefield: [[weir, ...Array<CardSpec>(mine).fill(basic('Mountain'))], Array<CardSpec>(theirs).fill(basic('Forest'))] });
+    if (!viewFor(t.sc.state, t.sc.lib, 0).myActions.some((a) => a.action.t === 'cast')) return null;
+    let max = 0;
+    t.cast(0, 'Test Song', (p) => {
+      if (p.body.k === 'modes') return { k: 'modes', modes: [0] };
+      if (p.body.k === 'chooseNumber') { max = p.body.max; return { k: 'chooseNumber', n: max }; }
+      return undefined;
+    });
+    return { max, life: t.life(0), tapped: t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]!.controller === 1 && t.sc.state.objects[id]!.status.tapped).length };
+  };
+  expect(play(0, 3)).toStrictEqual({ max: 3, life: 39, tapped: 3 });
+  expect(play(0, 2)).toBeNull();
+  // With a mana of their own the two are enough, and the third is not asked for.
+  expect(play(1, 3)).toStrictEqual({ max: 2, life: 39, tapped: 2 });
 });

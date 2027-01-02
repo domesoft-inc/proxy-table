@@ -179,7 +179,7 @@ export class ZoomPanel {
     const printed = data?.pt ?? (data?.loyalty ? `Loyalty ${data.loyalty}` : '');
 
     const pt = flipped ? undefined : this.ptNow(card, zone);
-    const stats = pt === undefined ? printed : `${pt} now${printed ? ` (the card says ${printed})` : ''}`;
+    const stats = pt === undefined || pt === printed ? printed : `${pt} now${printed ? ` (the card says ${printed})` : ''}`;
 
     this.change = change;
     if (change) setText(this.turnOverButton, change.ref ? `Transform: ${change.ref.name}` : 'Transform back');

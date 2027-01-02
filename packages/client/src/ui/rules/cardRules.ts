@@ -140,10 +140,11 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
 export function standingLabels(ui: Partial<Pick<Ui, 'rules' | 'index'>>, card: CardView, zone: Zone): Badge[] {
   const obj = ui.rules?.object(card.iid);
   if (!ui.rules || !obj || zone !== 'battlefield') return [];
-  // What the picture says: of the very face that is drawn.
-  const printed = ui.index ? faceOf({ index: ui.index, rules: ui.rules }, card)?.pt?.replace(/\s+/g, '') : printedPt(ui.rules, obj);
+  // What the picture says: the face that is drawn, and for a token drawn as it was made also the database's other one of that name, whose picture may take its place (cardFace.ts cardArt).
+  const entry = ui.index && card.ref ? ui.index.findCard(card.ref) : undefined;
+  const faces = ui.index ? [faceOf({ index: ui.index, rules: ui.rules }, card), ...(entry ? [entry] : [])].map((f) => f?.pt?.replace(/\s+/g, '')) : [printedPt(ui.rules, obj)];
   const now = obj.rules?.pt?.join('/');
-  const facts = rulesLabels(ui.rules, card, zone).filter((b) => (b.cls.startsWith('r-pt') && now !== printed) || b.cls === 'r-damage');
+  const facts = rulesLabels(ui.rules, card, zone).filter((b) => (b.cls.startsWith('r-pt') && faces.some((f) => f !== now)) || b.cls === 'r-damage');
   const counters = Object.entries(card.counters).filter(([, n]) => n !== 0).map(([kind, n]) => ({ cls: 'counter', text: counterLabel(kind, n) }));
   return [...facts, ...counters];
 }

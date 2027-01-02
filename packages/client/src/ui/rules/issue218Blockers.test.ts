@@ -101,14 +101,14 @@ describe('the enlarged card of a permanent', () => {
     expect(standingLabels({ index } as never, card, 'battlefield')).toEqual([]);
   });
 
-  it('compares with the face that is drawn: a token the database only has another of by that name', () => {
+  it('a token the database only has another of by that name: also where only the picture of that other one differs', () => {
     const made = { types: ['creature'], subtypes: ['Spirit'], supertypes: [], colors: [], pt: '4/4', text: [] };
     const token = (pt: [number, number]): ObjectView => raider('t1', pt, 0, { basePt: [4, 4], token: true }, { kind: 'token', def: { key: 'k', name: 'Grave Whisperer', face: 'front', made } } as never);
     const said = (pt: [number, number]): string[] => {
       const ui = rulesUi(new RulesController(fakeRulesLink(seatView({ battlefield: [token(pt)] })).link, { card: () => entry }), { index } as never);
       return standingLabels(ui, cardView('Grave Whisperer', { iid: 't1', token: true }), 'battlefield').map((b) => b.text);
     };
-    expect([said([2, 2]), said([3, 3]), said([4, 4])]).toEqual([['2/2'], ['3/3'], []]);
+    expect([said([2, 2]), said([3, 3]), said([4, 4])]).toEqual([['2/2'], ['3/3'], ['4/4']]);
   });
 
   it('says large numbers in full in the Card tab, and follows a change the badge does not show', () => {

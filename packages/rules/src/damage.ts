@@ -17,7 +17,7 @@ import type { AtOnce } from './atOnce.js';
 import { runAtOnce } from './atOnce.js';
 import { ALL_OF_IT, amountShields, covers, fromChosen, plan, shieldLasts } from './shields.js';
 import type { DamagePlan, OrderAsk } from './replace.js';
-import { changeHit, changesBefore, damagePlan, describeEffect, excused, orderPrompt, redirectAim, redirectEffects, redirectsFrom, sourceFits, useShieldCounter } from './replace.js';
+import { anyOrder, changeHit, changesBefore, damagePlan, describeEffect, excused, orderPrompt, redirectAim, redirectEffects, redirectsFrom, sourceFits, useShieldCounter } from './replace.js';
 import { gainLife } from './replaceTasks.js';
 import { hasDeathtouch, hasLifelink } from './keywords.js';
 import { matchBody } from './layers.js';
@@ -258,7 +258,7 @@ interface Elsewhere { key: string; to: Target; words: string; next?: DamageRedir
  * is first (CR 616.1; picks, asked for as in replace.damagePlan). A hit may come apart: from says which
  * of the hits given each one is of. Damage that would all be prevented where it was stays there, as its
  * player would have it. An effect that changes how much it is ("double that damage") is among those to order where
- * it makes a difference: before one for the next 2 damage, or where the damage would go it would not apply.
+ * it makes a difference: before one for the next 2 damage, or where the damage would go it would not apply, or before such a one.
  */
 function movedElsewhere(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; from: number[]; used: Map<string, number>; picked: number; ask: OrderAsk | null } {
   const next = nextRedirects(state);
@@ -304,8 +304,11 @@ function movedElsewhere(state: GameState, lib: CardLibrary, board: readonly Deri
     let r = options[0];
     if (!r) { out.hits.push(part.hit); out.from.push(part.i); continue; }
     const seat = affected(part.hit);
-    const changes = seat === undefined ? [] : changing(part.hit, targetOf(part.hit), combat).filter((c) => options.some((o) => (o.next && !o.next.nextTime && o.next.left <= ALL_OF_IT / 2)
+    const could = seat === undefined ? [] : changing(part.hit, targetOf(part.hit), combat);
+    let changes = could.filter((c) => options.some((o) => (o.next && !o.next.nextTime && o.next.left <= ALL_OF_IT / 2)
       || !changing({ ...(part as Part).hit, to: o.to }, 'obj' in o.to ? byId.get(o.to.obj) ?? null : null, combat).some((x) => x.key === c.key)));
+    // Double it, 1 more, then the redirect: what still applies there changes what an order before it comes to.
+    for (let n = 0; n !== changes.length;) { n = changes.length; const kept = changes; changes = could.filter((c) => kept.some((k) => k === c || !anyOrder([k, c]))); }
     // (CR 616.1a: a self-replacement effect is no choice, and comes first.)
     let change = changes.find((c) => c.self);
     if (!change && seat !== undefined && (changes.length > 0 || options.some((o) => o.like !== options[0]?.like))) {

@@ -1576,8 +1576,10 @@ export function refreshPayPrompt(state: GameState, lib: CardLibrary): void {
   const t = state.agenda.at(-1);
   if (prompt && prompt.body.k === 'pay' && prompt.body.declaring !== undefined) {
     // A cost to attack or block (combat.ts asks): the default pays the plan, or takes the declaration back when there is none.
-    const plan = planDeclarationPayment(paidAttackView(state), lib, prompt.seat, prompt.body.cost, t && Array.isArray(t.memo.exclude) ? (t.memo.exclude as ObjId[]) : []);
-    putPlan(paidAttackView(state), lib, prompt.body, plan);
+    const seen = paidAttackView(state, lib);
+    const busy = t?.k === 'declareAttackers' ? tappedForAttack(state, lib) : t && Array.isArray(t.memo.exclude) ? (t.memo.exclude as ObjId[]) : [];
+    const plan = planDeclarationPayment(seen, lib, prompt.seat, prompt.body.cost, busy);
+    putPlan(seen, lib, prompt.body, plan);
     prompt.default = plan ? { k: 'pay', plan } : { k: 'pay', plan: null, back: true };
     return;
   }
@@ -1831,10 +1833,10 @@ export const checkAnswer: AnswerChecker = (state, lib, prompt, answer) => {
     // Taking the declaration back is always allowed; a payment must really pay (CR 508.1i, 509.1f).
     if (answer.back) return null;
     if (prompt.body.cost.parts.some((p) => p.k === 'unread')) return 'This costs more than the game can work out: take it back, or set it up with a fix.';
-    const seen = paidAttackView(state);
+    const seen = paidAttackView(state, lib);
     const plan = answer.plan ?? planPaymentWith(seen, lib, prompt.seat, freed(prompt.body.cost), { x: null, forObj: null }, { poolOnly: true });
     if (plan === null) return 'The mana in your pool cannot pay this cost yet.';
-    const busy = plan.taps.find((tap) => tappedForAttack(state).includes(tap.source));
+    const busy = plan.taps.find((tap) => tappedForAttack(state, lib).includes(tap.source));
     if (busy) return chars(state, lib, busy.source).name + TAPPED_FOR_ATTACK;
     const checked = checkPlan(seen, lib, prompt.seat, prompt.body.cost.mana ?? [], plan, null, null, null, true);
     return checked.ok ? null : checked.reason;

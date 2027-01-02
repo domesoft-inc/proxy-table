@@ -5,7 +5,7 @@ import { chars } from './characteristics.js';
 import { dealDamage } from './damage.js';
 import { explainAbility } from './text/explain.js';
 import { playTable, readCard, type PlayTable } from './testing/play.js';
-import { creature, token, type CardSpec } from './testing/scenario.js';
+import { creature, placed, token, type CardSpec } from './testing/scenario.js';
 
 const monk = readCard('Test Monk', 'Creature — Human Monk', '{1}', '{0}: The next 2 damage that would be dealt to Test Monk this turn is dealt to target creature you control instead.', '9/9');
 const ox = creature('Test Ox', '{1}', 9, 9);
@@ -77,4 +77,23 @@ it('each of a stack of sources is changed by itself', () => {
   };
   // Three deal 2 each: 2 of those 6 go to the Ox. Or 2 of the 3 go there, from two of them, and then each that deals any deals 1 more.
   expect([dealt(1), dealt(0)]).toStrictEqual([[2, 4], [4, 2]]);
+});
+
+it('a change that applies before and after the redirect is offered where it alters one that applies only before', () => {
+  const wall = readCard('Test Wall', 'Enchantment — Aura', '{1}', 'Enchant creature you control\nAll damage that would be dealt to you is dealt to enchanted creature instead.');
+  const curse = readCard('Test Curse', 'Enchantment', '{1}', 'If a source would deal damage to a player, it deals that much damage plus 1 to that player instead.');
+  const dealt = (...choices: number[]): [number, string[][]] => {
+    const t = playTable({ battlefield: [[ox, placed(wall, { attachedTo: 'Test Ox' }), twice, curse], [rod]] });
+    const asked: string[][] = [];
+    t.d.pass(0);
+    t.activate(1, 'Test Rod', 0, (p) => {
+      if (p.body.k !== 'replacement') return { k: 'targets', chosen: [[{ player: 0 }]] };
+      asked.push(p.body.options.map((o) => o.split(':')[0]!));
+      return { k: 'replacement', choice: choices[asked.length - 1] ?? 0 };
+    });
+    return [hurt(t, 'Test Ox'), asked];
+  };
+  // The redirect, then double; 1 more, the redirect, double; double, 1 more, the redirect.
+  expect([dealt(0)[0], dealt(2, 0)[0], dealt(1, 1)[0]]).toStrictEqual([6, 8, 7]);
+  expect(dealt(1, 1)[1]).toStrictEqual([['Test Wall', 'Test Furnace', 'Test Curse'], ['Test Wall', 'Test Curse']]);
 });

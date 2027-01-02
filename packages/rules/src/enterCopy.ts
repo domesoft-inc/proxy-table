@@ -75,18 +75,19 @@ function distinct(state: GameState, lib: CardLibrary, all: readonly Imposed[]): 
   });
 }
 
-/** More effects than this on one permanent are not put in order: any of them may then be the last. */
+/** More effects than this on one permanent, with those that apply only after another, are not tried in every order. */
 const MAX_IN_ORDER = 6;
 
 /**
  * The effects that can be the last to apply (CR 616.1): each applies once, and after each it is asked again which of the
  * others still do (CR 616.1f), since a copy is no Elf where the model is none. What one makes of it is a whole copy, so what
- * applies next depends only on the one before. from: those that apply to it as it is.
+ * applies next depends only on the one before. from: those that apply to it as it is. Of very many (MAX_IN_ORDER), all that
+ * could be the last as far as that can be told without trying every order.
  */
 function lastOnes(state: GameState, lib: CardLibrary, obj: GameObject, from: readonly Imposed[], spell: GameObject | null, beside: readonly ObjId[]): Imposed[] {
   const once = (all: readonly Imposed[]): Imposed[] => all.filter((x, i) => all.findIndex((y) => y.says === x.says) === i);
   const first = once(from);
-  if (first.length === 0 || first.length > MAX_IN_ORDER) return distinct(state, lib, first);
+  if (first.length === 0) return [];
   const after = new Map<string, Imposed[]>();
   const next = (x: Imposed): Imposed[] => {
     const known = after.get(x.says);
@@ -101,6 +102,15 @@ function lastOnes(state: GameState, lib: CardLibrary, obj: GameObject, from: rea
     after.set(x.says, then);
     return then;
   };
+  /** All that come to apply, one after another, from these on. */
+  const reached = (start: readonly Imposed[]): Imposed[] => {
+    const all = [...start];
+    for (let i = 0; i < all.length; i++) for (const y of next(all[i] as Imposed)) if (!all.some((z) => z.says === y.says)) all.push(y);
+    return all;
+  };
+  const every = reached(first);
+  // One that has others apply after it is the last only where they can all have applied before it: where it can come after each of them.
+  if (every.length > MAX_IN_ORDER) return distinct(state, lib, every.filter((x) => next(x).every((y) => y.says === x.says || reached([y]).some((z) => z.says === x.says))));
   const last = new Map<string, Imposed>();
   const seen = new Set<string>();
   const go = (x: Imposed, before: readonly string[]): void => {

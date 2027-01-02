@@ -254,7 +254,7 @@ function sameOutcome(a: Applicable, b: Applicable): boolean {
 }
 
 /** Effects that all only add to an amount, or all only multiply it by a whole number: in any order the amount is the same, and nobody is asked. */
-function anyOrder(pool: readonly Applicable[]): boolean {
+export function anyOrder(pool: readonly Applicable[]): boolean {
   const alone = pool.every((c) => c.rep.limit === undefined && c.rep.optional === undefined && c.rep.unless === undefined);
   const sum = (c: Applicable): boolean => c.rep.apply.k === 'change' && (c.rep.apply.times ?? 1) === 1 && typeof c.rep.apply.by === 'number' && c.rep.apply.by >= 0;
   const product = (c: Applicable): boolean => c.rep.apply.k === 'change' && Number.isInteger(c.rep.apply.times ?? 1) && (c.rep.apply.times ?? 1) >= 1 && c.rep.apply.by === 0;

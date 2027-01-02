@@ -10,6 +10,20 @@ export const byLife = (s: Extract<CostSymbol, { kind: 'phyrexian' }>): CostSymbo
   const c = s.c ?? s.options?.find((o): o is Color => typeof o === 'string' && o !== 'C');
   return { kind: 'phyrexian', ...(c === undefined ? {} : { c }), options: [], ...(s.byRule ? { byRule: s.byRule } : {}) };
 };
+/**
+ * The ways to pay a symbol that take less mana than it may, each as a symbol paid only so: the one mana of {2/W}, and the life of a
+ * Phyrexian symbol or of a color a rule lets be paid so (lifeFor). Which it is, is chosen before the total cost is known (CR 601.2b).
+ */
+export function smaller(s: CostSymbol, lifeFor: readonly Color[]): CostSymbol[] {
+  const out: CostSymbol[] = [];
+  const own = options(s);
+  const plain = own.filter((o): o is Color | 'C' => typeof o === 'string');
+  const byRule = s.kind === 'color' ? lifeFor.includes(s.c) : s.kind === 'hybrid' && plain.some((o) => o !== 'C' && lifeFor.includes(o));
+  if (plain.length > 0 && plain.length < own.length) out.push({ kind: 'hybrid', options: plain });
+  if (s.kind === 'phyrexian') out.push(byLife(s));
+  else if (byRule) out.push({ kind: 'phyrexian', ...(s.kind === 'color' ? { c: s.c } : {}), options: [], byRule: true });
+  return out;
+}
 /** The most mana one symbol that is not generic takes. */
 export const most = (s: CostSymbol): number => (s.kind === 'phyrexian' && s.options?.length === 0 ? 0 : Math.max(1, ...options(s).map((o) => (typeof o === 'number' ? o : 1))));
 

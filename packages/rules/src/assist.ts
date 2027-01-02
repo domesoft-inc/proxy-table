@@ -3,10 +3,12 @@
 // pay; the game taps for them as it proposes for any payment. What they pay is taken off the cost as a creature
 // tapped for convoke takes it off (casting.ts wholeCost, StackData genericHelp), and what is left is its caster's.
 // Cancelling the cast gives everything back (CR 734.1).
-import type { CostSymbol } from '@proxytable/shared';
+import type { Color, CostSymbol } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import * as costs from './costs.js';
+import { lifeColors } from './anyMana.js';
+import { mostPaid } from './convoke.js';
 import { emit } from './events.js';
 import type { CostIR } from './ir.js';
 import type { CardLibrary } from './library.js';
@@ -36,21 +38,36 @@ function couldGive(state: GameState, lib: CardLibrary, seat: Seat, limit: number
 }
 
 /** The most another player could pay for this spell, as payers of {1} each (convoke.ts): for the question whether it could be cast at all, and how large X may be. */
-export function assistPayers(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, x: number): { id: ObjId; colors: []; off: true }[] {
+export function assistPayers(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, x: number): { id: ObjId; colors: [] }[] {
   const limit = assistLimit(d, x);
   if (limit === 0) return [];
   const most = Math.max(0, ...opponentsOf(state, seat).map((s) => couldGive(state, lib, s, limit)));
-  return Array.from({ length: most }, (_x, i) => ({ id: 'assist' + i, colors: [], off: true }));
+  return Array.from({ length: most }, (_x, i) => ({ id: 'assist' + i, colors: [] }));
 }
 
 const genericIn = (mana: readonly CostSymbol[]): number => mana.reduce((n, s) => n + (s.kind === 'generic' ? s.n : 0), 0);
 
-/** The task that asks for help, or null when there is nothing to ask (any more). mana: the total cost as it stands. */
-export function assistTask(state: GameState, lib: CardLibrary, spell: ObjId, mana: readonly CostSymbol[]): Task | null {
+/**
+ * How much of this cost another player is asked for, up to limit: its generic mana. Where a symbol is paid with life or with less mana, what
+ * that lacks of the least mana the cost takes is generic mana too (CR 601.2b, 601.2f; leastMana.ts). It is asked for only
+ * where the caster could not pay otherwise, and no more than they need then: the helper's answer would settle how the caster pays the symbol.
+ */
+function askedFor(mana: readonly CostSymbol[], limit: number, lifeFor: readonly Color[], payable: (helped: number) => boolean): number {
+  const plain = Math.min(genericIn(mana), limit);
+  const most = mostPaid(mana, Array.from({ length: limit }, (_x, i) => ({ id: 'assist' + i, colors: [] })), lifeFor).length;
+  if (most <= plain || payable(plain)) return plain;
+  for (let n = plain + 1; n <= most; n++) if (payable(n)) return n;
+  return plain;
+}
+
+/** The task that asks for help, or null when there is nothing to ask (any more). mana: the total cost as it stands. payable: whether its caster could pay the rest once another player has paid so much of it. */
+export function assistTask(state: GameState, lib: CardLibrary, spell: ObjId, mana: readonly CostSymbol[], payable: (helped: number) => boolean): Task | null {
   const obj = findObject(state, spell);
   const st = obj?.stack;
   if (!obj || !st || st.kind !== 'spell' || (st.helpAsked ?? []).includes(ASSIST)) return null;
-  const limit = Math.min(genericIn(mana), assistLimit(chars(state, lib, spell), st.x ?? 0));
+  const may = assistLimit(chars(state, lib, spell), st.x ?? 0);
+  if (may < 1) return null;
+  const limit = askedFor(mana, may, lifeColors(state, lib, obj.controller), payable);
   if (limit < 1 || !opponentsOf(state, obj.controller).some((s) => couldGive(state, lib, s, 1) > 0)) return null;
   return { k: 'custom', module: 'casting', name: ASSIST, stage: 0, memo: { obj: spell, limit } };
 }

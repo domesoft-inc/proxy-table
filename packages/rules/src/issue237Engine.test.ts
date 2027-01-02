@@ -65,6 +65,22 @@ describe('one that can only attack alone, where all attack if one does (CR 506.5
   });
 });
 
+it('what one that attacks alone would obey only by attacking who charges for it does not count (CR 508.1d)', () => {
+  const lone = readCard('Test Loner', 'Creature — Beast', '{1}', 'Test Loner can only attack alone.\nTest Loner attacks each combat if able.\nTest Loner attacks an opponent with the most life among your opponents each combat if able.', '3/3');
+  const keen = readCard('Test Keen', 'Creature — Beast', '{1}', 'Test Keen attacks each combat if able.', '2/2');
+  const toll = rule('Test Toll', "Creatures can't attack you unless their controller pays {2} for each creature they control that's attacking you.");
+  const attack = (name: string, board: CardSpec[]): (() => void) => {
+    const t = playTable({ players: 3, battlefield: [[lone, keen], board, []] });
+    t.sc.state.players[1]!.life = 50;
+    t.d.run((s) => s.pending?.prompts[0]?.body.k === 'attackers');
+    const target = { player: board.length > 0 ? 2 : name === 'Test Loner' ? 1 : 2 };
+    return () => { t.d.act(0, { t: 'answer', prompt: open(t).id, answer: { k: 'attackers', attacks: [{ id: t.sc.id(name), target }] } }); };
+  };
+  for (const name of ['Test Loner', 'Test Keen']) expect(attack(name, [toll])).not.toThrow();
+  expect(attack('Test Loner', [])).not.toThrow();
+  expect(attack('Test Keen', [])).toThrow('Test Loner attacks this combat if able');
+});
+
 /** The card with its static abilities under a condition, as a level or station line gives one. */
 const under = (card: CardSpec, cond: ConditionIR): CardSpec => ({ ...card, extra: card.extra.map((a) => (a.kind === 'static' ? { ...a, cond } : a)) });
 const DOUBLE = 'If you tap a land for mana, it produces twice as much of that mana instead.';
@@ -93,6 +109,20 @@ describe('the payment proposed for an attack is one that pays (CR 508.1f, 508.1j
     expect(open(t).default).toStrictEqual({ k: 'pay', plan: null, back: true });
     const plan = { taps: [{ source: t.sc.id('Wood 0'), ability: 0, produce: ['G', 'G'] }], fromPool: [0, 1], life: 0, x: null };
     expect(t.d.refuse(0, { t: 'answer', prompt: open(t).id, answer: { k: 'pay', plan } as never })).toBeTruthy();
+  });
+  it('one that a fix gives vigilance, or takes it from, while the payment waits is looked at as it is then', () => {
+    const calm = placed(readCard('Test Calm', 'Enchantment — Aura', '{1}', 'Enchant creature\nEnchanted creature has vigilance.'), { attachedTo: 'Test Ox' });
+    const t = playTable({ pools: ['', ''], battlefield: [[ox(), calm, spring, basic('Forest', 'Wood 0')], [tax]] });
+    t.d.run((s) => s.pending?.prompts[0]?.body.k === 'attackers');
+    t.d.act(0, { t: 'answer', prompt: open(t).id, answer: { k: 'attackers', attacks: [{ id: t.sc.id('Test Ox'), target: { player: 1 } }] } });
+    const taps = (): number | null => { const p = open(t); return p.default?.k === 'pay' ? p.default.plan?.taps.length ?? null : -1; };
+    expect(taps()).toBe(1);
+    t.d.act(0, { t: 'fix', op: { op: 'move', obj: t.sc.id('Test Calm'), to: 'hand', pos: 'top', controller: null, tapped: false } });
+    expect(taps()).toBeNull();
+    t.d.act(0, { t: 'fix', op: { op: 'move', obj: t.sc.id('Test Calm'), to: 'battlefield', pos: 'top', controller: 0, tapped: false } });
+    t.d.act(0, { t: 'fix', op: { op: 'attach', obj: t.sc.id('Test Calm'), to: { obj: t.sc.id('Test Ox') } } as never });
+    expect(taps()).toBe(1);
+    expect(pay(t)).toBe(1);
   });
   it('with vigilance it makes two', () => expect(pay(attack(readCard('Test Ox', 'Creature — Ox', '{1}', 'Vigilance', '2/2'), 1))).toBe(1));
 });
@@ -166,7 +196,30 @@ describe('several effects that each have it enter as a copy apply one after the 
   });
 });
 
+it('with many of them that only the first lets apply, the order is not searched for, and the first is not offered', () => {
+  const root = readCard('Test Root', 'Artifact Creature — Golem', '{0}', 'Creatures you control enter as a copy of Test Root.', '1/1');
+  const models = Array.from({ length: 18 }, (_x, i) => readCard('Test Model ' + i, 'Artifact', '{0}', 'Artifacts you control enter as a copy of Test Model ' + i + '.'));
+  const t = playTable({ hands: [[readCard('Test Comer', 'Creature — Elf', '{0}', '', '1/1')], []], battlefield: [[root, ...models], []] });
+  t.cast(0, 'Test Comer', (p, x) => (p.body.k === 'chooseObjects' ? pick('Test Model 7')(p, x) : undefined));
+  const asked = t.asked.find((p) => p.body.k === 'chooseObjects');
+  expect(asked?.body.k === 'chooseObjects' && t.names(asked.body.from)).toStrictEqual(models.map((m) => m.card.name));
+  expect(t.sc.state.zones.battlefield.filter((id) => chars(t.sc.state, t.sc.lib, id).name === 'Test Model 7')).toHaveLength(2);
+});
+
 describe('hidden cards that somebody learns (CR 708.5)', () => {
+  it('a face-down token, or card, that a fix puts under a permanent another player controls', () => {
+    const final = (secret: CardSpec): boolean => {
+      const t = playTable({ battlefield: [[secret, ox('Test Top')], []] });
+      t.d.act(0, { t: 'fix', op: { op: 'control', obj: t.sc.id('Test Top'), to: 1, until: 'permanent' } });
+      const hidden = t.sc.id('Test Secret');
+      t.sc.state.objects[hidden]!.status.faceDown = true;
+      expect(JSON.stringify(viewFor(t.sc.state, t.sc.lib, 1))).not.toContain('Test Secret');
+      const out = t.d.act(0, { t: 'fix', op: { op: 'merge', obj: hidden, onto: t.sc.id('Test Top'), over: false } });
+      expect(JSON.stringify(viewFor(t.sc.state, t.sc.lib, 1))).toContain('Test Secret');
+      return out.final;
+    };
+    expect([final(ox('Test Secret')), final(token('Test Secret', 1, 1))]).toStrictEqual([true, true]);
+  });
   it('a face-down token under a merged permanent that changes control', () => {
     const t = playTable({ hands: [[spell('Gain control of target creature.')], []], battlefield: [[], [ox('Test Top')]], libraries: [[basic('Forest')], [basic('Forest')]] });
     const values = token('Test Secret', 1, 1);
@@ -220,6 +273,26 @@ describe('what changes the mana is asked of the game as it is once the cost is p
     expect([plain.says, plain.gives, countersOf(plain.t, 'Test Grower', 'charge')]).toStrictEqual(['GG', 'GG', 1]);
     const halved = made(grower, { battlefield: [[grower], [half]] });
     expect([halved.says, halved.gives, countersOf(halved.t, 'Test Grower', 'charge')]).toStrictEqual(['G', 'G', 0]);
+  });
+  it('a counter put back where one was taken off has room (CR 122.6)', () => {
+    const spring = (most: string) => under(land('Test Spring', '{T}, Remove a charge counter from Test Spring, Put a charge counter on Test Spring: Add {G}.\n' + DOUBLE + most), { ...charged, b: 2 } as ConditionIR);
+    for (const most of ['', "\nTest Spring can't have more than two charge counters on it."]) {
+      const now = made(spring(most), { battlefield: [[placed(spring(most), { counters: { charge: 2 } })], []] });
+      expect([now.says, now.gives, countersOf(now.t, 'Test Spring', 'charge')]).toStrictEqual(['GG', 'GG', 2]);
+    }
+  });
+  it('every result that only the cost paid for X makes possible is offered', () => {
+    const well = under(land('Test Well', '{T}, Remove X charge counters from Test Well: Add X mana of any one color.\nIf a land is tapped for mana, it produces {B} instead of any other type.\nIf a land is tapped for mana, it produces {R} instead of any other type.'), { ...charged, cmp: '=', b: 0 } as ConditionIR);
+    for (const [k, want] of [[0, 'RR'], [1, 'BB']] as const) {
+      const t = playedWhole({ pools: ['', ''], battlefield: [[placed(well, { counters: { charge: 2 } })], []] });
+      t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Test Well'), ability: 0, choice: null });
+      t.d.act(0, { t: 'answer', prompt: open(t).id, answer: { k: 'chooseNumber', n: 2 } });
+      t.d.act(0, { t: 'answer', prompt: open(t).id, answer: { k: 'modes', modes: [0] } });
+      const p = open(t);
+      expect(p.body.k === 'modes' && p.body.texts).toStrictEqual(['Add {R}{R}', 'Add {B}{B}']);
+      t.d.act(0, { t: 'answer', prompt: p.id, answer: { k: 'modes', modes: [k] } });
+      expect(pool(t)).toBe(want);
+    }
   });
   it('energy paid for it is gone', () => {
     const coil = under(land('Test Coil', '{T}, Pay {E}: Add {G}.\n' + DOUBLE), { c: 'compare', a: { playerCounters: 'energy', of: 'you' }, cmp: '>=', b: 1 });
