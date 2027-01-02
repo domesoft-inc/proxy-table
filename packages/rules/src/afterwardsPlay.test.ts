@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { KeywordId } from './ir.js';
 import { hasKeyword, type Derived } from './state.js';
-import { advance } from './testing/advance.js';
+import { advance, nextTurn } from './testing/advance.js';
 import type { PlayTable } from './testing/play.js';
 import { aimAt, both, fight, playedWhole, readings, say, wood, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
@@ -28,7 +28,6 @@ describe('read', () => {
 const look = (t: PlayTable, name: string): Derived => chars(t.sc.state, t.sc.lib, t.sc.find(name).id);
 const has = (t: PlayTable, name: string, kws: KeywordId[]): boolean[] => kws.map((kw) => hasKeyword(look(t, name), kw));
 const soldiers = (t: PlayTable): number => t.sc.state.zones.battlefield.filter((id) => chars(t.sc.state, t.sc.lib, id).subtypes.includes('Soldier')).length;
-const nextTurn = (t: PlayTable): void => { const n = t.sc.state.turn.number; advance(t, (s) => s.turn.number > n && s.turn.step === 'main1'); };
 
 describe('said of what was just put there', () => {
   it('several abilities, for as long as it is there', () => {

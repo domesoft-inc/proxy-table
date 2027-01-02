@@ -3,13 +3,11 @@
 // 603.4, 118.9, 404.1, 603.2d). Invented cards only; text/preconWordings.test.ts has the reading.
 import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
-import type { GameState } from './state.js';
-import { advance } from './testing/advance.js';
+import { advance, afterTurn as endOf } from './testing/advance.js';
 import { aimAt, castWay as way, countNamed, fight, now as derived, playTable, readCard, spareForests as deck, type PlayTable } from './testing/play.js';
 import { asCommander, basic } from './testing/scenario.js';
 
 const canCast = (t: PlayTable, seat: number, name: string): boolean => playableActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === 'cast' && h.action.obj === t.sc.id(name));
-const endOf = (turn: number) => (s: GameState): boolean => s.turn.number > turn && !s.pending;
 const ability = (t: PlayTable, name: string): number => derived(t, name).abilities.findIndex((a) => a.ir.kind === 'activated');
 
 describe('commander creatures (CR 903.3)', () => {

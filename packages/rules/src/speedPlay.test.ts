@@ -1,9 +1,9 @@
 // Speed (CR 702.179) and max speed (CR 702.178), from card text to the table.
 import { describe, expect, it } from 'vitest';
-import type { FixOp } from './actions.js';
 import { playableActions } from './casting.js';
 import { chars } from './characteristics.js';
 import type { GameState, Seat } from './state.js';
+import { fix } from './testing/advance.js';
 import type { PlayTable } from './testing/play.js';
 import { aimAt, playTable, readCard, readings, written } from './testing/play.js';
 import type { ScenarioOptions } from './testing/scenario.js';
@@ -13,7 +13,6 @@ import { viewFor } from './view.js';
 const deck = (n = 20) => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
 const table = (opts: ScenarioOptions): PlayTable => playTable({ libraries: Array.from({ length: opts.players ?? 2 }, () => deck()), ...opts });
 const mainOf = (t: PlayTable, seat: Seat, turn: number): void => void t.d.run((s: GameState) => s.turn.active === seat && s.turn.number >= turn && s.turn.step === 'main1' && s.turn.priority === seat && s.zones.stack.length === 0 && !s.pending, 600);
-const fix = (t: PlayTable, seat: Seat, op: FixOp) => t.d.act(seat, { t: 'fix', op });
 const speed = (t: PlayTable, seat: Seat) => t.sc.state.players[seat]?.speed;
 
 const racer = readCard('Test Racer', 'Creature — Goblin', '{R}', 'Start your engines! (If you have no speed, it starts at 1. It increases once on each of your turns when an opponent loses life. Max speed is 4.)\nMax speed — This creature gets +3/+0 and has flying.', '1/1');

@@ -7,8 +7,9 @@ import { isAutomatic } from './effects.js';
 import { defaultAnswer, waitingOn } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
-import type { GameState, Seat, Step } from './state.js';
+import type { GameState, Seat } from './state.js';
 import { chars } from './characteristics.js';
+import { fix, stepOf as at } from './testing/advance.js';
 import { viewFor } from './view.js';
 import { aimAt, fight, playTable, written, type Chooser, type PlayTable, readCard, notes, sizeOf as pt, woodOf as deck } from './testing/play.js';
 import { keywordAbility } from './ir.js';
@@ -18,8 +19,6 @@ import { basic, expectInvariants, token, tokenDefOf, type CardSpec } from './tes
 const vanilla = (name: string, pt = '2/2') => written(name, 'Creature \u{2014} Bear', '{1}{G}', '', { pt });
 const libs = (players = 3): CardSpec[][] => Array.from({ length: players }, (_x, s) => deck('S' + s, 24));
 const lands = (tag: string, n: number): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + ' ' + (i + 1)));
-type FixOp = Extract<Parameters<PlayTable['d']['act']>[1], { t: 'fix' }>['op'];
-const fix = (t: PlayTable, seat: number, op: FixOp) => t.d.act(seat, { t: 'fix', op });
 const mana = (t: PlayTable, seat: number, letters: string) => fix(t, seat, { op: 'addMana', seat, mana: [...letters] as never });
 
 /** Everyone takes their default (prompts by choose) until done holds. */
@@ -38,8 +37,6 @@ function advance(t: PlayTable, done: (s: GameState) => boolean, choose: Chooser 
   }
   return events;
 }
-const at = (active: number, step: Step, turnAfter = 0) => (s: GameState): boolean =>
-  s.turn.active === active && s.turn.step === step && s.turn.number > turnAfter && s.turn.priority !== null && s.zones.stack.length === 0 && !s.pending;
 const players = (t: PlayTable, viewer: Seat | null = 0) => viewFor(t.sc.state, t.sc.lib, viewer).players;
 const monarch = (t: PlayTable): Seat | null => { const p = players(t).filter((x) => x.monarch); expect(p.length).toBeLessThanOrEqual(1); return p[0]?.seat ?? null; };
 const blessed = (t: PlayTable): Seat[] => players(t).filter((x) => x.blessing).map((x) => x.seat);

@@ -4,7 +4,7 @@
 // after it was done, amounts of a spell that is gone, and what a creature put there attacking attacks.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { advance } from './testing/advance.js';
+import { advance, resolveOne } from './testing/advance.js';
 import { makeMoveRequest, type ObjId } from './state.js';
 import { aimAt, board, both, countersOf, exiled, fight, graveyard as yard, lives, ox, pick, plainsEach as lands, playTable, readCard, say, xIs, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, commander, placed, token, type CardSpec } from './testing/scenario.js';
@@ -13,8 +13,6 @@ import { moveObject } from './zones.js';
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
 const ench = (name: string, text: string): CardSpec => readCard(name, 'Enchantment', '{1}', text);
 const spell = (name: string, text: string, cost = '{1}'): CardSpec => readCard(name, 'Instant', cost, text);
-/** Both players pass once: the top of the stack resolves, and what it triggered waits. */
-const resolveOne = (t: PlayTable): void => { t.d.pass(0); t.d.pass(1); };
 const mana = (t: PlayTable): void => { for (const c of 'WWWUUUBBBRRRGGG') t.sc.state.players[0]!.pool.push({ type: c as 'W', snow: false, source: null, restriction: null }); };
 
 describe('a finality counter (CR 122.1h)', () => {

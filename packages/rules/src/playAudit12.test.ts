@@ -2,7 +2,7 @@
 // invented cards: the twelfth list of the audit by play.
 import { describe, expect, it } from 'vitest';
 import { eventsFor, viewFor } from './view.js';
-import { advance } from './testing/advance.js';
+import { advance, announce } from './testing/advance.js';
 import { aimAt, both, choices, countersOf, exiled, graveyard as yard, handNames as hand, lives, ox, pick, plainsEach as lands, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { artifact, basic, placed, type CardSpec } from './testing/scenario.js';
 
@@ -10,10 +10,6 @@ const being = (name: string, type: string, pt: string, text = '', cost = '{0}'):
 const thing = (name: string, type: string, text: string, cost = '{0}'): CardSpec => readCard(name, type, cost, text);
 const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard(name, 'Instant', cost, text);
 const doom = spell('Test Doom', 'Destroy target permanent.');
-/** Answers what is asked while something is announced, and stops once it is on the stack. */
-const announce = (t: PlayTable, choose: Chooser): void => {
-  for (let p = t.sc.state.pending?.prompts[0]; p; p = t.sc.state.pending?.prompts[0]) t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: choose(p, t) ?? p.default });
-};
 
 describe('the next top card of a library is not seen until the spell or ability is on the stack (CR 401.5)', () => {
   const orb = thing('Test Orb', 'Artifact — Equipment', 'You may look at the top card of your library any time.\nAs long as this Equipment is attached to a creature, you may cast creature spells from the top of your library.\nEquip {2}');

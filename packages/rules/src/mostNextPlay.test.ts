@@ -2,9 +2,10 @@
 import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { legalActions } from './index.js';
+import { untilQuiet as until } from './testing/advance.js';
 import { aimAt, both, countersOf, fight, countNamed, pick, playedWhole, readCard, written, now as of, yes, type Chooser, type PlayTable } from './testing/play.js';
 import { placed } from './testing/scenario.js';
-import { findObject, type GameState } from './state.js';
+import { findObject } from './state.js';
 import { compileText } from './text/compile.js';
 import { isAutomatic } from './effects.js';
 
@@ -13,12 +14,6 @@ const spell = (text: string, name = 'Test Spell', cost = '{0}', type = 'Sorcery'
 const thing = (name: string, text: string, type = 'Artifact', cost = '{0}') => readCard(name, type, cost, text);
 const auto = (text: string, isSpell: boolean): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
 const byHand = (isSpell: boolean, ...texts: string[]): void => { for (const text of texts) expect(auto(text, isSpell), text).toBe(false); };
-const until = (t: PlayTable, at: (s: GameState) => boolean, choose: Chooser = () => undefined): void => {
-  for (let i = 0; i < 600 && !(at(t.sc.state) && t.sc.state.zones.stack.length === 0 && t.sc.state.pending === null); i++) {
-    if (t.sc.state.pending || t.sc.state.zones.stack.length > 0) { t.settle(choose); continue; }
-    t.d.act(t.sc.state.turn.priority ?? 0, { t: 'pass' });
-  }
-};
 const deck = (n: number, tag: string) => Array.from({ length: n }, (_, i) => being(tag + i));
 
 it('counters taken off several permanents as it enters, and twice as many on it (CR 614.1c, 122.1)', () => {

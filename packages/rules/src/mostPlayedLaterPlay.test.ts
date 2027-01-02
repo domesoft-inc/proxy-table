@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { apply } from './engine.js';
+import { untilQuiet } from './testing/advance.js';
 import { aimAt, both, countersOf, countNamed, pick, playedWhole, read, readCard, say, written, zoneNames as names, type Chooser, type PlayTable } from './testing/play.js';
 import type { GameState } from './state.js';
 import { placed } from './testing/scenario.js';
@@ -10,12 +11,7 @@ const being = (name: string, pt = '2/2', text = '', type = 'Creature — Bear', 
 const spell = (text: string, cost = '{1}{G}', name = 'Test Spell', type = 'Sorcery') => readCard(name, type, cost, text);
 const thing = (name: string, text: string, type = 'Artifact', cost = '{2}') => readCard(name, type, cost, text);
 /** Passes, answering with choose, until the game is at such a moment with an empty stack. */
-const until = (t: PlayTable, at: (s: GameState) => boolean, choose: Chooser = () => undefined): void => {
-  for (let i = 0; i < 400 && !(at(t.sc.state) && t.sc.state.zones.stack.length === 0 && t.sc.state.pending === null); i++) {
-    if (t.sc.state.pending || t.sc.state.zones.stack.length > 0) { t.settle(choose); continue; }
-    t.d.act(t.sc.state.turn.priority ?? 0, { t: 'pass' });
-  }
-};
+const until = (t: PlayTable, at: (s: GameState) => boolean, choose?: Chooser): void => untilQuiet(t, at, choose, 400);
 
 it('a target spell goes on top or on the bottom, as its owner likes (CR 608.2d)', () => {
   const sub = readCard('Calm', 'Creature — Elemental', '{2}{U}{U}', "Flash\nFlying\nWhen this creature enters, choose up to one target creature spell or planeswalker spell. Its owner puts it on their choice of the top or bottom of their library.\nEvoke—Exile a blue card from your hand.", '3/3');

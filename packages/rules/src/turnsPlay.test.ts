@@ -6,15 +6,14 @@ import { describe, expect, it } from 'vitest';
 import { defaultAnswer, waitingOn } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
-import type { GameState, Seat, Step } from './state.js';
+import type { GameState, Seat } from './state.js';
+import { fix, stepOf as at } from './testing/advance.js';
 import { viewFor } from './view.js';
 import { aimAt, both, playTable, say, written, type Chooser, type PlayTable, readCard, isTapped as tapped, renamed as named, woodOf as deck } from './testing/play.js';
 import { placed, type CardSpec } from './testing/scenario.js';
 
 const vanilla = (name: string, pt = '2/2') => written(name, 'Creature \u{2014} Bear', '{1}{G}', '', { pt });
 const libs = (players = 3): CardSpec[][] => Array.from({ length: players }, (_x, s) => deck('S' + s, 24));
-type FixOp = Extract<Parameters<PlayTable['d']['act']>[1], { t: 'fix' }>['op'];
-const fix = (t: PlayTable, seat: number, op: FixOp) => t.d.act(seat, { t: 'fix', op });
 const mana = (t: PlayTable, seat: number, letters: string) => fix(t, seat, { op: 'addMana', seat, mana: [...letters] as never });
 
 /** What was seen on the way: every step begun as "turn:seat:step", and the notes of the log. */
@@ -43,8 +42,6 @@ function advance(t: PlayTable, done: (s: GameState) => boolean, choose: Chooser 
   }
   return seen;
 }
-const at = (active: number, step: Step, turnAfter = 0) => (s: GameState): boolean =>
-  s.turn.active === active && s.turn.step === step && s.turn.number > turnAfter && s.turn.priority !== null && s.zones.stack.length === 0 && !s.pending;
 /** Stops once so many more turns have begun and somebody has priority. */
 const turnsLater = (t: PlayTable, n: number) => {
   const from = t.sc.state.turn.number;

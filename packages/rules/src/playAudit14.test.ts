@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { eventsFor, viewFor } from './view.js';
-import { advance } from './testing/advance.js';
+import { advance, respond } from './testing/advance.js';
 import { aimAt, askedKinds as kinds, boardSorted as board, both, countersOf, graveyard as yard, handNames as hand, lives, ox, pick, plainsEach as lands, playTable, questions, readCard, say, xIs as x, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, token, type CardSpec } from './testing/scenario.js';
 
@@ -14,16 +14,6 @@ const doom = spell('Test Doom', 'Destroy target permanent.');
 const nope = spell('Test Nope', 'Counter target spell.');
 const jet = (name = 'Test Jet'): CardSpec => spell(name, name + ' deals X damage to any target.', '{X}{R}');
 const orders = (t: PlayTable): string[][] => t.asked.flatMap((p) => (p.body.k === 'orderTriggers' ? [p.body.items.map((x) => x.text)] : []));
-/** Answers what is asked while something is announced, and stops once it is on the stack. */
-const announce = (t: PlayTable, choose: Chooser): void => {
-  for (let p = t.sc.state.pending?.prompts[0]; p; p = t.sc.state.pending?.prompts[0]) t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: choose(p, t) ?? p.default });
-};
-/** Another seat casts this with what is there on the stack. */
-const respond = (t: PlayTable, seat: number, name: string, choose: Chooser): void => {
-  while (t.sc.state.turn.priority !== seat) t.d.pass(t.sc.state.turn.priority as number);
-  t.d.act(seat, { t: 'cast', obj: t.sc.id(name), face: 'front' });
-  announce(t, choose);
-};
 
 describe('"you may have ~ become a copy ... If you do": nothing follows when ~ is gone (CR 608.2c, 608.2d)', () => {
   const mime = being('Test Mime', 'Wizard', '2/4', 'At the beginning of combat on your turn, you may have Test Mime become a copy of another target creature you control until end of turn, except its name is Test Mime. If you do, Test Mime and that creature each get +2/+0 and gain haste until end of turn and attack this turn if able.');

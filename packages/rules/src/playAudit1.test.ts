@@ -3,7 +3,7 @@
 // a creature type chosen as the creature enters, and who draws for a spell that was not countered.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { advance } from './testing/advance.js';
+import { advance, resolveOne } from './testing/advance.js';
 import { aimAt, blockChoices, board, both, countersOf, graveyard as yard, ox, pick, plainsEach as lands, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 
@@ -11,8 +11,6 @@ const being = (name: string, type: string, pt: string, text = '', cost = '{1}'):
 const thing = (name: string, text: string): CardSpec => readCard(name, 'Artifact', '{1}', text);
 const spell = (name: string, text: string, cost = '{1}'): CardSpec => readCard(name, 'Instant', cost, text);
 const hands = (t: PlayTable): number[] => t.sc.state.players.map((_, s) => t.hand(s).length);
-/** Both players pass once: the top of the stack resolves, and what it triggered waits. */
-const resolveOne = (t: PlayTable): void => { t.d.pass(0); t.d.pass(1); };
 const doom = spell('Test Doom', 'Destroy target creature.');
 
 describe('"If it\'s a land card, ... If it\'s a nonland card, ..." of a card that is not there (CR 607.2a, 608.2c)', () => {

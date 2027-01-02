@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest';
 import { allChars, chars } from './characteristics.js';
 import type { Prompt } from './prompts.js';
+import { untilQuiet } from './testing/advance.js';
 import { aimAt, countersOf, countNamed, graveyard as grave, now as of, option, playedWhole, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import type { GameState } from './state.js';
 import { compileText } from './text/compile.js';
@@ -11,12 +12,7 @@ const being = (name: string, pt = '2/2', text = '', type = 'Creature — Bear', 
 const spell = (text: string, cost = '{1}{G}', name = 'Test Spell', type = 'Sorcery') => readCard(name, type, cost, text);
 const thing = (name: string, text: string, type = 'Artifact', cost = '{2}') => readCard(name, type, cost, text);
 /** Passes, answering with choose, until the game is at such a moment with an empty stack. */
-const until = (t: PlayTable, at: (s: GameState) => boolean, choose: Chooser = () => undefined): void => {
-  for (let i = 0; i < 400 && !(at(t.sc.state) && t.sc.state.zones.stack.length === 0 && t.sc.state.pending === null); i++) {
-    if (t.sc.state.pending || t.sc.state.zones.stack.length > 0) { t.settle(choose); continue; }
-    t.d.act(t.sc.state.turn.priority ?? 0, { t: 'pass' });
-  }
-};
+const until = (t: PlayTable, at: (s: GameState) => boolean, choose?: Chooser): void => untilQuiet(t, at, choose, 400);
 const auto = (text: string, isSpell: boolean): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
 /** What must stay by hand: words near those that are read. */
 const byHand = (isSpell: boolean, ...texts: string[]): void => { for (const text of texts) expect(auto(text, isSpell), text).toBe(false); };

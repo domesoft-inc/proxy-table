@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
-import { advance } from './testing/advance.js';
+import { advance, announce, respond } from './testing/advance.js';
 import { aimAt, boardSorted as board, both, choices, fight, graveyard as yard, handNames as hand, lives, ox, pick, plainsEach as lands, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 import { describe as logLine } from './log.js';
@@ -13,16 +13,6 @@ const being = (name: string, type: string, pt: string, text = '', cost = '{0}'):
 const thing = (name: string, type: string, text: string, cost = '{0}'): CardSpec => readCard(name, type, cost, text);
 const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard(name, 'Instant', cost, text);
 const doom = spell('Test Doom', 'Destroy target permanent.');
-/** Answers what is asked while something is announced, and stops once it is on the stack. */
-const announce = (t: PlayTable, choose: Chooser): void => {
-  for (let p = t.sc.state.pending?.prompts[0]; p; p = t.sc.state.pending?.prompts[0]) t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: choose(p, t) ?? p.default });
-};
-/** Another seat casts this with what is there on the stack. */
-const respond = (t: PlayTable, seat: number, name: string, choose: Chooser): void => {
-  while (t.sc.state.turn.priority !== seat) t.d.pass(t.sc.state.turn.priority as number);
-  t.d.act(seat, { t: 'cast', obj: t.sc.id(name), face: 'front' });
-  announce(t, choose);
-};
 
 describe('"each player may X": they decide, choose, and then all of it is done at once (CR 101.4)', () => {
   const bat = (name: string): CardSpec => being(name, 'Bat', '1/1', 'Whenever another creature dies, you gain 1 life.');

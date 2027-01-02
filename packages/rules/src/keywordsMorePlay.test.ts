@@ -7,6 +7,7 @@ import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { GameState, Seat } from './state.js';
+import { mainOf } from './testing/advance.js';
 import { aimAt, both, fight, pick, playTable, playedWhole, say, written, type Chooser, type PlayTable, readCard, countersOf, keywordsOf as keywords, kinds, powerOf as power, renamed as named, spareForests as deck } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
@@ -20,8 +21,6 @@ const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => {
   expect(done(t.sc.state), 'the game did not get there').toBe(true);
   return events;
 };
-const mainOf = (seat: Seat, after: number) => (s: GameState): boolean =>
-  s.turn.active === seat && s.turn.number > after && s.turn.step === 'main1' && s.turn.priority === seat && !s.pending && s.zones.stack.length === 0;
 const riotQuestion = (p: { body: { k: string; text?: string } }): boolean => p.body.k === 'yesNo' && /^Riot:/.test(p.body.text ?? '');
 
 describe('riot (CR 702.136)', () => {

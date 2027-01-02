@@ -3,8 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects.js';
-import type { GameState } from './state.js';
-import { advance } from './testing/advance.js';
+import { advance, afterTurn as cleanup } from './testing/advance.js';
 import { aimAt, castWayOrThrow as way, playTable, spareForests as deck, written, type PlayTable } from './testing/play.js';
 import { type CardSpec } from './testing/scenario.js';
 
@@ -14,7 +13,6 @@ const raider = (): CardSpec => {
   return card;
 };
 const paid = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'pay' ? p.body.changes ?? [] : []));
-const cleanup = (turn: number) => (s: GameState): boolean => s.turn.number > turn && !s.pending;
 const keywords = (t: PlayTable): string[] => chars(t.sc.state, t.sc.lib, t.sc.id('Test Raider')).keywords;
 
 describe('dash (CR 702.109)', () => {

@@ -6,6 +6,7 @@ import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import { defaultStops, type GameState, type Seat } from './state.js';
+import { mainOf } from './testing/advance.js';
 import { expectDefaultsValid } from './testing/harness.js';
 import { fight, pick, playTable, written, type PlayTable, readCard, kinds, now as d, spareForests as deck } from './testing/play.js';
 import { placed, type CardSpec } from './testing/scenario.js';
@@ -18,8 +19,6 @@ const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => {
   expect(done(t.sc.state), 'the game did not get there').toBe(true);
   return events;
 };
-const mainOf = (seat: Seat, after: number) => (s: GameState): boolean =>
-  s.turn.active === seat && s.turn.number > after && s.turn.step === 'main1' && s.turn.priority === seat && !s.pending && s.zones.stack.length === 0;
 /** The index of the ability a keyword stands for (builtin.ts gives it the origin 'rule'). */
 const ruleAbility = (t: PlayTable, name: string, rule: string): number =>
   d(t, name).abilities.findIndex((a) => a.ir.kind === 'activated' && a.origin.k === 'rule' && a.origin.rule === rule);

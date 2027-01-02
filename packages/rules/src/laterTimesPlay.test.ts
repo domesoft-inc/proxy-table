@@ -7,6 +7,7 @@ import { controllerOf } from './characteristics.js';
 import { apply, defaultAnswer, legalActions, waitingOn } from './engine.js';
 import type { GameState } from './state.js';
 import type { Prompt } from './prompts.js';
+import { fix, stepOf as at } from './testing/advance.js';
 import { aimAt, fight, say, written, playTable, type Chooser, type PlayTable, readCard, powerOf as power, zoneOf as where, renamed as named } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
@@ -15,7 +16,6 @@ const deck = (tag: string): CardSpec[] => Array.from({ length: 14 }, (_x, i) => 
 const offered = (t: PlayTable, seat: number, kind: string, name: string): boolean =>
   legalActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === kind && h.obj === t.sc.id(name));
 type FixOp = Extract<Parameters<PlayTable['d']['act']>[1], { t: 'fix' }>['op'];
-const fix = (t: PlayTable, seat: number, op: FixOp) => t.d.act(seat, { t: 'fix', op });
 const mana = (t: PlayTable, seat: number, letters: string) => fix(t, seat, { op: 'addMana', seat, mana: [...letters] as never });
 const controller = (t: PlayTable, name: string): number => controllerOf(t.sc.state, t.sc.lib, t.sc.find(name));
 
@@ -33,8 +33,6 @@ function advance(t: PlayTable, done: (s: GameState) => boolean, choose: Chooser 
     } else t.d.act(waiting.seat, action);
   }
 }
-const at = (active: number, step: string, turnAfter = 0) => (s: GameState): boolean =>
-  s.turn.active === active && s.turn.step === step && s.turn.number > turnAfter && s.turn.priority !== null && s.zones.stack.length === 0 && !s.pending;
 
 /** The refusal of an action, and that the fix it comes with is accepted ("Do it anyway"). */
 function refusedButFixable(t: PlayTable, seat: number, action: Parameters<PlayTable['d']['act']>[1]): string {

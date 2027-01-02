@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Action } from './actions.js';
 import { apply, legalActions } from './engine.js';
+import { untilQuiet } from './testing/advance.js';
 import { aimAt, both, countersOf, countNamed, exiled, fight, now as of, pick, playedWhole, readCard, say, zoneNames as names, type Chooser, type PlayTable } from './testing/play.js';
 import { castWays } from './castWays.js';
 import type { GameObject, GameState } from './state.js';
@@ -34,12 +35,7 @@ it("counters that can't be removed pay for nothing (CR 118.3)", () => {
 
 const top = (t: PlayTable, seat: number, n: number) => names(t, 'library', seat).slice(-n).reverse();
 /** Passes, answering with choose, until the game is at such a moment with an empty stack. */
-const until = (t: PlayTable, at: (s: GameState) => boolean, choose: Chooser = () => undefined): void => {
-  for (let i = 0; i < 400 && !(at(t.sc.state) && t.sc.state.zones.stack.length === 0 && t.sc.state.pending === null); i++) {
-    if (t.sc.state.pending || t.sc.state.zones.stack.length > 0) { t.settle(choose); continue; }
-    t.d.act(t.sc.state.turn.priority ?? 0, { t: 'pass' });
-  }
-};
+const until = (t: PlayTable, at: (s: GameState) => boolean, choose?: Chooser): void => untilQuiet(t, at, choose, 400);
 const gain = (name: string, n: number, cost = '{U}') => readCard(name, 'Instant', cost, 'You gain ' + n + ' life.');
 const land = (name: string, text = '', type = 'Land') => readCard(name, type, '', text);
 

@@ -7,8 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
 import { chars } from './characteristics.js';
 import type { Prompt } from './prompts.js';
-import type { GameState } from './state.js';
-import { advance, mainOf } from './testing/advance.js';
+import { advance, afterTurn as endOf, mainOf } from './testing/advance.js';
 import { countNamed, countersOf, fight, playTable, readCard, say, now as derived, spareForests as deck, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
@@ -19,7 +18,6 @@ const way = (re: RegExp): Chooser => (p) => {
 };
 const automatic = (text: string): boolean => compileText(text).every((a) => a.conf === 'understood');
 const asked = (t: PlayTable, title: string): Prompt[] => t.asked.filter((p) => p.title === title);
-const endOf = (turn: number) => (s: GameState): boolean => s.turn.number > turn && !s.pending;
 
 describe('evoke (CR 702.74)', () => {
   const visitor = () => readCard('Test Visitor', 'Creature — Elemental', '{4}{U}', 'Flying\nWhen this creature enters, draw two cards.\nEvoke {2}{U}', '2/2');

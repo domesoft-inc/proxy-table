@@ -12,6 +12,7 @@ import { describe as logLine } from './log.js';
 import { spellCostChanges } from './playerRules.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameState, Seat } from './state.js';
+import { fix, mainOf } from './testing/advance.js';
 import { aimAt, both, playTable, written, type Chooser, type PlayTable, readCard, keywordsOf as keywords, kinds, spareForests as deck } from './testing/play.js';
 import { type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
@@ -27,8 +28,6 @@ const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => {
   expect(done(t.sc.state), 'the game did not get there').toBe(true);
   return events;
 };
-const mainOf = (seat: Seat, after: number) => (s: GameState): boolean =>
-  s.turn.active === seat && s.turn.number > after && s.turn.step === 'main1' && s.turn.priority === seat && !s.pending && s.zones.stack.length === 0;
 /** The question asked as a permanent enters. */
 const entering = (p: Prompt): boolean => /^making a choice as /.test(p.title);
 const color = (c: 'W' | 'U' | 'B' | 'R' | 'G'): Chooser => (p) => (entering(p) && p.body.k === 'chooseColor' ? { k: 'chooseColor', color: c } : undefined);
@@ -38,7 +37,6 @@ const typing = (...answers: string[]): Chooser => {
   return (p) => (entering(p) && p.body.k === 'chooseType' ? { k: 'chooseType', type: answers[Math.min(i++, answers.length - 1)] as string } : undefined);
 };
 const player = (seat: Seat): Chooser => (p) => (entering(p) && p.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat } : undefined);
-const fix = (t: PlayTable, seat: Seat, op: object) => t.d.act(seat, { t: 'fix', op } as never);
 const manaOptions = (t: PlayTable, seat: Seat, name: string): (number | null)[] =>
   legalActions(t.sc.state, t.sc.lib, seat).map((h) => h.action).filter((a) => a.t === 'manaAbility' && a.obj === t.sc.id(name)).map((a) => (a.t === 'manaAbility' ? a.choice : null));
 

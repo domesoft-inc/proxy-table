@@ -1,8 +1,8 @@
 // Day and night (CR 732, 502.2) with daybound and nightbound (CR 702.145), from card text to the table.
 import { describe, expect, it } from 'vitest';
-import type { FixOp } from './actions.js';
 import { chars } from './characteristics.js';
 import type { GameState, Seat } from './state.js';
+import { fix } from './testing/advance.js';
 import type { PlayTable } from './testing/play.js';
 import { aimAt, countersOf, playTable, readCard, readings, written } from './testing/play.js';
 import type { ScenarioOptions } from './testing/scenario.js';
@@ -12,7 +12,6 @@ import { viewFor } from './view.js';
 const deck = (n = 20) => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
 const table = (opts: ScenarioOptions): PlayTable => playTable({ libraries: Array.from({ length: opts.players ?? 2 }, () => deck()), ...opts });
 const mainOf = (t: PlayTable, seat: Seat, turn: number): void => void t.d.run((s: GameState) => s.turn.active === seat && s.turn.number >= turn && s.turn.step === 'main1' && s.turn.priority === seat && s.zones.stack.length === 0 && !s.pending, 600);
-const fix = (t: PlayTable, seat: Seat, op: FixOp) => t.d.act(seat, { t: 'fix', op });
 const nameOf = (t: PlayTable, id: string): string => chars(t.sc.state, t.sc.lib, id).name;
 
 const howler = written('Test Howler', 'Creature — Werewolf', '', 'Trample\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)', { pt: '4/4' });

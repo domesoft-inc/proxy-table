@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameEvent } from './events.js';
 import { manaSources } from './mana.js';
-import { advance } from './testing/advance.js';
+import { nextTurn } from './testing/advance.js';
 import type { PlayTable } from './testing/play.js';
 import { aimAt, both, countNamed, pick, playedWhole, readCard, readings, say, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
@@ -11,7 +11,6 @@ import { basic, creature } from './testing/scenario.js';
 const ant = creature('Test Ant', '{G}', 1, 1);
 const deck = Array.from({ length: 12 }, () => basic('Forest'));
 const spell = (text: string) => readCard('Test Spell', 'Sorcery', '{R}', text);
-const nextTurn = (t: PlayTable): void => { const n = t.sc.state.turn.number; advance(t, (s) => s.turn.number > n && s.turn.step === 'main1'); };
 const sword = readCard('Test Sword', 'Artifact — Equipment', '{1}', 'Equipped creature gets +2/+0.\nEquip {1}');
 const wings = readCard('Test Wings', 'Enchantment — Aura', '{W}', 'Enchant creature\nEnchanted creature has flying.');
 const hostOf = (t: PlayTable, name: string): string | null => { const on = t.sc.find(name).attachedTo; return on && 'obj' in on ? t.names([on.obj])[0] ?? null : null; };

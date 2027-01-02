@@ -1,8 +1,8 @@
 // Well-played cards once more, one construct each, read from invented text and played.
 import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, allNamed as named, countersOf, countNamed, now as of, pick, playedWhole, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
-import type { GameState } from './state.js';
+import { untilQuiet as until } from './testing/advance.js';
+import { aimAt, allNamed as named, countersOf, countNamed, now as of, pick, playedWhole, readCard, written, type PlayTable } from './testing/play.js';
 import { compileText } from './text/compile.js';
 import { isAutomatic } from './effects.js';
 
@@ -11,12 +11,6 @@ const spell = (text: string, name = 'Test Spell', cost = '{0}', type = 'Sorcery'
 const thing = (name: string, text: string, type = 'Artifact', cost = '{0}') => readCard(name, type, cost, text);
 const auto = (text: string, isSpell: boolean): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
 const byHand = (isSpell: boolean, ...texts: string[]): void => { for (const text of texts) expect(auto(text, isSpell), text).toBe(false); };
-const until = (t: PlayTable, at: (s: GameState) => boolean, choose: Chooser = () => undefined): void => {
-  for (let i = 0; i < 600 && !(at(t.sc.state) && t.sc.state.zones.stack.length === 0 && t.sc.state.pending === null); i++) {
-    if (t.sc.state.pending || t.sc.state.zones.stack.length > 0) { t.settle(choose); continue; }
-    t.d.act(t.sc.state.turn.priority ?? 0, { t: 'pass' });
-  }
-};
 const deck = (n: number, tag: string) => Array.from({ length: n }, (_, i) => being(tag + i));
 
 it('a token comes in blocking the creature that was blocked, and fights it (CR 509.4)', () => {
