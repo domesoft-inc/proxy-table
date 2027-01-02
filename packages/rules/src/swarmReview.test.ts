@@ -166,6 +166,20 @@ describe('what the eighth review found', () => {
     expect(put.reduce((n, x) => n + x.n, 0)).toBe(23);
   });
 
+  it('a counted token has its counters from every player who put some on the one it is made after', () => {
+    const t = table([device('{0}: Create a 1/1 green Frog creature token. Put a +1/+1 counter on it.'), device('Whenever a creature enters the battlefield under an opponent\'s control, put a +1/+1 counter on it.', 'Rain', 'Enchantment')]);
+    t.sc.state.objects[t.sc.id('Rain')]!.controller = 1;
+    for (let i = 0; i < 3; i++) t.use();
+    t.loop(20);
+    t.settle();
+    const put = t.sc.state.turn.log?.plusPut ?? [];
+    expect(t.tokens()).toHaveLength(23);
+    // Counted and not played: those have no counters of their own in the list, only who put them.
+    expect(t.tokens().filter((o) => put.every((x) => x.at !== o.id || x.n === 0)).length).toBeGreaterThan(10);
+    for (const by of [0, 1]) expect(t.tokens().every((o) => put.some((x) => x.at === o.id && x.by === by))).toBe(true);
+    expect(put.reduce((n, x) => n + x.n, 0)).toBe(46);
+  });
+
   it('no more than one creature can attack: a stack is as many as it stands for', () => {
     for (const many of [true, false]) {
       const t = table([device('No more than one creature can attack each combat.', 'Gate')], 3, many);
