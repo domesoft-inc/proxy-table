@@ -1845,7 +1845,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (r.k === 'spellsHave' && s.who !== 'you') return one(ruleText(r).replace(' you cast', ' ' + PLAYER_WORDS[s.who] + ' casts'));
       if (r.k === 'costChange') return one((s.dur === 'untilEOT' ? costChangeText(r, true) : costChangeText(r, false) + durText(s.dur)).replace(/^[A-Z]/, (ch) => ch.toLowerCase()));
       if (s.dur === 'theirNextTurn') return one("each opponent can't cast instant or sorcery spells during that player's next turn");
-      const when = s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilTheirNextTurn' ? " until that player's next turn" : durText(s.dur);
+      const when = s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilTheirNextTurn' ? (s.who === 'thatPlayer' ? " until that player's next turn" : ' until their next turn') : durText(s.dur);
       if (r.k === 'lifeCantChange' && s.who !== 'you' && GROUP_WORDS[s.who] === undefined) return one(PLAYER_WORDS[s.who] + "'s life total can't change" + when);
       if (s.whoRef?.t === 'target' && s.whoRef.req.hitBySelf) return one(s.whoRef.req.text + ' ' + ruleText(r).replace(/^.*?can't/, "can't") + when);
       if (r.k === 'maxHandSize') return one((r.by === undefined ? 'you have no maximum hand size' : 'your maximum hand size is ' + (r.by < 0 ? 'reduced' : 'increased') + ' by ' + Math.abs(r.by)) + when);
