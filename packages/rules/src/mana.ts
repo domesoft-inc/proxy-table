@@ -32,7 +32,7 @@ import { LIFE_BARRED, noteSource, reducedActivation } from './costs.js';
 import { plainRider, riderLife, runRider } from './manaRider.js';
 import { addsMana } from './text/grammar/addsMana.js';
 import { exert } from './exert.js';
-import { NO_ENERGY, energyOf, payEnergy } from './energy.js';
+import { ENERGY, NO_ENERGY, energyOf, payEnergy } from './energy.js';
 import { emit } from './events.js';
 import type { AbilityOf, AbilitySort, AmongMana, EachColorMana, LandsMana, MadeOnly, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from './ir.js';
 import type { CardLibrary } from './library.js';
@@ -41,9 +41,10 @@ import type { Json } from './state.js';
 
 type TaskOfCustom = TaskOf<'custom'>;
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
+import { tapsToAttack } from './keywords.js';
 import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, MAX_POOL, playerOf, zoneList } from './state.js';
 import { activateForbidden, cantBeSacrificed, counterStays, countersForbidden, keepsMana, lifeBarred, lifeLocked, manaTurnsColorless, rulesInForce, sacrificeBarred } from './playerRules.js';
-import { millForCost, putCounters } from './replaceTasks.js';
+import { countersPut, millForCost, putCounters } from './replaceTasks.js';
 import { wasKicked } from './kicker.js';
 import { activationLimitProblem, asksHowOften } from './restrictions.js';
 import { asPaid, lifeColors } from './anyMana.js';
@@ -104,7 +105,7 @@ export interface ManaAbilityInfo {
    * when the amount is X (options then holds nothing: the mana is asked for once X is known).
    * Such an ability is activated with priority, not in the middle of a payment: it asks for X.
    */
-  x?: { counters: string[]; made: { choices: ManaType[][]; combination: boolean } | null };
+  x?: { counters: string[]; made: { choices: ManaType[][]; combination: boolean } | null; /** An amount that is not X: what the ability itself adds, before other permanents make something else of it, which may ask what is left once X is paid. */ plain?: { made: ManaType[]; given: number[] } };
 }
 
 /** The most mana "in any combination" a mana ability's choices are listed for (35 ways of three among five colors). */
@@ -268,23 +269,53 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (info.rider) info.riderLife = riderLife(state, lib, d, info.rider);
   if (riders.size > 1) bad('only part of its mana does something when it is spent');
   info.options = options;
+  if (info.x && !info.x.made) info.x.plain = { made: options[0] ?? [], given: info.given[0] ?? [] };
   const field = boardPaid(state, lib, d, info, fieldNow);
+  const paid = stateOnceMade(state, lib, d, info);
   if (info.tap && libraryFacts(lib).tapMade) {
     // An effect may ask how much it is ("two or more mana"): applied once X is known (runTask), where it leaves no choice.
-    if (info.x?.made && tappedFor(state, lib, d, Array.from({ length: 100 }, () => 'C' as const), [], field).length > 1) bad('what it produces is something else, or more');
-    const probe = info.x?.made ? tappedFor(state, lib, d, ['C'], [], field) : [];
+    if (info.x?.made && tappedFor(state, lib, d, Array.from({ length: 100 }, () => 'C' as const), [], field, paid).length > 1) bad('what it produces is something else, or more');
+    const probe = info.x?.made ? tappedFor(state, lib, d, ['C'], [], field, paid) : [];
     if (probe.length > 1 || (probe[0] && probe[0].made.join() !== 'C')) bad('what it produces is something else, or more');   // effects/mana.ts does it
-    const ways = new Map(options.flatMap((o, k) => tappedFor(state, lib, d, o, info.given[k], field)).map((w) => [w.made.join(',') + '/' + w.given.join(','), w]));
+    const ways = new Map(options.flatMap((o, k) => tappedFor(state, lib, d, o, info.given[k], field, paid)).map((w) => [w.made.join(',') + '/' + w.given.join(','), w]));
     info.options = [...ways.values()].map((w) => w.made);
     info.given = [...ways.values()].map((w) => w.given);
   }
-  if (hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field);
+  if (hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field, paid);
   return info;
 }
 
 /** The battlefield once the cost is paid, which is when the mana is made (CR 106.12b, 605.3b): without a source that is sacrificed for it. field as the caller has it, undefined for the battlefield as it is. */
 const boardPaid = (state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo, field?: readonly Derived[]): readonly Derived[] | undefined =>
   (info.sacrificeSelf && (libraryFacts(lib).tapMade || hasTapBonus(lib)) ? (field ?? allChars(state, lib, 'battlefield')).filter((o) => o.id !== d.id) : field);
+
+/**
+ * The game as it is once the cost is paid and the mana is made (CR 605.3b), for what the conditions of effects on that mana ask: the source
+ * tapped or gone, its counters, its controller's life and energy. Made only when such a condition is there to be asked. x: the X of the cost.
+ */
+function stateOnceMade(state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo, x = 0): () => GameState {
+  let made: GameState | undefined;
+  return () => {
+    if (made) return made;
+    const obj = findObject(state, d.id);
+    if (!obj) return state;
+    const counters = { ...obj.counters };
+    const add = (kind: string, n: number): void => { const now = (counters[kind] ?? 0) + n; if (now > 0) counters[kind] = now; else delete counters[kind]; };
+    for (const c of info.removeCounters) add(c.kind, -c.n);
+    for (const kind of info.x?.counters ?? []) add(kind, -x);
+    const players = state.players.map((p) => (p.seat !== d.controller ? p : { ...p, life: p.life - info.life, ...(info.energy ? { counters: { ...p.counters, [ENERGY]: (p.counters[ENERGY] ?? 0) - info.energy } } : {}) }));
+    const status = { ...obj.status, tapped: info.tap || (obj.status.tapped && !info.untap) };
+    const now = (): GameState => ({ ...state, objects: { ...state.objects, [d.id]: { ...obj, counters: { ...counters }, status } }, players });
+    // As many as really come there, after what changes how many do (CR 614.1a, 122.6), each asked with the rest of the cost paid by then, as carryOut pays it.
+    for (const c of info.putCounters) add(c.kind, countersPut(now(), lib, d.id, c.kind, c.n, d.controller, true));
+    made = now();
+    if (info.sacrificeSelf) {
+      const { [d.id]: _gone, ...objects } = made.objects;
+      made = { ...made, objects, zones: { ...state.zones, battlefield: state.zones.battlefield.filter((id) => id !== d.id) } };
+    }
+    return made;
+  };
+}
 
 /**
  * Whether any card of the game has such an ability at all: the battlefield is only searched when
@@ -301,8 +332,8 @@ function hasTapBonus(lib: CardLibrary): boolean {
  * offers, and payment counts it. It is the other permanent's mana: not snow, and no rider of the land's.
  * field: the characteristics of the battlefield, when the caller reads many lands and has them already.
  */
-function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo, field?: readonly Derived[]): void {
-  for (const { rule, src, controller, source } of manaRules(state, lib, 'tapBonus', field)) {
+function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo, field?: readonly Derived[], paid?: () => GameState): void {
+  for (const { rule, src, controller, source } of manaRules(state, lib, 'tapBonus', field, paid)) {
     if (!info.tap && !rule.anyWay) continue;
     const host = src ? findObject(state, src.id)?.attachedTo : undefined;
     if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : rule.on !== 'each' && controller !== d.controller) continue;
@@ -769,7 +800,9 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
     return;
   }
   x = Math.min(x, max);
-  let produce: ManaType[] = [];
+  let ways: { made: ManaType[]; given: number[] }[] = [{ made: [], given: info.given[0] ?? [] }];
+  /** What becomes of that mana where the source is tapped for it, asked with X paid (CR 106.12b, 605.3b). */
+  const tapped = (made: ManaType[], given: number[]): typeof ways => { const all = info.tap ? tappedFor(state, lib, d, made, given, boardPaid(state, lib, d, info), stateOnceMade(state, lib, d, info, x ?? 0)) : []; return all.length > 0 ? all : [{ made, given }]; };
   if (made && made.choices.length > 0 && x > 0) {
     const options = made.choices;
     if (options.length === 1) picked[0] = x;
@@ -797,15 +830,15 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
       }), again());
       return;
     }
-    produce = options.flatMap((o, j) => Array.from({ length: picked[j] ?? 0 }, () => o).flat());
-    if (info.tap) produce = tappedFor(state, lib, d, produce, [], boardPaid(state, lib, d, info))[0]?.made ?? produce;
+    // (What the cost paid makes of it may leave a choice that could not be seen before: it is asked below.)
+    ways = tapped(options.flatMap((o, j) => Array.from({ length: picked[j] ?? 0 }, () => o).flat()), info.given[0] ?? []);
   } else if (!made) {
     // The amount does not depend on X ("Remove X counters: Add {C}"): the one thing it adds.
-    produce = (info.options[0] ?? []).slice(0, (info.options[0]?.length ?? 0) - (info.bonusFrom?.[0]?.length ?? 0));
+    ways = tapped(info.x?.plain?.made ?? [], info.x?.plain?.given ?? []);
   }
   // Built as any other ability's mana is, with what other permanents add to it (CR 605.4a).
-  const full: ManaAbilityInfo = { ...info, options: [produce], given: [info.given[0] ?? []], bonusFrom: [] };
-  if (hasTapBonus(lib)) addTapBonuses(state, lib, d, full, boardPaid(state, lib, d, info));
+  const full: ManaAbilityInfo = { ...info, options: ways.map((w) => w.made), given: ways.map((w) => w.given), bonusFrom: [] };
+  if (hasTapBonus(lib)) addTapBonuses(state, lib, d, full, boardPaid(state, lib, d, info), stateOnceMade(state, lib, d, info, x ?? 0));
   // "An additional two mana in any combination of colors": whoever adds it says which (CR 106.1a), as where the amount is known from the start.
   if (full.options.length > 1 && way === null) {
     ask(state, makePrompt(state, {
@@ -820,10 +853,26 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
   carryOut(state, lib, memo.seat, obj, d, info, memo.ability, units, full.given[at] ?? [], x);
 }
 
-/** The creatures that the attack being paid for taps (CR 508.1f, 702.154a): they make no mana for its cost. */
-export function tappedForAttack(state: GameState): readonly ObjId[] {
+/**
+ * The creatures that the attack being paid for taps (CR 508.1f, 702.154a): they make no mana for its cost. As they are now, which is
+ * how it is paid (combat.ts payToAttack): a fix may have given one vigilance, or taken it away, while the payment waits.
+ */
+export function tappedForAttack(state: GameState, lib: CardLibrary): readonly ObjId[] {
   const t = state.agenda.at(-1);
-  return t?.k === 'declareAttackers' && Array.isArray(t.memo.exclude) ? t.memo.exclude as ObjId[] : [];
+  if (t?.k !== 'declareAttackers' || !Array.isArray(t.memo.exclude) || !Array.isArray(t.memo.attacks)) return [];
+  const attack = (t.memo.attacks as unknown as { id: ObjId }[]).map((a) => a.id);
+  const others = (t.memo.exclude as ObjId[]).filter((id) => !attack.includes(id));   // tapped to enlist
+  return [...attack.filter((id) => findObject(state, id)?.zone === 'battlefield' && tapsToAttack(chars(state, lib, id).keywords)), ...others];
+}
+/** The game as it is when that attack is paid for: its attackers have tapped (CR 508.1f comes before 508.1h-j). Only to look at; the game itself while no attack is. */
+export function paidAttackView(state: GameState, lib: CardLibrary): GameState {
+  const t = state.agenda.at(-1);
+  if (t?.k !== 'declareAttackers' || !Array.isArray(t.memo.attacks)) return state;
+  const attack = (t.memo.attacks as unknown as { id: ObjId }[]).map((a) => a.id);
+  const objects = { ...state.objects };
+  // (A creature that is tapped to enlist is so only once the attack is paid for.)
+  for (const id of tappedForAttack(state, lib)) { const o = objects[id]; if (o && attack.includes(id)) objects[id] = { ...o, status: { ...o.status, tapped: true } }; }
+  return { ...state, objects };
 }
 export const TAPPED_FOR_ATTACK = ' is being tapped for the attack: it makes no mana for its cost.';
 
@@ -836,7 +885,7 @@ function payingNow(state: GameState, seat: Seat): boolean {
 export function activateManaAbility(state: GameState, lib: CardLibrary, seat: Seat, obj: ObjId, ability: number, choice: number | null): Outcome {
   if (state.turn.priority !== seat && !payingNow(state, seat)) return refuse('You can activate a mana ability when you have priority or are paying a cost.');
   const checked = checkActivation(state, lib, seat, obj, ability);
-  if (checked.ok && (checked.info.tap || checked.info.untap) && tappedForAttack(state).includes(obj)) return refuse(checked.d.name + TAPPED_FOR_ATTACK);
+  if (checked.ok && (checked.info.tap || checked.info.untap) && tappedForAttack(state, lib).includes(obj)) return refuse(checked.d.name + TAPPED_FOR_ATTACK);
   if (checked.ok && checked.info.x) {
     // CR 107.3a: X is announced as the ability is activated. The question needs the game to itself.
     if (payingNow(state, seat)) return refuse(checked.d.name + ' asks for X. Cancel, activate it first, then pay with the mana.');

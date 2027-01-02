@@ -42,7 +42,7 @@ import { ownerTucks, shuffleInto, shuffleLibraries } from './effects/shuffleInto
 import { becomeCopy } from './effects/becomeCopy.js';
 import { encore, encoreToken } from './effects/encore.js';
 import { myriad, myriadExile, myriadToken } from './effects/myriad.js';
-import { destroy, regenerate, exile, sacrifice, playerSacrifices, sacrificeTogether, returnToHand, move } from './effects/zones.js';
+import { destroy, regenerate, exile, sacrifice, playerSacrifices, sacrificeKinds, sacrificeTogether, returnToHand, move } from './effects/zones.js';
 import { exileEach, keepOut, revealSwap } from './effects/raceExile.js';
 import { again, clash, process } from './effects/clash.js';
 import { tapOrUntap, tapByControl, pump, grant, shareKeywords, goad, phaseOutStep, rule, transform, flipOver, attachStep, unattachStep } from './effects/permanents.js';
@@ -344,6 +344,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   exile,
   sacrifice,
   playerSacrifices,
+  _sacrificeKinds: sacrificeKinds,
   proliferate: (run, step, answers) => proliferate(run, step, answers),
   flip,
   roll,

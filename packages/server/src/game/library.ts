@@ -40,6 +40,7 @@ export function drawQuiet(g: GameState, p: PlayerState, n: number): number {
 export function shuffleLibrary(g: GameState, p: PlayerState): void {
   const lib = p.zones.library;
   p.looking = [];
+  p.searching = false;
   p.revealed = p.revealed.filter((id) => p.zones.hand.some((c) => c.iid === id));
   for (let i = lib.length - 1; i > 0; i--) {
     const j = randomInt(g, i + 1);
@@ -47,6 +48,18 @@ export function shuffleLibrary(g: GameState, p: PlayerState): void {
   }
   // Every screen animates it; which cards went where stays here.
   broadcastCue(g, { t: 'cue', cue: 'shuffle', seat: g.table.players.indexOf(p) });
+}
+
+/** A search that is ending is said to end without a shuffle: a shuffle ends it by itself. With no library left there is nothing to shuffle. */
+function endSearch(g: GameState, seat: number): void {
+  const p = player(g, seat);
+  if (p.searching && p.zones.library.length > 0) log(g, `${name(g, seat)} stops searching without shuffling`);
+  p.searching = false;
+}
+
+/** A search is over once the last card looked at has been moved: the panel closes by itself, and nobody sends closeLook. */
+export function endEmptySearches(g: GameState): void {
+  g.table.players.forEach((p, seat) => { if (p.searching && p.looking.length === 0) endSearch(g, seat); });
 }
 
 export const libraryHandlers = {
@@ -81,7 +94,9 @@ export const libraryHandlers = {
     const size = p.zones.library.length;
     const n = m.n === 'all' ? size : m.n;
     if (!v.intIn(n, 1, size)) throw new Refused(`Look at 1 to ${size} cards (or 'all').`);
+    if (m.n !== 'all') endSearch(g, seat);
     p.looking = p.zones.library.slice(0, n).map((c) => c.iid);
+    p.searching = m.n === 'all';
     g.showedHidden = true;
     log(
       g,
@@ -95,6 +110,7 @@ export const libraryHandlers = {
     const p = player(g, seat);
     // Nothing to close is no action, so it leaves the undo step (maybe another player's) alone.
     if (p.looking.length === 0) return false;
+    endSearch(g, seat);
     p.looking = [];
     // Final: undoing the close would open the look again, a second sight of cards already put away.
     g.showedHidden = true;

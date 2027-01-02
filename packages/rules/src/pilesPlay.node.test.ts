@@ -16,6 +16,8 @@ import { viewFor } from './view.js';
 
 const LIFE = 9_000_000_000;
 const BIG = [1001, 1_000_000, 2_000_000_000];
+/** The longest one step may take, in ms. Far above what it takes (about two seconds at worst on a busy machine): it is there to catch a pile played one by one, which takes minutes. */
+const SLOW = 15_000;
 const kiln = readCard('Kiln', 'Artifact', '{1}', '{0}: Create a 1/1 green Frog creature token.');
 const sweep = readCard('Dry Season', 'Artifact', '{1}', '{0}: Destroy all creatures with power 1.');
 const hush = readCard('Hush', 'Artifact', '{1}', '{0}: Counter target activated or triggered ability.');
@@ -124,7 +126,7 @@ describe('a pile of triggers', () => {
       expect([t.state.zones.stack, t.state.piles, t.state.stage]).toEqual([[], undefined, 'playing']);
       expect(t.asked.length).toBeLessThanOrEqual(1);
       // (About 50 ms on the machine this was written on.)
-      expect(t.slowest).toBeLessThan(2000);
+      expect(t.slowest).toBeLessThan(SLOW);
     });
   });
 
@@ -217,7 +219,7 @@ describe('a pile of triggers', () => {
     expect(t.notes()).toContain(why);
     // What was not done is still there.
     expect(t.triggers()).toBeGreaterThan(900_000);
-    expect(t.slowest).toBeLessThan(2000);
+    expect(t.slowest).toBeLessThan(SLOW);
   }, 60_000);
 
   it('a thousand and one of those are played, each as it is', () => {
@@ -257,7 +259,7 @@ describe('a pile of triggers', () => {
     t.use('Dry Season');
     t.settle();
     expect([t.tokens(), t.life(0), t.state.zones.stack]).toEqual([4_500_000, 4_500_000 + 1, []]);
-    expect(t.slowest).toBeLessThan(2000);
+    expect(t.slowest).toBeLessThan(SLOW);
   }, 60_000);
 
   it('each of a stack with lifelink gains life by itself (CR 702.15e), which triggers for each', () => {
@@ -318,7 +320,7 @@ describe('a pile of triggers', () => {
     t.settle(undefined, () => t.notes().includes('does not end by itself'));
     expect(t.notes()).toContain('does not end by itself');
     expect([t.state.piles, t.state.pileRun, t.triggers() > 940_000, t.life(0) > 50_000]).toEqual([undefined, undefined, true, true]);
-    expect(t.slowest).toBeLessThan(2000);
+    expect(t.slowest).toBeLessThan(SLOW);
   });
 
   it('what is done by hand is asked for once, for all of them', () => {

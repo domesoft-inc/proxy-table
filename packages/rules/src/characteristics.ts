@@ -252,7 +252,8 @@ export const allChars: CharacteristicsModule['allChars'] = (state, lib, zone = '
   [...once(state, lib, asRead('allChars ') + zone, () => allCharsNow(state, lib, zone))];
 
 const allCharsNow = (state: GameState, lib: CardLibrary, zone: ZoneName): Derived[] => {
-  const objects = objectsIn(state, zone);
+  // (What holds the place of a spell whose card went elsewhere while it resolves is no spell, and nothing on the stack: effects.ts goesOn.)
+  const objects = objectsIn(state, zone).filter((obj) => !obj.stack?.left);
   const base: Record<ObjId, Derived> = {};
   const out = objects.map((obj) => (base[obj.id] = baseDerived(state, lib, obj)));
   applyLayers(state, lib, base);

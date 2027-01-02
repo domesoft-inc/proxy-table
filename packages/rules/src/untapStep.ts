@@ -12,7 +12,7 @@ import { changeCounters } from './effects/counters.js';
 import { hasRule, hasRuleOfOwn, ruleBoard, staticRulesOn } from './rules.js';
 import type { GameObject, GameState, ObjId, Seat, Task } from './state.js';
 import { findObject, howMany, tally, untapOrUnstun } from './state.js';
-import { loosen } from './swarm.js';
+import { readyToChoose } from './swarm.js';
 
 export const UNTAP = 'untap';
 
@@ -66,16 +66,20 @@ function withinLimits(state: GameState, lib: CardLibrary, seat: Seat, kept: read
     });
     let pool = poolNow();
     if (tally(pool) <= rule.n) continue;
-    // Each token of a stack is one of them (swarm.ts): so many are taken out to be chosen.
-    if (loosen(state, pool.map((d) => d.id), rule.n)) { rb = ruleBoard(state, lib); pool = poolNow(); }
+    // Each token of a stack is one of them (swarm.ts): so many are taken out to be chosen. Of more than are chosen one by one
+    // the rest comes off the biggest stacks and untaps without being asked about (lot).
+    const lot = readyToChoose(state, pool.map((d) => d.id), rule.n);
+    rb = ruleBoard(state, lib);
+    pool = poolNow().filter((d) => !lot.includes(d.id));
+    const n = rule.n - tally(lot.map((id) => findObject(state, id) ?? {}));
     const ids = pool.map((d) => d.id);
     // What is left of a stack is not offered, but stays in the pool, and so stays tapped.
     const single = pool.filter((d) => howMany(d) === 1);
     const offered = single.map((d) => d.id);
     ask(state, makePrompt(state, {
       seat, for: src.id, title: UNTAP_FEW_TITLE,
-      body: { k: 'chooseObjects', from: offered, min: rule.n, max: rule.n, text: src.name + ': choose ' + rule.n + ' of these to untap. The others stay tapped.' },
-      default: { k: 'chooseObjects', objs: [...single].sort((a, b) => b.manaValue - a.manaValue).slice(0, rule.n).map((d) => d.id) },
+      body: { k: 'chooseObjects', from: offered, min: n, max: n, text: src.name + ': choose ' + n + ' of these to untap. ' + (lot.length > 0 ? 'So do ' + (rule.n - n) + ' more of the stacks. ' : '') + 'The others stay tapped.' },
+      default: { k: 'chooseObjects', objs: [...single].sort((a, b) => b.manaValue - a.manaValue).slice(0, n).map((d) => d.id) },
     }), { k: 'custom', module: 'turn', name: UNTAP, stage: 1, memo: { seat, kept: [...kept], pool: ids, next: i + 1 } });
     return;
   }

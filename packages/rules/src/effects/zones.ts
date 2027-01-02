@@ -4,7 +4,7 @@ import { chooseAttacked, enterAttacking } from './attackWhat.js';
 import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { noteBend } from '../bends.js';
 import { makePrompt } from '../agenda.js';
-import type { Derived } from '../state.js';
+import type { CardType, Derived } from '../state.js';
 import { allChars, chars, controllerOf } from '../characteristics.js';
 import type { ObjectFilter, Ref, StepIR } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
@@ -29,7 +29,7 @@ import { ordersOf, tuck } from './tuck.js';
 import { hasOtherFace, boundToDay } from '../dayNight.js';
 import { attach, turnUpsideDown } from './permanents.js';
 import { exileLinked } from './linked.js';
-import { loosenShared, readyToChoose, refill, shownOf, withParts } from '../swarm.js';
+import { loosen, loosenShared, readyToChoose, refill, shownOf, single, withParts } from '../swarm.js';
 import { noteLinks } from '../linked.js';
 import { movedTo, playersOfRef, sourceDerived } from './context.js';
 
@@ -221,6 +221,62 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   });
 }
 
+/**
+ * "Sacrifice an artifact, a creature, and a land" (CR 701.21a): a different permanent for each, chosen one after the other, then all
+ * sacrificed at once. As many as there can be (CR 609.3): an artifact creature is no choice for the artifact where nothing else is a creature and another artifact is there.
+ */
+export function sacrificeKinds(run: Run, step: StepOf<'_sacrificeKinds'>, answers: Answer[] | null): Out {
+  const { state, lib, memo, you } = run;
+  const held = (memo.scr ?? null) as { done: (ObjId | null)[]; at: number } | null;
+  const mine = (): Derived[] => allChars(state, lib, 'battlefield').filter((d) => d.controller === you && !cantBeMadeToSacrifice(state, lib, d.id));
+  // One out of a swarm is one permanent given up, and there may be another of it for the next kind (swarm.ts).
+  if (held === null && !answers) loosen(state, allChars(state, lib, 'battlefield').filter((d) => d.controller === you && step.kinds.some((k) => d.types.includes(k))).map((d) => d.id), step.kinds.length);
+  /** What was chosen for each kind so far; null where nothing is, or what was is no choice any more (a fix while another kind was asked about). */
+  const now = mine();
+  const done = step.kinds.map((k, i) => { const id = held?.done[i] ?? null; return now.some((d) => d.id === id && d.types.includes(k)) ? id : null; });
+  let at = answers && held ? held.at : null;
+  for (;;) {
+    const could = mine().filter((d) => !done.includes(d.id));
+    // The kind the answer is about, then the first that has nothing yet and something for it.
+    const i = at ?? step.kinds.findIndex((k, j) => done[j] === null && could.some((d) => d.types.includes(k)));
+    const kind = step.kinds[i];
+    if (kind === undefined) break;
+    const later = step.kinds.filter((_k, j) => j !== i && done[j] === null);
+    const from = could.filter((d) => d.types.includes(kind));
+    const filled = (without: ObjId | null): number => mostOfKinds(later, could.filter((d) => d.id !== without).map((d) => later.map((k) => d.types.includes(k))));
+    const rest = from.map((d) => filled(d.id));
+    const most = Math.max(...rest);
+    const options = from.filter((_d, j) => rest[j] === most).map((d) => d.id);
+    const said = at === null ? undefined : chosenOf(answers, 0)[0];
+    if (at !== null || options.length < 2) { done[i] = said !== undefined && options.includes(said) ? said : options[0] ?? null; at = null; continue; }
+    memo.scr = { done, at: i };
+    return askFor(run, makePrompt(state, {
+      seat: you, for: run.obj.id, title: 'choosing what to sacrifice',
+      body: { k: 'chooseObjects', from: options, min: 1, max: 1, text: 'Sacrifice one of these for the ' + kind + '.' },
+      default: { k: 'chooseObjects', objs: options.slice(0, 1) },
+    }));
+  }
+  const all = done.filter((id): id is ObjId => id !== null && findObject(state, id)?.zone === 'battlefield');
+  for (const id of all) single(state, id);
+  memo.them = [...moveNoted(run, 'sacrificed', all, 'graveyard', 'sacrifice'), ...vanished(run)];
+  return 'next';
+}
+
+/** How many of some kinds can have a permanent of their own, of permanents that are each of some of them. */
+function mostOfKinds(kinds: readonly CardType[], are: readonly boolean[][]): number {
+  // Those that are the same kinds are alike, and no more of them count than there are kinds.
+  const alike = new Map<string, { is: boolean[]; n: number }>();
+  for (const is of are) { const had = alike.get(is.join()); if (had) had.n += 1; else alike.set(is.join(), { is, n: 1 }); }
+  const groups = [...alike.values()];
+  const from = (k: number): number => {
+    if (k >= kinds.length) return 0;
+    let best = from(k + 1);
+    for (const g of groups) if (g.is[k] && g.n > 0) { g.n -= 1; best = Math.max(best, 1 + from(k + 1)); g.n += 1; }
+    return best;
+  };
+  return from(0);
+}
+
 /** What an instruction about where things go moves. The spell or ability that is resolving goes where it does in the end (CR 608.2n), unless it is told to go by itself: "return ~ to its owner's hand". */
 const movable = (run: Run, id: ObjId, what: Ref): boolean => id !== run.obj.id || (what.t === 'self' && run.st.kind === 'spell');
 
@@ -240,6 +296,14 @@ function movedFor(step: StepOf<'move'>, many: boolean): string {
   if (step.to === 'battlefield') return ' to put onto the battlefield' + (step.tapped ? ' tapped' : '') + (step.under === 'you' ? ' under your control' : '');
   if (step.to === 'hand') return many ? " to put into their owners' hands" : " to put into its owner's hand";
   return step.to === 'exile' ? ' to exile' : step.to === 'library' ? ' to put into a library' : step.to === 'graveyard' ? ' to put into a graveyard' : '';
+}
+
+/** Whether the libraries all these cards go into are shuffled by what comes next, with nothing but more cards put there before it. */
+function shuffledNext(run: Run, ids: readonly ObjId[]): boolean {
+  const after = run.memo.q.slice(1).find((s) => s.op !== 'move' || s.to !== 'library');
+  if (after?.op !== 'shuffle') return false;
+  const seats = players(run, after.who);
+  return ids.every((id) => seats.includes(getObject(run.state, id).owner));
 }
 
 export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): Out {
@@ -357,6 +421,8 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   }
   // Several on top or on the bottom together: their owner says in which order (CR 401.4), unless that was settled as they were chosen.
   const end = step.to === 'library' && !step.random && (step.pos === undefined || step.pos === 'top' || step.pos === 'bottom') ? step.pos ?? 'top' : null;
+  // (Not where those libraries are shuffled right after: the order is lost, and nobody is asked.)
+  if (end !== null && memo.tuck === undefined && shuffledNext(run, ids)) memo.tuck = [...ids].sort();
   if (end !== null && memo.tuck === undefined && ordersOf(run, ids).length > 0) {
     const { pick: _p, from: _f, ...rest } = step;
     memo.them = ids;

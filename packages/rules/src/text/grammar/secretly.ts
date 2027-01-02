@@ -56,7 +56,7 @@ const hurtPerVote: P<Steps> = map(seq(lit('for each vote an opponent received'),
 });
 const drawPerVote: P<Steps> = map(lit('each player draws a card for each vote they received'), () => [{ op: 'eachDoes', who: 'eachPlayer', cond: is(votes('thatPlayer'), '>=', 1), body: { steps: [{ op: 'draw', who: 'thatPlayer', n: votes('thatPlayer') }] } }]);
 const stunPerVote: P<Steps> = map(seq(lit('for each creature with one or more votes'), punct(','), lit('put that many stun counters on it'), punct(','), lit('then tap it')), () =>
-  [{ op: 'eachOne', what: { t: 'voted', any: true }, body: { steps: [{ op: 'counters', kind: 'stun', n: votes('it'), on: { t: 'it' } }, { op: 'tap', what: { t: 'it' } }] } }]);
+  [{ op: 'eachOne', what: { t: 'voted', any: true, only: { types: ['creature'] } }, body: { steps: [{ op: 'counters', kind: 'stun', n: votes('it'), on: { t: 'it' } }, { op: 'tap', what: { t: 'it' } }] } }]);
 /** "For each money vote, choose a permanent owned by the voter and gain control of it" (CR 701.38a). */
 const takePerVote: P<Steps> = map(seq(lit('for each'), name, word('vote'), punct(','), lit('choose a permanent owned by the voter and gain control of it')), ([, option]) =>
   [{ op: 'eachDoes', who: 'eachPlayer', cond: is({ said: 'thatPlayer', option }, '>=', 1), body: { steps: [{ op: 'process', times: { said: 'thatPlayer', option }, body: { steps: [

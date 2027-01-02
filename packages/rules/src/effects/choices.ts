@@ -26,6 +26,7 @@ import { nextInt } from '../rng.js';
 import { heldAt } from './loop.js';
 import { doesNothing } from './idle.js';
 import { doneAs } from './results.js';
+import { auraMayGoOn } from './aside.js';
 import { ofGreatest } from './zones.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole, byWhoWasOffered, ofThem } from './context.js';
@@ -555,6 +556,11 @@ export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, 
     const force = rulesInForce(state, lib);
     return from.filter((id) => !countersForbidden(state, lib, { obj: id }, next.kind, force));
   }
+  // "Return target Aura card from your graveyard to the battlefield attached to a creature you control": only one it can enchant (CR 303.4i, 608.2d).
+  if (next?.op === 'move' && next.to === 'battlefield' && next.attachTo?.t === 'it' && next.what.t !== 'it') {
+    const auras = objectsOf(run, next.what).filter((id) => chars(state, lib, id).subtypes.includes('Aura'));
+    return from.filter((id) => auras.every((aura) => auraMayGoOn(run, aura, next.under === 'you' ? run.you : getObject(state, aura).owner, id)));
+  }
   if (!forSacrifice(next)) return from;
   return from.filter((id) => findObject(state, id)?.zone === 'battlefield' && chars(state, lib, id).controller === seat && !cantBeMadeToSacrifice(state, lib, id));
 }
@@ -664,6 +670,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   // "At random": the generator chooses (rng.ts), and nobody is asked.
   if (step.random) {
     memo.them = [...lot, ...drawAtRandom(run, from, left)];
+    notePicked(run, step);
     return 'next';
   }
   const byName = (ids: readonly ObjId[]): ObjId[] => firstOfEachName(ids, (id) => { const d = chars(state, lib, id); const by = step.differentNames; return by === undefined || by === true ? d.name : String(d[by] ?? 0); });
@@ -690,7 +697,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     return askFor(run, makePrompt(state, {
       // "Gain control of a creature that player controls": of that player's, and you choose it (CR 608.2d).
       seat: step.by === 'you' ? run.you : seat, for: run.obj.id, title: keeps ? 'choosing what is kept' : 'choosing for an effect', ...(hand || unseen || inOrder(run, max) !== '' ? { private: true } : {}),
-      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: step.differentNames } : {}), ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: 'Choose ' + (step.whole && max > 1 ? max + ' of these or none' : min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1, from, seat)) + (step.differentNames ? ', each with a different ' + (step.differentNames === true ? 'name' : step.differentNames === 'manaValue' ? 'mana value' : step.differentNames) : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
+      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: step.differentNames } : {}), ...(step.differentNames !== undefined && step.differentNames !== true ? { numbers: statsOf(run, from, step.differentNames) } : {}), ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: 'Choose ' + (step.whole && max > 1 ? max + ' of these or none' : min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1, from, seat)) + (step.differentNames ? ', each with a different ' + (step.differentNames === true ? 'name' : step.differentNames === 'manaValue' ? 'mana value' : step.differentNames) : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, keeps && !limit && !step.differentNames ? max : min) },
     }));
   }
@@ -709,7 +716,13 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   if (limit && totalProblem(limit, limit.values, chosen) !== null) chosen = [];
   memo.them = [...lot, ...chosen.slice(0, answers || !step.upTo ? max : 0)];
   settleOrder(run, max, [memo.them]);
+  notePicked(run, step);
   return 'next';
+}
+
+/** "Destroy one of them ... and put two +1/+1 counters on the other": which one was chosen, whatever becomes of it. */
+function notePicked(run: Run, step: Extract<StepIR, { op: 'chooses' }>): void {
+  if (step.among && JSON.stringify(run.memo.q).includes('"unpicked":true')) run.memo.picked = [...run.memo.them];
 }
 
 /**

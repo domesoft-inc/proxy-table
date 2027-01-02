@@ -79,7 +79,6 @@ function arrange(game: Game, seat: number, p: Placement): void {
   for (const [to, cards] of zones) {
     for (const name of cards) act(game, seat, { t: 'move', iid: named(game.viewFor(seat).looking, name).iid, to });
   }
-  act(game, seat, { t: 'closeLook' });
   act(game, seat, { t: 'shuffle' });
 }
 

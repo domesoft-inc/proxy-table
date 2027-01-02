@@ -16,8 +16,8 @@ export function lifeTask(state: GameState, lib: CardLibrary, spell: ObjId): Task
   return { k: 'custom', module: 'casting', name: 'lifeForLess', stage: 0, memo: { obj: spell } };
 }
 
-/** An offer as the player is told of it. */
-const said = (o: { source: ObjId; life: number; less: string }): string => o.source + '/' + o.life + '/' + o.less;
+/** Which offer it is, for as long as it is made. */
+const said = (o: { key: string }): string => o.key;
 
 /** Stage 0 asks, stage 1 notes for which of them the life is paid. No is always possible, and is the default. memo.offered: what was offered, place by place; what is no longer so as the answer comes (a fix) is asked again. */
 export function runLife(state: GameState, lib: CardLibrary, t: Task): void {
@@ -32,8 +32,8 @@ export function runLife(state: GameState, lib: CardLibrary, t: Task): void {
   if (t.stage >= 1) {
     const answer = takeAnswers(state).answers[0];
     const offered = Array.isArray(t.memo.offered) ? t.memo.offered : [];
-    const chosen = answer?.k === 'modes' ? [...new Set(answer.modes)].map((i) => offers.find((o) => said(o) === offered[i])?.source) : [];
-    if (!chosen.includes(undefined)) { st.lifeFor = chosen as ObjId[]; return; }
+    const chosen = answer?.k === 'modes' ? [...new Set(answer.modes)].map((i) => offers.find((o) => said(o) === offered[i])?.key) : [];
+    if (!chosen.includes(undefined)) { st.lifeFor = chosen as string[]; return; }
   }
   if (offers.length === 0) { st.lifeFor = []; return; }
   const name = chars(state, lib, id).name;

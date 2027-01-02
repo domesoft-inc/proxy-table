@@ -487,6 +487,9 @@ export function noteModes(state: GameState, st: StackData): void {
 // Conditions
 // ---------------------------------------------------------------------------------------------
 
+/** How many players this player attacked this combat (CR 508.1): as the attackers were declared, whatever has become of them since. */
+export const attackedThisCombat = (state: GameState, seat: Seat): number => (state.turn.active !== seat ? 0 : new Set((state.turn.combat?.declared ?? []).map((a) => a.seat)).size);
+
 /** Whether a number is a prime one. */
 export function isPrime(n: number): boolean {
   // Without a list of the divisors: after a loop (loops.ts) a number can have sixteen digits.

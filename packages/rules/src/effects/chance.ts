@@ -7,8 +7,8 @@ import { namesToOffer, rememberColor, rememberName, rememberType, rememberWord, 
 import { nameKindText } from '../text/grammar/searchTheirs.js';
 import { chosenWords, typeWord } from '../chosen.js';
 import { allChars } from '../characteristics.js';
-import { COLORS, hasSubtype } from '../state.js';
-import type { Derived } from '../state.js';
+import { COLORS, hasSubtype, isPlaying } from '../state.js';
+import type { Derived, Seat } from '../state.js';
 import { emit } from '../events.js';
 import type { Answer } from '../prompts.js';
 import { nextInt } from '../rng.js';
@@ -54,21 +54,36 @@ export function rollDice(run: Run, sides: number, n: number, by = 0, best = fals
 /** "Each player chooses a creature type", "a color", in turn order and for all to see (CR 101.4); then the objects those choices single out are "it" (StepIR eachNames). */
 export function eachNames(run: Run, step: StepOf<'eachNames'>, answers: Answer[] | null): Out {
   const { state, lib } = run;
-  const seats = players(run, 'eachPlayer');
   const types = typesToOffer(state, lib);
-  if (!answers) {
-    return askFor(run, seats.map((seat) => makePrompt(state, {
+  // One after the other, each choice told before the next player is asked: they may go by it (CR 101.4).
+  const kept = (run.memo.scr ?? { seats: players(run, 'eachPlayer'), said: [] }) as { seats: Seat[]; said: [Seat, string][] };
+  const said = [...kept.said];
+  let left = [...kept.seats];
+  const asked = left[0];
+  if (answers && asked !== undefined) {
+    const a = answers[0];
+    left = left.slice(1);
+    // One who left the game meanwhile chose nothing (CR 800.4a).
+    if (isPlaying(state, asked)) {
+      const word = a?.k === 'chooseColor' ? a.color : a?.k === 'chooseType' && a.type.trim() !== '' ? typeWord(a.type) : step.of === 'color' ? 'W' : types.fallback;
+      said.push([asked, word]);
+      emit(state, 'public', { k: 'choice', seat: asked, text: step.of === 'color' ? chosenWords({ color: word as Color }) : word });
+    }
+  }
+  left = left.filter((seat) => isPlaying(state, seat));
+  const seat = left[0];
+  if (seat !== undefined) {
+    run.memo.scr = { seats: left, said };
+    return askFor(run, makePrompt(state, {
       seat, for: run.obj.id, ...(step.of === 'color'
         ? { title: 'choosing a color', body: { k: 'chooseColor' as const, options: [...COLORS], text: 'Choose a color.' }, default: { k: 'chooseColor' as const, color: 'W' as const } }
         : { title: 'choosing a creature type', body: { k: 'chooseType' as const, options: types.options, free: true, text: 'Choose a creature type (one shown, or type any other).' }, default: { k: 'chooseType' as const, type: types.fallback } }),
-    })));
+    }));
   }
-  const said = seats.map((_s, i) => { const a = answers[i]; return a?.k === 'chooseColor' ? a.color : a?.k === 'chooseType' && a.type.trim() !== '' ? typeWord(a.type) : step.of === 'color' ? 'W' : types.fallback; });
-  seats.forEach((seat, i) => emit(state, 'public', { k: 'choice', seat, text: step.of === 'color' ? chosenWords({ color: said[i] as Color }) : said[i] as string }));
-  const ofThem = (d: Derived): boolean => said.some((type) => hasSubtype(d, type));
+  const ofThem = (d: Derived): boolean => said.some(([, type]) => hasSubtype(d, type));
   run.memo.them = (step.take === 'cardsOfThem' ? allChars(state, lib, 'graveyard').filter((d) => d.types.includes('creature') && ofThem(d))
     : step.take === 'creaturesOfNone' ? allChars(state, lib, 'battlefield').filter((d) => d.types.includes('creature') && !ofThem(d))
-      : allChars(state, lib, 'battlefield').filter((d) => d.colors.length > 0 && !(d.colors.length === 1 && d.colors[0] === said[seats.indexOf(d.controller)]))).map((d) => d.id);
+      : allChars(state, lib, 'battlefield').filter((d) => d.colors.length > 0 && !(d.colors.length === 1 && d.colors[0] === said.find(([who]) => who === d.controller)?.[1]))).map((d) => d.id);
   return 'next';
 }
 
@@ -86,7 +101,7 @@ export function roll(run: Run, step: StepOf<'roll'>, answers: Answer[] | null = 
   if (step.keep === 'choose') {
     // "Roll two d8 and choose one result" (CR 706.2, 608.2d): both are rolled in front of everyone, then one is picked.
     const had = run.memo.scr as { dice?: number[] } | null;
-    const dice = answers && Array.isArray(had?.dice) ? had.dice : rollDice(run, step.sides, 2);
+    const dice = Array.isArray(had?.dice) ? had.dice : rollDice(run, step.sides, 2);
     const [a = 1, b = 1] = dice;
     if (!answers && a !== b) {
       run.memo.scr = { dice };

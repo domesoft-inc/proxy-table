@@ -15,6 +15,7 @@ import type { GameEvent } from './events.js';
 import { eventsSince } from './events.js';
 import * as fix from './fix.js';
 import type { CardLibrary } from './library.js';
+import { learnedHidden } from './learned.js';
 import * as loops from './loops.js';
 import * as piles from './piles.js';
 import { activateManaAbility } from './mana.js';
@@ -146,9 +147,11 @@ export const apply: EngineModule['apply'] = (state, lib, seat, action, v, seen) 
       if (least?.kind === 'activated' && (least.xMin ?? 0) > 0) return no("X can't be 0 here, and there is not enough to pay for more, or there is no legal target.");
       return no(action.t === 'answer' ? 'With that choice there is no legal target, so it cannot be cast.' : 'There is no legal target for that.');
     }
-    const final = shown || events.some(isFinal) || showsTheOthers(state, action);
+    const showed = shown || events.some(isFinal) || showsTheOthers(state, action);
+    // A card somebody may look at from now on cannot be unseen either. (It does not keep a fix from being made during a cast.)
+    const final = showed || learnedHidden(state, draft, lib, seat);
     keepVerdict(state, draft, action, final);
-    if (final && action.t === 'fix' && draft.casting !== null) {
+    if (showed && action.t === 'fix' && draft.casting !== null) {
       // CR 734.1: a cast can be taken back only while nothing hidden was shown since it began.
       return no('Finish or cancel the spell being cast before drawing, shuffling or revealing cards.');
     }
@@ -216,7 +219,9 @@ export function goOn(state: GameState, lib: CardLibrary): Extract<ReturnType<Eng
   const draft = draftOf(state);
   draft.v = state.v + 1;
   try {
-    return { ok: true, ...(draft.pileRun ? playPiles(draft, lib) : playLoop(draft, lib)) };
+    const by = draft.pileRun ? null : state.loops?.run?.owner ?? null;
+    const ran = draft.pileRun ? playPiles(draft, lib) : playLoop(draft, lib);
+    return { ok: true, ...ran, final: ran.final || learnedHidden(state, ran.state, lib, by) };
   } catch {
     // A bug: the loop ends where the last part left it.
     const stopped = draftOf(state);
