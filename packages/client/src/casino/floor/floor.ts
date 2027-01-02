@@ -17,6 +17,7 @@ import { isSettingsOpen, openSettings } from '../../ui/settingsDialog.js';
 import { BOARD, recordOf, type Choice } from '../games.js';
 import { n } from '../room.js';
 import { joinFloor } from './link.js';
+import { Mouse } from './mouse.js';
 import { Peek } from './peek.js';
 import { clear, Crowd } from './people.js';
 import { DOORWAY, facing, hasRoom, OPEN, SITS, STATIONS, walk, type Spot, type Station } from './plan.js';
@@ -115,7 +116,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
   const people = make('p', 'cs-3d-people');
   const prompt = button('cs-3d-prompt', '', () => use());
   prompt.hidden = true;
-  const help = make('p', 'cs-3d-help', 'W A S D to walk, Shift to run, E to play. Click to look around with the mouse. Esc for the menu.');
+  const help = make('p', 'cs-3d-help', 'W A S D to walk, Shift to run, E to play. The mouse looks around: click if it does not. Esc for the menu.');
   const hint = make('p', 'cs-3d-hint');
   page.append(canvas, make('i', 'cs-3d-dot'), people, purse, prompt, help, wait);
 
@@ -147,34 +148,18 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
   count();
 
   // ---- looking and walking
-  const free = (): boolean => document.pointerLockElement !== canvas;
   function look(dx: number, dy: number): void {
     you.yaw -= dx * 0.0023;
     you.pitch = Math.min(1.2, Math.max(-1.2, you.pitch - dy * 0.0023));
   }
-  function grab(): void {
-    try {
-      // A browser may refuse; then dragging looks around.
-      void Promise.resolve(canvas.requestPointerLock() as unknown).catch(() => {});
-    } catch {
-      // As above.
-    }
-  }
-  /** Lets the mouse go without that counting as a press of Esc. */
-  let letting = false;
-  function letGo(): void {
-    if (free()) return;
-    letting = true;
-    document.exitPointerLock();
-  }
-  let dragged = 0;
   const on = new AbortController();
   const heard = { signal: on.signal };
-  canvas.addEventListener('pointerdown', () => (dragged = 0), heard);
+  const mouse = new Mouse(canvas, () => ready && !playing && !paused(), () => {
+    // Esc lets go of the mouse, and the browser keeps that press to itself.
+    if (!playing) pause();
+  }, on.signal);
   canvas.addEventListener('click', () => {
-    if (seated) return;
-    if (!free()) use();
-    else if (dragged < 6) grab();
+    if (!seated) mouse.click(use);
   }, heard);
   // At a machine the pointer is a hand, not a look around.
   const hand = new THREE.Vector2();
@@ -215,10 +200,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
       return seated.game.point?.(e);
     }
     if (playing || paused()) return;
-    if (free()) {
-      if (!(e.buttons & 1) || e.target !== canvas) return;
-      dragged += Math.abs(e.movementX) + Math.abs(e.movementY);
-    }
+    if (mouse.free && (!(e.buttons & 1) || e.target !== canvas)) return;
     look(e.movementX, e.movementY);
   }, heard);
   // Ahead of the app's own keys, which would act on the screen under this one.
@@ -258,7 +240,11 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
     }
     if (playing || e.ctrlKey || e.altKey || e.metaKey) return;
     const way = KEYS[e.code];
-    if (way) held.add(way);
+    if (way) {
+      held.add(way);
+      // The browser may have refused the mouse when the doors opened, for want of a click or a key.
+      if (!e.repeat && mouse.free) mouse.take();
+    }
     else if (e.code === 'KeyE' && !e.repeat) use();
     else return;
     e.preventDefault();
@@ -284,7 +270,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
     held.clear();
     seated?.game.held?.clear();
     peek.drop();
-    letGo();
+    mouse.letGo();
     const box = make('div', 'cs-3d-menu-box');
     const say = (): string => (light ? 'Picture: lighter, for a slow computer' : 'Picture: full');
     const lighter = button('st-btn', say(), () => {
@@ -314,14 +300,8 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
   }
   function resume(): void {
     menu.remove();
-    if (!seated) grab();
+    if (!seated) mouse.take();
   }
-  document.addEventListener('pointerlockchange', () => {
-    if (!free()) return;
-    // Esc lets go of the mouse, and the browser keeps that press to itself.
-    if (!letting && !playing) pause();
-    letting = false;
-  }, heard);
 
   /** Who has a machine to themselves, or nothing when you can play at it. */
   function taken(station: Station): string | null {
@@ -337,7 +317,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
     if (!game || taken(near)) return;
     playing = game.kind;
     held.clear();
-    letGo();
+    mouse.letGo();
     const seat = world.stands.get(near);
     if (seat) return sitDown(near, seat);
     link.tell(you, playing);
@@ -349,7 +329,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
       ask();
       last = performance.now();
       frame = requestAnimationFrame(draw);
-      grab();
+      mouse.take();
     });
   }
 
@@ -403,7 +383,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
     crowd.makeWay(null);
     say();
     ask();
-    grab();
+    mouse.take();
   }
 
   /** Where the camera is going, and how far of the way it gets in this frame. */
@@ -476,6 +456,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
     wait.remove();
     last = performance.now();
     ready = true;
+    mouse.take();
     frame = requestAnimationFrame(draw);
   };
   const soon = later();
@@ -598,7 +579,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
     on.abort();
     offProfile();
     watch.disconnect();
-    if (!free()) document.exitPointerLock();
+    if (!mouse.free) document.exitPointerLock();
     for (const { set } of tvs) set.close();
     link.close();
     crowd.empty();

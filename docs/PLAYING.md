@@ -393,8 +393,8 @@ answering during it. A free table has no end and no rules to count with, so it h
 The casino stays hidden until you reach **level 10**. The game that gets you there, or your next one if you are
 already past it, drops a **Casino Chip** on your receipt, and from then on **Casino**, the button with the poker chip on the main screen, opens the doors to a casino you walk around in.
 
-- Walk with **W A S D** or the up and down arrows, and hold **Shift** to run. Click the picture to look around with
-  the mouse. The left and right arrows turn you too.
+- Walk with **W A S D** or the up and down arrows, and hold **Shift** to run. The mouse looks around;
+  if it does not yet, click the picture. The left and right arrows turn you too.
 - **Esc** opens the menu, with the way back to the game, the **Games list**, **Settings** and the way out. In the app, **F11** fills
   the whole screen, anywhere, and brings the window back.
 - Walk up to a machine or a table and press **E** (or click) to play it, and **E** again to leave it. While you
