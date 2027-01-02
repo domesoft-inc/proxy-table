@@ -6,6 +6,7 @@ import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
 import { emit } from '../events.js';
 import type { StepIR } from '../ir.js';
+import { PERMANENT_TYPES } from '../kinds.js';
 import { matchesObjectFilter } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { ObjId, Seat } from '../state.js';
@@ -23,7 +24,6 @@ export const votesAgainst = (option: string): string => 'against:' + option;
 export const VOTES_CAST = 'votesCast';
 /** What a player says who may vote again and does not. */
 export const NO_MORE_VOTES = 'no more votes';
-const PERMANENT_TYPES = ['artifact', 'battle', 'creature', 'enchantment', 'land', 'planeswalker'] as const;
 
 /** Turn order from this player (CR 701.38a, 103.1). */
 function from(run: Run, first: Seat): Seat[] {
@@ -107,7 +107,7 @@ export function vote(run: Run, step: StepOf<'vote'>, answers: Answer[] | null): 
   else for (const seat of seats) for (const o of options) run.st.bindings[SAID + seat + ':' + o] = { n: cast.filter(([by, v]) => by === seat && v === o).length };
   if (people) return 'next';
   // "If no creature got votes": how many went to objects of each type.
-  if (!options) for (const type of PERMANENT_TYPES) run.st.bindings[VOTES_CAST + ':' + type] = { n: votes.filter((v) => v !== null && chars(state, lib, v).types.includes(type)).length };
+  if (!options) for (const type of PERMANENT_TYPES) run.st.bindings[VOTES_CAST + ':' + type] = { n: votes.filter((v) => v !== null && (chars(state, lib, v).types as readonly string[]).includes(type)).length };
   if (options) {
     for (const o of options) {
       run.st.bindings[votesFor(o)] = { n: count(o) };

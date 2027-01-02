@@ -27,6 +27,7 @@ import { reducedActivation } from './costs.js';
 import { announcedReqs, applyDivision, divisionPrompt } from './division.js';
 import { emit } from './events.js';
 import { randomModes } from './random.js';
+import { PERMANENT_TYPES } from './kinds.js';
 import type { Modal, ModeLists } from './modes.js';
 import { chosenSteps, modalsOf, modeLists, modesFor, nextList, onlyModes, settleModes } from './modes.js';
 import type { AbilityIR, AbilityOf, Comparison, Confidence, CostIR, CostPart, KeywordId, ObjectFilter, Quantity, RuleModIR, StepIR, TargetReq } from './ir.js';
@@ -35,7 +36,7 @@ import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
-import { manaSources, manaSourcesDetailed, paidManaSources, sickForTap, slowMana, xManaSources } from './mana.js';
+import { manaSources, manaSourcesDetailed, paidManaSources, refuse as no, sickForTap, slowMana, xManaSources } from './mana.js';
 import { addsMana } from './text/grammar/addsMana.js';
 import { lifeBarred, activateForbidden, castForbidden, xAllowed, enterForbidden, ignoresHexproof, objectCant, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
@@ -73,8 +74,6 @@ import { asPrototyped, byPrototype } from './prototype.js';
 import { runSplice, spliceTask, withSpliced } from './splice.js';
 import { loosenTargets, single } from './swarm.js';
 
-const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
-
 // ---------------------------------------------------------------------------------------------
 // When a player may act (CR 117.1, 307.1)
 // ---------------------------------------------------------------------------------------------
@@ -108,9 +107,6 @@ function sorcerySpeedProblem(state: GameState, seat: Seat, doing: string): strin
   if (state.zones.stack.length > 0) return 'You can ' + doing + ' only while the stack is empty.';
   return null;
 }
-
-/** CR 110.4: the card types of permanents. */
-const PERMANENT_TYPES: readonly CardType[] = ['artifact', 'battle', 'creature', 'enchantment', 'land', 'planeswalker'];
 
 /** Whether a spell with these characteristics becomes a permanent when it resolves (CR 608.3). */
 export function isPermanentSpell(d: { types: CardType[] }): boolean {

@@ -9,20 +9,13 @@
 import type { CostIR, AbilityIR, AbilityOf, ConditionIR, KeywordId, ObjectFilter, Quantity } from './ir.js';
 import { UNBLOCKED_BACK } from './dash.js';
 import { foretellAbilities } from './foretell.js';
+import { deepFreeze } from './clone.js';
 import { dataSpan, keywordAbility } from './ir.js';
+import type { Triggered } from './copyKeywords.js';
 import { ripple, CASCADE, CASUALTY, CASUALTY_X, CONSPIRE, DEMONSTRATE, GRAVESTORM, REPLICATE, SQUAD, STORM } from './copyKeywords.js';
 import { crewAbilities, saddleAbilities, suspendAbilities } from './keywordCrewSuspend.js';
 
-type Triggered = Omit<AbilityOf<'triggered'>, 'conf' | 'span'>;
-const made = (text: string, body: Triggered | Omit<AbilityOf<'activated'>, 'conf' | 'span'>): AbilityIR => freeze({ ...body, conf: 'understood' as const, span: dataSpan(text) });
-
-function freeze<T>(value: T): T {
-  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const key of Object.keys(value)) freeze((value as Record<string, unknown>)[key]);
-  }
-  return value;
-}
+const made = (text: string, body: Triggered | Omit<AbilityOf<'activated'>, 'conf' | 'span'>): AbilityIR => deepFreeze({ ...body, conf: 'understood' as const, span: dataSpan(text) });
 
 const NONE: readonly AbilityIR[] = [];
 const SELF: ObjectFilter = { nameIsSelf: true };
@@ -328,7 +321,7 @@ const TRAINING: AbilityIR[] = [made('Training (when it attacks with another crea
 })];
 /** CR 702.147a: a static ability and a triggered one. */
 const DECAYED: AbilityIR[] = [
-  freeze({ kind: 'static' as const, mods: [{ rule: { k: 'cantBlock' as const, affected: ME } }], conf: 'understood' as const, span: dataSpan("Decayed (it can't block)") }),
+  deepFreeze({ kind: 'static' as const, mods: [{ rule: { k: 'cantBlock' as const, affected: ME } }], conf: 'understood' as const, span: dataSpan("Decayed (it can't block)") }),
   made('Decayed (when it attacks, sacrifice it at end of combat)', {
     kind: 'triggered', when: ATTACKS, optional: false, effect: { steps: [{ op: 'delayed', when: { ev: 'step', step: 'endCombat', whose: 'each' }, body: { steps: [{ op: 'sacrifice', what: ME }] } }] },
   }),
@@ -382,7 +375,7 @@ function levelUpAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
 
 /** CR 702.55a: on a permanent, as it dies; on an instant or sorcery, as it goes to the graveyard resolving (stack.ts says so with an event of its own). */
 const HAUNTS: AbilityOf<'triggered'>['effect'] = { steps: [{ op: 'haunt', what: { t: 'it' }, on: { t: 'target', i: 0, req: { what: 'object', filter: { types: ['creature'] }, min: 1, max: 1, text: 'target creature' } } }] };
-const HAUNT: readonly AbilityIR[] = freeze<AbilityIR[]>([
+const HAUNT: readonly AbilityIR[] = deepFreeze<AbilityIR[]>([
   { kind: 'triggered', conf: 'understood', span: dataSpan('Haunt (when it dies, exile it haunting target creature)'), when: { ev: 'dies', filter: { nameIsSelf: true } }, optional: false, effect: HAUNTS },
   { kind: 'triggered', conf: 'understood', span: dataSpan('Haunt (after it resolves, exile it haunting target creature)'), zone: 'graveyard', when: { ev: 'spellBuried', filter: { nameIsSelf: true } }, optional: false, effect: HAUNTS },
 ]);

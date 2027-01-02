@@ -3,7 +3,7 @@
 // numbers against each other, a coloured symbol in its mana cost.
 import type { CostSymbol } from '@proxytable/shared';
 import type { ObjectFilter, Trait } from './ir.js';
-import { LAND_SUBTYPES } from './ir.js';
+import { compare, LAND_SUBTYPES } from './ir.js';
 import { isForetold } from './foretell.js';
 import { paidExtra, wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
@@ -127,8 +127,7 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
   if (t.own) {
     const [a, b] = [d[t.own.stat], d[t.own.than]];
     if (a === null || b === null) return false;
-    const holds = t.own.cmp === '>' ? a > b : t.own.cmp === '<' ? a < b : t.own.cmp === '>=' ? a >= b : t.own.cmp === '<=' ? a <= b : t.own.cmp === '=' ? a === b : a !== b;
-    if (!holds) return false;
+    if (!compare(a, t.own.cmp, b)) return false;
   }
   if (t.base && (d.basePower !== t.base[0] || d.baseToughness !== t.base[1])) return false;
   // Its name is that of an adventurer card's own half: also a copy's (CR 707.2), and never a face-down permanent's (708.2).

@@ -4,10 +4,10 @@ import type { CostIR, EffectIR, StepIR } from '../ir.js';
 
 /**
  * A combat cost the engine pays itself (CR 508.1g, 509.1d): mana without {X}, a stated amount of life,
- * and a stated number of permanents sacrificed, returned to hand or tapped. (rules.ts payableByEngine, kept
- * here so this file imports no engine module.)
+ * and a stated number of permanents sacrificed, returned to hand or tapped. (Kept here, and not in rules.ts,
+ * so that this file imports no engine module.)
  */
-const payableByEngine = (cost: CostIR): boolean => cost.parts.every((p) => (p.k === 'life' && typeof p.n === 'number')
+export const payableByEngine = (cost: CostIR): boolean => cost.parts.every((p) => (p.k === 'life' && typeof p.n === 'number')
   || ((p.k === 'sacrifice' || p.k === 'returnToHand' || p.k === 'tapOther') && p.what.t === 'choose' && typeof p.n === 'number' && p.totalPower === undefined))
   && !cost.tap && !cost.untap && !(cost.mana ?? []).some((s) => s.kind === 'x');
 

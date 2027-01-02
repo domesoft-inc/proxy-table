@@ -8,7 +8,8 @@
 // reader keeps such filters out of the places that could not judge them (text/settleMore.ts).
 import { enchantedPlayer } from './enchantPlayer.js';
 import { goadedBy, ruleBoard } from './rules.js';
-import type { Comparison, ObjectFilter, Quantity, Ref } from './ir.js';
+import type { ObjectFilter, Quantity, Ref } from './ir.js';
+import { compare } from './ir.js';
 import { shareCreatureType } from './creatureTypes.js';
 import { asksChosen, chosenFits, chosenFor } from './chosen.js';
 import type { CardLibrary } from './library.js';
@@ -48,9 +49,6 @@ export interface FilterEnv {
   /** "That player", for the effect that asks. */
   that?: () => Seat | undefined;
 }
-
-const compare = (a: number, cmp: Comparison, b: number): boolean =>
-  cmp === '<' ? a < b : cmp === '<=' ? a <= b : cmp === '=' ? a === b : cmp === '>=' ? a >= b : cmp === '>' ? a > b : a !== b;
 
 /** What dealt damage to this permanent this turn (CR 120.3): the turn's log, and the damage it has not counted yet (it dies of it before anything triggers). */
 function damagedSoFar(state: GameState, id: ObjId): ObjId[] {

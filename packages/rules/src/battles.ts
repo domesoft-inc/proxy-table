@@ -4,7 +4,7 @@
 // attacked by anyone whose defending player its protector is (combat.ts), loses a counter for each
 // damage (damage.ts) and goes to the graveyard with none left (sba.ts). The protector is
 // GameObject.protector, absent on everything that is not a battle.
-import { ask, makePrompt, takeAnswers } from './agenda.js';
+import { ask, makePrompt, queueTask, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { emit } from './events.js';
 import type { AbilityIR } from './ir.js';
@@ -41,9 +41,7 @@ export function chooseProtector(state: GameState, lib: CardLibrary, id: ObjId, s
   if (options.length === 0) return;   // CR 310.11: sba.ts puts it into the graveyard
   if (options.length === 1) { setProtector(state, obj, d.controller, options[0] as Seat); return; }
   const t: Task = { k: 'custom', module: 'zones', name: PROTECTOR, stage: 0, memo: { obj: id } };
-  // Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top.
-  if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
-  else state.agenda.push(t);
+  queueTask(state, t);
 }
 
 /** The task: stage 0 asks the battle's controller, stage 1 takes the answer. */

@@ -15,14 +15,11 @@ import type { ObjectFilter } from './ir.js';
 import type { CardDef, CardLibrary, DefKey, FaceDef } from './library.js';
 import { findDef } from './library.js';
 import type { Answer, Prompt } from './prompts.js';
-import type { Comparison } from './ir.js';
+import { compare } from './ir.js';
 import type { GameState, ObjId, Seat } from './state.js';
 import { hasSubtype } from './state.js';
 import { emit } from './events.js';
 import * as zones from './zones.js';
-
-const compare = (cmp: Comparison, a: number, b: number): boolean =>
-  (cmp === '<' ? a < b : cmp === '<=' ? a <= b : cmp === '=' ? a === b : cmp === '>=' ? a >= b : cmp === '>' ? a > b : a !== b);
 
 const plainName = (name: string): string => name.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -44,8 +41,8 @@ export function outsideFits(f: ObjectFilter, def: Pick<CardDef, 'faces' | 'whole
   if (f.supertypes && !f.supertypes.some((s) => face.supertypes.includes(s))) return false;
   if (f.colors && !f.colors.some((c) => colors.includes(c))) return false;
   if (f.colorless && colors.length > 0) return false;
-  if (f.colorCount && !compare(f.colorCount[0], colors.length, f.colorCount[1])) return false;
-  if (f.manaValue && !compare(f.manaValue[0], face.manaValue, f.manaValue[1])) return false;
+  if (f.colorCount && !compare(colors.length, f.colorCount[0], f.colorCount[1])) return false;
+  if (f.manaValue && !compare(face.manaValue, f.manaValue[0], f.manaValue[1])) return false;
   if (f.name !== undefined && plainName(face.name) !== plainName(f.name)) return false;
   if (f.not && outsideFits(f.not, def)) return false;
   return !f.anyOf || f.anyOf.some((g) => outsideFits(g, def));

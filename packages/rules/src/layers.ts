@@ -17,12 +17,12 @@ import type { Color } from '@proxytable/shared';
 import type { LayersModule } from './contracts.js';
 import type { AbilityIR, Comparison, KeywordId, ObjectFilter, Quantity } from './ir.js';
 import { BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHER_SUBTYPES, subtypeStays, tapForMana } from './ir.js';
-import { clone } from './clone.js';
+import { clone, deepFreeze } from './clone.js';
 import { laterEnds } from './later.js';
 import type { CardLibrary } from './library.js';
 import { copiedValues, manaValueOf, ownDoors } from './library.js';
 import type { ContinuousEffect, CopiableValues, Derived, DerivedAbility, GameObject, GameState, Layer, Modification, ObjId, Seat } from './state.js';
-import { findObject, hasSubtype, LAYERS, STEPS, tally } from './state.js';
+import { COLORS as COLOR_ORDER, findObject, hasSubtype, LAYERS, STEPS, tally } from './state.js';
 import type { StaticInfo } from './statics.js';
 import { grantedStaticEffects, staticEffects, staticInfo } from './statics.js';
 import type { FilterEnv } from './filterMore.js';
@@ -40,16 +40,7 @@ import { keywordCounterAbilities } from './keywordCounters.js';
 // Building blocks shared with characteristics.ts
 // ---------------------------------------------------------------------------------------------
 
-const COLOR_ORDER: readonly Color[] = ['W', 'U', 'B', 'R', 'G'];
 export const sortColors = (colors: readonly Color[]): Color[] => COLOR_ORDER.filter((c) => colors.includes(c));
-
-function deepFreeze<T>(value: T): T {
-  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const key of Object.keys(value)) deepFreeze((value as Record<string, unknown>)[key]);
-  }
-  return value;
-}
 
 /** The intrinsic mana ability of each basic land type (CR 305.6), built once and frozen: derived abilities share them. */
 const INTRINSIC: Readonly<Record<string, DerivedAbility>> = deepFreeze(Object.fromEntries(

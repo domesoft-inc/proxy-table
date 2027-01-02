@@ -3,18 +3,13 @@
 // them out with the other keyword abilities, so a keyword an effect grants counts too; the
 // instructions are carried out by effects/copies.ts. Several instances each trigger (CR 702.40b, 702.85c).
 import type { AbilityIR, AbilityOf } from './ir.js';
+import { deepFreeze } from './clone.js';
 import { dataSpan } from './ir.js';
 
-type Triggered = Omit<AbilityOf<'triggered'>, 'conf' | 'span'>;
+/** A triggered ability as it is written here: how well it was read and where it stands are filled in. */
+export type Triggered = Omit<AbilityOf<'triggered'>, 'conf' | 'span'>;
 
-function freeze<T>(value: T): T {
-  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const key of Object.keys(value)) freeze((value as Record<string, unknown>)[key]);
-  }
-  return value;
-}
-const made = (text: string, body: Triggered): AbilityIR[] => [freeze({ ...body, conf: 'understood' as const, span: dataSpan(text) })];
+const made = (text: string, body: Triggered): AbilityIR[] => [deepFreeze({ ...body, conf: 'understood' as const, span: dataSpan(text) })];
 
 /** The name of the binding a cast trigger gets for "each spell cast before it this turn" (triggers.ts castBindings). */
 export const CAST_BEFORE = 'castBefore';

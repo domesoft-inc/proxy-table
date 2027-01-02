@@ -4,6 +4,8 @@
 import { SIEGE_DEFEAT } from './battles.js';
 import type { AbilityIR, AbilityOf, CostIR, KeywordId, ObjectFilter, TargetReq } from './ir.js';
 import { dataSpan, keywordAbility } from './ir.js';
+import { deepFreeze } from './clone.js';
+import type { Triggered } from './copyKeywords.js';
 import type { CopiableValues, Derived, DerivedAbility } from './state.js';
 import { MORE_ABILITY_KEYWORDS, moreKeywordAbilities } from './keywordAbilities.js';
 import { filterText } from './text/explain.js';
@@ -11,19 +13,9 @@ import { filterText } from './text/explain.js';
 const understood = <T extends object>(text: string, body: T): T & { conf: 'understood'; span: ReturnType<typeof dataSpan> } =>
   ({ ...body, conf: 'understood' as const, span: dataSpan(text) });
 
-function deepFreeze<T>(value: T): T {
-  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const key of Object.keys(value)) deepFreeze((value as Record<string, unknown>)[key]);
-  }
-  return value;
-}
-
 // ---------------------------------------------------------------------------------------------
 // Predefined tokens (CR 111.10)
 // ---------------------------------------------------------------------------------------------
-
-type Triggered = Omit<AbilityOf<'triggered'>, 'conf' | 'span'>;
 
 const SAC_SELF = { k: 'sacrifice' as const, what: { t: 'self' as const }, n: 1 };
 const generic = (n: number): CostIR['mana'] => [{ kind: 'generic', n }];

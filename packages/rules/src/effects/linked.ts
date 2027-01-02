@@ -4,7 +4,8 @@
 import { withOthers } from '../merged.js';
 import { chars } from '../characteristics.js';
 import { emit } from '../events.js';
-import type { Comparison, Ref } from '../ir.js';
+import type { Ref } from '../ir.js';
+import { compare } from '../ir.js';
 import { matchBody } from '../layers.js';
 import { linkedIds, noteHidden, noteLinks } from '../linked.js';
 import type { ObjId, Seat, ZoneName } from '../state.js';
@@ -13,9 +14,6 @@ import { findObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, filterEnv, moveAll, objectsOf, showTo, sourceDerived } from './context.js';
 import { began, moveNoted, resultItems, vanished } from './results.js';
-
-const compare = (a: number, cmp: Comparison, b: number): boolean =>
-  cmp === '<' ? a < b : cmp === '<=' ? a <= b : cmp === '=' ? a === b : cmp === '>=' ? a >= b : cmp === '>' ? a > b : a !== b;
 
 /** The permanent whose ability this is, while it is still on the battlefield as the object it was (CR 400.7). */
 export function sourceHere(run: Run): ObjId | null {

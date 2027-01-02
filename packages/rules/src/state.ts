@@ -71,6 +71,8 @@ export const HIDDEN_ZONES: readonly ZoneName[] = ['library', 'hand'];
 export type ManaType = Color | 'C';
 export const MANA_TYPES: readonly ManaType[] = ['W', 'U', 'B', 'R', 'G', 'C'];
 export const COLORS: readonly Color[] = ['W', 'U', 'B', 'R', 'G'];
+/** The colors in words, for questions and the log. */
+export const COLOR_NAMES: Readonly<Record<Color, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 
 /** Card types (CR 205.2a), lower case. Only the first nine can be in a Commander deck. */
 export type CardType =

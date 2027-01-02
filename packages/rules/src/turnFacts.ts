@@ -8,9 +8,11 @@
 // it, so nothing here outlives its turn. A permanent that changes zones is a new object (CR 400.7):
 // what the log knows by its old id is no longer about it.
 import type { GameEvent } from './events.js';
-import type { AbilityIR, ObjectFilter, Quantity, Ref, StepIR, TriggerLimitIR, TurnFactIR } from './ir.js';
+import type { AbilityIR, ObjectFilter, Quantity, Ref, TriggerLimitIR, TurnFactIR } from './ir.js';
 import type { CardType, Derived, GameState, ObjId, Seat, StackData, Target, ZoneName } from './state.js';
 import { clone } from './clone.js';
+import { PERMANENT_TYPES } from './kinds.js';
+import type { Modal } from './modes.js';
 import { attackedLastTurn, isCommander, findObject, readTurnLog, turnLog, howMany } from './state.js';
 import { castHow } from './spellKeywords.js';
 
@@ -46,9 +48,6 @@ function noteEnteredWith(state: GameState, d: Derived, seq: number): void {
 /** An object as it is now, kept for the rest of the turn: what it can do is not asked of it any more. */
 /** As it is now, without its abilities. */
 export const plain = (d: Derived): Derived => ({ ...clone(d), abilities: [] });
-
-/** CR 110.4. */
-const PERMANENT_TYPES: readonly CardType[] = ['artifact', 'battle', 'creature', 'enchantment', 'land', 'planeswalker'];
 
 /** How much mana was spent to cast the spell of a cast event (CR 601.2h). */
 const castFor = (state: GameState, id: ObjId): number => findObject(state, id)?.stack?.paid.mana.length ?? 0;
@@ -449,7 +448,6 @@ export function resolvedTimes(state: GameState, st: StackData): number | null {
   return countOf(state, st.source, 'r' + st.abilityIndex);
 }
 
-type Modal = Extract<StepIR, { op: 'modal' }>;
 const EVER = (index: number, mode: number): string => index + '/' + mode;
 const unchosenModal = (ability: AbilityIR | null | undefined): Modal | null => {
   if (!ability || (ability.kind !== 'activated' && ability.kind !== 'triggered')) return null;

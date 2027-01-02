@@ -12,10 +12,8 @@ import type { CardDef, CardLibrary, DefKey, FaceDef } from './library.js';
 import { findDef, getDef } from './library.js';
 import { newCardKey, newObjId, nextInt } from './rng.js';
 import type { GameState, ObjId, PhysicalCard, Seat, ZoneName } from './state.js';
-import { apnapOrder, makeObject, stamp, zoneList } from './state.js';
+import { apnapOrder, COLORS, makeObject, stamp, zoneList } from './state.js';
 import * as zones from './zones.js';
-
-const COLOR_ORDER: readonly Color[] = ['W', 'U', 'B', 'R', 'G'];
 
 // ---------------------------------------------------------------------------------------------
 // Setup
@@ -79,7 +77,7 @@ export const saysChosenColor = (a: AbilityIR): boolean => a.kind === 'static' &&
 export function identityInGame(state: GameState, lib: CardLibrary, seat: Seat): Color[] {
   const mine = Object.values(state.cards).filter((c) => c.commander && c.owner === seat);
   const found = new Set<Color>([...identity(lib, mine.map((c) => c.def)), ...mine.flatMap((c) => (c.color === undefined ? [] : [c.color]))]);
-  return COLOR_ORDER.filter((c) => found.has(c));
+  return COLORS.filter((c) => found.has(c));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -104,7 +102,7 @@ export function cardIdentity(def: CardDef): Color[] {
     const reading: Pick<Card, 'colorIdentity' | 'colors' | 'manaCost' | 'text'> = { colorIdentity: [], colors: face.colors, manaCost: '', text: face.text };
     for (const c of colorIdentityOf(reading as Card)) found.add(c);
   }
-  return COLOR_ORDER.filter((c) => found.has(c));
+  return COLORS.filter((c) => found.has(c));
 }
 
 /** CR 903.4, 702.124c: the commanders' identities together. Unknown defs add nothing. */
@@ -114,7 +112,7 @@ export const identity: CommanderModule['identity'] = (lib, commanders) => {
     const def = findDef(lib, key);
     if (def) for (const c of cardIdentity(def)) found.add(c);
   }
-  return COLOR_ORDER.filter((c) => found.has(c));
+  return COLORS.filter((c) => found.has(c));
 };
 
 // ---------------------------------------------------------------------------------------------

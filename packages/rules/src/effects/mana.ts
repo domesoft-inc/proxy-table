@@ -13,7 +13,7 @@ import { emit } from '../events.js';
 import type { StepIR } from '../ir.js';
 import { findDef } from '../library.js';
 import { matchesObjectFilter } from '../layers.js';
-import { addMana, restrictionWith } from '../mana.js';
+import { addMana, restrictionWith, sym } from '../mana.js';
 import type { Answer } from '../prompts.js';
 import type { ManaType } from '../state.js';
 import { COLORS, MAX_POOL, turnLog } from '../state.js';
@@ -93,7 +93,6 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
     while (picked.length < options.length - 1 && left() === 0) picked.push(0);
     if (picked.length < options.length - 1) {
       const i = picked.length;
-      const sym = (o: ManaType[]): string => o.map((m) => '{' + m + '}').join('');
       const so = picked.flatMap((k, j) => (k > 0 ? [k + ' ' + sym(options[j] as ManaType[])] : []));
       run.memo.scr = [n, ...picked];
       return askFor(run, makePrompt(state, {

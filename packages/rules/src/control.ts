@@ -17,7 +17,7 @@
 // Nothing here moves an object: Auras and Equipment stay where they are attached and keep their
 // own controller (CR 303.4e, 301.5d); a commander is its owner's commander under any controller
 // (CR 903.3), so commander.ts and zones.ts ask about the owner.
-import { ask, makePrompt, takeAnswers } from './agenda.js';
+import { ask, makePrompt, queueTask, takeAnswers } from './agenda.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
 import { removeFromCombat } from './combat.js';
 import { emit } from './events.js';
@@ -171,9 +171,7 @@ export function entersUnderAfterEntering(state: GameState, lib: CardLibrary, id:
   if (options.length === 0) return;
   if (options.length === 1) { enterUnder(state, lib, obj, d.controller, options[0] as Seat); return; }
   const t: Task = { k: 'custom', module: 'zones', name: ENTERS_UNDER, stage: 0, memo: { obj: id } };
-  // Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top.
-  if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
-  else state.agenda.push(t);
+  queueTask(state, t);
 }
 
 function enterUnder(state: GameState, lib: CardLibrary, obj: GameObject, chooser: Seat, to: Seat): void {

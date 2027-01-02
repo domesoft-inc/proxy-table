@@ -9,7 +9,7 @@ import { countersForbidden, rulesInForce } from '../playerRules.js';
 import { putCounters } from '../replaceTasks.js';
 import type { ObjId, Seat } from '../state.js';
 import { forEach } from '../swarm.js';
-import { apnapOrder, COLORS, countersOn, findObject, getObject, isPlaying, nextSeat } from '../state.js';
+import { apnapOrder, COLOR_NAMES, COLORS, countersOn, findObject, getObject, isPlaying, nextSeat } from '../state.js';
 import { rollDice } from './chance.js';
 import { flippedBefore } from './flow.js';
 import { COINS_TITLE } from '../promptTitles.js';
@@ -19,8 +19,6 @@ import type { Out, Run, StepOf } from './context.js';
 import { askFor, chosenOf, lastSeen, MANUAL, movedTo, moveAll, objectsOf, players, quantity } from './context.js';
 import { shareCreatureType } from '../creatureTypes.js';
 import { matchesObjectFilter } from '../layers.js';
-
-const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 
 /** The next creatures or planeswalkers to enter this turn do so as copies of that one (enterCopy.ts). */
 export function mirror(run: Run, step: StepOf<'mirror'>): Out {
@@ -72,7 +70,7 @@ export function counterPerColor(run: Run, step: StepOf<'counterPerColor'>, answe
     if (from.length > 1 && !said) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing for an effect',
-        body: { k: 'chooseObjects', from, min: 1, max: 1, text: 'Choose the ' + COLOR_WORDS[color] + ' one that gets a ' + step.kind + ' counter.' }, default: { k: 'chooseObjects', objs: from.slice(0, 1) },
+        body: { k: 'chooseObjects', from, min: 1, max: 1, text: 'Choose the ' + COLOR_NAMES[color] + ' one that gets a ' + step.kind + ' counter.' }, default: { k: 'chooseObjects', objs: from.slice(0, 1) },
       }));
     }
     at.chosen.push(chosenOf(said, 0).find((id) => from.includes(id)) ?? from[0] as ObjId);

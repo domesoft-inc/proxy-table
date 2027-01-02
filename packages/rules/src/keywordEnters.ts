@@ -8,7 +8,7 @@
 // between entering and the answer.
 import { TRIBUTE, tributesOf } from './tribute.js';
 import { putCounters } from './replaceTasks.js';
-import { ask, makePrompt, takeAnswers } from './agenda.js';
+import { ask, makePrompt, queueTask, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { everyCreatureType } from './creatureTypes.js';
 import { emit } from './events.js';
@@ -65,15 +65,15 @@ export function riotAfterEntering(state: GameState, lib: CardLibrary, id: ObjId)
     // The same said of other things, which is no devouring.
     : a.ir.kind === 'replacement' && a.ir.rep.apply.k === 'sacrificesForCounters' ? [{ n: a.ir.rep.apply.each, filter: a.ir.rep.apply.filter, said: true }] : []));
   if (devours.length > 0 && !state.agenda.some((t) => t.k === 'custom' && t.module === 'zones' && t.name === 'devour' && t.memo.obj === id)) {
-    queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: devours as unknown as Json } });
+    queueTask(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: devours as unknown as Json } });
   }
   const tributes = tributesOf(state, lib, id);
   if (tributes.length > 0 && !state.agenda.some((t) => t.k === 'custom' && t.module === 'zones' && t.name === TRIBUTE && t.memo.obj === id)) {
-    queue(state, { k: 'custom', module: 'zones', name: TRIBUTE, stage: 0, memo: { obj: id, left: tributes } });
+    queueTask(state, { k: 'custom', module: 'zones', name: TRIBUTE, stage: 0, memo: { obj: id, left: tributes } });
   }
   if (!d.keywords.includes('riot')) return;
   const n = d.abilities.filter((a) => a.ir.kind === 'keyword' && a.ir.kw === 'riot').length;
-  if (n > 0) queue(state, { k: 'custom', module: 'zones', name: 'riot', stage: 0, memo: { obj: id, left: n } });
+  if (n > 0) queueTask(state, { k: 'custom', module: 'zones', name: 'riot', stage: 0, memo: { obj: id, left: n } });
 }
 
 /** CR 702.155b: queues the choice of chapter for a Saga with read ahead that has just entered. */
@@ -83,7 +83,7 @@ export function readAheadAfterEntering(state: GameState, lib: CardLibrary, id: O
   const d = chars(state, lib, id);
   // A spell's permanent is looked at twice (stack.ts): it is asked once.
   const asking = state.agenda.some((t) => t.k === 'custom' && t.module === 'zones' && t.name === 'readAhead' && t.memo.obj === id);
-  if (!asking && d.keywords.includes('readAhead') && d.subtypes.includes('Saga') && lastChapter(d.abilities) > 0) queue(state, { k: 'custom', module: 'zones', name: 'readAhead', stage: 0, memo: { obj: id } });
+  if (!asking && d.keywords.includes('readAhead') && d.subtypes.includes('Saga') && lastChapter(d.abilities) > 0) queueTask(state, { k: 'custom', module: 'zones', name: 'readAhead', stage: 0, memo: { obj: id } });
 }
 
 const lastChapter = (abilities: ReturnType<typeof chars>['abilities']): number =>
@@ -161,13 +161,7 @@ export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
     state.zones.battlefield = [...order.filter((x) => x === id || now.includes(x)), ...now.filter((x) => !order.includes(x))];
     putCounters(state, lib, id, '+1/+1', (n ?? eaten.length) * eaten.length, d.controller, 0, undefined, false, true);
   }
-  if (left.length > 1) queue(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: left.slice(1) as unknown as Json, ...(t.memo.beside === undefined ? {} : { beside: t.memo.beside }) } });
-}
-
-/** Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top. */
-function queue(state: GameState, t: Task): void {
-  if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
-  else state.agenda.push(t);
+  if (left.length > 1) queueTask(state, { k: 'custom', module: 'zones', name: 'devour', stage: 0, memo: { obj: id, left: left.slice(1) as unknown as Json, ...(t.memo.beside === undefined ? {} : { beside: t.memo.beside }) } });
 }
 
 /** The 'riot' task: stage 0 asks its controller, stage 1 gives the counter or haste, then asks for the next instance. */
@@ -193,7 +187,7 @@ export function runRiot(state: GameState, lib: CardLibrary, t: Task): void {
       });
       emit(state, 'public', { k: 'note', text: d.name + ' has haste (riot).' });
     }
-    if (left > 1) queue(state, { k: 'custom', module: 'zones', name: 'riot', stage: 0, memo: { obj: id, left: left - 1 } });
+    if (left > 1) queueTask(state, { k: 'custom', module: 'zones', name: 'riot', stage: 0, memo: { obj: id, left: left - 1 } });
     return;
   }
   if (!there || !obj) return;

@@ -12,21 +12,19 @@
 // itself is enterChoice.ts.
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, ObjectFilter } from './ir.js';
+import { NONBASIC_LAND_TYPES } from './ir.js';
 import type { Derived, GameObject, GameState, Json, ObjId, Seat } from './state.js';
-import { hasSubtype } from './state.js';
+import { COLOR_NAMES, COLORS, hasSubtype, MANA_TYPES } from './state.js';
 
 /** The choices a permanent remembers. types: one or more creature types ("choose two creature types"). player: also a chosen opponent. */
 export interface Chosen { color?: Color; types?: string[]; player?: Seat; /** The other one of "choose two players". */ second?: Seat; word?: string; name?: string; /** The type of mana last noted (StepIR noteMana), which may be colorless. */ noted?: string }
 
-const COLORS5: readonly string[] = ['W', 'U', 'B', 'R', 'G'];
-const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 /** The card types a permanent may ask for as it enters (CR 205.2a). */
 export const CHOSEN_CARD_TYPES: readonly string[] = ['artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery'];
 
 const BASIC_TYPES: readonly string[] = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
-const OTHER_LAND_TYPES: readonly string[] = ['Cave', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Planet', 'Power-Plant', 'Sphere', 'Tower', 'Town', "Urza's"];
 /** The land types a player may choose among (CR 205.3i, 305.6). */
-export const landTypesToChoose = (basic: boolean): string[] => (basic ? [...BASIC_TYPES] : [...BASIC_TYPES, ...OTHER_LAND_TYPES]);
+export const landTypesToChoose = (basic: boolean): string[] => (basic ? [...BASIC_TYPES] : [...BASIC_TYPES, ...NONBASIC_LAND_TYPES]);
 
 /** Bounds on what a choice may hold, so a fix or a typed answer cannot make the state absurd. */
 export const MAX_CHOSEN_TEXT = 100;
@@ -46,7 +44,7 @@ export function readChosen(raw: unknown): Chosen {
   const out: Chosen = {};
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out;
   const r = raw as Record<string, unknown>;
-  if (typeof r.color === 'string' && COLORS5.includes(r.color)) out.color = r.color as Color;
+  if (typeof r.color === 'string' && (COLORS as readonly string[]).includes(r.color)) out.color = r.color as Color;
   if (Array.isArray(r.types)) {
     const types: string[] = [];
     for (const x of r.types) {
@@ -61,7 +59,7 @@ export function readChosen(raw: unknown): Chosen {
   if (word !== undefined) out.word = word;
   const name = text(r.name);
   if (name !== undefined) out.name = name;
-  if (typeof r.noted === 'string' && [...COLORS5, 'C'].includes(r.noted)) out.noted = r.noted;
+  if (typeof r.noted === 'string' && (MANA_TYPES as readonly string[]).includes(r.noted)) out.noted = r.noted;
   return out;
 }
 
@@ -159,8 +157,8 @@ export function manaOfChosen(d: Pick<Derived, 'chosen'>): string[][] {
 export function chosenWords(c: Chosen, who: (seat: Seat) => string = (s) => 'player ' + (s + 1)): string {
   const parts: string[] = [];
   if (c.word !== undefined) parts.push(c.word);
-  if (c.noted !== undefined) parts.push((COLOR_WORDS[c.noted] ?? 'colorless') + ' mana');
-  if (c.color !== undefined) parts.push(COLOR_WORDS[c.color] ?? c.color);
+  if (c.noted !== undefined) parts.push((COLOR_NAMES[c.noted as Color] ?? 'colorless') + ' mana');
+  if (c.color !== undefined) parts.push(COLOR_NAMES[c.color] ?? c.color);
   if (c.types !== undefined) parts.push(c.types.join(' and '));
   if (c.name !== undefined) parts.push('"' + c.name + '"');
   const seats = [c.player, c.second].filter((s) => s !== undefined);

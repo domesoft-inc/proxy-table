@@ -1,7 +1,7 @@
 // The order of the cards of a merged permanent that went to a graveyard or a library (CR 731.3a): their
 // owner arranges them. In a library only the owner knows how they lie then (CR 401.4). Asked after they
 // have moved, among the places they have there.
-import { ask, makePrompt, takeAnswer } from './agenda.js';
+import { ask, makePrompt, queueTask, takeAnswer } from './agenda.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { PILE_ORDER_TITLE } from './promptTitles.js';
@@ -15,8 +15,7 @@ export const PILE_ORDER = 'pileOrder';
 export function orderPile(state: GameState, seat: Seat, zone: ZoneName, objs: readonly ObjId[]): void {
   if (objs.length < 2 || (zone !== 'graveyard' && zone !== 'library')) return;
   const t: Task = { k: 'custom', module: 'zones', name: PILE_ORDER, stage: 0, memo: { objs: [...objs], seat, zone } };
-  if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
-  else state.agenda.push(t);
+  queueTask(state, t);
 }
 
 /** What the id is now: itself, or what it became when it moved on from exile. */
