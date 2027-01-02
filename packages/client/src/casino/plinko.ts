@@ -1,7 +1,7 @@
 // Plinko: balls fall through the pegs into slots, one at a time or many at once. The profile works
 // out each whole fall and pays before the screen shows it.
 import { PEGS, PLINKO, PLINKO_FRAME_S, PLINKO_PAYS, PLINKO_SLOTS, type Drop } from '@proxytable/shared';
-import { act, profile } from '../progress/profile.js';
+import { act } from '../progress/profile.js';
 import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
 import type { Machine } from './machine.js';
@@ -143,13 +143,11 @@ export function openPlinko(root: HTMLElement, onClose: () => void, machine?: Mac
 
   async function release(bet: number): Promise<void> {
     // The profile has already paid for the balls still falling, which the player has not seen yet.
-    // Too little even with those: act looks at the saved profile first, which another window may have added to.
-    const { rolls } = profile();
     const unseen = balls.reduce((sum, b) => sum + b.result.win, 0);
-    const came = rolls >= bet && rolls - unseen < bet ? { reason: 'Not enough Pizza Rolls for that bet.' } : await act({ k: 'plinko', bet });
+    const came = await act({ k: 'plinko', bet, unseen });
     waiting -= 1;
     if (room.closed) return;
-    const result = 'drop' in came ? came.drop : undefined;
+    const result = came.drop;
     if (!result) {
       // No money, or no profile: what was still to come is dropped from the list.
       room.said.textContent = came.reason ?? 'That did not go through.';

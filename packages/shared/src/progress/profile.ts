@@ -377,7 +377,8 @@ export type ProfileAction =
   | { k: 'duelEnd'; round: string; outcome: 'win' | 'lose' | 'back' }
   /** The computer was beaten at Battleship or air hockey. */
   | { k: 'duelBot'; level: Level }
-  | { k: 'plinko'; bet: number }
+  /** unseen: what falling balls have won and the player has not been shown yet: not theirs to stake. */
+  | { k: 'plinko'; bet: number; unseen?: number }
   | { k: 'ogre'; bet: number }
   | { k: 'scratch'; card: string }
   | { k: 'mines'; size: string; won: boolean }
@@ -884,6 +885,7 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
     case 'bjTableEnd':
       return tableEnd(p, action);
     case 'plinko':
+      if (p.rolls >= action.bet && p.rolls - (action.unseen ?? 0) < action.bet) return no('Not enough Pizza Rolls for that bet.');
       return plinko(p, action.bet, random);
     case 'ogre':
       return ogre(p, action.bet, random);
