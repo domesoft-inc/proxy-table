@@ -660,15 +660,22 @@ function dependsOn(pass: Pass, p: Prepared, q: Prepared, index: number): boolean
   }
   if (!('filter' in p.e.affected) || (p.reads & q.writes) === 0) return false;
   const scratch = new Set<ObjId>();
+  // "Equipment attached to creatures you control": what q does to one permanent decides about another. Both are judged on a
+  // battlefield where q has applied to all that it applies to.
+  const others = [p.e.affected.filter, ...(p.e.affected.fits ? [p.e.affected.fits] : [])].some(asksOthers) ? new Map<ObjId, Derived>() : null;
   for (const d of affectedBy(pass, q, index)) {
     // applyMod replaces the arrays it changes, so a shallow copy is enough to try q on.
     const tried = { ...d };
     applyMod(q.e, tried, scratch);
     if (index === LAYERS.indexOf('4')) tried.abilities = [...tried.abilities.filter((a) => a.origin.k !== 'intrinsic'), ...intrinsicAbilities(tried)];
     tried.keywords = keywordsOf(tried.abilities);
+    others?.set(d.id, tried);
     if (appliesTo(pass, p, tried, index) !== appliesTo(pass, p, d, index)) return true;
   }
-  return false;
+  if (!others || others.size === 0) return false;
+  const board = pass.bf.map((d) => others.get(d.id) ?? d);
+  const then: Pass = { ...pass, bf: board, env: { ...pass.env, board } };
+  return board.some((d, i) => appliesTo(then, p, d, index) !== appliesTo(pass, p, pass.bf[i] as Derived, index));
 }
 
 /**

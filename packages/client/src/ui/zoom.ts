@@ -6,6 +6,7 @@ import { cardArt, cardBack } from './cardFace.js';
 import { setCardInfo } from './cards.js';
 import { h, manaCostEl, setChildren, setText } from './dom.js';
 import { faceOf } from './rules/adapter.js';
+import { standingLabels } from './rules/cardRules.js';
 import { getPref, setPref } from '../prefs.js';
 import { loadPrefs, savePrefs } from './layout/sizes.js';
 import type { Ui } from './uiTypes.js';
@@ -140,9 +141,15 @@ export class ZoomPanel {
     return zone === 'battlefield' ? this.ui().rules?.under(card.iid) ?? [] : [];
   }
 
+  /** In a rules game: a permanent's power and toughness now, when they are not what the card says. In full, where the badge on the table shortens them (100K). */
+  private ptNow(card: CardView, zone: Zone): string | undefined {
+    const ui = this.ui();
+    return standingLabels(ui, card, zone).some((b) => b.cls.startsWith('r-pt')) ? ui.rules?.object(card.iid)?.rules?.pt?.join('/') : undefined;
+  }
+
   /** Everything about the card's verdict, to tell when the panel has to be drawn again. */
   private reasonFor(card: CardView, zone: Zone): string {
-    return [this.ui().casts.get(card.iid)?.reason ?? '', ...this.blocked(card, zone), ...this.under(card, zone).map((u) => (u.name ?? '?') + u.gives)].join('\n');
+    return [this.ptNow(card, zone) ?? '', this.ui().casts.get(card.iid)?.reason ?? '', ...this.blocked(card, zone), ...this.under(card, zone).map((u) => (u.name ?? '?') + u.gives)].join('\n');
   }
 
   private draw(): void {
@@ -169,7 +176,10 @@ export class ZoomPanel {
     const blocked = this.blocked(card, zone);
     this.lastReason = this.reasonFor(card, zone);
     const counters = Object.entries(card.counters).filter(([, n]) => n !== 0);
-    const stats = data?.pt ?? (data?.loyalty ? `Loyalty ${data.loyalty}` : '');
+    const printed = data?.pt ?? (data?.loyalty ? `Loyalty ${data.loyalty}` : '');
+
+    const pt = flipped ? undefined : this.ptNow(card, zone);
+    const stats = pt === undefined || pt === printed ? printed : `${pt} now${printed ? ` (the card says ${printed})` : ''}`;
 
     this.change = change;
     if (change) setText(this.turnOverButton, change.ref ? `Transform: ${change.ref.name}` : 'Transform back');

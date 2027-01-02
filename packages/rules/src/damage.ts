@@ -17,7 +17,7 @@ import type { AtOnce } from './atOnce.js';
 import { runAtOnce } from './atOnce.js';
 import { ALL_OF_IT, amountShields, covers, fromChosen, plan, shieldLasts } from './shields.js';
 import type { DamagePlan, OrderAsk } from './replace.js';
-import { damagePlan, excused, orderPrompt, redirectAim, redirectEffects, redirectsFrom, sourceFits, useShieldCounter } from './replace.js';
+import { anyOrder, changeHit, changesBefore, damagePlan, describeEffect, excused, orderPrompt, redirectAim, redirectEffects, redirectsFrom, sourceFits, useShieldCounter } from './replace.js';
 import { gainLife } from './replaceTasks.js';
 import { hasDeathtouch, hasLifelink } from './keywords.js';
 import { matchBody } from './layers.js';
@@ -41,6 +41,8 @@ export interface Hit { src: Derived; to: Target; n: number;
   itself?: true;
   /** Where they divide their damage among several hits: which of them deal this one (the first at place at), and how much each. */
   at?: number; shares?: Share[];
+  /** The effects that changed it already, by their keys (replace.ts). */
+  changed?: string[];
   /** CR 615.12: this damage can't be prevented (prevention effects and protection do nothing to it). */
   unpreventable?: true;
   /** This is prevented damage being dealt back: it is not dealt back again, or two such shields would never end. */
@@ -255,13 +257,15 @@ interface Elsewhere { key: string; to: Target; words: string; next?: DamageRedir
  * or more apply, the player the damage would be dealt to, or the controller of the permanent, says which
  * is first (CR 616.1; picks, asked for as in replace.damagePlan). A hit may come apart: from says which
  * of the hits given each one is of. Damage that would all be prevented where it was stays there, as its
- * player would have it.
+ * player would have it. An effect that changes how much it is ("double that damage") is among those to order where
+ * it makes a difference: before one for the next 2 damage, or where the damage would go it would not apply, or before such a one.
  */
 function movedElsewhere(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; from: number[]; used: Map<string, number>; picked: number; ask: OrderAsk | null } {
   const next = nextRedirects(state);
   const auras = redirectEffects(state, lib, board);
   const out = { hits: [] as Hit[], from: [] as number[], used: new Map<string, number>(), picked: 0, ask: null as OrderAsk | null };
   if (next.length === 0 && (state.redirects ?? []).length === 0 && auras.length === 0) return { ...out, hits: [...given], from: given.map((_h, i) => i) };
+  const changing = changesBefore(state, lib, board);
   const nameOf = (to: Target): string => ('player' in to ? seatWord(to.player) : byId.get(to.obj)?.name ?? 'something else');
   const applying = (hit: Hit, target: Derived | null, seen: readonly string[]): Elsewhere[] => {
     const list: Elsewhere[] = [];
@@ -300,14 +304,26 @@ function movedElsewhere(state: GameState, lib: CardLibrary, board: readonly Deri
     let r = options[0];
     if (!r) { out.hits.push(part.hit); out.from.push(part.i); continue; }
     const seat = affected(part.hit);
-    if (seat !== undefined && options.some((o) => o.like !== options[0]?.like)) {
+    const could = seat === undefined ? [] : changing(part.hit, targetOf(part.hit), combat);
+    let changes = could.filter((c) => options.some((o) => (o.next && !o.next.nextTime && o.next.left <= ALL_OF_IT / 2)
+      || !changing({ ...(part as Part).hit, to: o.to }, 'obj' in o.to ? byId.get(o.to.obj) ?? null : null, combat).some((x) => x.key === c.key)));
+    // Double it, 1 more, then the redirect: what still applies there changes what an order before it comes to.
+    for (let n = 0; n !== changes.length;) { n = changes.length; const kept = changes; changes = could.filter((c) => kept.some((k) => k === c || !anyOrder([k, c]))); }
+    // (CR 616.1a: a self-replacement effect is no choice, and comes first.)
+    let change = changes.find((c) => c.self);
+    if (!change && seat !== undefined && (changes.length > 0 || options.some((o) => o.like !== options[0]?.like))) {
       const pick = picks[out.picked];
       if (pick === undefined || !Number.isInteger(pick) || pick < 0) {
         const what = about(part.hit);
-        out.ask ??= { seat, options: options.map((o) => o.words + what) };
-      } else r = options[Math.min(pick, options.length - 1)] as Elsewhere;
+        out.ask ??= { seat, options: [...options.map((o) => o.words), ...changes.map(describeEffect)].map((words) => words + what) };
+      } else {
+        const k = Math.min(pick, options.length + changes.length - 1);
+        r = options[k] ?? r;
+        change = changes[k - options.length];
+      }
       out.picked += 1;
     }
+    if (change) { queue.unshift({ ...part, hit: changeHit(part.hit, change) }); continue; }
     const spent = r.next ? out.used.get(r.next.id) ?? 0 : 0;
     // Damage from several sources at once, more than the effect has left: the same player says which of it goes elsewhere (CR 615.7, of shields).
     if (r.next && !r.next.nextTime && seat !== undefined) {
@@ -524,20 +540,23 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       if (target && !countersForbidden(state, lib, { obj: target.id }, rider.kind, force)) putCounters(state, lib, target.id, rider.kind, rider.n, undefined, 0, rider.src);
     }
     // (Of damage that can't be prevented, "that many" is what is dealt, and nothing was "prevented this way", CR 615.12a.)
-    for (const p of n < whole || hit.unpreventable ? staticPreventions(state, lib, board, hit, target, combat) : []) {
-      const stopped = hit.unpreventable ? whole : whole - Math.max(0, n) - byShields;
-      if (p.takes && target && stopped > 0) {
-        const key = p.src + p.takes.kind + p.takes.n;
-        const t = taken.get(key) ?? { obj: target.id, kind: p.takes.kind, n: 0, ...(p.takes.rads ? { rads: { by: p.you, src: p.src } } : {}) };
-        t.n = p.takes.n === 'one' ? 1 : t.n + stopped;
-        taken.set(key, t);
-      }
+    const statics = n < whole || hit.unpreventable ? staticPreventions(state, lib, board, hit, target, combat) : [];
+    const takeOff = (p: (typeof statics)[number], stopped: number): void => {
+      if (!p.takes || !target || stopped <= 0) return;
+      const key = p.src + p.takes.kind + p.takes.n;
+      const t = taken.get(key) ?? { obj: target.id, kind: p.takes.kind, n: 0, ...(p.takes.rads ? { rads: { by: p.you, src: p.src } } : {}) };
+      t.n = p.takes.n === 'one' ? 1 : t.n + stopped;
+      taken.set(key, t);
+    };
+    for (const p of statics) {
+      if (hit.unpreventable) takeOff(p, whole);
       // What was prevented is one effect's, the first that says something of it (CR 616.1); of damage that can't be, "that many" is what is dealt (CR 615.12a).
-      if (p.then && (hit.unpreventable ? !p.ofPrevented : rest > 0)) {
-        besides(p.src, p.you, p.name, p.then, hit, hit.unpreventable ? whole : p.n === 'all' ? rest : Math.min(p.n * (hit.sources ?? 1), rest), p.each === true);
-        if (!hit.unpreventable) rest -= p.n === 'all' ? rest : Math.min(p.n * (hit.sources ?? 1), rest);
-      }
-      if (p.gain && !hit.unpreventable && rest > 0) { addGain(gained, p.src, p.you, rest); rest = 0; }
+      const mine = p.n === 'all' ? rest : Math.min(p.n * (hit.sources ?? 1), rest);
+      if (p.then && (hit.unpreventable ? !p.ofPrevented : mine > 0)) besides(p.src, p.you, p.name, p.then, hit, hit.unpreventable ? whole : mine, p.each === true);
+      if (hit.unpreventable || mine <= 0 || !(p.then || p.gain)) continue;
+      if (p.gain) addGain(gained, p.src, p.you, mine);
+      takeOff(p, mine);
+      rest -= mine;
     }
     // What a shield of this turn has follow the damage it prevented (CR 615.5); where another could have prevented it too, the affected player would take this one.
     const followed = rest > 0 && !hit.unpreventable ? (state.shields ?? []).findIndex((s) => s.after !== undefined && followsFrom(state, board, s, hit) && shieldCovers(state, board, s, hit, target, combat)) : -1;
@@ -551,6 +570,13 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     if (by) back.push({ reflected: true, src: by, n: rest, to: hit.src.types.includes('creature') ? { obj: hit.src.id } : { player: hit.src.controller } });
     else if (rest > 0 && !follows && 'player' in hit.to) tellShields(state, lib, hit.to.player, rest, combat);
     else if (rest > 0 && 'player' in hit.to && libraryFacts(lib).heedsPrevented) emit(state, 'public', { k: 'prevented', shield: '', to: hit.to, n: rest });
+    // What nothing that says more stopped was stopped by one that gives counters up for it, the first there is: no other loses any (CR 615.5, 616.1).
+    if (!hit.unpreventable && !follows && !by) for (const p of statics) {
+      if (!p.takes || p.then || p.gain) continue;
+      const mine = p.n === 'all' ? rest : Math.min(p.n * (hit.sources ?? 1), rest);
+      takeOff(p, mine);
+      rest -= mine;
+    }
     // Damage that can't be prevented: each such effect applies all the same, prevents nothing, and puts "that many"
     // counters (CR 615.12, 615.12a); what is said "for each 1 damage prevented this way" is nothing then.
     if (hit.unpreventable && target) {

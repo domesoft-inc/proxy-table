@@ -36,7 +36,6 @@ const creature = (color: 'R' | 'B', subtypes: string[], power: number, toughness
 } }];
 const loses2Unless = (part: Extract<StepIR, { op: 'pay' }>['cost']['parts'][number]): StepIR[] =>
   [{ op: 'pay', who: 'eachPlayer', each: true, cost: { parts: [part] }, otherwise: { steps: [{ op: 'loseLife', who: 'thatPlayer', n: 2 }] } }];
-const giveUp = (type: 'artifact' | 'creature' | 'land'): StepIR => ({ op: 'playerSacrifices', who: 'you', filter: { types: [type] }, n: 1 });
 
 /** The dungeons, topmost room first. */
 export const DUNGEONS: Readonly<Record<DungeonName, readonly Room[]>> = {
@@ -64,7 +63,7 @@ export const DUNGEONS: Readonly<Record<DungeonName, readonly Room[]>> = {
   'Tomb of Annihilation': [
     { name: 'Trapped Entry', text: 'Each player loses 1 life.', steps: [{ op: 'loseLife', who: 'eachPlayer', n: 1 }], to: [1, 2] },
     { name: 'Veils of Fear', text: 'Each player loses 2 life unless they discard a card.', steps: loses2Unless({ k: 'discard', what: { t: 'choose', filter: { zone: 'hand' } }, n: 1 }), to: [3] },
-    { name: 'Oubliette', text: 'Discard a card and sacrifice an artifact, a creature, and a land.', steps: [{ op: 'discard', who: 'you', n: 1 }, giveUp('artifact'), giveUp('creature'), giveUp('land')], to: [4] },
+    { name: 'Oubliette', text: 'Discard a card and sacrifice an artifact, a creature, and a land.', steps: [{ op: 'discard', who: 'you', n: 1 }, { op: '_sacrificeKinds', kinds: ['artifact', 'creature', 'land'] }], to: [4] },
     { name: 'Sandfall Cell', text: 'Each player loses 2 life unless they sacrifice an artifact, a creature, or a land.', steps: loses2Unless({ k: 'sacrifice', what: { t: 'choose', filter: { types: ['artifact', 'creature', 'land'], controller: 'you' } }, n: 1 }), to: [4] },
     { name: 'Cradle of the Death God', text: 'Create The Atropal, a legendary 4/4 black God Horror creature token with deathtouch.', steps: creature('B', ['God', 'Horror'], 4, 4, 1, { name: 'The Atropal', legendary: true, kw: 'deathtouch' }), to: [] },
   ],

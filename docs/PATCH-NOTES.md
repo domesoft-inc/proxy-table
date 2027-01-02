@@ -14,8 +14,19 @@ The app shows these to players after an update. Add a note with one command, not
 
 ### Better
 
-- **Evil score:** Scores are finer and fairer: cards that stop others from playing count most, and similar cards no longer tie.
+- **Fairer evil scores:** Scores are finer and fairer: cards that stop others from playing count most, and similar cards no longer tie.
 - **Evil scores in the waiting room:** Everyone now sees how evil each deck is before the game starts. The setting to hide yours is gone.
+- **Casino skill games:** A round now costs what Bronze pays: 30 Pizza Rolls, or 60 for a race. After a Platinum chest, that game gives no other for 6 hours.
+- **Library in the log:** At the free table the log says when a library is rearranged, and when a search ends without a shuffle. It never names a card.
+
+### Fixed
+
+- **Choosing blockers:** Attackers stay lit and show their real power and toughness. The box adds up the damage you have not blocked yet.
+- **Evil score:** A homemade card with the name of a real one now counts with its own text in a deck's score.
+- **Uncounterable spells:** A spell that can't be countered only under a condition is now read, and the game follows it.
+- **Face-down cards and Undo:** You can't undo an action that let somebody look at a hidden card, such as taking a face-down creature.
+- **Order of damage effects:** When damage is both redirected and doubled, the affected player now chooses which happens first.
+- **Rare card wordings:** About sixty rare wordings and rulings now play as the card says, such as melee, secret votes and copies as they enter.
 
 ## 0.1.26
 
@@ -48,6 +59,7 @@ The app shows these to players after an update. Add a note with one command, not
 - **Casino:** The featured prize moves again.
 - **Paying costs:** In rules games, a card or counter used up for mana no longer also pays the rest of the same cost.
 - **Match statistics:** Attacks, tokens made and creatures lost count every token of a stack, and the biggest single hit is what one of them dealt.
+- **Small card wordings, read right:** Rules games: about twenty rare wordings now do what the card says, such as melee, secret votes, shared draws and returned Auras.
 
 ## 0.1.25
 

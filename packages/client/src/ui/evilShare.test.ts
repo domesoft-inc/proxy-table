@@ -79,3 +79,25 @@ describe('a card that is a commander and in the deck too', () => {
     expect(worst.map((w) => [w.count, w.commander]).sort()).toEqual([[1, true], [2, false]]);
   });
 });
+
+describe('two cards of the same name', () => {
+  // The homemade one is found by its set and number, the real one by its name.
+  const real = indexCard('Quiet Field', 'Sorcery', '{W}', 'You gain 1 life.');
+  const homemade = { ...indexCard('Quiet Field', 'Sorcery', '{3}{W}', 'Destroy all lands.'), isCustom: true };
+  const both = { findCard: (ref: { set: string }) => (ref.set === 'HOME' ? homemade : real) };
+  const ref = (set: string) => ({ name: 'Quiet Field', set, num: set === '' ? '' : '1' });
+  const scoreOf = (sets: string[], leads: string[] = []) => summaryEvil(summarizeDeck('d.cod', { name: 'D', comments: '', entries: sets.map((set) => ({ zone: 'main', count: 1, ...ref(set) })) } as never, both as never), leads.map(ref) as never, both as never);
+
+  it('are each scored by their own words, in whatever order the deck has them', () => {
+    const alone = scoreOf(['HOME']).score;
+    expect(alone).toBeGreaterThan(0);
+    expect(scoreOf(['']).score).toBe(0);
+    expect(scoreOf(['', 'HOME']).score).toBe(alone);
+    expect(scoreOf(['HOME', '']).score).toBe(alone);
+  });
+
+  it('only the one that leads counts as the commander', () => {
+    const at = (leads: string[]) => scoreOf(['', 'HOME'], leads).worst.map((w) => [w.count, w.commander]);
+    expect([at(['HOME']), at([''])]).toEqual([[[1, true]], [[1, false]]]);
+  });
+});

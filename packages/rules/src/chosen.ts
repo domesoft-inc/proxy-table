@@ -163,7 +163,8 @@ export function chosenWords(c: Chosen, who: (seat: Seat) => string = (s) => 'pla
   if (c.color !== undefined) parts.push(COLOR_WORDS[c.color] ?? c.color);
   if (c.types !== undefined) parts.push(c.types.join(' and '));
   if (c.name !== undefined) parts.push('"' + c.name + '"');
-  if (c.player !== undefined) parts.push(who(c.player));
+  const seats = [c.player, c.second].filter((s) => s !== undefined);
+  if (seats.length > 0) parts.push(seats.map(who).join(' and '));
   return parts.join(', ');
 }
 
