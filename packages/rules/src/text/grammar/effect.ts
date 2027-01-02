@@ -1736,7 +1736,7 @@ const waiting = (when: TriggerIR, steps: StepIR[], text: string): StepIR[] => {
     if (Array.isArray(x)) return x.map(then);
     if (typeof x !== 'object' || x === null) return x;
     const o = x as Record<string, unknown>;
-    if (o.t === 'target') { aims.push(x as Ref & { t: 'target' }); return { t: 'it' }; }
+    if (o.t === 'target') { const aim = x as Ref & { t: 'target' }; aims.push(aim); return aim.req.what === 'player' ? { t: 'bound', name: 'player' } : { t: 'it' }; }
     const foe = o.who === 'targetOpponent';
     const ref = (o.whoRef ?? (foe || o.who === 'targetPlayer' ? { t: 'target', i: 0, req: { what: 'player', players: foe ? 'opponent' : 'any', min: 1, max: 1, text: foe ? 'target opponent' : 'target player' } } : undefined)) as Ref | undefined;
     if (ref?.t === 'target') { aims.push(ref); const { whoRef: _, ...rest } = o; return { ...rest, who: 'thatPlayer' }; }
@@ -1744,6 +1744,9 @@ const waiting = (when: TriggerIR, steps: StepIR[], text: string): StepIR[] => {
   };
   const body = then(steps) as StepIR[];
   if (aims.length > 1) return [{ op: 'manual', text }];
+  // A player: "that player" of what waits is this very target, whoever else the spell targets or the event was about.
+  const [aim] = aims;
+  if (aim?.req.what === 'player') return [{ op: 'eachDoes', who: aim.req.players === 'opponent' ? 'targetOpponent' : 'targetPlayer', whoRef: aim, body: { steps: [{ op: 'delayed', when, body: { steps: body } }] } }];
   return [...aims.map((what): StepIR => ({ op: 'aim', what })), { op: 'delayed', when, body: { steps: aims.length ? body : steps } }];
 };
 
@@ -2417,9 +2420,10 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
       const there = seq(stillExiled, punct(','))(t, i, c);
       if (there && there.i < e) {
         const read = chain(text, toks, there.i, e, c);
-        // "... put them into your graveyard, then create a token for each card put into your graveyard this way": those moved just now.
+        // "... put them into your graveyard, then create a token for each card put into your graveyard this way": those moved just now,
+        // and of them only your own where it says "your" (a card goes to its owner's, CR 404.1).
         const moved = read[0]?.op === 'move' && read[0].to === 'graveyard' && read[0].what.t === 'it';
-        const steps = moved ? JSON.parse(JSON.stringify(read).replace(/\{"result":"milled","inYard":(?:true|"yours"|"theirs")\}/g, '{"totalOf":{"t":"it"},"sum":"number"}')) as StepIR[] : read;
+        const steps = moved ? JSON.parse(JSON.stringify(read).split('"result":"milled","inYard":"yours"').join('"result":"buried","inYard":"yours"').replace(/\{"result":"milled","inYard":(?:true|"theirs")\}/g, '{"totalOf":{"t":"it"},"sum":"number"}')) as StepIR[] : read;
         return steps.length === 1 && steps[0]?.op === 'move' && steps[0].what.t === 'it' || steps.length === 1 && steps[0]?.op === 'returnToHand' && steps[0].what.t === 'it' ? { op: 'delayed', when, body: { steps } }
           // Anything more is done only if one of them is there (settleExiled.ts keeps it to cards exiled right before).
           : steps.length === 0 || steps.some((x) => x.op === 'manual') || anyExiled(t, i, c)?.i !== there.i - 1 ? null
