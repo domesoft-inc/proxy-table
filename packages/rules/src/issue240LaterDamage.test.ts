@@ -54,6 +54,12 @@ describe('"~ deals 3 damage to any target at the beginning of the next end step"
     toEnd(t);
     expect(t.life(1)).toBe(37);
   });
+  it.each(['target creature or player', 'target player or planeswalker', 'target opponent or planeswalker'])('"%s" likewise', (whom) => {
+    const t = playTable({ hands: [[instant('Test Fuse deals 3 damage to ' + whom + ' at the beginning of the next end step.')], []] });
+    t.cast(0, 'Test Fuse', aimAt([1]));
+    toEnd(t);
+    expect(t.life(1)).toBe(37);
+  });
   it('several at once stay with the players', () => {
     expect(readings(written('Test Fuse', 'Instant', '{1}', 'Test Fuse deals 3 damage to each of up to two targets at the beginning of the next end step.'))).not.toContain('understood');
   });
