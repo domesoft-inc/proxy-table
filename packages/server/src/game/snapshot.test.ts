@@ -43,8 +43,8 @@ describe('a message that fails half way', () => {
     }
     errors(game, 0);
     const before = structuredClone(stateOf(game).table);
-    // Ann's library is made and shuffled by then, and Bob's is half way.
-    left = 90;
+    // Ann's library is made and shuffled by then, and Bob's is half way: zones are filled before it fails.
+    left = 350;
     game.applyMessage(0, { t: 'start' });
     expect(errors(game, 0)).toEqual(FAILED);
     expect(stateOf(game).table).toEqual(before);
