@@ -50,6 +50,8 @@ export interface Market {
   yes?: number;
   /** The guess is for four players, and grows with them. */
   perSeat?: true;
+  /** The most of it one game adds to a player's average, so that one endless combo does not settle the odds for good. */
+  most?: number;
 }
 
 const clock = (s: number): string => (s >= 60 ? `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}` : `${s} s`);
@@ -294,6 +296,9 @@ const GAP: Range[] = [
   { label: 'ahead by 20 or more', holds: (x) => x >= 20, guess: 0.17 },
 ];
 
+/** A great game does this many times what an ordinary one does; past that it is all the same to an average. */
+const USUAL = 5;
+
 const all = new Map<string, Market>();
 const put = (key: string, m: Omit<Market, 'rulesOnly' | 'about'> & { about?: string; rulesOnly?: boolean }): void => void all.set(key, { rulesOnly: true, about: '', ...m });
 
@@ -315,7 +320,7 @@ for (const key of WAGER_STATS) {
   const fixed = typeof given[0] !== 'number';
   const spread = fixed ? undefined : { none: given[0] as number, middle: given[1] as number };
   const kind = key === 'longestTurn' ? 'time' : 'count';
-  put(key, { title, about, group: 'player', section: 'The box score', subject: 'player', theme, ...(trait ? { trait } : {}), kind, rulesOnly: key !== 'draws', ranges: spread ? countRanges(spread, kind) : ranges(...(given as Given)), ...(spread ? { spread } : {}) });
+  put(key, { title, about, group: 'player', section: 'The box score', subject: 'player', theme, ...(trait ? { trait } : {}), kind, rulesOnly: key !== 'draws', ranges: spread ? countRanges(spread, kind) : ranges(...(given as Given)), most: spread ? spread.middle * USUAL : (given as Given)[0].at(-1)! * 2, ...(spread ? { spread } : {}) });
 }
 /** The results screen speaks to its reader; here the words are about whoever is bet on. */
 const theirs = (label: string): string => label.replace(/Turns you led/, 'Turns leading').replace(/^Your /, 'Their ').replace(/\byou and yours\b/g, 'them and theirs').replace(/\byours\b/g, 'theirs').replace(/\byour\b/g, 'their').replace(/\b(from|attacked) you\b/g, '$1 them').replace(/\byou or yours\b/g, 'they or theirs').replace(/\byou\b/g, 'they').replace(/^(.)/, (c) => c.toUpperCase());
@@ -331,7 +336,7 @@ for (const { title: section, rows } of ADVANCED_GROUPS) {
     } else {
       const [none, middle, theme, trait]: readonly [number, number, Theme, Trait?] = COUNTS[key as CountKey];
       const spread = { none, middle };
-      put(key, { ...words, theme, ...(trait ? { trait } : {}), spread, ...(PER_SEAT.includes(key) ? { perSeat: true as const } : {}), ranges: kind === 'turn' ? turnRanges(spread) : countRanges(spread, kind) });
+      put(key, { ...words, theme, ...(trait ? { trait } : {}), spread, most: middle * USUAL, ...(PER_SEAT.includes(key) ? { perSeat: true as const } : {}), ranges: kind === 'turn' ? turnRanges(spread) : countRanges(spread, kind) });
     }
   }
 }

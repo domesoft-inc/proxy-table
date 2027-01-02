@@ -1,5 +1,5 @@
-// What a player's app tells the room about them for others to see: their level, and after a game
-// their XP receipt. And what the room tells back of everyone's, for the end-of-match screen.
+// What a player's app tells the room about them for others to see: their level and win streak, and
+// after a game their XP receipt. And what the room tells back of everyone's, for the end-of-match screen.
 // Only a room that says `ready` in its `room` message knows these messages.
 import type { ClientMsg, Receipt, ReceiptRow, ServerMsg } from '@proxytable/shared';
 import { onServerMessage } from '../net/serverBus.js';
@@ -8,6 +8,9 @@ import { onProfile, profile } from './profile.js';
 let send: ((m: ClientMsg) => boolean) | null = null;
 let supported = false;
 let told: number | null = null;
+/** The win streak is known to newer servers only: whether this one is, and what it was told. It starts from none. */
+let streaks = false;
+let toldStreak = 0;
 let rows: { gameId: string; rows: ReceiptRow[] } | null = null;
 /** This player's own receipt, kept until its room can be told (and told again after a reconnect to it). */
 let own: { gameId: string; receipt: Receipt } | null = null;
@@ -30,6 +33,11 @@ function tellLevel(): void {
   if (send && supported && level !== told && send({ t: 'myLevel', level })) told = level;
 }
 
+function tellStreak(): void {
+  const wins = profile().streak;
+  if (send && streaks && !watching && wins !== toldStreak && send({ t: 'myStreak', wins })) toldStreak = wins;
+}
+
 export function shareReceipt(gameId: string, receipt: Receipt): void {
   own = { gameId, receipt };
   if (send && supported) send({ t: 'matchReceipt', gameId, level: profile().level, receipt });
@@ -41,6 +49,8 @@ onServerMessage((message: ServerMsg, sender) => {
     send = sender;
     supported = false;
     told = null;
+    streaks = false;
+    toldStreak = 0;
     watching = t === 'spectator';
     // The same room again is a reconnect: its rows are sent again, and are nothing new.
     const room = (message as { room?: string }).room;
@@ -49,6 +59,8 @@ onServerMessage((message: ServerMsg, sender) => {
     roomId = room;
   } else if (message.t === 'room') {
     send = sender;
+    streaks = message.streaks !== undefined;
+    tellStreak();
     if (message.ready === undefined || supported) return;
     supported = true;
     tellLevel();
@@ -61,4 +73,7 @@ onServerMessage((message: ServerMsg, sender) => {
     listeners.forEach((fn) => fn());
   }
 });
-onProfile(tellLevel);
+onProfile(() => {
+  tellLevel();
+  tellStreak();
+});
