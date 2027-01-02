@@ -62,7 +62,7 @@ import { moreMatches } from './triggerMore.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
 import { paidForInstance, wasGifted, paidExtra, timesPaid, wasKicked } from './kicker.js';
-import { attackedThisCombat, beganNumber, crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteModes, noteMore, noteTriggered, nthRange, plain, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
+import { attackedThisCombat, beganNumber, crimeAgainst, isPrime, factPlayers, firstIntoGraveyard, limitLeft, noModeLeft, noteEntered, noteModes, noteMore, noteTriggered, nthRange, plain, timesTargeted, turnFact, turnedObjects } from './turnFacts.js';
 import { castTypes, kindsAmong, partySize, PERMANENT_TYPES } from './kinds.js';
 import { dungeonTriggers, hasCompleted, initiativeOf } from './dungeons.js';
 import { radTriggers } from './rads.js';
@@ -1676,6 +1676,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
   const events = eventsSince(state, state.triggerCursor);
   state.triggerCursor = state.eventSeq;
   if (events.length === 0) return 0;
+  noteEntered(state, events);
 
   const { pool, runs } = candidates(state, lib, events);
   const live = new Map<ObjId, Derived>();

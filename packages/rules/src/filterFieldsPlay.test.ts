@@ -125,6 +125,24 @@ describe('"as long as" conditions ask the whole description (CR 611.3a)', () => 
     }
   });
 
+  it('a trigger sees the entrant as it is, having entered this turn (CR 603.2, 603.6a)', () => {
+    const shrine = readCard('Test Shrine', 'Enchantment', '{0}', 'Whenever a creature with flying enters, you gain 1 life.');
+    const wings = 'As long as you control a creature that entered this turn, ~ has flying.';
+    const gained = (made: ReturnType<typeof being>, name: string, ...others: ReturnType<typeof being>[]): number => {
+      const t = playedWhole({ hands: [[made], []], battlefield: [[shrine, ...others], []] });
+      const start = t.life(0);
+      t.cast(0, name);
+      return t.life(0) - start;
+    };
+    expect(gained(bear, 'Test Bear')).toBe(0);
+    for (const text of ['Flying', wings, '~ has flying as long as it entered this turn.']) expect(gained(being('Moth', text), 'Test Moth'), text).toBe(1);
+    // Given by another permanent, whose condition (or whose description) is about the entrant.
+    for (const text of ['As long as you control a creature that entered this turn, creatures you control have flying.', 'Creatures that entered this turn have flying.']) expect(gained(bear, 'Test Bear', readCard('Test Gale', 'Enchantment', '{0}', text)), text).toBe(1);
+    // Tokens, two at once: each is seen.
+    const swarm = readCard('Test Swarm', 'Sorcery', '{0}', 'Create two 1/1 green Insect creature tokens.');
+    expect(gained(swarm, 'Test Swarm', being('Gale', 'As long as you control a creature that entered this turn, creatures you control have flying.'))).toBe(2);
+  });
+
   it('"it" is what the ability changes (CR 611.3a)', () => {
     const t = playedWhole({ hands: [[being('Newt', '~ has flying as long as it entered this turn.'), readCard('Test Cloak', 'Enchantment — Aura', '{0}', 'Enchant creature\nEnchanted creature has reach as long as it entered this turn.')], []],
       battlefield: [[being('Old', "~ has flying as long as it's modified.")], []] });
