@@ -1,7 +1,7 @@
 // Rules-mode card data: checking what a client sends, reading it with the engine's text compiler,
 // and the compile report its owner sees. The card text lives only in memory, in the room's
 // RulesRoom, for the room's lifetime: nothing here writes it anywhere or logs it.
-import type { Card, CardRef, Reading, RulesCard, RulesCardReport } from '@proxytable/shared';
+import type { Card, Reading, RulesCard, RulesCardReport } from '@proxytable/shared';
 import { RULES_LIMITS } from '@proxytable/shared';
 import {
   applyCharOverrides,
@@ -20,6 +20,7 @@ import {
   type WireCard,
 } from '@proxytable/rules';
 import * as v from '../../validate.js';
+import type { Deck } from '../state.js';
 
 const MAX_NAME = 200;
 const MAX_SHORT = 200;
@@ -191,7 +192,7 @@ export function cardReport(def: CardDef): RulesCardReport {
 }
 
 /** The report on a deck: its distinct cards (commanders first), then the tokens they make. */
-export function deckReport(seat: number, read: SeatRead, deck: { cards: CardRef[]; commanders: CardRef[] }): RulesCardReport[] {
+export function deckReport(seat: number, read: SeatRead, deck: Pick<Deck, 'cards' | 'commanders'>): RulesCardReport[] {
   const keys: DefKey[] = [];
   for (const r of [...deck.commanders, ...deck.cards]) {
     const key = defKey(seat, r.name);

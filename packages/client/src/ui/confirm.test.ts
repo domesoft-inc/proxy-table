@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEMO_SEAT } from '../demo/demoGame.js';
 import { asElement, FakeElement } from '../testing/fakeDom.js';
-import { fireOnDocument, mountTable, useFakeDom } from '../testing/tableKit.js';
+import { mountTable } from '../testing/mountKit.js';
+import { fireOnDocument, useFakeDom } from '../testing/tableKit.js';
 import { askConfirm, closeConfirm, isConfirmOpen } from './confirm.js';
 
 useFakeDom(true);

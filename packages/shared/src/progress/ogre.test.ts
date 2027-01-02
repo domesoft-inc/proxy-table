@@ -18,16 +18,21 @@ describe('ogre stomp', () => {
     let paid = 0;
     let wheels = 0;
     const rounds = 400_000;
+    // Counted, and looked at once: an expectation in every round takes longer than the rounds.
+    const wrong: number[] = [];
     for (let i = 0; i < rounds; i++) {
       const round = ogreRound(100, random);
       const parts = round.base.win + (round.free ?? []).reduce((sum, s) => sum + s.win, 0) + (round.stomps ?? []).reduce((sum, s) => sum + s.win, 0);
       const wedge = round.wheel === undefined ? undefined : WHEEL[round.wheel]!.wedge;
       if (wedge) wheels += 1;
       // A jackpot from the wheel is the one win that is in no spin.
-      if (wedge === 'fort' || wedge === 'rockfall' || wedge === 'forge' || !wedge) expect(round.win).toBe(parts);
-      expect(Number.isInteger(round.win)).toBe(true);
+      if (wedge === 'fort' || wedge === 'rockfall' || wedge === 'forge' || !wedge) {
+        if (round.win !== parts) wrong.push(i);
+      }
+      if (!Number.isInteger(round.win)) wrong.push(i);
       paid += round.win;
     }
+    expect(wrong.slice(0, 3)).toEqual([]);
     expect(paid / rounds / 100).toBeGreaterThan(0.8);
     expect(paid / rounds / 100).toBeLessThan(1.02);
     expect(rounds / wheels).toBeLessThan(80);

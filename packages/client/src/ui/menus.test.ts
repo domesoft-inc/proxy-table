@@ -2,7 +2,8 @@
 // let a screen reader announce the menu.
 import { describe, expect, it } from 'vitest';
 import { asFake, type FakeElement } from '../testing/fakeDom.js';
-import { mountTable, useFakeDom } from '../testing/tableKit.js';
+import { mountTable } from '../testing/mountKit.js';
+import { useFakeDom } from '../testing/tableKit.js';
 import { closeMenu, menuStep, openMenu } from './menus.js';
 
 describe('menu keys', () => {

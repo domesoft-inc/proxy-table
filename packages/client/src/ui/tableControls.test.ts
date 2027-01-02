@@ -4,7 +4,8 @@
 import { expect, describe, it, vi } from 'vitest';
 import { DEMO_SEAT } from '../demo/demoGame.js';
 import type { FakeElement } from '../testing/fakeDom.js';
-import { byClass, fireOnDocument, mountTable, useFakeDom } from '../testing/tableKit.js';
+import { mountTable } from '../testing/mountKit.js';
+import { byClass, fireOnDocument, useFakeDom } from '../testing/tableKit.js';
 
 useFakeDom(true);
 
