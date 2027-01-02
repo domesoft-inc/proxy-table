@@ -122,6 +122,7 @@ function matchesPrinted(state: GameState, f: ObjectFilter, p: Printed, you: Seat
   if (f.blocking !== undefined && (state.turn.combat?.blockers.some((b) => b.id === p.obj.id) ?? false) !== f.blocking) return false;
   if (f.blocked !== undefined && attacker?.blocked !== f.blocked) return false;
   if (f.enteredThisTurn && !(p.obj.zone === 'battlefield' && readTurnLog(state)?.entered?.includes(p.obj.id))) return false;
+  if (f.crewedSource && !(source !== null && readTurnLog(state)?.crewedBy?.[source]?.includes(p.obj.id))) return false;   // CR 702.122c
   if (f.attackedThisTurn && !(p.obj.zone === 'battlefield' && readTurnLog(state)?.attacked.includes(p.obj.id))) return false;
   if (f.attached) {
     const subtype = f.attachedKind !== undefined ? f.attachedKind.toLowerCase() : f.attached === 'equipped' ? 'equipment' : 'aura';

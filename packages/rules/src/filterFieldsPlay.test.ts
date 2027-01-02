@@ -121,4 +121,12 @@ describe('"as long as" conditions ask the whole description (CR 611.3a)', () => 
       expect(flies(t), cond).toBe(false);
     }
   });
+
+  it('having crewed the source this turn (CR 702.122c)', () => {
+    const cart = readCard('Test Cart', 'Artifact — Vehicle', '{2}', 'This Vehicle gets +1/+1 for each creature you control that crewed it this turn.\nCrew 2', '1/1');
+    const t = playedWhole({ battlefield: [[cart, bear, kite], []] });
+    const power = (): number | null => chars(t.sc.state, t.sc.lib, t.sc.id('Test Cart')).power;
+    t.activate(0, 'Test Cart', chars(t.sc.state, t.sc.lib, t.sc.id('Test Cart')).abilities.findIndex((a) => a.ir.kind === 'activated'));
+    expect(power()).toBe(2);   // One of the two did.
+  });
 });
