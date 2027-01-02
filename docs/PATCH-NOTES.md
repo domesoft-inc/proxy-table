@@ -23,6 +23,7 @@ The app shows these to players after an update. Add a note with one command, not
 - **Floating mana:** In rules games, the mana you have made but not spent yet shows under your life total.
 - **Your decks as files:** Every deck is also kept as a .cod file. In the deck editor, press Open…, then Open folder.
 - **What's new:** You see these notes once after each update. The home screen has a button to read them again.
+- **More cards play themselves:** About 9,000 more cards now work in rules games without needing a fix.
 
 ### Better
 
