@@ -183,7 +183,8 @@ function costValue(raw: string): number {
   return need.lands + life;
 }
 
-export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Color[]): CastOdds {
+/** `deals`: fewer for a test whose cards are all alike, where every deal is the same. */
+export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Color[], deals = DEALS): CastOdds {
   work.games += 1;
   /** One entry per card that can be drawn: its name, and for a land the colors it makes. */
   const library: { name: string; land: Omit<Land, 'drawn'> | null; spare?: boolean }[] = [];
@@ -234,7 +235,7 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
     }
     return lands;
   };
-  for (let deal = 0; deal < DEALS; deal++) {
+  for (let deal = 0; deal < deals; deal++) {
     shuffle(library, random);
     for (const c of commanders) for (let turn = 1; turn <= TURNS; turn++) if (castable(c.need, turn, landsSeen(7 + turn - 1))) c.hits[turn - 1]!++;
     // Holding the card: it is one of the cards seen, so one fewer of the others.
@@ -242,9 +243,9 @@ export function buildCastOdds(rows: readonly ReportRow[], identity?: readonly Co
   }
 
   return {
-    commanders: commanders.map((c) => ({ name: c.name, chances: c.hits.map((n) => n / DEALS) })),
+    commanders: commanders.map((c) => ({ name: c.name, chances: c.hits.map((n) => n / deals) })),
     hardest: [...spells]
-      .map(([name, s]) => ({ name, turn: s.turn, chance: s.hits / DEALS, copies: s.copies }))
+      .map(([name, s]) => ({ name, turn: s.turn, chance: s.hits / deals, copies: s.copies }))
       .sort((a, b) => a.chance - b.chance || a.name.localeCompare(b.name, 'en')),
   };
 }

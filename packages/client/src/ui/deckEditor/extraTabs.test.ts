@@ -8,7 +8,8 @@ import { CombosView, comboChances } from './combosView.js';
 import { CutView } from './cutView.js';
 import { FlashView } from './flashView.js';
 import { MAIN, MAYBE, zoneCount } from './model.js';
-import { cardNamed, makeCtx } from './testKit.js';
+import { makeCtx } from './ctxKit.js';
+import { cardNamed } from './testKit.js';
 
 useFakeDom();
 
