@@ -43,6 +43,15 @@ describe('cards', () => {
       expect(t.life(0)).toBe(life);
     }
   });
+  it('an ability that resolved is no card in a graveyard (CR 113.1)', () => {
+    const text = 'At the beginning of your end step, you gain X life, where X is the number of cards put into your graveyard from anywhere this turn.';
+    for (const [spells, life] of [[['Test Spark'], 42], [[], 40]] as const) {
+      const t = playTable({ hands: [[spell('Test Spark', 'You gain 1 life.')], []], battlefield: [[witness(text), bear('Test Cub', 'At the beginning of your upkeep, scry 1.'), bear('Test Elk', 'At the beginning of combat on your turn, scry 1.')], []], libraries: [[basic('Forest')], []] });
+      for (const s of spells) t.cast(0, s);
+      toEnd(t);
+      expect(t.life(0)).toBe(life);
+    }
+  });
   it('fewer than three in hand: up to three', () => {
     const lib = ['A', 'B', 'C', 'D', 'E'].map((x) => bear('Test ' + x));
     const t = playTable({ hands: [[spell('Test Fill', 'If you have fewer than three cards in hand, draw cards equal to the difference.'), bear('Test Bear')], []], libraries: [lib, []] });

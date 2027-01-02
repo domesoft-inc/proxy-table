@@ -182,7 +182,8 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         const list = (turnLog(state).leftGraveyard ??= zeros());
         list[b.seat] = (list[b.seat] ?? 0) + 1;
       }
-      if (b.from !== 'graveyard' && b.to === 'graveyard') (turnLog(state).intoGraveyard ??= []).push({ seq: e.seq, seat: b.seat, types: [...b.lki.types], token: b.lki.kind === 'token', ...(b.lki.kind !== 'token' && ((b.new === null ? null : find(b.new)) ?? b.lki).types.includes('creature') ? { creatureCard: true as const } : {}) });
+      // (An ability that leaves the stack is no card: CR 113.1, 608.2n.)
+      if (b.from !== 'graveyard' && b.to === 'graveyard' && b.lki.kind !== 'ability') (turnLog(state).intoGraveyard ??= []).push({ seq: e.seq, seat: b.seat, types: [...b.lki.types], token: b.lki.kind === 'token', ...(b.lki.kind !== 'token' && ((b.new === null ? null : find(b.new)) ?? b.lki).types.includes('creature') ? { creatureCard: true as const } : {}) });
       if (b.from !== 'graveyard' && b.to === 'graveyard' && b.lki.kind !== 'token' && inRange(b.seat)) {
         // The card as it is there: one that was face down or a copy on the battlefield is itself again.
         const card = b.new === null ? null : find(b.new);
