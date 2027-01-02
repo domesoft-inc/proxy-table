@@ -33,7 +33,7 @@ import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from '../statics.js';
 import { castTypes, PERMANENT_TYPES } from '../kinds.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
-import { beganNumber } from '../turnFacts.js';
+import { attackedThisCombat, beganNumber } from '../turnFacts.js';
 import { BALLOT, eventsThisTurn, quantity as amountAround, syncTurnLog, turnedCount } from '../triggers.js';
 import * as zones from '../zones.js';
 import { countFrom, manaSpent } from '../spent.js';
@@ -101,6 +101,8 @@ export type QStep = StepIR
   | { op: '_gotCounters'; kind: string; had: { id: ObjId; n: number }[] };
 
 export interface Memo {
+  /** What was chosen among several targets, where the text goes on about the other (Ref target unpicked). */
+  picked?: ObjId[];
   /** The last number worked out about "it", for a later instruction that means the same number (Quantity, again). */
   stat?: { of: 'power' | 'toughness' | 'manaValue'; n: number };
   obj: ObjId | null;
@@ -333,7 +335,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     // CR 201.5a. Of a swarm that was divided since (swarm.ts): each part is "this creature".
     case 'giver': return ref.id !== undefined && findObject(state, ref.id)?.zone === 'battlefield' ? [ref.id] : [];
     case 'self': { const now = run.self ?? openly(state, run.memo.card) ?? becameOf(run); return [...(now !== null ? [now] : []), ...Object.entries(run.st.bindings).flatMap(([name, b]) => (PART.test(name) && 'obj' in b && b.obj !== now && findObject(state, b.obj) ? [b.obj] : []))]; }
-    case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...alikeTo(run, aim, ref, ref.alike)] : aim; }
+    case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t && !(ref.unpicked && run.memo.picked?.includes(t.obj)) ? [t.obj] : [])); return ref.alike ? [...aim, ...alikeTo(run, aim, ref, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
       // The card the cost exiled, while it is where the cost put it (CR 400.7j, 608.2h).
@@ -991,6 +993,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;
     if (q.players === 'votedApart') return players(run, 'votedApart').length;
+    if (q.players === 'attackedThisCombat') return attackedThisCombat(run.state, run.you);
     // CR 506.2: the players being attacked now, each once; planeswalkers and battles are not players.
     const seats = new Set<Seat>();
     for (const a of run.state.turn.combat?.attackers ?? []) if (a.target && 'player' in a.target) seats.add(a.target.player);

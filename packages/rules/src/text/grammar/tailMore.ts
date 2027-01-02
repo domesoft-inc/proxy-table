@@ -79,7 +79,9 @@ const namedOnes: P<StepIR[]> = map(seq(word('choose'), lazy(() => nameSaid), pun
 const mayStartOver: P<StepIR[]> = map(seq(alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const)), lit('may shuffle their hand and graveyard into their library'),
   alt(seq(punct(','), word('then')), punct('.')), alt(lit('each player who does'), lit('each player who did')), word('draws'), number, word('cards')), ([who, , , , , n]): StepIR[] => {
   const all = (zone: 'hand' | 'graveyard'): StepIR => ({ op: 'move', what: { t: 'each', filter: { zone, controller: 'thatPlayer' } }, to: 'library' });
-  return [{ op: 'eachDoes', who, body: { steps: [{ op: 'may', who: 'thatPlayer', body: { steps: [all('hand'), all('graveyard'), { op: 'shuffle', who: 'thatPlayer' }, { op: 'draw', who: 'thatPlayer', n }] } }] } }];
+  return [{ op: 'eachDoes', who, body: { steps: [{ op: 'may', who: 'thatPlayer', body: { steps: [all('hand'), all('graveyard'), { op: 'shuffle', who: 'thatPlayer' }] } }] } },
+    // (All of them shuffle before any of them draws.)
+    { op: 'eachDoes', who, did: true, body: { steps: [{ op: 'draw', who: 'thatPlayer', n }] } }];
 });
 
 /** "Each opponent chooses two cards in their graveyard and exiles the rest", "each player chooses up to seven cards in their hand, then shuffles the rest into their library" (CR 608.2d-e). */

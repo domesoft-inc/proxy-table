@@ -54,6 +54,9 @@ export const amountSpent: P<Quantity> = alt<P<Quantity>[]>(
  * "you spent mana from a Treasure to activate this ability", "mana from a Treasure was spent to
  * cast it", "{R} was spent to cast it" (one or more of that type).
  */
+/** Words that name the source itself as what was cast, never another spell. */
+const CAST_SELF = /\bto cast (?:~|this (?:spell|creature|permanent|artifact|enchantment|card))/i;
+
 /**
  * "Spent to cast it" is read of the ability's own source (Quantity spent, of 'source'): that is
  * right in an instant's or sorcery's own text and in "When ~ enters, ...". Anywhere else "it" may
@@ -61,11 +64,14 @@ export const amountSpent: P<Quantity> = alt<P<Quantity>[]>(
  * and in an ability that triggers on a spell being cast it is that one (of 'spell'). An ability with
  * any other event stays unread: null.
  */
-export function settleSpent<T extends { kind: string }>(body: T): T | null {
+export function settleSpent<T extends { kind: string }>(body: T, text: string): T | null {
   const own = JSON.stringify(body);
   // (Or of the target spell an instant or sorcery speaks of first: "the amount of mana spent to cast that spell".)
   const first = (body as unknown as { effect?: { steps?: { op?: string; what?: { req?: { filter?: { zone?: string } } } }[] } }).effect?.steps?.[0];
   if (own.includes('"of":"spell"') && !/"ev":"cast"/.test(own) && !(body.kind === 'spell' && first?.op === 'aim' && first.what?.req?.filter?.zone === 'stack')) return null;
+  const when = (body as unknown as { when?: { ev?: string; filter?: { nameIsSelf?: boolean }; or?: unknown[] } }).when;
+  // "Whenever you cast a spell, ... for each {R} spent to cast ~": of the source, not of that spell, and what was paid for a permanent is not kept.
+  if (body.kind === 'triggered' && when?.ev === 'cast' && when.filter?.nameIsSelf !== true && /"of":"(?:spell|source)"/.test(own) && CAST_SELF.test(text.replace(/"[^"]*"/g, ''))) return null;
   if (!own.includes('"of":"source"')) return body;
   if (body.kind === 'spell') return body;
   // "~ enters with a counter on it for each color of mana spent to cast it": the spell that is entering (replace.ts).
@@ -75,7 +81,6 @@ export function settleSpent<T extends { kind: string }>(body: T): T | null {
     const fromTreasure = own.includes('"of":"source","from":{"subtypes":["Treasure"]}');
     return rep?.event === 'enter' && (fromTreasure || (rep.match?.what === 'self' && !own.includes('"of":"source","from"'))) ? body : null;
   }
-  const when = (body as unknown as { when?: { ev?: string; filter?: { nameIsSelf?: boolean }; or?: unknown[] } }).when;
   if (body.kind === 'triggered' && when?.ev === 'cast' && !when.or) return JSON.parse(JSON.stringify(body).replaceAll('"of":"source"', '"of":"spell"')) as T;
   return body.kind === 'triggered' && when?.ev === 'enters' && when.filter?.nameIsSelf === true && !when.or ? body : null;
 }

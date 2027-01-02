@@ -14,6 +14,10 @@ import type { StepIR } from '../ir.js';
 /** The highest number a player may name where the card sets no limit: more than any life total has use for. */
 const HIGHEST = 9999;
 
+/** What a choice counts as: of "1, 2, or 3" the number itself; anything else its place among the words of the card. */
+const numbers = (options: readonly string[]): boolean => options.every((o) => /^\d+$/.test(o));
+const worth = (options: readonly string[], k: number): number => (numbers(options) ? Number(options[k]) : k);
+
 export function secretly(run: Run, step: StepOf<'secretly'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   const { options, number } = step;
@@ -23,7 +27,7 @@ export function secretly(run: Run, step: StepOf<'secretly'>, answers: Answer[] |
   const min = number?.min ?? 0;
   const max = number?.max ?? HIGHEST;
   const rest = memo.q.slice(1).filter((s): s is StepIR => !s.op.startsWith('_'));
-  const then = rest.length === 0 ? '' : ' Then: ' + choiceNamed(inWords(run, { steps: rest }), options ?? []).replace(/\.$/, '') + '.';
+  const then = rest.length === 0 ? '' : ' Then: ' + choiceNamed(inWords(run, { steps: rest }), options && !numbers(options) ? options : []).replace(/\.$/, '') + '.';
   const ask = (seat: Seat): Prompt => makePrompt(state, {
     seat, for: run.obj.id, title: 'choosing in secret', private: true,
     ...(options ? { body: { k: 'chooseType' as const, options: [...options], free: false as const, text: 'Choose ' + orList(options) + ' in secret.' + then }, default: { k: 'chooseType' as const, type: options[0] as string } }
@@ -41,7 +45,7 @@ export function secretly(run: Run, step: StepOf<'secretly'>, answers: Answer[] |
       if (seats.includes(had.now)) {
         const a = answers[0];
         const n = Math.max(0, a?.k === 'chooseType' ? options.indexOf(a.type) : 0);
-        run.st.bindings[SAID + had.now] = { n };
+        run.st.bindings[SAID + had.now] = { n: worth(options, n) };
         emit(state, 'public', { k: 'choice', seat: had.now, text: options[n] as string });
       }
     }
@@ -62,7 +66,7 @@ export function secretly(run: Run, step: StepOf<'secretly'>, answers: Answer[] |
     if (!isPlaying(state, seat)) return;
     const a = answers[i];
     const n = options ? Math.max(0, a?.k === 'chooseType' ? options.indexOf(a.type) : 0) : Math.max(min, Math.min(max, a?.k === 'chooseNumber' ? Math.floor(a.n) : min));
-    run.st.bindings[SAID + seat] = { n };
+    run.st.bindings[SAID + seat] = { n: options ? worth(options, n) : n };
     emit(state, 'public', { k: 'choice', seat, text: options ? options[n] as string : String(n) });
   });
   return 'next';

@@ -29,13 +29,12 @@ const SELF: ObjectFilter = { nameIsSelf: true };
 const ME = { t: 'self' as const };
 
 /**
- * CR 702.121a: +1/+1 for each opponent attacked. Counted as the ability resolves from the players
- * being attacked then (CR 506.2): an attacker that has left combat by then no longer counts its
- * player, which is the one case where this is short of "attacked this combat".
+ * CR 702.121a: +1/+1 for each opponent attacked this combat: counted as the ability resolves from the
+ * attackers as they were declared, so one that has left combat by then still counts its player.
  */
 const MELEE: AbilityIR[] = [made('Melee (when it attacks, +1/+1 until end of turn for each opponent attacked)', {
   kind: 'triggered', when: { ev: 'attacks', filter: SELF }, optional: false,
-  effect: { steps: [{ op: 'pump', what: ME, p: { players: 'attacked' }, t: { players: 'attacked' }, dur: 'untilEOT' }] },
+  effect: { steps: [{ op: 'pump', what: ME, p: { players: 'attackedThisCombat' }, t: { players: 'attackedThisCombat' }, dur: 'untilEOT' }] },
 })];
 
 /** The creatures blocking the source (CR 509.1g). */

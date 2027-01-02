@@ -51,6 +51,7 @@ The app shows these to players after an update. Add a note with one command, not
 - **Casino:** The featured prize moves again.
 - **Paying costs:** In rules games, a card or counter used up for mana no longer also pays the rest of the same cost.
 - **Match statistics:** Attacks, tokens made and creatures lost count every token of a stack, and the biggest single hit is what one of them dealt.
+- **Small card wordings, read right:** Rules games: about twenty rare wordings now do what the card says, such as melee, secret votes, shared draws and returned Auras.
 
 ## 0.1.25
 

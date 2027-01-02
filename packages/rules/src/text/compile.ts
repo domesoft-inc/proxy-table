@@ -478,7 +478,7 @@ function numberEffect(effect: EffectIR): EffectIR {
   // ("Target creature and all Auras attached to it": one target, and what is attached to it.)
   // ("Each other creature" than the one aimed at: that one, not a target more.)
   const butAimed = (r: Ref): Ref | null => (r.t === 'each' && aimed && r.filter.notRef?.t === 'target' && r.filter.notRef.i === SAME_AIM ? { ...r, filter: { ...r.filter, notRef: aimed } } : null);
-  const ref = (r: Ref): Ref => butAimed(r) ?? (r.t === 'several' && r.of.some((x) => x.t === 'each' && x.on) ? { ...r, of: r.of.map(ref) } : r.t === 'several' && aimed && r.of.some((x) => x.t === 'target' && x.i === SAME_AIM) ? { ...r, of: r.of.map(ref) } : r.t === 'each' && r.on ? { ...r, on: ref(r.on) } : r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : r.t === 'several' ? { ...r, of: r.of.map((x): Ref => { if (x.t !== 'target') return x; const req = apart(x.req); before.push(req); return { ...x, req, i: next++ }; }) } : numberOthers(r, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }));
+  const ref = (r: Ref): Ref => butAimed(r) ?? (r.t === 'several' && r.of.some((x) => x.t === 'each' && x.on) ? { ...r, of: r.of.map(ref) } : r.t === 'several' && aimed && r.of.some((x) => x.t === 'target' && x.i === SAME_AIM) ? { ...r, of: r.of.map(ref) } : r.t === 'each' && r.on ? { ...r, on: ref(r.on) } : r.t === 'target' && r.i === SAME_AIM && aimed ? (r.unpicked && aimed.t === 'target' ? { ...aimed, unpicked: true } : aimed) : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : r.t === 'several' ? { ...r, of: r.of.map((x): Ref => { if (x.t !== 'target') return numberOthers(x, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }); const req = apart(x.req); before.push(req); return { ...x, req, i: next++ }; }) } : numberOthers(r, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }));
   const steps = (e: EffectIR): EffectIR => ({ steps: e.steps.map(step) });
   const opt = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : steps(e));
   // "Target player draws ...", "target opponent discards ...": the player is a target like any
@@ -580,7 +580,9 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'mirror': return { ...s, what: ref(s.what) };
       case 'tradeWithYard': { const out = ref(s.out); return { ...s, out, in: ref(s.in) }; }
       case 'exchangeControl': { const a = ref(s.a); return s.b === undefined ? { ...s, a } : { ...s, a, b: ref(s.b) }; }
-      case 'shareKeywords': case 'pump': case 'grant': case 'move': case 'become': return { ...s, what: ref(s.what) };
+      case 'shareKeywords': case 'pump': case 'grant': case 'become': return { ...s, what: ref(s.what) };
+      // "Return target Aura card ... attached to target creature": two targets, in the order of the words (CR 115.3).
+      case 'move': { const what = ref(s.what); return s.attachTo ? { ...s, what, attachTo: ref(s.attachTo) } : { ...s, what }; }
       case 'counters': return { ...s, on: onePlayer(s.on) ?? ref(s.on) };
       case 'impulse': return s.of ? { ...who(s), of: ref(s.of) } : who(s);
       case 'fight': { const a = ref(s.a); return { ...s, a, b: ref(s.b) }; }
@@ -804,6 +806,9 @@ const aboutTheirs = (s: StepIR): boolean => 'what' in s && typeof s.what === 'ob
 function settleTargeter(body: AbilityBody): AbilityBody | null {
   // "For each card looked at while scrying this way": only of a trigger that says who scried.
   if (JSON.stringify(body).includes('"bound":"lookedAt"') && !(body.kind === 'triggered' && body.when.ev === 'scries' && !body.when.or)) return null;
+  // "If you haven't added mana with this ability this turn": kept count of only for a trigger that asks it as it triggers (effects/mana.ts).
+  const ofMana = (v: unknown): boolean => (JSON.stringify(v, (k, x: unknown) => (k === 'abilities' ? undefined : x)) ?? '').includes('"k":"addedMana"');
+  if (ofMana(body.kind === 'triggered' ? { ...body, ifCond: undefined } : body)) return null;
   if (JSON.stringify(body).includes('"c":"sparedYou"') && !(body.kind === 'triggered' && body.when.ev === 'attacks' && body.when.oneOrMore && !body.when.or)) return null;
   if (!('effect' in body) || !JSON.stringify(body.effect).includes('"op":"counter"')) return body;
   const known = body.kind === 'triggered' && [body.when, ...(body.when.or ?? [])].every((w) => w.ev === 'becomesTarget');
@@ -979,7 +984,7 @@ const enlistAbilities = (span: Span): AbilityIR[] => [
   { kind: 'triggered', when: clone(ENLIST.when), optional: false, effect: clone(ENLIST.effect), conf: 'understood', span },
 ];
 
-function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = false): AbilityIR {
+function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = false, said = span.text): AbilityIR {
   // "If X is 5 or more" after a sentence that said what X is.
   const known = JSON.stringify(asFound).includes('"a":{"x":true}') ? laterX(asFound, span.text) : null;
   const asRead = known ?? asFound;
@@ -1046,7 +1051,7 @@ function finish(asFound: AbilityBody, span: Span, extraWhy?: string, loose = fal
   // "That permanent or player": only of one damage event (CR 120.1).
   if (JSON.stringify(unsettled).includes('"name":"dealtTo"') && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'dealsDamage' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which permanent or player is meant');
   if (ownCastMana(unsettled) && !('effect' in unsettled && unsettled.effect.steps.some((x) => x.op === 'counter' && x.tellMana)) && !(unsettled.kind === 'triggered' && unsettled.when.ev === 'cast' && !unsettled.when.or && !unsettled.when.oneOrMore)) return unread(span.text, span, 'which spell the mana was spent on');
-  const turned = chance === null ? null : settleTurns(settleBecome(settleSpent(chance)), (s) => effectText({ steps: [s] }));
+  const turned = chance === null ? null : settleTurns(settleBecome(settleSpent(chance, said)), (s) => effectText({ steps: [s] }));
   const body = turned === null ? null : aimedBeforeIf(otherThanAffected(otherThanEntered(turned)));
   if (body === null) return unread(span.text, span, 'a description the engine cannot judge here');
   // "That creature", "that land": which earlier thing the words mean (settleThat.ts), once the targets have their numbers.
@@ -2461,7 +2466,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   const done = (): AbilityIR | null => asItEnters && deedOf(compilePiece({ line: piece.line, raw: piece.raw, text: asItEnters.text, reminders: [], modes: asItEnters.modes, notes: [] }, f), span, asItEnters.orTurnedUp, asItEnters.named, asItEnters.at, asItEnters.others);
   if (!read) return [done() ?? unread(shown, span)];
   const written = piece.modes.length > 0 ? writtenModes(piece) : [];
-  const found = read.bodies.map((b) => finish(withRider(withModeTexts(b, written), piece.rider, c), span, read.why, read.loose === true));
+  const found = read.bodies.map((b) => finish(withRider(withModeTexts(b, written), piece.rider, c), span, read.why, read.loose === true, piece.text));
   const deed = asItEnters && !found.every((a) => isAutomatic(a)) ? done() : null;
   return deed ? [deed] : found;
 }

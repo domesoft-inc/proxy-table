@@ -73,8 +73,9 @@ export function foldInstead(prev: readonly StepIR[], cond: ConditionIR, then: re
   if (prev.length === 0 || then.length === 0) return null;
   // "Return up to two creature cards from your graveyard to the battlefield. If ..., return all of them instead":
   // the choice and what is done with it are one instruction, and Y, which names its own objects, takes its place.
+  // (Not where Y takes the place of everything above it: below.)
   const [picks, does] = prev.slice(-2);
-  if (picks?.op === 'chooses' && picks.who === 'you' && does && then.length === 1 && then[0]?.op === does.op && 'what' in does && does.what?.t === 'it'
+  if (!all && picks?.op === 'chooses' && picks.who === 'you' && does && then.length === 1 && then[0]?.op === does.op && 'what' in does && does.what?.t === 'it'
     && !/"t":"it"|OfIt"/.test(JSON.stringify([cond, then])) && !prev.slice(0, -2).some((s) => NOT_PLAIN.includes(s.op))) {
     return [...prev.slice(0, -2), { op: 'if', cond, then: { steps: [...then] }, otherwise: { steps: [picks, does] } }];
   }
