@@ -71,6 +71,8 @@ export interface RoomInfo {
   ready?: number[] | undefined;
   /** How evil the decks are whose players share it, by seat. */
   evil?: [seat: number, score: number][] | undefined;
+  /** How many games in a row each player has won, by seat; not there for none. */
+  streaks?: [seat: number, wins: number][] | undefined;
   /** What the computer players show. */
   botOptions?: BotOptions | undefined;
   /** The commentary booth; undefined where there is none to open. */
@@ -267,7 +269,7 @@ export function createRoomClient(
       pov = message;
       changed();
     } else if (message.t === 'room') {
-      info = { id: message.id, name: message.name, mode: message.mode, spectators: message.spectators, bots: message.bots, ready: message.ready, evil: message.evil, botOptions: message.botOptions, booth: message.booth, betting: message.betting };
+      info = { id: message.id, name: message.name, mode: message.mode, spectators: message.spectators, bots: message.bots, ready: message.ready, evil: message.evil, streaks: message.streaks, botOptions: message.botOptions, booth: message.booth, betting: message.betting };
       changed();
     } else if (message.t === 'bookie') {
       zone = message.open && { until: Date.now() + message.open.ms, locked: message.open.locked, skipped: message.open.skipped };
