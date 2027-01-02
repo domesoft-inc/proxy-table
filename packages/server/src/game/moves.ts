@@ -84,6 +84,8 @@ function move(g: GameState, seat: number, m: Record<string, unknown>): void {
   const where = to === 'library' ? (at === 0 ? 'the top of their library' : at === dest.length - 1 ? 'the bottom of their library' : 'their library') : to;
   const tax = card.commander && from === 'command' && to !== 'command' ? ` (commander tax is now ${card.counters.tax ?? 0})` : '';
   if (from !== to) log(g, `${name(g, seat)} moves ${shown} from ${from} to ${where}${tax}`);
+  // Said the same for every card and place: which one it was, or that it stayed where it was, is hidden.
+  else if (to === 'library') log(g, `${name(g, seat)} rearranges their library`);
 }
 
 export const moveHandlers = {
