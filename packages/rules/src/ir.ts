@@ -727,7 +727,7 @@ export type StepIR =
    */
   /** transformed: cast with its back face up (CR 310.12b, 712.8a), whatever its layout allows from hand. */
   | { op: 'castNow'; what: Ref; free?: true; optional?: true; transformed?: true;
-      /** Of those, only the cards the player spoken of owns: "a card that player milled this way". */ whose?: 'thatPlayer';
+      /** Of those, only the cards the player spoken of owns: "a card that player milled this way", "a spell that player exiled this way". */ whose?: 'thatPlayer';
       /** "If that spell would be put into a graveyard, exile it instead" (CR 614.1a), as it resolves or is countered. */
       exile?: true;
       /**

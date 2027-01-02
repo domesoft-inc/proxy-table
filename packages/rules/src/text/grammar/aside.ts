@@ -95,10 +95,13 @@ export const castCommander: P<Steps> = map(seq(lit('you may cast your commander 
 /**
  * "For each player, you may cast a card that player milled this way without paying its mana cost", after each player milled
  * (CR 608.2g): of each player's own milled cards one, in turn order (CR 101.4). A land is no spell and is never offered (CR 305.9).
+ * "A spell that player exiled this way", after the tops of the libraries were exiled: of the exiled cards each player owns.
  */
-export const castEachMilled: P<Steps> = map(seq(lit('for each'), word('player', 'opponent'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase, lit('that player milled this way'), free), ([, who, , , , f]): Steps | null => {
-  if (f.plural || Object.keys(f.f).some((k) => !['types', 'subtypes', 'colors', 'supertypes', 'manaValue', 'not'].includes(k))) return null;
-  return [{ op: 'eachDoes', who: who === 'player' ? 'eachPlayer' : 'eachOpponent', body: { steps: [{ op: 'castNow', what: { t: 'result', of: 'milled' }, whose: 'thatPlayer', free: true, optional: true, ...(Object.keys(f.f).length > 0 ? { only: f.f } : {}) }] } }];
+export const castEachMilled: P<Steps> = map(seq(lit('for each'), word('player', 'opponent'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase, lit('that player'), word('milled', 'exiled'), lit('this way'), free), ([, who, , , , f, , did]): Steps | null => {
+  // ("A spell" says no more than "a card" does.)
+  const { zone, ...only } = f.f;
+  if (f.plural || (zone !== undefined && zone !== 'stack') || Object.keys(only).some((k) => !['types', 'subtypes', 'colors', 'supertypes', 'manaValue', 'not'].includes(k))) return null;
+  return [{ op: 'eachDoes', who: who === 'player' ? 'eachPlayer' : 'eachOpponent', body: { steps: [{ op: 'castNow', what: { t: 'result', of: did === 'milled' ? 'milled' : 'exiled' }, whose: 'thatPlayer', free: true, optional: true, ...(Object.keys(only).length > 0 ? { only } : {}) }] } }];
 });
 /**
  * "Target opponent [whose turn it is] may cast a spell from their hand without paying its mana cost" (CR 608.2g),

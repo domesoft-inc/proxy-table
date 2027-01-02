@@ -118,7 +118,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   // "The exiled card" of a permanent that changed hands may be another player's (CR 607.2a): it is cast
   // or played from exile all the same, and goes to its owner's zones afterwards.
   let ids = objectsOf(run, step.what);
-  // "For each player, you may cast a card that player milled this way": a milled card went to its owner's graveyard (CR 400.3).
+  // "For each player, you may cast a card that player milled this way": a milled or exiled card went to its owner's zone (CR 400.3).
   if (step.whose) { const theirs = players(run, step.whose)[0]; ids = ids.filter((id) => findObject(state, id)?.owner === theirs); }
   // A delayed trigger that was handed the cards its effect exiled (flow.ts delayed): "copy the exiled card", as long as it is there.
   if (step.copy && step.what.t === 'result' && memo.res?.ran.exiled === undefined) ids = Object.entries(run.st.bindings).flatMap(([name, b]) => (THOSE.test(name) && 'obj' in b && findObject(state, b.obj)?.zone === 'exile' ? [b.obj] : []));
