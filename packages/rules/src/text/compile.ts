@@ -2291,15 +2291,15 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   const away = /^((?:When|Whenever|At) [^."]+?), if (?:~|this (?:card|creature)) is (in your graveyard|suspended|exiled), /i.exec(piece.text);
   if (away) return elsewhere(piece, f, span, away[0], away[1] as string, away[2] as string);
-  // "If you do, repeat this process" (CR 608.2c): read as a draw, then given its real instructions below.
-  const again = /^(When ~ enters, (create [^,.]+), then you may exile (two|three|four) cards from your graveyard\. If you do, )repeat this process\.$/i.exec(piece.text);
+  // "When ~ enters, create a Food token, then you may exile three cards from your graveyard. If you do, repeat this process.": the offer, made again so
+  // many times at most (CR 608.2c). grammar/clash.ts reads these words too by now, as a step of another kind (StepIR process).
+  const again = /^(When ~ enters, create [^,.]+, then you may exile (two|three|four) cards from your graveyard\.) If you do, repeat this process\.$/i.exec(piece.text);
   if (again) {
-    const [whole] = compilePiece({ ...piece, text: again[1] + 'draw a card.' }, f, override);
-    const steps = whole?.kind === 'triggered' && whole.conf === 'understood' ? whole.effect.steps : [];
-    const [made, may] = steps;
-    if (whole?.kind === 'triggered' && steps.length === 2 && made?.op === 'token' && may?.op === 'may') {
-      const n = { two: 2, three: 3, four: 4 }[(again[3] as string).toLowerCase() as 'two' | 'three' | 'four'];
-      return [{ ...whole, effect: { steps: [made, { ...may, again: n, ifYouDo: { steps: [made] } }] } }];
+    const [offer] = compilePiece({ ...piece, text: again[1] as string }, f, override);
+    const [made, may, ...more] = offer?.kind === 'triggered' && offer.conf === 'understood' ? offer.effect.steps : [];
+    if (offer?.kind === 'triggered' && made?.op === 'token' && may?.op === 'may' && more.length === 0) {
+      const n = { two: 2, three: 3, four: 4 }[(again[2] as string).toLowerCase() as 'two' | 'three' | 'four'];
+      return [{ ...offer, effect: { steps: [made, { ...may, ifYouDo: { steps: [made] }, again: n }] } }];
     }
   }
   const told = explainedAction(piece.text, piece.reminders, f.book);
@@ -2826,11 +2826,12 @@ function compileFaceAsPrinted(printed: Card, file: OverrideFile | null | undefin
     const next = !lo && f.subtypes.includes('Class') ? /^((?:\{[^}]+\})+): level ([23])\.?$/i.exec(p.text) : null;
     if (next && Number(next[2]) === level + 1) {
       // "{2}{G}: Level 2": an ability, only as a sorcery and only at the level below (CR 716.2a).
-      const [made] = compilePiece({ ...p, text: next[1] + ': You gain 1 life.' }, f);
-      if (made?.kind === 'activated') {
+      const cost = whole(wholeCost)(lex(next[1] as string), 0, parseCtxFor(f))?.v;
+      if (cost) {
         level += 1;
         const has = (n: number): ConditionIR => ({ c: 'is', what: { t: 'self' }, filter: { designation: ('level' + n) as Designation } });
-        abilities.push({ ...made, timing: 'sorcery', cond: level === 2 ? { c: 'not', cond: has(2) } : { c: 'all', conds: [has(2), { c: 'not', cond: has(3) }] }, effect: { steps: [{ op: 'designate', what: { t: 'self' }, as: ('level' + level) as Designation }] }, span: spanOf(p) });
+        abilities.push({ ...finish({ kind: 'activated', cost, effect: { steps: [{ op: 'designate', what: { t: 'self' }, as: ('level' + level) as Designation }] }, mana: false, timing: 'sorcery' }, spanOf(p)),
+          cond: level === 2 ? { c: 'not', cond: has(2) } : { c: 'all', conds: [has(2), { c: 'not', cond: has(3) }] } } as AbilityIR);
         open = null;
         continue;
       }

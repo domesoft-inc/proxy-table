@@ -48,9 +48,6 @@ export const LINE_WORDS: readonly Rewording[] = [
 
 /** Of one ability, each time one is read (compile.ts readAbility). Here the line keeps its printed words for what is said of it. */
 export const ABILITY_WORDS: readonly Rewording[] = [
-  // Two copy wordings whose second sentence changes what the first does: each is written as one sentence, which grammar/copies.ts reads.
-  [/(^|[.:] )Destroy (target [^.]+)\. If that creature dies this way, its controller creates two tokens that are copies of that creature, except their power is half that creature's power and their toughness is half that creature's toughness\. Round up each time\./, '$1Destroy $2, then its controller creates two half-sized copies of it.'],
-  [/(a token that's a copy of target [^.]+)\. If that token is an? (\w+), instead create two tokens that are copies of it\./, '$1, or two such tokens if it is a $2.'],
   // "..., choose an artifact or land that player controls. Destroy the chosen permanents.": in a sentence of its own the second would not hang on the "if" before the choice.
   [/(\bfor each (?:opponent|player), (?:you )?choose an? [^.]+)\. (Destroy|Exile|Tap) the chosen (?:permanents|creatures)\./, (_all, picks = '', verb = '') => picks + ', then ' + verb.toLowerCase() + ' them.'],
   // "Choose up to four target cards .... Return them to the battlefield": the same targets, returned in one sentence and not only aimed at first.
