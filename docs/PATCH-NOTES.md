@@ -14,7 +14,6 @@ The app shows these to players after an update. Add a note with one command, not
 
 ### Better
 
-- **More cards play themselves:** Fourteen more cards work in rules games, such as ones that swap life totals or give each opponent a different creature.
 - **Music sooner, on less memory:** Songs and sounds get ready in about half the time, and the home screen needs much less memory for its music.
 
 ## 0.1.28
