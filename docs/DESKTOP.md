@@ -136,7 +136,9 @@ A Google Drive folder, shared as "anyone with the link", owned by whoever makes 
 The app cannot list a Drive folder by itself, so the folder's owner deploys
 `tools/drive-manifest/Code.gs` as a Google Apps Script web app (steps in that file). It answers
 with every file's name, id, checksum and size. Its address is `MANIFEST_URL` in
-`packages/client/src/desktop/config.ts`; change it there if the script is deployed again.
+`packages/client/src/desktop/config.ts`; change it there if that address ever changes.
+Update the script by editing its existing deployment: a new deployment has a new address, which apps
+already installed do not know.
 
 The same script keeps match statistics. After a paid rules game the app posts that player's figures
 (`desktop/statsUpload.ts`), which wait in the window's `localStorage` until the script answers that

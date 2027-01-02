@@ -1,6 +1,7 @@
 // Sends the statistics of finished games to the group's Drive folder, through the script that lists
 // its cards (tools/drive-manifest/Code.gs). A game waits here until the script says it is saved, and
 // is then deleted from this computer. No connection, or a script that fails: tried again later.
+// POSSIBLE POINT OF FAILURE: the script takes games from anyone who has its address (see Code.gs).
 import type { GameResultMsg } from '../progress/profile.js';
 import { MANIFEST_URL } from './config.js';
 

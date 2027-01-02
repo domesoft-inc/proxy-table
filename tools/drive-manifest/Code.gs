@@ -11,6 +11,13 @@
  *   5. Deploy > New deployment > type "Web app" > Execute as: Me > Who has access: Anyone > Deploy.
  *   6. Send the "Web app URL" to whoever builds the app.
  * After editing this file: Deploy > Manage deployments > edit > Version: New version.
+ *
+ * POSSIBLE POINT OF FAILURE: step 5 is for the very first time only. "New deployment" gives the script
+ * a new address, and every installed app keeps asking the old one (MANIFEST_URL in
+ * packages/client/src/desktop/config.ts): what was changed here never reaches it, and if the old
+ * deployment is removed its cards stop updating and its statistics are not saved until it gets a new
+ * version of the app. So edit the deployment there is, as in the line above.
+ *
  * Adding, changing or deleting cards in the folder needs nothing here: the list is made on request.
  *
  * Expected layout: a folder whose name starts with "Cards" holding one folder per set with the
@@ -66,6 +73,11 @@ function children(id) {
 }
 
 // ---- Match stats: one file per player in the "Match Stats" folder ----
+// POSSIBLE POINT OF FAILURE: "Who has access: Anyone" means whoever has the script's address can write
+// here, not only the app, and nothing checks who is asking. They could make any number of player files
+// and fill the owner's Drive, or put false games in a player's file. Accepted for a small group of
+// friends. If it goes wrong: a limit on the number of files, and a word the app sends along, would stop
+// most of it; removing doPost stops all of it, and the card list goes on working.
 const STATS_FOLDER = 'Match Stats';
 const GAMES_KEPT = 300;
 
