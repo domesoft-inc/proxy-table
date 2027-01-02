@@ -99,7 +99,7 @@ export class GhostLayer {
       if (windowed) continue; // the copy lights itself up
       if (place.el.dataset.iid !== undefined || place.el.classList.contains('opp-hand-slot') || LIT_ZONES.includes(ghost.aim.zone)) {
         place.el.classList.add('pov-point');
-        place.el.dataset.ghost = String(ghost.seat % 6);
+        place.el.dataset.ghost = String(ghost.seat);
         this.lit.push(place.el);
       }
     }
@@ -114,7 +114,7 @@ export class GhostLayer {
       preview.hidden = true;
       const drag = h('div.ghost-drag.card');
       drag.hidden = true;
-      mark = { element: h('div.ghost-cursor', { dataset: { ghost: String(seat % 6) } }, drag, h('span.ghost-arrow'), name, preview), name, preview, shown: '', drag, dragged: null };
+      mark = { element: h('div.ghost-cursor', { dataset: { ghost: String(seat) } }, drag, h('span.ghost-arrow'), name, preview), name, preview, shown: '', drag, dragged: null };
       this.marks.set(seat, mark);
     }
     return mark;

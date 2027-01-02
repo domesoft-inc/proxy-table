@@ -46,7 +46,9 @@ aside.side { display: flex; flex-direction: column; min-height: 0; min-width: 0;
 .opponents { display: grid; grid-template-columns: repeat(var(--seat-columns, 1), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 8px; padding: 8px 8px 0; min-height: 0; overflow: hidden; }
 .opponents[data-columns='2'] { --seat-columns: 2; }
 .opponents[data-columns='3'] { --seat-columns: 3; }
+.opponents[data-columns='4'] { --seat-columns: 4; }
 .opponents[data-columns='6'] { --seat-columns: 6; }
+.opponents[data-columns='10'] { --seat-columns: 10; }
 .opp-empty { margin: auto; color: var(--pt-text-dim); }
 .seat-area { transition: box-shadow var(--pt-move), border-color var(--pt-move); }
 .opp { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--pt-felt); border: 1px solid var(--pt-border); border-radius: var(--pt-radius); overflow: hidden; }
@@ -76,6 +78,8 @@ main.table:not(.rules-game) .me.seat-area.active .seat-plate,
 .plate-avatar[data-seat='3'] { background: #3f9d68; }
 .plate-avatar[data-seat='4'] { background: #c2527d; }
 .plate-avatar[data-seat='5'] { background: #8a8f3a; }
+.plate-avatar[data-seat='6'] { background: #b5483f; }
+.plate-avatar[data-seat='7'] { background: #5b6b8c; }
 .plate-icon { opacity: 0.7; font-size: 0.9em; }
 .stat { white-space: nowrap; }
 .offline-tag, .active-tag { border-radius: 4px; padding: 0 6px; font-size: var(--pt-fs-xs); font-weight: 700; line-height: 16px; white-space: nowrap; }
@@ -118,6 +122,21 @@ main.table:not(.rules-game) .me.seat-area.active .seat-plate,
   .opponents[data-rows='2'] .seat-plate.compact .zone-label { font-size: 0; letter-spacing: 0; }
   .opponents[data-rows='2'] .seat-plate.compact .zone-label::before { content: attr(data-short); font-size: 10px; letter-spacing: 0.04em; }
   .opponents[data-rows='2'] .seat-plate.compact .opp-name { max-width: 9ch; }
+}
+/* A table of seven or eight on a small window: signs instead of words, and no second picture of the commander (the pile opens it). */
+@container (max-width: 260px) {
+  .opponents[data-rows='2'] .seat-plate.compact { gap: 3px 5px; padding: 3px 5px; }
+  .opponents[data-rows='2'] .seat-plate.compact .pt-attack { font-size: 0; padding-inline: 5px; }
+  .opponents[data-rows='2'] .seat-plate.compact .pt-attack::before { content: '⚔'; font-size: 12px; }
+  .opponents[data-rows='2'] .seat-plate.compact .offline-tag { font-size: 0; padding: 0 4px; }
+  .opponents[data-rows='2'] .seat-plate.compact .offline-tag::before { content: '⚠'; font-size: 11px; }
+  .opponents[data-rows='2'] .seat-plate.compact .life-small { order: 1; padding: 0 5px; font-size: 15px; line-height: 20px; }
+  .opponents[data-rows='2'] .seat-plate.compact .plate-commanders { display: none; }
+  .opponents[data-rows='2'] .seat-plate.compact .opp-hand { height: 20px; }
+  .opponents[data-rows='2'] .seat-plate.compact .opp-hand-fan { display: none; }
+  .opponents[data-rows='2'] .seat-plate.compact .zone-pile { padding: 1px 3px; gap: 2px; }
+  .opponents[data-rows='2'] .seat-plate.compact .plate-zones { gap: 2px; }
+  .opponents[data-rows='2'] .seat-plate.compact .bell, .opponents[data-rows='2'] .seat-plate.compact .mon-take { padding: 1px 3px; }
 }
 .zone-pile:hover { border-color: var(--pt-accent); background: var(--pt-surface-3); }
 .zone-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--pt-text-dim); }
@@ -446,6 +465,8 @@ body.pt-motion-off .ghost-cursor, body.pt-motion-minimal .ghost-cursor { transit
 [data-ghost='3'] { --ghost: #3f9d68; }
 [data-ghost='4'] { --ghost: #c2527d; }
 [data-ghost='5'] { --ghost: #8a8f3a; }
+[data-ghost='6'] { --ghost: #b5483f; }
+[data-ghost='7'] { --ghost: #5b6b8c; }
 .ghost-arrow { position: absolute; width: 18px; height: 24px; background: var(--ghost); opacity: 0.75; clip-path: polygon(0 0, 0 100%, 30% 75%, 52% 100%, 70% 90%, 50% 66%, 100% 62%); filter: drop-shadow(0 0 2px #000); }
 .ghost-name { position: absolute; left: 14px; top: 18px; white-space: nowrap; padding: 1px 6px; border-radius: 8px; background: var(--ghost); color: #fff; font-size: 12px; font-weight: 600; opacity: 0.8; }
 .ghost-preview.card { position: absolute; left: 22px; top: 40px; width: 150px; height: auto; aspect-ratio: 5 / 7; opacity: 0.92; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6); animation: ghost-look 0.2s 0.5s both; }

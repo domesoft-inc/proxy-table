@@ -90,7 +90,7 @@ export class LifePanel {
   render(me: PlayerSummary | undefined): void {
     if (!me) return setChildren(this.element, [this.none]);
     setText(this.avatar, initialOf(me.name));
-    this.avatar.dataset.seat = String(me.seat % 6);
+    this.avatar.dataset.seat = String(me.seat);
     this.life.dataset.lifeSeat = String(me.seat);
     setText(this.name, me.name);
     this.shownSeat = me.seat;

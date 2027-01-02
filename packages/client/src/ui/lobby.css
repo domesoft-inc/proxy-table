@@ -379,6 +379,10 @@
 .ptl .ptl-plate[data-seat='1'] .ptl-avatar { background: var(--pt-accent-2, #62b2ea); }
 .ptl .ptl-plate[data-seat='2'] .ptl-avatar { background: var(--pt-ok, #4fcf8e); }
 .ptl .ptl-plate[data-seat='3'] .ptl-avatar { background: #c99cf2; }
+.ptl .ptl-plate[data-seat='4'] .ptl-avatar { background: #ee86ad; }
+.ptl .ptl-plate[data-seat='5'] .ptl-avatar { background: #c9cf5c; }
+.ptl .ptl-plate[data-seat='6'] .ptl-avatar { background: #f07f6e; }
+.ptl .ptl-plate[data-seat='7'] .ptl-avatar { background: #9fb0d6; }
 .ptl .ptl-plate.open .ptl-avatar { background: transparent; border: 2px dashed var(--pt-border, #333c4e); box-shadow: none; }
 /* From harmless to vile, the redder the worse; the number says it too. */
 .ptl .ptl-tag.evil { max-width: 100%; white-space: normal; text-align: center; color: #b9a3e6; border-color: #b9a3e673; background: #b9a3e61a; }

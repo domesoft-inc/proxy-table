@@ -206,6 +206,11 @@ export class Game {
   }
 
   /** Who is seated, in seat order: the public part of the seats (no keys). */
+  /** The seats the host chose; undefined until then (`seatLimit`). */
+  get maxPlayers(): number | undefined {
+    return this.g.chosen.maxPlayers;
+  }
+
   roster(): { name: string; connected: boolean }[] {
     return this.g.seats.map(({ name, connected }) => ({ name, connected }));
   }

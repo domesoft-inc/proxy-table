@@ -1,6 +1,6 @@
 // The lobby: choosing a deck and the settings, and starting the game.
 import type { CardRef, ClientMsg } from '@proxytable/shared';
-import { LIMITS } from '@proxytable/shared';
+import { LIMITS, seatLimit } from '@proxytable/shared';
 import { changeSettings as applySettings } from '../settings.js';
 import { parseLooks } from '../looks.js';
 import * as v from '../validate.js';
@@ -41,8 +41,10 @@ function setDeck(g: GameState, seat: number, m: Record<string, unknown>): void {
 
 function changeSettings(g: GameState, seat: number, m: Record<string, unknown>): void {
   if (g.table.started) throw new Refused('Settings can only be changed before the game starts.');
+  if (m.maxPlayers !== undefined && seat !== 0) throw new Refused('Only the host (the first seat) can change how many can play.');
   const result = applySettings(g.chosen, m);
   if (!result) throw new Refused('Malformed settings.');
+  if (m.maxPlayers !== undefined && seatLimit(result.chosen) < g.seats.length) throw new Refused(`${g.seats.length} players are already seated.`);
   g.chosen = result.chosen;
   for (const p of g.table.players) p.life = g.chosen.startingLife;
   if (result.notes.length > 0) log(g, `${name(g, seat)} changed the settings: ${result.notes.join(', ')}`);

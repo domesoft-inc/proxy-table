@@ -211,6 +211,23 @@ describe('scouting', () => {
     expect(chance({ kind: 'winner', seat: 0, pick: 0, ...four, scouts }, [])).toBeGreaterThan(0.3);
     expect(chance({ kind: 'draws', seat: 0, pick: 4, ...four, scouts }, [])).toBeGreaterThan(chance({ kind: 'draws', seat: 0, pick: 4, ...four }, []));
   });
+  it('learns from games at tables of every size, whichever came first', () => {
+    const game = (players: number, knockedOut: number): PlayedGame => ({ won: true, draw: false, sameDeck: false, life: 30, rounds: 7, seconds: 1800, players, advanced: { values: { knockedOut } } as unknown as AdvancedStats });
+    const games = [game(4, 1), game(8, 6), game(2, 1)];
+    for (const order of [games, [...games].reverse()]) {
+      const { form } = normalizeScout(JSON.parse(JSON.stringify({ deck: null, form: scoutForm(order) })));
+      expect(form.seen.knockedOut).toEqual([0, 2, 0, 0, 0, 0, 1, 0]);
+    }
+    const tooLong = { games: 1, seen: { knockedOut: Array(9).fill(1), draws: Array(6).fill(1) } };
+    expect(normalizeScout({ form: tooLong }).form.seen).toEqual({});
+  });
+  it('offers every place in the turn order, and every number of opponents', () => {
+    for (const players of [2, 4, 5, 8]) {
+      for (const kind of ['turnOrder', 'knockedOut', 'opponentsHit']) expect(rangesFor(kind, 40, players).reduce((sum, r) => sum + r.guess, 0), kind + players).toBeCloseTo(1);
+    }
+    expect(rangesFor('turnOrder', 40, 8).map((r) => r.label).at(-1)).toBe('goes eighth');
+    expect(rangesFor('turnOrder', 40, 2)).toHaveLength(4);
+  });
   it('keeps the odds numbers whatever counts a report holds', () => {
     const huge = Number.MAX_VALUE;
     const scout = normalizeScout({ deck: { name: 'D', average: huge }, form: { games: huge, wins: huge, deckGames: huge, deckWins: huge, sums: { draws: [huge, huge] }, seen: { draws: [huge, huge, huge, huge, huge] } } });

@@ -25,7 +25,7 @@ import type { Glimpse } from './passing.js';
 import * as priority from './priority.js';
 import { isAnswerShape } from './prompts.js';
 import type { GameState, ObjId, Seat, StopPrefs } from './state.js';
-import { defaultSettings, findObject, isPlaying, makeState, STEPS, task } from './state.js';
+import { defaultSettings, findObject, isPlaying, makeState, MAX_SEATS, STEPS, task } from './state.js';
 import { CROWD, gather, topUp, single, singleAll } from './swarm.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
@@ -36,7 +36,7 @@ const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
 export const newGame: EngineModule['newGame'] = (lib, setup, seed) => {
   const seats = setup.decks.length;
-  if (seats < 2 || seats > 4) throw new Error('newGame: a game has 2 to 4 players, not ' + seats);
+  if (seats < 2 || seats > MAX_SEATS) throw new Error('newGame: a game has 2 to ' + MAX_SEATS + ' players, not ' + seats);
   const state = makeState(seats, clone(seed), { ...defaultSettings(seats), ...setup.settings });
   // CR 103.1-103.4, 903.6-903.7: starting player, commanders, libraries, life, opening hands.
   commander.setup(state, lib, setup);

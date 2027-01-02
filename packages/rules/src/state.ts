@@ -1946,6 +1946,8 @@ export interface LoopTrack {
 
 /** The most permanents the engine makes tokens for: every one is read for each action, and sent in each view. */
 export const MAX_BATTLEFIELD = 1000;
+/** The most players of a game; the server's LIMITS.maxPlayers is the same. */
+export const MAX_SEATS = 8;
 /** The most mana a loop or a count of permanents fills a pool with: each is a thing of its own, which every view carries. */
 export const MAX_POOL = 1000;
 
@@ -1980,7 +1982,7 @@ export interface GameState {
   /** Bumps once for every applied action. Clients send it back with each action (stale-click guard). */
   v: number;
   rng: RngState;
-  /** 2..4. Players never leave the players array; a player who is out has a status. */
+  /** 2..MAX_SEATS. Players never leave the players array; a player who is out has a status. */
   seats: number;
   settings: RulesSettings;
   /** mulligan: before turn 1 (CR 103). playing. over: result is set. */
@@ -2428,7 +2430,7 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
   }
 
   // Players.
-  if (!Number.isInteger(state.seats) || state.seats < 2 || state.seats > 4) say('seats is ' + state.seats + ', not 2..4');
+  if (!Number.isInteger(state.seats) || state.seats < 2 || state.seats > MAX_SEATS) say('seats is ' + state.seats + ', not 2..' + MAX_SEATS);
   if (state.players.length !== state.seats) say('players has ' + state.players.length + ' entries for ' + state.seats + ' seats');
   state.players.forEach((p, i) => {
     if (p.seat !== i) say('players[' + i + '].seat is ' + p.seat);

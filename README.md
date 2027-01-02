@@ -1,7 +1,7 @@
 # Proxy Table
 
 An online tabletop for one friend group's homemade Magic cards. It reads a Cockatrice-style card
-folder, seats two to four players and does the bookkeeping: shuffling, drawing, untapping, life,
+folder, seats two to eight players and does the bookkeeping: shuffling, drawing, untapping, life,
 counters, and showing what you can cast. It is made for about ten people and is not a public service.
 
 There are two kinds of table:

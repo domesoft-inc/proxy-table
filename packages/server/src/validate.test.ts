@@ -19,8 +19,8 @@ const wire = (m: ClientMsg): ClientMsg => JSON.parse(JSON.stringify(m)) as Clien
 
 describe('a seat number from a client', () => {
   it('is one a table can have, or none at all', () => {
-    expect([0, 1, 3].map(seatIn)).toEqual([0, 1, 3]);
-    expect([4, -1, 1.5, NaN, '0', null, undefined, {}, [0], true].map(seatIn)).toEqual(Array(10).fill(null));
+    expect([0, 1, 7].map(seatIn)).toEqual([0, 1, 7]);
+    expect([8, -1, 1.5, NaN, '0', null, undefined, {}, [0], true].map(seatIn)).toEqual(Array(10).fill(null));
   });
 
   it('anything else rings, whispers to, changes and lays a mat for nobody', () => {

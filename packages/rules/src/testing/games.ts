@@ -43,7 +43,7 @@ export const HASH_EVERY = 8;
 
 export interface PlayOptions {
   seed: number;
-  /** 2 to 4; by default it follows the seed. */
+  /** 2 to MAX_SEATS; by default it follows the seed, 2 to 4. */
   players?: number;
   actions: number;
   player: PlayerOptions;

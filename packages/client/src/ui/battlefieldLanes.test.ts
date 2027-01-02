@@ -172,6 +172,13 @@ describe('where the opponents sit', () => {
     for (const row of [1, 2]) expect(seats.spots.filter((s) => s.row === row).reduce((sum, s) => sum + s.span, 0)).toBe(6);
   });
 
+  it('seats six as four over two and seven as five over two', () => {
+    expect(arrangeSeats(6)).toMatchObject({ rows: 2, columns: 4 });
+    expect(places(6)).toEqual(['r2c1x2', 'r1c1', 'r1c2', 'r1c3', 'r1c4', 'r2c3x2']);
+    expect(arrangeSeats(7)).toMatchObject({ rows: 2, columns: 10 });
+    expect(places(7)).toEqual(['r2c1x5', 'r1c1x2', 'r1c3x2', 'r1c5x2', 'r1c7x2', 'r1c9x2', 'r2c6x5']);
+  });
+
   it('gives every opponent a place of their own at every size', () => {
     for (let n = 0; n <= 8; n++) {
       const seats = arrangeSeats(n);

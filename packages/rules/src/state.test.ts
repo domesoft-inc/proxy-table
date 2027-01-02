@@ -136,7 +136,7 @@ describe('invariants: each kind of breakage is reported', () => {
     ['a stack target out of range', (s) => { getObject(s, s.zones.stack[0]!).stack!.targets = [[{ player: 7 }]]; }, /targets seat 7 out of range/],
     ['a timestamp from the future', (s, sc) => { obj(sc, 'Bear').timestamp = s.nextTimestamp; }, /timestamp .* is not below nextTimestamp/],
     // Players in range.
-    ['too few players', (s) => { s.seats = 1; }, /seats is 1, not 2\.\.4/],
+    ['too few players', (s) => { s.seats = 1; }, /seats is 1, not 2\.\.8/],
     ['a players array of the wrong length', (s) => { s.players.pop(); }, /players has 2 entries for 3 seats/],
     ['a player in the wrong seat', (s) => { s.players[1]!.seat = 2; }, /players\[1\]\.seat is 2/],
     ['an owner out of range', (_s, sc) => { obj(sc, 'Imp').owner = 5; }, /owner 5 is out of range/],

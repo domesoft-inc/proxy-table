@@ -1,7 +1,7 @@
 // Seats and what each one is sent: joining, reconnecting, taking a seat back by name, leaving, and
 // the outbox of log lines, errors and cues.
 import type { AnyServerMsg, ServerMsg } from '@proxytable/shared';
-import { LIMITS } from '@proxytable/shared';
+import { LIMITS, seatLimit } from '@proxytable/shared';
 import { nameHolder, seatToReclaim } from '../reclaim.js';
 import { closeGap } from '../seatShift.js';
 import * as v from '../validate.js';
@@ -16,7 +16,7 @@ const LOG_LINE_MAX = 600;
 /**
  * Seat a player. A known seatKey restores that seat (reconnect, also after start), under the new
  * name if one is given and no other seat has it. Otherwise, in the lobby the next free seat is
- * taken, up to 4 players; in a started game only a disconnected seat can be taken back, by its
+ * taken, as many as the host allows; in a started game only a disconnected seat can be taken back, by its
  * name. No two seats share a name (case and outer spaces aside): in the lobby a join under a
  * seated name gets that seat back if it is disconnected and is refused if not. Spectators are
  * refused.
@@ -45,7 +45,7 @@ export function join(g: GameState, name: string, seatKey?: string, playerId?: st
     const taken = reclaim(g, name, playerId);
     return 'error' in taken ? { error: `Someone called "${holder}" is already at this table. Join with a different name.` } : taken;
   }
-  if (g.seats.length >= LIMITS.maxPlayers) return { error: 'The room is full.' };
+  if (g.seats.length >= seatLimit(g.chosen)) return { error: 'The room is full.' };
   const seat = g.seats.length;
   let spare = 1;
   while (nameHolder(g.seats, `Player ${spare}`) !== null) spare += 1;

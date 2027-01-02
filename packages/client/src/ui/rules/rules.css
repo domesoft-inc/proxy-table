@@ -130,6 +130,8 @@
 .r-stack-item[data-seat='3'], .r-stack-who[data-seat='3'] { --seat-c: #3f9d68; }
 .r-stack-item[data-seat='4'], .r-stack-who[data-seat='4'] { --seat-c: #c2527d; }
 .r-stack-item[data-seat='5'], .r-stack-who[data-seat='5'] { --seat-c: #8a8f3a; }
+.r-stack-item[data-seat='6'], .r-stack-who[data-seat='6'] { --seat-c: #b5483f; }
+.r-stack-item[data-seat='7'], .r-stack-who[data-seat='7'] { --seat-c: #5b6b8c; }
 .r-stack-item:hover { background: var(--pt-surface-3); border-color: var(--pt-gold); border-left-color: var(--seat-c); }
 .r-stack-item.top { box-shadow: 0 0 0 1px var(--pt-accent); }
 .r-stack-thumb.card { --card-w: 36px; align-self: flex-start; cursor: pointer; }

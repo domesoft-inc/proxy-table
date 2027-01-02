@@ -31,23 +31,24 @@ import { describe } from './log.js';
 import { amounts, fold, MAX_APPLIED, MAX_PILED, piled, shapeOf } from './folding.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { Derived, GameObject, GameState, Json, LoopEntry, LoopRun, LoopTrack, ManaUnit, ObjId, Seat, TaskOf } from './state.js';
-import { howMany, isPlaying, livingSeats, MAX_BATTLEFIELD, MAX_POOL, tally, stackTop, stamp, task, yieldKey } from './state.js';
+import { howMany, isPlaying, livingSeats, MAX_BATTLEFIELD, MAX_POOL, MAX_SEATS, tally, stackTop, stamp, task, yieldKey } from './state.js';
 import { finishGame } from './ending.js';
 import { freshId, idTaken } from './freshIds.js';
 import { canSwarm, countedOf, LOOSE, MAX_SWARM, setMany, speakAlso, spokenOf } from './swarm.js';
 import { canSee } from './view.js';
 
-/** Rounds played by hand before the shortcut is offered, and the most actions one round may take. */
+/** Rounds played by hand before the shortcut is offered. */
 const ROUNDS = 3;
-const MAX_PERIOD = 40;
+/** The most actions one round may take, passes and all: a bigger table passes more. */
+const maxPeriod = (state: GameState): number => Math.max(40, state.seats * 10);
 /** The most abilities one round of a loop may resolve that nobody touches. */
 const MAX_QUIET = 8;
 /** The most passes to resolve all of them, with what they trigger. */
 const MAX_SETTLE = 1000;
 /** The most triggers a loop may have left waiting on the stack and still be tried out: that is done after each action. */
 const MAX_PILE = 60;
-/** The most actions of a round that is tried out, passes and all: with four players each trigger takes four passes. */
-const MAX_TRIED = 400;
+/** The most actions of a round that is tried out, passes and all: each trigger takes a pass from every player. */
+const maxTried = (state: GameState): number => Math.max(400, state.seats * 100);
 /** How many ways to cut the rounds are tried out after one action. */
 const MAX_TRIALS = 3;
 /** Life everyone is given in a trial that would kill somebody, to see the whole round all the same. */
@@ -273,7 +274,7 @@ function words(delta: Record<string, number>): string[] {
 // ---------------------------------------------------------------------------------------------
 
 const place = (state: GameState): string => state.turn.number + '/' + state.turn.step;
-const SEATS = ['Seat 1', 'Seat 2', 'Seat 3', 'Seat 4'];
+const SEATS = Array.from({ length: MAX_SEATS }, (_, i) => 'Seat ' + (i + 1));
 /** Nothing with chance or a hidden choice in it can be promised to come out the same (CR 733.2a). */
 const CHANCE: readonly string[] = ['coin', 'roll', 'random', 'clash', 'shuffle', 'reveal', 'scried', 'mulligan'];
 /** Whether the generator or hidden cards came into it: a round with that is not sure to come out the same again. */
@@ -313,7 +314,7 @@ function saidIn(state: GameState, lib: CardLibrary, events: readonly GameEvent[]
 }
 
 /** Adds an accepted action to the memory of this step, once the table has settled after it. */
-export function remember(state: GameState, lib: CardLibrary, entry: ReturnType<typeof beforeAction>, events: readonly GameEvent[], perform: Perform | null, most = ROUNDS * MAX_PERIOD): void {
+export function remember(state: GameState, lib: CardLibrary, entry: ReturnType<typeof beforeAction>, events: readonly GameEvent[], perform: Perform | null, most = ROUNDS * maxPeriod(state)): void {
   if (entry === null) return;
   const old = state.loops;
   const here = place(state);
@@ -330,7 +331,7 @@ export function remember(state: GameState, lib: CardLibrary, entry: ReturnType<t
   const entries = old && old.place === here ? old.entries : [];
   entries.push({ ...entry, board: boardOf(state, lib), said });
   // Old passes go first: with many triggers and players they would push out what was done.
-  while (entries.length > most) entries.splice(Math.max(0, entries.slice(0, -MAX_PERIOD).findIndex(isPass)), 1);
+  while (entries.length > most) entries.splice(Math.max(0, entries.slice(0, -maxPeriod(state)).findIndex(isPass)), 1);
   state.loops = { place: here, entries, ...keep };
   if (!perform) return;
   // A pass only lets resolve what a trial lets resolve too: what one said still holds.
@@ -365,7 +366,7 @@ type Found = NonNullable<LoopTrack['found']>;
 /** The last three rounds were the same action for action, passes and all. */
 function sameRounds(state: GameState, lib: CardLibrary, e: readonly LoopEntry[], at: (i: number) => Board): Found | null {
   const n = e.length;
-  for (let p = 1; p <= MAX_PERIOD && p * ROUNDS <= n; p++) {
+  for (let p = 1; p <= maxPeriod(state) && p * ROUNDS <= n; p++) {
     let same = true;
     for (let i = n - 1; same && i >= n - (ROUNDS - 1) * p; i--) same = (e[i] as LoopEntry).key === (e[i - p] as LoopEntry).key;
     if (!same) continue;
@@ -390,14 +391,14 @@ function deed(e: LoopEntry): string | null {
  * the same passes: two creatures sacrificed at once, then one after the other. The last one is repeated.
  */
 function alikeRounds(state: GameState, lib: CardLibrary, e: readonly LoopEntry[], at: (i: number) => Board): Found | null {
-  return eachAlike(e, (first, mid) => {
+  return eachAlike(maxPeriod(state), e, (first, mid) => {
     const delta = deltaOf(at(mid), at(e.length - 1));
     return delta && sameDelta(delta, deltaOf(at(first), at(mid))) ? foundIn(state, lib, e.slice(mid + 1), delta) : null;
   });
 }
 
 /** Tries each way to cut the last three rounds of the same deeds: first and mid are the last actions of the first two. */
-function eachAlike(e: readonly LoopEntry[], look: (first: number, mid: number) => Found | null): Found | null {
+function eachAlike(longest: number, e: readonly LoopEntry[], look: (first: number, mid: number) => Found | null): Found | null {
   const n = e.length;
   const deeds = e.flatMap((x, i) => {
     const key = deed(x);
@@ -405,7 +406,7 @@ function eachAlike(e: readonly LoopEntry[], look: (first: number, mid: number) =
   });
   const m = deeds.length;
   const bag = (from: number, to: number): string => deeds.slice(from, to).map((d) => d.key).sort().join('\n');
-  for (let k = 1; k <= MAX_PERIOD && k * ROUNDS <= m; k++) {
+  for (let k = 1; k <= longest && k * ROUNDS <= m; k++) {
     const last = bag(m - k, m);
     if (last !== bag(m - 2 * k, m - k) || last !== bag(m - 3 * k, m - 2 * k)) continue;
     /** Where a round may have ended: from its last deed to just before the next one. */
@@ -414,7 +415,7 @@ function eachAlike(e: readonly LoopEntry[], look: (first: number, mid: number) =
       return Array.from({ length: to - from }, (_, j) => from + j);
     };
     for (const mid of ends(m - k)) {
-      if (n - 1 - mid > MAX_PERIOD) continue;
+      if (n - 1 - mid > longest) continue;
       for (const first of ends(m - 2 * k)) {
         const found = look(first, mid);
         if (found) return found;
@@ -442,7 +443,7 @@ function triedRound(state: GameState, lib: CardLibrary, perform: Perform, track:
   const scripts: LoopEntry[][] = [];
   for (let w = ROUNDS; w <= deeds.length && scripts.length < MAX_TRIALS; w++) {
     const unit = roundOf(deeds.slice(-w));
-    if (unit === null || unit.length > MAX_PERIOD) continue;
+    if (unit === null || unit.length > maxPeriod(state)) continue;
     const name = unit.map((d) => d.key).sort().join('\n');
     if (names.has(name)) continue;
     names.add(name);
@@ -509,7 +510,7 @@ function roundOf(deeds: readonly { i: number; key: string }[]): { i: number; key
  */
 function playScript(state: GameState, lib: CardLibrary, perform: Perform, script: readonly LoopEntry[], all: readonly LoopEntry[]): boolean {
   const todo = [...script];
-  for (let i = 0; i < MAX_TRIED; i++) {
+  for (let i = 0; i < maxTried(state); i++) {
     let seat: Seat;
     let action: Action;
     const next = todo.findIndex((x) => !isAnswer(x));
@@ -536,7 +537,7 @@ function playScript(state: GameState, lib: CardLibrary, perform: Perform, script
       if (state.turn.priority !== e.seat) return false;
       [seat, action] = [e.seat, fromRefs(state, e.act, new Set()) as Action];
     }
-    if (playOne(state, lib, perform, seat, action, MAX_TRIED)) return false;
+    if (playOne(state, lib, perform, seat, action, maxTried(state))) return false;
   }
   return false;
 }
