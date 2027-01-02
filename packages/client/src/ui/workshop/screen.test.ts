@@ -212,6 +212,25 @@ it('keeps the keyboard in the list of keywords, and lists every set for a click 
   expect(stopped).toBe(2);
 });
 
+it('closes the list of keywords with Escape, and the keyboard is back on its button', async () => {
+  const root = await screen(memoryDisk({ 'customsets/A.xml': bytes(setFile(card('Alpha Ox'))) }));
+  const button = root.button('Keywords');
+  let focused = 0;
+  button.focus = () => void focused++;
+  button.click();
+  const dialog = (): FakeElement | undefined => root.elements().find((e) => e.attributes.get('aria-label') === 'Keywords' && e.attributes.get('role') === 'dialog');
+  await until(() => dialog() !== undefined, 'the list of keywords');
+  const search = dialog()!.find('the search box', (e) => e.tagName === 'input');
+  let passedOn = true;
+  dialog()!.dispatch('keydown', { key: 'a', target: search });
+  expect([dialog() !== undefined, focused]).toEqual([true, 0]);
+  dialog()!.dispatch('keydown', { key: 'Escape', target: search, stopPropagation: () => void (passedOn = false) });
+  expect(dialog()).toBeUndefined();
+  expect(focused).toBe(1);
+  // The workshop behind it does not close with it.
+  expect(passedOn).toBe(false);
+});
+
 it('says which set the keywords leave out when its file cannot be read', async () => {
   const library = memoryDisk({ 'customsets/A.xml': bytes(setFile(card('Alpha Ox'))), 'customsets/B.xml': bytes(setFile(card('Beta Imp'))) });
   let broken = false;
