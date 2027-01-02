@@ -10,7 +10,7 @@ import { counterLabel, pileOf } from '../cards.js';
 import { badgeEl, type Badge } from '../badges.js';
 import { counterRow, openMenu, type MenuEntry } from '../menus.js';
 import type { Ui } from '../uiTypes.js';
-import { isCopy, ownName, shownName } from './adapter.js';
+import { drawnAsMade, faceOf, isCopy, ownName, shownName } from './adapter.js';
 import { COLOR_WORD, type RulesController } from './controller.js';
 import { openFixPanel } from './fixPanel.js';
 import { comesAt } from './incoming.js';
@@ -46,8 +46,8 @@ export function printedPt(rules: RulesController, obj: ObjectView): string | nul
   // For a copy, the card it copies: that is the card the table shows.
   const name = shownName(obj);
   const data = name ? rules.cardData(name) : undefined;
-  if (data) return data.pt?.replace(/\s+/g, '') || null;
-  // A card the database lacks (a token made from text) is drawn with the engine's base P/T.
+  if (data && !drawnAsMade(obj, data)) return data.pt?.replace(/\s+/g, '') || null;
+  // A card the database lacks (a token made from text, or one it only has another of by that name) is drawn with the engine's base P/T.
   const base = obj.rules?.basePt;
   return base ? base[0] + '/' + base[1] : null;
 }
@@ -137,11 +137,13 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
  * What the enlarged copy of a permanent says over its picture, which shows the card as printed: its
  * power and toughness now when they differ, the damage on it and its counters. Nothing at the manual table.
  */
-export function standingLabels(ui: Partial<Pick<Ui, 'rules'>>, card: CardView, zone: Zone): Badge[] {
+export function standingLabels(ui: Partial<Pick<Ui, 'rules' | 'index'>>, card: CardView, zone: Zone): Badge[] {
   const obj = ui.rules?.object(card.iid);
   if (!ui.rules || !obj || zone !== 'battlefield') return [];
-  const printed = printedPt(ui.rules, obj);
-  const facts = rulesLabels(ui.rules, card, zone).filter((b) => (b.cls.startsWith('r-pt') && b.text !== printed) || b.cls === 'r-damage');
+  // What the picture says: of the very face that is drawn.
+  const printed = ui.index ? faceOf({ index: ui.index, rules: ui.rules }, card)?.pt?.replace(/\s+/g, '') : printedPt(ui.rules, obj);
+  const now = obj.rules?.pt?.join('/');
+  const facts = rulesLabels(ui.rules, card, zone).filter((b) => (b.cls.startsWith('r-pt') && now !== printed) || b.cls === 'r-damage');
   const counters = Object.entries(card.counters).filter(([, n]) => n !== 0).map(([kind, n]) => ({ cls: 'counter', text: counterLabel(kind, n) }));
   return [...facts, ...counters];
 }

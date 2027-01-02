@@ -19,8 +19,8 @@ export function comesAt(view: SeatView, obj: ObjectView | undefined, seat: numbe
 
 /**
  * The combat damage the player themselves takes from the attackers nothing blocks (CR 510.1b), by
- * the power these have now; null when nobody attacks the player. Double strike deals it twice
- * (CR 702.4b). A creature that blocks a stack of tokens blocks one of them.
+ * what these assign now: their power, unless the engine says otherwise. null when nobody attacks the
+ * player. Double strike deals it twice (CR 702.4b). A creature that blocks a stack of tokens blocks one of them.
  */
 export function unblockedDamage(view: SeatView, seat: number, blocked: ReadonlySet<string>): number | null {
   let total: number | null = null;
@@ -29,7 +29,7 @@ export function unblockedDamage(view: SeatView, seat: number, blocked: ReadonlyS
     if (!at || !('player' in at) || at.player !== seat) continue;
     const free = (o.many ?? 1) - (blocked.has(o.id) ? 1 : 0);
     const twice = o.rules?.keywords.includes('doubleStrike') ? 2 : 1;
-    total = (total ?? 0) + Math.max(0, o.rules?.pt?.[0] ?? 0) * twice * free;
+    total = (total ?? 0) + Math.max(0, o.rules?.assigns ?? o.rules?.pt?.[0] ?? 0) * twice * free;
   }
   return total;
 }
