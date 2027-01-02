@@ -1,8 +1,9 @@
 // The commentary booth at the table (docs/BOOTH.md): what the server says J.A.R.V.I.S. and Veronica say
-// is shown as a caption. Everyone is sent the same lines at the same moment. The host opens the booth;
-// whether you see it is yours.
+// is shown as a caption and said aloud. Everyone is sent the same lines at the same moment. The host
+// opens the booth; whether you see and hear it is yours.
 import './booth.css';
 import type { AnyServerMsg, BoothLine, BoothOptions, ClientMsg } from '@proxytable/shared';
+import { createSpeaker, loadVoices, VOICES_PREF, voicesWanted } from '../booth/voices.js';
 import { onLeftRoom, onServerMessage } from '../net/serverBus.js';
 import { getPref, setPref } from '../prefs.js';
 import { h, setText } from './dom.js';
@@ -13,22 +14,28 @@ const NAMES = { jarvis: 'J.A.R.V.I.S.', veronica: 'Veronica' } as const;
 export const CAPTIONS_PREF = 'booth.captions';
 /** Half a beat before her answer: most of the joke. */
 const BEAT_MS = { jarvis: 350, veronica: 750 } as const;
-/** How long a line stays up. */
+/** How long a line stays up, and how long it takes when somebody is reading it to you. */
 const readMs = (text: string): number => 1_400 + text.length * 60;
+const followMs = (text: string): number => 700 + text.length * 42;
 
 export interface Stage {
   /** null: nobody is speaking. */
   show(line: BoothLine | null): void;
+  /** Says it; false at once when there is nothing to hear. */
+  say(line: BoothLine): Promise<boolean>;
   wait(ms: number): Promise<void>;
 }
 
-/** Shows what has come, one after the other. `going` is asked before each line: false, and the rest is dropped. */
+/** Shows and says what has come, one after the other. `going` is asked before each line: false, and the rest is dropped. */
 export async function perform(lines: readonly BoothLine[], stage: Stage, going: () => boolean): Promise<void> {
   for (const [i, line] of lines.entries()) {
     if (i > 0) await stage.wait(BEAT_MS[line.who]);
     if (!going()) break;
     stage.show(line);
-    await stage.wait(readMs(line.text));
+    const read = stage.wait(followMs(line.text));
+    const aloud = await stage.say(line).catch(() => false);
+    await read;
+    if (!aloud) await stage.wait(readMs(line.text) - followMs(line.text));
   }
   stage.show(null);
 }
@@ -103,8 +110,9 @@ registerSettingsSection({
     const switches = boothSwitches();
     body.append(
       switches.element,
+      check('Hear their voices', voicesWanted(), (on) => setPref(VOICES_PREF, on)),
       check('Show what they say', getPref<boolean>(CAPTIONS_PREF, true), (on) => setPref(CAPTIONS_PREF, on)),
-      h('p.muted', null, 'The host of a rules game can put two commentators on it. They say it in writing.'),
+      h('p.muted', null, 'The host of a rules game can put two commentators on it. Their voices are recordings, so names are only written. How loud they are is under Sound.'),
     );
     return switches.destroy;
   },
@@ -121,7 +129,9 @@ registerTableFeature(({ root }) => {
   let round = 0;
   let last: Promise<void> = Promise.resolve();
   const going = (): boolean => !gone && options?.on === true;
+  const speaker = createSpeaker();
   const stage: Stage = {
+    say: (line) => speaker.say(line),
     show(line) {
       caption.hidden = line === null || !getPref<boolean>(CAPTIONS_PREF, true);
       if (!line) return;
@@ -132,11 +142,15 @@ registerTableFeature(({ root }) => {
     wait: (ms) => new Promise((done) => setTimeout(done, ms)),
   };
   const closed = (): void => {
+    // Here by the time there is something to say.
+    if (going() && voicesWanted()) void loadVoices();
     if (going()) return;
     round++;
+    speaker.stop();
     stage.show(null);
   };
   watching.add(closed);
+  closed();
   const off = onServerMessage((m) => {
     if (m.t !== 'booth' || !going()) return;
     const { lines } = m, mine = round;
@@ -146,6 +160,7 @@ registerTableFeature(({ root }) => {
     destroy() {
       gone = true;
       off();
+      speaker.destroy();
       watching.delete(closed);
       caption.remove();
     },
