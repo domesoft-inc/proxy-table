@@ -10,7 +10,7 @@ import { moveHandlers } from './game/moves.js';
 import { disconnect, error, join, log, name, removeSeat, takeMessages, type JoinResult } from './game/seats.js';
 import { shareDeck } from './game/share.js';
 import type { HandObjects, RulesHostFactory, GameCount, RulesWaiting } from './game/rulesApi.js';
-import { randomInt, Refused, type GameState, type Handler } from './game/state.js';
+import { randomInt, Refused, snapshot, type GameState, type Handler } from './game/state.js';
 import { turnHandlers } from './game/turns.js';
 import { FINAL, undoHandlers } from './game/undo.js';
 import { viewFor } from './game/view.js';
@@ -243,7 +243,7 @@ export class Game {
     if (!this.g.seats[seat]) return;
     const raw: unknown = msg;
     if (!v.isObject(raw) || typeof raw.t !== 'string') return error(this.g, seat, 'Malformed message.');
-    const before = structuredClone(this.g.table);
+    const before = snapshot(this.g.table);
     this.g.showedHidden = false;
     try {
       const acted = this.dispatch(seat, raw);
