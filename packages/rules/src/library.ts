@@ -5,7 +5,7 @@
 // anyone; state refers to it by DefKey. Every engine function takes (state, lib, ...).
 import { once } from './asking.js';
 import { withExceptions } from './exceptions.js';
-import { dataSpan, NONBASIC_LAND_TYPES } from './ir.js';
+import { dataSpan, keywordAbility, NONBASIC_LAND_TYPES } from './ir.js';
 import { parseManaCost } from '@proxytable/shared';
 import type { Card, Color, CostSymbol } from '@proxytable/shared';
 import type { AbilityIR, CompiledCard } from './ir.js';
@@ -401,7 +401,32 @@ export function printedValues(state: GameState, lib: CardLibrary, obj: GameObjec
   return obj.pile && own ? mergedValues(obj, own, (part) => ownValues(state, lib, part)) : own;
 }
 
-/** The same of the card, copy or token that is on top. */
+/** The marks (GameObject.designations) of a face-down permanent that has ward {2} (CR 701.58a, 702.168a). */
+export const wardedDown = (obj: GameObject | undefined): boolean => obj?.designations?.some((x) => x === 'cloaked' || x === 'disguised') ?? false;
+export const DOWN_WARD: AbilityIR = keywordAbility('ward', { cost: { mana: [{ kind: 'generic', n: 2 }], parts: [] } });
+
+/** What a face-down permanent or spell is, whatever its card says (CR 708.2): a colorless, nameless 2/2 creature, or what turned it down says it is (708.2a). */
+export const downValues = (as?: GameObject['downAs']): CopiableValues => ({
+  ...NO_VALUES,
+  types: [...(as?.types ?? []), ...(as?.noCreature ? [] : ['creature' as const])],
+  subtypes: as?.subtypes ?? [],
+  power: as?.noCreature ? null : { n: as?.power ?? 2, star: false },
+  toughness: as?.noCreature ? null : { n: as?.toughness ?? 2, star: false },
+});
+
+/**
+ * printedValues as the rest of the game may ask of them: of what lies face down, only what it is face down (CR 708.2, 708.4),
+ * and in any zone but the battlefield and the stack nothing at all (CR 406.3a). What is asked or counted before the layers
+ * run asks this; printedValues is for the card itself (what it costs to turn it up, what its owner sees).
+ */
+export function seenValues(state: GameState, lib: CardLibrary, obj: GameObject): CopiableValues | null {
+  if (!obj.status.faceDown) return printedValues(state, lib, obj);
+  if (obj.zone !== 'battlefield' && obj.zone !== 'stack') return NO_VALUES;
+  const v = downValues(obj.downAs);
+  return wardedDown(obj) ? { ...v, abilities: [DOWN_WARD] } : v;
+}
+
+/** The values of the card, copy or token that is on top. */
 function ownValues(state: GameState, lib: CardLibrary, obj: GameObject): CopiableValues | null {
   if (obj.copyOf) return obj.zone === 'stack' && isPrototyped(obj) ? prototypeValues(obj.copyOf) : ownDoors(lib, obj, obj.copyOf);
   if (obj.tokenDef) return ownDoors(lib, obj, obj.tokenDef.values);

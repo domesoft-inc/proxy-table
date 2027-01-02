@@ -16,11 +16,11 @@ import { once } from './asking.js';
 import type { Color } from '@proxytable/shared';
 import type { LayersModule } from './contracts.js';
 import type { AbilityIR, Comparison, KeywordId, ObjectFilter, Quantity } from './ir.js';
-import { BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHER_SUBTYPES, subtypeStays, tapForMana } from './ir.js';
+import { BASIC_LAND_MANA, LAND_SUBTYPES, OTHER_SUBTYPES, subtypeStays, tapForMana } from './ir.js';
 import { clone } from './clone.js';
 import { laterEnds } from './later.js';
 import type { CardLibrary } from './library.js';
-import { copiedValues, manaValueOf, ownDoors } from './library.js';
+import { copiedValues, DOWN_WARD, downValues, manaValueOf, ownDoors, wardedDown } from './library.js';
 import type { ContinuousEffect, CopiableValues, Derived, DerivedAbility, GameObject, GameState, Layer, Modification, ObjId, Seat } from './state.js';
 import { findObject, hasSubtype, LAYERS, STEPS, tally } from './state.js';
 import type { StaticInfo } from './statics.js';
@@ -99,19 +99,7 @@ export function setCopiable(d: Derived, v: CopiableValues): void {
 
 /** A face-down permanent or spell has only the characteristics of CR 708.2: a colorless, nameless 2/2 creature. */
 export function applyFaceDown(d: Derived, as?: GameObject['downAs']): void {
-  d.name = '';
-  d.manaCost = [];
-  delete d.zeroCost;
-  d.manaValue = 0;
-  d.colors = [];
-  d.supertypes = [];
-  d.types = [...(as?.types ?? []), ...(as?.noCreature ? [] : ['creature' as const])];
-  d.subtypes = [...(as?.subtypes ?? [])];
-  d.power = d.basePower = as?.noCreature ? null : as?.power ?? 2;
-  d.toughness = d.baseToughness = as?.noCreature ? null : as?.toughness ?? 2;
-  d.loyalty = null;
-  d.abilities = intrinsicAbilities(d);   // of a basic land type (CR 305.6)
-  d.keywords = [];
+  setCopiable(d, downValues(as));   // with the mana ability of a basic land type (CR 305.6)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -885,8 +873,8 @@ function afterLayer(state: GameState, layer: Layer, bf: Derived[], retype: Set<O
       const as = state.objects[d.id]?.downAs;
       applyFaceDown(d, as);
       // CR 701.58a, 702.168a: a cloaked or disguised permanent has ward {2} from the start, for later effects to remove.
-      if (state.objects[d.id]?.designations?.some((x) => x === 'cloaked' || x === 'disguised')) {
-        d.abilities = [{ ir: keywordAbility('ward', { cost: { mana: [{ kind: 'generic', n: 2 }], parts: [] } }), origin: { k: 'rule', rule: 'cloak' } }];
+      if (wardedDown(state.objects[d.id])) {
+        d.abilities = [{ ir: DOWN_WARD, origin: { k: 'rule', rule: 'cloak' } }];
         d.keywords = ['ward'];
       }
     }
