@@ -125,7 +125,8 @@ export function sameTarget(a: Target, b: Target): boolean {
 export function symbolText(s: CostSymbol): string {
   switch (s.kind) {
     case 'generic':
-      return '{' + s.n + '}';
+      // (One that only carries the least mana the cost takes says nothing.)
+      return s.n === 0 && s.least !== undefined ? '' : '{' + s.n + '}';
     case 'color':
       return '{' + s.c + '}';
     case 'colorless':

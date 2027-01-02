@@ -263,7 +263,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   const began = castDuringResolution(state, lib, run.you, chosen, { free, anyMana: step.anyMana === true, exile: step.exile === true, copy: step.copy === true, ...(step.instead ? { instead: step.instead } : {}), ...(step.as ? { as: step.as } : {}), ...(step.less ? { less: step.less } : {}), via: run.self, ...faces, ...(part ? { face: part } : {}),
     // "A creature spell from among them": the Aura a card with bestow could be cast as is none (CR 702.103d).
     fits: (d) => {
-      const kinds: ObjectFilter[] = [...(step.what.t === 'each' ? [step.what.filter] : []), ...(step.only ? [step.only] : []), ...(step.mv ? [{ manaValue: [step.mv.cmp, quantity(run, step.mv.n) ?? -1] } as ObjectFilter] : [])];
+      const kinds: ObjectFilter[] = [...(step.what.t === 'each' ? [step.what.filter] : []), ...(step.only ? [step.only] : []), ...(step.mv ? [{ manaValue: [step.mv.cmp, quantity(run, step.mv.n) ?? -1] } as ObjectFilter] : []), ...(step.total !== undefined ? [{ manaValue: ['<=', step.total] } as ObjectFilter] : [])];
       return kinds.every((f) => matchBody(state, { ...f, controller: 'any' }, d, run.you, run.self, filterEnv(run)));
     } },
     (spell) => ({ ...run.t, memo: asJson({ ...memo, sub: 1, scr: { spell, ...(step.copy ? { card: chosen as ObjId } : {}) }, asked: null }) }),

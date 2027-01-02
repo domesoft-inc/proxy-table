@@ -2,6 +2,7 @@
 // graveyard, exile or a hand, and onto or under a library. How a permanent arrives is said after
 // "the battlefield", in any order: tapped, transformed, attacking, and under whose control.
 import type { ObjectFilter, PlayerRef, Ref, StepIR } from '../../ir.js';
+import { SAME_AIM } from '../../ir.js';
 import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -46,6 +47,9 @@ const endMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('put'), endOf, lit('into (your|their) graveyard')), ([, what]): Steps | null => (what.zone || what.end !== 'bottom' ? null : [{ op: 'move', what, to: 'graveyard' }])),
   map(seq(word('put'), endOf, lit('on the bottom of your library')), ([, what]): Steps | null => (what.zone !== 'graveyard' || what.who !== 'you' || what.n !== 1 ? null : [{ op: 'move', what, to: 'library', pos: 'bottom' }])),
 );
+
+/** Every card of a zone, or those of the opponents. */
+const everyones = (zone: 'hand' | 'graveyard', theirs: boolean): Ref => ({ t: 'each', filter: { zone, ...(theirs ? { controller: 'opponent' as const } : {}) } });
 
 export const how: P<How> = map(many(howPart), (parts) => {
   const out: How = {};
@@ -139,11 +143,16 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('exile'), opt(lit('all cards from')), wholeGraveyards), ([, , what]): Steps => [{ op: 'exile', what }]),
   map(seq(word('exile'), opt(lit('all cards from')), theirGraveyard), ([, , what]): Steps => [{ op: 'exile', what }]),
   // "Exile all cards from target player's hand and graveyard", "... from all hands and graveyards": everything that is there.
-  map(seq(word('exile'), opt(lit('all cards from')), whoseHand, word('hand'), opt(lit('and graveyard'))), ([, , who, , both]): Steps => [
-    { op: 'exile', what: { t: 'each', filter: { zone: 'hand' }, of: { t: 'target', i: 0, req: { what: 'player', players: who === 'opponent' ? 'opponent' : 'any', min: 1, max: 1, text: 'target ' + who } } } },
-    ...(both ? [{ op: 'exile' as const, what: { t: 'each' as const, filter: { zone: 'graveyard' as const }, of: { t: 'bound' as const, name: 'player' as const } } }] : [])]),
+  map(seq(word('exile'), opt(lit('all cards from')), whoseHand, word('hand'), opt(lit('and graveyard'))), ([, , who, , both]): Steps => {
+    const whose: Extract<Ref, { t: 'target' }> = { t: 'target', i: 0, req: { what: 'player', players: who === 'opponent' ? 'opponent' : 'any', min: 1, max: 1, text: 'target ' + who } };
+    const all = (zone: 'hand' | 'graveyard', of: Ref): Ref => ({ t: 'each', filter: { zone }, of });
+    // (Both of this very target, whoever else the spell targets or the event was about.)
+    const same: Ref = { ...whose, i: SAME_AIM };
+    return both ? [{ op: 'aim', what: whose }, { op: 'exile', what: { t: 'several', of: [all('hand', same), all('graveyard', same)] } }] : [{ op: 'exile', what: all('hand', whose) }];
+  }),
   map(seq(word('exile'), opt(lit('all cards from')), alt(map(lit("all opponents'"), () => true), map(lit("your opponents'"), () => true), map(word('all'), () => false)), word('hands'), opt(lit('and graveyards'))), ([, , theirs, , both]): Steps =>
-    (['hand', ...(both ? ['graveyard'] : [])] as ('hand' | 'graveyard')[]).map((zone) => ({ op: 'exile', what: { t: 'each', filter: { zone, ...(theirs ? { controller: 'opponent' as const } : {}) } } }))),
+    // (All of them at once: one event for "whenever one or more cards are put into exile".)
+    [{ op: 'exile', what: both ? { t: 'several', of: (['hand', 'graveyard'] as const).map((zone) => everyones(zone, theirs)) } : everyones('hand', theirs) }]),
   // "Exile all creature cards from target player's graveyard."
   map(seq(lit('exile all'), filterPhrase, word('from'), theirGraveyard), ([, f, , what]): Steps | null =>
     (!f.plural || f.f.zone !== undefined || f.f.controller !== undefined || what.t !== 'each' ? null : [{ op: 'exile', what: { ...what, filter: sortFilter({ ...f.f, zone: 'graveyard' }) } }])),

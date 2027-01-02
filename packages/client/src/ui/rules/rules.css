@@ -185,7 +185,7 @@
 @keyframes r-candidate { 50% { box-shadow: 0 0 0 2px var(--pt-accent-2), 0 0 18px 6px rgb(70 203 224 / 80%); } }
 .card.r-selected { box-shadow: 0 0 0 3px var(--pt-gold), 0 0 14px 4px rgb(243 194 79 / 70%); animation: none; }
 /* While the game asks you to pick things on the table, what cannot be picked steps back. */
-.rules-game.r-picking .bf .card:not(.r-candidate, .r-selected, .r-aimable), .rules-game.r-picking .hand-cards .card:not(.r-candidate, .r-selected) { filter: brightness(0.5) saturate(0.6); }
+.rules-game.r-picking .bf .card:not(.r-candidate, .r-selected, .r-aimable, .r-incoming), .rules-game.r-picking .hand-cards .card:not(.r-candidate, .r-selected) { filter: brightness(0.5) saturate(0.6); }
 .card.r-aimable { box-shadow: 0 0 0 2px var(--pt-danger); cursor: crosshair; }
 .card.r-aimed { box-shadow: 0 0 0 3px var(--pt-danger), 0 0 14px 3px rgb(240 96 95 / 70%); }
 .card.r-auto { box-shadow: 0 0 0 2px var(--pt-accent-2); }
@@ -193,6 +193,9 @@
 .card.r-flash { animation: r-flash 0.8s ease-out 2; }
 @keyframes r-flash { 0% { filter: brightness(1.8); } 100% { filter: none; } }
 .card.r-attacking { outline: 2px solid var(--pt-danger); outline-offset: 1px; }
+/* While blockers are chosen: what attacks you stays lit, and its power and toughness are large, also on a small card. */
+.rules-game .bf .card.r-incoming .badge.r-pt { max-width: none; overflow: visible; padding: 0 5px; font-size: 17px; line-height: 21px; }
+.r-incoming-total strong { color: var(--pt-danger); }
 .card.r-blocking { outline: 2px solid var(--pt-accent-2); outline-offset: 1px; }
 .card.r-sick { filter: saturate(0.6); }
 .card.r-phased { opacity: 0.45; }

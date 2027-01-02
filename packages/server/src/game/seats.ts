@@ -64,6 +64,7 @@ export function join(g: GameState, name: string, seatKey?: string, playerId?: st
     mulligans: 0,
     owedBottom: 0,
     looking: [],
+    searching: false,
     revealed: [],
   });
   // An earlier snapshot would not know this seat; drop it rather than restore a table without it.

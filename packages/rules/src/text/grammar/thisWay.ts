@@ -63,24 +63,29 @@ const inThatHand: P<ObjectFilter> = map(seq(noun, opt(seq(word('and'), noun)), a
 });
 
 /** "creature card put into a graveyard this way", "cards put into their graveyard this way": cards, so milled where the text has a mill before it (settleThisWay), and there. */
-const milledThere: P<{ f?: ObjectFilter; plural: boolean }> = (t, i, c) => {
+type There = { f?: ObjectFilter; plural: boolean; yard: 'a' | 'their' | 'your' };
+const milledThere: P<There> = (t, i, c) => {
   const r = noun(t, i, c);
   const last = r && t[r.i - 1];
   const put = r && last?.k === 'word' && (last.w === 'card' || last.w === 'cards') ? putThere(t, r.i, c) : null;
-  return r && put ? { v: r.v, i: put.i } : null;
+  return r && put ? { v: { ...r.v, yard: put.v }, i: put.i } : null;
 };
-const putThere = seq(lit('put into (a|their|your) graveyard'), THIS_WAY);
-const milled = (f: ObjectFilter | undefined): Quantity => withFilter({ result: 'milled' as const, inYard: true as const }, f);
+const putThere: P<There['yard']> = map(seq(lit('put into'), word('a', 'their', 'your'), word('graveyard'), THIS_WAY), ([, whose]) => whose as There['yard']);
+/** (Whose graveyard it was is settled once it is known who did it: settleThisWay.) */
+const milled = ({ f, yard }: There): Quantity => withFilter({ result: 'milled' as const, inYard: yard === 'your' ? 'yours' as const : yard === 'their' ? 'theirs' as const : true as const }, f);
+/** What "you drew": of all the cards drawn your own (CR 121.1). */
+const OWN_DRAWS: Quantity = { result: 'drawn', filter: { controller: 'you' } };
 
 /** "for each creature sacrificed this way", "for each counter removed this way": hooked into quantity.ts forEach. */
 export const forEachThisWay: P<Quantity> = alt<P<Quantity>[]>(
-  map(seq(lit('for each'), milledThere), ([, n]) => (n.plural ? null : milled(n.f))),
+  map(seq(lit('for each'), milledThere), ([, n]) => (n.plural ? null : milled(n))),
   map(seq(lit('for each'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? null : withFilter({ result: of }, n.f))),
   map(seq(lit('for each'), theyDid), ([, n]) => (n.plural ? null : { result: n.of, filter: n.f })),
   map(seq(lit('for each'), inThatHand), ([, filter]) => ({ result: 'revealed' as const, filter })),
   map(seq(lit('for each card type among'), noun, done, THIS_WAY), ([, n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), types: true as const } : null)),
   // "For each card drawn this way", "for each card (you) put into your hand this way", "for each card shuffled into your library this way".
-  map(alt(lit('for each card drawn this way'), lit('for each card you drew this way')), () => ({ result: 'drawn' as const })),
+  map(lit('for each card drawn this way'), () => ({ result: 'drawn' as const })),
+  map(lit('for each card you drew this way'), () => OWN_DRAWS),
   map(seq(lit('for each'), noun, opt(word('you')), lit('put into your hand'), THIS_WAY), ([, n]) => (n.plural ? null : withFilter({ result: 'returned' as const }, n.f))),
   map(seq(lit('for each'), noun, lit('shuffled into your library'), THIS_WAY), ([, n]) => (n.plural ? null : withFilter({ result: 'tucked' as const }, n.f))),
   map(lit('for each player who drew a card this way'), () => ({ result: 'drew' as const })),
@@ -115,10 +120,11 @@ export const amountThisWay: P<Quantity> = alt<P<Quantity>[]>(
     ([, s, , n, of]) => (n.plural ? { ...withFilter({ result: of }, n.f), ...s } : null)),
   // "The greatest number of cards a player discarded this way": of all players the one who discarded most (CR 608.2h).
   map(seq(lit('the greatest number of cards a player discarded'), THIS_WAY), () => ({ result: 'discarded' as const, mostOfOne: true as const })),
-  map(alt(lit('the number of cards drawn this way'), lit('the number of cards you drew this way')), () => ({ result: 'drawn' as const })),
+  map(lit('the number of cards drawn this way'), () => ({ result: 'drawn' as const })),
+  map(lit('the number of cards you drew this way'), () => OWN_DRAWS),
   map(seq(lit('the number of'), noun, opt(word('you')), lit('put into your hand'), THIS_WAY), ([, n]) => (n.plural ? withFilter({ result: 'returned' as const }, n.f) : null)),
   map(seq(lit('the number of'), noun, lit('shuffled into your library'), THIS_WAY), ([, n]) => (n.plural ? withFilter({ result: 'tucked' as const }, n.f) : null)),
-  map(seq(lit('the number of'), milledThere), ([, n]) => (n.plural ? milled(n.f) : null)),
+  map(seq(lit('the number of'), milledThere), ([, n]) => (n.plural ? milled(n) : null)),
   map(seq(lit('the number of'), theyDid), ([, n]) => (n.plural ? { result: n.of, filter: n.f } : null)),
   map(seq(lit('the number of'), nounWhose, done, THIS_WAY), ([, n, of]) => (n.plural ? withFilter({ result: of }, n.f) : null)),
   map(seq(lit('the number of'), opt(counterKind), lit('counters removed'), THIS_WAY), ([, kind]) => removedOf(kind)),
@@ -492,7 +498,7 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
     if (found.length === 0) return s;
     for (const item of found) {
       // "Cards put into a graveyard this way" with nothing milled: what was sacrificed, destroyed or discarded.
-      if (item.kind === 'milled' && item.node.inYard && !seen.has('milled')) { delete item.node.inYard; item.node.result = item.kind = 'died'; }
+      if (item.kind === 'milled' && item.node.inYard && !seen.has('milled')) { if (item.node.inYard !== 'yours') delete item.node.inYard; item.node.result = item.kind = 'died'; }
       const { node, kind, stat } = item;
       if (linked && node.t === 'result' && kind === 'exiled' && node.only === undefined) { delete node.of; node.t = 'linked'; node.key = 'exiled'; continue; }
       // "If a creature is dealt damage this way, it gets +5/+0": "it" is the one the damage was for, so it must be for one.
@@ -502,6 +508,15 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
       }
       const had = seen.get(kind);
       const before = had && had.since <= 1 ? had.steps.slice(-1) : had ? [...had.steps] : [];
+      // "Put into your graveyard", "into their graveyard": whose it was says nothing more where one player did it; of several it is told apart (CR 404.2).
+      if (node.inYard === 'yours' || node.inYard === 'theirs') {
+        const by = (x: StepIR | undefined): unknown => (x as { who?: unknown } | undefined)?.who;
+        const group = (who: unknown): boolean => who === 'eachPlayer' || who === 'eachOpponent';
+        if (node.inYard === 'theirs' && before.some((x) => group(by(x))) && (group(by(s)) || by(s) === 'thatPlayer')) return null;
+        if (node.inYard === 'theirs' || (kind === 'milled' && before.every((x) => by(x) === 'you'))) node.inYard = true;
+      }
+      // "Had a +1/+1 counter put on it this way": that kind was put.
+      if (node.counter !== undefined && !before.every((x) => x.op === 'counters' && !x.kinds && x.kind === node.counter)) return null;
       // "For each +1/+1 counter removed this way" after all counters were: how many of them were +1/+1 counters nobody has counted.
       const counted = kind === 'countersRemoved' ? (node.filter as ObjectFilter | undefined)?.name?.slice(OF_KIND.length) : undefined;
       if (counted !== undefined) {

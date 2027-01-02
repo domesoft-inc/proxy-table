@@ -3,7 +3,7 @@
 //  - One line is one ability (CR 113.2c: paragraph breaks separate abilities), except:
 //  - a bullet line ("• Draw a card.") is a mode of the ability above it (CR 700.2);
 //  - a line wrapped mid-sentence (it starts in lower case and the line above did not end a
-//    sentence) is joined to the line above;
+//    sentence, or the line above ends in a word that no sentence ends with) is joined to the line above;
 //  - a second trigger sentence on one line ("... . When ~ dies, ...") starts a new ability;
 //  - a quotation alone on its line, with or without an attribution, is flavour, not rules;
 //  - on an instant or sorcery (SplitOptions.spell), whose lines are one effect carried out in
@@ -77,6 +77,14 @@ const QUOTE_LINE = /^"[^"]*"\s*(?:[—-]?\s*[A-Z~][\w .'~-]*)?$/;
 // A second trigger sentence, or "~ enters tapped ..." written after a mana ability on the same line.
 // Not "When ... this turn, ...": that sets up a delayed trigger and belongs to the effect before it (CR 603.7b).
 const NEW_TRIGGER = /(?<=[.!])\s+(?=(?:When(?!\s+you\s+do|\s+damage\s+is\s+prevented\s+this\s+way)|Whenever|At the beginning of(?!\s+that\s+(?:turn's\s+end\s+step|combat)\b))\b(?![^.,]*\bthis turn,)|~ enters tapped\b)/;
+
+/** On an instant or sorcery, its own rule about being countered after what it does: it works while the spell waits on the stack (CR 113.6), so it is no instruction. */
+const OWN_COUNTER_RULE = /(?<=[.!])\s+(?=(?:If [^.,]+, )?(?:~|this spell) can't be countered(?: (?:if|as long as) [^.,]+)?\.?$)/i;
+/**
+ * A line that ends in one of these words goes on in the next, whatever that starts with ("you gain" / "1 life", "create a 1/1 white" /
+ * "Soldier creature token"). Only words no sentence ends with: many homemade cards leave out the full stop.
+ */
+const GOES_ON = /(?:\b(?:an?|the|of|to|from|with|and|or|your|their|its|(?<!any )target|another|gains?|loses?|draws?|creates?|puts?|deals?|discards?|gets?|has|have|is|are|whenever|when|if|until)|\bcreates? [\w ]{1,30}? [\dXx]+\/[\dXx]+(?: (?:white|blue|black|red|green|colorless))*)$/i;
 
 /**
  * A trigger sentence that speaks of the sentence before it ("When you sacrifice an Aura this way",
@@ -166,13 +174,13 @@ export function splitAbilities(lines: readonly NormLine[], opts: SplitOptions = 
       last.notes.push(...l.notes);
       continue;
     }
-    if (last && /^[a-z]/.test(text) && last.modes.length === 0 && !/[.:"!]$/.test(last.text) && !/^(?:at the beginning of each|flying|haste|vigilance|trample|reach|menace|lifelink|deathtouch|defender|indestructible|hexproof|shroud|flash|prowess|first strike|double strike|ward|equip|crew)\b/i.test(text)) {
+    if (last && last.modes.length === 0 && (GOES_ON.test(last.text) || (/^[a-z]/.test(text) && !/[.:"!]$/.test(last.text) && !/^(?:at the beginning of each|flying|haste|vigilance|trample|reach|menace|lifelink|deathtouch|defender|indestructible|hexproof|shroud|flash|prowess|first strike|double strike|ward|equip|crew)\b/i.test(text)))) {
       last.text += ' ' + text;
       last.raw += '\n' + l.raw;
       last.reminders.push(...l.reminders);
       continue;
     }
-    const parts = ownSentences(text.split(NEW_TRIGGER).map((p) => p.trim()).filter((p) => p !== ''));
+    const parts = ownSentences(text.split(NEW_TRIGGER).flatMap((p) => (opts.spell ? p.split(OWN_COUNTER_RULE) : [p])).map((p) => p.trim()).filter((p) => p !== ''));
     parts.forEach((p, k) => {
       const piece: Piece = { line: l.line, raw: l.raw, text: p, reminders: k === 0 ? [...l.reminders] : [], modes: [], notes: k === 0 ? [...l.notes] : [] };
       if (k === 0 && l.label !== undefined) piece.label = l.label;

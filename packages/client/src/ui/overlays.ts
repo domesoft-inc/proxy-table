@@ -105,7 +105,8 @@ export class Overlays {
         'Reveal all',
       ),
       spacer: h('span.spacer'),
-      shuffle: h('button.btn.small', { type: 'button', onclick: () => (send({ t: 'closeLook' }), send({ t: 'shuffle' })) }, 'Done and shuffle'),
+      // The shuffle ends the look. Closed first, the log would say the search ended without one.
+      shuffle: h('button.btn.small', { type: 'button', onclick: () => send({ t: 'shuffle' }) }, 'Done and shuffle'),
       done: h('button.btn.small.accent', { type: 'button', title: 'Stop looking; the rest stay where they are', onclick: () => this.closeLook() }, 'Done'),
     };
     const dismiss = (): void => {

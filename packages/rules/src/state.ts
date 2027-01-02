@@ -165,6 +165,8 @@ export interface TokenDef {
   /** With back: values are those of its back face, which is up (CR 707.8a). */
   up?: 'back';
   def: DefKey | null;
+  /** Embalm made it (CR 702.128a): no part of what it is, so a copy of it is none. */
+  embalmed?: true;
 }
 
 /** Where a derived ability comes from; the key a player's "yield" and once-per-turn limits use. */
@@ -424,6 +426,8 @@ export interface GameObject {
   pile?: MergedPart[];
   /** With pile: when the part on top came, among the parts (MergedPart.nth). */
   nth?: number;
+  /** With pile: the id the token on top had by itself (MergedPart.token), where that is not this permanent's own. */
+  topToken?: ObjId;
   /** With pile: the copy effects that were on it before parts merged with it, by their ids, and the last part (MergedPart.nth) there was then. Later parts are on top of or under what the effect makes of it (CR 613.2, 731.2a). */
   copiedAt?: Record<string, number>;
   /** How many times it has mutated (CR 702.140d). */
@@ -453,6 +457,8 @@ export interface MergedPart {
   faceDown: boolean;
   nth: number;
   marks?: string[];
+  /** For a token: the id it had as a permanent of its own, by which it is still known to be the same one (learned.ts). */
+  token?: ObjId;
 }
 
 /**
@@ -613,8 +619,8 @@ export interface StackData {
    * cast (CR 601.2b, 118.9; castWays.ts): another cost, no cost, or by a permission. Absent otherwise.
    */
   way?: CastWay;
-  /** The permanents whose "you may pay 2 life; it costs {G} less" its caster took (CR 118.8, 601.2b; lifeForLess.ts). Absent before the caster has said. */
-  lifeFor?: ObjId[];
+  /** Which offers of "you may pay 2 life; it costs {G} less" its caster took, by their key, one of a stack each (CR 118.8, 601.2b; lifeForLess.ts). Absent before the caster has said. */
+  lifeFor?: string[];
   /** The optional additional costs its caster chose to pay, by their order on the card (CR 118.8, 601.2b). Absent before the caster has said. */
   extras?: number[];
   /**

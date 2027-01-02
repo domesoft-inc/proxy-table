@@ -61,7 +61,7 @@ export function mergeSpell(state: GameState, lib: CardLibrary, obj: GameObject, 
   const copied = obj.stack?.copy?.def ?? null;
   const part: Omit<MergedPart, 'nth'> = obj.kind === 'spellCopy' && obj.copyOf
     // CR 731.2: a copy of the spell is part of it as a token.
-    ? { kind: 'token', card: null, tokenDef: { values: clone(obj.copyOf), def: copied }, copyOf: null, face: 'front', faceDown: false }
+    ? { kind: 'token', card: null, tokenDef: { values: clone(obj.copyOf), def: copied }, copyOf: null, face: 'front', faceDown: false, token: obj.id }
     : { kind: 'card', card: obj.card, tokenDef: null, copyOf: null, face: obj.face, faceDown: false };
   state.zones.stack = state.zones.stack.filter((id) => id !== obj.id);
   delete state.objects[obj.id];

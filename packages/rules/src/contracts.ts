@@ -442,6 +442,8 @@ export interface ObjectRulesView {
   commander: boolean;
   token: boolean;
   attacking: Target | null;
+  /** Of an attacker: the combat damage it assigns, where that is not its power (by its toughness, or none at all, CR 510.1a). Absent otherwise. */
+  assigns?: number;
   blocking: ObjId[];
   attachedTo: Target | null;
   keywords: KeywordId[];

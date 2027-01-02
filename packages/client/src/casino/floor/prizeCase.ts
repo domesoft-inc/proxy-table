@@ -12,6 +12,7 @@ import { H, W } from '../../set/worlds/kit.js';
 import { previewCard } from '../../store/card.js';
 import { preview, type Preview } from '../../store/preview.js';
 import { motionLevel } from '../../ui/motion.js';
+import { clock } from '../prize.js';
 import { DARK, GOLD, make3d } from './kit.js';
 import { fitText, painted } from './paint.js';
 import { live } from './play.js';
@@ -27,10 +28,6 @@ const EVERY = 1 / 20;
 const FAR = 16;
 
 const drawing = (svg: string): string => `data:image/svg+xml,${encodeURIComponent(svg)}`;
-const clock = (ms: number): string => {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((v) => String(v).padStart(2, '0')).join(':');
-};
 
 export interface PrizeCase {
   group: THREE.Group;

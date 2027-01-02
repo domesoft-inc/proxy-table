@@ -388,12 +388,12 @@ const itsControllers: P<Ref> = map(seq(word('each', 'all'), filterPhrase, lit('i
 
 /** "each creature you control", "all other Soldiers", "creatures you control" (as a subject). */
 /** "each creature that had a +1/+1 counter put on it this way", "each artifact that became a creature this way". */
-const eachThisWay: P<Ref> = map(seq(word('each'), filterPhrase, alt<P<'gotCounter' | 'becameCreature'>[]>(
-  map(seq(lit('that had a'), lazy(() => counterKind), lit('counter put on it this way')), () => 'gotCounter' as const),
-  map(lit('that became a creature this way'), () => 'becameCreature' as const),
+const eachThisWay: P<Ref> = map(seq(word('each'), filterPhrase, alt<P<{ of: 'gotCounter'; counter: string } | { of: 'becameCreature' }>[]>(
+  map(seq(lit('that had a'), lazy(() => counterKind), lit('counter put on it this way')), ([, counter]) => ({ of: 'gotCounter' as const, counter })),
+  map(lit('that became a creature this way'), () => ({ of: 'becameCreature' as const })),
 )), ([, f, of]): Ref | null => {
   const { zone, controller, ...only } = f.f;
-  return f.plural || (zone !== undefined && zone !== 'battlefield') || controller !== undefined ? null : { t: 'result', of, only };
+  return f.plural || (zone !== undefined && zone !== 'battlefield') || controller !== undefined ? null : { t: 'result', ...of, only };
 });
 export const eachRef: P<Ref> = alt<P<Ref>[]>(
   eachThisWay,
