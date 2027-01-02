@@ -269,22 +269,46 @@ export function readManaAbility(state: GameState, lib: CardLibrary, d: Derived, 
   if (riders.size > 1) bad('only part of its mana does something when it is spent');
   info.options = options;
   const field = boardPaid(state, lib, d, info, fieldNow);
+  const paid = stateOnceMade(state, d, info);
   if (info.tap && libraryFacts(lib).tapMade) {
     // An effect may ask how much it is ("two or more mana"): applied once X is known (runTask), where it leaves no choice.
-    if (info.x?.made && tappedFor(state, lib, d, Array.from({ length: 100 }, () => 'C' as const), [], field).length > 1) bad('what it produces is something else, or more');
-    const probe = info.x?.made ? tappedFor(state, lib, d, ['C'], [], field) : [];
+    if (info.x?.made && tappedFor(state, lib, d, Array.from({ length: 100 }, () => 'C' as const), [], field, paid).length > 1) bad('what it produces is something else, or more');
+    const probe = info.x?.made ? tappedFor(state, lib, d, ['C'], [], field, paid) : [];
     if (probe.length > 1 || (probe[0] && probe[0].made.join() !== 'C')) bad('what it produces is something else, or more');   // effects/mana.ts does it
-    const ways = new Map(options.flatMap((o, k) => tappedFor(state, lib, d, o, info.given[k], field)).map((w) => [w.made.join(',') + '/' + w.given.join(','), w]));
+    const ways = new Map(options.flatMap((o, k) => tappedFor(state, lib, d, o, info.given[k], field, paid)).map((w) => [w.made.join(',') + '/' + w.given.join(','), w]));
     info.options = [...ways.values()].map((w) => w.made);
     info.given = [...ways.values()].map((w) => w.given);
   }
-  if (hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field);
+  if (hasTapBonus(lib)) addTapBonuses(state, lib, d, info, field, paid);
   return info;
 }
 
 /** The battlefield once the cost is paid, which is when the mana is made (CR 106.12b, 605.3b): without a source that is sacrificed for it. field as the caller has it, undefined for the battlefield as it is. */
 const boardPaid = (state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo, field?: readonly Derived[]): readonly Derived[] | undefined =>
   (info.sacrificeSelf && (libraryFacts(lib).tapMade || hasTapBonus(lib)) ? (field ?? allChars(state, lib, 'battlefield')).filter((o) => o.id !== d.id) : field);
+
+/**
+ * The game as it is once the cost is paid and the mana is made (CR 605.3b), for what the conditions of effects on that mana ask: the source
+ * tapped or gone, its counters, its controller's life. Made only when such a condition is there to be asked. x: the X of the cost.
+ */
+function stateOnceMade(state: GameState, d: Derived, info: ManaAbilityInfo, x = 0): () => GameState {
+  let made: GameState | undefined;
+  return () => {
+    if (made) return made;
+    const obj = findObject(state, d.id);
+    if (!obj) return state;
+    const counters = { ...obj.counters };
+    const add = (kind: string, n: number): void => { const now = (counters[kind] ?? 0) + n; if (now > 0) counters[kind] = now; else delete counters[kind]; };
+    for (const c of info.removeCounters) add(c.kind, -c.n);
+    for (const kind of info.x?.counters ?? []) add(kind, -x);
+    for (const c of info.putCounters) add(c.kind, c.n);
+    const objects = { ...state.objects, [d.id]: { ...obj, counters, status: { ...obj.status, tapped: info.tap || (obj.status.tapped && !info.untap) } } };
+    if (info.sacrificeSelf) delete objects[d.id];
+    const battlefield = info.sacrificeSelf ? state.zones.battlefield.filter((id) => id !== d.id) : state.zones.battlefield;
+    made = { ...state, objects, zones: { ...state.zones, battlefield }, players: state.players.map((p) => (info.life > 0 && p.seat === d.controller ? { ...p, life: p.life - info.life } : p)) };
+    return made;
+  };
+}
 
 /**
  * Whether any card of the game has such an ability at all: the battlefield is only searched when
@@ -301,8 +325,8 @@ function hasTapBonus(lib: CardLibrary): boolean {
  * offers, and payment counts it. It is the other permanent's mana: not snow, and no rider of the land's.
  * field: the characteristics of the battlefield, when the caller reads many lands and has them already.
  */
-function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo, field?: readonly Derived[]): void {
-  for (const { rule, src, controller, source } of manaRules(state, lib, 'tapBonus', field)) {
+function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: ManaAbilityInfo, field?: readonly Derived[], paid?: () => GameState): void {
+  for (const { rule, src, controller, source } of manaRules(state, lib, 'tapBonus', field, paid)) {
     if (!info.tap && !rule.anyWay) continue;
     const host = src ? findObject(state, src.id)?.attachedTo : undefined;
     if (rule.on === 'enchanted' ? !(host && 'obj' in host && host.obj === d.id) : rule.on !== 'each' && controller !== d.controller) continue;
@@ -798,14 +822,14 @@ export function runTask(state: GameState, lib: CardLibrary, t: Task): void {
       return;
     }
     produce = options.flatMap((o, j) => Array.from({ length: picked[j] ?? 0 }, () => o).flat());
-    if (info.tap) produce = tappedFor(state, lib, d, produce, [], boardPaid(state, lib, d, info))[0]?.made ?? produce;
+    if (info.tap) produce = tappedFor(state, lib, d, produce, [], boardPaid(state, lib, d, info), stateOnceMade(state, d, info, x ?? 0))[0]?.made ?? produce;
   } else if (!made) {
     // The amount does not depend on X ("Remove X counters: Add {C}"): the one thing it adds.
     produce = (info.options[0] ?? []).slice(0, (info.options[0]?.length ?? 0) - (info.bonusFrom?.[0]?.length ?? 0));
   }
   // Built as any other ability's mana is, with what other permanents add to it (CR 605.4a).
   const full: ManaAbilityInfo = { ...info, options: [produce], given: [info.given[0] ?? []], bonusFrom: [] };
-  if (hasTapBonus(lib)) addTapBonuses(state, lib, d, full, boardPaid(state, lib, d, info));
+  if (hasTapBonus(lib)) addTapBonuses(state, lib, d, full, boardPaid(state, lib, d, info), stateOnceMade(state, d, info, x ?? 0));
   // "An additional two mana in any combination of colors": whoever adds it says which (CR 106.1a), as where the amount is known from the start.
   if (full.options.length > 1 && way === null) {
     ask(state, makePrompt(state, {

@@ -847,6 +847,8 @@ function checkParts(
   const counters: { on: ObjId; kind: string; n: number }[] = [];
   const put: { kind: string; n: number }[] = [];
   const taken = new Set<ObjId>();
+  /** What the payer named, or the cost itself does, for its other parts: nothing of that is there to be taken at random. */
+  const said = new Set<ObjId>(cost.parts.flatMap((part, i) => (!namesObjects(part) || part.random ? [] : [...(chosen[i] ?? []), ...[theOne(state, part, source)].filter((id) => id != null)])));
   let life = 0;
   let energy = 0;
   let mill = 0;
@@ -918,7 +920,7 @@ function checkParts(
       objs = candidatesFor(state, lib, seat, part, source);
     } else if (part.random) {
       // Which of them is settled as the cost is paid (payCost); here only that there are enough.
-      objs = candidatesFor(state, lib, seat, part, source).filter((id) => !taken.has(id)).slice(0, n);
+      objs = candidatesFor(state, lib, seat, part, source).filter((id) => !taken.has(id) && !said.has(id)).slice(0, n);
       if (objs.length !== n) return refuse('There are not enough cards in your hand to discard.');
     } else {
       objs = [...(chosen[i] ?? [])];
@@ -1653,13 +1655,13 @@ function choosingParts(cost: CostIR, x: number | null, who: { state: GameState; 
  *   3  take the answer and pay; a payment that fails pays nothing and asks again as 2.
  */
 export const runTask: TaskRunner<'pay'> = (state, lib, asked) => {
-  const t = asksValueX(asked.cost) ? { ...asked, cost: atX(asked.cost, contextOf(state, asked).x) } : asked;
-  if (!findObject(state, t.obj)?.stack) {
+  if (!findObject(state, asked.obj)?.stack) {
     // What was being paid for is gone (a fix took it off the stack): nothing is paid. An answer
     // already given is taken, so that nobody waits for it (agenda.ts).
-    if (t.stage > 0 && state.pending && state.pending.answers.every((a) => a !== null)) takeAnswers(state);
+    if (asked.stage > 0 && state.pending && state.pending.answers.every((a) => a !== null)) takeAnswers(state);
     return;
   }
+  const t = asksValueX(asked.cost) ? { ...asked, cost: atX(asked.cost, contextOf(state, asked).x) } : asked;
   const ctx = contextOf(state, t);
   const sd = getObject(state, t.obj).stack;
   if (!sd) throw new Error('pay: ' + t.obj + ' is not on the stack');
