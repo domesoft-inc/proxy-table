@@ -42,7 +42,7 @@ describe('the rules table', () => {
   it('shows the turn, its step and whose move it is, and one big Pass button that Space also presses', () => {
     const t = open(playable);
     const dock = t.dock();
-    expect(dock.textContent).toContain('Turn 3');
+    expect(dock.textContent).toContain('Turn 2');
     expect(dock.textContent).toContain('Your turn');
     expect(dock.textContent).toContain('You have priority');
     expect(dock.find('step name', (el) => el.className === 'r-stepname').textContent).toBe('Main 1');

@@ -315,8 +315,10 @@ export function adaptView(room: PlayerView, view: SeatView, opts: AdaptOptions =
   const libraries = view.revealed.filter((o) => o.zone === 'library').reverse();
   const looking = libraries.filter((o) => o.owner === viewer);
   const shown = [...view.revealed.filter((o) => o.zone !== 'library'), ...libraries.filter((o) => o.owner !== viewer)];
+  const monarch = view.players.findIndex((p) => p.monarch);
   return {
     seat,
+    ...(monarch < 0 ? {} : { monarch }),
     started: true,
     turn: { activeSeat: view.turn.active, phase: STEP_PHASE[view.turn.step] ?? 'Main1', number: Math.max(1, view.turn.number) },
     players,

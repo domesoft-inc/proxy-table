@@ -435,7 +435,9 @@ export class CardElements {
       const toStack = m.zone === 'battlefield' ? stacks.get(el) : undefined;
       // In a rules game every card has a menu: its actions and the fixes, whoever owns it.
       if (ui.rules) openMenu(e.clientX, e.clientY, withStack(withSplit(rulesCardMenu(ui, m.card, m.zone), inPile), toStack));
-      else if (m.mine) {
+      else if (!m.mine) {
+        if (m.zone === 'battlefield') openMenu(e.clientX, e.clientY, [{ header: m.card.ref?.name ?? 'Face-down card' }, pingEntry(ui, m.card.iid)]);
+      } else {
         const pile = inPile;
         // Every card menu starts with the card's name; a pile's own section follows it.
         const own = cardMenu(ui, m.card, m.zone);
@@ -607,6 +609,11 @@ function dropCard(current: Ui, zone: Zone, iid: string, from: unknown, shift: bo
 }
 
 /** The right-click menu for one of the viewer's own cards. */
+/** Points the card out to the whole table. */
+export function pingEntry(ui: Ui, iid: string): MenuEntry {
+  return { label: 'Ping this card', action: () => void ui.send({ t: 'pingCard', iid }) };
+}
+
 export function cardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
   const data = lookup(ui.index, card);
   const iid = card.iid;
@@ -614,6 +621,7 @@ export function cardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
   const entries: MenuEntry[] = [{ header: `${card.ref?.name ?? 'Face-down card'} · ${ZONE_LABEL[zone]}` }];
 
   if (zone === 'battlefield') {
+    entries.push(pingEntry(ui, iid));
     entries.push({ label: card.tapped ? 'Untap' : 'Tap', action: () => ui.send({ t: 'tap', iid, tapped: !card.tapped }) });
     entries.push({ label: 'Attach to…', action: () => startAttach(iid, card.ref?.name ?? 'the face-down card') });
     if (card.attachedTo !== undefined) entries.push({ label: 'Take it off', action: () => ui.send({ t: 'attach', iid, to: null }) });

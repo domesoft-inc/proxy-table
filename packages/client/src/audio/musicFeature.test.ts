@@ -1,4 +1,4 @@
-import type { PlayerView } from '@proxytable/shared';
+import { undoLine, type PlayerView } from '@proxytable/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emitServerMessage } from '../net/serverBus.js';
 import type { TableFeature } from '../ui/tableFeatures.js';
@@ -38,6 +38,51 @@ function setup(start: PlayerView, watcher: Partial<Watcher> = {}) {
 
 const FULL: [number, number, number] = [40, 40, 40];
 const POV = { name: 'Ann', shared: false };
+
+describe('the music of a rules game', () => {
+  const creature = { id: 'a1', target: { player: 0 } };
+  const rules = (status: string[], attackers: unknown[]) =>
+    ({ seat: 0, view: { players: status.map((s) => ({ status: s })), turn: {}, combat: { attackers } } });
+  /** A four-player table on the given turn. */
+  const at = (number: number, log: string[] = []): PlayerView =>
+    ({
+      started: true, seat: 0, log, turn: { number, phase: 'Main1', activeSeat: 0 }, settings: { startingLife: 40 },
+      players: [0, 1, 2, 3].map((seat) => player(seat, 'P' + seat, 40)),
+    }) as unknown as PlayerView;
+  const table = (status = ['playing', 'playing', 'playing', 'playing']) => {
+    const t = setup(at(1));
+    const play = (next: PlayerView, attackers: unknown[]): void => {
+      (t.ui as unknown as { rules: unknown }).rules = rules(status, attackers);
+      t.update(next);
+    };
+    return { ...t, play };
+  };
+  const three = [1, 2, 3].map((n) => ({ ...creature, id: 'a' + n }));
+
+  it('does not count attackers again when an undo brings them back', () => {
+    const t = table();
+    t.play(at(1), [creature]);
+    const once = t.mood().level;
+    for (let i = 0; i < 5; i++) {
+      t.play(at(1), []);
+      t.play(at(1, Array(i + 1).fill(undoLine('P0'))), [creature]);
+    }
+    expect(t.mood().level).toBe(once);
+    t.feature.destroy!();
+  });
+
+  it('cools by the players still in the game', () => {
+    const four = table();
+    const two = table(['playing', 'playing', 'lost', 'lost']);
+    for (const t of [four, two]) {
+      t.play(at(1), three);
+      t.play(at(4), []);
+    }
+    expect(two.mood().level).toBeLessThan(four.mood().level);
+    four.feature.destroy!();
+    two.feature.destroy!();
+  });
+});
 
 describe('the music of someone watching', () => {
   beforeEach(() => void vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] }));

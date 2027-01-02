@@ -179,9 +179,9 @@ export async function showNewsAfterUpdate(atHome: () => boolean = () => true): P
  * as if they had closed it: the game is already saved.
  */
 export async function showScoreboardLater(receipt: Receipt, done: () => void, result: GameResult, index: CardIndex, practice = false): Promise<void> {
-  const { stats, mvp, seconds, table } = result;
+  const { stats, advanced, mvp, seconds, table } = result;
   // The backs as they are now: the seats may have changed by the time the code arrives.
-  const match: Omit<MatchReport, 'card'> = { stats, mvp, seconds, table, backs: table.map((_, seat) => backOf(seat)), ...(result.gameId ? { gameId: result.gameId } : {}), ...(practice ? { practice } : {}) };
+  const match: Omit<MatchReport, 'card'> = { stats, ...(advanced ? { advanced } : {}), mvp, seconds, table, backs: table.map((_, seat) => backOf(seat)), ...(result.gameId ? { gameId: result.gameId } : {}), ...(practice ? { practice } : {}) };
   try {
     const [{ showScoreboard }, { mvpCard }] = await Promise.all([import('./progress/scoreboard.js'), import('./progress/mvpCard.js')]);
     showScoreboard(receipt, done, { ...match, card: mvpCard(index, mvp) });

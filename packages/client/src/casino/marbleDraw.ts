@@ -901,6 +901,11 @@ export function createPainter(canvas: HTMLCanvasElement): Painter {
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
+        // A finished race may be painted only this once more: the camera goes straight to where it belongs.
+        if (race.winner !== null) {
+          camera = null;
+          zoom = 1.25;
+        }
       }
       // Thousands of tiny stamps are not worth the finest smoothing.
       g.imageSmoothingQuality = race.count > 400 ? 'low' : 'high';

@@ -345,6 +345,18 @@ next game does it. A level that adds a challenge to your board says so there too
 - **Experience receipt:** your XP added up line by line, any win streak, and your Pizza Roll payout.
 - **Match statistics:** damage, spells, creatures, cards, turns and mana. A gold **+XP** tag marks the
   numbers that add to your match score. The other numbers are just for bragging.
+- **Advanced Statistics:** the button under the match statistics opens more than 200 further numbers, in
+  sections: card awards, firsts, combat, mana, luck, and you against each opponent. The ones
+  that stood out pay bonus XP, listed under **Bonus XP** beside your other XP. The
+  desktop app saves them to the group's Google Drive after each game and keeps no copy on your computer
+  once they are there. Without internet they wait and go up later.
+
+XP is for playing. A game that ends before one whole turn gives nothing, nor does one in which you never
+played a card, attacked or used an ability. If a **Fix…** decided it (someone ended the game by hand, you
+took half your own life or more that way and lost, or did it to a computer player and won), you are paid for
+last place and for what you did, with no win, streak or bonus XP, and winning bets only give their stake
+back. Bonus XP asks that you played on about half of your turns; conceding gives none for coming through
+unharmed.
 
 "Mana made" counts mana your cards produced. "Your longest turn" includes the time others spent
 answering during it. A free table has no end and no rules to count with, so it has no results screen.
@@ -623,6 +635,9 @@ nobody hosting.
 - **Start:** 7 cards each, a random first player, and the starting life chosen in the waiting room.
 - **Mulligan:** the button above your hand. You draw 7 new cards, then drag as many cards as you have
   mulligans onto your library to put them on the bottom.
+- **Turn number:** the bar at the bottom right counts turns of the whole table: **Turn 2** begins when
+  everyone has had one turn. Hold the mouse over it to see the number of turns for everybody, which is
+  what the log counts.
 - **Turns:** the active player clicks the phase names or **Next**, and **Pass turn** to finish. The next
   player's cards untap and they draw, unless that was turned off in the settings.
 - **Play a card:** drag it from your hand to the battlefield, or double-click it.
@@ -673,7 +688,7 @@ nobody hosting.
 - Battlefields are sorted into rows: creatures in front, other permanents, lands at the back. Identical
   cards share one **pile** with a number (**×3**); click the number to spread them out, Shift-click the
   pile to tap or untap all of them, or right-click for **Tap all**. Hold the pointer over the number for a
-  reminder. To break one pile up, right-click it and choose **Split into single cards**. Copies with
+  reminder. To break one pile up, right-click it and choose **Split into single cards**. How you split or stack your own cards is what the other players and watchers see too. Copies with
   the same counters that are tapped alike can be stacked by hand: right-click one and choose **Stack all
   identical copies**. Tokens of one name share a pile whatever their art. To never have piles, untick **Stack identical cards into one pile** under **Settings**, **Gameplay**.
 - **Several cards at once:** hold **Ctrl** and click each card (a click on a pile takes all of it). Then
@@ -708,7 +723,10 @@ nobody hosting.
 - There is quiet music on the home screen and in the deck editor, and a lighter tune while you wait
   in a room for the game to start. In a game it plays one of eight songs,
   and everyone in the room hears the same one, watchers too (a game against the computer picks its own
-  at random). It starts calm and grows more dramatic when there are attacks, big hits or lots of cards heading to graveyards and exile, then settles again. A heartbeat
+  at random). It starts calm and grows more dramatic as cards hit the table and there are attacks,
+  hits and cards heading to graveyards and exile, then settles again over about one round of the table.
+  It stays tense once a player is down to half the starting life or the game reaches its seventh turn,
+  and stays in battle once a player is down to a quarter. A heartbeat
   joins at 5 life or less (or when poison or commander damage is nearly fatal), and at 0 or less, while
   you are still in the game, the music turns heavenly. If you are watching, you hear what the player you
   are watching hears. It may start only after your first click. **Music** in **Settings** > **Display and Sound** has its own volume and
@@ -1059,7 +1077,11 @@ The gear button (**Settings**) has three tabs:
     tapping, untapping and highlights move) or **Off**. If your computer is set to reduce motion, it
     starts at Off. The app remembers your choice.
   - **Layout:** fold the side panel away, and **Reset layout**.
-  - **Playmat:** pick a built-in mat or use your own picture.
+  - **Playmat:** pick a built-in mat or use your own picture. It can be a moving one: a GIF or an
+    animated WebP of up to 4 MB, no more than 1080 pixels wide or tall. A still picture can be any
+    size up to 20 MB, because it is shrunk for you; a moving one is sent to the others as it is, so it
+    may take a few seconds to show up for them. With **Motion** set to **Minimal** or **Off** you see
+    one still frame.
 - **Display and Sound:** **Fill the screen** (press Esc to come back), the volumes, and your own sound
   files. The sounds include **Your turn starts** and, in a rules game, a softer chime for **The table
   needs you on another turn** (when the game waits on you during someone else's turn).
@@ -1067,6 +1089,15 @@ The gear button (**Settings**) has three tabs:
 - **Ring a bell:** the 🔔 on another player's name plate chimes for them and flashes their plate, to get
   their attention. A message says who rang. You can ring once every five seconds. Watchers cannot ring.
   A rude, mean or evil computer player rings yours over and over, and the notice says which one and why (you are slow, or you insulted it). Ring a computer player's bell and it answers in the chat; turning **Bot chat** off stops it.
+- **Ping a card:** right-click any card on the battlefield, yours or anyone's, and choose **Ping this
+  card**. It chimes and flashes on everyone's screen for a few seconds and the log says which card it was.
+- **Time taken:** beside each name, ⏱ counts how long the game has been waiting on that player: at the
+  free table during their turn, in a rules game whenever they have something to decide. It stops while
+  nobody is connected.
+- **The monarch (free table):** the small crown beside a name makes that player the monarch, and takes
+  the crown from whoever had it. Click the lit crown to take it off. Each takes two
+  clicks, so that a stray one does nothing: the first asks **Sure?**. Everyone sees the crowning, and a
+  stolen crown flies to its new owner. The free table does not draw the monarch's card for you.
 - **Big plays:** when someone else puts a card onto the battlefield (or, in a rules game, casts a
   spell), it is shown large for a moment. Lands, tokens and face-down cards are left out. Turn it off
   under **Settings, Display and Sound, Big plays**.
@@ -1086,7 +1117,7 @@ Drag the borders between panels to resize them. Opponents' hands show as card ba
 **Attack** tells an opponent you are attacking them.
 Command Tower and similar cards count your commander's colours. A token you send to exile plays the exile
 sound. Your playmat picture is held by the host only while someone in the room is connected: your app
-sends it again each time you join. Each room may hold about 1.4 MB of playmat pictures.
+sends it again each time you join. Each room may hold about 22 MB of playmat pictures.
 
 ## Known issues
 
@@ -1143,33 +1174,54 @@ says so if that folder has no `index.html`. Files whose names start with a dot, 
 that folder, are not served.
 
 Two limits have no setting here yet: the 5 minutes for a one-player game, and how much of the 64 MB
-allowance for playmat pictures one room may use (about 1.4 MB).
+allowance for playmat pictures one room may use (about 22 MB).
 
 An unexpected error is written in the window and the program keeps running, so games are not lost. If a
 game then misbehaves, close the window and start again.
 
-## Wagers on your games
+## The Bookie Zone: betting on your games
 
-Once the **Sportsbook** has dropped (your first finished game from level 1), in an online game a **Wagers** icon sits at the left of the waiting room. Click it to open the
-**Sportsbook**, and click it again to put it away; it stays the way you left it. Bet your own Pizza Rolls
-before the game starts; nobody else's are touched. People watching the game can bet too, if they join
-to watch before it starts and have the Sportsbook themselves. A winning bet also earns XP, a tenth of
-the Pizza Rolls it pays, so watching can level you up too.
+Your first finished game from level 1 unlocks the **Sportsbook**. From then on you can bet Pizza Rolls in the
+**Bookie Zone**, a den run by a goblin with too many teeth. In an online game it opens by itself once
+everyone has a deck and is ready. You have **two minutes**; the game starts sooner when everyone has
+locked in. The host can switch the zone off in the room's **Game settings**.
 
-1. Type how many Pizza Rolls to stake: any amount you have, or **All in** for the lot.
-2. Click any outcome. You can place as many as 20 bets, of as many kinds as you like.
-3. Take any bet back with **✕** and place another, as often as you like, until the game starts.
-4. When the game starts, your bets are locked. Leaving a game before it is decided loses them.
+1. Click any outcome to put it on your **bet slip**. You can bet on anyone at the table, also against
+   yourself. The box at the top searches every bet.
+2. Choose **Parlay** or **Singles**. Singles are separate bets. A parlay puts 2 to 10 picks on one stake:
+   all of them must come in, and the pay multiplies, with no top limit. Once you
+   have a pick, the bets it already settles turn gray: with exactly 24 life, every range of that player's life;
+   with 10 to 19 tokens, "made 20 or more". Picks that only go together, such as many spells and many in
+   one turn, can share a parlay and pay a little less. Singles have no such limit.
+3. Type a stake, or use **+25**, **+100** or **All in**, and place it. You can have 20 bets on a game.
+   **✕** takes one back until you lock in or the time runs out.
+4. Press **Lock in my bets**. **Change my mind** undoes that while there is still time.
 
-- **The match:** who wins, who ends with the most life, how many rounds and how long it takes.
-- **Players:** a player's life at the end (a range or the exact number) and how many cards they draw.
-- **Battle stats** (rules tables only): spells, lands, damage, biggest hit, attacks, creatures lost,
-  tokens and life gained.
+**Play without betting** skips it all, and a knight has something to say about that. Bets you had already
+placed come back, and the others see that you refused to gamble. **Back to room** takes everyone back to
+the waiting room and gives back every bet. Once the game has started bets are locked, and leaving a game
+before it is decided loses them. People watching can bet too, if they join before the game starts.
+
+- **The match:** who wins, how many rounds, how long it takes, and what the whole table adds up to.
+- **Players:** life at the end, how they go out, who draws first blood, yes-or-no moments and more.
+- **Battle stats:** damage, attacks, spells, tokens, mana, draws and most other numbers of the results screen.
+- **Grudges:** what one player does to another.
+- **Unhinged:** the longest shots on the board.
+- **Parlays:** ready-made ones from the bookie.
+- **Decks:** each deck's mana curve and what it holds, in numbers. It never names the cards.
+
+Most bets need a rules table. A free table has fewer, because nothing there counts the plays.
+
+A winning bet also earns XP, a tenth of the Pizza Rolls it pays, with no limit.
+
+At least one whole turn has to be played. If the game ends before that, every bet is called off: your
+Pizza Rolls come back and no bet gives XP. Bonus XP needs that one turn too.
 
 Each outcome shows its chance, what it multiplies your stake by and what you would win. The odds come
-from the games your profile remembers, so early on they are mostly a plain guess. A bet nobody can
+from everyone's earlier games and from what is in the decks, so early on they are mostly a plain guess.
+In the desktop app your earlier games are read from the group's Google Drive. A bet nobody can
 judge (for example the figures of a computer player) gives your stake back.
 
 A rules game settles your bets by itself, and the end screen adds them to your Pizza Roll payout:
-what you won or lost, and what the game came to altogether, which can be less than nothing. At the free table, click the **wagers locked** button at
-the bottom left after everyone's second turn, press **The game is over** and say who won.
+what you won or lost, and what the game came to altogether, which can be less than nothing. Your bets do not show
+while you play. At the free table, a **Settle wagers** button comes up at the bottom left after everyone's second turn: click it, press **The game is over** and say who won.

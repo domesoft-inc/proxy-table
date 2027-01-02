@@ -932,6 +932,11 @@ export interface TurnState {
    * say, until it moves on with a pass of its own (or the step ends).
    */
   held?: Seat;
+  /**
+   * What makes turn.number count whole rounds of the table: one more for each turn passed by (a
+   * player who left, a skipped turn), one less for each extra turn; absent while that is nothing.
+   */
+  offset?: number;
   /** While it is day or night, from the start of a turn to its check in the untap step (CR 502.2): how many spells the player of the turn before cast in it. */
   castBefore?: number;
   /** Seats with extra turns waiting, next first (CR 500.7). */

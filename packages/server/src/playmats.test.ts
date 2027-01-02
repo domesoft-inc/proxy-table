@@ -1,7 +1,7 @@
 // Playmats: sent to the other players only, never inside a state, within size, rate and memory limits.
 import { describe, expect, it } from 'vitest';
 import { PLAYMAT_LIMITS, type Playmat } from '@proxytable/shared';
-import { pngUrl } from '../../shared/src/playmatSamples.js';
+import { animatedWebpUrl, gifUrl, pngUrl, webpUrl } from '../../shared/src/playmatSamples.js';
 import { PlaymatBudget } from './playmats.js';
 import { boot, connect, eventually, peer, registry, seated, type TestClient } from './testkit.js';
 
@@ -29,6 +29,35 @@ describe('playmats over websockets', () => {
     expect(mats(a)).toEqual([]);
     expect(a.errorsSince()).toEqual([]);
     for (const c of [a, b]) for (const m of c.of('state')) expect(JSON.stringify(m)).not.toContain('data:image');
+  });
+
+  it('takes moving pictures up to 4 MB, and only moving ones above the still limit', async () => {
+    const server = await boot();
+    const a = await seated(server, 'ABCD', 'Ann');
+    const b = await seated(server, 'ABCD', 'Bob');
+    mat(b, null);
+    const image = (data: string): Playmat => ({ kind: 'image', data, fit: 'cover' });
+    mat(a, image(gifUrl(100, 100, PLAYMAT_LIMITS.maxMovingBytes)));
+    mat(a, image(animatedWebpUrl(100, 100, PLAYMAT_LIMITS.maxMovingBytes)));
+    await b.until(() => mats(b).length === 2, 'both moving mats');
+    mat(a, image(webpUrl(100, 100, PLAYMAT_LIMITS.maxImageBytes + 3)));
+    mat(a, image(gifUrl(100, 100, PLAYMAT_LIMITS.maxMovingBytes + 3)));
+    await a.until(() => a.errorsSince().length === 2, 'two refusals');
+    await b.sync();
+    expect(mats(b)).toHaveLength(2);
+  });
+
+  it('does not drop a joiner who is sent a table full of the largest mats', async () => {
+    const server = await boot();
+    const big: Playmat = { kind: 'image', data: gifUrl(100, 100, PLAYMAT_LIMITS.maxMovingBytes), fit: 'cover' };
+    for (const name of ['Ann', 'Bob', 'Cat']) {
+      const c = await seated(server, 'ABCD', name);
+      mat(c, big, true);
+      await c.sync();
+    }
+    const d = await seated(server, 'ABCD', 'Dan');
+    mat(d, null);
+    await d.until(() => mats(d).length === 3, 'all three mats');
   });
 
   it('gives late joiners and returning players every mat', async () => {

@@ -431,6 +431,7 @@ const viewNow: ViewModule['viewFor'] = (state, lib, seat) => {
     turn: {
       number: state.turn.number, active: state.turn.active, step: state.turn.step, priority: state.turn.priority,
       ...(state.turn.held !== undefined ? { held: state.turn.held } : {}),
+      ...(state.turn.offset !== undefined ? { offset: state.turn.offset } : {}),
       ...(state.turn.extra || state.turn.extraPhase ? { extra: { ...(state.turn.extra ? { turn: true as const } : {}), ...(state.turn.extraPhase ? { phase: true as const } : {}) } } : {}),
     },
     ...(state.dayNight ? { dayNight: state.dayNight } : {}),

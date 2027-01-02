@@ -238,7 +238,7 @@ describe('a rules room over WebSockets', () => {
     const again = await connect(server);
     expect(await again.join('BACK', 'Bob', b!.seatKey)).toMatchObject({ t: 'seat', seat: 1 });
     await again.until(() => of(again, 'rulesView').length > 0, 'the view');
-    expect(again.msgs.map((m) => m.t)).toEqual(['seat', 'room', 'state', 'rulesSummary', 'rulesReport', 'rulesView']);
+    expect(again.msgs.map((m) => m.t)).toEqual(['seat', 'room', 'clocks', 'state', 'rulesSummary', 'rulesReport', 'rulesView']);
     expect(rv(again)).toMatchObject({ v, view: { viewer: 1, v } });
   });
 

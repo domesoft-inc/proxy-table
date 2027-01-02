@@ -142,7 +142,9 @@ export function openPlinko(root: HTMLElement, onClose: () => void, machine?: Mac
   }
 
   async function release(bet: number): Promise<void> {
-    const came = await act({ k: 'plinko', bet });
+    // The profile has already paid for the balls still falling, which the player has not seen yet.
+    const unseen = balls.reduce((sum, b) => sum + b.result.win, 0);
+    const came = await act({ k: 'plinko', bet, unseen });
     waiting -= 1;
     if (room.closed) return;
     const result = came.drop;

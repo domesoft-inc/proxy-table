@@ -44,7 +44,7 @@ const STEPS = 60;
 /** Every card name the game can hold matches this, and no name is a prefix of another. */
 const NAME = /S\d[NKF]\d\d\d/g;
 /** What a watcher of a manual room may be sent at all. */
-const SPECTATOR_TYPES = new Set(['spectator', 'room', 'state', 'log', 'cue']);
+const SPECTATOR_TYPES = new Set(['spectator', 'room', 'state', 'log', 'cue', 'clocks']);
 
 /** The number is the name, so that a printing sent for a hidden card is found as well as its name. */
 const ref = (name: string): CardRef => ({ name, set: 'PRP', num: name });
@@ -142,6 +142,8 @@ function runSequence(seed: number, counts: Counts, leak?: (room: Room) => void):
         const frame = JSON.stringify(msg);
         if (!SPECTATOR_TYPES.has(msg.t)) return fail('a ' + msg.t + ' message');
         if (frame.includes('seat-key-')) return fail('a seat key');
+        // The players' times: numbers by seat, and nothing else.
+        if (msg.t === 'clocks' && !/^\{"t":"clocks","ms":\[[\d,]*\],"running":\[[\d,]*\]\}$/.test(frame)) return fail('more than times in a clocks message');
         if (msg.t === 'state') {
           counts.states += 1;
           const view: PlayerView = msg.view;

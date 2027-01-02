@@ -16,8 +16,8 @@ import { listenForF11 } from './ui/fullScreen.js';
 import { isDesktopApp, setKnownHosts } from './net/serverAddress.js';
 import { createSeatStore } from './net/seatStore.js';
 import { startCosmetics } from './store/apply.js';
-import { hasCasino, hasStoreKey, itemEntry } from '@proxytable/shared';
-import { browserBacking, onProfile, noteBotGame, openProfile, payGameSaved, practiceReceipt, profile, profileState, type ProfileBacking } from './progress/profile.js';
+import { draftsWaiting, hasCasino, hasStoreKey, itemEntry } from '@proxytable/shared';
+import { browserBacking, onProfile, myPlayerId, noteBotGame, openProfile, payGameSaved, practiceReceipt, profile, profileState, type ProfileBacking } from './progress/profile.js';
 import { button, challengeBoard, make, xpBar } from './progress/ui.js';
 import { testLevels } from './progress/testLevels.js';
 import { onSpectatorResult, shareReceipt } from './progress/social.js';
@@ -55,8 +55,13 @@ export function progression(openShop: () => void, openDeckEditor: () => void) {
   return {
     storeLocked: () => !hasStoreKey(profile()),
     paid(result: Parameters<typeof payGameSaved>[0], done: () => void, index: CardIndex): void {
+      // The room tells it again to whoever comes back. Sent again, an old game would be the newest in Drive.
+      const again = profile().paidGames.includes(result.gameId);
       // Shown once saved: another open copy of the app may have changed what the game pays, or have paid it.
       void payGameSaved(result).then((receipt) => {
+        // An ending that replaces one paid before may pay nothing, and still takes that one's place in Drive.
+        const player = receipt || (result.supersedes !== undefined && !again) ? myPlayerId() : undefined;
+        if (player && isDesktopApp()) void import('./desktop/statsUpload.js').then((m) => m.saveStats(player, result)).catch(() => {});
         if (!receipt) return;
         shareReceipt(result.gameId, receipt);
         void showScoreboardLater(receipt, done, result, index);
@@ -79,7 +84,7 @@ export function progression(openShop: () => void, openDeckEditor: () => void) {
       const say = (): void => {
         const { profile: p, problem } = profileState();
         const items = p.owned.filter((id) => itemEntry(id)).length;
-        const waiting = p.chests.length + p.drafts.length;
+        const waiting = p.chests.length + draftsWaiting(p);
         purse.textContent = `${p.rolls.toLocaleString('en-US')} Pizza Rolls · ${items.toLocaleString('en-US')} items${hasCasino(p) && p.scratchCards?.length ? ` · ${p.scratchCards.length} scratch card${p.scratchCards.length > 1 ? 's' : ''}` : ''}${waiting ? ` · ${waiting} chest${waiting > 1 ? 's' : ''} waiting` : ''}`;
         note.textContent = problem ?? '';
         note.hidden = !problem;
@@ -138,6 +143,8 @@ export async function startApp(root: HTMLElement): Promise<void> {
     prepareTestBuild();
     testBuildBadge(document.body);
   } else if (!demo && !fixtures) await openProfile(await profileBacking());
+  // Games played while Drive could not be reached.
+  if (isDesktopApp()) void import('./desktop/statsUpload.js').then((m) => m.sendWaitingStats()).catch(() => {});
   try {
     startCosmetics();
   } catch (error) {

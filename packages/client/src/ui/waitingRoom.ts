@@ -40,6 +40,8 @@ export interface WaitingRoomOptions {
   /** The player changed a game setting. */
   onSettings(change: Partial<GameSettings>): void;
   onLeave(): void;
+  /** The host switched the Bookie Zone on or off. */
+  onBetting?(on: boolean): void;
   /** Watching the room: no deck, no start, no settings. */
   spectator?: boolean;
   /** The room runs in this page, with no server: nobody else can come to it. */
@@ -52,8 +54,6 @@ export interface WaitingRoomOptions {
 
 export interface WaitingRoom {
   element: HTMLElement;
-  /** The left side, for the wager board (progress/wagers.ts); empty, it takes no room. */
-  wagers: HTMLElement;
   /**
    * `view` null: not seated yet. `connected` false greys out Start. `rules`: a rules room's own
    * messages. `info`: the room's name, kind and how many are watching, once the server has said.
@@ -140,7 +140,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
     refused.hidden = true;
     options.onDeck(selection);
   });
-  const settings = createRoomSettings((change) => options.onSettings(change));
+  const settings = createRoomSettings((change) => options.onSettings(change), (on) => options.onBetting?.(on));
   const rulesSlot = h('div.rules-slot');
   const bots = createBotPanel({ index, mine: () => picker.inForce, send: (m) => options.onBot?.(m) });
 
@@ -187,7 +187,6 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
     ),
     startBox,
   );
-  const wagers = h('aside.ptl-wagers');
   const element = h(
     'div.ptl.ptl-room',
     null,
@@ -200,7 +199,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
       settingsButton(),
       h('button.ptl-btn.ghost', { type: 'button', onclick: () => options.onLeave() }, 'Leave room'),
     ),
-    h('div.ptl-lobby-split', null, wagers, h('div.ptl-lobby-main', null, roomCard, joining, notice, errors, seated)),
+    h('div.ptl-lobby-main', null, roomCard, joining, notice, errors, seated),
   );
   void (deck ? picker.show(deck) : picker.open());
   // Showing the deck in force changes nothing, so the picker does not say it.
@@ -209,7 +208,6 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
   let seatedNow = false;
   return {
     element,
-    wagers,
     destroy: () => {
       gone = true;
       bots.destroy();
@@ -252,7 +250,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
       ]);
       // Without a connection what the plates say may be out of date.
       seats.classList.toggle('stale', !connected);
-      settings.update(view.settings, connected && !options.spectator);
+      settings.update(view.settings, connected && !options.spectator, info?.betting && { on: info.betting.on, host: view.seat === 0 });
       bots.update(view, options.spectator ? undefined : info?.bots, connected, info?.botOptions);
       if (rulesRoom && rules) {
         if (!rulesLobby) {

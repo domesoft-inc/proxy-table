@@ -70,6 +70,21 @@ export const turnHandlers = {
     broadcastCue(g, { t: 'cue', cue: 'attack', from: seat, to: result.to, ...(card ? { iid: card.iid } : {}) });
     return own !== undefined;
   },
+  /** The free table corrects nobody: any player says who the monarch is. */
+  monarch(g, seat, m) {
+    const to = m.seat;
+    if (to !== null && !(typeof to === 'number' && g.table.players[to])) throw new Refused('No such seat.');
+    const was = g.table.monarch;
+    if (to === (was ?? null)) return false;
+    if (to === null) {
+      delete g.table.monarch;
+      log(g, `${name(g, was!)} is no longer the monarch`);
+    } else {
+      g.table.monarch = to;
+      log(g, was === undefined ? `${name(g, to)} becomes the monarch` : `${name(g, to)} takes the crown from ${name(g, was)}`);
+    }
+    return true;
+  },
   passTurn(g, seat) {
     passTurn(g, seat);
     return true;

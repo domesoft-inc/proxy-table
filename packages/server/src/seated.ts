@@ -53,6 +53,10 @@ export function handleSeated(room: Room, peer: Peer & PlaymatPeer, msg: Message,
     }
     case 'ding':
       return room.ding(seat, msg.seat);
+    case 'piles':
+      return room.piles(seat, msg.fanned, msg.stacked);
+    case 'pingCard':
+      return room.pingCard(seat, msg.iid);
     case 'back':
       return room.backs.receive(seat, peer, msg);
     case 'playmat': {
@@ -73,6 +77,9 @@ export function handleSeated(room: Room, peer: Peer & PlaymatPeer, msg: Message,
       return room.broadcast();
     case 'ready':
       room.voteReady(seat, msg.on !== false);
+      return room.broadcast();
+    case 'bookie':
+      say(room.tellBookie(seat, peer, msg));
       return room.broadcast();
     case 'bot':
       say(room.commandBot(seat, msg));

@@ -121,12 +121,17 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
   } satisfies RaceLook);
   /** Tells the last picture of a race again, with the table there is now. */
   let retell: (() => void) | null = null;
+  /** Draws the finish of the last race again, once there is one. */
+  let finish: (() => void) | null = null;
   let preview = true;
   // A few seconds in, so that there is something to see.
   for (let i = 0; i < 4 / STEP; i++) step(showcase);
   const show = (): void => {
     if (!canvas.isConnected) return;
-    if (!preview) return retell?.();
+    if (!preview) {
+      finish?.();
+      return retell?.();
+    }
     painter.paint(showcase, [], '', true);
     tell(showSeed, showcase, [], '', true);
   };
@@ -179,6 +184,9 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
     };
     const settle = (): void => {
       stand();
+      // At the size the course has now: it may just have left the whole window.
+      finish = () => painter.paint(race, backers);
+      finish();
       done(race.winner ?? race.leader);
     };
     const name = sitting?.name || knownName();
@@ -186,6 +194,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
     const others = backers.map((b, i) => (i ? b : { ...b, label: name }));
     clearTimeout(timer);
     preview = false;
+    finish = null;
     if (motionLevel() !== 'full') {
       // A few milliseconds at a time: thousands of marbles take long enough to freeze the screen.
       const slice = (): void => {
@@ -198,8 +207,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Ma
           }, 0);
           return;
         }
-        // Only the finish is drawn: with motion off nothing is shown moving.
-        painter.paint(race, backers);
+        // Only the finish is drawn (by settle): with motion off nothing is shown moving.
         retell = () => tell(seed, race, others);
         retell();
         settle();

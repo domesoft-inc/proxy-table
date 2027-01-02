@@ -10,6 +10,7 @@ import { h, setChildren, setText } from '../dom.js';
 import { manaCounts, poolCounts, poolTitle } from '../manaPool.js';
 import { openMenu } from '../menus.js';
 import { openSettings } from '../settingsDialog.js';
+import { everyTurnTip, tableTurn } from '../tableTurn.js';
 import type { Ui } from '../uiTypes.js';
 import { NAG_MS } from './controller.js';
 import { openFixPanel } from './fixPanel.js';
@@ -174,7 +175,8 @@ export class RulesBar {
     const me = rules.seat;
     const mine = view.turn.active === me;
     const playing = view.stage === 'playing';
-    setText(this.turn, playing ? 'Turn ' + view.turn.number + (view.dayNight ? ' · ' + view.dayNight : '') : 'Mulligans');
+    setText(this.turn, playing ? 'Turn ' + tableTurn(view.turn.number, view.players.length, view.turn.offset) + (view.dayNight ? ' · ' + view.dayNight : '') : 'Mulligans');
+    this.turn.title = playing ? everyTurnTip(view.turn.number) : '';
     // An extra turn or phase is said so (CR 500.7, 500.8), so that nobody wonders why the order changed.
     const extra = playing ? view.turn.extra : undefined;
     const turnWord = extra?.turn ? 'extra turn' : 'turn';
