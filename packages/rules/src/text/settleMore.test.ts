@@ -49,11 +49,12 @@ describe('what "it" and "the difference" are is settled from the ability around 
     expect(one('Whenever a creature you control blocks a creature with greater power than its own, draw a card.').kind).toBe('unread');
   });
 
-  it('"toughness less than his power" is the source\'s power; "its power" would be the blocker\'s own, which no field says', () => {
+  it('"toughness less than his power" is the source\'s power; "its power" is the blocker\'s own (CR 208)', () => {
     const his = one('Whenever ~ becomes blocked by a creature with toughness less than his power, draw a card.');
     expect(his.kind === 'triggered' && his.when.opposing?.powerVs).toStrictEqual({ cmp: '<', of: { t: 'self' }, stat: 'toughness', ofStat: 'power' });
-    expect(one('Whenever ~ becomes blocked by a creature with toughness less than its power, draw a card.').kind).toBe('unread');
-    expect(manual(one('Destroy target creature with power greater than its toughness.', true))).toHaveLength(1);
+    const its = one('Whenever ~ becomes blocked by a creature with toughness less than its power, draw a card.');
+    expect(its.kind === 'triggered' && its.when.opposing).toStrictEqual({ types: ['creature'], trait: { own: { stat: 'toughness', cmp: '<', than: 'power' } } });
+    expect(manual(one('Destroy target creature with power greater than its toughness.', true))).toHaveLength(0);
   });
 
   it('"the difference" is the greater number less the smaller; without a comparison before it, by hand', () => {
@@ -72,10 +73,10 @@ describe('what "it" and "the difference" are is settled from the ability around 
 
 describe('left to the players where the engine could not judge them', () => {
   it.each([
-    // Static abilities are judged from copiable values, with nothing to compare with (statics.ts, rules.ts).
-    "Creatures with power greater than ~'s power can't block.",
+    // A size is judged from copiable values, with nothing to compare with (statics.ts); that such creatures can't block is known (goadedStaticPlay.test.ts).
     "Creatures with power greater than ~'s power get -1/-1.",
-    'Creatures blocking or blocked by ~ have first strike.',
+    // (Of ~ itself it is known: endOfCombat.test.ts.)
+    'Creatures blocking or blocked by equipped creature have first strike.',
     // A replacement's description is judged by a matcher that does not know these fields.
     'Damaged creatures enter tapped.',
   ])('%s is unread', (text) => {
@@ -87,8 +88,9 @@ describe('left to the players where the engine could not judge them', () => {
     expect(manual(one('When ~ enters, each other opponent loses 1 life.'))).toHaveLength(1);
   });
 
-  it('"one of them" outside a mill of several cards', () => {
-    expect(manual(one('Whenever one or more creatures you control die, return one of them to your hand.'))).toHaveLength(1);
+  it('"one of them" of what an event was about is chosen, and nothing where there is no such event', () => {
+    expect(isAutomatic(one('Whenever one or more creatures you control die, return one of them to your hand.'))).toBe(true);
+    expect(manual(one('Whenever a creature you control dies, return one of them to your hand.'))).toHaveLength(1);
   });
 
   it('what another creature was in combat with, once it has left the battlefield (CR 506.4); of the source the turn log knows', () => {

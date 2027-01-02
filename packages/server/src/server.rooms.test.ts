@@ -331,7 +331,7 @@ describe('watching a free table', () => {
       // Of all 240 cards a watcher has been sent the names of exactly the two every player was shown.
       const named = new Set(w.frames.join('\n').match(/DECK\d-card-\d\d\d/g));
       expect([...named].sort()).toEqual([shown.ref!.name, told.ref!.name].sort());
-      expect(w.msgs.every((m) => ['spectator', 'room', 'state', 'log', 'cue'].includes(m.t))).toBe(true);
+      expect(w.msgs.every((m) => ['spectator', 'room', 'state', 'log', 'cue', 'clocks'].includes(m.t))).toBe(true);
       expect(w.frames.join('\n')).not.toContain(ann.seatKey);
     }
     // The log lines and the attack cue come to a watcher as they come to the players.
@@ -477,7 +477,7 @@ describe('a watcher\'s socket, frame by frame', () => {
           w.frames.slice(from).forEach((frame, i) => {
             scanned += 1;
             const msg = w.msgs[from + i] as AnyServerMsg;
-            expect(['spectator', 'room', 'state', 'log', 'cue'], `game ${game} step ${step}`).toContain(msg.t);
+            expect(['spectator', 'room', 'state', 'log', 'cue', 'clocks'], `game ${game} step ${step}`).toContain(msg.t);
             if (msg.t === 'state') expect(msg.view, `game ${game} step ${step}`).toMatchObject({ seat: -1, hand: [], looking: [] });
             for (const name of namesIn(frame)) {
               const hiddenFrom = known.findIndex((names) => !names.has(name));

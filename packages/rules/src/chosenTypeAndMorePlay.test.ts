@@ -44,10 +44,10 @@ describe('reading', () => {
     '{T}: Put a +1/+1 counter on target creature. Activate only as a sorcery and only if you\'ve cast an instant or sorcery spell this turn.',
     'At the beginning of your end step, you may gain life equal to the power of target creature you control.',
     '{T}, Sacrifice ~: Put your commander into your hand from the command zone.',
+    // Written into the instructions after it (chosen.ts pinChosen).
+    '{T}: Choose a creature type. Destroy all creatures that aren\'t of the chosen type.',
   ])('%s', (text) => expect(read(text)).toBe(true));
   it.each([
-    // The type is remembered by a spell only; a permanent would keep it from then on.
-    '{T}: Choose a creature type. Destroy all creatures that aren\'t of the chosen type.',
     // Nobody chose a type.
     'Creatures you control of that type get +1/+1.',
     '{2}, Exile ~: Shuffle any number of target cards from an opponent\'s graveyard into your library.',

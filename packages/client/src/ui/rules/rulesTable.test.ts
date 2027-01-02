@@ -42,7 +42,7 @@ describe('the rules table', () => {
   it('shows the turn, its step and whose move it is, and one big Pass button that Space also presses', () => {
     const t = open(playable);
     const dock = t.dock();
-    expect(dock.textContent).toContain('Turn 3');
+    expect(dock.textContent).toContain('Turn 2');
     expect(dock.textContent).toContain('Your turn');
     expect(dock.textContent).toContain('You have priority');
     expect(dock.find('step name', (el) => el.className === 'r-stepname').textContent).toBe('Main 1');
@@ -288,6 +288,24 @@ describe("a player's designations and emblems on the seat plate", () => {
     expect(tags[1]?.title).toBe('Emblem: Creatures you control get +1/+1.');
     // No card is drawn for the emblem.
     expect(t.root.elements().filter((el) => el.dataset.iid === 'e1').length).toBe(0);
+  });
+});
+
+describe('an emblem with an ability to activate', () => {
+  it('is activated by a click on its tag; one with none is not', () => {
+    const view = (usable: boolean) => seatView({
+      command: [obj('e1', 'Emblem', { kind: 'emblem', zone: 'command', owner: 0 })],
+      players: [rulesPlayer(0, { stops: STOPS, emblems: [{ id: 'e1', text: ['{1}: Draw a card.'] }] }), rulesPlayer(1, {})],
+      myActions: [{ action: { t: 'pass' }, obj: null, label: 'Pass' }, ...(usable ? [{ action: { t: 'activate' as const, obj: 'e1', ability: 0 }, obj: 'e1', label: 'Draw a card' }] : [])],
+    });
+    const t = open(view(true));
+    const tag = () => t.root.find('the emblem tag', (el) => el.className.includes('r-desig'));
+    expect(tag().className).toContain('r-usable');
+    // A button, so that the keyboard reaches it.
+    expect(tag().tagName).toBe('button');
+    tag().click();
+    expect(JSON.stringify(t.sent)).toContain('"activate","obj":"e1"');
+    expect(open(view(false)).root.find('the emblem tag', (el) => el.className.includes('r-desig')).className).not.toContain('r-usable');
   });
 });
 

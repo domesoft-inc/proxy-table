@@ -72,8 +72,10 @@ describe('protection from Ring-bearers (CR 701.54, 702.16f)', () => {
     t.sc.find('Test Bearer').designations = ['ringBearer'];
     expect(blockChoices(t, [['Test Wraith', 1]])).toStrictEqual({ 'Test Ox': ['Test Wraith'] });
   });
-  it('a Ring-bearer is no creature type: elsewhere the word is left to the players', () => {
-    expect(readings(written('Test Warden', 'Enchantment', '{1}', 'Ring-bearers you control have trample.'))).toStrictEqual(['none']);
+  it('a Ring-bearer is no creature type: the word means the creature that was chosen as one', () => {
+    const t = playTable({ battlefield: [[readCard('Test Warden', 'Enchantment', '{1}', 'Ring-bearers you control have trample.'), creature('Test Bearer', '{1}', 3, 3), creature('Test Ox', '{1}', 3, 3)], []] });
+    t.sc.find('Test Bearer').designations = ['ringBearer'];
+    expect(['Test Bearer', 'Test Ox'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).keywords.includes('trample'))).toStrictEqual([true, false]);
   });
 });
 
@@ -87,8 +89,9 @@ describe('plurals of creature types (CR 205.3m)', () => {
     expect(['Horses', 'Mice', 'Tortoises', 'Zombies', 'Faeries', 'Allies', 'Oozes', 'Giraffes', 'Foxes', 'Leeches', 'Rhinos', 'Elves', 'Gates', 'Walrus', "Urza's", 'Mongooses', 'Cartouches'].map((w) => singular(w).w))
       .toStrictEqual(['horse', 'mouse', 'tortoise', 'zombie', 'faerie', 'ally', 'ooze', 'giraffe', 'fox', 'leech', 'rhino', 'elf', 'gate', 'walrus', "urza's", 'mongoose', 'cartouche']);
   });
-  it('"face-down" is no creature type either: left to the players', () => {
-    expect(readings(written('Test Veil', 'Enchantment', '{1}', 'Face-down creatures you control get +0/+1.'))).toStrictEqual(['none']);
+  it('"face-down" is no creature type either, but how a permanent is (CR 708.2)', () => {
+    expect(readings(written('Test Veil', 'Enchantment', '{1}', 'Face-down creatures you control get +0/+1.'))).toStrictEqual(['understood']);
+    expect(JSON.stringify(written('Test Veil', 'Enchantment', '{1}', 'Face-down creatures you control get +0/+1.').extra)).not.toContain('subtypes');
   });
 });
 

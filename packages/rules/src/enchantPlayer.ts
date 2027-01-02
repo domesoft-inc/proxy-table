@@ -7,6 +7,8 @@ import { controllerOf } from './characteristics.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
 import { findObject, isPlaying } from './state.js';
 import { monarchOf } from './monarch.js';
+import { chosenFor } from './chosen.js';
+import type { TriggerIR } from './ir.js';
 
 /** The player a permanent is attached to, or last was (lki, for a source that is gone); null when it is attached to no player still in the game. */
 export function enchantedPlayer(state: GameState, source: ObjId | null, lki?: Derived | null): Seat | null {
@@ -16,8 +18,10 @@ export function enchantedPlayer(state: GameState, source: ObjId | null, lki?: De
 }
 
 /** Whether the player an event is about is the one a trigger names (TriggerIR.player). */
-export function eventPlayerIs(state: GameState, who: 'enchanted' | 'monarch' | 'attachedController', player: Seat | null, source: ObjId | null, lki?: Derived | null, lib?: CardLibrary): boolean {
+export function eventPlayerIs(state: GameState, who: NonNullable<TriggerIR['player']>, player: Seat | null, source: ObjId | null, lki?: Derived | null, lib?: CardLibrary): boolean {
   if (player === null) return false;
+  if (who === 'eitherChosen') { const c = chosenFor(state, source, lki); return c.player === player || c.second === player; }
+  if (who === 'chosen') return chosenFor(state, source, lki).player === player;
   // "Enchanted creature's controller": whoever controls what the source is attached to now, or last did.
   if (who === 'attachedController') {
     const src = source === null ? undefined : findObject(state, source);

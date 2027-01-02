@@ -27,12 +27,14 @@ export interface OfflineOptions {
   timers?: Timers;
   /** Uniform [0, 1). */
   rng?: () => number;
+  /** How long the Bookie Zone stays open before the game; none when left out. */
+  bookieZoneMs?: number;
 }
 
 /** Opens a room of one and seats `name` as its host. */
 export function connectOffline(name: string, roomName: string, options: OfflineOptions = {}): Connection {
   const rng = options.rng ?? (() => randomInt(2 ** 31) / 2 ** 31);
-  const room = new Room('SOLO', new Game({ rng, mode: 'rules', newSeatKey: randomUUID, rulesHost: (g) => new RulesRoom(g) }), NEVER_MS, undefined, options.timers ?? browserTimers, Date.now, rng);
+  const room = new Room('SOLO', new Game({ rng, mode: 'rules', newSeatKey: randomUUID, rulesHost: (g) => new RulesRoom(g) }), NEVER_MS, undefined, options.timers ?? browserTimers, Date.now, rng, undefined, { ms: options.bookieZoneMs ?? 0, fewest: 1 });
   room.label = roomName;
 
   const listeners = new Set<(m: ServerIn) => void>();

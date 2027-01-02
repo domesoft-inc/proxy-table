@@ -5,11 +5,13 @@
 //
 // Card text stays in memory here for the room's lifetime: it is never written anywhere or logged.
 import type { CardRef, RulesCard, RulesCardReport, RulesSeatSummary, RulesServerMsg, Look, Print } from '@proxytable/shared';
-import { LIMITS, RULES_LIMITS, RULES_PROTOCOL_VERSION, profileOf, undoLine, type DeckProfile, type Mvp } from '@proxytable/shared';
+import { LIMITS, RULES_LIMITS, RULES_PROTOCOL_VERSION, profileOf, satOut, tokenNames, undoLine, wasPlayed, type DeckProfile, type Mvp, type Unearned } from '@proxytable/shared';
 import {
   apply,
   defaultAnswer,
   defKey,
+  extendLibrary,
+  findDef,
   checkDeck,
   describeEvent,
   eventsFor,
@@ -37,6 +39,7 @@ import {
   type SeatView,
 } from '@proxytable/rules';
 import { countEvents, countView, finalStats, mvpOf, newCount, placeOf, type Count } from '../../profiles/counter.js';
+import { decidedByHand, finalTally, newTally, tallyEvents, tallyView, type Tally } from '../../profiles/tally.js';
 import * as v from '../../validate.js';
 import { libraryOf } from '../lobby.js';
 import type { GameCount, RulesHost, RulesWaiting } from '../rulesApi.js';
@@ -61,19 +64,26 @@ interface Running {
   lib: CardLibrary;
   state: EngineState;
   /** The state before the last action, for its seat to undo (one step, as the manual table). */
-  undo: { seat: Seat; state: EngineState; counts: Count[]; beforeCast?: Count[] } | null;
+  undo: { seat: Seat; state: EngineState; counts: Count[]; tally: Tally; beforeCast?: Counted } | null;
   /** The versions before this one, newest last, for a "pass until" pressed on one of them: at most PAST_KEPT. */
   past: Glimpse[];
   /** What each seat has done, to tell its player at the end. */
   counts: Count[];
+  /** The advanced statistics of the whole table. */
+  tally: Tally;
+  /** The printings of the cards brought in from outside the game, by physical card: the deck may hold another of that name. */
+  brought: Map<string, Print>;
   /** The printing each seat chose for its tokens. */
   tokens: readonly (readonly CardRef[])[];
   /**
    * The counts as they were when the cast now being paid for began, for a cancel to put back.
    * Present only while the state has a cast in progress (CR 601.2), so it is never an earlier cast's.
    */
-  beforeCast?: Count[];
+  beforeCast?: Counted;
 }
+
+type Counted = Pick<Running, 'counts' | 'tally'>;
+const counted = ({ counts, tally }: Counted): Counted => structuredClone({ counts, tally });
 
 type ViewMsg = Extract<RulesServerMsg<SeatView>, { t: 'rulesView' }>;
 type ReportMsg = Extract<RulesServerMsg, { t: 'rulesReport' }>;
@@ -272,17 +282,79 @@ export class RulesRoom implements RulesHost {
     g.table.started = true;
     g.table.turn = null;
     g.undoSlot = null;
-    this.game = { lib, state, undo: null, past: [], counts: g.seats.map(newCount), tokens: g.seats.map((_, seat) => player(g, seat).deck!.tokens ?? []) };
+    this.game = { lib, state, undo: null, past: [], counts: g.seats.map(newCount), tally: newTally(g.seats.length), brought: new Map(), tokens: g.seats.map((_, seat) => player(g, seat).deck!.tokens ?? []) };
     this.automaticInARow = 0;
     log(g, 'The game starts with the rules engine. ' + name(g, viewFor(state, lib, null).turn.active) + ' goes first.');
     // The setup's shuffles and opening draws, once, to every seat as the first events (a reconnect does not get them again).
     this.send(setupEvents(state));
   }
 
+  private refuse(seat: number, reason: string, extra: Partial<Extract<RulesServerMsg, { t: 'rulesRefused' }>> = {}): false {
+    send(this.g, seat, { t: 'rulesRefused', reason, v: this.running().state.v, ...extra });
+    return false;
+  }
+
   act(seat: number, m: Record<string, unknown>): void {
+    const action = v.isObject(m.action) ? m.action : {};
+    // Cards from outside the game come with their data, or not at all (outside, below).
+    if (action.t === 'answer' && v.isObject(action.answer) && action.answer.k === 'outside' && Array.isArray(action.answer.defs) && action.answer.defs.length > 0) {
+      return void this.refuse(seat, 'A card from outside the game must be sent with its data.');
+    }
+    this.carryOut(seat, m, this.running().lib);
+  }
+
+  /**
+   * Cards from outside the game (CR 400.11b): the data of what the player picked is checked and read as
+   * a deck's is, and the engine judges the cards themselves as it takes the answer. Until it has, they
+   * are in a library of their own: a refused pick leaves nothing behind.
+   */
+  outside(seat: number, m: Record<string, unknown>): void {
     const game = this.running();
-    const refuse = (reason: string, extra: Partial<Extract<RulesServerMsg, { t: 'rulesRefused' }>> = {}): void =>
-      send(this.g, seat, { t: 'rulesRefused', reason, v: game.state.v, ...extra });
+    const open = game.state.pending;
+    const asked = open?.prompts.find((p, i) => p.id === m.prompt && p.seat === seat && open.answers[i] === null);
+    if (asked?.body.k !== 'outside') return void this.refuse(seat, 'The game is not asking you for a card from outside the game.');
+    const picks = v.cardRefs(m.picks, asked.body.max);
+    if (!picks || picks.length === 0) return void this.refuse(seat, 'Choose at most ' + asked.body.max + (asked.body.max === 1 ? ' card.' : ' cards.'));
+    if (!Array.isArray(m.cards) || m.cards.length > RULES_LIMITS.maxOutsideCards) return void this.refuse(seat, 'Malformed card data.');
+    const sent = new Map<string, RulesCard>();
+    for (const raw of m.cards) {
+      const card = rulesCard(raw);
+      if (!card) return void this.refuse(seat, 'The data of that card is malformed.');
+      sent.set(nameKey(card.name), card);
+    }
+    // Only the cards picked, their other faces and tokens, and a card whose name is all they say of a token
+    // they create (CR 111.11): nothing else gets into the game's library.
+    const chosen = picks.map((r) => sent.get(nameKey(r.name)));
+    const backs = new Set(chosen.flatMap((c) => (c?.transform === undefined ? [] : [nameKey(c.transform)])));
+    if (chosen.some((c) => c === undefined || c.isToken || c.side === 'back')) return void this.refuse(seat, 'The data of the card you chose is missing.');
+    const makers = [...chosen, ...[...backs].map((key) => sent.get(key)).filter((c) => c?.side === 'back')];
+    const made = new Set(makers.flatMap((c) => tokenNames(c?.text ?? '')).map(nameKey));
+    const known = (key: string, card: RulesCard): boolean => chosen.includes(card) || card.isToken || (card.side === 'back' ? backs.has(key) : made.has(key));
+    for (const [key, card] of sent) if (!known(key, card)) return void this.refuse(seat, 'Card data of a card you did not choose: ' + card.name + '.');
+
+    const s = this.seat(seat);
+    // What the seat's cards say already stays as it is: the game is played with it.
+    const next = new Map([...sent, ...s.cards]);
+    if (next.size > RULES_LIMITS.maxCardsPerSeat || cardBytes(next.values()) > RULES_LIMITS.maxCardBytesPerSeat) return void this.refuse(seat, 'Too much card data for one game.');
+    const read = readSeat(seat, next, this.overrideFile);
+    const lib = extendLibrary(game.lib, [...read.defs.values()].filter((d) => !findDef(game.lib, d.key)));
+    const defs = picks.map((r) => defKey(seat, r.name));
+    const action = { t: 'answer', prompt: asked.id, answer: { k: 'outside', defs, objs: [] } } satisfies Action;
+    this.carryOut(seat, { v: m.v, action }, lib, (after) => {
+      game.lib = lib;
+      s.cards = next;
+      s.read = read;
+      // The new cards were made in the order they were picked.
+      const fresh = Object.keys(after.cards).filter((key) => !Object.hasOwn(game.state.cards, key));
+      picks.forEach(({ set, num }, i) => { if (fresh[i]) game.brought.set(fresh[i], { set, num }); });
+      this.printed = null;
+    });
+  }
+
+  /** One action of a seat's, with this library; accepted: run before its result is kept and sent. False when it was refused. */
+  private carryOut(seat: number, m: Record<string, unknown>, lib: CardLibrary, accepted?: (after: EngineState) => void): boolean {
+    const game = this.running();
+    const refuse = (reason: string, extra: Partial<Extract<RulesServerMsg, { t: 'rulesRefused' }>> = {}): false => this.refuse(seat, reason, extra);
     if (typeof m.v !== 'number' || !Number.isInteger(m.v)) return refuse('An action must carry the v of the view it was chosen from.');
     if (!v.isObject(m.action) || typeof m.action.t !== 'string') return refuse('That is not an action.');
     const action = m.action as unknown as Action;
@@ -290,11 +362,13 @@ export class RulesRoom implements RulesHost {
     if (m.v !== game.state.v && !takesLate(game.state, seat, action, from ?? null)) {
       return refuse('The table changed before that arrived. This is how it is now.', { stale: true, view: viewFor(game.state, game.lib, seat) });
     }
-    const r = apply(game.state, game.lib, seat, action, m.v, from);
+    const r = apply(game.state, lib, seat, action, m.v, from);
     if (!r.ok) return refuse(r.reason, r.fix ? { fix: { t: 'fix', op: r.fix } satisfies Action } : {});
+    accepted?.(r.state);
     // Leaving is for good; anything that showed a hidden card or was random is final (CR 701.24).
     this.commit(r, r.final || action.t === 'concede' ? null : seat, action.t === 'fix');
     this.automaticInARow = 0;
+    return true;
   }
 
   undo(seat: number): void {
@@ -311,10 +385,14 @@ export class RulesRoom implements RulesHost {
     game.past = game.past.filter((p) => p.v <= undone);
     // What was undone is not counted, or doing it again would count it twice.
     game.counts = game.undo.counts;
+    game.tally = game.undo.tally;
     // Back in the middle of a cast, that cast's own start is the one a cancel puts back.
     if (game.state.casting && game.undo.beforeCast) game.beforeCast = game.undo.beforeCast;
     else delete game.beforeCast;
     game.undo = null;
+    // A card brought in and taken back: its key goes to the next card made.
+    for (const key of game.brought.keys()) if (!Object.hasOwn(game.state.cards, key)) game.brought.delete(key);
+    this.printed = null;
     log(this.g, undoLine(name(this.g, seat)));
     const msg: RulesServerMsg = { t: 'rulesUndone', seat, v: game.state.v };
     this.g.seats.forEach((_, i) => send(this.g, i, msg));
@@ -380,24 +458,26 @@ export class RulesRoom implements RulesHost {
   private commit(r: Extract<ApplyResult, { ok: true }>, undoBy: Seat | null, byHand = false): void {
     const game = this.game!;
     const before = game.beforeCast;
-    if (!game.state.casting && r.state.casting) game.beforeCast = structuredClone(game.counts);
-    game.undo = undoBy === null ? null : { seat: undoBy, state: game.state, counts: structuredClone(game.counts), ...(before ? { beforeCast: before } : {}) };
+    if (!game.state.casting && r.state.casting) game.beforeCast = counted(game);
+    game.undo = undoBy === null ? null : { seat: undoBy, state: game.state, ...counted(game), ...(before ? { beforeCast: before } : {}) };
     game.past = [...game.past, glimpse(game.state)].slice(-PAST_KEPT);
     game.state = r.state;
-    this.send(r.events, byHand);
-    // A cancelled cast never happened (CR 601.2), the mana made for it included.
-    if (game.beforeCast && r.events.some((x) => x.e.k === 'cancelled')) game.counts = structuredClone(game.beforeCast);
+    // A cancelled cast never happened (CR 601.2), the mana made for it included. What came after it did: the spell
+    // that offered the cast goes on.
+    const cancelled = game.beforeCast ? r.events.map((x) => x.e.k).lastIndexOf('cancelled') : -1;
+    if (game.beforeCast && cancelled >= 0) Object.assign(game, counted(game.beforeCast));
+    this.send(r.events, byHand, r.events.slice(cancelled + 1));
     // The cast is over, cancelled or made: its snapshot must not serve a later one.
     if (!r.state.casting) delete game.beforeCast;
   }
 
-  /** Each seat gets the events it may know of, and everyone the public log lines. */
-  private send(all: readonly GameEvent[], byHand = false): void {
+  /** Each seat gets the events it may know of, and everyone the public log lines. `counts`: those of them that count in the statistics. */
+  private send(all: readonly GameEvent[], byHand = false, counts = all): void {
     // Every seat is told of the same state, so what is on the board is worked out once for all of them.
-    withOneBoard(this.game!.state, this.game!.lib, () => this.sendAll(all, byHand));
+    withOneBoard(this.game!.state, this.game!.lib, () => this.sendAll(all, byHand, counts));
   }
 
-  private sendAll(all: readonly GameEvent[], byHand: boolean): void {
+  private sendAll(all: readonly GameEvent[], byHand: boolean, counts: readonly GameEvent[]): void {
     const game = this.game!;
     const names = this.g.seats.map((s) => s.name);
     const lines: string[] = [];
@@ -411,12 +491,16 @@ export class RulesRoom implements RulesHost {
       const count = game.counts[seat];
       if (count) {
         // Counted with the key of each card, which the events sent above leave out: the count is the host's own.
-        countEvents(count, seat, eventsFor(game.state, game.lib, seat, all, 'kept'), byHand, this.now());
+        countEvents(count, seat, eventsFor(game.state, game.lib, seat, counts, 'kept'), byHand, this.now());
         countView(count, this.viewMsg(seat).view, seat);
       }
     });
     const events = eventsFor(game.state, game.lib, null, all);
     if (events.length > 0 || lines.length > 0) this.spectatorOut.push({ t: 'rulesEvents', events, lines });
+    const details = new Map(counts.flatMap((ev) => (ev.was && ev.vis === 'public' ? [[ev.seq, ev.was] as const] : [])));
+    // With the key of each card too, as above.
+    tallyEvents(game.tally, eventsFor(game.state, game.lib, null, counts, 'kept'), byHand, this.now(), details);
+    tallyView(game.tally, this.viewMsg(null).view, this.now());
   }
 
   // ---- what the room sends -----------------------------------------------------------------------
@@ -483,7 +567,7 @@ export class RulesRoom implements RulesHost {
     return Object.keys(out).length ? out : undefined;
   }
 
-  /** The deck lines' printings by physical card, and the first of each card. The decks do not change once a game runs. */
+  /** The deck lines' printings by physical card, and the first of each card. Worked out again when a card comes in from outside the game. */
   private printsOf(state: EngineState): { byCard: Map<string, Print>; byDef: Map<DefKey, Print>; only: Map<DefKey, Print> } {
     if (this.printed) return this.printed;
     const lines = new Map<DefKey, Print[]>();
@@ -496,9 +580,20 @@ export class RulesRoom implements RulesHost {
       }
     });
     const byDef = new Map([...lines].map(([key, prints]) => [key, prints[0]!]));
-    const only = new Map([...lines].filter(([, prints]) => prints.every((p) => p.set === prints[0]!.set && p.num === prints[0]!.num)).map(([key, prints]) => [key, prints[0]!]));
+    // A card brought in from outside the game may be another printing of one the deck holds.
+    const all = new Map(lines);
+    for (const [card, print] of this.game?.brought ?? []) {
+      const def = state.cards[card]?.def;
+      if (def !== undefined && (print.set || print.num)) all.set(def, [...(all.get(def) ?? []), print]);
+    }
+    const only = new Map([...all].filter(([, prints]) => prints.every((p) => p.set === prints[0]!.set && p.num === prints[0]!.num)).map(([key, prints]) => [key, prints[0]!]));
     const byCard = new Map<string, Print>();
     for (const card of Object.values(state.cards)) {
+      const brought = this.game?.brought.get(card.key);
+      if (brought) {
+        if (brought.set || brought.num) byCard.set(card.key, brought);
+        continue;
+      }
       const left = lines.get(card.def);
       const print = left?.shift() ?? byDef.get(card.def);
       if (print) byCard.set(card.key, print);
@@ -555,6 +650,20 @@ export class RulesRoom implements RulesHost {
     return seats.length > 0 ? { v: game.state.v, seats, absentMs, turnMs } : null;
   }
 
+  onClock(): number[] {
+    if (!this.game || this.verdict() !== null) return [];
+    return [...new Set(waitingOn(this.game.state).map((w) => w.seat))].sort();
+  }
+
+  boardName(id: string): string | null {
+    if (!this.game) return null;
+    const card = this.viewMsg(null).view.battlefield.find((o) => o.id === id);
+    if (!card) return null;
+    // A copy goes by the name of what it copies, as on the table (CR 707.2).
+    if (card.def && !card.faceDown && card.rules?.copy && card.rules.name) return card.rules.name;
+    return card.def?.name ?? 'a face-down card';
+  }
+
   /** The seat's chosen deck as the challenge board sees it; null without one. */
   private deckProfile(seat: number): DeckProfile | null {
     const deck = player(this.g, seat).deck;
@@ -588,13 +697,17 @@ export class RulesRoom implements RulesHost {
     return state !== undefined && state.result === null && status !== undefined && status !== 'playing';
   }
 
-  count(): GameCount | null {
+  count(computers: readonly number[] = []): GameCount | null {
     const game = this.game;
     if (!game) return null;
     // Read off the table as it is, and remembered nowhere: the room tells a new ending from one it has handed out.
     const view = this.viewMsg(null).view;
     const over = view.result;
     if (!over) return null;
+    const advanced = finalTally(game.tally, this.g.seats.map((s) => s.name), over.winners, this.now());
+    const byHand = this.g.seats.map((_, seat) => decidedByHand(game.tally, seat, over.winners, computers));
+    const stats = game.counts.map((count, seat) => finalStats(count, seat, view.turn.number, this.now()));
+    const unearned = (seat: number): Unearned | null => (!wasPlayed(stats[seat]!.turns) ? 'short' : satOut(stats[seat]!) ? 'idle' : byHand[seat] ? 'byHand' : null);
     return {
       table: this.g.seats.map((info, seat) => ({
         name: info.name,
@@ -602,15 +715,18 @@ export class RulesRoom implements RulesHost {
         deck: player(this.g, seat).deck?.commanders.map((c) => c.name).join(' & ') ?? '',
         life: view.players[seat]!.life,
         won: over.winners.includes(seat),
+        ...(byHand[seat] ? { byHand: true as const } : {}),
       })),
       seats: game.counts.map((count, seat) => ({
         seat,
-        stats: finalStats(count, seat, view.turn.number, this.now()),
+        stats: stats[seat]!,
+        advanced: advanced[seat]!,
         mvp: printedMvp(mvpOf(count, seat, view.turn.number), player(this.g, seat).deck),
         won: over.winners.includes(seat),
         draw: over.draw,
         players: game.counts.length,
         place: placeOf(count, seat, game.counts.length, over),
+        ...(unearned(seat) ? { unearned: unearned(seat)! } : {}),
         deck: this.deckProfile(seat),
       })),
     };

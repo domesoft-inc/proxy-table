@@ -103,6 +103,20 @@ describe('two open copies of the app', () => {
     expect(onDisk()).toMatchObject({ drafts: [], chests: ['chest-hoops', 'chest-usa'] });
   });
 
+  it('bring the same owed chests when a choice is made again on a newer profile', async () => {
+    const drafts = [['chest-magic', 'chest-scrolls', 'chest-hoops'], ['chest-magic', 'chest-scrolls', 'chest-usa']];
+    file.text = JSON.stringify({ ...freshProfile(), drafts, owed: 1, chests: ['chest-usa'] });
+    const [a, b] = [await open(), await open()];
+    // The other copy saves something first, so this choice is made here and then again over that.
+    expect(await b.act({ k: 'openChest', chest: 'chest-usa' })).toMatchObject({ ok: true });
+    await b.saved();
+    const picked = a.act({ k: 'pickDraft', index: 0, chest: 'chest-magic' });
+    const shown = structuredClone(a.profile().drafts);
+    expect(await picked).toMatchObject({ ok: true });
+    expect(shown).toHaveLength(2);
+    expect(onDisk()).toMatchObject({ drafts: shown, chests: ['chest-magic'] });
+  });
+
   it('never take a second draft that only looks like the one chosen from', async () => {
     const same = ['chest-magic', 'chest-scrolls', 'chest-hoops'];
     // As the released version saved it: the offers have no ids yet.
@@ -147,6 +161,16 @@ describe('two open copies of the app', () => {
     const before = file.text;
     expect(await b.act({ k: 'buy', item: two })).toMatchObject({ ok: false, bought: 'owned' });
     expect(file.text).toBe(before);
+  });
+
+  it('hold back the winnings of falling Plinko balls on the other copy\'s purse too', async () => {
+    const bet = { k: 'plinko', bet: 25, unseen: 10 } as const;
+    for (const [here, saved, ok] of [[30, 50, true], [20, 30, false], [20, 35, true]] as const) {
+      file.text = JSON.stringify({ ...freshProfile(), rolls: here });
+      const a = await open();
+      file.text = JSON.stringify({ ...freshProfile(), rolls: saved });
+      expect((await a.act(bet)).ok, `${here} here, ${saved} saved`).toBe(ok);
+    }
   });
 
   it('do not take a draft the player was never shown, when the other copy has saved one since', async () => {

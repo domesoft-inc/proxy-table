@@ -7,7 +7,7 @@ import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { GameState, Seat } from './state.js';
-import { aimAt, both, fight, pick, playTable, say, written, type Chooser, type PlayTable, readCard, countersOf } from './testing/play.js';
+import { aimAt, both, fight, pick, playTable, playedWhole, say, written, type Chooser, type PlayTable, readCard, countersOf } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
@@ -239,8 +239,22 @@ describe('connive (CR 701.50)', () => {
     expect(['Test Bear', 'Test Ox'].map((n) => chars(t.sc.state, t.sc.lib, t.sc.id(n)).power)).toStrictEqual([4, 2]);
   });
 
-  it('who draws is not guessed: "target creature connives" stays by hand', () => {
-    expect(written('Test Whisper', 'Sorcery', '{U}', 'Target creature connives.').extra.map((a) => a.conf)).toStrictEqual(['none']);
+  it('"target creature connives", "up to one target creature you control connives": its controller draws and discards', () => {
+    const whisper = (text: string) => readCard('Test Whisper', 'Sorcery', '{U}', text);
+    const table = (text: string) => playedWhole({ hands: [[whisper(text), vanilla('Test Cub', '1/1')], [vanilla('Their Cub', '1/1')]], libraries: [[basic('Forest', 'Test Forest')], [basic('Forest', 'Their Forest')]], battlefield: [[vanilla('Test Bear', '2/2')], [vanilla('Their Bear', '2/2')]] });
+    const theirs = table('Target creature connives.');
+    theirs.cast(0, 'Test Whisper', both(aimAt(['Their Bear']), (p, t) => (p.seat === 1 ? pick('Their Cub')(p, t) : undefined)));
+    expect([countersOf(theirs, 'Their Bear', '+1/+1'), theirs.names(theirs.hand(1)), theirs.names(theirs.hand(0))]).toStrictEqual([1, ['Their Forest'], ['Test Cub']]);
+    const mine = table("Up to one target creature you control connives. You gain 1 life.");
+    mine.cast(0, 'Test Whisper', both(aimAt(['Test Bear']), pick('Test Cub')));
+    expect([countersOf(mine, 'Test Bear', '+1/+1'), mine.names(mine.hand(0)), mine.life(0)]).toStrictEqual([1, ['Test Forest'], 41]);
+    const none = table('Up to one target creature you control connives. You gain 1 life.');
+    none.cast(0, 'Test Whisper', aimAt([]));
+    expect([countersOf(none, 'Test Bear', '+1/+1'), none.names(none.hand(0)), none.life(0)]).toStrictEqual([0, ['Test Cub'], 41]);
+    // What is said of that creature afterwards is still said of it.
+    const after = table('Up to one target creature you control connives. That creature gets +3/+3 until end of turn.');
+    after.cast(0, 'Test Whisper', both(aimAt(['Test Bear']), pick('Test Forest')));
+    expect(chars(after.sc.state, after.sc.lib, after.sc.id('Test Bear')).power).toBe(5);
   });
 });
 

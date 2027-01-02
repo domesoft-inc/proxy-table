@@ -1,6 +1,7 @@
 // Hostile or careless clients: bad frames, floods, too many sockets or rooms. None reaches the game.
 import { describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
+import { PLAYMAT_LIMITS } from '@proxytable/shared';
 import { boot, bootClocked, connect, eventually, seated, startedPair } from './testkit.js';
 
 const tooManyRooms = { t: 'error', text: expect.stringMatching(/too many rooms/i) };
@@ -25,9 +26,21 @@ describe('bad input never reaches the game', () => {
     expect(b.frames.join('\n')).not.toContain('oversize but valid');
   });
 
+  it('lets a pick of cards from outside the game be larger, up to its own limit, and nothing else in its name', async () => {
+    const a = await seated(await boot({ maxStrikes: 1000 }), 'ABCD', 'Ann');
+    const mark = a.msgs.length;
+    const cards = (n: number) => Array.from({ length: n }, (_, i) => ({ name: 'Test Card ' + i, text: 'x'.repeat(4000) }));
+    a.send({ t: 'rulesOutside', prompt: 'p', picks: [], cards: cards(40), v: 1 });
+    a.send({ t: 'rulesOutside', prompt: 'p', picks: [], cards: cards(70), v: 1 });
+    a.ws.send(`{"t":"rulesOutside","t":"chat","text":"${'x'.repeat(70_000)}"}`);
+    await a.until(() => a.errorsSince(mark).length === 3, 'three refusals');
+    // The first reached the room, which is not a rules room; the others stopped at the door.
+    expect(a.errorsSince(mark).map((e) => /too large/i.test(e))).toEqual([false, true, true]);
+  });
+
   it('closes a socket that sends a frame far beyond the limit (1009)', async () => {
     const c = await connect(await boot());
-    c.ws.send('x'.repeat(2 * 1024 * 1024));
+    c.ws.send('x'.repeat(PLAYMAT_LIMITS.maxMessageBytes + 128 * 1024));
     expect((await c.closed()).code).toBe(1009);
   });
 

@@ -68,9 +68,9 @@ describe('a rules room from the lobby', () => {
     // Started: the table waits for the engine's view.
     const started = makeView({ players: [playerSummary(0, {}, { name: 'Ann' }), playerSummary(1, {}, { name: 'Bob' })], settings: RULES });
     socket().receive({ t: 'state', view: started });
-    expect(root.textContent).not.toContain('Turn 3');
+    expect(root.textContent).not.toContain('Turn 2');
     socket().receive({ t: 'rulesView', view: seatView(), v: 5 });
-    expect(root.find('bar', (el) => el.className.includes('rules-bar')).textContent).toContain('Turn 3');
+    expect(root.find('bar', (el) => el.className.includes('rules-bar')).textContent).toContain('Turn 2');
   });
 
   it('asks for a free table otherwise', async () => {

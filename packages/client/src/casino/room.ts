@@ -10,6 +10,10 @@ import { statsPanel } from './stats.js';
 export const n = (x: number): string => x.toLocaleString('en-US');
 
 export interface Room {
+  /** Closes the room: what the way back does. */
+  leave(): void;
+  /** It was left: what was still on its way is not shown any more. */
+  readonly closed: boolean;
   /** Where the game goes. */
   play: HTMLElement;
   /** A line the game says things in, read out to screen readers. */
@@ -54,13 +58,24 @@ export function openRoom(root: HTMLElement, onClose: () => void, setup: RoomSetu
     play,
     said,
     hidden: 0,
+    get closed() {
+      return closed;
+    },
     draw() {
+      if (closed) return;
       purse.textContent = `${n(profile().rolls - room.hidden)} Pizza Rolls`;
       if (!room.hidden && !room.hold) stats.draw();
       const { problem } = profileState();
       note.textContent = problem ?? '';
       note.hidden = !problem;
       setup.draw(room);
+    },
+    leave() {
+      closed = true;
+      off();
+      for (const t of timers) clearTimeout(t);
+      page.remove();
+      onClose();
     },
     after: (ms, then) => {
       if (!closed) timers.push(setTimeout(then, ms));
@@ -70,13 +85,7 @@ export function openRoom(root: HTMLElement, onClose: () => void, setup: RoomSetu
   const off = onProfile(() => room.draw());
   const head = make('div', 'pg-head');
   head.append(
-    button('st-btn', '← Back', () => {
-      closed = true;
-      off();
-      for (const t of timers) clearTimeout(t);
-      page.remove();
-      onClose();
-    }),
+    button('st-btn', '← Back', () => room.leave()),
     make('h1', 'cs-neon', setup.title),
     make('span'),
   );
@@ -105,7 +114,7 @@ export function openRoom(root: HTMLElement, onClose: () => void, setup: RoomSetu
 }
 
 /** The bet buttons. `changed` is called when another is picked. */
-export function betRow(changed: () => void, amounts: readonly number[] = BETS): { element: HTMLElement; readonly bet: number; draw(): void } {
+export function betRow(changed: () => void, amounts: readonly number[] = BETS): { element: HTMLElement; readonly bet: number; draw(shown?: number): void } {
   let bet: number = amounts[0] === BETS[0] ? BETS[1] : amounts[0]!;
   const bets = amounts.map((amount) => button('st-btn cs-bet', String(amount), () => {
     bet = amount;
@@ -118,6 +127,6 @@ export function betRow(changed: () => void, amounts: readonly number[] = BETS): 
     get bet() {
       return bet;
     },
-    draw: () => bets.forEach((b, i) => b.setAttribute('aria-pressed', String(amounts[i] === bet))),
+    draw: (shown = bet) => bets.forEach((b, i) => b.setAttribute('aria-pressed', String(amounts[i] === shown))),
   };
 }

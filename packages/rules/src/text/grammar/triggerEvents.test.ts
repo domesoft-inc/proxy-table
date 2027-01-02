@@ -103,12 +103,19 @@ it('"another player" could be another than you or than the attacker: not read at
 });
 
 it.each([
-  'Whenever you discard one or more cards, exile them.',
+  'Whenever you discard one or more cards, draw a card for each of them.',
   'Whenever you sacrifice one or more Foods, put a +1/+1 counter on it.',
-  'Whenever one or more land cards are put into your graveyard from your library, put them onto the battlefield tapped.',
+  'Whenever one or more land cards are put into your graveyard from your library, each of them deals 1 damage to you.',
   'Whenever you attack with eight or more creatures, it gets +4/+4 until end of turn.',
 ])('a group event whose effect speaks of the group is not automatic: %s', (text) => {
   expect(compileText(text).every((a) => a.conf !== 'understood')).toBe(true);
+});
+
+it.each([
+  'Whenever you discard one or more cards, exile them.',
+  'Whenever one or more land cards are put into your graveyard from your library, put them onto the battlefield tapped.',
+])('cards that moved together are all known, so what moves them on is read: %s', (text) => {
+  expect(compileText(text).map((a) => a.conf)).toStrictEqual(['understood']);
 });
 
 it('a group event whose effect speaks of the player, or of the one permanent the counters went on, reads', () => {

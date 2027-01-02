@@ -5,6 +5,7 @@
 // not countered (CR 101.2), a commander its owner put into the command zone was not returned to a
 // hand (CR 903.9b), a token that left the battlefield was sacrificed but is no card anywhere
 // (CR 111.8). The record is plain JSON in the resolution's memo (Memo.res).
+import { withOthers } from '../merged.js';
 import { wholeHand } from '../ir.js';
 import { goesTo } from '../castWays.js';
 import { chars } from '../characteristics.js';
@@ -15,7 +16,7 @@ import type { CardKey, Derived, MoveRequest, ObjId, Seat, Target, ZoneName } fro
 import { findObject, getObject, makeMoveRequest, turnLog } from '../state.js';
 import * as zones from '../zones.js';
 import type { Run } from './context.js';
-import { filterEnv, spokenOf } from './context.js';
+import { THOSE, asItEnters, filterEnv, momentOf, players, spokenOf } from './context.js';
 import { syncTurnLog } from '../triggers.js';
 
 /** The kinds an executor records; 'died' is worked out from them (CR 700.4). */
@@ -23,7 +24,9 @@ export type Recorded = Exclude<ResultOf, 'died'>;
 
 const DONE_AS: Partial<Record<StepIR['op'], ResultOf>> = { discard: 'discarded', sacrifice: 'sacrificed', playerSacrifices: 'sacrificed', behold: 'beheld' };
 /** What an optional instruction must really have done to something for "if you do" to hold (CR 118.12, 608.2c); nothing for one that is done once it is chosen. */
-export const doneAs = (s: StepIR | undefined): ResultOf | undefined => (s === undefined || wholeHand(s) ? undefined : DONE_AS[s.op]);
+export const doneAs = (s: StepIR | undefined): ResultOf | undefined => (s === undefined || wholeHand(s) ? undefined
+  // "You may put a land card from your hand onto the battlefield. If you do, draw a card": nothing when there was none to put.
+  : s.op === 'move' ? (s.to === 'battlefield' ? 'entered' : undefined) : DONE_AS[s.op]);
 
 /** One object an instruction did something to. */
 export interface ResultItem {
@@ -104,15 +107,17 @@ export function noteCountered(run: Run, was: ObjId, lki: Derived, card: CardKey 
  * Moves objects at the same time (CR 608.2c) like moveAll, and notes each one that really moved
  * as of. Returns the new ids of those that arrived somewhere.
  */
-export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}): ObjId[] {
+export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: ZoneName, cause: MoveRequest['cause'], over: Partial<MoveRequest> = {}, own: (id: ObjId) => Partial<MoveRequest> = () => ({})): ObjId[] {
   const { state, lib } = run;
+  // Whose spell or ability caused it is known to all (CR 701.9a).
+  if (cause === 'discard') over = { by: run.you, ...over };
   began(run, of);
   const there = ids.filter((id) => findObject(state, id) !== undefined);
   if (there.length === 0) return [];
   const before = there.map((id) => ({ lki: clone(chars(state, lib, id)), card: findObject(state, id)?.card ?? null }));
   // "Put your commander into your hand from the command zone": to have it stay there is no choice worth asking about, and its owner's standing "yes" must not undo the effect (CR 903.9b).
   const home = (id: ObjId): Partial<MoveRequest> => (findObject(state, id)?.zone === 'command' ? { commanderChoiceMade: true } : {});
-  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, { ...home(id), ...(goes === to ? over : {}) }); }));
+  const results = zones.moveObjects(state, lib, there.map((id) => { const goes = goesTo(state, lib, id, to); return makeMoveRequest(id, goes, cause, { ...home(id), ...(goes === to ? { ...over, ...own(id) } : {}), ...asItEnters(run) }); }), momentOf(run, of + to));
   const log = resultLog(run);
   const arrived: ObjId[] = [];
   results.forEach((r, i) => {
@@ -147,7 +152,7 @@ export function moveGivenUp(run: Run, discarded: readonly ObjId[], sacrificed: r
   const before = all.map((id) => ({ lki: clone(chars(state, lib, id)), card: findObject(state, id)?.card ?? null }));
   const log = resultLog(run);
   const arrived: ObjId[] = [];
-  zones.moveObjects(state, lib, all.map((id, i) => makeMoveRequest(id, 'graveyard', i < discarded.length ? 'discard' : 'sacrifice'))).forEach((r, i) => {
+  zones.moveObjects(state, lib, all.map((id, i) => makeMoveRequest(id, 'graveyard', i < discarded.length ? 'discard' : 'sacrifice', i < discarded.length ? { by: run.you } : {}))).forEach((r, i) => {
     const b = before[i];
     if (!b) return;
     const item = { of: i < discarded.length ? 'discarded' as const : 'sacrificed' as const, was: all[i] as ObjId, lki: b.lki, at: log.seq };
@@ -161,7 +166,7 @@ export function moveGivenUp(run: Run, discarded: readonly ObjId[], sacrificed: r
 
 /** Where an instruction of each kind must have put the object for the word to be true; null: anywhere (a replaced move still was one, CR 614.6). */
 const MUST_ARRIVE: Readonly<Record<Recorded, ZoneName | null>> = {
-  destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null, cast: null, beheld: null, revealed: null,
+  destroyed: null, sacrificed: null, discarded: null, countered: null, milled: null, exiled: 'exile', returned: 'hand', tapped: null, untapped: null, goaded: null, cast: null, beheld: null, revealed: null, gotCounter: null, becameCreature: null, tucked: null, buried: 'graveyard', entered: 'battlefield',
 };
 
 /** An item as it is now: a commander that was waiting for its owner is where its card is. */
@@ -179,11 +184,15 @@ function settled(run: Run, item: ResultItem): ResultItem {
  */
 export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?: true, was?: true): ResultItem[] | null {
   let items: ResultItem[];
-  if (paid) {
-    const ids = of === 'discarded' ? run.st.paid.discarded : of === 'sacrificed' ? run.st.paid.sacrificed : null;
+  if (paid && of === 'revealed') items = (run.st.paid.revealed ?? []).map((lki) => ({ of, was: lki.id, lki, now: lki.id, to: 'hand' as const, at: 0 }));
+  else if (paid) {
+    const ids = of === 'discarded' ? run.st.paid.discarded : of === 'sacrificed' ? run.st.paid.sacrificed : of === 'exiled' ? run.st.paid.exiled : of === 'beheld' ? run.st.paid.beheld ?? [] : of === 'tapped' ? run.st.paid.tapped : null;
     if (ids === null) return null;
     items = [];
     for (const id of ids) {
+      // What was beheld has not moved for it: as it is, or as it last was (CR 608.2h).
+      const still = of === 'beheld' || of === 'tapped' ? findObject(run.state, id) : undefined;
+      if (still) { items.push({ of: of as Recorded, was: id, lki: clone(chars(run.state, run.lib, id)), now: id, to: still.zone, at: 0 }); continue; }
       // The zone change of the payment, with what the object was (CR 603.10): the events remember it.
       const ev = run.state.events.find((e) => e.e.k === 'zone' && e.e.old === id);
       if (!ev || ev.e.k !== 'zone') return null;
@@ -204,11 +213,12 @@ export function resultItems(run: Run, of: ResultOf, filter?: ObjectFilter, paid?
   const seen = spokenOf(run, filter);
   if (seen === null) return null;
   const { zone: _z, ...f } = seen.filter;
-  return items.filter((x) => (seen.seat === undefined || x.lki.controller === seen.seat) && matchBody(run.state, f, x.lki, run.you, run.self, filterEnv(run)));
+  // "Another": the source may be among them and gone by now, so it is told by what it was (CR 608.2h).
+  return items.filter((x) => (seen.seat === undefined || x.lki.controller === seen.seat) && matchBody(run.state, f, x.lki, run.you, run.self ?? run.st.source, filterEnv(run)));
 }
 
 /** A number an earlier instruction caused; null when the game cannot tell. */
-export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true; types?: true }): number | null {
+export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; filter?: ObjectFilter; paid?: true; theirs?: true; by?: 'power' | 'toughness' | 'manaValue'; greatest?: true; inYard?: true; types?: true; mostOfOne?: true }): number | null {
   const log = run.memo.res;
   switch (q.result) {
     case 'lifeGained': return log?.lifeGained ?? 0;
@@ -221,14 +231,20 @@ export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; fil
       if (log?.ran.drew === undefined) return 0;
       syncTurnLog(run.state, run.lib);
       return run.state.players.filter((_p, s) => (q.filter?.controller !== 'opponent' || s !== run.you) && (q.filter?.controller !== 'you' || s === run.you) && (turnLog(run.state).cardsDrawn?.[s] ?? 0) > (log?.drawnBefore?.[s] ?? 0)).length;
+    case 'drawn':
+      if (log?.ran.drew === undefined) return 0;
+      syncTurnLog(run.state, run.lib);
+      return run.state.players.reduce((n, _p, s) => (q.filter?.controller === 'thatPlayer' && !players(run, 'thatPlayer').includes(s) ? n : n + Math.max(0, (turnLog(run.state).cardsDrawn?.[s] ?? 0) - (log?.drawnBefore?.[s] ?? 0))), 0);
     case 'damage': return (log?.damage ?? []).reduce((a, d) => a + d.n, 0);
-    case 'excess': return (log?.damage ?? []).reduce((a, d) => a + d.excess, 0);
+    case 'excess': return (log?.damage ?? []).filter((d) => !q.theirs || ('obj' in d.to && d.creature === true && findObject(run.state, d.to.obj) !== undefined && chars(run.state, run.lib, d.to.obj).controller !== run.you)).reduce((a, d) => a + d.excess, 0);
     // "For each creature dealt damage this way": what was a creature as it was dealt it (CR 608.2h).
     case 'damaged': return new Set((log?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 && d.creature ? [d.to.obj] : []))).size;
     default: {
-      const items = resultItems(run, q.result, q.filter, q.paid);
+      const found = resultItems(run, q.result, q.filter, q.paid);
+      const items = q.inYard ? found?.filter((x) => x.now !== null && findObject(run.state, x.now)?.zone === 'graveyard') ?? null : found;
       const { by: stat } = q;
       if (items !== null && q.types) return new Set(items.flatMap((x) => x.lki.types)).size;
+      if (items !== null && q.mostOfOne) return Math.max(0, ...run.state.players.map((_p, s) => items.filter((x) => x.lki.controller === s).length));
       if (items === null || stat === undefined) return items?.length ?? null;
       const each = items.map((x) => x.lki[stat] ?? 0);
       return q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0);
@@ -244,21 +260,35 @@ export function mostDealtTo(run: Run, seats: readonly Seat[]): number {
 }
 
 /** The objects those things are now, still in the zone the instruction put them into (CR 400.7). */
-export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, yours?: true, card?: true): ObjId[] {
+export function resultObjects(run: Run, of: ResultOf, filter?: ObjectFilter, yours?: true | 'not', card?: true): ObjId[] {
   const out: ObjId[] = [];
+  // A delayed trigger that was handed the cards its effect exiled (flow.ts delayed), and exiled none itself: those still there.
+  if (of === 'exiled' && run.memo.res?.ran.exiled === undefined) {
+    const handed = Object.entries(run.st.bindings).flatMap(([name, b]) => (THOSE.test(name) && 'obj' in b && findObject(run.state, b.obj)?.zone === 'exile' ? [b.obj] : []));
+    if (handed.length > 0) return handed.filter((id) => (filter === undefined || matchBody(run.state, filter, chars(run.state, run.lib, id), run.you, run.self, filterEnv(run))) && (yours === undefined || (findObject(run.state, id)?.owner === run.you) === (yours === true)));
+  }
   // "A creature card put into a graveyard this way": a land that was a creature for a while is none there.
-  const items = card && filter ? (resultItems(run, of) ?? []).filter((x) => x.now !== null && findObject(run.state, x.now) !== undefined && matchBody(run.state, filter, chars(run.state, run.lib, x.now), run.you, run.self, filterEnv(run))) : resultItems(run, of, filter) ?? [];
+  const items = resultItems(run, of, card ? undefined : filter) ?? [];
   for (const x of items) {
-    const o = x.now === null ? undefined : findObject(run.state, x.now);
-    if (!o || o.zone !== x.to || (yours && o.owner !== run.you)) continue;
-    if (!out.includes(o.id)) out.push(o.id);
+    for (const id of x.now === null ? [] : withOthers(run.state, [x.now])) {
+      const o = findObject(run.state, id);
+      // (Each card of a permanent that several stood for is judged by itself.)
+      if (o && card && filter && !matchBody(run.state, filter, chars(run.state, run.lib, id), run.you, run.self, filterEnv(run))) continue;
+      if (!o || o.zone !== x.to || (yours !== undefined && (o.owner === run.you) !== (yours === true))) continue;
+      if (!out.includes(o.id)) out.push(o.id);
+    }
   }
   return out;
 }
 
 /** The permanents the damage instruction really dealt damage to, by the ids they have on the battlefield. */
-export function damagedObjects(run: Run): ObjId[] {
-  return [...new Set((run.memo.res?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 ? [d.to.obj] : [])))];
+export function damagedObjects(run: Run, creature?: true): ObjId[] {
+  return [...new Set((run.memo.res?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 && (!creature || d.creature) ? [d.to.obj] : [])))];
+}
+
+/** "If a Dinosaur is dealt damage this way": whether one of those is such a permanent; it is still there, for nothing has been destroyed yet (CR 704.3). */
+export function dealtLike(run: Run, filter?: ObjectFilter): boolean {
+  return damagedObjects(run).some((id) => findObject(run.state, id) !== undefined && (filter === undefined || matchBody(run.state, filter, chars(run.state, run.lib, id), run.you, run.self, filterEnv(run))));
 }
 
 /** Notes the cards an instruction left for those that follow (Ref aside, effects/aside.ts); hits: the ones it was looking for. */

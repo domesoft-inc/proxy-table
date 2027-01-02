@@ -37,6 +37,13 @@ function stillControlled(state: GameState, lib: CardLibrary, e: Pick<ContinuousE
   return source !== undefined && source.zone === 'battlefield' && controllerOf(state, lib, source) === e.controller;
 }
 
+/** Whether an effect tied to its source by "you control ~" or "~ remains tapped" goes on (CR 611.2b). Once it ended it does not come back (an untap ends it at once: events.ts endTiedTo). */
+function stillTied(state: GameState, lib: CardLibrary, e: Pick<ContinuousEffect, 'source' | 'controller' | 'youControl' | 'sourceTapped'>): boolean {
+  if (e.youControl && !stillControlled(state, lib, e)) return false;
+  const source = e.sourceTapped && e.source !== null ? findObject(state, e.source) : undefined;
+  return !e.sourceTapped || (source?.zone === 'battlefield' && source.status.tapped);
+}
+
 /**
  * Brings the game in line with who controls what now. Cheap when nothing changes control: no
  * stored layer 2 effect, no "as long as you control" effect, no permanent held by another player
@@ -45,14 +52,24 @@ function stillControlled(state: GameState, lib: CardLibrary, e: Pick<ContinuousE
 export function settleControl(state: GameState, lib: CardLibrary): void {
   // CR 611.2b: "for as long as you control ~" ends with the control of the source. One ending can
   // end another (the source of the second was held by the first), so until none ends.
-  for (let again = state.effects.some((e) => e.youControl); again;) {
+  for (let again = state.effects.some((e) => e.youControl || e.sourceTapped); again;) {
     const before = state.effects.length;
-    state.effects = state.effects.filter((e) => !e.youControl || stillControlled(state, lib, e));
+    state.effects = state.effects.filter((e) => stillTied(state, lib, e));
     again = state.effects.length < before;
   }
+  // "For as long as it has a flood counter on it": of each thing alone, and for good (CR 611.2b). The last counter leaving ends it at
+  // once (events.ts endWithCounter); here go those that had none to begin with, or are gone.
+  if (state.effects.some((e) => e.whileCounter !== undefined)) {
+    state.effects = state.effects.flatMap((e) => {
+      const kind = e.whileCounter;
+      if (kind === undefined || !('locked' in e.affected)) return [e];
+      const locked = e.affected.locked.filter((id) => (findObject(state, id)?.counters[kind] ?? 0) > 0);
+      return locked.length === e.affected.locked.length ? [e] : locked.length > 0 ? [{ ...e, affected: { locked } }] : [];
+    });
+  }
   // The same for the combat rules of resolved effects; one that ended does not come back with the source.
-  if (state.combatRules?.some((e) => e.youControl)) {
-    const left = state.combatRules.filter((e) => !e.youControl || stillControlled(state, lib, { source: e.source ?? null, controller: e.controller }));
+  if (state.combatRules?.some((e) => e.youControl || e.sourceTapped)) {
+    const left = state.combatRules.filter((e) => stillTied(state, lib, { ...e, source: e.source ?? null }));
     if (left.length > 0) state.combatRules = left; else delete state.combatRules;
   }
   // "For as long as it has a vow counter on it" ends with the counter, for that creature alone; another counter does not bring it back.
@@ -68,7 +85,7 @@ export function settleControl(state: GameState, lib: CardLibrary): void {
   // And for goad (CR 701.15), "can't attack or block" and "doesn't untap"; "for as long as ~ remains on the battlefield" ends with the permanent alone.
   const left = (e: RuleEffect): boolean => e.duration === 'whileSource' && e.source !== undefined && findObject(state, e.source)?.zone !== 'battlefield';
   if (state.ruleEffects.some(left)) state.ruleEffects = state.ruleEffects.filter((e) => !left(e));
-  if (state.ruleEffects.some((e) => e.youControl)) state.ruleEffects = state.ruleEffects.filter((e) => !e.youControl || stillControlled(state, lib, { source: e.source ?? null, controller: e.controller }));
+  if (state.ruleEffects.some((e) => e.youControl || e.sourceTapped)) state.ruleEffects = state.ruleEffects.filter((e) => stillTied(state, lib, { ...e, source: e.source ?? null }));
   const stored = state.effects.some((e) => e.layer === '2');
   const held = state.zones.battlefield.some((id) => state.objects[id]?.heldBy !== undefined);
   if (!stored && !held && !staticControl(state, lib)) return;
@@ -111,7 +128,7 @@ export interface ControlChange { obj: ObjId; to: Seat }
  */
 export function giveControl(
   state: GameState, lib: CardLibrary, changes: readonly ControlChange[],
-  by: { source: ObjId | null; controller: Seat; duration: EffectDuration; youControl?: boolean },
+  by: { source: ObjId | null; controller: Seat; duration: EffectDuration; youControl?: boolean; sourceTapped?: boolean; whileCounter?: string },
 ): void {
   for (const c of changes) {
     state.effects.push({
@@ -119,7 +136,7 @@ export function giveControl(
       layer: '2', timestamp: stamp(state), source: by.source, controller: by.controller,
       // CR 611.2c: the permanent is fixed when the effect begins.
       affected: { locked: [c.obj] }, modify: { k: 'control', to: c.to }, cda: false, duration: by.duration, createdTurn: state.turn.number, origin: 'resolved',
-      ...(by.youControl ? { youControl: true as const } : {}),
+      ...(by.youControl ? { youControl: true as const } : {}), ...(by.sourceTapped ? { sourceTapped: true as const } : {}), ...(by.whileCounter === undefined ? {} : { whileCounter: by.whileCounter }),
     });
   }
   settleControl(state, lib);

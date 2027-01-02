@@ -1,0 +1,131 @@
+/* What is written over the 3D casino floor. */
+.cs-3d { position: relative; height: 100%; overflow: hidden; background: #0a0408; color: #fff4d6; user-select: none; }
+.cs-3d > canvas { position: relative; }
+.cs-3d canvas { display: block; width: 100%; height: 100%; outline: none; }
+.cs-3d-dot { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255, 255, 255, 0.75); box-shadow: 0 0 3px #000; pointer-events: none; }
+.cs-3d-people { position: absolute; right: 18px; top: 16px; margin: 0; padding: 8px 14px; border-radius: 20px; background: rgba(16, 6, 14, 0.78); font-size: 14px; pointer-events: none; }
+.cs-3d-purse { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 2px; padding: 10px 16px; border: 2px solid #e8b64a; border-radius: 12px; background: rgba(16, 6, 14, 0.85); font-size: 13px; pointer-events: none; }
+.cs-3d-purse b { font-size: 18px; color: #ffd23f; font-variant-numeric: tabular-nums; }
+.cs-3d-prompt { position: absolute; left: 50%; bottom: 11%; display: flex; align-items: center; gap: 16px; max-width: min(90%, 460px); padding: 12px 24px 12px 14px; transform: translateX(-50%); border: 2px solid #e8b64a; border-radius: 14px; background: rgba(16, 6, 14, 0.9); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cs-3d-prompt[hidden] { display: none; }
+.cs-3d-prompt kbd { flex: none; width: 44px; height: 44px; border-radius: 9px; background: linear-gradient(#ffe58a, #e89a1d); color: #3a1600; font: 900 24px/44px system-ui, sans-serif; text-align: center; box-shadow: 0 4px 0 #7a4208; }
+.cs-3d-prompt > span { display: flex; flex-direction: column; }
+.cs-3d-prompt b { font-size: 20px; color: #ffe58a; }
+.cs-3d-prompt small { color: #ffd98a; }
+.cs-3d-help { position: absolute; left: 50%; bottom: 16px; margin: 0; padding: 7px 16px; transform: translateX(-50%); border-radius: 18px; background: rgba(16, 6, 14, 0.78); font-size: 14px; white-space: nowrap; pointer-events: none; transition: opacity 1s 6s; }
+.cs-3d-help.read { opacity: 0; }
+body.pt-motion-off .cs-3d-help, body.pt-motion-minimal .cs-3d-help { transition-duration: 0s; }
+/* Playing at a machine: the game's own words and buttons, along the bottom. */
+.cs-3d.seated .cs-3d-help, .cs-3d.seated .cs-3d-dot, .cs-3d.seated .cs-3d-prompt { display: none; }
+.cs-3d-hint { position: absolute; left: 16px; top: 16px; margin: 0; padding: 8px 14px; border-radius: 18px; background: rgba(16, 6, 14, 0.78); font-size: 14px; pointer-events: none; }
+.cs-3d-hint { z-index: 1; }
+/* While a round runs its screen has the corners to itself. */
+.cs-3d-purse, .cs-3d-hint { transition: opacity 0.4s; }
+.cs-3d:has(.cs-arcade-line, .cs-horses.running) :is(.cs-3d-purse, .cs-3d-hint) { opacity: 0; }
+/* The TV's player, under the picture; it hears the pointer only while that is over the screen (tv.ts). */
+.cs-3d .cs-3d-tv { position: absolute !important; inset: 0; }
+.cs-3d-tv, .cs-3d-tv * { pointer-events: none !important; }
+.cs-3d-tv iframe { border: 0; background: #000; }
+.cs-3d-tv-hand > canvas { pointer-events: none; }
+.cs-3d-tv-hand .cs-3d-tv iframe { pointer-events: auto !important; }
+/* What is set at the TV and the jukebox. */
+.cs-3d-set-box { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 22px; border: 2px solid #e8b64a; border-radius: 16px; background: rgba(16, 6, 14, 0.92); }
+.cs-3d-set-title { max-width: 620px; overflow: hidden; color: #ffe58a; font-size: 17px; text-overflow: ellipsis; white-space: nowrap; }
+.cs-3d-set small:empty { display: none; }
+.cs-3d-power { padding: 10px 22px; font-size: 16px; font-weight: 800; }
+.cs-3d-slide { display: flex; align-items: center; gap: 12px; }
+.cs-3d-slide input { width: 220px; accent-color: #ffb52e; }
+.cs-3d-slide b { min-width: 48px; font-variant-numeric: tabular-nums; }
+.cs-3d-ask { display: flex; gap: 8px; }
+.cs-3d-ask input { width: 340px; padding: 9px 14px; border: 1px solid #e8b64a; border-radius: 10px; background: #1d0c1a; color: inherit; font: inherit; user-select: text; }
+.cs-3d-videos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 640px; max-width: 100%; max-height: min(34vh, 300px); overflow-y: auto; }
+.cs-3d-videos:empty { display: none; }
+.cs-3d-video { display: flex; align-items: center; gap: 10px; padding: 5px; border: 1px solid transparent; border-radius: 10px; background: rgba(255, 255, 255, 0.07); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cs-3d-video:hover, .cs-3d-video:focus-visible { border-color: #ffd23f; background: rgba(255, 210, 63, 0.16); }
+.cs-3d-video img { flex: none; width: 112px; height: 63px; object-fit: cover; border-radius: 7px; background: #000; }
+.cs-3d-video span { min-width: 0; }
+.cs-3d-video b { display: -webkit-box; overflow: hidden; font-size: 13px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.cs-3d-video small { opacity: 0.75; }
+.cs-3d-menu { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(8, 3, 8, 0.66); }
+.cs-3d-menu-box { display: flex; flex-direction: column; gap: 10px; width: min(360px, calc(100% - 32px)); max-height: calc(100% - 24px); overflow: auto; padding: 20px 26px; border: 2px solid #e8b64a; border-radius: 18px; background: rgba(22, 8, 20, 0.97); }
+.cs-3d-menu-box h2 { margin: 0 0 4px; text-align: center; }
+.cs-3d-menu-go { min-height: 50px; border: 0; border-radius: 12px; background: linear-gradient(#ffe58a, #e89a1d); color: #3a1600; font: 800 19px system-ui, sans-serif; cursor: pointer; }
+.cs-3d-menu-box dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 8px 0 0; font-size: 14px; }
+.cs-3d-menu-box dt { font-weight: 700; color: #ffe58a; }
+.cs-3d-menu-box dd { margin: 0; }
+.cs-3d.seated .cs-3d-purse { top: 62px; bottom: auto; }
+.cs-3d-game { position: absolute; left: 50%; bottom: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: min(720px, calc(100% - 32px)); transform: translateX(-50%); pointer-events: none; }
+.cs-3d-game > * { pointer-events: auto; }
+.cs-3d-game .cs-said { margin: 0; padding: 8px 18px; border-radius: 18px; background: rgba(16, 6, 14, 0.85); pointer-events: none; }
+.cs-3d-game .cs-said:empty { display: none; }
+.cs-3d-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+.cs-3d-game .cs-pile { max-width: 560px; max-height: 64px; }
+.cs-3d-game .cs-pool-board { min-width: 0; max-width: 100%; padding: 8px 14px; background: rgba(16, 6, 14, 0.85); }
+.cs-3d-game .cs-pool-board .cs-said { padding: 0; background: none; }
+.cs-3d-game .cs-pool { gap: 6px; }
+.cs-3d-pull { width: 260px; height: 10px; overflow: hidden; border: 2px solid #e8b64a; border-radius: 8px; background: #12070a; }
+.cs-3d-pull i { display: block; width: 0; height: 100%; background: linear-gradient(90deg, #46ff88, #ffd23f 55%, #ff3d3d); }
+/* A game with a screen of its own (../machine.ts): its buttons and words stay, the machine shows the rest. */
+.cs-3d-flat { left: 16px; right: 16px; width: auto; max-width: none; transform: none; }
+.cs-3d.seated:has(.cs-3d-flat) .cs-3d-purse { display: none; }
+.cs-3d-flat, .cs-3d-flat .pg-page, .cs-3d-flat .cs-floor, .cs-3d-flat .cs-stage, .cs-3d-flat .cs-pool, .cs-3d-flat .cs-machine, .cs-3d-flat .og-machine { pointer-events: none; }
+.cs-3d-flat .cs-test { pointer-events: auto; }
+.cs-3d-flat .pg-page { display: block; height: auto; padding: 0; overflow: visible; background: none; }
+.cs-3d-flat .cs-floor { display: block; }
+.cs-3d-flat .cs-stage { gap: 6px; zoom: 1; --cs-z: 1; }
+.cs-3d-flat :is(.pg-head, .cs-pays, .cs-stats, .cs-marquee, .cs-reels, .cs-tray, .cs-lever, .cs-spray, .og-jackpots, .og-window, .og-brute, .cs-stand-wheel) { display: none; }
+.cs-3d-flat :is(.cs-board, .cs-cabinet, .og-cabinet, .cs-felt) { position: static; width: auto; min-width: 0; max-width: 720px; margin: 0; padding: 8px 16px; border: 2px solid #e8b64a; border-radius: 16px; background: rgba(16, 6, 14, 0.86); box-shadow: none; pointer-events: auto; animation: none; }
+.cs-3d-flat .cs-play { gap: 8px; margin-top: 6px; }
+.cs-3d-flat .cs-said { min-height: 0; padding: 4px 0; background: none; }
+.cs-3d-flat .cs-controls { margin: 4px 0; }
+.cs-3d-flat .cs-3d-how { position: absolute; right: 0; bottom: 0; }
+.cs-3d-flat.cs-3d-paying .cs-pays { display: block; position: absolute; right: 0; bottom: 48px; width: 300px; max-height: 70vh; overflow-y: auto; pointer-events: auto; background: rgba(16, 6, 14, 0.94); }
+.cs-3d-flat :is(.cs-sea-box, .cs-seas, .cs-noughts, .cs-rink) { display: none; }
+.cs-3d-flat .cs-fleet-tray { display: flex; flex-flow: row wrap; align-items: center; justify-content: center; gap: 6px; width: auto; }
+.cs-3d-flat .cs-fleet-tray :is(b, p) { display: none; }
+.cs-3d-flat .cs-pool-menu { flex-flow: row wrap; justify-content: center; }
+.cs-3d-flat .cs-pool-menu p { flex-basis: 100%; margin: 0; text-align: center; }
+/* A two-player game's words, purse and way back on one line. */
+.cs-3d-flat .cs-duel-board { display: flex; flex-flow: row wrap; align-items: center; justify-content: center; gap: 6px 14px; }
+.cs-3d-flat .cs-duel-board .cs-meters { margin: 0; }
+.cs-3d-flat .cs-duel-stage { flex: 1 1 100%; }
+.cs-3d-flat .cs-duel-stage:not(:has(:is(button, input):not([hidden], .cs-sea-cell))) { display: none; }
+.cs-3d-flat :is(.cs-hand, .cs-pot, .cs-seat, .cs-plinko, .cs-track) { display: none; }
+.cs-3d-flat .cs-bj-seats { display: none; }
+.cs-3d-flat .cs-deck { display: flex; flex-flow: row wrap; justify-content: center; gap: 6px 14px; padding: 0; margin: 0; }
+.cs-3d-flat .sr-picks { display: flex; flex-flow: row wrap; justify-content: center; gap: 4px; }
+.cs-3d-flat .sr-pick { padding: 2px 6px; }
+.cs-3d-flat .sr-pick img { width: 34px; height: 34px; }
+/* While a race is on, only the picture and the words. */
+.cs-3d-flat .cs-play:has(> .cs-track.live) > * { display: none; }
+.cs-3d-flat .cs-marbles-room .cs-board { max-width: 1080px; }
+.cs-3d-flat .cs-which { display: none; }
+.cs-3d-flat .cs-prize { margin: 0; }
+.cs-3d-flat :is(.cs-r-bowl, .cs-r-cloth, .cs-claw) { display: none; }
+.cs-3d-flat .cs-claw-room .cs-play { display: flex; flex-flow: row wrap; align-items: center; justify-content: center; }
+.cs-arcade-box { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 680px; padding: 10px 22px; border: 2px solid #39d5ff; border-radius: 16px; background: rgba(10, 6, 24, 0.9); text-align: center; }
+.cs-arcade-title { color: #ffe58a; font-size: 20px; }
+.cs-arcade-how, .cs-arcade-why { margin: 0; font-size: 14px; }
+.cs-arcade-why { color: #ff9aa6; }
+.cs-arcade-why:empty { display: none; }
+.cs-arcade-goals { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.cs-arcade-goal { padding: 3px 10px; border: 1px solid; border-radius: 12px; font-size: 13px; opacity: 0.85; }
+.cs-arcade-goal.g0 { color: #e8a06a; }
+.cs-arcade-goal.g1 { color: #dfe5ee; }
+.cs-arcade-goal.g2 { color: #ffd23f; }
+.cs-arcade-goal.g3 { color: #a8f0ff; }
+.cs-arcade-goal.won { background: rgba(255, 210, 63, 0.2); opacity: 1; }
+.cs-arcade-line { display: flex; align-items: baseline; gap: 18px; font-variant-numeric: tabular-nums; }
+.cs-arcade-score { min-width: 70px; color: #ffd23f; font-size: 26px; text-align: right; }
+.cs-arcade-clock { min-width: 48px; font-size: 20px; }
+.cs-arcade-clock:empty { display: none; }
+.cs-arcade-next { font-size: 13px; opacity: 0.85; }
+.cs-arcade-say { min-width: 150px; color: #7ff3ff; font-weight: 700; text-align: left; }
+.cs-arcade-alone { padding: 0; overflow: hidden; background: #0a0414; }
+.cs-arcade-alone canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cs-arcade-alone > .st-btn { position: absolute; left: 16px; top: 16px; }
+.cs-horses { max-width: 900px; }
+.cs-horse-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: 100%; }
+.cs-horse { display: flex; justify-content: space-between; gap: 10px; border-left: 8px solid var(--silk); font-size: 13px; }
+.cs-horse[aria-pressed='true'] { outline: 2px solid #ffd23f; background: rgba(255, 210, 63, 0.2); }
+.cs-horses.running > :not(.cs-arcade-how) { display: none; }

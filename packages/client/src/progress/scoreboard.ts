@@ -1,8 +1,9 @@
 // The screen after a game: the verdict, the card of the match, the XP receipt tallying up and
 // everything that happened, over everything until closed.
 import './scoreboard.css';
-import { MANA, SCRATCH_THEMES, SCRATCH_TIERS, boardSize, manaTotal, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer } from '@proxytable/shared';
+import { MANA, SCRATCH_THEMES, SCRATCH_TIERS, boardSize, bringsPick, climbOf, manaTotal, type AdvancedStats, type MatchStats, type Mvp, type Receipt, type ReceiptRow, type ResultPlayer, type Unearned } from '@proxytable/shared';
 import { picture } from '../casino/pictures.js';
+import { advancedStats } from './advancedPanel.js';
 import { profile } from './profile.js';
 import { onReceipts, tableReceipts } from './social.js';
 import { onWagerOutcome, wagerOutcome } from './wagers.js';
@@ -14,6 +15,8 @@ import { button, celebrateAll, make, xpBar } from './ui.js';
 /** What the game itself was like, when there was one to tell of (the testing screen may have none). */
 export interface MatchReport {
   stats: MatchStats;
+  /** Everything else that was counted, behind a button. */
+  advanced?: AdvancedStats;
   mvp?: Mvp | null;
   /** How long it lasted, in seconds; 0 when unknown. */
   seconds?: number;
@@ -66,7 +69,7 @@ function everyonePanel(gameId: string, withStats = false): { element: HTMLElemen
     shown.replaceChildren(
       ...(row.bot ? [] : [row.receipt ? xpPanel(row.receipt, true) : make('p', 'sb-dim', 'Their receipt has not arrived yet.')]),
       // A player has their own on their screen; a watcher has no other place to read them.
-      ...((withStats || row.bot) && row.stats ? [statsPanel({ stats: row.stats, seconds: row.seconds ?? 0 }, row.receipt, `${row.name}’s match statistics`)] : []),
+      ...((withStats || row.bot) && row.stats ? [statsPanel({ stats: row.stats, ...(row.advanced ? { advanced: row.advanced } : {}), seconds: row.seconds ?? 0 }, row.receipt, `${row.name}’s match statistics`)] : []),
     );
   };
   draw();
@@ -255,6 +258,12 @@ function chipDrop(delay: number): HTMLElement {
   return drop('sb-chip-drop', make('i', 'sb-chip', '♠'), 'Casino Chip', 'The Casino is now open on the main screen', delay);
 }
 
+const UNEARNED: Record<Unearned, string> = {
+  byHand: 'A fix decided this game: no win, streak or bonus XP, only what you did in it.',
+  idle: 'You played nothing this game, so it gives no XP.',
+  short: 'The game ended before one whole turn, so it gives no XP.',
+};
+
 function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement {
   let row = 0;
   const delay = (): number => 500 + row * 120;
@@ -275,6 +284,7 @@ function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement 
     row += 1;
   };
   const p = r.placement;
+  if (r.unearned) root.append(make('p', 'sb-practice', UNEARNED[r.unearned]));
   const finish = r.draw ? 'Draw' : `Finished ${ordinal(p.place)}`;
   line(`${finish} of ${p.players} · table ×${p.table} · ${p.rounds} rounds ×${p.length.toFixed(1)}`, p.xp, (x) => `${n(x)} XP`);
   line('Match score (from the statistics below)', r.score, (x) => `+${n(x)} XP`);
@@ -287,6 +297,20 @@ function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement 
     line('Match XP after the streak', r.matchXp, (x) => `${n(x)} XP`);
   }
   for (const c of r.challenges) line(`Challenge: ${c.text}`, c.xp, (x) => `+${n(x)} XP`, 'hot');
+  if (r.bonuses?.length) {
+    const list = make('div', 'sb-bonus');
+    list.style.animationDelay = `${delay()}ms`;
+    const head = make('div', 'sb-bonus-head');
+    head.append(make('span', '', 'Bonus XP'), make('b', '', `+${n(r.bonuses.reduce((sum, b) => sum + b.xp, 0))} XP`));
+    list.append(head);
+    for (const b of r.bonuses) {
+      const el = make('div', 'sb-bonus-row');
+      el.append(make('span', '', b.text), ...(b.count === undefined ? [] : [make('i', '', `×${n(b.count)}`)]), make('b', '', `+${n(b.xp)} XP`));
+      list.append(el);
+    }
+    root.append(list);
+    row += 1;
+  }
   if (r.welcomeXp) line('First game bonus', r.welcomeXp, (x) => `+${n(x)} XP`, 'hot');
   line('Total XP', r.totalXp, (x) => `${n(x)} XP`, 'total');
   const rolls = line(`${n(p.rolls)} for placing + ${n(r.score)} score`, r.rolls, (x) => `+${n(x)} 🍕`, 'rolls');
@@ -300,12 +324,13 @@ function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement 
   // A huge challenge can be worth a hundred levels: sum them up instead of listing each.
   const many = r.levels.length > 6;
   if (many) {
-    note(`${n(r.levels.length)} levels, up to level ${n(r.levels[r.levels.length - 1]!.level)}`, '⬆');
-    note(`${n(r.levels.filter((l) => l.draft).length)} new chest picks`, '🎁');
+    const all = climbOf(r);
+    note(`${n(all.levels)} levels, up to level ${n(all.to)}`, '⬆');
+    note(`${n(all.picks)} new chest picks`, '🎁');
   }
   for (const up of many ? r.levels.filter((l) => l.storeKey || l.newChallenge) : r.levels) {
     if (up.storeKey) note('Level 1: Store Key unlocked, plus a Rare Chest', '🔑');
-    else note(`Level ${up.level}${up.draft ? ': pick 1 of 3 chests' : ''}`, '⬆');
+    else note(`Level ${up.level}${bringsPick(up.level) ? ': pick 1 of 3 chests' : ''}`, '⬆');
     if (up.newChallenge) {
       root.append(drop('sb-board-drop', make('i', 'sb-board', '★'), 'New challenge slot', `Level ${up.level}: your challenge board now holds ${boardSize(up.level)}`, delay()));
       row += 1;
@@ -314,10 +339,10 @@ function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement 
   // What the level opens: handed over here, and only then shown on the main screen.
   for (const id of Array.isArray(r.unlocks) ? r.unlocks : []) {
     root.append(id === 'casino' ? chipDrop(delay())
-      : drop('sb-book-drop', picture('🏆', 'sb-book', ''), 'Sportsbook', 'Place wagers from the waiting room before a game', delay()));
+      : drop('sb-book-drop', picture('🏆', 'sb-book', ''), 'Sportsbook', 'Bet Pizza Rolls in the Bookie Zone before a game', delay()));
     row += 1;
   }
-  if (r.levels.some((l) => l.draft || l.chest)) root.append(make('p', 'sb-dim', 'Your chests are waiting in your Inventory on the main screen.'));
+  if (r.levels.some((l) => bringsPick(l.level) || l.chest)) root.append(make('p', 'sb-dim', 'Your chests are waiting in your Inventory on the main screen.'));
   return root;
 }
 
@@ -403,7 +428,7 @@ function statsPanel(match: MatchReport, r: Receipt | undefined, title = 'Match s
     mana.append(row);
   }
   grid.append(mana);
-  return panel('sb-stats', title, grid);
+  return panel('sb-stats', title, grid, match.advanced ? advancedStats(match.advanced) : null);
 }
 
 /**

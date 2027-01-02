@@ -6,7 +6,7 @@ import { TIERS, tierOf } from '../cosmetics/rarity.js';
 import { playSound } from '../store/audio.js';
 import { drawChest } from '../store/chests/art.js';
 import { CHESTS, type Chest } from '../store/chests/types.js';
-import { BOARD_LEVEL, costOf, dividers, dividerStep, refreshesLeft, templateOf, textOf, type LevelUp } from '@proxytable/shared';
+import { BOARD_LEVEL, costOf, dividers, dividerStep, draftsWaiting, refreshesLeft, templateOf, textOf, type LevelUp } from '@proxytable/shared';
 import { saveJsonFile } from '../data/saveJsonFile.js';
 import { motionLevel } from '../ui/motion.js';
 import { act, onProfile, parseBackup, profile, profileState, replaceProfile } from './profile.js';
@@ -199,7 +199,7 @@ export function rewards(): HTMLElement {
     root.replaceChildren(make('h2', '', 'Your chests'));
     const pick = p.drafts[0];
     if (pick) {
-      root.append(make('p', 'pg-dim', `Pick 1 of 3${p.drafts.length > 1 ? ` · ${p.drafts.length} drafts waiting` : ''}`));
+      root.append(make('p', 'pg-dim', `Pick 1 of 3${draftsWaiting(p) > 1 ? ` · ${draftsWaiting(p).toLocaleString('en-US')} drafts waiting` : ''}`));
       const row = make('div', 'pg-row');
       row.append(
         ...pick.map((id) => {

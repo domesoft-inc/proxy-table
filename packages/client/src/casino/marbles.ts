@@ -8,6 +8,7 @@ import { button, make } from '../progress/ui.js';
 import { motionLevel } from '../ui/motion.js';
 import { HIGH, WIDE, createPainter, type Backer } from './marbleDraw.js';
 import { MOST_SHOWN, STEP, makeRace, step, type Race } from './marbleSim.js';
+import { knownName, type Machine } from './machine.js';
 import { n, openRoom, type Room } from './room.js';
 import { chips, clink, count as beep, crowd as cheer, jingle, obstacle, womp } from './sound.js';
 import { keepKey, seatKey } from './tableKey.js';
@@ -15,6 +16,7 @@ import { keepKey, seatKey } from './tableKey.js';
 const NAME_KEY = 'proxytable:name';
 const RETRY_MS = 2000;
 const COUNTDOWN_MS = 3000;
+const CELEBRATE_MS = 3500;
 /** The colour of each seat's marble. */
 const SEAT_COLOURS = ['#ffd75e', '#ffffff', '#ff5fa8', '#5ff2ff'];
 
@@ -22,7 +24,22 @@ const SEAT_COLOURS = ['#ffd75e', '#ffffff', '#ff5fa8', '#5ff2ff'];
 let passing = '';
 const playerId = (): string => myPlayerId() ?? (passing ||= `guest-${crypto.getRandomValues(new Uint32Array(3)).join('-')}`);
 
-export function openMarbles(root: HTMLElement, onClose: () => void): void {
+/** What the screen in the hall shows: which race, and how far it has got. */
+export interface RaceLook {
+  table?: string;
+  seed: number;
+  count: number;
+  seconds: number;
+  /** Seconds of the race gone by. */
+  time: number;
+  backers: Backer[];
+  banner: string;
+  /** Only on show, before a race. */
+  idle: boolean;
+}
+export const newSeed = (): number => Math.floor(Math.random() * 2 ** 31);
+
+export function openMarbles(root: HTMLElement, onClose: () => void, machine?: Machine): () => void {
   let length: MarbleLength = 'short';
   let racing = false;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -74,7 +91,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
   let online = false;
   let sitting: { id: string; name: string } | null = null;
   let seats: Extract<MarbleServerMsg, { t: 'marbleTable' }> | null = null;
-  const say = (msg: object): void => socket?.send(JSON.stringify({ t: 'marbles', ...msg }));
+  const say = (msg: object): void => void (socket && socket.readyState !== 0 && socket.send(JSON.stringify({ t: 'marbles', ...msg })));
   const alone = button('st-btn cs-bet cs-length cs-alone', 'Alone', () => leaveFriends());
   const friends = button('st-btn cs-bet cs-length cs-friends', 'With friends', () => void joinFriends());
   const modes = make('div', 'cs-controls');
@@ -91,6 +108,33 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
   canvas.width = WIDE;
   canvas.height = HIGH;
   const painter = createPainter(canvas);
+  // The course on screen. During a race it takes the whole window, unless that is turned off.
+  const track = make('div', 'cs-track');
+  const shrink = button('st-btn cs-shrink', 'Show the controls', () => theatre(false));
+  track.append(canvas, shrink);
+  const theatre = (on: boolean): void => void track.classList.toggle('live', on);
+  /** A course to look at before anything is raced. */
+  const showSeed = newSeed();
+  const showcase = makeRace(10, MARBLE_LENGTHS[0]!.seconds, seededRandom(showSeed));
+  const tell = (seed: number, race: Race, backers: readonly Backer[], banner = '', idle = false): void => machine?.show({
+    ...(seats ? { table: seats.id } : {}), seed, count: race.count, seconds: race.seconds, time: race.time, backers: [...backers], banner, idle,
+  } satisfies RaceLook);
+  /** Tells the last picture of a race again, with the table there is now. */
+  let retell: (() => void) | null = null;
+  /** Draws the finish of the last race again, once there is one. */
+  let finish: (() => void) | null = null;
+  let preview = true;
+  // A few seconds in, so that there is something to see.
+  for (let i = 0; i < 4 / STEP; i++) step(showcase);
+  const show = (): void => {
+    if (!canvas.isConnected) return;
+    if (!preview) {
+      finish?.();
+      return retell?.();
+    }
+    painter.paint(showcase, [], '', true);
+    tell(showSeed, showcase, [], '', true);
+  };
 
   const room: Room = openRoom(root, () => {
     leaveFriends();
@@ -117,12 +161,18 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
       prize.textContent = `1 in ${n(count)} · a win pays ${n(marblePays(bet, count, length))} Pizza Rolls`;
     },
   });
-  room.play.append(modes, lobby, top, second, which, prize, canvas, standing, betting);
+  track.append(standing);
+  const deck = make('div', 'cs-deck');
+  deck.append(modes, top, second, betting);
+  room.play.append(track, lobby, deck, prize, which);
   room.said.textContent = 'Back a marble and start the race.';
   room.draw();
+  show();
+  if (machine?.join) void joinFriends(machine.join);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(show).observe(canvas);
 
   /** Runs a race on screen to its winner. `backers[0]` is the one the line under the course follows. */
-  function run(race: Race, backers: readonly Backer[], mineCalled: string, crowd: boolean, done: (winner: number) => void): void {
+  function run(seed: number, race: Race, backers: readonly Backer[], mineCalled: string, crowd: boolean, done: (winner: number) => void): void {
     const stand = (): void => {
       const yours = backers[0]!.marble;
       let place = 1;
@@ -134,9 +184,17 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     };
     const settle = (): void => {
       stand();
+      // At the size the course has now: it may just have left the whole window.
+      finish = () => painter.paint(race, backers);
+      finish();
       done(race.winner ?? race.leader);
     };
-    clearInterval(timer);
+    const name = sitting?.name || knownName();
+    /** To the others you are not YOU. */
+    const others = backers.map((b, i) => (i ? b : { ...b, label: name }));
+    clearTimeout(timer);
+    preview = false;
+    finish = null;
     if (motionLevel() !== 'full') {
       // A few milliseconds at a time: thousands of marbles take long enough to freeze the screen.
       const slice = (): void => {
@@ -149,8 +207,9 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
           }, 0);
           return;
         }
-        // Only the finish is drawn: with motion off nothing is shown moving.
-        painter.paint(race, backers);
+        // Only the finish is drawn (by settle): with motion off nothing is shown moving.
+        retell = () => tell(seed, race, others);
+        retell();
         settle();
       };
       return slice();
@@ -162,32 +221,55 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     /** When the line was crossed, on the screen's clock. */
     let over = 0;
     let words = '';
+    theatre(true);
     painter.paint(race, backers, '3');
+    tell(seed, race, others, '3');
+    /** Race time owed to the screen but not yet stepped, in seconds. */
+    let owed = 0;
     // A throwaway race, run behind the countdown: the browser has then made the race code fast before
     // it is needed, not during the first moments of the real one.
     setTimeout(() => {
       const warm = makeRace(Math.min(race.count, 60), race.seconds, Math.random);
       for (let i = 0; i < 600 && warm.winner === null; i++) step(warm);
     }, 200);
-    timer = setInterval(() => {
+    // One picture for each the screen shows; a hidden window shows none, so a timer stands in.
+    const next = (): void => {
+      let ran = false;
+      const once = (): void => {
+        if (ran) return;
+        ran = true;
+        clearTimeout(timer);
+        frame();
+      };
+      timer = setTimeout(once, typeof requestAnimationFrame === 'function' ? 100 : 16);
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(once);
+    };
+    const frame = (): void => {
       // Left while they were running.
-      if (!canvas.isConnected) return clearInterval(timer);
+      if (!canvas.isConnected) return;
       const now = Date.now();
       const waited = now - from;
+      const passed = Math.min(0.1, (now - was) / 1000);
+      was = now;
       let banner = '';
       if (waited < COUNTDOWN_MS) banner = String(Math.ceil((COUNTDOWN_MS - waited) / 1000));
       else if (over) {
-        // A moment of confetti before the stakes are settled.
+        // Fireworks for a while before the stakes are settled.
         banner = words;
-        if (now - over > 1600) {
-          clearInterval(timer);
+        if (now - over > CELEBRATE_MS) {
+          theatre(false);
           return settle();
         }
       } else {
         if (waited < COUNTDOWN_MS + 700) banner = 'GO!';
-        // At most four steps a frame: a machine that cannot keep up runs in slow motion, smoothly.
-        advance(Math.max(1, Math.min(4, Math.round((now - was) / 1000 / STEP))));
-        if (Math.random() < 0.25) clink();
+        // The last stretch is shown at half speed. The steps are the same ones, so is the winner.
+        const pace = race.lead > race.finish * 0.93 ? 0.45 : 1;
+        // At most four steps a picture: a machine that cannot keep up runs in slow motion, smoothly.
+        owed = Math.min(4 * STEP, owed + passed * pace);
+        const steps = Math.floor(owed / STEP);
+        owed -= steps * STEP;
+        advance(steps);
+        if (Math.random() < passed * 15) clink();
         // Before the painter takes them.
         // Only what the camera has in view is heard.
         for (const hit of race.hits) if (painter.shows(hit.y)) obstacle[hit.kind]();
@@ -197,19 +279,22 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
           const winner = race.winner ?? race.leader;
           const backer = backers.find((b) => b.marble === winner);
           // In a crowd the first across is a pack, and a photo finish follows.
-          words = crowd ? (backer ? `${backer.label === 'YOU' ? 'YOUR' : backer.label} PACK IS FIRST!` : 'PHOTO FINISH!')
-            : backer ? (backer.label === 'YOU' ? 'YOU WIN!' : `${backer.label} WINS!`) : `NO. ${winner + 1} WINS!`;
+          words = crowd ? (backer ? `${backer === backers[0] ? 'YOUR' : backer.label} PACK IS FIRST!` : 'PHOTO FINISH!')
+            : backer ? (backer === backers[0] ? 'YOU WIN!' : `${backer.label} WINS!`) : `NO. ${winner + 1} WINS!`;
           painter.celebrate(race);
           cheer();
           banner = words;
         }
       }
-      was = now;
       const call = banner === 'GO!' || /^\d$/.test(banner) ? banner : '';
       if (call && call !== said) beep(call === 'GO!');
       said = call;
       painter.paint(race, backers, banner);
-    }, 16);
+      retell = () => tell(seed, race, others, banner === 'YOU WIN!' ? `${name.toUpperCase()} WINS!` : banner.replace(/^YOUR /, `${name.toUpperCase()}’S `));
+      retell();
+      next();
+    };
+    next();
   }
 
   /** Takes the stake; null if the profile would not. */
@@ -236,14 +321,15 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
       return room.draw();
     }
     chips(5);
-    const race = makeRace(count, seconds(), Math.random);
+    const seed = newSeed();
+    const race = makeRace(count, seconds(), seededRandom(seed));
     // In a crowd too big to race, each marble on the course is a pack, and yours is in one of them.
     const packed = count > race.count;
     const yours = packed ? Math.floor(Math.random() * race.count) : yourNumber - 1;
     room.said.textContent = packed ? `Each marble you see is a pack of about ${n(Math.round(count / race.count))}. Yours is in the gold one.` : 'And they’re off!';
     room.draw();
     const name = packed ? 'Your pack' : `Marble ${n(yourNumber)}`;
-    run(race, [{ marble: yours, label: 'YOU', colour: SEAT_COLOURS[0]! }], name, packed, async (winner) => {
+    run(seed, race, [{ marble: yours, label: 'YOU', colour: SEAT_COLOURS[0]! }], name, packed, async (winner) => {
       // A pack that wins has a photo finish among its own, so the chance stays one in the whole field.
       const won = winner === yours && (!packed || Math.random() < race.count / count);
       await act({ k: 'marbleEnd', race: taken.id, won });
@@ -289,6 +375,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     socket = null;
     sitting = null;
     seats = null;
+    show();
     lobby.replaceChildren();
     room.said.textContent = 'Back a marble and start the race.';
     room.draw();
@@ -313,6 +400,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
       return [row];
     });
     const seated = rows.length;
+    show();
     lobby.replaceChildren(
       make('p', 'pg-dim', seated < 2 ? `Waiting for friends (up to ${MARBLE_SEATS}). They join this table from With friends.` : 'The race starts when everyone is ready. Anyone can change the marbles or length.'),
       ...rows,
@@ -331,8 +419,9 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     mine.value = String(me.marble);
     const taken = await stakeRace(me.bet, count);
     // Every screen draws the same numbers in the same order, so all see one race and one finish.
-    const random = seededRandom(msg.seed);
-    const race = makeRace(count, seconds(), random);
+    // The lots are drawn from numbers of their own: who only looks on draws none, and must see the same race.
+    const random = seededRandom(msg.seed + 1);
+    const race = makeRace(count, seconds(), seededRandom(msg.seed));
     const packed = count > race.count;
     const slots: number[] = [];
     for (const p of msg.players) {
@@ -346,7 +435,7 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     backers.unshift(...backers.splice(at, 1));
     room.said.textContent = 'reason' in taken ? `${taken.reason} You are only watching.` : packed ? `Each marble you see is a pack of about ${n(Math.round(count / race.count))}.` : 'And they’re off!';
     room.draw();
-    run(race, backers, packed ? 'Your pack' : `Marble ${n(me.marble)}`, packed, async (winner) => {
+    run(msg.seed, race, backers, packed ? 'Your pack' : `Marble ${n(me.marble)}`, packed, async (winner) => {
       const first = msg.players.find((_, i) => slots[i] === winner);
       const takes = first && (!packed || photo < race.count / count) ? first : null;
       if (!('reason' in taken)) await act({ k: 'marbleEnd', race: taken.id, won: takes === me });
@@ -363,9 +452,10 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     });
   }
 
-  async function joinFriends(): Promise<void> {
+  async function joinFriends(join?: string): Promise<void> {
     if (online || racing) return;
     online = true;
+    if (join) sitting = { id: join, name: knownName() };
     const status = make('p', 'pg-dim', 'Looking for the game server…');
     lobby.replaceChildren(status);
     room.draw();
@@ -448,4 +538,6 @@ export function openMarbles(root: HTMLElement, onClose: () => void): void {
     }
     connect();
   }
+
+  return () => room.leave();
 }

@@ -221,20 +221,21 @@ export const act = (action: ProfileAction): Promise<ActionResult> => {
   /** The id of the draft chosen from; null: there was none there. */
   let offer: string | null | undefined;
   return settled((p) => {
+    let at = 0;
+    const random = (): number => (draws[at++] ??= Math.random());
     if (action.k === 'pickDraft') {
       // From the offer the player chose from, by its id, wherever it is by now: not from another
       // that has moved up to its place since the other copy took it, however alike.
       const ids = nameDrafts(p);
       if (offer === undefined) offer = ids[action.index] ?? null;
-      return applyAction(p, { ...action, index: offer === null ? -1 : ids.indexOf(offer) }, now, Math.random);
+      return applyAction(p, { ...action, index: offer === null ? -1 : ids.indexOf(offer) }, now, random);
     }
     if (action.k === 'equip') {
       const is = Object.values(p.equipped).some((ids) => ids.includes(action.item));
       if (on === is) return { ok: true };
       on = !is;
     }
-    let at = 0;
-    return applyAction(p, action, now, () => (draws[at++] ??= Math.random()));
+    return applyAction(p, action, now, random);
   }, (result) => !result.ok);
 };
 
@@ -301,7 +302,8 @@ function pay(result: GameResultMsg): (p: Profile) => Receipt | null {
     // the server's place), taken up only here: never for a game that is not paid.
     if (result.deck) setDeck(p, result.deck);
     const receipt = finishGame(p, result.stats, result);
-    receipt.cards = dropCards(p, result.gameId, receipt.score, receipt.won, Math.random);
+    // Nothing for a game nobody played, and no winner's cards for one a fix decided.
+    receipt.cards = receipt.unearned && receipt.unearned !== 'byHand' ? 0 : dropCards(p, result.gameId, receipt.score, receipt.won && !receipt.unearned, Math.random);
     p.paidGames = [...p.paidGames, result.gameId].slice(-PAID_GAMES_KEPT);
     p.matches = [...p.matches, ...normalizeMatches([{
       id: result.gameId,

@@ -9,6 +9,8 @@ vi.mock('./screens.js', async (original) => ({
   ...(await original<object>()),
   showScoreboardLater: async (receipt: unknown, _done: unknown, _result: unknown, _index: unknown, practice = false) => void shown.push({ receipt, practice }),
 }));
+const uploaded = vi.hoisted(() => [] as string[]);
+vi.mock('./desktop/statsUpload.js', () => ({ saveStats: (_player: string, result: { gameId: string }) => void uploaded.push(result.gameId), sendWaitingStats: () => {}, readStats: async () => [] }));
 vi.mock('./store/apply.js', () => ({
   startCosmetics: () => {
     did.push('cosmetics');
@@ -52,6 +54,24 @@ describe('starting the desktop app', () => {
 
 describe('the receipt of a finished game', () => {
   const result = (gameId: string) => ({ t: 'gameResult' as const, gameId, stats: { ...noStats(), damage: 40 }, won: true, draw: false, players: 2, place: 1, deck: null, table: [], seconds: 60 });
+
+  it('is sent to Drive again when the ending is corrected, also when that pays nothing, and not when it only comes twice', async () => {
+    const [{ progression }, { act }] = await Promise.all([import('./main.js'), import('./progress/profile.js')]);
+    const { paid } = progression(() => {}, () => {});
+    const pay = (more: object) => paid({ ...result('u1'), ...more }, () => {}, {} as never);
+    pay({});
+    await vi.waitFor(() => expect(uploaded).toEqual(['u1']));
+    // Something else has happened to the profile, so the payment stands and only the record is put right.
+    await act({ k: 'key', kind: 'emote', at: 'open', key: 'p' });
+    pay({});
+    pay({ gameId: 'u2', supersedes: 'u1', won: false, place: 2 });
+    await vi.waitFor(() => expect(uploaded).toEqual(['u1', 'u2']));
+    pay({ gameId: 'u2', supersedes: 'u1', won: false, place: 2 });
+    pay({ gameId: 'u3' });
+    await vi.waitFor(() => expect(uploaded).toContain('u3'));
+    expect(uploaded).toEqual(['u1', 'u2', 'u3']);
+    shown.length = 0;
+  });
 
   it('is the same one on the player\'s screen and on everyone else\'s, against the computer too', async () => {
     const { progression } = await import('./main.js');

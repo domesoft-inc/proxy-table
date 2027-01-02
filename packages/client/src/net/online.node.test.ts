@@ -26,7 +26,7 @@ afterEach(async () => {
 });
 
 async function boot(options: { seatGraceMs?: number } = {}): Promise<RunningServer & { url: string }> {
-  const server = await startServer({ port: 0, host: '127.0.0.1', ...options });
+  const server = await startServer({ port: 0, host: '127.0.0.1', bookieZoneMs: 0, ...options });
   cleanups.push(() => server.close());
   return Object.assign(server, { url: `ws://127.0.0.1:${server.port}/ws` });
 }

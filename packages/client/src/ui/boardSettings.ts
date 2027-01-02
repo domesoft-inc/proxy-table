@@ -1,7 +1,9 @@
 // Settings with no feature of their own: how much the table moves (Board), stacking identical cards
 // (Gameplay), and card effects and full screen (Display and Sound). Importing this keeps <body>'s motion class in step with the setting.
 import { effectsOn, setEffectsOn } from '../cosmetics/worn.js';
+import { isDesktopApp } from '../net/serverAddress.js';
 import { h } from './dom.js';
+import { isFullScreen, toggleFullScreen } from './fullScreen.js';
 import { groupsCards, setGroupsCards } from './grouping.js';
 import { MOTION_HINT, MOTION_LABEL, MOTION_LEVELS, motionLevel, setMotionLevel, watchMotion } from './motion.js';
 import { registerSettingsSection } from './settingsDialog.js';
@@ -70,21 +72,27 @@ registerSettingsSection({
   group: 'display',
   order: 10,
   render(body) {
-    if (!canFullscreen()) {
+    const app = isDesktopApp();
+    if (!app && !canFullscreen()) {
       body.append(h('p.muted', null, 'This browser does not let the table fill the screen. Its own full-screen key (F11) still works.'));
       return;
     }
     const button = h('button.btn.small', { type: 'button' });
-    const show = (): void => {
-      button.textContent = document.fullscreenElement ? 'Leave full screen' : 'Fill the screen';
+    const show = async (): Promise<void> => {
+      button.textContent = (await isFullScreen().catch(() => false)) ? 'Leave full screen' : 'Fill the screen';
     };
     button.addEventListener('click', () => {
-      const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-      void done.catch(() => {}).then(show);
+      void toggleFullScreen().catch(() => {}).then(show);
     });
+    button.textContent = 'Fill the screen';
     document.addEventListener('fullscreenchange', show);
-    show();
-    body.append(h('div.settings-row', null, button), h('p.muted', null, 'Hides the browser\'s bars and tabs. Press Esc to come back.'));
-    return () => document.removeEventListener('fullscreenchange', show);
+    // The app's own window says nothing but that its size is another.
+    window.addEventListener('resize', show);
+    void show();
+    body.append(h('div.settings-row', null, button), h('p.muted', null, app ? 'F11 does the same, anywhere in the app.' : 'Hides the browser\'s bars and tabs. Press Esc to come back.'));
+    return () => {
+      document.removeEventListener('fullscreenchange', show);
+      window.removeEventListener('resize', show);
+    };
   },
 });

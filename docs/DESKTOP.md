@@ -131,16 +131,28 @@ A Google Drive folder, shared as "anyone with the link", owned by whoever makes 
     XML's/tokens.xml         the stock token list
     hosts.txt                one game-server address a line; lines starting with # are notes
     bot-lines.txt            optional: more lines for computer players (docs/bot-lines.example.txt)
+    Match Stats/<id>.json    made by the script: the last 300 games of one player
 
 The app cannot list a Drive folder by itself, so the folder's owner deploys
 `tools/drive-manifest/Code.gs` as a Google Apps Script web app (steps in that file). It answers
 with every file's name, id, checksum and size. Its address is `MANIFEST_URL` in
-`packages/client/src/desktop/config.ts`; change it there if the script is deployed again.
+`packages/client/src/desktop/config.ts`; change it there if that address ever changes.
+Update the script by editing its existing deployment: a new deployment has a new address, which apps
+already installed do not know. A script from before the statistics also needs `testStats` run once in
+its editor, or it may not write to the Drive and every upload fails.
+
+The same script keeps match statistics. After a paid rules game the app posts that player's figures
+(`desktop/statsUpload.ts`), which wait in the window's `localStorage` until the script answers that
+they are saved, and are then deleted there. What could not be sent is tried again every five minutes
+and at the next start. Nothing in the app reads them back yet. The script can (`{player, read: true}`).
 
 Files are downloaded by the shell, not the window: Google refuses a download asked for by a page
 of another site. The addresses allowed are in `sync.rs` for the sync, and in
 `capabilities/default.json` for what the page fetches through the shell (`hosts.txt`, and the sync
 when it falls back). A file whose checksum does not match the list is not kept.
+
+The page may also fetch YouTube's search page through the shell, for the casino's TV
+(`casino/floor/youtube.ts`): it has no key, and breaks if YouTube changes the page.
 
 `sync-state.json` in the card folder records what the sync put there: only files it names are ever
 removed. The shell also notes each file's size and time, and reads a file again only when those have
@@ -172,7 +184,10 @@ To try the app itself there are two ways:
 - **Let GitHub build it.** Every push to a branch that touches the app runs the `desktop`
   workflow, which keeps a bare `proxy-table.exe` (and `proxy-table-server.exe`, which
   must stay in the same folder for "Host a game") for a week under the run's "Artifacts". It needs
-  no install and uses the same card folder and settings as an installed copy.
+  no install and uses the same card folder and settings as an installed copy. It is a **test build**
+  (`VITE_TEST_BUILD`, `progress/testBuild.ts`): it runs on a test profile with the casino and the
+  sportsbook open, Pizza Rolls to spend and the "Test:" buttons. Your own profile is neither read nor
+  written, and it offers no updates.
   This is how the app has been tested so far.
 - **Build it on Windows**, with Rust and Microsoft's C++ build tools installed:
   `npm run dev -w @proxytable/desktop` (a window on the Vite dev server) or
