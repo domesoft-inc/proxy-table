@@ -993,9 +993,9 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('players' in q) {
     if (q.players === 'opponents') return opponentsOf(run.state, run.you).length;
     if (q.players === 'votedApart') return players(run, 'votedApart').length;
+    if (q.players === 'attackedThisCombat') return attackedThisCombat(run.state, run.you);
     // CR 506.2: the players being attacked now, each once; planeswalkers and battles are not players.
     const seats = new Set<Seat>();
-    if (q.players === 'attackedThisCombat') return attackedThisCombat(run.state, run.you);
     for (const a of run.state.turn.combat?.attackers ?? []) if (a.target && 'player' in a.target) seats.add(a.target.player);
     return seats.size;
   }

@@ -310,6 +310,9 @@ function resultNoun(of: string, f: ObjectFilter | undefined, many: boolean, card
   const noun = Object.keys(rest).length === 0 ? bare + (many ? 's' : '') : bare === 'card' ? cardWords(rest, many) : filterText(rest as ObjectFilter, many).replace(/^suspected suspected /, 'suspected ').replace(/\bcard(s?)$/, 'permanent$1');
   return noun + ' ' + (RESULT_WORDS[of] ?? of);
 }
+/** The same for a count: "creature card put into your graveyard" where the cards of several players were moved. */
+const countedNoun = (q: Extract<Quantity, { result: unknown }>, many: boolean): string =>
+  (q.inYard === 'yours' ? cardWords({ ...q.filter, zone: undefined } as ObjectFilter, many) + ' put into your graveyard' : resultNoun(q.result, q.filter, many));
 /** A result that is an amount, in words; null for one that counts objects. */
 function resultAmountText(of: string): string | null {
   return of === 'lifeGained' ? 'the life gained this way' : of === 'lifeLost' ? 'the life lost this way' : of === 'countersRemoved' ? 'the number of counters removed this way'
@@ -320,9 +323,6 @@ function resultAmountText(of: string): string | null {
 let pendingX: Quantity | null = null;
 /** Whether the last exile spoken of was of cards in a graveyard: what was exiled "this way" is then cards, not permanents. */
 let exiledCards = false;
-/** The same for a count: "creature card put into your graveyard" where the cards of several players were moved. */
-const countedNoun = (q: Extract<Quantity, { result: unknown }>, many: boolean): string =>
-  (q.inYard === 'yours' ? cardWords({ ...q.filter, zone: undefined } as ObjectFilter, many) + ' put into your graveyard' : resultNoun(q.result, q.filter, many));
 
 /** A quantity in words, as "where X is ..." and "equal to ..." name it. */
 export function quantityText(q: Quantity): string {

@@ -1394,7 +1394,8 @@ function plainMatches(state: GameState, when: TriggerIR, fact: Fact, ctx: Ctx, l
     const owner = fact.subject ? state.objects[fact.subject.id]?.owner ?? fact.subject.owner : undefined;
     if (owner === undefined || owner === (when.ev === 'cast' ? fact.player : ctx.controller)) return false;
   }
-  if (when.notFromHand && (fact.from === undefined || fact.from === 'hand')) return false;
+  // "Enters from anywhere other than your hand": another player's hand is somewhere else (CR 109.5). A spell is cast from its caster's.
+  if (when.notFromHand && (fact.from === undefined || (fact.from === 'hand' && (when.ev !== 'enters' || fact.zoneOwner === undefined || fact.zoneOwner === ctx.controller)))) return false;
   if (when.whose !== undefined) {
     if (fact.player === null || !whoseOk(when.whose, fact.player, ctx)) return false;
   }

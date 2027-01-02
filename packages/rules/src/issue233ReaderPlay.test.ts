@@ -7,6 +7,38 @@ import { basic, creature } from './testing/scenario.js';
 
 const typed = (type: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type } : undefined);
 
+describe('"enters from anywhere other than your hand" (CR 109.5)', () => {
+  const watch = charm('Test Watch', 'Whenever a creature you control enters from anywhere other than your hand, you gain 1 life.');
+  it("another player's hand is somewhere else", () => {
+    const t = tableOf([[watch], []], { hands: [[sorcery('Test Lure', "Target opponent reveals their hand. You may put a creature card from it onto the battlefield under your control.")], [ox('Their Ox')]] });
+    expect(gained(t, 0, () => t.cast(0, 'Test Lure', both(aimAt([1]), (p, x) => (p.seat === 0 ? pick('Their Ox')(p, x) : undefined))))).toBe(1);
+    expect(t.sc.find('Their Ox').zone).toBe('battlefield');
+  });
+  it('your own hand is not', () => {
+    const t = tableOf([[watch], []], { hands: [[sorcery('Test Door', 'You may put a creature card from your hand onto the battlefield.'), ox('Own Ox')], []] });
+    expect(gained(t, 0, () => t.cast(0, 'Test Door', both(say(true), pick('Own Ox'))))).toBe(0);
+    expect(t.sc.find('Own Ox').zone).toBe('battlefield');
+  });
+});
+
+describe('"instead" on a line of its own, after a choice (CR 614.1a)', () => {
+  const words = 'You gain 3 life. Return up to two creature cards from your graveyard to the battlefield.\nThreshold — If seven or more cards are in your graveyard, instead return all creature cards from your graveyard to the battlefield.';
+  it.each([[7, 0], [2, 3]])('with %i cards there', (n, life) => {
+    const t = tableOf([[], []], { hands: [[sorcery('Test Rising', words)], []], graveyards: [[ox('Old Ox'), ...wood('Y', n - 1)], []] });
+    expect(gained(t, 0, () => t.cast(0, 'Test Rising', pick('Old Ox')))).toBe(life);
+    expect(t.sc.find('Old Ox').zone).toBe('battlefield');
+  });
+});
+
+describe('an ability that may put its own card from exile onto the battlefield works from there (CR 113.6m)', () => {
+  it.each(['{3}: You may put ~ from exile onto the battlefield tapped.', '{3}: If you control an Ox, put ~ from exile onto the battlefield tapped.'])('%s', (words) => {
+    const back = beast('Test Comeback', words.replace('~', 'Test Comeback'));
+    const t = tableOf([[creature('Near Ox', '{1}', 1, 1, { subtypes: ['Ox'] })], []], { exile: [[back], []] });
+    t.activate(0, 'Test Comeback', 0, say(true));
+    expect(t.sc.find('Test Comeback').zone).toBe('battlefield');
+  });
+});
+
 describe('"players you attacked this combat" (CR 508.1)', () => {
   const both3 = (words: string) => tableOf([[beast('Test Rider', words), ox('Test Ox')], [], []], { hands: [[], [readCard('Test Snipe', 'Instant', '{0}', 'Destroy target creature.')], []] });
   /** The ox that attacked the third player is destroyed while the ability waits. */
@@ -111,6 +143,37 @@ describe('an Aura returned attached to a creature of your choice (CR 303.4i, 608
   });
 });
 
+describe('"each player may shuffle their hand and graveyard into their library, then each player who does draws seven cards" (CR 608.2c)', () => {
+  const words = 'Each player may shuffle their hand and graveyard into their library, then each player who does draws seven cards.';
+  it('all of them have shuffled before anybody draws', () => {
+    const t = tableOf([[], []], { hands: [[sorcery('Test Anew', words), ox('Mine')], [ox('Theirs')]] });
+    const events = t.cast(0, 'Test Anew', say(true));
+    const order = events.flatMap((e) => (e.e.k === 'zone' && (e.e.to === 'library' || (e.e.from === 'library' && e.e.to === 'hand')) ? [e.e.to] : []));
+    expect(order.lastIndexOf('library')).toBeLessThan(order.indexOf('hand'));
+    expect([t.hand(0).length, t.hand(1).length]).toStrictEqual([7, 7]);
+  });
+  it('who declines draws nothing; who has no card to shuffle may do it all the same', () => {
+    const t = tableOf([[], [], []], { players: 3, hands: [[sorcery('Test Anew', words), ox('Mine')], [], [ox('Kept')]] });
+    t.cast(0, 'Test Anew', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: p.seat !== 2 } : undefined));
+    expect([t.hand(0).length, t.hand(1).length, t.hand(2).length]).toStrictEqual([7, 7, 1]);
+  });
+});
+
+describe('the greatest of what one player controls', () => {
+  it('only what is tied for it can be chosen', () => {
+    const t = tableOf([[], [ox('Small', 1, 1), ox('Big', 5, 5), ox('Grand', 5, 1)]], { hands: [[sorcery('Test Cull', 'Exile a creature with the greatest power among creatures target opponent controls.')], []] });
+    const offered: string[][] = [];
+    t.cast(0, 'Test Cull', both((p, x) => { if (p.body.k === 'chooseObjects') offered.push(x.names(p.body.from)); return undefined; }, both(aimAt([1]), pick('Grand'))));
+    expect(offered).toStrictEqual([['Big', 'Grand']]);
+    expect(t.sc.find('Grand').zone).toBe('exile');
+  });
+  it('"each opponent returns a nonland permanent with the greatest mana value"', () => {
+    const t = tableOf([[], [creature('Cheap', '{1}', 1, 1), creature('Dear', '{5}', 1, 1)]], { hands: [[sorcery('Test Ebb', "Each opponent returns a nonland permanent they control with the greatest mana value among permanents they control to its owner's hand.")], []] });
+    t.cast(0, 'Test Ebb');
+    expect([t.sc.find('Cheap').zone, t.sc.find('Dear').zone]).toStrictEqual(['battlefield', 'hand']);
+  });
+});
+
 describe('"the other" is the one that was not chosen (CR 608.2c)', () => {
   const stone = (name: string): CardSpec => creature(name, '{1}', 2, 2, { keywords: ['indestructible'] });
   it('also when what was chosen is still there', () => {
@@ -130,6 +193,17 @@ describe('"the other" is the one that was not chosen (CR 608.2c)', () => {
     t.cast(0, 'Test Rift', both(aimAt(['Test One', 'Test Two']), pick('Test Two')));
     expect([t.sc.find('Test One').zone, t.sc.find('Test Two').zone]).toStrictEqual(['hand', 'graveyard']);
     expect(keep.extra.length).toBe(1);
+  });
+});
+
+describe('damage a creature passes on is all dealt by it (CR 608.2h)', () => {
+  it('its lifelink counts what the players are dealt too', () => {
+    const words = 'Choose target creature. Whenever that creature is dealt damage this turn, it deals that much damage to each other creature and each player.';
+    const t = tableOf([[creature('Test Leech', '{1}', 2, 9, { keywords: ['lifelink'] }), ox('Test Ox', 2, 9)], []], { hands: [[sorcery('Test Spread', words), instant('Test Spark', 'Test Spark deals 2 damage to target creature.')], []] });
+    t.cast(0, 'Test Spread', aimAt(['Test Leech']));
+    // 2 to the ox, 2 to each of two players: 6 gained, 2 lost.
+    expect(gained(t, 0, () => t.cast(0, 'Test Spark', aimAt(['Test Leech'])))).toBe(4);
+    expect(t.sc.find('Test Ox').damage).toBe(2);
   });
 });
 
