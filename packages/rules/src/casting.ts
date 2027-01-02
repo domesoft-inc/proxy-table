@@ -1559,6 +1559,8 @@ export function modalMax(state: GameState, lib: CardLibrary, obj: GameObject, mo
   const more = modal.maxIf !== undefined && condition(state, lib, modal.maxIf.cond, { controller: obj.controller, source: obj.id }) === true;
   // CR 702.102a: both halves only from the hand.
   if (modal.halves && obj.stack?.castFrom !== 'hand') return 1;
+  // Of modes worth so much each it is what they may be worth together, not how many (CR 700.2i).
+  if (modal.worth) return modal.max;
   return Math.min(more && modal.maxIf ? Math.max(modal.max, modal.maxIf.max) : modal.max, modal.modes.length, modal.upToX ? obj.stack?.x ?? 0 : modal.modes.length);
 }
 

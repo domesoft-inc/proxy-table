@@ -494,6 +494,7 @@ const facts = new WeakMap<CardLibrary, LibraryFacts>();
 /** How abilities written as JSON show that they may say a thing. Finding too much only costs time. */
 const SAYS = {
   ascend: (words: string): boolean => words.includes('"ascend"'),
+  storied: (words: string): boolean => words.includes('"storied"'),
   playerCantActivate: (words: string): boolean => words.includes('"playerCant"') && words.includes('"what":"activate"'),
 };
 
@@ -509,7 +510,7 @@ export function libraryFacts(lib: CardLibrary): LibraryFacts {
       if (words.includes('"firstSpell":true')) found.firstSpell = true;
       if (words.includes('"k":"activatesHasty"')) found.activatesHasty = true;
       if (words.includes('"kw":"daybound"') || words.includes('"kw":"nightbound"')) found.daybound = true;
-      if (words.includes('"kw":"storied"')) found.storied = true;
+      if (SAYS.storied(words)) found.storied = true;
       if (words.includes('"k":"tapBonus"')) found.tapBonus = true;
       if (words.includes('"k":"tapMade"')) found.tapMade = true;
       if (words.includes('"inYard":true')) found.inYard = true;
