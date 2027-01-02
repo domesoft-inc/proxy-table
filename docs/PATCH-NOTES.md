@@ -12,6 +12,16 @@ The app shows these to players after an update. Add a note with one command, not
 
 ## Next version
 
+### Better
+
+- **More cards play themselves:** Fourteen more cards work in rules games, such as ones that swap life totals or give each opponent a different creature.
+
+### Fixed
+
+- **Planeswalker conditions:** In rules games, a planeswalker's "Activate only if" now has to be true before the ability can be used.
+
+## 0.1.27
+
 ### New
 
 - **Win streaks on show:** The waiting room and the Bookie Zone show how many games in a row each player has won.

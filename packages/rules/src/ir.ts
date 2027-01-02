@@ -1006,7 +1006,7 @@ export type StepIR =
       /** With oneOf: "of its controller's choice": whoever controls the one object chooses. */
       chooser?: 'itsController' }
   /** "You and target opponent each reveal the top card of your library": each loses life equal to the mana value of the other's card, then each puts their own into their hand (CR 701.20a, 202.3). */
-  | { op: 'revealSwap'; who: PlayerRef; whoRef?: Ref }
+  | { op: 'revealSwap'; who: PlayerRef; whoRef?: Ref; /** "Two target players each reveal ...": the two that whoRef names, and not you and another. */ both?: true }
   /** "Clash with an opponent" (CR 701.30): that one and the controller; whether the controller won is the 'clashWon' binding (1 or 0) for the condition after it. */
   | { op: 'clash'; who: PlayerRef }
   /** An effect that says "repeat this process" (CR 608.2c): body is the process, and 'again' in it carries it out once more. */
@@ -1167,6 +1167,8 @@ export type StepIR =
   /** Any number of permanents and players with counters get one more of each kind they have. */
   | { op: 'proliferate'; /** "Proliferate X times". */ n?: Quantity; /** What "proliferate twice instead" did to it is settled (CR 614.5). Never in a text. */ settled?: true }   // CR 701.34
   | { op: 'goad'; what: Ref; /** "Goaded for as long as you control ~"; 'permanent': "for the rest of the game"; until your next turn without it. */ dur?: 'whileYouControlSource' | 'whileSource' | 'permanent' }   // CR 701.15
+  /** "For each of those permanents, choose a different opponent. Each opponent gains control of the permanent for which they were chosen" (CR 608.2d). */
+  | { op: 'handOut'; what: Ref }
   /** The top card of each player's library is exiled with this kind of counter on it. */
   | { op: 'collectTops'; counter: string }
   /** "X is the mana value of that card": X in the cost is not chosen but read off the exiled card (CR 107.3i). Does nothing itself. */
@@ -1459,7 +1461,7 @@ export type StepIR =
       plus?: true;
       /** With a filter in the hand: "from your hand or graveyard", their own graveyard as well. With among: the graveyard of the player whose hand was shown. */
       orYard?: true | /** Any card of it, whatever filter says of the others. */ 'any';
-      /** With a filter in the hand: "a card from their hand or a permanent they control", what they control as well. */
+      /** With a filter in the hand: "a card from their hand or a permanent they control", what they control as well; with orYard, out of all three places. */
       orBoard?: true;
       /** "with total mana value 4 or less": what those chosen have between them (CR 608.2d). */
       atMost?: { stat: TotalStat; n: Quantity };
