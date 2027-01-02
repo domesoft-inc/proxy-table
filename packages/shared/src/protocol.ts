@@ -71,8 +71,9 @@ export type ClientMsg =
   /**
    * Ask for the list of open rooms. Answered with `roomList` now and again after every change, for
    * as long as this connection is in no room. A connection that asked is not closed for not joining.
+   * bets: rooms left with a bet on their game; `gameEnded` tells of each once its game is over.
    */
-  | { t: 'rooms' }
+  | { t: 'rooms'; bets?: string[] }
   /** `looks`: what cards of this deck wear, by name (see view.ts in the server for who is told).
    * `tokens`: the printing this player chose for tokens; others are told only as such a token appears. */
   | { t: 'deck'; cards: CardRef[]; commanders: CardRef[]; looks?: Record<string, Look>; tokens?: CardRef[] }
@@ -471,6 +472,8 @@ export type ServerMsg =
    * this was sent, to tell how long ago each room was created.
    */
   | { t: 'roomList'; rooms: RoomSummary[]; now: number }
+  /** How the rules game of a room asked about with `rooms` ended, by seat. turns: the turn it ended on. */
+  | { t: 'gameEnded'; room: string; life: number[]; turns: number; rows: ReceiptRow[] }
   /**
    * About the room you are in, for seats and spectators alike: sent after you join and again when
    * it changes. spectators: how many are watching without a seat. watching: how many may follow a

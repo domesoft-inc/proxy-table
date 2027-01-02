@@ -291,7 +291,7 @@ export function normalizeProfile(raw: unknown): Profile {
     if (legs && (legs.length < 2 || legs.length > PARLAY_LEGS || legs.includes(null))) return [];
     const own = legs ? { kind: PARLAY, seat: 0, name: '', pick: 0, startingLife: count(w.startingLife), players: count(w.players) } : legSaved(w);
     if (!own || typeof w.room !== 'string' || typeof w.times !== 'number' || !(w.times >= 1.01 && Number.isFinite(w.times * 100))) return [];
-    return [{ id: count(w.id), room: w.room, ...own, amount: count(w.amount), times: w.times, ...(count(w.locked) ? { locked: count(w.locked) } : {}), ...(legs ? { legs: legs as Leg[] } : {}) }];
+    return [{ id: count(w.id), room: w.room, ...own, amount: count(w.amount), times: w.times, ...(count(w.locked) ? { locked: count(w.locked) } : {}), ...(w.watched === true ? { watched: true as const } : {}), ...(legs ? { legs: legs as Leg[] } : {}) }];
   });
   if (wagers.length) out.wagers = wagers.slice(0, WAGERS_OPEN);
   if (count(r.wagerNo)) out.wagerNo = count(r.wagerNo);
@@ -387,8 +387,8 @@ export type ProfileAction =
   /** Several picks that must all come in, for one stake. */
   | { k: 'parlayPlace'; room: string; amount: number; picks: WagerPick[]; table: TableAsk }
   | { k: 'wagerCancel'; id: number }
-  /** The game has started: its bets can no longer be taken back. */
-  | { k: 'wagerLock'; room: string }
+  /** The game has started: its bets can no longer be taken back. `watching`: without a seat in it. */
+  | { k: 'wagerLock'; room: string; watching?: boolean }
   /** `final`: nothing more will be learned, so a bet nobody can judge gets its stake back. */
   | { k: 'wagerSettle'; room: string; facts: GameFacts; final: boolean }
   /**
@@ -901,7 +901,11 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
       if (p.wagers?.some((w) => w.id === action.id && w.locked)) return no('The game has started: that wager is locked in.');
       return wagerEnd(p, (w) => (w.id === action.id ? w.amount : null));
     case 'wagerLock':
-      for (const w of p.wagers ?? []) if (w.room === action.room) w.locked ??= now;
+      for (const w of p.wagers ?? []) {
+        if (w.room !== action.room || w.locked) continue;
+        w.locked = now;
+        if (action.watching) w.watched = true;
+      }
       return { ok: true };
     case 'wagerSweep':
       // This room is back before a game, so its locked bets are lost. A locked bet elsewhere may be

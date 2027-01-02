@@ -73,7 +73,7 @@ const ANYTIME: Record<AnytimeMsg, Handler> = {
 };
 
 /** The manual protocol's server messages (protocol.ts ServerMsg). */
-const MANUAL_MESSAGES: Record<ServerMsg['t'], true> = { state: true, log: true, error: true, seat: true, cue: true, playmat: true, seatBack: true, roomList: true, room: true, gameResult: true, pov: true, cursors: true, mirror: true, sharedDeck: true, botResult: true, tableReceipts: true, whisper: true, clocks: true, piles: true, bookie: true, scouts: true, booth: true };
+const MANUAL_MESSAGES: Record<ServerMsg['t'], true> = { state: true, log: true, error: true, seat: true, cue: true, playmat: true, seatBack: true, roomList: true, gameEnded: true, room: true, gameResult: true, pov: true, cursors: true, mirror: true, sharedDeck: true, botResult: true, tableReceipts: true, whisper: true, clocks: true, piles: true, bookie: true, scouts: true, booth: true };
 
 /** Messages refused until the game has started. */
 const IN_GAME: Record<InGameMsg, Handler> = {

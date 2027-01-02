@@ -594,7 +594,7 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
     const at = state!;
     const out: HTMLElement[] = [make('h2', '', 'Bet slip')];
     if (!hasSportsbook(profile())) {
-      out.push(make('p', 'bz-about', 'Betting opens with your first finished game. Until then, have a look around and lock in when you are ready.'));
+      out.push(make('p', 'bz-about', `You can bet once you have finished a game of your own. Until then, have a look around${at.mine < 0 ? '.' : ' and lock in when you are ready.'}`));
       return out;
     }
     const modes = make('div', 'bz-modes');

@@ -3,7 +3,7 @@
 // and fan-out of per-seat views.
 import http from 'node:http';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
-import { BOOKIE_ZONE_MS, isPlayerId, LIMITS, PLAYMAT_LIMITS, ROOM_GONE, RULES_LIMITS, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
+import { BOOKIE_ZONE_MS, isPlayerId, LIMITS, PLAYMAT_LIMITS, ROOM_GONE, RULES_LIMITS, WAGERS_OPEN, type AnyClientMsg, type AnyServerMsg, type RoomMode, type ServerMsg } from '@proxytable/shared';
 import { BlackjackHall, type BlackjackSocket } from './blackjack.js';
 import { DuelHall, type DuelSocket } from './duels.js';
 import { FloorHall, type FloorSocket } from './floor.js';
@@ -223,6 +223,8 @@ class Conn implements Peer {
   joinTimer: TimerId | undefined;
   /** Asked for the room list (`rooms`): it is sent every change of it while in no room. */
   listening = false;
+  /** Rooms it left with a bet on their game, as it said with `rooms`: it is told how they end. */
+  bets: string[] = [];
 
   /** Bytes still waiting to go out at the last heartbeat. */
   unsent = 0;
@@ -284,6 +286,9 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     rng,
     timers,
     onChange: () => publishRooms(),
+    onEnded: (msg) => {
+      for (const conn of conns) if (!conn.room && conn.bets.includes(msg.room)) conn.send(msg);
+    },
   });
   const roomCreates = new SlidingWindowLimit(opts.maxRoomCreatesPerMinute ?? 10, 60_000, now);
   const socketsByAddress = new Map<string, number>();
@@ -445,7 +450,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     if (!room) {
       // Off to the card rooms: whatever game table it sat at is left first.
       if (type === 'rooms' || type === 'join' || type === 'create') leaveHalls(conn);
-      if (type === 'rooms') return listen(conn);
+      if (type === 'rooms') return listen(conn, (msg as { bets?: unknown }).bets);
       if (type !== 'join' && type !== 'create') return abuse(conn, 'Join a room first.');
       if (type === 'join') join(conn, msg as Record<string, unknown>);
       else create(conn, msg as Record<string, unknown>);
@@ -475,7 +480,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
         return refused ? reply(conn, refused) : undefined;
       }
       // Sent by a player's page before it knew it was watching: nothing to do with them here.
-      return type === 'back' || type === 'share' || type === 'point' || type === 'mirror' || type === 'ding' ? undefined : reply(conn, 'Spectators can only watch.');
+      return type === 'back' || type === 'share' || type === 'point' || type === 'mirror' || type === 'ding' || type === 'myLevel' ? undefined : reply(conn, 'Spectators can only watch.');
     }
     if (type === 'leave') return leave(conn, room);
     handleSeated(room, conn, msg as Record<string, unknown> & { t: string }, telling(conn));
@@ -527,13 +532,18 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
   let listSent = '';
 
   /** `rooms`: this connection is sent the list now and after every change, until it joins a room. */
-  function listen(conn: Conn): void {
+  function listen(conn: Conn, bets: unknown): void {
     conn.listening = true;
     timers.clearTimeout(conn.joinTimer);
     conn.joinTimer = undefined;
     const rooms = registry.list();
     listSent = JSON.stringify(rooms);
     conn.send({ t: 'roomList', rooms, now: now() });
+    conn.bets = Array.isArray(bets) ? [...new Set(bets.slice(0, WAGERS_OPEN).filter((id) => typeof id === 'string'))] : [];
+    for (const id of conn.bets) {
+      const ending = registry.ending(id);
+      if (ending) conn.send(ending);
+    }
   }
 
   /** Sends the list to every connection that asked for it and is in no room, if it changed. */

@@ -12,6 +12,12 @@ The app shows these to players after an update. Add a note with one command, not
 
 ## Next version
 
+### Fixed
+
+- **Bets while watching:** Leave a rules game early and your bets still pay once it ends. Come back to the home screen to collect.
+
+## 0.1.26
+
 ### Important
 
 - **Proxy Table Decks folder:** The app no longer updates it. Your decks are safe. To keep using it, choose it again under Open… in the deck editor.

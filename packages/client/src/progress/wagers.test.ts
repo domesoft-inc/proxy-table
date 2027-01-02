@@ -10,7 +10,7 @@ vi.mock('./profile.js', async (original) => ({
 }));
 vi.mock('../net/serverBus.js', async (original) => ({ ...await original(), onServerMessage: (fn: (m: ServerMsg) => void) => void held.heard.push(fn) }));
 
-import { showGameWagers } from './wagers.js';
+import { betsLeftBehind, settleLeftBehind, showGameWagers } from './wagers.js';
 import type { FakeElement } from '../testing/fakeDom.js';
 import { useFakeDom } from '../testing/tableKit.js';
 
@@ -41,6 +41,37 @@ describe("a watcher's wagers", () => {
     expect(held.profile.rolls).toBeGreaterThan(100);
     // A tenth of the 180 it paid.
     expect(held.profile.xp).toBe(18);
+  });
+
+  it('are settled after they left, by how the game ended, and only for the players bet on', async () => {
+    const rows = names.map((name, seat) => ({ seat, name, level: 1, won: seat === 0, seconds: 600 }));
+    const ended = { t: 'gameEnded' as const, room: 'QWER', life: [12, 0], turns: 8, rows };
+    expect(betsLeftBehind()).toEqual([]);
+    settleLeftBehind(ended);
+    await settle();
+    expect(held.profile.wagers).toHaveLength(1);
+    showGameWagers(game);
+    await settle();
+    showGameWagers(null);
+    expect(betsLeftBehind()).toEqual(['QWER']);
+    settleLeftBehind({ ...ended, rows: rows.map((r) => ({ ...r, name: `${r.name}a` })) });
+    await settle();
+    expect(held.profile.wagers).toHaveLength(1);
+    settleLeftBehind(ended);
+    settleLeftBehind(ended);
+    await settle();
+    await settle();
+    expect(held.profile.wagers).toBeUndefined();
+    expect(held.profile.rolls).toBe(180);
+    expect((document.body as unknown as FakeElement).textContent).toContain('The game you left is over. Your wagers paid 180');
+  });
+
+  it('of a player who left their seat stay lost', async () => {
+    showGameWagers({ ...game, watching: false });
+    await settle();
+    showGameWagers(null);
+    expect(held.profile.wagers![0]!.locked).toBeDefined();
+    expect(betsLeftBehind()).toEqual([]);
   });
 
   it('judges a free table by what it shows when the button is pressed', async () => {

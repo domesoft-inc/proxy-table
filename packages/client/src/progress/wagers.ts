@@ -2,7 +2,7 @@
 // starts. A rules game settles them from what the server reports; at the free table, where the
 // server does not judge, someone says who won. Nothing is sent to the others.
 import './wagers.css';
-import { hasCasino, hasSportsbook, marketOf, wagerPays, wagerStats, wagerWon, wagerXp, wasPlayed, type GameFacts, type Leg, type ServerMsg, type Wager } from '@proxytable/shared';
+import { hasCasino, hasSportsbook, marketOf, wagerPays, wagerStats, wagerWon, wagerXp, wasPlayed, type GameFacts, type Leg, type ReceiptRow, type ServerMsg, type Wager } from '@proxytable/shared';
 import { onServerMessage } from '../net/serverBus.js';
 import { act, profile, profileState } from './profile.js';
 import { button, make } from './ui.js';
@@ -103,15 +103,15 @@ export function onWagerOutcome(fn: () => void): () => void {
 /** One at a time: two at once would each count the same bets. */
 let settling: Promise<void> = Promise.resolve();
 
-function settle(room: string, facts: GameFacts, final: boolean, gameId?: string): Promise<void> {
+function settle(room: string, facts: GameFacts, final: boolean, gameId?: string, left = false): Promise<void> {
   settling = settling.then(async () => {
     const before = betsIn(room);
     if (!before.length) return;
     const { level } = profile();
     const casino = hasCasino(profile());
     const came = await act({ k: 'wagerSettle', room, facts, final });
-    const left = betsIn(room);
-    const judged = before.filter((w) => !left.some((o) => o.id === w.id));
+    const open = betsIn(room);
+    const judged = before.filter((w) => !open.some((o) => o.id === w.id));
     if (!judged.length) return;
     // Worked out from the bets themselves: the game's own pay lands in the purse about now too.
     const back = judged.reduce((sum, w) => {
@@ -121,14 +121,14 @@ function settle(room: string, facts: GameFacts, final: boolean, gameId?: string)
     const net = back - judged.reduce((sum, w) => sum + w.amount, 0);
     if (gameId) {
       const was = outcomes.get(gameId);
-      outcomes.set(gameId, { net: (was?.net ?? 0) + net, judged: (was?.judged ?? 0) + judged.length, pending: left.length });
+      outcomes.set(gameId, { net: (was?.net ?? 0) + net, judged: (was?.judged ?? 0) + judged.length, pending: open.length });
       for (const fn of [...watchers]) fn();
     }
     const xp = wagerXp(judged.reduce((sum, w) => sum + (wagerWon(w, facts) && !facts.byHand ? pays(w) : 0), 0));
     const now = profile();
     const up = `${now.level > level ? ` You reached level ${now.level}!` : ''}${!casino && hasCasino(now) ? ' The Casino is open.' : ''}`;
     const note = !came.ok ? (came.reason ?? '') : !wasPlayed(facts.turns) ? `The game ended before one whole turn, so your wagers were called off. ${n(back)} Pizza Rolls came back.` : facts.byHand && back > 0 ? `A fix decided this game, so winning wagers only give their stake back: ${n(back)} Pizza Rolls.` : back > 0 ? `Your wagers paid ${n(back)} Pizza Rolls${xp ? ` and ${n(xp)} XP` : ''}!${up}` : 'No wager came in this time.';
-    const toast = make('div', 'wg-toast', note);
+    const toast = make('div', 'wg-toast', left ? `The game you left is over. ${note}` : note);
     toast.setAttribute('role', 'status');
     document.body.append(toast);
     setTimeout(() => toast.remove(), 7000);
@@ -138,24 +138,36 @@ function settle(room: string, facts: GameFacts, final: boolean, gameId?: string)
   return settling;
 }
 
-/** A watcher goes by the end-of-match rows everyone is sent: who won, what each did, how long it took. */
-function judgeWatched(at: GameBets): void {
-  if (!at.over || !receipts?.gameId) return;
-  const rows = new Map(receipts.rows.map((r) => [r.seat, r]));
-  const winner = receipts.rows.find((r) => r.won)?.seat;
-  void settle(at.room, {
-    winner: winner ?? null,
-    life: [...at.life],
-    turns: at.turn,
-    seconds: receipts.rows.find((r) => r.seconds !== undefined)?.seconds ?? null,
-    stats: at.names.map((_, seat) => {
+/** What the end-of-match rows everyone is sent tell: who won, what each did, how long it took. */
+function factsOf(all: readonly ReceiptRow[], names: readonly string[], life: readonly number[], turns: number): GameFacts {
+  const rows = new Map(all.map((r) => [r.seat, r]));
+  return {
+    winner: all.find((r) => r.won)?.seat ?? null,
+    life: [...life],
+    turns,
+    seconds: all.find((r) => r.seconds !== undefined)?.seconds ?? null,
+    stats: names.map((_, seat) => {
       const stats = rows.get(seat)?.stats;
       return stats ? wagerStats(stats) : null;
     }),
-    advanced: at.names.map((_, seat) => rows.get(seat)?.advanced ?? null),
-    names: at.names.map((name, seat) => rows.get(seat)?.name ?? name),
-    byHand: receipts.rows.some((r) => r.byHand),
-  }, true, receipts.gameId);
+    advanced: names.map((_, seat) => rows.get(seat)?.advanced ?? null),
+    names: names.map((name, seat) => rows.get(seat)?.name ?? name),
+    byHand: all.some((r) => r.byHand),
+  };
+}
+
+function judgeWatched(at: GameBets): void {
+  if (at.over && receipts?.gameId) void settle(at.room, factsOf(receipts.rows, at.names, at.life, at.turn), true, receipts.gameId);
+}
+
+/** The rooms whose game was watched with a bet on it, and left: the home screen asks the server how those ended. A player who leaves loses their bets. */
+export const betsLeftBehind = (): string[] => [...new Set((profile().wagers ?? []).filter((w) => w.locked && w.watched).map((w) => w.room))];
+
+export function settleLeftBehind({ room, life, turns, rows }: Extract<ServerMsg, { t: 'gameEnded' }>): void {
+  const names = life.map((_, seat) => rows.find((r) => r.seat === seat)?.name ?? '');
+  // Another server may have had a room of the same id: the bets are to be about these players.
+  if (betsIn(room).some((w) => !w.watched || !(w.legs ?? [w]).every((leg) => leg.players === names.length && (leg.name === '' || names[leg.seat] === leg.name)))) return;
+  void settle(room, factsOf(rows, names, life, turns), true, undefined, true);
 }
 
 function judge(): void {
@@ -272,7 +284,7 @@ export function showGameWagers(next: GameBets | null): void {
     game = { ...next, opened: next.libraryCounts };
     chipDrawn = '';
   } else game = { ...next, opened: game.opened };
-  if (betsIn(next.room).some((w) => !w.locked)) void act({ k: 'wagerLock', room: next.room }).then(drawChip);
+  if (betsIn(next.room).some((w) => !w.locked)) void act({ k: 'wagerLock', room: next.room, ...(next.watching ? { watching: true } : {}) }).then(drawChip);
   drawChip();
   if (next.watching) judge();
 }

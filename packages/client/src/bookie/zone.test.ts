@@ -177,6 +177,16 @@ describe('the Bookie Zone screen', () => {
     at.zone.destroy();
   });
 
+  it('tells someone who cannot bet yet why, and only a player to lock in', () => {
+    held.profile = { ...freshProfile(), rolls: 1000 };
+    for (const mine of [0, -1]) {
+      const at = open({ mine });
+      expect(at.text()).toContain('once you have finished a game of your own');
+      expect(at.text().includes('lock in when you are ready')).toBe(mine === 0);
+      at.zone.destroy();
+    }
+  });
+
   it('offers a free table no bets that only the rules can count', () => {
     const at = open({ rules: false });
     at.press('Battle stats');

@@ -71,6 +71,15 @@ describe('wagers', () => {
     expect(p.rolls).toBe(100);
     expect(p.wagers).toBeUndefined();
   });
+  it('remembers, also once saved, which bets were made by someone watching', () => {
+    for (const watching of [true, false]) {
+      const p = freshProfile();
+      p.rolls = 150;
+      applyAction(p, place, 0, random);
+      applyAction(p, { k: 'wagerLock', room: 'r1', watching }, 5, random);
+      expect(normalizeProfile(JSON.parse(JSON.stringify(p))).wagers![0]!.watched).toBe(watching || undefined);
+    }
+  });
   it('pays each of several bets on what it was about, and waits for what nobody has said yet', () => {
     const p = freshProfile();
     p.rolls = 500;

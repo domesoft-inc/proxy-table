@@ -29,7 +29,7 @@ import type { Ghost } from './ghosts.js';
 import type { MirrorPanel } from '@proxytable/shared';
 import { createSpectatorPanel } from './spectatorPanel.js';
 import { showGameOver } from './gameOver.js';
-import { beforeGame, hideWagers, showGameWagers } from '../progress/wagers.js';
+import { beforeGame, betsLeftBehind, hideWagers, settleLeftBehind, showGameWagers } from '../progress/wagers.js';
 import { scoutBotDeck, scoutMyDeck } from '../progress/scouting.js';
 import type { BookieZone } from '../bookie/zone.js';
 import { askConfirm, closeConfirm } from './confirm.js';
@@ -257,7 +257,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     const url = activeUrl();
     locked = progression?.storeLocked();
     if (url === null) return;
-    const rooms = openRoomFeed(url);
+    const rooms = openRoomFeed(url, { bets: betsLeftBehind, onEnded: settleLeftBehind });
     feed = rooms;
     rooms.onChange(() => {
       screen.update(rooms);

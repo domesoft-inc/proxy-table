@@ -46,6 +46,8 @@ export interface Wager extends Leg {
   times: number;
   /** When its game started, in milliseconds: from then on it cannot be taken back. */
   locked?: number;
+  /** Made by someone without a seat in the game: it is still judged after they have left. */
+  watched?: true;
   /** The picks of a parlay, which must all come in. */
   legs?: Leg[];
 }

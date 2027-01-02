@@ -41,6 +41,20 @@ afterEach(() => {
 });
 
 describe('the room feed', () => {
+  it('asks how the games left with a bet ended, again at every connection', () => {
+    let bets = ['QWER'];
+    const ended: unknown[] = [];
+    openRoomFeed('ws://table/ws', { createSocket: pool.create, watchWake: (cb) => ((wake = cb), () => {}), bets: () => bets, onEnded: (e) => void ended.push(e) });
+    last().open();
+    expect(last().sent).toEqual([{ t: 'rooms', bets: ['QWER'] }]);
+    last().receive({ t: 'gameEnded', room: 'QWER', life: [], turns: 3, rows: [] });
+    expect(ended).toMatchObject([{ room: 'QWER' }]);
+    bets = [];
+    wake();
+    last().open();
+    expect(last().sent).toEqual([{ t: 'rooms' }]);
+  });
+
   it('asks for the rooms once the socket opens, and has none until the server answers', () => {
     const feed = open();
     expect(last().url).toBe('ws://table/ws');

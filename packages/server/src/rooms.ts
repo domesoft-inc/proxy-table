@@ -2,7 +2,7 @@
 // free an abandoned lobby seat and delete a room nobody has been connected to for a while. No
 // sockets here: a Peer is anything that can be sent a ServerMsg.
 import { cleanText, seatIn } from './validate.js';
-import type { AnyClientMsg, AnyServerMsg, BotLevel, RoomMode, RoomSummary } from '@proxytable/shared';
+import type { AnyClientMsg, AnyServerMsg, BotLevel, RoomMode, RoomSummary, ServerMsg } from '@proxytable/shared';
 import { LIMITS, RULES_LIMITS, PLAYMAT_PRESETS, BOT_LINES_PER_GAME, PERSONAS, isPersona, parseBotLines, pickBack, pickLooks, type ExtraLines, type BotOptions, type Receipt, type ReceiptRow } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
 import type { Game } from './game.js';
@@ -130,6 +130,8 @@ export class Room {
   label: string | null = null;
   /** Called after every change to the room (the registry sets it): the room list may differ now. */
   onChange: () => void = () => {};
+  /** Called when a counted game ended, and with null when that ending was taken back (the registry sets it). */
+  onEnded?: (msg: GameEndedMsg | null) => void;
   /** Called when the lobby countdown has freed a seat (the registry sets it). */
   onSeatFreed: () => void = () => {};
   /** Everyone who may follow a player (watchersNow). */
@@ -748,6 +750,7 @@ export class Room {
     // The ending was taken back: its end-of-match rows go, and a practice game may end that way again.
     if (this.table && verdict !== this.tableVerdict) {
       this.table = null;
+      this.onEnded?.(null);
       for (const to of [...this.peers.values(), ...this.spectators]) to.send({ t: 'tableReceipts', gameId: '', rows: [] });
     }
     if (this.practice && verdict !== this.practice.verdict) this.practice.verdict = null;
@@ -780,6 +783,7 @@ export class Room {
     });
     this.table = { gameId, rows };
     this.tableVerdict = this.game.verdict;
+    this.onEnded?.({ t: 'gameEnded', room: this.code, life: count.table.map((p) => p.life), turns: count.seats[0]?.stats.turns ?? 0, rows });
     this.tellTable();
   }
 
@@ -1018,14 +1022,24 @@ export interface RegistryOptions {
   flavor?: () => number;
   /** Called whenever the room list may have changed: a room came, went or changed. */
   onChange?: () => void;
+  /** Called when a counted game ended. */
+  onEnded?: (msg: GameEndedMsg) => void;
 }
 
 const ID_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
+export type GameEndedMsg = Extract<ServerMsg, { t: 'gameEnded' }>;
+
+/** How long the ending of a game is kept for those who left with a bet on it (as long as such a bet stands), and how many. */
+const ENDINGS_MS = 24 * 60 * 60_000;
+const ENDINGS_KEPT = 100;
+
 export class RoomRegistry {
   private readonly rooms = new Map<string, Room>();
+  /** By room, oldest first: how its game ended. It outlives the room. */
+  private readonly endings = new Map<string, { at: number; msg: GameEndedMsg }>();
   private disposed = false;
   private readonly timers: Timers;
 
@@ -1057,6 +1071,7 @@ export class RoomRegistry {
     const room = new Room(code, this.opts.makeGame(mode), this.opts.seatGraceMs, this.opts.playmatBudget, this.timers, this.opts.now ?? Date.now, this.opts.rng, this.opts.flavor, { ms: this.opts.bookieZoneMs ?? 0, fewest: 2 });
     room.label = label;
     room.onChange = () => this.opts.onChange?.();
+    room.onEnded = (msg) => this.keepEnding(code, msg);
     room.onSeatFreed = () => {
       if (room.discardable) this.discard(room);
     };
@@ -1068,8 +1083,27 @@ export class RoomRegistry {
   newId(): string {
     for (;;) {
       const id = Array.from({ length: 4 }, () => ID_LETTERS[randomInt(ID_LETTERS.length)]).join('');
-      if (!this.rooms.has(id)) return id;
+      if (!this.rooms.has(id) && !this.endings.has(id)) return id;
     }
+  }
+
+  /** How the last game of this room ended; the room may be gone. */
+  ending(code: string): GameEndedMsg | null {
+    const kept = this.endings.get(code);
+    return kept && this.now() - kept.at < ENDINGS_MS ? kept.msg : null;
+  }
+
+  private now(): number {
+    return (this.opts.now ?? Date.now)();
+  }
+
+  /** msg null: the ending was taken back. */
+  private keepEnding(code: string, msg: GameEndedMsg | null): void {
+    this.endings.delete(code);
+    if (!msg) return;
+    for (const [id, { at }] of this.endings) if (this.now() - at >= ENDINGS_MS || this.endings.size >= ENDINGS_KEPT) this.endings.delete(id);
+    this.endings.set(code, { at: this.now(), msg });
+    this.opts.onEnded?.(msg);
   }
 
   /**

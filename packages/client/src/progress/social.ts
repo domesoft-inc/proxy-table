@@ -27,7 +27,8 @@ export const onSpectatorResult = (fn: (gameId: string) => void): void => void sp
 
 function tellLevel(): void {
   const level = profile().level;
-  if (send && supported && level !== told && send({ t: 'myLevel', level })) told = level;
+  // Someone watching has no seat to show a level at.
+  if (send && supported && !watching && level !== told && send({ t: 'myLevel', level })) told = level;
 }
 
 export function shareReceipt(gameId: string, receipt: Receipt): void {

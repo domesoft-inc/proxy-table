@@ -1212,7 +1212,9 @@ locked in. The host can switch the zone off in the room's **Game settings**.
 **Play without betting** skips it all, and a knight has something to say about that. Bets you had already
 placed come back, and the others see that you refused to gamble. **Back to room** takes everyone back to
 the waiting room and gives back every bet. Once the game has started bets are locked, and leaving a game
-before it is decided loses them. People watching can bet too, if they join before the game starts.
+before it is decided loses them. People watching can bet too, if they join before the game starts and have finished a
+game of their own. They have nothing to lock in, and may leave early: a rules game's bets are settled when they are next
+on the home screen, for up to a day after it ends, unless the host's server was restarted.
 
 - **The match:** who wins, how many rounds, how long it takes, and what the whole table adds up to.
 - **Players:** life at the end, how they go out, who draws first blood, yes-or-no moments and more.

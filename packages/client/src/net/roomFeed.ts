@@ -3,7 +3,7 @@
 // this connection is in no room. Nothing is polled. A lost socket is tried again with growing waits
 // (and at once when the computer wakes up), and until it is back the last list is kept, marked as
 // not live. Joining a room uses its own socket (connection.ts), so this one is simply closed then.
-import type { RoomSummary } from '@proxytable/shared';
+import type { RoomSummary, ServerMsg } from '@proxytable/shared';
 import { versionProtocol } from '@proxytable/shared';
 import { browserWake, retryDelayMs, type SocketLike } from './connection.js';
 
@@ -26,6 +26,9 @@ export interface RoomFeedDeps {
   createSocket?: (url: string) => SocketLike;
   /** As connection.ts: calls `wake` when the computer or the network may just have come back. */
   watchWake?: (wake: () => void) => () => void;
+  /** Rooms left with a bet on their game, and what to do when one is over. */
+  bets?: () => string[];
+  onEnded?: (ending: Extract<ServerMsg, { t: 'gameEnded' }>) => void;
 }
 
 export function openRoomFeed(url: string, deps: RoomFeedDeps = {}): RoomFeed {
@@ -56,7 +59,9 @@ export function openRoomFeed(url: string, deps: RoomFeedDeps = {}): RoomFeed {
     }
     socket = ws;
     ws.onopen = () => {
-      if (ws === socket) ws.send(JSON.stringify({ t: 'rooms' }));
+      if (ws !== socket) return;
+      const bets = deps.bets?.() ?? [];
+      ws.send(JSON.stringify({ t: 'rooms', ...(bets.length ? { bets } : {}) }));
     };
     ws.onmessage = (event) => {
       if (ws !== socket || typeof event.data !== 'string') return;
@@ -73,7 +78,8 @@ export function openRoomFeed(url: string, deps: RoomFeedDeps = {}): RoomFeed {
         trouble = null;
         attempt = 0;
         changed();
-      } else if (message?.t === 'error' && typeof message.text === 'string') {
+      } else if (message?.t === 'gameEnded') deps.onEnded?.(message as unknown as Extract<ServerMsg, { t: 'gameEnded' }>);
+      else if (message?.t === 'error' && typeof message.text === 'string') {
         trouble = message.text;
         changed();
       }

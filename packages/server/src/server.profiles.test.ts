@@ -69,6 +69,38 @@ describe('game results', () => {
     expect([...results(watcher), ...results(late)]).toEqual([]);
   });
 
+  it('tells who left with a bet how the game ended, at once or when they ask, also once the room is gone', async () => {
+    const server = await boot(fast());
+    const { ann, bob, watcher } = await game(server);
+    const endings = (c: TestClient) => c.of('gameEnded');
+    watcher.send({ t: 'leave' });
+    const home = await connect(server);
+    home.send({ t: 'rooms', bets: [ann.room, 'NONE', 7] });
+    const other = await connect(server);
+    await other.listen();
+    await home.until(() => home.of('roomList').length > 0, 'the list');
+    expect(endings(home)).toEqual([]);
+    await concede(bob, ann);
+    await home.until(() => endings(home).length > 0, 'the ending');
+    expect(endings(home)).toMatchObject([{ room: ann.room, life: [40, 40], turns: 0, rows: [{ name: 'Ann', won: true }, { name: 'Bob', won: false }] }]);
+    for (const p of [ann, bob]) p.send({ t: 'leave' });
+    await eventually(() => server.roomCount() === 0, 'the room to go');
+    const late = await connect(server);
+    late.send({ t: 'rooms', bets: [ann.room] });
+    await late.until(() => endings(late).length > 0, 'the ending');
+    expect(endings(late)).toEqual(endings(home));
+    expect([...endings(other), ...endings(ann)]).toEqual([]);
+  });
+
+  it('does not tell a watcher off for the level their app sends', async () => {
+    const server = await boot(fast());
+    const { watcher } = await game(server);
+    watcher.send({ t: 'myLevel', level: 3 });
+    watcher.send({ t: 'chat', text: 'hi' });
+    await watcher.until(() => watcher.errorsSince().length > 0, 'the chat refused');
+    expect(watcher.errorsSince()).toHaveLength(1);
+  });
+
   it('tells a player again when they take their seat back, and one who was away at the end', async () => {
     const server = await boot(fast());
     const { ann, bob } = await game(server);
