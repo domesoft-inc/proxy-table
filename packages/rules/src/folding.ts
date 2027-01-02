@@ -34,9 +34,9 @@ const ruleKey = (r: RuleEffect): string | null => (SAID_ONCE.has(r.rule) || (r.r
 const RULES_ONCE: ReadonlySet<PlayerRuleEffect['rule']['k']> = new Set(['playerCant', 'objectCant', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'flashFor']);
 const playerKey = (r: PlayerRuleEffect): string | null => (r.rule.k === 'extraLandDrops' ? like(r, { rule: { ...r.rule, n: null } }) : RULES_ONCE.has(r.rule.k) ? like(r, {}) : null);
 
-/** A shield that something waits on by its name stays what it is, and so does one for the next time only: two of them are for two times. */
+/** A shield that something waits on by its name stays what it is, and so does one for the next time only: two of them are for two times. One that gains life gains it by itself (CR 615.5). */
 const shieldKey = (state: GameState) => (s: PreventionShield): string | null =>
-  (s.nextTime || (s.id !== undefined && state.delayed.some((d) => JSON.stringify(d).includes('"' + s.id + '"'))) ? null : like(s, { left: s.left === undefined ? null : 0 }));
+  (s.nextTime || (s.after && 'life' in s.after) || (s.id !== undefined && state.delayed.some((d) => JSON.stringify(d).includes('"' + s.id + '"'))) ? null : like(s, { left: s.left === undefined ? null : 0 }));
 
 /** Keeps the newest of those with one key, with what add puts into it of each older one. */
 function foldList<T>(list: readonly T[], key: (x: T) => string | null, add: (kept: T, older: T) => void): T[] {

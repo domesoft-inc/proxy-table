@@ -164,6 +164,10 @@ function oneByOne(run: Run, ids: readonly ObjId[]): ObjId[] {
   });
 }
 
+/** What does the same to each of a stack at once as to one after the other: the stack stays whole. */
+const WHOLE = new Set(['if', 'tap', 'untap', 'counters', 'pump']);
+const asOne = (body: unknown): boolean => [...JSON.stringify(body).matchAll(/"op":"(\w+)"/g)].every(([, op]) => WHOLE.has(op as string));
+
 /** What is done one after the other even where several do it: explore, connive (CR 701.44d, 701.50c), casting (CR 608.2g). */
 const ONE_BY_ONE = /"op":"(?:explore|castNow|discard|draw|scry|surveil|dig|look)"/;
 
@@ -171,7 +175,7 @@ const ONE_BY_ONE = /"op":"(?:explore|castNow|discard|draw|scry|surveil|dig|look)
 export function eachOne(run: Run, step: StepOf<'eachOne'>): Out {
   const before = run.st.bindings.it ?? null;
   // CR 701.50b: a creature that convoked the spell and has left since connives as it last was.
-  const each = step.what.t === 'convoked' ? (run.obj.stack?.convoked ?? []).filter((id) => findObject(run.state, id)?.zone !== 'phased') : oneByOne(run, objectsOf(run, step.what));
+  const each = step.what.t === 'convoked' ? (run.obj.stack?.convoked ?? []).filter((id) => findObject(run.state, id)?.zone !== 'phased') : asOne(step.body) ? objectsOf(run, step.what) : oneByOne(run, objectsOf(run, step.what));
   const player = run.st.bindings.player ?? null;
   const together = !ONE_BY_ONE.test(JSON.stringify(step.body));
   const held = together ? heldBack(step.body.steps) : null;

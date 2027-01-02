@@ -682,6 +682,8 @@ const sized = (state: GameState, ids: readonly ObjId[]): number => tally(ids.map
 
 /** Different objects for every part that has to be chosen for, or null when there are not enough of them: one permanent never pays for two parts (CR 118.3). Kuhn's matching, over a handful of candidates. */
 export function apart(wants: readonly { from: readonly ObjId[]; n: number }[]): ObjId[][] | null {
+  // (A stack of tokens may ask for billions.)
+  if (wants.some((w) => w.n > w.from.length)) return null;
   const slots = wants.flatMap((w, k) => Array.from({ length: w.n }, () => k));
   const held = new Map<ObjId, number>();
   const place = (slot: number, seen: Set<ObjId>): boolean => (wants[slots[slot] as number]?.from ?? []).some((id) => {

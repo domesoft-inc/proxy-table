@@ -887,6 +887,7 @@ function makeMore(state: GameState, lib: CardLibrary, delta: Record<string, numb
         state.objects[id] = one;
         state.zones.battlefield.push(id);
         entered?.push(id);
+        if (log?.gotCounters?.includes(like.id)) log.gotCounters.push(id);
         if (asEntered) {
           const was = { ...clone(asEntered), id };
           setMany(was, many);
@@ -1300,7 +1301,7 @@ function settle(state: GameState, lib: CardLibrary, perform: Perform, respond: r
   return null;
 }
 
-function answerNow(state: GameState, prompt: Prompt, answer: Json): Answer {
+export function answerNow(state: GameState, prompt: Prompt, answer: Json): Answer {
   if (answer === 'default') return prompt.default;
   if (prompt.body.k === 'orderTriggers') {
     const items = prompt.body.items;

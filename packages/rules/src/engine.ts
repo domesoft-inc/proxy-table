@@ -270,7 +270,7 @@ function reaskStale(draft: GameState, lib: CardLibrary): void {
  */
 function isFinal(event: GameEvent): boolean {
   const e = event.e;
-  return e.k === 'draw' || e.k === 'shuffle' || e.k === 'reveal' || e.k === 'mulligan' || e.k === 'coin' || e.k === 'roll' || e.k === 'random' || (e.k === 'zone' && e.from === 'library');
+  return e.k === 'draw' || e.k === 'shuffle' || e.k === 'reveal' || e.k === 'mulligan' || e.k === 'coin' || e.k === 'roll' || e.k === 'random' || ((e.k === 'chosen' || e.k === 'note') && e.chance === true) || (e.k === 'zone' && e.from === 'library');
 }
 
 /**

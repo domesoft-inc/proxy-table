@@ -77,8 +77,10 @@ function nameBeside(v: unknown, from: ObjId, to: ObjId, rest: number): void {
       // The turn's log keeps what entered as it then was: that memory is divided too.
       if (isRecord(x) && x.id === from && typeof x.many === 'number') {
         const other = { ...clone(x), id: to };
-        setMany(other as { many?: number }, rest);
-        setMany(x, x.many - rest);
+        // (It may remember fewer than there are now: what it remembers stays as many.)
+        const gone = Math.min(rest, x.many - 1);
+        setMany(other as { many?: number }, gone);
+        setMany(x, x.many - gone);
         v.push(other);
       } else nameBeside(x, from, to, rest);
     }

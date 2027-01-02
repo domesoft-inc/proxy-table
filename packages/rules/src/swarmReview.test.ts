@@ -4,13 +4,13 @@ import { describe, expect, it } from 'vitest';
 import type { Action } from './actions.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
-import { canPay } from './costs.js';
-import { goOn } from './engine.js';
+import { apart, canPay } from './costs.js';
+import { apply, goOn } from './engine.js';
 import type { Prompt, Answer } from './prompts.js';
 import { howMany, MAX_BATTLEFIELD, stamp, tally, turnLog, type GameObject } from './state.js';
 import { MAX_SWARM, separate, setMany } from './swarm.js';
 import { driver, everyoneStopsEverywhere } from './testing/harness.js';
-import { readCard } from './testing/play.js';
+import { playTable, readCard } from './testing/play.js';
 import { basic, creature, expectInvariants, scenario, token, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 import { tokensAtOnce } from './zones.js';
@@ -111,6 +111,116 @@ describe('a swarm comes to the same as its tokens one by one', () => {
       t.use();
       expect(tally(t.tokens()), String(texts)).toBe(texts);
     }
+  });
+});
+
+describe('what the eighth review found', () => {
+  const sweep = device('{0}: Destroy all creatures with power 1.');
+  const spark = device('{0}: Each creature you control with power 1 deals 1 damage to each opponent.');
+
+  it('+1/+1 for each other of the same name', () => {
+    const all = both([device('Each creature you control gets +1/+1 for each other creature you control with the same name as that creature.', 'Banner'), readCard('Ox', 'Creature — Ox', '{1}', '', '2/2')], 3, () => undefined);
+    expect(all.sizes).toEqual({ 'Frog 3/3': 3 });
+  });
+
+  it('"one or more ... die": that many, and their total power', () => {
+    both([sweep, device('Whenever one or more creatures you control die, you gain that much life.', 'Count')], 3, (t) => { t.use(); });
+    both([device('{0}: Destroy all creatures.'), device('Creatures you control get +1/+0.', 'Might'), device('Whenever one or more creatures die, you gain life equal to the total power of those creatures.', 'Sum')], 3, (t) => { t.use(); expect(t.sum().life[0]).toBe(406); });
+  });
+
+  it('"whenever this creature deals damage ... that much", of very many: one for each', () => {
+    const t = table([spark, device(C + '"Whenever this creature deals damage to an opponent, you gain that much life."', 'Gift')], 1500);
+    t.use();
+    expect(t.sum().life).toEqual([1900, 2500]);
+  });
+
+  it('a tax of billions of lands is refused at once', () => {
+    const t = table([device(C + '"This creature can\'t attack unless you sacrifice a land."', 'Toll')], 2_000_000_000);
+    expect(apart([{ from: [], n: 2_000_000_000 }])).toBeNull();
+    expect(t.tokens()).toHaveLength(1);
+  });
+
+  it('each tapped one untaps and each untapped one taps, of more than a hundred too', () => {
+    const t = table([device('{0}: Each creature that is tapped becomes untapped and each that is untapped becomes tapped.')], 250);
+    t.use();
+    expect(t.tokens().filter((o) => o.status.tapped).reduce((n, o) => n + howMany(o), 0)).toBe(250);
+  });
+
+  it('who sacrificed enough is not one who could not', () => {
+    both([device('{0}: Each player sacrifices two creatures. Each opponent who can\'t loses 3 life.')], 2, (t) => { t.sc.state.objects[t.tokens()[0]!.id]!.controller = 0; t.use(); });
+  });
+
+  it('damage below the threshold of a replacement is left alone, one by one', () => {
+    both([spark, device('If a source would deal 4 or more damage to a permanent or player, it deals 3 damage to that permanent or player instead.', 'Ward')], 5, (t) => { t.use(); expect(t.sum().life[1]).toBe(3995); });
+  });
+
+  it('a counted token got its counter this turn, as one made by hand', () => {
+    const t = table([device('{0}: Create a 1/1 green Frog creature token. Put a +1/+1 counter on it.')]);
+    for (let i = 0; i < 3; i++) t.use();
+    t.loop(20);
+    t.settle();
+    const got = t.sc.state.turn.log?.gotCounters ?? [];
+    expect(t.tokens().every((o) => got.includes(o.id))).toBe(true);
+  });
+
+  it('no more than one creature can attack: a stack is as many as it stands for', () => {
+    for (const many of [true, false]) {
+      const t = table([device('No more than one creature can attack each combat.', 'Gate')], 3, many);
+      for (let i = 0; i < 20 && t.sc.state.pending?.prompts[0]?.body.k !== 'attackers'; i++) if (!t.d.act) break; else t.d.pass(t.sc.state.turn.priority!);
+      const p = t.sc.state.pending!.prompts[0]!;
+      const body = p.body as Extract<typeof p.body, { k: 'attackers' }>;
+      const all = body.options.map((o) => ({ id: o.id, target: o.targets[0]! }));
+      expect(() => t.d.act(0, { t: 'answer', prompt: p.id, answer: { k: 'attackers', attacks: all } })).toThrow('No more than 1 creature');
+    }
+  });
+
+  it('a gain that becomes a loss is a loss for each', () => {
+    const t = table([spark, device(C + 'lifelink.', 'Link'), device('If an opponent would gain life, that player loses that much life instead.', 'Curse'), device('Whenever you lose life, put a charge counter on ~.', 'Tally')], 1500);
+    t.sc.state.objects[t.sc.id('Curse')]!.controller = 1;
+    t.sc.state.players[0]!.life = 5000;
+    t.use();
+    expect([t.sum().life[0], t.sc.state.objects[t.sc.id('Tally')]!.counters]).toEqual([5000 - 1500, { charge: 1500 }]);
+  });
+
+  it('"that died this way" when not all of a stack went the same way', () => {
+    const all = both([device('Once each turn, if a creature you control would die, instead return it to the battlefield tapped.', 'Saver'), device('{0}: Destroy all creatures. You lose 2 life for each creature that died this way.')], 3, (t) => { t.use(); });
+    expect([all.sizes, all.life[0]]).toEqual([{ 'Frog 1/1': 1 }, 396]);
+  });
+
+  it('each of a stack that makes a spell cost less for life asks for its own life (CR 601.2b)', () => {
+    const words = 'As an additional cost to cast green permanent spells, you may pay 2 life. Those spells cost {G} less to cast if you paid life this way. This effect reduces only the amount of green mana you pay.';
+    const font = token('Font', 1, 1, { abilities: readCard('Font', 'Artifact', '{2}', words).extra! });
+    const t = playTable({ hands: [[readCard('Test Oak', 'Creature — Plant', '{G}{G}{G}', '', '3/3')], []], battlefield: [[font], []] });
+    setMany(Object.values(t.sc.state.objects).find((o) => o.kind === 'token')!, 5);
+    let offered = 0;
+    t.cast(0, 'Test Oak', (p) => {
+      if (p.body.k !== 'modes') return undefined;
+      offered = p.body.texts.length;
+      return { k: 'modes', modes: [0, 1, 2] };
+    });
+    expect([offered, t.life(0), t.sc.state.zones.battlefield.includes(t.sc.id('Test Oak'))]).toEqual([5, 34, true]);
+  });
+
+  it('what chance decided in a loop cannot be taken back', () => {
+    const sc = scenario({ players: 3, libraries: [[basic('Forest')], [basic('Forest')], [basic('Forest')]], battlefield: [[device('{0}: You gain 1 life. If you have 44 or more life, choose an opponent at random. That player gains 1 life.')], [], []], life: [40, 40, 40] });
+    everyoneStopsEverywhere(sc.state);
+    const d = driver(sc);
+    for (let i = 0; i < 3; i++) {
+      d.act(0, viewFor(sc.state, sc.lib, 0).myActions.find((h) => h.action.t === 'activate')!.action as Action);
+      while (sc.state.zones.stack.length > 0 || sc.state.pending) {
+        const open = sc.state.pending?.prompts[0];
+        if (open) d.act(open.seat, { t: 'answer', prompt: open.id, answer: open.default });
+        else d.pass(sc.state.turn.priority!);
+      }
+    }
+    d.act(0, { t: 'loop', id: viewFor(sc.state, sc.lib, 0).loop!.id, times: 20 });
+    const first = sc.state.pending!.prompts[0]!;
+    d.act(first.seat, { t: 'answer', prompt: first.id, answer: { k: 'yesNo', yes: true } });
+    const p = sc.state.pending!.prompts.find((x) => x.seat !== first.seat)!;
+    const r = apply(sc.state, sc.lib, p.seat, { t: 'answer', prompt: p.id, answer: { k: 'yesNo', yes: true } }, sc.state.v);
+    let final = r.ok && r.final;
+    for (let next = r.ok ? goOn(r.state, sc.lib) : null; next; next = goOn(next.state, sc.lib)) final ||= next.final;
+    expect(final).toBe(true);
   });
 });
 

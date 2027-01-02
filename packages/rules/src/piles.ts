@@ -13,8 +13,7 @@ import type { GameEvent } from './events.js';
 import { emit } from './events.js';
 import { MAX_PILED, piled } from './folding.js';
 import type { CardLibrary } from './library.js';
-import { canLeap, copyOf, deltaOf, digits, fromRefs, leap, MAX_PLAYED, mostTimes, playOne, questionOf, readBoard, toRefs, weight, WORK_AT_ONCE, type Board, type Perform } from './loops.js';
-import type { Answer } from './prompts.js';
+import { answerNow, canLeap, copyOf, deltaOf, digits, leap, MAX_PLAYED, mostTimes, playOne, questionOf, readBoard, toRefs, weight, WORK_AT_ONCE, type Board, type Perform } from './loops.js';
 import type { GameState, Json, ObjId, PileMark, Seat } from './state.js';
 import { findObject, howMany, stackTop } from './state.js';
 import { separate, setMany } from './swarm.js';
@@ -62,7 +61,10 @@ export function acted(before: GameState, draft: GameState, seat: Seat, action: A
   // By hand is by hand each time.
   if (!prompt || prompt.body.k === 'resolveByHand') return;
   const q = askedAs(before, prompt);
-  const a: Json = JSON.stringify(action.answer) === JSON.stringify(prompt.default) && prompt.body.k === 'pay' ? 'default' : toRefs(before, action.answer);
+  const items = prompt.body.k === 'orderTriggers' ? prompt.body.items.map((i) => i.id) : [];
+  // (The triggers of the next one have other ids: their places are kept.)
+  const a: Json = JSON.stringify(action.answer) === JSON.stringify(prompt.default) && prompt.body.k === 'pay' ? 'default'
+    : action.answer.k === 'orderTriggers' ? { k: 'orderTriggers', order: action.answer.order.map((id) => items.indexOf(id)) } : toRefs(before, action.answer);
   for (const m of draft.piles) {
     // While the others follow, a new answer takes the place of the old one.
     if (m.busy) m.answers = m.answers.filter((x) => x.q !== q || x.seat !== seat);
@@ -90,7 +92,7 @@ function known(state: GameState): { seat: Seat; action: Action } | null {
     if (at === undefined) continue;
     m.used.push(at);
     const a = m.answers[at]?.a as Json;
-    return { seat: prompt.seat, action: { t: 'answer', prompt: prompt.id, answer: a === 'default' ? prompt.default : fromRefs(state, a, new Set()) as Answer } };
+    return { seat: prompt.seat, action: { t: 'answer', prompt: prompt.id, answer: answerNow(state, prompt, a) } };
   }
   return null;
 }

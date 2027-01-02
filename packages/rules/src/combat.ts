@@ -398,7 +398,7 @@ export function mostForced(rb: ReturnType<typeof ruleBoard>, options: readonly A
   };
   const by = new Map(must.map((id) => [id, weight(id)]));
   const all = combatLimit(rb, 'attack');
-  for (const id of [...must].sort((x, y) => (by.get(y) ?? 0) - (by.get(x) ?? 0))) if (placed.size < all) place(id, new Set());
+  for (const id of [...must].sort((x, y) => (by.get(y) ?? 0) - (by.get(x) ?? 0))) if ([...placed.keys()].reduce((n, who) => n + size(who), size(id)) <= all) place(id, new Set());
   return must.flatMap((id) => { const t = placed.get(id); return t ? [{ id, target: { ...t } }] : []; });
 }
 
@@ -421,10 +421,11 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
   const rb = ruleBoard(state, lib, Object.values(b));
   const lone = loneAttacker(state, b, rb, [...seen]);
   if (lone !== null) return nameOf(b, lone) + " can't attack unless the creature its rule speaks of attacks with it.";   // CR 508.1c
-  const solo = seen.size < 2 ? undefined : [...seen].find((id) => { const d = at(b, id); return d !== undefined && staticRulesOn(state, rb, 'attacksAlone', d).length > 0; });
+  const attacking = tally([...seen].map((id) => at(b, id) ?? {}));
+  const solo = attacking < 2 ? undefined : [...seen].find((id) => { const d = at(b, id); return d !== undefined && staticRulesOn(state, rb, 'attacksAlone', d).length > 0; });
   if (solo !== undefined) return nameOf(b, solo) + ' can only attack alone.';   // CR 506.5, 508.1c
   const most0 = combatLimit(rb, 'attack');
-  if (answer.attacks.length > most0) return 'No more than ' + most0 + (most0 === 1 ? ' creature' : ' creatures') + ' can attack each combat.';
+  if (attacking > most0) return 'No more than ' + most0 + (most0 === 1 ? ' creature' : ' creatures') + ' can attack each combat.';
   // "No more than N creatures can attack ~" (CR 508.1c).
   for (const m of rb.mods) {
     if (m.rule.k !== 'attackLimit') continue;
@@ -464,7 +465,7 @@ const attacksTogether = (state: GameState, rb: RuleBoard): boolean => rb.mods.so
 /** "No more than N creatures can attack ~" (CR 508.1c): a swarm that is more than N attacks it with some of its own, so that many stand alone (swarm.ts). */
 function loosenForLimits(state: GameState, lib: CardLibrary): void {
   const b = board(state, lib);
-  const most = Math.max(0, ...ruleBoard(state, lib, Object.values(b)).mods.map((m) => (m.rule.k === 'attackLimit' ? m.rule.n : 0)));
+  const most = Math.max(0, ...ruleBoard(state, lib, Object.values(b)).mods.map((m) => (m.rule.k === 'attackLimit' || (m.rule.k === 'combatLimit' && m.rule.of === 'attack') ? m.rule.n : 0)));
   if (most === 0) return;
   const able = attackOptions(state, lib).map((o) => o.id);
   const alone = able.filter((id) => howMany(at(b, id)) === 1).length;

@@ -1797,14 +1797,14 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
   const movedTogether = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx): number => {
     const moment = (x: GameEvent): string => (x.e.k === 'zone' ? 'z' + x.e.batch : x.e.k === 'created' ? 'n' + madeWith(x) : x.e.k);
     let n = 0;
-    for (const x of events) if (moment(x) === moment(e)) for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && doneBy(when, f) === doneBy(when, fact) && triggerMatches(state, when, when.during ? { ...f, seq: x.seq } : f, ctx, lib)) n += 1;
+    for (const x of events) if (moment(x) === moment(e)) for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && doneBy(when, f) === doneBy(when, fact) && triggerMatches(state, when, when.during ? { ...f, seq: x.seq } : f, ctx, lib)) n += howMany(f.subject);
     return n;
   };
 
   /** "The total power of those creatures" after "whenever one or more creatures ... die": each as it last was on the battlefield (CR 603.10a, 608.2h). */
   const totalTogether = (when: TriggerIR, fact: Fact, e: GameEvent, ctx: Ctx, stat: 'power' | 'toughness' | 'manaValue'): number => {
     let n = 0;
-    for (const x of events) if (x.e.k === 'zone' && e.e.k === 'zone' && x.e.batch === e.e.batch) for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && triggerMatches(state, when, f, ctx, lib)) n += f.subject ? statFor(f.subject, stat) : 0;
+    for (const x of events) if (x.e.k === 'zone' && e.e.k === 'zone' && x.e.batch === e.e.batch) for (const f of factsOf(x, find, around)) if (f.ev === fact.ev && triggerMatches(state, when, f, ctx, lib)) n += f.subject ? forEach(statFor(f.subject, stat), f.subject) : 0;
     return n;
   };
 
@@ -2141,7 +2141,8 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             const one = { part, ...(amount === undefined ? {} : { amount }) };
             if (n > most) turns.push({ ...one, many: n }); else for (let i = 0; i < n; i++) turns.push({ ...one, many: 1 });
           };
-          if (lots) for (const [x, k] of lots) turn(effect, Math.min(MAX_SWARM, forEach(perEvent * has, { many: k })), x, MAX_SWARM_TRIGGERS);
+          // (Its own: each of those that dealt so much has one.)
+          if (lots) for (const [x, k] of lots) turn(effect, Math.min(MAX_SWARM, forEach(own ? perEvent : perEvent * has, { many: k })), x, MAX_SWARM_TRIGGERS);
           else {
             turn(effect, swarm.times);
             if (times > swarm.times && swarm.rest) turn(swarm.rest, times - swarm.times);

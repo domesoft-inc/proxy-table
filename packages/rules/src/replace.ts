@@ -736,9 +736,12 @@ export function damagePlan(
     const whom = 'player' in hit.to ? 'you' : (target as Derived).name;
     let prevention = !hit.unpreventable && partial(i);
     let late = false;
+    const many = (hit.sources ?? 1) > 1;
+    /** What each of a stack of sources deals by now. */
+    const apiece = (): Share[] => plan.shares[i] ?? evenly(hit.n, hit.sources as number);
     for (;;) {
-      // "4 or more damage" is asked of what the damage is by then (CR 616.1f).
-      const now = left.filter((c) => late || (plan.n[i] as number) >= (c.rep.match.least ?? 0));
+      // "4 or more damage" is asked of what the damage is by then (CR 616.1f), of each source by itself.
+      const now = left.filter((c) => late || (many ? Math.max(...apiece().map(([n]) => n)) : plan.n[i] as number) >= (c.rep.match.least ?? 0));
       if (now.length === 0) break;
       const selfs = now.filter((c) => c.self);
       const pool: (Applicable | null)[] = selfs.length > 0 ? selfs : [...now, ...(prevention ? [null] : [])];
@@ -759,9 +762,9 @@ export function damagePlan(
       if (late) (plan.after[i] as DamageChange[]).push({ ...(c.rep.match.least !== undefined ? { least: c.rep.match.least } : {}), times: c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1, by: c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0, ...(c.rep.apply.k === 'change' && c.rep.apply.then ? { turned: c } : {}) });
       else {
         const was = plan.n[i] as number;
-        if ((hit.sources ?? 1) > 1) {
+        if (many) {
           // Each of them is changed by itself.
-          const now = (plan.shares[i] ?? evenly(hit.n, hit.sources as number)).map(([n, k]): Share => [n > 0 ? changed(n, c.rep) : 0, k]);
+          const now = apiece().map(([n, k]): Share => [n <= 0 ? 0 : n >= (c.rep.match.least ?? 0) ? changed(n, c.rep) : n, k]);
           plan.shares[i] = now;
           plan.n[i] = sumOf(now);
         } else plan.n[i] = changed(was, c.rep);

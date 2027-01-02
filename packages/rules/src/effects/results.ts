@@ -126,7 +126,7 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
     const was = there[i];
     if (!b || was === undefined) return;
     if (r.k === 'moved') {
-      log.objs.push({ of, was, lki: b.lki, now: r.obj, to: r.to, at: log.seq });
+      for (const p of r.parts ?? [{ was, lki: b.lki, obj: r.obj, to: r.to }]) log.objs.push({ of, was: p.was, lki: p.lki, now: p.obj, to: p.to, at: log.seq });
       if (r.obj !== null) arrived.push(r.obj, ...(r.also ?? []));
     } else if (r.k === 'deferred') log.objs.push({ of, was, lki: b.lki, now: null, to: null, card: b.card, at: log.seq });
   });

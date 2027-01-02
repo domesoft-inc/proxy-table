@@ -363,7 +363,7 @@ function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[],
     // Prevention of all of it gives nothing whatever the order: no choice to make.
     return !some.all && (some.stop > 0 || (some.but !== undefined && hit.n > some.but) || amountShields(state).some((s) => covers(state, s, hit, target, combat)));
   });
-  return { hits: hits.map((h, i): Hit => (p.n[i] === h.n ? h : { ...h, n: p.n[i] as number, ...(p.shares[i] ? { shares: p.shares[i] } : {}) })), plan: { ...p, used: p.used + picked, ask: ask ?? p.ask }, from, used };
+  return { hits: hits.map((h, i): Hit => (p.n[i] === h.n && !p.shares[i] ? h : { ...h, n: p.n[i] as number, ...(p.shares[i] ? { shares: p.shares[i] } : {}) })), plan: { ...p, used: p.used + picked, ask: ask ?? p.ask }, from, used };
 }
 
 /**
@@ -519,7 +519,6 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     // Of several alike sources (Hit) those a shield stopped altogether deal nothing; anything else took the same from each.
     const less = rest <= 0 || (hit.sources ?? 1) === 1 ? null : prevention(state, lib, board, hit, target, combat);
     const shares = sharesOf(hit, (x) => (less === null ? 0 : less.all ? x : stopsOf(less, x)), byShields, Math.max(0, n));
-    const dealing = shares.reduce((sum, [x, k]) => sum + (x > 0 ? k : 0), 0);
     for (const rider of target && n < whole ? preventionCounters(state, lib, board, hit, target, combat, rest) : []) {
       rest -= rider.n;
       if (target && !countersForbidden(state, lib, { obj: target.id }, rider.kind, force)) putCounters(state, lib, target.id, rider.kind, rider.n, undefined, 0, rider.src);
@@ -596,7 +595,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
         if (lost > 0) emit(state, 'public', { k: 'life', seat, delta: -lost, cause: 'damage', ...(lost === n ? each : {}) });
       }
       for (const c of commanders) p.commanderDamage[c] = (p.commanderDamage[c] ?? 0) + n;   // CR 903.10a
-      const toxic = combat ? toxicOf(src) * dealing : 0;
+      const toxic = combat ? toxicOf(src) * shares.reduce((sum, [x, k]) => sum + (x > 0 ? k : 0), 0) : 0;
       if (toxic > 0 && !noPoison) putPlayerCounters(state, lib, seat, 'poison', toxic, src.controller, src.id);   // CR 702.164c, 120.3g.
       continue;
     }

@@ -38,6 +38,9 @@ import { forEach } from './swarm.js';
 type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
+/** At most so many of a stack offer the same for life, each a line of the question (spellCostChanges). */
+const MAX_OFFERS = 20;
+
 export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null; /** Of a swarm (swarm.ts): how many have it. */ many?: number }
 
 const MINE: readonly string[] = ['loyaltyTwice', 'loyaltyAgain', 'loyaltyAnyTime', 'playerCant', 'objectCant', 'payBan', 'cantCauseSacrifice', 'cantCauseDiscard', 'searchTop', 'cantCauseSearch', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana', 'leastCost'];
@@ -718,13 +721,18 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     }
     if (times === 0) return;
     if (rule.forLife !== undefined) {
+      // Each of a stack is an offer of its own, for its own life.
+      const one = times / many;
       if (source === null) return;
       const said = findObject(state, d.id)?.stack?.lifeFor;
-      if (said !== undefined && !said.includes(source)) return;
+      const taken = (said ?? []).filter((id) => id === source).length;
+      if (said !== undefined && taken === 0) return;
       // Before its caster has said, it could be cast for less if the life is there (CR 119.4).
       if (said === undefined && (playerOf(state, caster).life < rule.forLife || lifeLocked(state, lib, caster, 'lose', 'payment') || lifeBarred(state, lib))) return;
-      if (said === undefined) (found.offers ??= []).push({ source, name, life: rule.forLife, less: rule.delta.map(symbolWords).join('') });
-      else (found.parts ??= []).push({ k: 'life', n: rule.forLife });
+      const open = Math.min(many, MAX_OFFERS, rule.forLife > 0 ? Math.floor(playerOf(state, caster).life / rule.forLife) : many);
+      if (said === undefined) for (let i = 0; i < open; i++) (found.offers ??= []).push({ source, name, life: rule.forLife, less: rule.delta.map(symbolWords).join('') });
+      else (found.parts ??= []).push({ k: 'life', n: rule.forLife * taken });
+      times = one * (said === undefined ? open : taken);
     }
     if (rule.life !== undefined) {
       (found.parts ??= []).push({ k: 'life', n: rule.life * times });

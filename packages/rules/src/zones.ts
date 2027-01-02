@@ -720,7 +720,10 @@ export const moveObjects: ZonesModule['moveObjects'] = (state, lib, asked, momen
   }
   more.forEach(({ of }, k) => {
     const [into, made] = [results[of], results[asked.length + k]];
-    if (into?.k === 'moved' && made?.k === 'moved' && made.obj !== null) into.also = [...(into.also ?? []), made.obj];
+    if (into?.k !== 'moved' || made?.k !== 'moved') return;
+    const part = (i: number, r: Extract<MoveResult, { k: 'moved' }>): NonNullable<typeof into.parts> => { const lki = lkis[i]; return lki ? [{ was: lki.id, lki, obj: r.obj, to: r.to }] : []; };
+    into.parts = [...(into.parts ?? part(of, into)), ...part(asked.length + k, made)];
+    if (made.obj !== null) into.also = [...(into.also ?? []), made.obj];
   });
   return results.slice(0, asked.length);
 };

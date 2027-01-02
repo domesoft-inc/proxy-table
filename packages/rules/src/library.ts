@@ -536,7 +536,7 @@ export function libraryFacts(lib: CardLibrary): LibraryFacts {
 export function couldSay(state: GameState, lib: CardLibrary, what: keyof typeof SAYS): boolean {
   if (libraryFacts(lib)[what]) return true;
   const says = (x: unknown): boolean => SAYS[what](JSON.stringify(x));
-  const written = (v: CopiableValues | undefined | null): boolean => !!v && v.abilities.length > 0 && says(v.abilities);
+  const written = (v: CopiableValues | undefined | null): boolean => !!v && ((v.abilities.length > 0 && says(v.abilities)) || (v.lower !== undefined && says(v.lower.abilities)));
   return once(state, lib, 'couldSay ' + what, () => state.effects.some((e) => says(e.modify))
     || Object.values(state.objects).some((o) => written(o.copyOf) || written(o.tokenDef?.values)));
 }

@@ -227,6 +227,14 @@ describe('a pile of triggers', () => {
     expect(t.life(0)).toBe((1001 * 1002) / 2);
   }, 30_000);
 
+  it('the order of what one of them sets off is asked for once', () => {
+    const t = table(1_000_000, [DIES + 'you gain 1 life.', 'Whenever you gain life, put a +1/+1 counter on this creature.', 'Whenever you gain life, each opponent loses 1 life.']);
+    t.use('Dry Season');
+    t.settle();
+    expect([t.plus('Beast B'), t.life(1)]).toEqual([1_000_000, -1_000_000]);
+    expect(t.asked.length).toBeLessThanOrEqual(1);
+  });
+
   it('goes on when one of several opponents has lost', () => {
     const t = table(1_000_000, [DIES + 'each opponent loses 1 life. You gain 1 life.'], { players: 4 });
     t.state.players[2]!.life = 300;

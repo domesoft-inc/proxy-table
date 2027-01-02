@@ -522,7 +522,7 @@ function eachOwn(state: GameState, q: Quantity, all: () => readonly Printed[], y
   if ('ofEach' in q && q.ofEach === 'counters') return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, countersOf(p.obj.counters, q.kind)])) };
   if ('ofEach' in q && q.ofEach === 'named') {
     const fits = all().filter((p) => matchesPrinted(q.filter, p, you, source, undefined, all()));
-    return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, fits.filter((o) => o !== p && o.v.name !== '' && o.v.name === p.v.name).length])) };
+    return { ...q, now: Object.fromEntries(all().map((p) => [p.obj.id, tally(fits.filter((o) => o.v.name !== '' && o.v.name === p.v.name).map((o) => o.obj)) - (p.v.name !== '' && fits.includes(p) ? 1 : 0)])) };
   }
   if (!('timesAttacked' in q)) return q;
   const log = readTurnLog(state);

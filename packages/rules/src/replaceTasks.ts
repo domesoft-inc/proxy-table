@@ -107,22 +107,30 @@ export function millForCost(state: GameState, lib: CardLibrary, seat: Seat, n: n
 /** A player gains n life (CR 119.3) after "that much plus 1" and "twice that much" (CR 614.1a). The caller has checked that they can gain life. times: so many gains of n each, told as one (a swarm). */
 export function gainLife(state: GameState, lib: CardLibrary, seat: Seat, n: number, times = 1): void {
   if (n <= 0 || times <= 0) return;
-  const all = (each: number): number => Math.min(Number.MAX_SAFE_INTEGER, each * times);
   const plan = lifeGainPlan(state, lib, seat, n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
-    if (plan.draws) { for (let i = 0; i < Math.min(times, MAX_BATTLEFIELD); i++) pushTask(state, drawsLater(seat, plan.n, 0, [])); } else if (plan.lost) lost(state, lib, seat, all(plan.n)); else gained(state, seat, all(plan.n), times > 1 ? [[plan.n, times]] : undefined);
+    lifeDone(state, lib, seat, plan, times);
     return;
   }
-  start(state, lib, { k: 'custom', module: 'zones', name: 'replLife', stage: 0, memo: { seat, n: all(n), picks: [] } }, () => undefined);
+  start(state, lib, { k: 'custom', module: 'zones', name: 'replLife', stage: 0, memo: { seat, n, ...(times > 1 ? { times } : {}), picks: [] } }, () => undefined);
+}
+
+/** What has become of so many gains, each the same. */
+function lifeDone(state: GameState, lib: CardLibrary, seat: Seat, plan: ReturnType<typeof lifeGainPlan>, times: number): void {
+  const all = Math.min(Number.MAX_SAFE_INTEGER, plan.n * times);
+  const shares: [n: number, tokens: number][] | undefined = times > 1 ? [[plan.n, times]] : undefined;
+  if (plan.draws) for (let i = 0; i < Math.min(times, MAX_BATTLEFIELD); i++) pushTask(state, drawsLater(seat, plan.n, 0, []));
+  else if (plan.lost) lost(state, lib, seat, all, shares);
+  else gained(state, seat, all, shares);
 }
 
 /** A gain turned into a loss is a loss, which may be forbidden too (CR 119.8). */
-function lost(state: GameState, lib: CardLibrary, seat: Seat, n: number): void {
+function lost(state: GameState, lib: CardLibrary, seat: Seat, n: number, shares?: [n: number, tokens: number][]): void {
   const p = state.players[seat];
   if (!p || n <= 0 || lifeLocked(state, lib, seat, 'lose')) return;
   p.life = lifeAfter(p.life, -n);
-  emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'loss' });
+  emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'loss', ...(shares ? { shares } : {}) });
 }
 
 function gained(state: GameState, seat: Seat, n: number, shares?: [n: number, tokens: number][]): void {
@@ -262,7 +270,7 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
     const plan = lifeGainPlan(state, lib, seat, n, p);
     if (plan.ask) { again({ seat, options: plan.ask.map((o) => o + ' (' + n + ' life)') }, null); return; }
     for (const c of plan.applied) markUsed(state, c);
-    if (plan.draws) pushTask(state, drawsLater(seat, plan.n, 0, [])); else if (plan.lost) lost(state, lib, seat, plan.n); else gained(state, seat, plan.n);
+    lifeDone(state, lib, seat, plan, typeof t.memo.times === 'number' ? t.memo.times : 1);
     return;
   }
   if (t.name === 'replPlayer') {
