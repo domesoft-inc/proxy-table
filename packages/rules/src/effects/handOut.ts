@@ -5,7 +5,7 @@ import { giveControl, mayTake } from '../control.js';
 import type { Answer } from '../prompts.js';
 import { makePrompt } from '../agenda.js';
 import type { ObjId, Seat } from '../state.js';
-import { getObject, opponentsOf } from '../state.js';
+import { findObject, getObject, isPlaying, opponentsOf } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { askFor, objectsOf } from './context.js';
 import { openName } from './choices.js';
@@ -15,8 +15,8 @@ type Given = { id: ObjId; seat: Seat };
 /** One opponent for each permanent, nobody twice; all of them change hands at the same time. With more permanents than opponents the last ones stay. */
 export function handOut(run: Run, step: StepOf<'handOut'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
-  // scr: who was chosen so far, in the order of the permanents (what an instruction before left there is not that).
-  const kept = answers && memo.scr !== null && typeof memo.scr === 'object' && !Array.isArray(memo.scr) ? memo.scr.given : undefined;
+  // scr: who was chosen so far, in the order of the permanents; also when the question is asked again (agenda.ts).
+  const kept = memo.scr !== null && typeof memo.scr === 'object' && !Array.isArray(memo.scr) ? memo.scr.given : undefined;
   const given: Given[] = Array.isArray(kept) ? (kept as unknown as Given[]) : [];
   const left = (): ObjId[] => objectsOf(run, step.what).filter((id) => getObject(state, id).zone === 'battlefield' && !given.some((g) => g.id === id));
   const free = (): Seat[] => opponentsOf(state, run.you).filter((s) => !given.some((g) => g.seat === s));
@@ -41,8 +41,9 @@ export function handOut(run: Run, step: StepOf<'handOut'>, answers: Answer[] | n
   }
   memo.scr = null;
   const changes = given.filter((g) => {
-    const o = getObject(state, g.id);
-    return controllerOf(state, lib, o) !== g.seat && mayTake(state, lib, o, g.seat);
+    // (Either may have left while the next one was asked about.)
+    const o = findObject(state, g.id);
+    return o?.zone === 'battlefield' && isPlaying(state, g.seat) && controllerOf(state, lib, o) !== g.seat && mayTake(state, lib, o, g.seat);
   }).map((g) => ({ obj: g.id, to: g.seat }));
   if (changes.length > 0) giveControl(state, lib, changes, { source: run.self, controller: run.you, duration: 'permanent' });
   memo.them = given.map((g) => g.id);

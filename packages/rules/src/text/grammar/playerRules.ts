@@ -533,15 +533,16 @@ const theirShield: P<StepIR[]> = (() => {
   const safeThey = seq(opt(they), safe);
   const shield = (who: PlayerRef): StepIR => ruleStep(who, PROTECTED, 'untilTheirNextTurn');
   const life = (who: PlayerRef): StepIR => ruleStep(who, LIFE_FIXED, 'untilTheirNextTurn');
+  // (Both of the same player: "that player" may be someone the event named, when a player was targeted.)
   return alt<P<StepIR[]>[]>(
-    map(seq(one, safe, opt(until), word('and'), fixed, until), ([who]) => [shield(who), life('thatPlayer')]),
+    map(seq(one, safe, opt(until), word('and'), fixed, until), ([who]) => [shield(who), life(who)]),
     map(seq(one, safe, until), ([who]) => [shield(who)]),
-    map(seq(ones, lit("life total can't change"), opt(until), word('and'), safeThey, until), ([who]) => [life(who), shield('thatPlayer')]),
+    map(seq(ones, lit("life total can't change"), opt(until), word('and'), safeThey, until), ([who]) => [life(who), shield(who)]),
     map(seq(ones, lit("life total can't change"), until), ([who]) => [life(who)]),
-    map(seq(until, punct(','), one, safe, opt(seq(word('and'), fixed))), ([, , who, , more]) => [shield(who), ...(more ? [life('thatPlayer')] : [])]),
-    map(seq(until, punct(','), ones, lit("life total can't change"), opt(seq(word('and'), safeThey))), ([, , who, , more]) => [life(who), ...(more ? [shield('thatPlayer')] : [])]),
-    map(seq(word('until'), ones, lit('next turn'), punct(','), safeThey, opt(seq(word('and'), fixed))), ([, who, , , , more]) => [shield(who), ...(more ? [life('thatPlayer')] : [])]),
-    map(seq(word('until'), ones, lit('next turn'), punct(','), fixed, opt(seq(word('and'), safeThey))), ([, who, , , , more]) => [life(who), ...(more ? [shield('thatPlayer')] : [])]),
+    map(seq(until, punct(','), one, safe, opt(seq(word('and'), fixed))), ([, , who, , more]) => [shield(who), ...(more ? [life(who)] : [])]),
+    map(seq(until, punct(','), ones, lit("life total can't change"), opt(seq(word('and'), safeThey))), ([, , who, , more]) => [life(who), ...(more ? [shield(who)] : [])]),
+    map(seq(word('until'), ones, lit('next turn'), punct(','), safeThey, opt(seq(word('and'), fixed))), ([, who, , , , more]) => [shield(who), ...(more ? [life(who)] : [])]),
+    map(seq(word('until'), ones, lit('next turn'), punct(','), fixed, opt(seq(word('and'), safeThey))), ([, who, , , , more]) => [life(who), ...(more ? [shield(who)] : [])]),
   );
 })();
 

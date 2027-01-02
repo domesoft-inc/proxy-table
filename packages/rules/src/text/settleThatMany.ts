@@ -187,6 +187,8 @@ function fromBefore(e: EffectIR, before: Quantity | null, spent: boolean): { e: 
     // (Within one instruction after the condition, "sacrifice ~ and it deals that much damage", the mana is still what is meant.)
     else if (s.op === 'sacrifice' && s.what.t === 'self') { /* the same amount is still meant */ }
     else if (s.op === 'loseLife' && (s.who === 'targetPlayer' || s.who === 'targetOpponent' || s.who === 'you')) last = { result: 'lifeLost' };
+    // (An amount read off a life total is another one once life was gained.)
+    else if (s.op === 'gainLife' && s.who === 'you' && JSON.stringify(s.n).includes('"lifeOf":')) last = { result: 'lifeGained' };
     else if ((s.op === 'gainLife' || s.op === 'draw' || s.op === 'addMana') && lasts((out as { n?: unknown }).n)) last = (out as { n: Quantity }).n;
     else last = null;
     return out as unknown as StepIR;

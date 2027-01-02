@@ -87,7 +87,19 @@ const spellKind: P<ObjectFilter> = map(filterPhrase, (f) => {
   return zone !== 'stack' || rest.controller !== undefined || rest.onStack !== undefined ? null : sortFilter(rest);
 });
 /** "Those cards" are cards milled only where a mill was spoken of: they may as well be a hand that was looked at. */
-const milledSaid: P<true> = (t, i) => (t.slice(0, i).some((x) => x.k === 'word' && (x.w === 'mill' || x.w === 'mills')) ? { v: true, i } : null);
+const milledSaid: P<true> = (t, i) => {
+  // ("Those cards" are the cards spoken of last: not the milled ones once others were shown or moved.)
+  const last = t.slice(0, i).flatMap((x) => (x.k === 'word' && OTHER_CARDS.has(x.w) ? [x.w] : [])).at(-1);
+  return last === 'mill' || last === 'mills' ? { v: true, i } : null;
+};
+const OTHER_CARDS: ReadonlySet<string> = new Set(['mill', 'reveal', 'exile', 'look', 'search', 'discard', 'draw', 'return', 'choose'].flatMap((w) => [w, w + 's', w + 'es']));
+/** "Exiled this way" where all that was exiled before came off the tops of libraries: each card is then its owner's, who is the player that exiled it. */
+const topsExiled: P<'exiled'> = (t, i) => {
+  const w = (k: number): string => { const x = t[k]; return x?.k === 'word' ? x.w : ''; };
+  if (w(i) !== 'exiled') return null;
+  const before = t.slice(0, i).flatMap((_, k) => (w(k) === 'exile' || w(k) === 'exiles' ? [k] : []));
+  return before.length > 0 && before.every((k) => { const to = t.findIndex((x, n) => n > k && x.k === 'punct' && x.p === '.'); return t.slice(k, to).some((x) => x.k === 'word' && x.w === 'top'); }) ? { v: 'exiled', i: i + 1 } : null;
+};
 /** "You may cast an instant or sorcery spell with mana value X or less from among them without paying its mana cost", after cards were milled (CR 608.2g; thisWay.ts keeps it to such an ability). */
 export const castMilled: P<Steps> = map(seq(lit('you may cast'), word('a', 'an'), spellKind, alt(lit('from among them'), seq(milledSaid, lit('from among those cards')), lit('from among the milled cards'), lit('from among the cards milled this way')), free), ([, , only]) =>
   [{ op: 'castNow', what: { t: 'result', of: 'milled' }, free: true, optional: true, ...(Object.keys(only).length > 0 ? { only } : {}) }]);
@@ -99,7 +111,7 @@ export const castCommander: P<Steps> = map(seq(lit('you may cast your commander 
  * (CR 608.2g): of each player's own milled cards one, in turn order (CR 101.4). A land is no spell and is never offered (CR 305.9).
  * "A spell that player exiled this way", after the tops of the libraries were exiled: of the exiled cards each player owns.
  */
-export const castEachMilled: P<Steps> = map(seq(lit('for each'), word('player', 'opponent'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase, lit('that player'), word('milled', 'exiled'), lit('this way'), free), ([, who, , , , f, , did]): Steps | null => {
+export const castEachMilled: P<Steps> = map(seq(lit('for each'), word('player', 'opponent'), opt(punct(',')), lit('you may cast'), word('a', 'an'), filterPhrase, lit('that player'), alt(word('milled'), topsExiled), lit('this way'), free), ([, who, , , , f, , did]): Steps | null => {
   // ("A spell" says no more than "a card" does.)
   const { zone, ...only } = f.f;
   if (f.plural || (zone !== undefined && zone !== 'stack') || Object.keys(only).some((k) => !['types', 'subtypes', 'colors', 'supertypes', 'manaValue', 'not'].includes(k))) return null;

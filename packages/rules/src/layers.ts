@@ -852,15 +852,27 @@ function applyGranted(state: GameState, lib: CardLibrary, bf: Derived[], plan: P
       }
     }
   }
-  for (const e of given) {
-    if (e.modify.k !== 'addAbilities') continue;
+  /** The effects of layer 6 whose reach depends on what permanents are like: a keyword given here may bring one within it. */
+  const readers = given.length === 0 ? [] : (plan.lists[LAYER_6] ?? []).filter((p) => p.reads !== 0).map((p) => p.e);
+  const giveTo = (e: ContinuousEffect, d: Derived): void => {
+    if (e.modify.k !== 'addAbilities') return;
     const kws = keywordsOf(e.modify.abilities.map((ir) => ({ ir, origin: { k: 'effect', effect: e.id } })));
-    for (const d of bf) {
-      if (!isAbout(e, d)) continue;
-      // An effect that takes such a keyword away, or everything from the creature it is attached to: which of the two came last is not worked out here.
-      if ((plan.lists[LAYER_6] ?? []).some((p) => p.e.modify.k === 'removeAbilities' && (p.e.modify.which === 'all' ? d.id !== e.source : p.e.modify.which.some((k) => kws.includes(k))) && isAbout(p.e, d))) { d.partial = true; continue; }
-      applyMod(e, d, new Set());
-    }
+    // An effect that takes such a keyword away, or everything from the creature it is attached to: which of the two came last is not worked out here.
+    if ((plan.lists[LAYER_6] ?? []).some((p) => p.e.modify.k === 'removeAbilities' && (p.e.modify.which === 'all' ? d.id !== e.source : p.e.modify.which.some((k) => kws.includes(k))) && isAbout(p.e, d))) { d.partial = true; return; }
+    const before = readers.map((r) => isAbout(r, d));
+    applyMod(e, d, new Set());
+    const after = readers.map((r) => isAbout(r, d));
+    readers.forEach((r, i) => {
+      const now = after[i];
+      if (now === before[i]) return;
+      // "Creatures you control with lifelink have deathtouch" comes after what gave the lifelink (CR 613.8a-b); anything but plain keywords is left to be checked.
+      if (now && r.modify.k === 'addAbilities' && !asksQuality(r.modify) && r.modify.abilities.every((a) => a.kind === 'keyword')) giveTo(r, d);
+      else d.partial = true;
+    });
+  };
+  for (const e of given) {
+    for (const d of bf) if (isAbout(e, d)) giveTo(e, d);
+    if (readsAffected(e.affected) !== 0) readers.push(e);
   }
   return out;
 }

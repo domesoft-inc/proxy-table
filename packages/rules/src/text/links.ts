@@ -89,7 +89,7 @@ function theOthers(s: unknown): unknown {
 }
 
 /** The instructions in order, each after an exile of the same effect reading "the exiled card" as that one (CR 608.2c). */
-function settleOwn(steps: readonly unknown[], seen: { exiled: boolean }): unknown[] {
+function settleOwn(steps: readonly unknown[], seen: { exiled: boolean; ever?: boolean }): unknown[] {
   return steps.map((s, i) => {
     // "Return a creature card exiled with ~ to the battlefield. Return each other card exiled with ~ ...": the one is no longer in exile.
     // "You may exile all cards from your hand. If you do, put all other cards you own exiled with ~ into your hand": other than those.
@@ -99,7 +99,8 @@ function settleOwn(steps: readonly unknown[], seen: { exiled: boolean }): unknow
     const far = seen.exiled && !exiles(steps[i - 1]) && OTHERS.test(JSON.stringify(s));
     const out = far ? s : seen.exiled ? ownExile(s) : i > 0 && isRec(steps[i - 1]) && isRec((steps[i - 1] as Record<string, unknown>).pick) ? theOthers(s) : s;
     // ("Exile the top card of that player's library", face up, is an exile of its own: StepIR impulse.)
-    if (exiles(s) || (isRec(s) && s.op === 'impulse' && !s.faceDown)) seen.exiled = true;
+    // (Not where "exiled with ~" is said: that is any card it ever exiled, CR 607.2a.)
+    if (exiles(s) || (isRec(s) && s.op === 'impulse' && !s.faceDown && !seen.ever)) seen.exiled = true;
     return out;
   });
 }
@@ -132,7 +133,7 @@ export function linkFace(read: readonly AbilityIR[]): AbilityIR[] {
     if (a.kind !== 'spell' && a.kind !== 'activated' && a.kind !== 'triggered') return a;
     const linked = eachToLinked(a.effect);
     const effect = costExiles(a) ? paidExile(linked) : linked;
-    return { ...a, effect: { ...effect, steps: settleOwn(effect.steps, { exiled: false }) as typeof effect.steps } };
+    return { ...a, effect: { ...effect, steps: settleOwn(effect.steps, { exiled: false, ever: /\bexiled with\b/i.test(a.span.text) }) as typeof effect.steps } };
   });
   // (What a target must be is judged as it is chosen and again on resolution, also for a source that has left: linked.ts isLinked.)
   // "Each other card exiled with ~" where nothing was exiled just before: other than which is not said.

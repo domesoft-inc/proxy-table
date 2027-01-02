@@ -30,7 +30,9 @@ const lostThen = (clause: P<Steps>): P<Steps> => map(
   ([may, first, , , , then]): Steps | null => {
     if (first.length !== 1 || !yourLife(first[0]) || then.some((s) => s.op === 'manual')) return null;
     const told = JSON.parse(JSON.stringify(then).replaceAll(AMOUNT, JSON.stringify(LOST))) as Steps;
-    return [...(may ? [{ op: 'may' as const, who: 'you' as const, body: { steps: first } }] : first), { op: 'if', cond: { c: 'compare', a: LOST, cmp: '>=', b: 1 }, then: { steps: told } }];
+    const paid: StepIR = { op: 'if', cond: { c: 'compare', a: LOST, cmp: '>=', b: 1 }, then: { steps: told } };
+    // (Declined, nothing was lost this way, whatever was lost before.)
+    return may ? [{ op: 'may', who: 'you', body: { steps: first }, ifYouDo: { steps: [paid] } }] : [...first, paid];
   });
 
 /** "For each 1 life you lost, exile a permanent you control or a card from your hand or graveyard": as many things out of the three places together. */

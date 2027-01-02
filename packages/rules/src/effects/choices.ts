@@ -15,7 +15,7 @@ import type { EffectIR, ObjectFilter, PlayerRef, Quantity, StepIR, TotalStat } f
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { VILLAINOUS_TITLE } from '../promptTitles.js';
-import { cantBeMadeToSacrifice, countersForbidden, lifeLocked, rulesInForce } from '../playerRules.js';
+import { cantBeMadeToSacrifice, counterStays, countersForbidden, lifeLocked, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
 import { seatWord } from '../turnOrder.js';
 import { apnapOrder, findObject, getObject, opponentsOf, playerOf, howMany, MAX_BATTLEFIELD, tally, zoneList } from '../state.js';
@@ -555,6 +555,10 @@ export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, 
   if (next?.op === 'counters' && !next.remove && next.on.t === 'it') {
     const force = rulesInForce(state, lib);
     return from.filter((id) => !countersForbidden(state, lib, { obj: id }, next.kind, force));
+  }
+  // "Remove a counter from a creature you control": not one whose counters can't be removed (CR 608.2d, 101.2).
+  if (next?.op === 'takeCounters' && next.from.t === 'it') {
+    return from.filter((id) => Object.entries(findObject(state, id)?.counters ?? {}).some(([kind, n]) => n > 0 && (next.kind === undefined || next.kind === kind) && !counterStays(state, lib, id, kind)));
   }
   // "Return target Aura card from your graveyard to the battlefield attached to a creature you control": only one it can enchant (CR 303.4i, 608.2d).
   if (next?.op === 'move' && next.to === 'battlefield' && next.attachTo?.t === 'it' && next.what.t !== 'it') {
