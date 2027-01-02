@@ -6,7 +6,7 @@ import type { ConditionIR, CostIR, ObjectFilter, RuleModIR, StaticIR } from '../
 import type { Token } from '../lexer.js';
 import { condition, whileFirst } from './condition.js';
 import { cost } from './cost.js';
-import { subtype } from './vocab.js';
+import { subtype, BASIC_LAND_TYPES } from './vocab.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
@@ -18,7 +18,7 @@ type Zone = 'graveyard' | 'library';
 /** What may be cast or played, and from where when the description took the zone with it. */
 interface What { cards: ObjectFilter; play?: true; zone?: Zone; anyYard?: true }
 
-const LAND_TYPES: readonly string[] = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', 'Desert', 'Gate', 'Cave', 'Town', 'Sphere', 'Locus'];
+const LAND_TYPES: readonly string[] = [...BASIC_LAND_TYPES, 'Desert', 'Gate', 'Cave', 'Town', 'Sphere', 'Locus'];
 const GERUNDS: Readonly<Record<string, string>> = { sacrificing: 'sacrifice', exiling: 'exile', discarding: 'discard', tapping: 'tap', returning: 'return', removing: 'remove' };
 /** "Paying {3}{R} and exiling four other cards from your graveyard": the costs named, as a cost is written (CR 118.8, 118.9). */
 const byCost: P<CostIR> = (t, i, c) => {
@@ -80,7 +80,7 @@ export const rider: P<Pick<CastFrom, 'after' | 'enterWith'>> = alt<P<Pick<CastFr
 );
 export const onTop: P<CostIR> = map(seq(word('by'), byCost, lit('in addition to'), opt(word('paying')), alt(lit('its other costs'), lit('their other costs'))), ([, c]) => (c.mana || c.tap || c.untap ? null : c));
 
-const HOW_OFTEN: P<Pick<CastFrom, 'oncePerTurn' | 'yourTurn'>> = map(seq(alt(map(lit('once during each of your turns'), () => true), map(lit('once each turn'), () => false)), opt(punct(','))),
+export const HOW_OFTEN: P<Pick<CastFrom, 'oncePerTurn' | 'yourTurn'>> = map(seq(alt(map(lit('once during each of your turns'), () => true), map(lit('once each turn'), () => false)), opt(punct(','))),
   ([yours]) => ({ oncePerTurn: true as const, ...(yours ? { yourTurn: true as const } : {}) }));
 /** The same for a leave of a while (leaveForKind.ts). */
 export const manyKinds: P<{ whats: What[]; one?: true }> = map(many, (whats) => ({ whats }));

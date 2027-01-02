@@ -3,24 +3,23 @@
 // graveyard" said by itself, "no opponent controls a creature", hands against hands, a crime committed
 // this turn (CR 700.13), what entered this turn; and of the source itself, said as "it": "it's
 // attacking", "it's modified", "it hasn't dealt damage yet". condition.ts lists both parsers once.
-import type { Comparison, ConditionIR, ObjectFilter, Quantity, Ref } from '../../ir.js';
+import type { Comparison, ConditionIR, ObjectFilter, Quantity } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, many, map, number, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { cardName } from './named.js';
 import { counterKind } from './counterWords.js';
 import { withoutZone } from './otherPlayers.js';
+import { thisTurn, youHave } from './vocab.js';
+import { SELF } from './referents.js';
 
-const SELF: Ref = { t: 'self' };
 const compare = (a: Quantity, cmp: Comparison, b: number): ConditionIR => ({ c: 'compare', a, cmp, b });
 const not = (cond: ConditionIR): ConditionIR => ({ c: 'not', cond });
-const atLeast: P<[Comparison, number]> = alt(
+export const atLeast: P<[Comparison, number]> = alt(
   map(seq(number, lit('or more')), ([n]) => ['>=', n] as [Comparison, number]),
   map(seq(lit('at least'), number), ([, n]) => ['>=', n] as [Comparison, number]),
   map(seq(number, lit('or fewer')), ([n]) => ['<=', n] as [Comparison, number]),
 );
-const youHave = alt(lit("you've"), lit('you have'), word('you'));
-const thisTurn = lit('this turn');
 const YARD: ObjectFilter = { controller: 'you', zone: 'graveyard' };
 
 /** "cards in your graveyard", "instant and sorcery cards in your graveyard": a description of cards of that zone. */

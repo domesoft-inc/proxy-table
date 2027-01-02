@@ -15,9 +15,9 @@ import { gerundCost, castSpellRules, castStatics, thenOfCards, thenThisWay } fro
 import { castFromAmong } from './castFromAmong.js';
 import { castFromMore, castSelfFrom } from './castFromMore.js';
 import { yardPlays } from './yardPlay.js';
-import { ahead, alt, end, lazy, lit, longest, many, map, number, opt, punct, remembered, seq, tok, word } from './kit.js';
+import { ahead, alt, andBetween, end, lazy, lit, longest, many, map, number, opt, punct, remembered, seq, tok, word } from './kit.js';
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
-import { besidesTypes, colorWord, keywordName, subtype, subtypeWord } from './vocab.js';
+import { BASIC_LAND_TYPES, besidesTypes, colorWord, keywordName, subtype, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
 import { ownAnyMana, anyMana } from './spending.js';
 import { asLongAs, asLongAsIt, asLongAsItIs, condition, unless, whileFirst } from './condition.js';
@@ -40,6 +40,7 @@ import { replacementWhen } from './replacementWhen.js';
 import { revealOrTapped } from './revealLand.js';
 import { enterCopy } from './enterCopy.js';
 import { enterCounters } from './enterCounters.js';
+import { counterWord } from './counterWords.js';
 
 type Affected = { filter: ObjectFilter } | { t: 'self' } | { t: 'enchanted' } | { t: 'equipped' };
 
@@ -104,7 +105,7 @@ const saysMore = (f: ObjectFilter): boolean => Object.keys(f).length > 1 || f.su
 
 const onEach = alt(word('it', 'them'), lit('that creature'));
 const forEachOwn: P<Quantity> = alt<P<Quantity>[]>(
-  map(seq(lit('for each'), lazy(() => counterKind), lit('counter on'), onEach), ([, kind]): Quantity => ({ ofEach: 'counters', kind })),
+  map(seq(lit('for each'), lazy(() => counterWord), lit('counter on'), onEach), ([, kind]): Quantity => ({ ofEach: 'counters', kind })),
   // "For each counter on it": of every kind together.
   map(seq(lit('for each counter on'), onEach), (): Quantity => ({ ofEach: 'counters', kind: '*' })),
   map(lit('for each of (its|their) colors'), (): Quantity => ({ ofEach: 'colors' })),
@@ -165,7 +166,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
   // "except by creatures with flying": whatever is not one of those can't block it (CR 509.1b).
   map(seq(lit("can't be blocked except by"), filterPhrase), ([, f]) => (f.plural && !f.f.not && saysMore(f.f) ? [rule({ k: 'cantBeBlockedBy', affected: who, by: { not: f.f } })] : null)),
   map(lit('(is|are) every basic land type in addition to (its|their) other types'), () =>
-    [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] } }]),
+    [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: [...BASIC_LAND_TYPES] } }]),
   map(seq(lit('(has|have) all activated abilities of all'), word('creature', 'land', 'artifact'), lit('cards exiled with'), alt(lit('~'), word('it'))), ([, w]) => [{ layer: '6' as const, affected: who, modify: { k: 'addLinkedActivated' as const, ...(w === 'creature' ? {} : { cards: w as 'land' | 'artifact' }) } }]),
   // "Of all cards exiled with it", "of the exiled card"; of permanents; of the top card a condition just named (settleMore.ts).
   map(seq(lit('(has|have) all loyalty abilities of'), opt(word('all')), filterPhrase), ([, , f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' && f.f.linkedTo === undefined
@@ -185,7 +186,7 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
     map(seq(lit('all loyalty abilities of all'), filterPhrase), ([, f]) => (f.plural && (f.f.zone ?? 'battlefield') === 'battlefield' && f.f.linkedTo === undefined ? f.f : null)))), ([, of]) =>
     (of === null ? null : [{ layer: '6' as const, affected: who, modify: { k: 'addActivatedOf' as const, of, only: 'loyalty' as const } }])),
   map(lit('(is|are) every land type in addition to (its|their) other types'), () =>
-    [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest', ...NONBASIC_LAND_TYPES] } }]),
+    [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: [...BASIC_LAND_TYPES, ...NONBASIC_LAND_TYPES] } }]),
   map(lit('is every nonbasic land type'), () =>
     [{ layer: '4' as const, affected: who, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: [...NONBASIC_LAND_TYPES] } }]),
   // "All nonland permanents are the chosen color" (CR 105.3, 614.12).
@@ -225,8 +226,6 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
 /** Bare keywords after a joiner: "gets +2/+2 and trample" (the verb left out). */
 const bareGrant = (who: Affected): P<StaticIR[]> => map(granted, (ab) => [grantMod(who, ab)]);
 
-const joiner = alt(seq(punct(','), word('and')), punct(','), word('and'));
-
 /** What the affected objects get, joined by commas and "and". */
 const changes = (who: Affected): P<StaticIR[]> => (t, i, c) => {
   const first = change(who)(t, i, c);
@@ -234,7 +233,7 @@ const changes = (who: Affected): P<StaticIR[]> => (t, i, c) => {
   const mods = [...first.v];
   let at = first.i;
   for (;;) {
-    const j = joiner(t, at, c);
+    const j = andBetween(t, at, c);
     if (!j) break;
     // "it can attack as though it didn't have defender and it can't be blocked".
     const again = 'filter' in who ? null : word('it')(t, j.i, c);
@@ -597,7 +596,7 @@ const noGoaded = (p: P<StaticRead>): P<StaticRead> => map(p, (r) => (JSON.string
 
 /** "You, planeswalkers you control, and other creatures you control have hexproof" (CR 702.11b, 702.11d): the player and each of the groups. */
 const youAndYours: P<StaticRead> = (t, i, c) => {
-  const who = seq(word('you'), many(seq(alt(seq(punct(','), word('and')), punct(','), word('and')), filterPhrase), undefined, 1), lit('have hexproof'))(t, i, c);
+  const who = seq(word('you'), many(seq(andBetween, filterPhrase), undefined, 1), lit('have hexproof'))(t, i, c);
   if (!who || !who.v[1].every(([, f]) => f.plural && f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield'))) return null;
   return { v: { mods: [rule({ k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }), ...who.v[1].map(([, f]) => grantMod({ filter: f.f }, [keywordAbility('hexproof')]))] }, i: who.i };
 };
@@ -637,7 +636,7 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(lit('spend only mana produced by'), alt(map(lit('creatures'), () => 'creature' as const), map(lit('basic lands'), () => 'basicLand' as const), map(lit('treasures'), () => 'treasure' as const)), lit('to cast'), alt(lit('~'), lit('this spell'))),
     ([, made]) => ({ mods: [rule({ k: 'paidWithManaOf', made })] })),
   map(seq(lit("you can't spend mana to cast"), alt(lit('~'), lit('this spell'))), () => ({ mods: [rule({ k: 'paidWithManaOf', made: 'nothing' })] })),
-  map(seq(lit("~ can't have more than"), number, lazy(() => counterKind), lit('counters on it')), ([, n, kind]) => ({ mods: [rule({ k: 'counterCap', kind, n })] })),
+  map(seq(lit("~ can't have more than"), number, lazy(() => counterWord), lit('counters on it')), ([, n, kind]) => ({ mods: [rule({ k: 'counterCap', kind, n })] })),
   map(alt(lit("~ can't be copied"), lit("this spell can't be copied")), () => ({ mods: [rule({ k: 'cantBeCopied' })] })),
   map(seq(opt(seq(lit('as long as'), condition, punct(','))), alt(lit("you may activate loyalty abilities of ~ on any player's turn any time you could cast an instant"), lit('you may activate ~ loyalty abilities any time you could cast an instant'))),
     ([held]) => ({ mods: [rule({ k: 'loyaltyAnyTime' })], ...(held !== undefined ? { cond: held[1] } : {}) })),
@@ -675,8 +674,6 @@ export const spellRule: P<StaticRead> = alt<P<StaticRead>[]>(
   ...castSpellRules.map((p) => lazy(() => p)),   // an optional additional cost, another cost on a condition (grammar/casts.ts)
 );
 
-const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters'].includes(tk.w) && tk.n === undefined ? tk.w : null));
-
 /** "For each mana from a Treasure spent to cast them" (CR 106.4, 601.2h): of each its own. */
 const treasureSpent: P<Quantity> = map(lit('for each mana from a treasure spent to cast them'), () => ({ spent: 'any' as const, of: 'source' as const, from: { subtypes: ['Treasure'] } }));
 const onItself = alt(lit('counter on it'), lit('counter on ~'));
@@ -696,8 +693,8 @@ const plainReplacement: P<ReplacementIR[]> = (t, i, c) => {
 const plainEntering: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   // "Each other creature you control enters [with ... and] as a Mutant in addition to its other types" (CR 614.1c).
   map(seq(word('each'), filterPhrase, lit('enters'), opt(seq(alt<P<{ kind: string; n: Quantity }>[]>(
-    map(seq(lit('with a number of additional'), counterKind, lit('counters on it'), equalTo), ([, kind, , n]) => ({ kind, n })),
-    map(seq(lit('with an additional'), counterKind, lit('counter on it')), ([, kind]) => ({ kind, n: 1 }))), word('and'))), word('as'), word('a', 'an'), many(subtype, undefined, 1), lit('in addition to its other types')), ([, f, , more, , , subs]) =>
+    map(seq(lit('with a number of additional'), counterWord, lit('counters on it'), equalTo), ([, kind, , n]) => ({ kind, n })),
+    map(seq(lit('with an additional'), counterWord, lit('counter on it')), ([, kind]) => ({ kind, n: 1 }))), word('and'))), word('as'), word('a', 'an'), many(subtype, undefined, 1), lit('in addition to its other types')), ([, f, , more, , , subs]) =>
     (f.plural || (more && typeof more[0].n !== 'number' && !('stat' in more[0].n && more[0].n.of.t === 'self')) ? null : [
       ...(more ? [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind: more[0].kind, n: more[0].n } }] : []),
       { event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersAlso' as const, modify: { k: 'addTypes' as const, supertypes: [], types: [], subtypes: subs.map((s) => s.subtype) } } }])),
@@ -705,7 +702,7 @@ const plainEntering: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   map(seq(word('as'), word('a', 'an', 'another'), filterPhrase, lit('enters'), punct(','), lit('it becomes'), word('a', 'an'), tok((tk) => (tk.k === 'pt' && /^\d+$/.test(String(tk.p)) && /^\d+$/.test(String(tk.t)) ? [Number(tk.p), Number(tk.t)] as [number, number] : null)), many(subtype, undefined, 1), lit('creature in addition to its other types')), ([, a, f, , , , , pt, subs]) =>
     (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' ? null : [{ event: 'enter' as const, match: { what: a === 'another' ? { ...f.f, other: true as const } : f.f }, apply: { k: 'entersAlso' as const, pt, modify: { k: 'addTypes' as const, supertypes: [], types: ['creature' as const], subtypes: subs.map((s) => s.subtype) } } }])),
   lazy(() => enterCounters),
-  map(seq(lit('~ enters tapped with'), count, counterKind, word('counter', 'counters'), lit('on it')), ([, n, kind]) => [
+  map(seq(lit('~ enters tapped with'), count, counterWord, word('counter', 'counters'), lit('on it')), ([, n, kind]) => [
     { event: 'enter', match: { what: 'self' }, apply: { k: 'entersTapped' } },
     { event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n } },
   ]),
@@ -716,27 +713,27 @@ const plainEntering: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   map(lit('~ enters prepared'), () => [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersPrepared' } }]),   // CR 723.3a
   // "If a spell or ability an opponent controls causes you to discard ~, put it onto the battlefield instead of putting it into your graveyard" (CR 614.1a, 701.9).
   map(seq(lit('if a spell or ability an opponent controls causes you to discard'), alt(lit('~'), lit('this card')), opt(punct(',')), lit('put it onto the battlefield'),
-    opt(seq(word('with'), number, counterKind, lit('(counter|counters) on it'))), lit('instead of putting it into your graveyard')), ([, , , , c]) =>
+    opt(seq(word('with'), number, counterWord, lit('(counter|counters) on it'))), lit('instead of putting it into your graveyard')), ([, , , , c]) =>
     [{ event: 'zoneChange' as const, match: { anywhere: 'self' as const, discardedBy: 'opponent' as const, to: ['graveyard' as const] }, apply: { k: 'moveInstead' as const, to: 'battlefield' as const, ...(c ? { counters: { kind: c[2], n: c[1] } } : {}) } }]),
   // "If ~ would die, exile it instead" (CR 614.1a, 614.6).
   map(seq(lit('if ~ would die'), opt(punct(',')), lit('exile it instead')), () =>
     [{ event: 'zoneChange' as const, match: { what: 'self' as const, to: ['graveyard' as const] }, apply: { k: 'moveInstead' as const, to: 'exile' as const } }]),
   map(seq(filterPhrase, lit('enter untapped')), ([f]) => (f.plural ? [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersUntapped' as const } }] : null)),
   map(seq(filterPhrase, lit('enter tapped')), ([f]) => (f.plural ? [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersTapped' as const } }] : null)),
-  map(seq(lit('~ enters with a'), counterKind, onItself, forEach), ([, kind, , n]) =>
+  map(seq(lit('~ enters with a'), counterWord, onItself, forEach), ([, kind, , n]) =>
     (enterAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
   // "~ enters with two +1/+1 counters on it for each time it was kicked": that many each time.
-  map(seq(lit('~ enters with'), number, counterKind, lit('counters on it'), forEach), ([, times, kind, , of]) =>
+  map(seq(lit('~ enters with'), number, counterWord, lit('counters on it'), forEach), ([, times, kind, , of]) =>
     (enterAmount(of) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n: { times, of } } }] : null)),
-  map(seq(lit('~ enters with a number of'), counterKind, lit('counters on it'), equalTo), ([, kind, , n]) =>
+  map(seq(lit('~ enters with a number of'), counterWord, lit('counters on it'), equalTo), ([, kind, , n]) =>
     (enterAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
   // "~ enters with X +1/+1 counters on it, where X is the total toughness of other creatures you control": counted as the battlefield is then (CR 614.12).
-  map(seq(lit('~ enters with x'), opt(word('additional')), counterKind, lit('counters on it'), punct(','), whereX), ([, , kind, , , n]) =>
+  map(seq(lit('~ enters with x'), opt(word('additional')), counterWord, lit('counters on it'), punct(','), whereX), ([, , kind, , , n]) =>
     (enterAmount(n) ? [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind, n } }] : null)),
-  map(seq(lit('~ enters with'), count, opt(word('additional')), counterKind, word('counter', 'counters'), lit('on it')), ([, n, , kind]) =>
+  map(seq(lit('~ enters with'), count, opt(word('additional')), counterWord, word('counter', 'counters'), lit('on it')), ([, n, , kind]) =>
     [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n } }]),
   // "Each creature you control enters with an additional +1/+1 counter on it (for each mana from an artifact source spent to cast it)."
-  map(seq(word('each'), filterPhrase, lit('enters with an additional'), counterKind, lit('counter on it'), opt(alt<P<Quantity>[]>(map(lit('for each mana from an artifact source spent to cast it'), () => ({ artifactManaSpent: true as const })),
+  map(seq(word('each'), filterPhrase, lit('enters with an additional'), counterWord, lit('counter on it'), opt(alt<P<Quantity>[]>(map(lit('for each mana from an artifact source spent to cast it'), () => ({ artifactManaSpent: true as const })),
     // "for each Angel you already control": without the one that is entering (CR 614.12).
     map(seq(lit('for each'), filterPhrase, opt(lit('you already control'))), ([, what, own]) => (what.plural || (own ? what.f.controller !== undefined : what.f.controller !== 'you') ? null : { count: sortFilter({ ...what.f, controller: 'you' as const }) })),
     // "for each land that entered the battlefield under your control this turn".
@@ -744,28 +741,28 @@ const plainEntering: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
     (each !== undefined && !('artifactManaSpent' in (each as object)) && (!(enterAmount(each) || 'turned' in (each as object) || 'playersWho' in (each as object)) || f.f.controller !== 'you') ? null
       : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: each ?? 1 } }])),
   // "Each other creature you control enters with a flying counter on it."
-  map(seq(word('each'), filterPhrase, lit('enters with'), word('a', 'an'), counterKind, lit('counter on it')), ([, f, , , kind]) =>
+  map(seq(word('each'), filterPhrase, lit('enters with'), word('a', 'an'), counterWord, lit('counter on it')), ([, f, , , kind]) =>
     (f.plural ? null : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: 1 } }])),
   // "Each other creature you control enters with three additional +1/+1 counters on it."
-  map(seq(word('each'), filterPhrase, lit('enters with'), number, word('additional'), counterKind, lit('counters on it')), ([, f, , n, , kind]) =>
+  map(seq(word('each'), filterPhrase, lit('enters with'), number, word('additional'), counterWord, lit('counters on it')), ([, f, , n, , kind]) =>
     (f.plural ? null : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n } }])),
   // "Nontoken creatures you control enter with an additional +1/+1 counter on them for each creature that died under your control this turn." (CR 614.1c)
-  map(seq(filterPhrase, lit('enter with'), alt(map(lit('an additional'), () => 1), map(word('a', 'an'), () => 1), number), opt(word('additional')), counterKind, word('counter', 'counters'), lit('on them'), opt(alt(treasureSpent, forEach))), ([f, , n, , kind, , , each]) =>
+  map(seq(filterPhrase, lit('enter with'), alt(map(lit('an additional'), () => 1), map(word('a', 'an'), () => 1), number), opt(word('additional')), counterWord, word('counter', 'counters'), lit('on them'), opt(alt(treasureSpent, forEach))), ([f, , n, , kind, , , each]) =>
     (!f.plural || (each !== undefined && (n !== 1 || !enterAmount(each) && !(typeof each !== 'number' && ('turned' in each || 'playersWho' in each)))) ? null : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n: each ?? n } }])),
   // "Each other creature you control enters with a number of additional +1/+1 counters on it equal to ~'s power", "... with
   // an additional X +1/+1 counters on it, where X is the number of +1/+1 counters on ~": the amount is of the one that says so (replace.ts).
   map(seq(word('each'), filterPhrase, lit('enters with'), alt<P<{ kind: string; n: Quantity }>[]>(
-    map(seq(lit('a number of additional'), counterKind, lit('counters on it'), equalTo), ([, kind, , n]) => ({ kind, n })),
-    map(seq(lit('an additional x'), counterKind, lit('counters on it'), opt(punct(',')), whereX), ([, kind, , , n]) => ({ kind, n })))), ([, f, , { kind, n }]) =>
+    map(seq(lit('a number of additional'), counterWord, lit('counters on it'), equalTo), ([, kind, , n]) => ({ kind, n })),
+    map(seq(lit('an additional x'), counterWord, lit('counters on it'), opt(punct(',')), whereX), ([, kind, , , n]) => ({ kind, n })))), ([, f, , { kind, n }]) =>
     (f.plural || f.f.controller !== 'you' || !(enterAmount(n) || (typeof n !== 'number' && ('turned' in n || 'playersWho' in n || ('stat' in n && n.of.t === 'self')))) ? null
       : [{ event: 'enter' as const, match: { what: f.f }, apply: { k: 'entersWithCounters' as const, kind, n } }])),
   // "If an effect causes you to discard a card, discard it, but you may put it on top of your library instead of into your graveyard" (CR 614.1a, 701.9c).
   map(seq(lit('if an effect causes you to discard a card'), punct(','), lit('discard it'), punct(','), lit('but you may put it on top of your library instead of into your graveyard')), () =>
     [{ event: 'zoneChange' as const, match: { anywhere: 'yours' as const, discardedBy: 'effect' as const, to: ['graveyard' as const] }, apply: { k: 'moveInstead' as const, to: 'library' as const, pos: 'top' as const }, optional: true as const }]),
   // "~ escapes with two +1/+1 counters on it" (CR 702.138d): only when it entered having escaped.
-  map(seq(lit('~ escapes with your choice of'), word('a', 'an'), counterKind, lit('counter or'), word('a', 'an'), counterKind, lit('counter on it')), ([, , a, , , b]) =>
+  map(seq(lit('~ escapes with your choice of'), word('a', 'an'), counterWord, lit('counter or'), word('a', 'an'), counterWord, lit('counter on it')), ([, , a, , , b]) =>
     (a === b ? null : [{ event: 'enter' as const, match: { what: 'self' as const }, apply: { k: 'entersWithCounters' as const, kind: a, n: 1, choice: [a, b] }, escaped: true as const }])),
-  map(seq(lit('~ escapes with'), count, counterKind, word('counter', 'counters'), lit('on it')), ([, n, kind]) =>
+  map(seq(lit('~ escapes with'), count, counterWord, word('counter', 'counters'), lit('on it')), ([, n, kind]) =>
     [{ event: 'enter', match: { what: 'self' }, apply: { k: 'entersWithCounters', kind, n }, escaped: true }]),
   // "Instead" in general: zone changes, tokens, counters, damage, life, cards (grammar/replacement.ts).
   lazy(() => generalReplacement),

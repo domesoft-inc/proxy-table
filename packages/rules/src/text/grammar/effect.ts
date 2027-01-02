@@ -10,8 +10,8 @@ import type { AbilityIR, ConditionIR, CostIR, Duration, ObjectFilter, PlayerRef,
 import { keywordAbility, SAID_BEFORE, SAME_PLAYERS } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex, sliceText } from '../lexer.js';
-import type { P, ParseCtx } from './kit.js';
-import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, remembered, seq, tok, whole, word } from './kit.js';
+import type { P, ParseCtx, Steps } from './kit.js';
+import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, remembered, seq, tok, whole, word, quoted, breakWord, andBetween } from './kit.js';
 import { landPermission, loyaltyTwiceNow, nextTurnBan, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
@@ -29,7 +29,7 @@ import { lastingLonger, saidOfThisTurn, untilNextLead } from './untilNextTurn.js
 import { durationFirst } from './durationFirst.js';
 import { forEachDo, forEachFirst, ofEachOne } from './forEachFirst.js';
 import { targetsIn } from './saidBefore.js';
-import { duration } from './duration.js';
+import { duration, forThisTurn } from './duration.js';
 import { sortFilter, filterPhrase } from './filter.js';
 import type { KeywordRead } from './keyword.js';
 import { keywordItems } from './keyword.js';
@@ -62,7 +62,7 @@ import { wholeClauses, wholeMore } from './tailWholeMore.js';
 import { oneOfSeveral, oneOfTwo, drawnOnes, inTurnsPut, windsUp, tailSpells } from './tailSpells.js';
 import { controlClauses } from './control.js';
 import { gainsByItsCost, gainsInYard, nextAffinity, nextSpellHas } from './givenKeywords.js';
-import { castClauses, castPermission, castsAcross, gainsFlashback, ifYardExile, ownGraveyardCard } from './casts.js';
+import { castClauses, castPermission, castsAcross, gainsFlashback, ifYardExile, ownGraveyardCard, topCards } from './casts.js';
 import { subjectClauses, theyBecomeAcross } from './subjects.js';
 import { friendOrFoe } from './friendOrFoe.js';
 import { nameClauses, wholeNames } from './tailWholeNames.js';
@@ -113,8 +113,8 @@ import { ifYouLostLife, paidInCards } from './paidInCards.js';
 import { clashes, oddOrEven, processOf, repeats } from './clash.js';
 import { sharedKeywords } from './sharedKeywords.js';
 import { withNames } from './named.js';
+import { thisTurn } from './vocab.js';
 
-type Steps = StepIR[];
 const one = (s: StepIR): Steps => [s];
 
 const who: P<PlayerRef> = player;
@@ -458,8 +458,6 @@ const becomesTreasure: P<Steps> = map(seq(objectRef, word('becomes'), lit('a tre
     { layer: '6', modify: { k: 'addAbilities', abilities } },
   ] }));
 
-const quoted: P<string> = tok((tk) => (tk.k === 'quote' ? tk.text : null));
-
 /** A quoted ability, read. */
 const quotedAbilities: P<AbilityIR[]> = (t, i, c) => {
   const r = quoted(t, i, c);
@@ -515,7 +513,7 @@ export const granted: P<AbilityIR[]> = (t, i, c) => {
 const anyForEach: P<Quantity> = alt(forEachCounter, forEach);
 
 const pump: P<Steps> = longest(
-  map(seq(objectRef, each_, word('get', 'gets', 'gain', 'gains'), ptChange, alt(seq(punct(','), word('and')), word('and'), punct(',')), opt(word('gain', 'gains', 'has', 'have')), granted, duration), ([what, , , [p, tg], , , abilities, dur]) =>
+  map(seq(objectRef, each_, word('get', 'gets', 'gain', 'gains'), ptChange, andBetween, opt(word('gain', 'gains', 'has', 'have')), granted, duration), ([what, , , [p, tg], , , abilities, dur]) =>
     [{ op: 'pump', what, p, t: tg, dur }, { op: 'grant', what: { t: 'it' }, abilities, dur }] as Steps),
   map(seq(objectRef, each_, word('get', 'gets', 'gain', 'gains'), ptChange, duration), ([what, , , [p, tg], dur]) => one({ op: 'pump', what, p, t: tg, dur })),
   // "gets +1/+1 until end of turn for each artifact you control".
@@ -930,15 +928,9 @@ const meld: P<Steps> = alt<P<Steps>[]>(
 const flipOver: P<Steps> = map(seq(word('flip'), objectRef), ([, what]) => (what.t === 'self' || what.t === 'it' ? one({ op: 'flipOver', what }) : null));
 const transform: P<Steps> = map(seq(word('transform'), objectRef), ([, what]) => one({ op: 'transform', what }));
 
-/** "the top card of your library", "the top three cards of your library". */
-const topCards: P<Quantity> = alt(
-  map(lit('the top card of your library'), () => 1 as Quantity),
-  map(seq(lit('the top'), amount, lit('cards of your library')), ([, n]) => n),
-);
-const breakWord = alt(punct('.'), seq(punct(','), opt(word('then', 'and'))), word('then', 'and'));
 const thoseCards = alt(word('it', 'them'), lit('that card'), lit('those cards'), lit('cards exiled this way'));
 const impulseDur: P<'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn'> = alt(
-  map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const),
+  forThisTurn,
   // Through that turn's cleanup step, not only up to its start (CR 611.2b, 514.2).
   map(lit('until the end of your next turn'), () => 'untilEndOfYourNextTurn' as const),
   map(lit('until your next turn'), () => 'untilYourNextTurn' as const),
@@ -1246,7 +1238,6 @@ const actionWord: P<Steps> = (toks, i, c) => {
   return { v: again ? [...doneAt(steps, 2 * i), ...doneAt(steps, 2 * i + 1)] : doneAt(steps, 2 * i), i: i + (again ? 2 : 1) };
 };
 
-const THIS_TURN = lit('this turn');
 const preventSide: P<'to' | 'by' | 'both'> = alt<P<'to' | 'by' | 'both'>[]>(
   map(alt(lit('to and dealt by'), lit('to and by'), lit('by and dealt to')), () => 'both' as const),
   map(word('to'), () => 'to' as const), map(word('by'), () => 'by' as const),
@@ -1286,12 +1277,12 @@ const preventAll: P<Steps> = alt(
   // "... to and dealt by ~ this combat": it ends with the combat phase.
   map(seq(preventLead, preventSide, objectRef, lit('this combat')), ([lead, side, what]) =>
     one({ ...lead, what, side, thisCombat: true as const })),
-  map(seq(preventLead, preventTo, THIS_TURN, opt(preventSources)), ([lead, to, , sources]) =>
+  map(seq(preventLead, preventTo, thisTurn, opt(preventSources)), ([lead, to, , sources]) =>
     (to.what && !sources ? null : one({ ...lead, ...to, ...(sources ? { sources } : {}) }))),
-  map(seq(preventLead, THIS_TURN, word('by'), kindOfSources), ([lead, , , sources]) => one({ ...lead, sources })),
-  map(seq(preventLead, THIS_TURN, preventSide, objectRef), ([lead, , side, what]) => one({ ...lead, what, side })),
-  map(seq(preventLead, preventSide, objectRef, THIS_TURN), ([lead, side, what]) => one({ ...lead, what, side })),
-  map(seq(preventLead, THIS_TURN), ([lead]) => one({ ...lead })),
+  map(seq(preventLead, thisTurn, word('by'), kindOfSources), ([lead, , , sources]) => one({ ...lead, sources })),
+  map(seq(preventLead, thisTurn, preventSide, objectRef), ([lead, , side, what]) => one({ ...lead, what, side })),
+  map(seq(preventLead, preventSide, objectRef, thisTurn), ([lead, side, what]) => one({ ...lead, what, side })),
+  map(seq(preventLead, thisTurn), ([lead]) => one({ ...lead })),
 );
 
 /** The targets "that player controls" of a clause said once for each of several players; null when it has none. */

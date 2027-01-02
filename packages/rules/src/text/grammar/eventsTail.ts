@@ -4,16 +4,14 @@ import type { Comparison, ObjectFilter, TriggerIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase } from './filter.js';
-import { attachedSubject, kindOf, subject, whoseWord } from './trigger.js';
+import { attachedSubject, kindOf, SELF, some, subject, whoseWord } from './trigger.js';
 
-const SELF: ObjectFilter = { nameIsSelf: true };
 const FIRST: [Comparison, number] = ['=', 1];
 type Said = { f: ObjectFilter; plural?: boolean };
 /** One permanent, without its zone; null when the words name another. */
 const permanent = (f: Said): ObjectFilter | null => (f.plural || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : kindOf(f.f));
 /** What a spell is, without the stack it is on. */
 const spell = (f: Said): ObjectFilter | null => (f.plural || (f.f.zone !== undefined && f.f.zone !== 'stack') || f.f.controller !== undefined ? null : kindOf(f.f));
-const some = (f: ObjectFilter): { filter?: ObjectFilter } => (Object.keys(f).length > 0 ? { filter: f } : {});
 
 const deeds: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // CR 116.2b, 708.7: you do it, or a spell or ability of yours does.

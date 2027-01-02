@@ -17,7 +17,7 @@ import { lex } from '../lexer.js';
 import type { P, Res } from './kit.js';
 import { alt, lit, longest, map, not, number, opt, punct, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
-import { ORDINAL_WORDS } from './vocab.js';
+import { anyOrdinal } from './vocab.js';
 import { attackYou } from './shields.js';
 import { thatRef } from './referents.js';
 import { nthEvent } from './triggerLimits.js';
@@ -30,14 +30,11 @@ import { eventsScarce } from './eventsScarce.js';
 import { eventsTail } from './eventsTail.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { auraEvents } from './eventsAuras.js';
-import { attachedSubject, groupSubject, kindOf, knownEvent, subject, trigger as plainTrigger, whoseWord, youOrYours } from './trigger.js';
+import { attachedSubject, groupSubject, kindOf, knownEvent, SELF, some, subject, trigger as plainTrigger, whoseWord, youOrYours } from './trigger.js';
+import type { Whose } from './eventsWide.js';
 
-const SELF: ObjectFilter = { nameIsSelf: true };
-type Whose = 'your' | 'opponent' | 'each';
 type From = Pick<TriggerIR, 'from' | 'fromWhose'>;
 
-/** A filter worth keeping: undefined when it says nothing ("a card"). */
-const some = (f: ObjectFilter): { filter?: ObjectFilter } => (Object.keys(f).length > 0 ? { filter: f } : {});
 /** Something on the battlefield, as a description without its zone; null when the words name another zone. */
 const permanent = (f: ObjectFilter): ObjectFilter | null => (f.zone !== undefined && f.zone !== 'battlefield' ? null : kindOf(f));
 /** A card wherever it is ("a creature card", "a card"); null when the words name a zone of their own. */
@@ -119,7 +116,6 @@ const counterWords: P<{ counter?: string }> = alt(
 const many: P<boolean> = alt(map(lit('one or more'), () => true), map(word('a', 'an'), () => false));
 const group = (yes: boolean): { oneOrMore?: true } => (yes ? { oneOrMore: true as const } : {});
 
-const anyOrdinal: P<number> = map(word(...ORDINAL_WORDS), (w) => ORDINAL_WORDS.indexOf(w) + 1);
 /**
  * CR 122.1, 122.6: counters put on a permanent or removed from one. "You put", "you remove": the
  * player who does it. "a counter": once for each counter; "one or more counters": once for each

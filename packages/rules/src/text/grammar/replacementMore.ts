@@ -4,21 +4,20 @@
 // read whole or not at all.
 import type { EventFilter, ObjectFilter, ReplacementIR, ReplacementOutcome, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, comma, insteadOf, lazy, lit, many, map, number, opt, orBetween, punct, seq, tok, word } from './kit.js';
 import { auraReplacements } from './replacementAuras.js';
 import { clause } from './effect.js';
 import { condition } from './condition.js';
 import { counterKind } from './counterWords.js';
-import { eachKind, recipient } from './damageInstead.js';
+import { eachKind, onBoard, recipient } from './damageInstead.js';
 import type { Recipient } from './damageInstead.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { energySymbol } from './quantity.js';
 import { tokenPhrase } from './token.js';
+import { combatMatch } from './vocab.js';
 
 type Rep = ReplacementIR;
 type Cause = NonNullable<EventFilter['cause']>;
-const comma = opt(punct(','));
-const onBoard = (f: ObjectFilter): boolean => f.zone === undefined || f.zone === 'battlefield';
 
 /** "a creature, Spacecraft, or Planet you control": three kinds or more, one word each. */
 const kindList: P<ObjectFilter> = map(seq(word('a', 'an'), eachKind, many(map(seq(punct(','), eachKind), ([, k]) => k), undefined, 1), punct(','), word('or'), eachKind, opt(lit('you control'))), ([, first, more, , , last, own]) =>
@@ -36,7 +35,7 @@ export const oneOrKinds: P<ObjectFilter> = (t, i, c) => {
   const kinds = [one.v];
   let at = one.i;
   for (;;) {
-    const next = seq(alt(seq(punct(','), opt(word('or'))), word('or')), opt(word('a', 'an')), filterPhrase)(t, at, c);
+    const next = seq(orBetween, opt(word('a', 'an')), filterPhrase)(t, at, c);
     if (!next || next.v[2].plural || !onBoard(next.v[2].f)) break;
     kinds.push(next.v[2].f);
     at = next.i;
@@ -152,7 +151,6 @@ const place: P<Move> = alt<P<Move>[]>(
   map(seq(word('exile'), its, opt(seq(alt(word('with'), lit('and put')), alt(map(word('a', 'an'), () => 1), number), counterKind, word('counter', 'counters'), lit('on it')))), ([, , c]) =>
     ({ k: 'moveInstead' as const, to: 'exile' as const, ...(c ? { counters: { kind: c[2], n: c[1] } } : {}) })),
 );
-const insteadOf = <T>(p: P<T>): P<T> => alt<P<T>[]>(map(seq(word('instead'), p), ([, v]) => v), map(seq(p, word('instead')), ([v]) => v));
 /** "a creature dealt damage by ~ this turn" (CR 120.3): by the turn's log. */
 const hurtByIt: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase, alt(map(lit('dealt damage by ~ this turn'), () => true as const), map(lit('dealt damage by enchanted creature this turn'), () => 'host' as const))), ([, f, damagedBySource]) => (f.plural || !onBoard(f.f) ? null : sortFilter({ ...f.f, damagedBySource })));
 const wouldDie: P<Rep> = alt<P<Rep>[]>(
@@ -191,14 +189,13 @@ const drawWhile: P<Rep> = map(seq(lit('if you would draw a card while'), conditi
 // --- damage ----------------------------------------------------------------------------------------
 
 const parity: P<'odd' | 'even'> = map(tok((tk) => (tk.k === 'word' && (tk.w === 'odd' || tk.w === 'even') ? tk.w : null)), (w) => w as 'odd' | 'even');
-const combatWord: P<Pick<EventFilter, 'combat'>> = map(opt(word('combat', 'noncombat')), (w) => (w === undefined ? {} : { combat: w === 'combat' }));
 const toThat = opt(seq(word('to'), alt(lit('that permanent or player'), lit('that player or permanent'), lit('that player'), lit('that permanent'), lit('that creature'))));
 const doubles = seq(alt(lit('it deals double that damage'), lit('that source deals double that damage'), lit('it deals twice that much damage')), toThat, word('instead'));
 const twice: ReplacementOutcome = { k: 'change', by: 0, times: 2 };
 const whom: P<Recipient> = alt<P<Recipient>[]>(map(lit('the chosen player or a permanent they control'), () => ({ chosenSide: true as const })), recipient);
 const doubled: P<Rep> = alt<P<Rep>[]>(
-  map(seq(lit('if a source would deal'), combatWord, lit('damage to'), whom, comma, doubles), ([, combat, , to]): Rep => ({ event: 'damage', match: { ...combat, ...to }, apply: twice })),
-  map(seq(lit('if a source you control with an'), parity, lit('mana value would deal'), combatWord, word('damage'), opt(seq(word('to'), whom)), comma, doubles), ([, p, , combat, , to]): Rep =>
+  map(seq(lit('if a source would deal'), combatMatch, lit('damage to'), whom, comma, doubles), ([, combat, , to]): Rep => ({ event: 'damage', match: { ...combat, ...to }, apply: twice })),
+  map(seq(lit('if a source you control with an'), parity, lit('mana value would deal'), combatMatch, word('damage'), opt(seq(word('to'), whom)), comma, doubles), ([, p, , combat, , to]): Rep =>
     ({ event: 'damage', match: { source: { controller: 'you', manaValueIs: p }, ...combat, ...(to?.[1] ?? {}) }, apply: twice })),
   map(lit('double all damage ~ would deal'), (): Rep => ({ event: 'damage', match: { source: 'self' }, apply: twice })),
   map(lit('double all damage that sources you control of the chosen type would deal'), (): Rep => ({ event: 'damage', match: { source: { controller: 'you', chosenType: true } }, apply: twice })),
@@ -218,8 +215,8 @@ const protectedOnes: P<Recipient> = alt<P<Recipient>[]>(
   map(filterPhrase, (f) => (f.plural && onBoard(f.f) ? { what: f.f } : null)),
 );
 const preventMore: P<Rep> = alt<P<Rep>[]>(
-  map(seq(lit('prevent all'), combatWord, lit('damage that ~ would deal to'), filterPhrase), ([, combat, , f]): Rep | null => (f.plural && onBoard(f.f) ? prevents({ ...combat, source: 'self', what: f.f }) : null)),
-  map(seq(lit('prevent all'), combatWord, lit('damage that would be dealt to'), protectedOnes, word('by'), sources), ([, combat, , to, , source]): Rep => prevents({ ...combat, ...to, source })),
+  map(seq(lit('prevent all'), combatMatch, lit('damage that ~ would deal to'), filterPhrase), ([, combat, , f]): Rep | null => (f.plural && onBoard(f.f) ? prevents({ ...combat, source: 'self', what: f.f }) : null)),
+  map(seq(lit('prevent all'), combatMatch, lit('damage that would be dealt to'), protectedOnes, word('by'), sources), ([, combat, , to, , source]): Rep => prevents({ ...combat, ...to, source })),
 );
 
 // --- instead of entering (CR 614.12) ---------------------------------------------------------------

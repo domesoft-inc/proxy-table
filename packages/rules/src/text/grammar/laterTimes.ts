@@ -3,13 +3,12 @@
 // returns itself "from your graveyard", which is where such an ability works from.
 import type { CostIR, EffectIR, PlayerRef, StepIR, TriggerIR } from '../../ir.js';
 import type { Step, ZoneName } from '../../state.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { itRef } from './target.js';
 import { trigger } from './trigger.js';
 import { arrive, how } from './zoneMove.js';
 
-type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
 
 const stepWord: P<Step> = alt(map(lit('end step'), () => 'end' as const), map(word('upkeep'), () => 'upkeep' as const));

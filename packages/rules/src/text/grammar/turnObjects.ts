@@ -9,6 +9,7 @@ import type { P } from './kit.js';
 import { PLAIN_CTX, alt, lit, map, number, opt, seq, whole, word } from './kit.js';
 import { whereX } from './quantity.js';
 import { filterPhrase, sortFilter } from './filter.js';
+import { thisTurn } from './vocab.js';
 
 type Turned = Extract<Quantity, { turned: unknown }>;
 type Read = ReturnType<typeof filterPhrase> extends { v: infer V } | null ? V : never;
@@ -33,7 +34,6 @@ const buried = (f: Read, own: boolean, mine: boolean): Turned | null => {
 };
 const under: P<Turned['who']> = map(opt(alt<P<Turned['who']>[]>(map(lit('under your control'), () => 'you' as const), map(alt(lit("under an opponent's control"), lit("under your opponents' control")), () => 'opponent' as const))), (w) => w ?? 'anyone');
 const entered = seq(word('entered'), opt(lit('the battlefield')));
-const thisTurn = lit('this turn');
 const leftIt = seq(word('left'), lit('the battlefield'));
 
 /** "creatures that died this turn", "creatures you controlled that died this turn", "creatures you had enter under your control this turn". */

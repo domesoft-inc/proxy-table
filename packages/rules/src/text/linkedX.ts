@@ -11,7 +11,8 @@ type Triggered = Pick<AbilityOf<'triggered'>, 'when' | 'effect'>;
 const ofSpell = (w: TriggerIR): boolean => ((w.ev === 'cast' || w.ev === 'enters') && w.filter?.nameIsSelf === true) || (w.ev === 'cast' && w.filter?.xCost === true);
 /** Events that carry the X of a cost another ability of the same card has. */
 const ofOwnCost = (w: TriggerIR): boolean => (w.ev === 'discards' && w.cycled === true) || ((w.ev === 'becomesMonstrous' || w.ev === 'turnedFaceUp') && w.filter?.nameIsSelf === true);
-const eventsIn = (w: TriggerIR): TriggerIR[] => [w, ...(w.or ?? [])];
+/** An event with those said beside it ("or"). */
+export const eventsIn = (w: TriggerIR): TriggerIR[] => [w, ...(w.or ?? [])];
 
 /** "When ~ enters, ... X ..." and "when you cast this spell, ...": the X of the spell it was (CR 107.3m), which only what the effect asks as it goes on the stack or resolves can use. */
 export const xOfItself = (body: { kind: string }): boolean => body.kind === 'triggered' && eventsIn((body as unknown as Triggered).when).every((w) => (w.ev === 'enters' || w.ev === 'cast') && w.filter?.nameIsSelf === true);

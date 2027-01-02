@@ -1,13 +1,13 @@
 // Conditions: an intervening "if" (CR 603.4), "as long as" (CR 611.3a) and "if ..., ..." inside an
 // effect (CR 608.2c).
 import { countCondition, ofItself } from './countsMore.js';
-import { thatRef } from './referents.js';
+import { IT, SELF, thatRef } from './referents.js';
 import type { Comparison, ConditionIR, Happening, ObjectFilter, Quantity, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { ahead, alt, end, lazy, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { thatRefs } from './referents.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { colorWord, keywordName } from './vocab.js';
+import { colorWord, keywordName, orBeyond, ordinalToFifth, statWord, youHave } from './vocab.js';
 import { counted, moreFewer, others, saidOfPlayer, versus, withoutZone } from './otherPlayers.js';
 import { cardName, namedCondition, ownAllCondition } from './named.js';
 import { anyCounterOnIt, kindCounterOnIt, lifeVersus } from './conditionMore.js';
@@ -24,22 +24,11 @@ import { askedConditions, largerThanSource } from './conditionAsked.js';
 import { kickedCondition } from './keywordsMore.js';
 import { escapedCondition } from './casts.js';
 import { sameNameCondition, turnedCondition, xCondition } from './turnObjects.js';
-import { turnFactCondition } from './turnFacts.js';
+import { spellKind, turnFactCondition } from './turnFacts.js';
 import { designationCondition } from './designations.js';
 import { eachColor, rareConditions } from './conditionRare.js';
 import { tailHeld } from './tailConditions.js';
-import { factConditions, itselfFacts, selfFacts } from './conditionFacts.js';
-
-const atLeast: P<[Comparison, number]> = alt(
-  map(seq(number, lit('or more')), ([n]) => ['>=', n] as [Comparison, number]),
-  map(seq(lit('at least'), number), ([, n]) => ['>=', n] as [Comparison, number]),
-  map(seq(number, lit('or fewer')), ([n]) => ['<=', n] as [Comparison, number]),
-);
-
-const cmpWords: P<Comparison> = alt(
-  map(alt(lit('or greater'), lit('or more')), () => '>=' as const),
-  map(alt(lit('or less'), lit('or fewer')), () => '<=' as const),
-);
+import { atLeast, factConditions, itselfFacts, selfFacts } from './conditionFacts.js';
 
 /** What "is" and "has" say of an object, as the filter it must fit. */
 const isA: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
@@ -74,17 +63,14 @@ export const asLongAsItIs: P<ObjectFilter> = map(seq(lit('as long as'), alt(map(
 });
 const hasA: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(keywordName, (kw) => ({ keyword: kw })),
-  map(seq(word('power', 'toughness'), number, cmpWords), ([s, n, c]) => (s === 'power' ? { power: [c, n] } : { toughness: [c, n] }) as ObjectFilter),
-  map(seq(lit('mana value'), number, cmpWords), ([, n, c]) => ({ manaValue: [c, n] }) as ObjectFilter),
+  map(seq(word('power', 'toughness'), number, orBeyond), ([s, n, c]) => (s === 'power' ? { power: [c, n] } : { toughness: [c, n] }) as ObjectFilter),
+  map(seq(lit('mana value'), number, orBeyond), ([, n, c]) => ({ manaValue: [c, n] }) as ObjectFilter),
 );
 
 /** Placeholder binding names the reader settles before an ability leaves compile.ts. */
 export const THAT_TARGET = 'thatTarget';
 export const CAST_NTH = 'castNth';
-const ordinal_: P<number> = alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3), map(word('fourth'), () => 4), map(word('fifth'), () => 5));
 
-const SELF: Ref = { t: 'self' };
-const IT: Ref = { t: 'it' };
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters', 'a', 'an'].includes(tk.w) && tk.n === undefined ? tk.w : null));
 /** The same, and "exactly four", "fewer than four". */
 const soMany: P<[Comparison, number]> = alt(atLeast, map(seq(word('exactly'), number), ([, n]): [Comparison, number] => ['=', n]), map(seq(lit('fewer than'), number), ([, n]): [Comparison, number] => ['<', n]));
@@ -205,7 +191,7 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit('that target is'), isA), ([, filter]) => ({ c: 'is' as const, what: { t: 'bound' as const, name: THAT_TARGET }, filter })),
   // "If it's the third spell you've cast this turn" in a "whenever you cast" ability: the number the
   // trigger took from its event (triggers.ts castBindings); compile.ts keeps it to such abilities.
-  map(seq(alt(word("it's"), lit('it is'), lit('that spell is')), word('the'), ordinal_, word('spell'), alt(lit("you've"), lit('you have'), word('you')), word('cast'), lit('this turn')),
+  map(seq(alt(word("it's"), lit('it is'), lit('that spell is')), word('the'), ordinalToFifth, word('spell'), youHave, word('cast'), lit('this turn')),
     ([, , n]) => ({ c: 'compare' as const, a: { bound: CAST_NTH }, cmp: '=' as const, b: n })),
   // What the instruction just before did (CR 608.2c): "If you can't, ...", and after "counter ...
   // unless its controller pays", "If they don't, ...". compile.ts checks what they follow.
@@ -235,7 +221,7 @@ const aboutIt: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ([what, n, kind]) => ({ c: 'compare' as const, a: { countersOn: what, kind }, cmp: n[0], b: n[1] })),
   map(seq(alt(map(lit('it has'), () => IT), map(seq(itWords, word('has')), ([r]) => r)), lit('the chosen name')), ([what]) => ({ c: 'is' as const, what, filter: { chosenName: true as const } })),
   // "If that permanent had mana value 3 or less": as it last was (CR 608.2h).
-  map(seq(alt(map(lit('it had'), () => IT), map(seq(itWords, word('had')), ([r]) => r)), alt(map(lit('mana value'), () => 'manaValue' as const), map(word('power', 'toughness'), (w) => w as 'power' | 'toughness')), number, cmpWords), ([what, stat, n, c]) => ({ c: 'is' as const, what, filter: { [stat]: [c, n] } })),
+  map(seq(alt(map(lit('it had'), () => IT), map(seq(itWords, word('had')), ([r]) => r)), alt(map(lit('mana value'), () => 'manaValue' as const), map(word('power', 'toughness'), (w) => w as 'power' | 'toughness')), number, orBeyond), ([what, stat, n, c]) => ({ c: 'is' as const, what, filter: { [stat]: [c, n] } })),
   // "Tap target creature. If an opponent controls that creature, ..." (CR 608.2h).
   map(seq(lit('an opponent controls'), alt(map(seq(word('it'), ahead(alt(punct(',', '.'), end))), () => IT), itWords)), ([, what]): ConditionIR => ({ c: 'is', what, filter: { controller: 'opponent' } })),
   // "If that creature is another Hero": one that is not ~.
@@ -248,8 +234,6 @@ const controls = (filter: ObjectFilter, n: [Comparison, number] | undefined): Co
 const theirs = (f: ObjectFilter): ObjectFilter => sortFilter({ ...f, controller: 'opponent' });
 
 const ordinal: P<number> = alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3), map(word('fourth'), () => 4));
-const youHave = alt(lit("you've"), lit('you have'), word('you'));
-const spellKind: P<'spell' | 'noncreatureSpell' | 'instantSorcerySpell'> = alt(map(lit('noncreature (spell|spells)'), () => 'noncreatureSpell' as const), map(lit('instant (or|and) sorcery (spell|spells)'), () => 'instantSorcerySpell' as const), map(seq(lit('instant and'), punct('/'), lit('or sorcery (spell|spells)')), () => 'instantSorcerySpell' as const), map(word('spell', 'spells'), () => 'spell' as const));
 const once = (what: Happening, who: 'you' | 'opponent' | 'anyone'): Extract<ConditionIR, { c: 'happened' }> => ({ c: 'happened', what, who });
 
 /** What happened earlier this turn (state.ts TurnLog). */
@@ -323,10 +307,9 @@ const aboutOthers: P<ConditionIR> = alt<P<ConditionIR>[]>(
     ({ c: 'forPlayer' as const, who: 'aPlayer' as const, cond: { c: 'compare' as const, a: { cards: 'graveyard' as const, of: 'thatPlayer' as const }, cmp: n[0], b: n[1] } })),
 );
 
-const greatestStat: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
 /** "you control the artifact with the greatest mana value or tied for the greatest mana value": one of yours has as much as any there is. */
 const hasGreatest: P<ConditionIR> = map(
-  seq(lit('you control the'), filterPhrase, lit('with the greatest'), greatestStat, lit('or tied for the greatest'), greatestStat),
+  seq(lit('you control the'), filterPhrase, lit('with the greatest'), statWord, lit('or tied for the greatest'), statWord),
   ([, f, , a, , b]) => {
     if (a !== b || f.plural || f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield')) return null;
     const all = withoutZone(f.f);
@@ -414,10 +397,10 @@ export const condition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "there are thirty or more counters among artifacts and creatures you control" (CR 122.1).
   map(seq(lit('there are'), atLeast, lit('counters among'), filterPhrase), ([, n, , f]) => (f.plural ? { c: 'compare' as const, a: { total: 'counters' as const, of: f.f }, cmp: n[0], b: n[1] } : null)),
   // "if that spell's power is 4 or greater", "if that creature's toughness is 3 or less" (CR 208).
-  map(seq(thatRefs('spell', 'creature', 'card', 'permanent'), alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const)), word('is'), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))),
+  map(seq(thatRefs('spell', 'creature', 'card', 'permanent'), statWord, word('is'), number, orBeyond),
     ([of, stat, , b, cmp]) => ({ c: 'compare' as const, a: { stat, of }, cmp, b })),
   // "If ~'s power is 7 or greater": what it is as the effect asks. No static ability asks it (staticMore.ts): its own power would depend on it.
-  map(seq(lit("~ 's power is"), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))), ([, b, cmp]) => ({ c: 'compare' as const, a: { stat: 'power' as const, of: SELF }, cmp, b })),
+  map(seq(lit("~ 's power is"), number, orBeyond), ([, b, cmp]) => ({ c: 'compare' as const, a: { stat: 'power' as const, of: SELF }, cmp, b })),
   // "If the player is your opponent and has four or more cards in hand".
   map(seq(lit('the player is your opponent and'), saidOfPlayer), ([, cond]) => ({ c: 'forPlayer' as const, who: 'thatPlayer' as const, cond: { c: 'all' as const, conds: [{ c: 'opponentOfYou' as const }, cond] } })),
   map(lit("it's a combat phase"), () => ({ c: 'combatPhase' as const })),

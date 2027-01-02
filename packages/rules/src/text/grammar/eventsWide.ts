@@ -4,20 +4,19 @@
 // in groups, cards put into graveyards from other places, dice, clashes, a player who loses the game.
 import type { Comparison, ObjectFilter, TriggerIR, TriggerMore } from '../../ir.js';
 import { countsMoved } from '../../ir.js';
-import type { Step, ZoneName } from '../../state.js';
+import type { ZoneName } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { counterKind } from './counterWords.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { attachedSubject, groupSubject, kindOf, opposingEvent, subject, whoseWord } from './trigger.js';
-import { ORDINAL_WORDS } from './vocab.js';
+import { attachedSubject, controlledBy, groupSubject, IT_WORDS, kindOf, opposingEvent, SELF, some, subject, whoseWord } from './trigger.js';
+import { anyOrdinal, BASIC_LAND_TYPES } from './vocab.js';
+import type { About } from './trigger.js';
+import { COMBAT } from './activateOnly.js';
 
-const SELF: ObjectFilter = { nameIsSelf: true };
-type Whose = 'your' | 'opponent' | 'each';
-type About = Pick<TriggerIR, 'filter' | 'oneOrMore' | 'subject'>;
+export type Whose = 'your' | 'opponent' | 'each';
 
-const some = (f: ObjectFilter): { filter?: ObjectFilter } => (Object.keys(f).length > 0 ? { filter: f } : {});
 /** "a creature", "another Vampire", "~": one permanent, without its zone; null when the words name another zone. */
 const onePermanent: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(lit('~'), () => SELF),
@@ -28,7 +27,7 @@ const onePermanent: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
 );
 const permanents: P<ObjectFilter> = map(filterPhrase, (f) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? kindOf(f.f) : null));
 const about: P<About> = alt<P<About>[]>(attachedSubject, groupSubject, map(subject, (f) => ({ filter: f })));
-const kind: P<{ combat?: true; noncombat?: true }> = map(opt(word('combat', 'noncombat')), (k) => (k === undefined ? {} : k === 'combat' ? { combat: true as const } : { noncombat: true as const }));
+export const combatKind: P<{ combat?: true; noncombat?: true }> = map(opt(word('combat', 'noncombat')), (k) => (k === undefined ? {} : k === 'combat' ? { combat: true as const } : { noncombat: true as const }));
 const hurt: P<Whose> = alt(
   map(word('you'), () => 'your' as const),
   map(alt(lit('an opponent'), lit('one of your opponents'), lit('another player')), () => 'opponent' as const),
@@ -58,10 +57,10 @@ const withMore = (m: TriggerMore | undefined): { more?: TriggerMore } => (m === 
 /** CR 120: what deals damage, how much of it, and what to. The victim is "that creature" of the effect, so a bare "it" is not read (opposingEvent's own care). */
 const damageEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "... to a permanent or player": whatever it is (CR 120.1).
-  map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), amount, kind, lit('damage to a permanent or player')), ([a, , n, k]) => ({ ev: 'dealsDamage' as const, ...a, ...k, ...withMore(n) })),
-  map(seq(about, lit('(deals|deal)'), opt(amount), kind, lit('damage to'), hurt, lit('who controls more lands than you')), ([a, , n, k, , w]) => (w === 'your' ? null : { ev: 'dealsDamage' as const, ...a, whose: w, ...k, ...withMore(n), hurtHas: 'moreLands' as const })),
-  map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), opt(amount), kind, lit('damage to'), hurt), ([a, , n, k, , w]) => ({ ev: 'dealsDamage' as const, ...a, whose: w, ...k, ...withMore(n) })),
-  map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), opt(amount), kind, word('damage')), ([a, , n, k]) => ({ ev: 'dealsDamage' as const, ...a, ...k, ...withMore(n) })),
+  map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), amount, combatKind, lit('damage to a permanent or player')), ([a, , n, k]) => ({ ev: 'dealsDamage' as const, ...a, ...k, ...withMore(n) })),
+  map(seq(about, lit('(deals|deal)'), opt(amount), combatKind, lit('damage to'), hurt, lit('who controls more lands than you')), ([a, , n, k, , w]) => (w === 'your' ? null : { ev: 'dealsDamage' as const, ...a, whose: w, ...k, ...withMore(n), hurtHas: 'moreLands' as const })),
+  map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), opt(amount), combatKind, lit('damage to'), hurt), ([a, , n, k, , w]) => ({ ev: 'dealsDamage' as const, ...a, whose: w, ...k, ...withMore(n) })),
+  map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), opt(amount), combatKind, word('damage')), ([a, , n, k]) => ({ ev: 'dealsDamage' as const, ...a, ...k, ...withMore(n) })),
   map(lit('damage is dealt to one of the chosen players'), () => ({ ev: 'dealtDamage' as const, whose: 'each' as const, toPlayer: true as const, player: 'eitherChosen' as const })),
   // "~ is dealt 3 or more damage".
   map(seq(subject, lit('is dealt'), amount, word('damage')), ([f, , n]) => ({ ev: 'dealtDamage' as const, filter: f, more: n })),
@@ -70,11 +69,10 @@ const damageEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 );
 /** "Equipped creature deals combat damage to a creature", "a source deals damage to ~". */
 const damageToThing: P<TriggerIR> = alt<P<TriggerIR>[]>(
-  saidOther(map(seq(attachedSubject, word('deals'), kind, lit('damage to'), onePermanent), ([a, , k, , v]) => ({ ev: 'dealsDamage' as const, ...a, ...k, victim: v }))),
-  map(seq(source, word('deals'), kind, lit('damage to ~')), ([f, , k]) => (Object.keys(f).length > 0 ? null : { ev: 'dealtDamage' as const, filter: SELF, ...k })),
+  saidOther(map(seq(attachedSubject, word('deals'), combatKind, lit('damage to'), onePermanent), ([a, , k, , v]) => ({ ev: 'dealsDamage' as const, ...a, ...k, victim: v }))),
+  map(seq(source, word('deals'), combatKind, lit('damage to ~')), ([f, , k]) => (Object.keys(f).length > 0 ? null : { ev: 'dealtDamage' as const, filter: SELF, ...k })),
 );
 
-const IT_WORDS: readonly string[] = ['it', 'its', "it's", 'itself'];
 /** The event is about two permanents, of which "it" is the other one: read only when the effect says "that creature" before any "it". */
 // ("Each other creature": than which of the two is not said.)
 function saidOther(p: P<TriggerIR>): P<TriggerIR> {
@@ -110,7 +108,6 @@ const attackEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('attacks a battle')), ([f]) => ({ ev: 'attacks' as const, filter: f, more: { atBattle: true as const } })),
 );
 
-const controlledBy: P<'your' | 'opponent'> = alt(map(lit('(an|each) opponent controls'), () => 'opponent' as const), map(lit('your opponents control'), () => 'opponent' as const), map(lit('you control'), () => 'your' as const));
 /** CR 115.1, 603.2: becoming the target of a certain kind of spell, or of an ability. */
 const targetEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('becomes the target of'), word('a', 'an'), filterPhrase), ([f, , , by]) => {
@@ -125,7 +122,6 @@ const targetEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 
 /** What a spell is, without its zone; null when the words are not of a spell. */
 const spell = (f: { f: ObjectFilter; plural: boolean }): ObjectFilter | null => (f.plural || (f.f.zone !== undefined && f.f.zone !== 'stack') || f.f.controller !== undefined ? null : kindOf(f.f));
-const COMBAT: Step[] = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'];
 
 /** "An Artificer or artifact spell": two descriptions with the one noun; each is read with it. */
 const eitherSpell: P<ObjectFilter> = (t, i, c) => {
@@ -167,7 +163,7 @@ const castEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 const playEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, word('play', 'plays'), lit('a card')), ([w]) => ({ ev: 'cast' as const, whose: w, or: [{ ev: 'playsLand' as const, whose: w }] })),
   map(seq(whoseWord, word('play', 'plays'), word('a', 'an', 'another'), filterPhrase), ([w, , a, f]) => {
-    const land = f.f.types?.join() === 'land' || (f.f.types === undefined && f.f.subtypes?.length === 1 && ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].includes(f.f.subtypes[0] as string));
+    const land = f.f.types?.join() === 'land' || (f.f.types === undefined && f.f.subtypes?.length === 1 && BASIC_LAND_TYPES.includes(f.f.subtypes[0] as string));
     return f.plural || !land || f.f.zone !== undefined || f.f.controller !== undefined ? null : { ev: 'playsLand' as const, whose: w, filter: a === 'another' ? sortFilter({ ...f.f, other: true }) : f.f };
   }),
 );
@@ -198,7 +194,6 @@ const zoneEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 );
 
 const everyTurn = alt(lit('each turn'), lit('of each turn'));
-const ordinal: P<number> = map(word(...ORDINAL_WORDS), (w) => ORDINAL_WORDS.indexOf(w) + 1);
 /** Events that are about players alone, dice, and permanents that phase. */
 const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, lit('(lose|loses) the game')), ([w]) => ({ ev: 'losesGame' as const, whose: w })),
@@ -206,7 +201,7 @@ const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, lit('(roll|rolls) one or more dice')), ([w]) => ({ ev: 'rolls' as const, whose: w, oneOrMore: true as const })),
   map(seq(whoseWord, lit('(roll|rolls) a natural'), number), ([w, , n]) => ({ ev: 'rolls' as const, whose: w, result: ['=', n] as [Comparison, number], more: { natural: true as const } })),
   map(seq(whoseWord, lit("(roll|rolls) a die's highest natural result")), ([w]) => ({ ev: 'rolls' as const, whose: w, more: { highest: true as const } })),
-  map(seq(whoseWord, lit('(roll|rolls) (your|their)'), ordinal, word('die'), everyTurn), ([w, , n]) => ({ ev: 'rolls' as const, whose: w, more: { time: ['=', n] as [Comparison, number] } })),
+  map(seq(whoseWord, lit('(roll|rolls) (your|their)'), anyOrdinal, word('die'), everyTurn), ([w, , n]) => ({ ev: 'rolls' as const, whose: w, more: { time: ['=', n] as [Comparison, number] } })),
   map(lit('you gain or lose life'), () => ({ ev: 'gainsLife' as const, whose: 'your' as const, or: [{ ev: 'losesLife' as const, whose: 'your' as const }] })),
   map(seq(subject, lit('phases'), word('in', 'out')), ([f, , how]) => ({ ev: how === 'in' ? 'phasesIn' as const : 'phasesOut' as const, filter: f })),
   map(seq(lit('an ability of (equipped|enchanted) creature is activated'), opt(punct(',')), lit("if it isn't a mana ability")), () => ({ ev: 'activates' as const, subject: 'attached' as const, activated: 'notMana' as const })),
@@ -241,7 +236,7 @@ export const eventsWide: P<TriggerIR> = plainGroup(alt<P<TriggerIR>[]>(damageToT
 const COUNTED: readonly TriggerIR['ev'][] = ['discards', 'createsToken', 'scries', 'tapped', 'sacrificed', 'mills', 'leavesGraveyard', 'untapped'];
 /** "for the first time each turn", "for the first time during each of your turns", "during combat": said after any event. */
 export const whenInTurn = (w: TriggerIR): P<TriggerIR> => alt<P<TriggerIR>[]>(
-  map(lit('during combat'), () => (w.or || w.during || w.ev === 'step' ? null : { ...w, during: COMBAT })),
+  map(lit('during combat'), () => (w.or || w.during || w.ev === 'step' ? null : { ...w, during: [...COMBAT] })),
   map(seq(lit('for the first time'), alt(map(everyTurn, () => undefined), map(lit('during each of your turns'), () => 'your' as const))), ([, turn]) => {
     if (w.or || w.more || w.nth !== undefined || w.turn) return null;
     if (w.ev === 'gainsLife' && w.whose === 'your') return { ...w, nth: 1, ...(turn ? { turn } : {}) };

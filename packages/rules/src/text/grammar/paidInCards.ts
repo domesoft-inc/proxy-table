@@ -1,17 +1,16 @@
 // Sentences about what was lost, shown or exiled just before, read together because the second speaks of the first: life
 // lost that is drawn or paid for in cards (CR 119.3), and one card of each opponent's chosen among those exiled (CR 608.2d).
-import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
-import { alt, lazy, lit, map, opt, punct, seq, word } from './kit.js';
+import type { PlayerRef, Quantity, StepIR } from '../../ir.js';
+import type { P, Steps } from './kit.js';
+import { alt, dot, lazy, lit, map, opt, punct, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { exiledFor } from './exiledPlay.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { cardOnly } from './library.js';
+import { everyone } from './player.js';
 import { amount, whereX } from './quantity.js';
+import { IT } from './referents.js';
 
-type Steps = StepIR[];
-const IT: Ref = { t: 'it' };
-const dot = seq(punct('.'), opt(word('then')), opt(punct(',')));
 const LOST: Quantity = { result: 'lifeLost' };
 const AMOUNT = JSON.stringify({ bound: 'amount' } satisfies Quantity);
 
@@ -43,7 +42,7 @@ const exileForEach: P<Steps> = map(
 const isX = (n: Quantity): boolean => typeof n === 'object' && 'x' in n;
 /** "Each opponent exiles the top X cards of their library, where X is ...". */
 const eachExiles: P<{ who: PlayerRef; n: Quantity }> = map(
-  seq(alt(map(lit('each opponent'), () => 'eachOpponent' as const), map(lit('each player'), () => 'eachPlayer' as const)), word('exiles'),
+  seq(everyone, word('exiles'),
     alt<P<Quantity>[]>(map(lit('the top card'), () => 1), map(seq(lit('the top'), amount, word('cards')), ([, n]) => n)), lit('of their library'), opt(whereX)),
   ([who, , n, , x]) => (x !== undefined && !isX(n) ? null : { who, n: x ?? n }));
 /** "For each opponent, choose a land card that player owns exiled this way. You may play the chosen cards for as long as they remain exiled" (CR 608.2d, 611.2a). */

@@ -8,16 +8,15 @@ import { alt, lazy, lit, map, number, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { HISTORIC } from './filterMore.js';
 import { spentCondition } from './spent.js';
-import { keywordName } from './vocab.js';
+import { keywordName, thisTurn } from './vocab.js';
+import { IT, SELF } from './referents.js';
 
-const IT: Ref = { t: 'it' };
-const SELF: Ref = { t: 'self' };
 const not = (cond: ConditionIR): ConditionIR => ({ c: 'not', cond });
 const any = (...conds: ConditionIR[]): ConditionIR => ({ c: 'any', conds });
 const versus = (a: Quantity, cmp: Comparison, b: Quantity): ConditionIR => ({ c: 'compare', a, cmp, b });
 
 /** Permanents of anybody's: "creatures on the battlefield". */
-const onBattlefield = (f: ObjectFilter): ObjectFilter | null => (f.zone !== undefined && f.zone !== 'battlefield' ? null : sortFilter({ ...f, zone: 'battlefield' }));
+export const onBattlefield = (f: ObjectFilter): ObjectFilter | null => (f.zone !== undefined && f.zone !== 'battlefield' ? null : sortFilter({ ...f, zone: 'battlefield' }));
 const inYard = (f: ObjectFilter): boolean => f.zone === 'graveyard' && f.controller === 'you';
 const thereIs = alt(lit("there's"), lit('there is'));
 const thereAre = lit('there are');
@@ -52,7 +51,6 @@ const selfIsNot: P<ConditionIR> = map(seq(lit('~'), alt(lit("isn't"), lit('is no
 
 const did = (what: Happening, who: 'you' | 'anyone' | 'thatPlayer'): ConditionIR => ({ c: 'happened', what, who });
 const didnt = alt(lit("didn't"), lit('did not'));
-const thisTurn = lit('this turn');
 const deed: P<Happening> = alt<P<Happening>[]>(
   map(lit('cast a spell'), () => 'spell'), map(lit('cast a noncreature spell'), () => 'noncreatureSpell'), map(lit('cast an instant or sorcery spell'), () => 'instantSorcerySpell'),
   map(seq(word('attack'), opt(lit('with a creature'))), () => 'attack'), map(lit('lose life'), () => 'lifeLost'), map(lit('gain life'), () => 'lifeGained'), map(lit('play a land'), () => 'landPlayed'),

@@ -1,7 +1,7 @@
 // Wordings of played cards that stand in no other file: what is turned face down as something, and what follows it.
-import type { Ref, StepIR } from '../../ir.js';
+import type { Ref } from '../../ir.js';
 import type { DownAs } from '../../state.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lazy, lit, map, many, number, opt, punct, seq, tok, word } from './kit.js';
 import { CHOSEN_VALUE } from './chanceWords.js';
 import { nextMost } from './mostNext.js';
@@ -9,10 +9,8 @@ import { mostAcross, mostClauses } from './mostPlayed.js';
 import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
 import { subtype } from './vocab.js';
+import { counterWord } from './counterWords.js';
 
-type Steps = StepIR[];
-
-const counterWord: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters'].includes(tk.w) && tk.n === undefined ? tk.w : null));
 const twoTwo = tok((tk) => (tk.k === 'pt' && tk.p === '2' && tk.t === '2' ? true as const : null));
 /** "Turn target creature face down. It's a 2/2 Cyberman artifact creature" (CR 708.2a): what it is for as long as it lies face down. */
 const downAs: P<Steps> = map(seq(word('turn'), lazy(() => objectRef), lit('face down'), punct('.'), alt(lit("it's a"), lit("they're")), twoTwo, many(subtype, undefined, 1), opt(word('artifact')), word('creature', 'creatures')),

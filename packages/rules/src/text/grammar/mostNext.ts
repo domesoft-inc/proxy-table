@@ -1,18 +1,16 @@
 // Wordings of the most played cards that stand in no other file, each read in general, after mostPlayed.ts and playedNext.ts.
 import type { PileFate, Quantity, StepIR } from '../../ir.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import type { P } from './kit.js';
-import { ahead, alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { ahead, alt, comma, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { HELD } from './mostPlayed.js';
 import { counterKind } from './counterWords.js';
 import { objectRef, target } from './target.js';
 import { untilWhat } from './library.js';
 import { duration } from './duration.js';
 
-type Steps = StepIR[];
 const IT = { t: 'it' as const };
 const dot = punct('.');
-const comma = opt(punct(','));
 
 const into: P<PileFate> = map(seq(word('into'), word('your'), word('hand', 'graveyard')), ([, , w]) => w as PileFate);
 /** "Choose an opponent. They look at the top four cards of your library and separate them into a face-down pile and a face-up pile. Put one pile into your hand and the other into your graveyard" (CR 701.33). */

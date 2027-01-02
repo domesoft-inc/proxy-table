@@ -4,7 +4,7 @@ import type { Quantity } from '../../ir.js';
 import type { AbilityOf, CostIR, KeywordId, KeywordQuality, ObjectFilter } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, many, not, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, map, many, not, number, seq, word, dash, andBetween } from './kit.js';
 import { cost } from './cost.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { PLAIN_KEYWORDS, colorWord, keywordName } from './vocab.js';
@@ -16,8 +16,6 @@ import { suspendKeywordReads } from './suspend.js';
 
 /** A keyword with its parameter, as the fields of a keyword AbilityIR. */
 export interface KeywordRead { kw: KeywordId; n?: number; x?: Quantity; cost?: CostIR; filter?: ObjectFilter; quality?: KeywordQuality; arg?: string; less?: AbilityOf<'activated'>['less']; limit?: 'oncePerTurn' }
-
-const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 
 /** CR 702.16a: "from <quality>": a colour, or a kind of object. "everything" has no filter. */
 const protectionQuality: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
@@ -124,10 +122,10 @@ const grantable: P<KeywordRead> = alt<P<KeywordRead>[]>(
 );
 
 /** "flying, ward {2}, and haste": keywords with parameters, as granted. */
-export const keywordItems: P<KeywordRead[]> = many(grantable, alt(seq(punct(','), word('and')), punct(','), word('and')), 1);
+export const keywordItems: P<KeywordRead[]> = many(grantable, andBetween, 1);
 
 /** "flying, vigilance, and haste": plain keywords for grants ("gains flying and haste"). */
 export const keywordList: P<KeywordId[]> = map(
-  many(keywordName, alt(seq(punct(','), word('and')), punct(','), word('and')), 1),
+  many(keywordName, andBetween, 1),
   (ks) => (ks.every((k) => PLAIN_KEYWORDS.has(k)) ? ks : null),
 );

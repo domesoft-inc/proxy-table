@@ -9,7 +9,7 @@ import { keywordAbility } from '../../ir.js';
 import { besidesTypes, subtype, SUPERTYPES } from './vocab.js';
 import { granted } from './effect.js';
 import { filterPhrase } from './filter.js';
-import { alt, lazy, lit, many, map, number, opt, punct, seq, tok, word, type P } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, tok, word, type P, andBetween } from './kit.js';
 import { count } from './quantity.js';
 import { staticAmount } from './staticMore.js';
 
@@ -70,7 +70,7 @@ const rule = (of: ObjectFilter, said: readonly Except[] | undefined, dur: boolea
 
 export const enterCopy: P<ReplacementIR[]> = alt<P<ReplacementIR[]>[]>(
   // "..., except if this creature was embalmed, the token has no mana cost, it's white, and it's a Zombie in addition to its other types" (CR 702.128a).
-  map(seq(lit('you may have ~ enter as a copy of'), model, opt(punct(',')), lit('except if ~ was embalmed'), punct(','), lit('the token has no mana cost'), punct(','), many(one, alt(seq(punct(','), word('and')), word('and'), punct(',')), 1)), ([, of, , , , , , list]) => {
+  map(seq(lit('you may have ~ enter as a copy of'), model, opt(punct(',')), lit('except if ~ was embalmed'), punct(','), lit('the token has no mana cost'), punct(','), many(one, andBetween, 1)), ([, of, , , , , , list]) => {
     const [r] = rule(of, undefined, false) ?? [];
     if (!r || r.apply.k !== 'entersAsCopy' || !list.every((x) => 'mods' in x)) return null;
     return [{ ...r, apply: { ...r.apply, embalmed: [{ k: 'noManaCost' as const }, ...list.flatMap((x) => ('mods' in x ? x.mods : []))] } }];

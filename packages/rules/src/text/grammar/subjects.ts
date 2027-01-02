@@ -2,14 +2,11 @@
 // nothing) and "They gain haste until end of turn" (the objects the instruction before was about,
 // CR 608.2c). Each is read by the clause it becomes once the word is out of the way; effect.ts
 // lists them among its clauses.
-import type { StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { lit } from './kit.js';
 import { becomeAcross } from './become.js';
 import { clause } from './effect.js';
-
-type Steps = StepIR[];
 
 /** "<subject> also gains ...", "<subject> also gets ...": read without the "also". */
 const alsoClause: P<Steps> = (t, i, c) => {

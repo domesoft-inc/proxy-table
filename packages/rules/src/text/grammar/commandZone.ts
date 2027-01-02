@@ -1,11 +1,9 @@
 // A commander put onto the battlefield from the command zone and back (CR 903.3, 903.6), and "for as long as you
 // control ~, ... goaded" (CR 701.15, 611.2b).
 import type { StepIR } from '../../ir.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lit, map, opt, seq, word } from './kit.js';
 import { objectRef } from './target.js';
-
-type Steps = StepIR[];
 
 /** "Put a commander you own from the command zone onto the battlefield": one of them, chosen as it is done (CR 608.2d). */
 export const commanderIn: P<Steps> = map(lit('put a commander you own from the command zone onto the battlefield'), () => [

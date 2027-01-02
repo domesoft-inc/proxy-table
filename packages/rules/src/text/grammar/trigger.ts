@@ -10,9 +10,11 @@ import { which } from './castRecord.js';
 import { bareCardName } from './named.js';
 import { linkedSubject } from './linked.js';
 import { nthTime } from './triggerLimits.js';
-import { KNOWN_SUBTYPES } from './vocab.js';
+import { KNOWN_LOWER } from './vocab.js';
 
-const SELF: ObjectFilter = { nameIsSelf: true };
+export const SELF: ObjectFilter = { nameIsSelf: true };
+/** A filter worth keeping, as the field of an event: nothing when it says nothing ("a card"). */
+export const some = (f: ObjectFilter): { filter?: ObjectFilter } => (Object.keys(f).length > 0 ? { filter: f } : {});
 
 /** The object a trigger is about: "~", another card of the pool by its name, or "a(nother) <filter>". */
 export const subject: P<ObjectFilter> = remembered(alt<P<ObjectFilter>[]>(
@@ -44,7 +46,7 @@ const withController = (f: ObjectFilter, yours: unknown): ObjectFilter =>
   (yours === undefined ? f : sortFilter({ ...f, controller: yours === 'opponent' ? 'opponent' : 'you' }));
 
 /** What an event is about, as the part of the trigger it fills in. */
-type About = Pick<TriggerIR, 'filter' | 'oneOrMore' | 'subject'>;
+export type About = Pick<TriggerIR, 'filter' | 'oneOrMore' | 'subject'>;
 
 /** "equipped creature", "enchanted creature": whatever the source is attached to. */
 export const attachedSubject: P<About> = map(alt(lit('equipped creature'), lit('enchanted (creature|permanent|land|artifact)'), lit('the permanent this is attached to')), () => ({ subject: 'attached' as const }));
@@ -55,8 +57,7 @@ export const groupSubject: P<About> = map(seq(lit('one or more'), filterPhrase),
 /** A filter as what something is, without the zone its noun implies ("a creature card" is a creature). */
 export const kindOf = (f: ObjectFilter): ObjectFilter => sortFilter((({ zone: _z, ...rest }) => rest)(f));
 
-const COMMON_SUBTYPES = new Set(KNOWN_SUBTYPES.map((s) => s.toLowerCase()));
-const IT_WORDS: readonly string[] = ['it', 'its', "it's", 'itself'];
+export const IT_WORDS: readonly string[] = ['it', 'its', "it's", 'itself'];
 const THAT_NOUNS: readonly string[] = ['creature', 'permanent', 'attacking', 'blocking', 'card'];
 
 /**
@@ -74,7 +75,7 @@ export function opposingEvent(p: P<TriggerIR>): P<TriggerIR> {
     const o = r?.v.opposing;
     if (!r || !o) return r;
     const subs = [...(o.subtypes ?? []), ...(o.allSubtypes ?? []), ...(o.not?.subtypes ?? [])];
-    if (subs.some((s) => !COMMON_SUBTYPES.has(s.toLowerCase()))) return null;
+    if (subs.some((s) => !KNOWN_LOWER.has(s.toLowerCase()))) return null;
     for (let k = r.i; k < t.length; k++) {
       const tk = t[k];
       if (tk?.k !== 'word') continue;
@@ -89,7 +90,7 @@ export function opposingEvent(p: P<TriggerIR>): P<TriggerIR> {
 }
 
 /** "an opponent controls", "you control": who controls the spell or ability that targets (CR 115.1). */
-const controlledBy: P<'your' | 'opponent'> = alt(
+export const controlledBy: P<'your' | 'opponent'> = alt(
   map(lit('(an|each) opponent controls'), () => 'opponent' as const),
   map(lit('your opponents control'), () => 'opponent' as const),
   map(lit('you control'), () => 'your' as const),
@@ -126,7 +127,7 @@ export const attacked: P<NonNullable<TriggerIR['defender']>> = alt<P<NonNullable
 );
 
 /** Whom damage is dealt to, after "deals (combat) damage to" (CR 120.1): the player the event is about. */
-const damaged: P<'your' | 'opponent' | 'each'> = alt(
+export const damaged: P<'your' | 'opponent' | 'each'> = alt(
   map(word('you'), () => 'your' as const),
   map(alt(lit('an opponent'), lit('one of your opponents')), () => 'opponent' as const),
   map(lit('a player'), () => 'each' as const),

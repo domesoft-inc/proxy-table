@@ -1,33 +1,27 @@
 // More instructions of several sentences one or two cards print, read whole: what is done instead where a condition holds, what "that player
 // or that planeswalker's controller" does, a counter on either of two, and sums of what a loop did.
 import type { ConditionIR, ObjectFilter, Ref, StepIR } from '../../ir.js';
-import { SAME_AIM } from '../../ir.js';
-import type { P } from './kit.js';
-import { alt, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { alt, dot, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { cardOnly } from './library.js';
 import { condition, effectCondition } from './condition.js';
 import { counterKind } from './counterWords.js';
-import { target } from './target.js';
+import { oneTarget, sameAim, target } from './target.js';
+import { IT } from './referents.js';
+import type { Aimed } from './target.js';
 
-type Steps = StepIR[];
-type Aimed = Extract<Ref, { t: 'target' }>;
-const IT: Ref = { t: 'it' };
-const dot = seq(punct('.'), opt(word('then')), opt(punct(',')));
-/** The same target said again. */
-const same = (r: Aimed): Ref => ({ ...r, i: SAME_AIM });
-const one: P<Aimed> = map(lazy(() => target), (r) => (r.t === 'target' && r.req.what === 'object' && r.req.max === 1 && r.req.min === 1 ? r : null));
 const aimed: P<Aimed> = map(lazy(() => target), (r) => (r.t === 'target' && r.req.what === 'object' ? r : null));
 /** "If ...,". */
 const when: P<ConditionIR> = map(seq(word('if'), alt(lazy(() => effectCondition), lazy(() => condition)), punct(',')), ([, c]) => c);
 
 // --- instead ---
 /** "Exile target creature if it has mana value 3 or less or its controller has three or more poison counters." */
-const smallOrPoisoned: P<Steps> = map(seq(word('exile'), one, lit('if it has mana value'), number, lit('or less or its controller has three or more poison counters')), ([, what, , n]): Steps =>
-  [{ op: 'aim', what }, { op: 'if', cond: { c: 'any', conds: [{ c: 'is', what: IT, filter: { manaValue: ['<=', n] } }, { c: 'controllerPoisoned', what: IT, n: 3 }] }, then: { steps: [{ op: 'exile', what: same(what) }] } }]);
+const smallOrPoisoned: P<Steps> = map(seq(word('exile'), oneTarget, lit('if it has mana value'), number, lit('or less or its controller has three or more poison counters')), ([, what, , n]): Steps =>
+  [{ op: 'aim', what }, { op: 'if', cond: { c: 'any', conds: [{ c: 'is', what: IT, filter: { manaValue: ['<=', n] } }, { c: 'controllerPoisoned', what: IT, n: 3 }] }, then: { steps: [{ op: 'exile', what: sameAim(what) }] } }]);
 /** "Gain control of target creature if its toughness is 2 or less. If this spell's madness cost was paid, instead gain control of that creature if its toughness is X or less" (CR 107.3). */
-const smallOrX: P<Steps> = map(seq(lit('gain control of'), one, lit('if its toughness is'), number, lit('or less'), dot, when, lit('instead gain control of that creature if its toughness is x or less')), ([, what, , n, , , cond]): Steps => {
-  const take = (c: ConditionIR): Steps => [{ op: 'if', cond: c, then: { steps: [{ op: 'control', what: same(what), dur: 'permanent' }] } }];
+const smallOrX: P<Steps> = map(seq(lit('gain control of'), oneTarget, lit('if its toughness is'), number, lit('or less'), dot, when, lit('instead gain control of that creature if its toughness is x or less')), ([, what, , n, , , cond]): Steps => {
+  const take = (c: ConditionIR): Steps => [{ op: 'if', cond: c, then: { steps: [{ op: 'control', what: sameAim(what), dur: 'permanent' }] } }];
   return [{ op: 'aim', what }, { op: 'if', cond, then: { steps: take({ c: 'is', what: IT, filter: { powerIs: { cmp: '<=', n: { x: true }, of: 'toughness' } } }) }, otherwise: { steps: take({ c: 'is', what: IT, filter: { toughness: ['<=', n] } }) } }];
 });
 const order = alt(map(lit('in any order'), () => ({ order: true as const })), map(lit('in a random order'), () => ({ random: true as const })));
@@ -57,20 +51,20 @@ const fighters: P<Steps> = map(seq(lit('target opponent sacrifices a creature th
   return [{ op: 'eachDoes', who: 'targetOpponent', body: { steps: [{ op: 'if', cond, then: { steps: lose(2) }, otherwise: { steps: lose(1) } }] } }];
 });
 /** "Return target card from your graveyard to your hand. Put up to one other target card from your graveyard on top of your library. If ..., instead return those cards to your hand and exile ~": it is exiled either way. */
-const topOrHand: P<Steps> = map(seq(word('return'), one, lit('to your hand'), dot, word('put'), aimed, lit('on top of your library'), dot, when, lit('instead return those cards to your hand and exile ~')), ([, a, , , , b, , , cond]): Steps =>
-  [{ op: 'returnToHand', what: a }, { op: 'aim', what: b }, { op: 'if', cond, then: { steps: [{ op: 'returnToHand', what: same(b) }] }, otherwise: { steps: [{ op: 'move', what: same(b), to: 'library', pos: 'top' }] } }, { op: 'exile', what: { t: 'self' } }]);
+const topOrHand: P<Steps> = map(seq(word('return'), oneTarget, lit('to your hand'), dot, word('put'), aimed, lit('on top of your library'), dot, when, lit('instead return those cards to your hand and exile ~')), ([, a, , , , b, , , cond]): Steps =>
+  [{ op: 'returnToHand', what: a }, { op: 'aim', what: b }, { op: 'if', cond, then: { steps: [{ op: 'returnToHand', what: sameAim(b) }] }, otherwise: { steps: [{ op: 'move', what: sameAim(b), to: 'library', pos: 'top' }] } }, { op: 'exile', what: { t: 'self' } }]);
 /** "Destroy target black creature or black planeswalker. If that permanent was a Liliana planeswalker, her controller loses 3 life": what it was, destroyed or not. */
-const whoseWalker: P<Steps> = map(seq(word('destroy'), one, dot, lit('if that permanent was a'), filterPhrase, punct(','), alt(lit('~ controller loses'), lit('(her|his|its|their) controller loses')), number, word('life')), ([, what, , , f, , , n]): Steps | null =>
-  (f.plural || f.f.controller !== undefined ? null : [{ op: 'aim', what }, { op: 'if', cond: { c: 'is', what: IT, filter: f.f }, then: { steps: [{ op: 'destroy', what: same(what) }, { op: 'loseLife', who: 'controllerOfIt', n }] }, otherwise: { steps: [{ op: 'destroy', what: same(what) }] } }]));
+const whoseWalker: P<Steps> = map(seq(word('destroy'), oneTarget, dot, lit('if that permanent was a'), filterPhrase, punct(','), alt(lit('~ controller loses'), lit('(her|his|its|their) controller loses')), number, word('life')), ([, what, , , f, , , n]): Steps | null =>
+  (f.plural || f.f.controller !== undefined ? null : [{ op: 'aim', what }, { op: 'if', cond: { c: 'is', what: IT, filter: f.f }, then: { steps: [{ op: 'destroy', what: sameAim(what) }, { op: 'loseLife', who: 'controllerOfIt', n }] }, otherwise: { steps: [{ op: 'destroy', what: sameAim(what) }] } }]));
 /** "Destroy target enchantment. If a permanent you controlled or a token was destroyed this way, draw a card." */
-const yoursOrToken: P<Steps> = map(seq(word('destroy'), one, dot, lit('if a permanent you controlled or a token was destroyed this way , draw a card')), ([, what]): Steps =>
-  [{ op: 'aim', what }, { op: 'if', cond: { c: 'is', what: IT, filter: { anyOf: [{ controller: 'you' }, { token: true }] } }, then: { steps: [{ op: 'destroy', what: same(what) }, { op: 'if', cond: { c: 'result', of: 'destroyed' }, then: { steps: [{ op: 'draw', who: 'you', n: 1 }] } }] }, otherwise: { steps: [{ op: 'destroy', what: same(what) }] } }]);
+const yoursOrToken: P<Steps> = map(seq(word('destroy'), oneTarget, dot, lit('if a permanent you controlled or a token was destroyed this way , draw a card')), ([, what]): Steps =>
+  [{ op: 'aim', what }, { op: 'if', cond: { c: 'is', what: IT, filter: { anyOf: [{ controller: 'you' }, { token: true }] } }, then: { steps: [{ op: 'destroy', what: sameAim(what) }, { op: 'if', cond: { c: 'result', of: 'destroyed' }, then: { steps: [{ op: 'draw', who: 'you', n: 1 }] } }] }, otherwise: { steps: [{ op: 'destroy', what: sameAim(what) }] } }]);
 /** "Counter target spell. If the amount of mana spent to cast that spell was less than its mana value, you draw a card" (CR 601.2h, 202.3). */
-const paidLess: P<Steps> = map(seq(word('counter'), one, dot, lit('if the amount of mana spent to cast that spell was less than its mana value , you draw a card')), ([, what]): Steps =>
-  [{ op: 'aim', what }, { op: 'if', cond: { c: 'compare', a: { spent: 'any', of: 'spell' }, cmp: '<', b: { stat: 'manaValue', of: IT } }, then: { steps: [{ op: 'counter', what: same(what) }, { op: 'draw', who: 'you', n: 1 }] }, otherwise: { steps: [{ op: 'counter', what: same(what) }] } }]);
+const paidLess: P<Steps> = map(seq(word('counter'), oneTarget, dot, lit('if the amount of mana spent to cast that spell was less than its mana value , you draw a card')), ([, what]): Steps =>
+  [{ op: 'aim', what }, { op: 'if', cond: { c: 'compare', a: { spent: 'any', of: 'spell' }, cmp: '<', b: { stat: 'manaValue', of: IT } }, then: { steps: [{ op: 'counter', what: sameAim(what) }, { op: 'draw', who: 'you', n: 1 }] }, otherwise: { steps: [{ op: 'counter', what: sameAim(what) }] } }]);
 /** "Destroy target nonblack creature. It can't be regenerated. You gain control of all Equipment that were attached to it": those on it before, whether it was destroyed or not (CR 608.2c, 608.2h). */
-const armsToo: P<Steps> = map(seq(word('destroy'), one, dot, lit("it can't be regenerated"), dot, lit('you gain control of all equipment that were attached to it')), ([, what]): Steps =>
-  [{ op: 'aim', what, note: 'attached' }, { op: 'destroy', what: same(what), noRegenerate: true }, { op: 'control', what: { t: 'wasAttached', filter: { subtypes: ['Equipment'] }, noted: true }, dur: 'permanent' }]);
+const armsToo: P<Steps> = map(seq(word('destroy'), oneTarget, dot, lit("it can't be regenerated"), dot, lit('you gain control of all equipment that were attached to it')), ([, what]): Steps =>
+  [{ op: 'aim', what, note: 'attached' }, { op: 'destroy', what: sameAim(what), noRegenerate: true }, { op: 'control', what: { t: 'wasAttached', filter: { subtypes: ['Equipment'] }, noted: true }, dur: 'permanent' }]);
 
 // --- that player or that planeswalker's controller ---
 const walkerOwner = lit("that player or that planeswalker's controller");
@@ -84,9 +78,9 @@ const noLife: P<Steps> = map(seq(word('if'), walkerOwner, lit('would gain life t
 // --- either of them ---
 const onEither = (kinds: [string, string], outOf: Ref): Steps => kinds.flatMap((kind): Steps => [{ op: 'chooses', who: 'you', filter: {}, n: 1, outOf }, { op: 'counters', on: IT, kind, n: 1 }]);
 /** "Tap up to two target creatures. Put a stun counter on either of them. Then put a stun counter on either of them"; of cards returned: on the permanents they are. */
-const eitherOne: P<Steps> = map(seq(alt(map(seq(word('tap'), aimed), ([, what]) => ({ first: { op: 'tap', what } as StepIR, them: same(what) as Ref, what })), map(seq(word('return'), aimed, lit('to the battlefield')), ([, what]) => ({ first: { op: 'move', what: same(what), to: 'battlefield' } as StepIR, them: { t: 'result', of: 'entered' } as Ref, what }))),
+const eitherOne: P<Steps> = map(seq(alt(map(seq(word('tap'), aimed), ([, what]) => ({ first: { op: 'tap', what } as StepIR, them: sameAim(what) as Ref, what })), map(seq(word('return'), aimed, lit('to the battlefield')), ([, what]) => ({ first: { op: 'move', what: sameAim(what), to: 'battlefield' } as StepIR, them: { t: 'result', of: 'entered' } as Ref, what }))),
   dot, lit('put a'), counterKind, lit('counter on either of them'), dot, lit('put a'), counterKind, lit('counter on either of them')), ([{ first, them, what }, , , a, , , , b]): Steps | null =>
-  (what.req.max !== 2 ? null : [{ op: 'aim', what }, first.op === 'tap' ? { op: 'tap', what: same(what) } : first, ...onEither([a, b], them)]));
+  (what.req.max !== 2 ? null : [{ op: 'aim', what }, first.op === 'tap' ? { op: 'tap', what: sameAim(what) } : first, ...onEither([a, b], them)]));
 
 // --- the rest ---
 /** "Each creature that is tapped becomes untapped and each that is untapped becomes tapped": all at once (sameWordsWhole.ts). */
@@ -122,8 +116,8 @@ const twoCounts: P<Steps> = map(seq(lit('draw a card for each'), filterPhrase, l
   return f.plural || g.plural || JSON.stringify(f.f) !== JSON.stringify(g.f) || f.f.controller !== undefined ? null : [{ op: 'draw', who: 'you', n: { count: f.f, of: of('target player', false) } }, { op: 'draw', who: 'you', n: { count: f.f, of: of('another target player', true) } }];
 });
 /** "Return target creature to its owner's hand. You may have Shapeshifters you control become copies of that creature until end of turn": of the creature as it was on the battlefield (CR 608.2h). */
-const copiesOfGone: P<Steps> = map(seq(word('return'), one, lit("to its owner's hand"), dot, lit('you may have'), filterPhrase, lit('become copies of that creature until end of turn')), ([, what, , , , f]): Steps | null =>
-  (!f.plural || f.f.controller !== 'you' ? null : [{ op: 'aim', what, note: 'copy' }, { op: 'returnToHand', what: same(what) }, { op: 'may', who: 'you', body: { steps: [{ op: 'becomeCopy', what: { t: 'each', filter: f.f }, of: same(what), noted: true, dur: 'untilEOT' }] } }]));
+const copiesOfGone: P<Steps> = map(seq(word('return'), oneTarget, lit("to its owner's hand"), dot, lit('you may have'), filterPhrase, lit('become copies of that creature until end of turn')), ([, what, , , , f]): Steps | null =>
+  (!f.plural || f.f.controller !== 'you' ? null : [{ op: 'aim', what, note: 'copy' }, { op: 'returnToHand', what: sameAim(what) }, { op: 'may', who: 'you', body: { steps: [{ op: 'becomeCopy', what: { t: 'each', filter: f.f }, of: sameAim(what), noted: true, dur: 'untilEOT' }] } }]));
 /** "Choose a creature on the battlefield. Any number of target creatures you control each become a copy of that creature until end of turn." */
 const allLikeOne: P<Steps> = map(seq(lit('choose a creature on the battlefield'), dot, aimed, lit('each become a copy of that creature until end of turn')), ([, , what]): Steps =>
   [{ op: 'chooses', who: 'you', filter: { types: ['creature'] }, n: 1, any: true }, { op: 'becomeCopy', what, of: IT, dur: 'untilEOT' }]);

@@ -29,6 +29,9 @@ export const duration: P<Duration> = alt<P<Duration>[]>(
   map(seq(lit('for as long as (it|they|that)'), opt(word('creature', 'land', 'artifact', 'permanent')), word('has', 'have'), word('a', 'an'), counterKind, lit('counter on (it|them)')), ([, , , , kind]): Duration => `whileCounter:${kind}`),
 );
 
+/** The two ways to say "until end of turn" of a leave to play or cast. */
+export const forThisTurn = map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const);
+
 export const DURATION_WORDS: Readonly<Record<Duration, string>> = {
   untilEOT: 'until end of turn', untilEndOfCombat: 'until end of combat', untilYourNextTurn: 'until your next turn',
   whileSource: 'until ~ leaves the battlefield', whileYouControlSource: 'for as long as you control ~', permanent: '',

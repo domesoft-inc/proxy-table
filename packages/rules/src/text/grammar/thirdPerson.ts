@@ -4,18 +4,14 @@
 import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { anotherOr, bareSearch, filterPhrase } from './filter.js';
-import { PLAYER_WORDS, player } from './player.js';
+import { PLAYER_WORDS, player, SOMEONE } from './player.js';
 import { amount, count, thatMany, whereLetter } from './quantity.js';
-
-type Steps = StepIR[];
 
 /** One player the engine can find without a target of its own: who may be told to search a library. */
 const SEARCHERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer'];
-/** One player, never a group: "their hand" is one hand. */
-const ONE_PLAYER: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer'];
 
 /** Verbs that go on with the subject of the clause before: "..., searches", "..., then shuffles". */
 const CARRIED_VERBS: ReadonlySet<string> = new Set(['searches', 'shuffles', 'discards', 'draws', 'loses', 'gains', 'sacrifices', 'mills', 'creates', 'scries', 'surveils', 'puts', 'returns', 'gets', 'exiles']);
@@ -95,7 +91,7 @@ export const shuffle: P<Steps> = alt<P<Steps>[]>(
 /** "That player discards their hand": every card in it, counted as the instruction runs (CR 608.2h). */
 export const discardsHand: P<Steps> = map(seq(player, word('discards'), lit('their hand')), ([p]): Steps | null =>
   // Of several players each discards every card of their own hand.
-  (ONE_PLAYER.includes(p) ? [{ op: 'discard', who: p, n: { cards: 'hand', of: p } }] : p === 'eachPlayer' || p === 'eachOpponent' ? [{ op: 'discard', who: p, n: 0, all: true }] : null));
+  (SOMEONE.includes(p) ? [{ op: 'discard', who: p, n: { cards: 'hand', of: p } }] : p === 'eachPlayer' || p === 'eachOpponent' ? [{ op: 'discard', who: p, n: 0, all: true }] : null));
 
 type Sacrifice = Extract<StepIR, { op: 'playerSacrifices' }>;
 type Given = Pick<Sacrifice, 'filter' | 'n' | 'all' | 'greatest' | 'greatestOf' | 'share'>;

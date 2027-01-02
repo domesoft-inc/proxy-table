@@ -7,11 +7,12 @@ import type { ConditionIR, EffectIR, ObjectFilter, Quantity, Ref, StepIR, Trigge
 import { xOfItself } from './linkedX.js';
 import { SAID_BEFORE, SAME_AIM } from '../ir.js';
 import { effectText } from './explain.js';
+import { INNER } from './settleItself.js';
 import { counterMovesFit } from './settleCounterMoves.js';
 import { DIFFERENCE, SACRIFICED, TAPPED, TAPPED_FOR_COST } from './grammar/quantity.js';
-
-type Rec = Record<string, unknown>;
-const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
+import { cap } from './grammar/vocab.js';
+import type { Rec } from './links.js';
+import { isRec } from './links.js';
 
 /** "Historic spells": either of several things printed on the card, which any spell shows (CR 700.6). */
 const printedEither = (f: unknown): boolean => isRec(f) && Array.isArray(f.anyOf) && f.anyOf.every((g) => isRec(g) && Object.keys(g).every((k) => ['types', 'supertypes', 'subtypes'].includes(k)));
@@ -136,9 +137,6 @@ const NAMES_A_PLAYER: readonly string[] = ['cast', 'draws', 'gainsLife', 'step',
 export const namesPlayer = (w: TriggerIR | undefined): boolean =>
   w !== undefined && (NAMES_A_PLAYER.includes(w.ev) || (w.ev === 'dealsDamage' && !w.victim && w.whose !== undefined));
 
-/** The parts of an instruction that are groups of instructions of their own. */
-const NESTED = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'then', 'otherwise', 'win', 'lose'] as const;
-
 /** Events about one card or permanent, which "it" and "that spell" then are. */
 const ABOUT_AN_OBJECT: readonly string[] = ['cast', 'enters', 'dies', 'leaves', 'attacks', 'blocks', 'becomesBlocked', 'exiled', 'discards', 'putIntoGraveyard', 'playsLand', 'sacrificed', 'becomesTarget', 'tapped', 'dealsDamage', 'dealtDamage'];
 
@@ -160,7 +158,6 @@ interface Around {
   eachIt?: boolean;
 }
 
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const byHand = (s: StepIR): StepIR => ({ op: 'manual', text: cap(effectText({ steps: [s] })) });
 
 /** One sacrifice of one permanent by the controller ("sacrifice an artifact"). */
@@ -204,7 +201,7 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
     around = { ...around, eachIt: before !== undefined && before.op === 'grant' && before.what.t === 'each',
       ...(since !== undefined ? { found: since.op === 'search' && since.to === 'hand' } : {}) };
     // The instruction itself, without the groups of instructions it carries: those are settled one by one.
-    const own = JSON.stringify(Object.fromEntries(Object.entries(rec).filter(([k]) => !(NESTED as readonly string[]).includes(k) && k !== 'modes')));
+    const own = JSON.stringify(Object.fromEntries(Object.entries(rec).filter(([k]) => !(INNER as readonly string[]).includes(k) && k !== 'modes')));
     let out: StepIR = step;
     if (own.includes('"eachOtherOpponent"') && !namesPlayer(around.when)) return byHand(step);
     // "The player or planeswalker it's attacking": of one creature that attacks.
@@ -219,7 +216,7 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
     // "Creatures you control attacking that player": the one player the event says was attacked ("you attack a player" triggers once for each, CR 603.2c).
     if (own.includes('"attackingThat"') && !(around.when?.ev === 'attacks' && around.when.defender && !(around.when.oneOrMore && (around.when.more?.players || around.when.defender === 'you' || around.when.defender === 'youOrYours')) && !around.when.or)) return byHand(step);
     // (What an emblem or a token can do for itself was settled with its own cost.)
-    if (!around.sacrificed && own.includes('"name":"' + SACRIFICED + '"') && JSON.stringify(rec, (k, v: unknown) => ((NESTED as readonly string[]).includes(k) || k === 'modes' || k === 'abilities' ? undefined : v)).includes('"name":"' + SACRIFICED + '"')) return byHand(step);
+    if (!around.sacrificed && own.includes('"name":"' + SACRIFICED + '"') && JSON.stringify(rec, (k, v: unknown) => ((INNER as readonly string[]).includes(k) || k === 'modes' || k === 'abilities' ? undefined : v)).includes('"name":"' + SACRIFICED + '"')) return byHand(step);
     // "Tap target creature. ..., where X is the tapped creature's power": what the instruction before tapped.
     if (own.includes('"name":"' + TAPPED + '"')) {
       if (around.tapCost && !steps.slice(0, index).some((s) => s.op === 'tap')) out = JSON.parse(JSON.stringify(out).split('"name":"' + TAPPED + '"').join('"name":"' + TAPPED_FOR_COST + '"')) as StepIR;
@@ -243,7 +240,7 @@ function settleSteps(steps: readonly StepIR[], around: Around): StepIR[] {
     // "Each creature ... gets +X/+X, where X is that creature's power": a different number for each.
     if ((step.op === 'pump' || step.op === 'counters') && around.eachIt && own.includes('"stat"') && /"of":\{"t":"it"[,}]/.test(own)) return byHand(step);
     const next = { ...(out as unknown as Rec) };
-    for (const k of NESTED) {
+    for (const k of INNER) {
       const e = next[k];
       if (!isRec(e) || !Array.isArray(e.steps)) continue;
       const after = k === 'ifYouDo' && step.op === 'may' && oneSacrifice(step.body);

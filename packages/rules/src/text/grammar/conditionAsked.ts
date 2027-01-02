@@ -3,19 +3,15 @@
 import { RING_BEARER_YOURS } from './tempting.js';
 import type { ConditionIR, ObjectFilter, Ref } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, opt, number, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, map, opt, number, seq, word, basePT } from './kit.js';
 import { quantityPhrase } from './quantity.js';
 import { keywordName } from './vocab.js';
+import { IT, SELF } from './referents.js';
 
-const SELF: Ref = { t: 'self' };
-const IT: Ref = { t: 'it' };
 const it: P<Ref> = map(alt(word('it', 'he', 'she'), lit('that (creature|permanent|spell|artifact|land)')), () => IT);
 const not = (cond: ConditionIR): ConditionIR => ({ c: 'not', cond });
 const isIt = (filter: ObjectFilter): ConditionIR => ({ c: 'is', what: IT, filter });
 const more = (stat: 'power' | 'toughness'): ConditionIR => ({ c: 'compare', a: { stat, of: IT }, cmp: '>', b: { stat, of: SELF } });
-
-/** "1/1" of "that creature is 1/1". */
-const size: P<[number, number]> = tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] : null));
 
 /** "If its power is greater than ~'s power or its toughness is greater than ~'s toughness": read whole before the half of it that is a condition too. */
 export const largerThanSource: P<ConditionIR> = map(seq(alt<P<unknown>[]>(word('its'), lit("that creature's")), lit("power is greater than ~ 's power or"), alt<P<unknown>[]>(word('its'), lit("that creature's")), lit("toughness is greater than ~ 's toughness")), () => ({ c: 'any', conds: [more('power'), more('toughness')] }));
@@ -27,7 +23,7 @@ export const askedConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(alt(lit("it's not that player's turn"), lit("it isn't that player's turn")), () => ({ c: 'forPlayer', who: 'thatPlayer', cond: not({ c: 'theirTurn' }) })),
   // "Whenever you cast a spell, if that spell was kicked" (CR 702.33d).
   map(alt(lit('that spell was kicked'), lit('that creature was kicked')), () => isIt({ trait: { kicked: true } })),
-  map(seq(it, word('is', 'was'), size), ([, , [p, n]]) => isIt({ power: ['=', p], toughness: ['=', n] })),
+  map(seq(it, word('is', 'was'), basePT), ([, , [p, n]]) => isIt({ power: ['=', p], toughness: ['=', n] })),
   // "Target creature an opponent controls gets -2/-2 until end of turn if that opponent controls no other creatures" (CR 608.2c).
   map(alt(lit('that opponent controls no other creatures'), lit('its controller controls no other creatures')), () => isIt({ trait: { only: { types: ['creature'] } } })),
   // "If it's attacking a battle" (CR 310.5), "if you or a player you're attacking has the initiative" (CR 508.1b, 727.1).

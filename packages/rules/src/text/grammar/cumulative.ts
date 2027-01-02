@@ -1,10 +1,9 @@
 // Cumulative upkeep paid by something done for an opponent (CR 702.24a).
 import type { EffectIR, ObjectFilter, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lit, map, number, seq, word } from './kit.js';
 import { tokenPhrase } from './token.js';
 
-type Steps = StepIR[];
 const FOES: ObjectFilter = { types: ['creature'], controller: 'opponent' };
 /** "Cumulative upkeep—An opponent gains 1 life" (CR 702.24a): done once for each age counter, for an opponent chosen each time; with nobody it can be done for, it goes. */
 export const cumulativeDone: P<Steps> = map(seq(lit('pay the cumulative upkeep by this :'), alt<P<EffectIR>[]>(

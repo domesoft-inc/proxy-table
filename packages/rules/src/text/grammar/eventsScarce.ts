@@ -5,9 +5,8 @@ import type { Comparison, ObjectFilter, TriggerIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { attachedSubject, kindOf, subject, whoseWord } from './trigger.js';
+import { attachedSubject, kindOf, SELF, subject, whoseWord } from './trigger.js';
 
-const SELF: ObjectFilter = { nameIsSelf: true };
 const FIRST: [Comparison, number] = ['=', 1];
 const one = alt(attachedSubject, map(subject, (f) => ({ filter: f })));
 /** Kinds of spell, without the stack they are on: "noncreature spell". */

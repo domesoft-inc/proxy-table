@@ -17,8 +17,8 @@
 // copy of" is read in becomeCopy.ts, "enter as a copy of" in enterCopy.ts.)
 import type { AbilityIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR, TriggerIR } from '../../ir.js';
 import type { CardType, Modification } from '../../state.js';
-import type { P } from './kit.js';
-import { alt, lazy, lit, longest, many, map, not, opt, punct, seq, tok, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { alt, lazy, lit, longest, many, map, not, opt, punct, seq, tok, word, andBetween } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount } from './quantity.js';
 import { counterKind } from './counterWords.js';
@@ -28,8 +28,6 @@ import { player } from './player.js';
 import { objectRef, target } from './target.js';
 import { besidesTypes, colorWord, subtypeWord } from './vocab.js';
 import { clause, granted } from './effect.js';
-
-type Steps = StepIR[];
 
 // ---------------------------------------------------------------------------------------------
 // Copying a spell
@@ -314,7 +312,7 @@ export const sizedAsWell: P<Modification[]> = map(
   ]),
 );
 
-const exceptions: P<Modification[]> = map(many(alt<P<Modification[]>[]>(sizedAsWell, numbered, map(exception, (m) => [m])), alt(seq(punct(','), word('and')), word('and'), punct(',')), 1), (l) => l.flat());
+const exceptions: P<Modification[]> = map(many(alt<P<Modification[]>[]>(sizedAsWell, numbered, map(exception, (m) => [m])), andBetween, 1), (l) => l.flat());
 
 /** Of the copy of a spell, also "the copy is red" (CR 105.3). */
 const spellExceptions: P<Modification[]> = alt(exceptions, map(seq(lit('the copy is'), colorWord), ([, c]): Modification[] => [{ k: 'setColors', colors: [c] }]));

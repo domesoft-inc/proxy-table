@@ -5,16 +5,15 @@
 import type { EventFilter, ObjectFilter, Quantity, ReplacementIR } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, comma, lazy, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { asLongAs } from './condition.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { counterKind } from './counterWords.js';
 import { equalTo, whereX } from './quantity.js';
-import { CARD_TYPES, colorWord, subtype } from './vocab.js';
+import { CARD_TYPES, colorWord, combatOnly, subtype } from './vocab.js';
 import { staticAmount } from './staticMore.js';
 
 type Rep = ReplacementIR;
-const comma = opt(punct(','));
 const typeWord: P<CardType> = tok((tk) => (tk.k === 'word' ? CARD_TYPES.find((t) => t === tk.w) ?? null : null));
 /** "red", "artifact", "Giant": one thing said of a source. */
 export const eachKind: P<ObjectFilter> = alt<P<ObjectFilter>[]>(map(colorWord, (c) => ({ colors: [c] })), map(typeWord, (t) => ({ types: [t] })), map(subtype, (s) => (s.plural ? null : { subtypes: [s.subtype] })));
@@ -32,7 +31,8 @@ const oneThing: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(seq(word('another'), filterPhrase), ([, f]) => (f.plural ? null : sortFilter({ ...f.f, other: true as const }))),
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural ? null : f.f)),
 );
-const there = (f: ObjectFilter): boolean => f.zone === undefined || f.zone === 'battlefield';
+/** On the battlefield, or nothing said of where (CR 109.2). */
+export const onBoard = (f: ObjectFilter): boolean => f.zone === undefined || f.zone === 'battlefield';
 export const recipient: P<Recipient> = alt<P<Recipient>[]>(
   map(alt(lit('a permanent or player'), lit('a permanent or a player')), (): Recipient => ({})),
   map(lit('a player'), (): Recipient => ({ recipient: 'player' })),
@@ -42,12 +42,12 @@ export const recipient: P<Recipient> = alt<P<Recipient>[]>(
   map(alt(lit('an opponent or a permanent an opponent controls'), lit('an opponent or a permanent an opponent controlled'), lit('an opponent or permanent they control')), (): Recipient => ({ theirSide: true })),
   map(lit('an opponent'), (): Recipient => ({ player: 'eachOpponent' })),
   // "you or a permanent you control", "you or a Hero you control".
-  map(seq(lit('you or'), oneThing), ([, f]) => (f.controller === 'you' && there(f) ? { what: f, orYou: true as const } : null)),
+  map(seq(lit('you or'), oneThing), ([, f]) => (f.controller === 'you' && onBoard(f) ? { what: f, orYou: true as const } : null)),
   map(word('you'), (): Recipient => ({ player: 'you' })),
   map(lit('a permanent'), (): Recipient => ({ recipient: 'permanent' })),
   map(lit('~'), (): Recipient => ({ what: 'self' })),
   wearer,
-  map(oneThing, (f) => (there(f) ? { what: f } : null)),
+  map(oneThing, (f) => (onBoard(f) ? { what: f } : null)),
 );
 
 const thatOne = alt(lit('that permanent or player'), lit('that player or permanent'), lit('that player'), lit('that permanent'), lit('that creature'), lit('that opponent'), word('you'), lit('~'));
@@ -67,7 +67,6 @@ export const dealsInstead: P<Changed> = alt<P<Changed>[]>(
   map(seq(lit('it deals'), how, opt(seq(word('to'), thatOne)), word('instead')), ([, m]) => m),
   map(seq(lit('instead it deals'), how, opt(seq(word('to'), thatOne))), ([, m]) => m),
 );
-const combatOnly: P<boolean | undefined> = map(opt(word('combat', 'noncombat')), (w) => (w === undefined ? undefined : w === 'combat'));
 const inCombat = (c: boolean | undefined): Pick<EventFilter, 'combat'> => (c === undefined ? {} : { combat: c });
 
 const wouldDeal = seq(word('if'), alt<P<ObjectFilter | 'self'>[]>(map(lit('~'), () => 'self' as const), aSource, oneThing), lit('would deal'), combatOnly, word('damage'), opt(seq(word('to'), recipient)), comma);
@@ -95,7 +94,7 @@ const forLife: P<Rep> = map(seq(wouldBeDealt, comma, lit('prevent that damage'),
 const toItself: P<Rep> = map(seq(word('all'), lazy(() => combatOnly), lit('damage that would be dealt to you'), opt(lit('and other permanents you control')), opt(lazy(() => bySome)), lit('is dealt to ~ instead')), ([, c, , more, by]): Rep =>
   ({ event: 'damage', match: more === undefined ? { recipient: 'player', player: 'you', ...inCombat(c), ...(by ? { source: by } : {}) } : { ...inCombat(c), ...(by ? { source: by } : {}), what: { controller: 'you' }, orYou: true }, apply: { k: 'redirect', to: 'self' } }));
 
-const many_: P<ObjectFilter> = map(filterPhrase, (f) => (f.plural && there(f.f) ? f.f : null));
+const many_: P<ObjectFilter> = map(filterPhrase, (f) => (f.plural && onBoard(f.f) ? f.f : null));
 const spells = (f: ObjectFilter): boolean => f.zone === 'stack' && Object.keys(f).every((k) => k === 'zone' || k === 'types' || k === 'colors' || k === 'anyOf' || k === 'controller');
 const facing = (f: ObjectFilter): ObjectFilter => ({ types: ['creature'], ...f, inCombatWith: { t: 'self' } });
 /** "By creatures", "by artifacts", "by unblocked creatures", "by instant and sorcery spells", "by creatures it's blocking". */
@@ -107,7 +106,7 @@ const bySome: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(seq(word('by'), lazy(() => eachKind), word('sources')), ([, f]) => f),
   map(lit('by sources of the chosen color'), () => ({ chosenColor: true as const })),
   map(lit('by sources with the chosen name'), () => ({ chosenName: true as const })),
-  map(seq(word('by'), filterPhrase), ([, f]) => (f.plural && (spells(f.f) || (there(f.f) && f.f.types?.length === 1)) ? f.f : null)),
+  map(seq(word('by'), filterPhrase), ([, f]) => (f.plural && (spells(f.f) || (onBoard(f.f) && f.f.types?.length === 1)) ? f.f : null)),
 );
 const prevented = (match: EventFilter, combat: boolean | undefined): Rep => ({ event: 'damage', match: { ...inCombat(combat), ...match }, apply: { k: 'prevent', n: 'all' } });
 /** "Prevent all noncombat damage that would be dealt to you and other permanents you control (by sources your opponents control)", "... dealt to and dealt by ~" (CR 615.1a). */

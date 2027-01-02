@@ -6,11 +6,11 @@ import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { eitherPay } from './offers.js';
+import { IT } from './referents.js';
 
-const IT: Ref = { t: 'it' };
-type Said = { f: ObjectFilter; plural?: boolean };
+export type Said = { f: ObjectFilter; plural?: boolean };
 /** Permanents with nobody said to control them, or null. */
-const loose = (f: Said): ObjectFilter | null => (f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : f.f);
+export const loose = (f: Said): ObjectFilter | null => (f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : f.f);
 
 
 const whoseOnes: P<PlayerRef> = alt<P<PlayerRef>[]>(

@@ -5,8 +5,8 @@
 //  - "Each opponent exiles cards from the top of their library until they exile a nonland card. You
 //    may cast any number of spells from among those nonland cards without paying their mana costs."
 import type { StepIR } from '../../ir.js';
-import { alt, lit, map, number, opt, punct, seq, word, type P } from './kit.js';
-import { goes, stop, untilRest, untilStep, untilWhat } from './library.js';
+import { alt, lit, map, number, opt, punct, seq, word, type P, stop } from './kit.js';
+import { goes, untilRest, untilStep, untilWhat } from './library.js';
 import { nameSaid } from './searchTheirs.js';
 import { amount } from './quantity.js';
 

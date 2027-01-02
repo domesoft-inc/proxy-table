@@ -306,6 +306,12 @@ export function phraseText(t: readonly Token[], from: number, to: number): strin
 
 export const target: P<Ref> = map(targetReq, (r) => ({ t: 'target' as const, i: 0, req: r }));
 
+export type Aimed = Extract<Ref, { t: 'target' }>;
+/** The same target said again. */
+export const sameAim = (r: Aimed): Ref => ({ ...r, i: SAME_AIM });
+/** "target creature": one object, no more and no fewer. */
+export const oneTarget: P<Aimed> = map(lazy(() => target), (r) => (r.t === 'target' && r.req.what === 'object' && r.req.max === 1 && r.req.min === 1 ? r : null));
+
 /** "it", "that creature", "them": what the trigger or the previous instruction was about. */
 /**
  * "Choose any number of target creatures. Each of those creatures gains persist": every one of them. Not where the

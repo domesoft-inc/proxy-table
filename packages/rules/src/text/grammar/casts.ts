@@ -19,8 +19,8 @@ import type { ConditionIR, CostIR, CostPart, ObjectFilter, Quantity, Ref, RuleMo
 import { keywordAbility } from '../../ir.js';
 import { leaveForKind } from './leaveForKind.js';
 import { colorWord } from './vocab.js';
-import type { P } from './kit.js';
-import { ahead, alt, end, lazy, lit, many, map, opt, punct, not, number, seq, tok, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { ahead, alt, end, lazy, lit, many, map, opt, punct, not, number, seq, tok, word, dash, breakWord } from './kit.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
 import { cost, manaRun } from './cost.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
@@ -28,15 +28,15 @@ import { oneExiled } from './linked.js';
 import type { KeywordRead } from './keyword.js';
 import { forEach, withForEach, amount, equalTo } from './quantity.js';
 import { counterKind } from './counterWords.js';
-import { duration } from './duration.js';
+import { duration, forThisTurn } from './duration.js';
 import { aimedCard, objectRef, target } from './target.js';
 import { castCommander, castEachMilled, castMilled } from './aside.js';
+import { IT } from './referents.js';
+import { withoutZone } from './otherPlayers.js';
 
-type Steps = StepIR[];
 type Dur = 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'whileSource' | 'whileYouControlSource';
 interface StaticRead { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' | 'graveyard' }
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
-const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 const thisSpell = alt(lit('~'), lit('this spell'), lit('this card'));
 
 /** "Spectacle {B}", "Escape—{G}{G}{U}{U}, Exile five other cards from your graveyard": the cost read whole or the line is not read. */
@@ -121,7 +121,7 @@ const plainAltCostOf: P<StaticRead> = map(seq(lit('you may'), alt<P<CostIR>[]>(m
 
 /** "Once each turn", "once during each of your turns": how often such a leave is good. */
 const howOften: P<{ once: true; ownTurn?: true }> = map(seq(alt(map(lit('once each turn'), () => false), map(lit('once during each of your turns'), () => true)), punct(',')), ([own]) => ({ once: true as const, ...(own ? { ownTurn: true as const } : {}) }));
-const freely = alt(lit('without paying its mana cost'), lit('without paying their mana costs'), lit('without paying their mana cost'));
+const unpaid = alt(lit('without paying its mana cost'), lit('without paying their mana costs'), lit('without paying their mana cost'));
 /** "a colorless spell you cast from your hand", "Dragon spells": what the leave is for, and from where they are cast. */
 const leaveFor: P<{ spells: ObjectFilter; from?: ZoneName[]; one: boolean }> = map(seq(opt(word('a', 'an')), alt(
   // "A noncreature or Robot spell": of either kind.
@@ -152,13 +152,12 @@ const altCostOf: P<StaticRead> = alt<P<StaticRead>[]>(
   // "Once each turn, you may pay {0} rather than pay the mana cost for a spell you cast from exile" (CR 118.9, 601.2a).
   map(seq(howOften, lit('you may pay'), manaRun, lit('rather than pay the mana cost for'), leaveFor), ([often, , mana, , f]) => leave(often, f, { mana, parts: [] })),
   // "You may cast Dragon spells without paying their mana costs", "once during each of your turns, you may cast a noncreature spell from your hand without paying its mana cost".
-  map(seq(opt(howOften), lit('you may cast'), leaveFor, freely), ([often, , f]) => leave(often, f, { parts: [] })),
+  map(seq(opt(howOften), lit('you may cast'), leaveFor, unpaid), ([often, , f]) => leave(often, f, { parts: [] })),
   map(lit('the first spell each player casts during each of their turns may be cast without paying its mana cost'), () => ({ mods: [rule({ k: 'altCostOf', who: 'eachPlayer', spells: {}, cost: { parts: [] }, ownTurn: true, firstOfTurn: true })] })),
   // "Any player may cast creature spells with mana value 3 or less without paying their mana costs and as though they had flash" (CR 118.9, 601.3b).
-  map(seq(lit('any player may cast'), leaveFor, freely, opt(lit('and as though they had flash'))), ([, f, , flash]) => (f.one || f.from ? null
+  map(seq(lit('any player may cast'), leaveFor, unpaid, opt(lit('and as though they had flash'))), ([, f, , flash]) => (f.one || f.from ? null
     : { mods: [rule({ k: 'altCostOf', who: 'eachPlayer', spells: f.spells, cost: { parts: [] } }), ...(flash === undefined ? [] : [rule({ k: 'flashFor', spells: f.spells, who: 'eachPlayer' })])] })),
 );
-const withoutZone = (f: ObjectFilter): ObjectFilter => { const { zone: _zone, ...rest } = f; return sortFilter(rest); };
 /** Whose hands are open. */
 const openHands: P<StaticRead> = map(alt(
   map(lit('your opponents play with their hands revealed'), () => 'eachOpponent' as const), map(lit('players play with their hands revealed'), () => 'eachPlayer' as const),
@@ -356,14 +355,13 @@ export const castSpellRules: P<StaticRead>[] = [
 // In effects
 // ---------------------------------------------------------------------------------------------
 
-const topCards: P<Quantity> = alt(
+export const topCards: P<Quantity> = alt(
   map(lit('the top card of your library'), () => 1 as Quantity),
   map(seq(lit('the top'), amount, lit('cards of your library')), ([, n]) => n),
 );
-const breakWord = alt(punct('.'), seq(punct(','), opt(word('then', 'and'))), word('then', 'and'));
 const thoseCards = alt(word('it', 'them'), lit('that card'), lit('those cards'));
 const dur: P<Dur> = alt(
-  map(alt(lit('this turn'), lit('until end of turn')), () => 'untilEOT' as const),
+  forThisTurn,
   // Through that turn's cleanup step (CR 611.2b, 514.2).
   map(lit('until the end of your next turn'), () => 'untilEndOfYourNextTurn' as const),
   map(lit('until your next turn'), () => 'untilYourNextTurn' as const),
@@ -371,8 +369,6 @@ const dur: P<Dur> = alt(
   map(lit('for as long as you control ~'), () => 'whileYouControlSource' as const),
   map(lit('for as long as ~ remains on the battlefield'), () => 'whileSource' as const),
 );
-const unpaid = alt(lit('without paying its mana cost'), lit('without paying their mana costs'), lit('without paying their mana cost'));
-const IT: Ref = { t: 'it' };
 /** Leave to cast it for that long; `play`: a land too, `free`: without paying, `anyMana`: with mana of any type. */
 const mayCast = (what: Ref, d: Dur | 'permanent', said: { play?: boolean; free?: boolean; anyMana?: boolean | 'color' | undefined; after?: 'exile' | 'bottom' | undefined }): Steps =>
   [{ op: 'mayCast', what, dur: d, ...(said.after ? { after: said.after } : {}), ...(said.play ? { play: true as const } : {}), ...(said.free ? { free: true as const } : {}), ...(said.anyMana ? { anyMana: said.anyMana } : {}) }];

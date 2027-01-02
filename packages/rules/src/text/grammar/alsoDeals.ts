@@ -1,10 +1,8 @@
 // "also" in front of "deals": a wording, not an instruction. effect.ts lists it among its clauses.
-import type { ConditionIR, EffectIR, StepIR } from '../../ir.js';
+import type { ConditionIR, EffectIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { clause } from './effect.js';
-
-type Steps = StepIR[];
 
 /**
  * "If this spell was kicked, that creature also deals damage ... to any target": "also" between

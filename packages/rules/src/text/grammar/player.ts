@@ -1,6 +1,6 @@
 // Players: "you", "each opponent", "target player", "defending player", "its controller"
 // (CR 102, 115.1, 506.2).
-import type { PlayerRef } from '../../ir.js';
+import type { PlayerRef, Ref } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, remembered, self, seq, word } from './kit.js';
 
@@ -65,6 +65,15 @@ export const player: P<PlayerRef> = remembered(alt<P<PlayerRef>[]>(
   map(lit('the promised opponent'), () => 'giftee' as const),
   map(lit('you'), () => 'you' as const),
 ));
+
+/** One player other than you, who can be told to look, to reveal or to discard, or whose library it is: never a group. */
+export const SOMEONE: readonly PlayerRef[] = ['thatPlayer', 'targetPlayer', 'targetOpponent', 'defendingPlayer', 'controllerOfIt', 'ownerOfIt'];
+/** A player as a reference: a target player is a target of the instruction (CR 115.1). */
+export const refOfPlayer = (p: PlayerRef): Ref => (p === 'targetPlayer' || p === 'targetOpponent'
+  ? { t: 'target', i: 0, req: { what: 'player', players: p === 'targetOpponent' ? 'opponent' : 'any', min: 1, max: 1, text: p === 'targetOpponent' ? 'target opponent' : 'target player' } }
+  : { t: 'player', p });
+/** "each player" or "each opponent", and nobody else. */
+export const everyone: P<'eachPlayer' | 'eachOpponent'> = alt(map(lit('each player'), () => 'eachPlayer' as const), map(lit('each opponent'), () => 'eachOpponent' as const));
 
 /** The canonical words for a player (explain.ts). */
 export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {

@@ -1,31 +1,22 @@
 // Whole instructions one to three spells print about cards with the same name as another (CR 201.2), cards of a library put onto the
 // battlefield face down (CR 701.40, 701.58), and what somebody else does with the cards they reveal.
 import type { NamesOf, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
-import { SAME_AIM } from '../../ir.js';
-import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { alt, dot, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { cardOnly } from './library.js';
 import { clause } from './effect.js';
 import { condition } from './condition.js';
-import { target } from './target.js';
+import { oneTarget, sameAim } from './target.js';
+import { ASIDE, GONE, IT } from './referents.js';
+import { kindOfCard } from './tailWhole.js';
 
-type Steps = StepIR[];
-type Aimed = Extract<Ref, { t: 'target' }>;
-const IT: Ref = { t: 'it' };
-const ASIDE: Ref = { t: 'aside' };
-const GONE: Ref = { t: 'result', of: 'exiled' };
-/** The same target said again. */
-const same = (r: Aimed): Ref => ({ ...r, i: SAME_AIM });
-const dot = seq(punct('.'), opt(word('then')), opt(punct(',')));
 const comma = seq(opt(punct(',')), opt(word('and', 'then')));
-const one: P<Aimed> = map(lazy(() => target), (r) => (r.t === 'target' && r.req.what === 'object' && r.req.max === 1 && r.req.min === 1 ? r : null));
 const who: P<'targetPlayer' | 'targetOpponent'> = alt(map(lit('target player'), () => 'targetPlayer' as const), map(lit('target opponent'), () => 'targetOpponent' as const));
 const order = alt(map(lit('in any order'), () => 'bottom' as const), map(lit('in a random order'), () => 'bottomRandom' as const));
 const restUnder = map(seq(lit('the rest on the bottom of your library'), order), ([, to]): StepIR => ({ op: 'putRest', to }));
-const oneCard: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural ? null : cardOnly(f.f)));
 /** "A creature card with the same name as that creature": what else it is. */
-const oneTwin: P<ObjectFilter> = map(oneCard, ({ sharesNameWith, ...f }) => (sharesNameWith?.t === 'it' ? f : null));
+const oneTwin: P<ObjectFilter> = map(kindOfCard, ({ sharesNameWith, ...f }) => (sharesNameWith?.t === 'it' ? f : null));
 const ofThem = alt(lit('of them'), lit('of those cards'));
 const thatShuffles = seq(opt(punct('.')), comma, lit('that player shuffles'));
 
@@ -60,7 +51,7 @@ const twins: P<Steps> = alt<P<Steps>[]>(
     (f.plural || f.f.controller !== undefined ? null : [{ op: 'searchTheirs', who: 'targetOpponent', filter: {}, to: 'battlefield', ...each({ t: 'each', filter: { ...f.f, controller: 'thatPlayer' } }) }])),
 );
 /** "Search your library and graveyard for a basic land card and a card named Brass Warden, reveal them, put them into your hand, then shuffle": both zones are searched (CR 701.23). */
-const severalFrom: P<Steps> = map(seq(lit('search your library and graveyard for'), oneCard, many(map(seq(punct(','), oneCard), ([, f]) => f)), opt(punct(',')), word('and'), oneCard, alt(punct(','), punct('.')), word('reveal'), alt(lit('them'), lit('those cards')), comma, lit('put them into your hand'), comma, word('shuffle')), ([, a, more, , , z]): Steps | null => {
+const severalFrom: P<Steps> = map(seq(lit('search your library and graveyard for'), kindOfCard, many(map(seq(punct(','), kindOfCard), ([, f]) => f)), opt(punct(',')), word('and'), kindOfCard, alt(punct(','), punct('.')), word('reveal'), alt(lit('them'), lit('those cards')), comma, lit('put them into your hand'), comma, word('shuffle')), ([, a, more, , , z]): Steps | null => {
   const oneOf = [a, ...more, z];
   return oneOf.some((f) => Object.keys(f).length === 0) ? null : [{ op: 'search', who: 'you', filter: { anyOf: oneOf }, oneOf, to: 'hand', n: oneOf.length, reveal: true, zones: ['graveyard', 'library'] }, { op: 'shuffle', who: 'you' }];
 });
@@ -91,21 +82,21 @@ const halfBack: P<Steps> = map(seq(word('choose'), who, dot, lit('return half th
     : [{ op: 'eachDoes', who: p, body: { steps: [{ op: 'chooses', who: 'you', filter, n: { half: { count: filter }, up: true }, any: true }, { op: 'returnToHand', what: IT }] } }];
 });
 /** "Counter target instant or sorcery spell. Its controller reveals cards from the top of their library until they reveal an instant or sorcery card. That player may cast that card without paying its mana cost. Then the player shuffles" (CR 608.2g). */
-const castsNext: P<Steps> = map(seq(word('counter'), one, dot, lit('its controller reveals cards from the top of their library until they reveal'), oneCard, dot, lit('that player may cast that card without paying its mana cost'), dot, lit('(the|that) player shuffles')), ([, what, , , until]): Steps | null =>
+const castsNext: P<Steps> = map(seq(word('counter'), oneTarget, dot, lit('its controller reveals cards from the top of their library until they reveal'), kindOfCard, dot, lit('that player may cast that card without paying its mana cost'), dot, lit('(the|that) player shuffles')), ([, what, , , until]): Steps | null =>
   (what.req.filter?.zone !== 'stack' ? null : [{ op: 'counter', what }, { op: 'eachDoes', who: 'controllerOfIt', body: { steps: [{ op: 'revealUntil', who: 'thatPlayer', until, to: 'aside', rest: 'aside' }, { op: 'castNow', what: IT, by: 'thatPlayer', free: true, optional: true }, { op: 'shuffle', who: 'thatPlayer' }] } }]));
 /** "Target permanent's controller sacrifices it. If the player does, they reveal cards from the top of their library until they reveal a permanent card that shares a card type with the sacrificed permanent, put that card onto the battlefield, then shuffle." */
 const wovenAnew: P<Steps> = map(seq(lit("target permanent's controller sacrifices it"), dot, lit('if (the|that) player does , they reveal cards from the top of their library until they reveal a permanent card that shares a card type with the sacrificed permanent , put that card onto the battlefield , then shuffle')), (): Steps => [
   { op: 'sacrifice', what: { t: 'target', i: 0, req: { what: 'object', filter: { zone: 'battlefield' }, min: 1, max: 1, text: 'target permanent' } }, byController: true },
   { op: 'if', cond: { c: 'result', of: 'sacrificed' }, then: { steps: [{ op: 'revealUntil', who: 'controllerOfIt', until: { not: { types: ['instant', 'sorcery'] }, sharesTypeWith: IT, cardTypes: true }, to: 'battlefield', rest: 'shuffle' }] } }]);
 /** "Return target permanent card in an opponent's graveyard to the battlefield under their control. When that permanent enters, return up to one target permanent card with equal or lesser mana value from your graveyard to the battlefield" (CR 603.12). */
-const oneForOne: P<Steps> = map(seq(word('return'), one, lit('to the battlefield under their control'), dot, lit("when that permanent enters , return up to one target permanent card with equal or lesser mana value from your graveyard to the battlefield")), ([, what]): Steps | null =>
+const oneForOne: P<Steps> = map(seq(word('return'), oneTarget, lit('to the battlefield under their control'), dot, lit("when that permanent enters , return up to one target permanent card with equal or lesser mana value from your graveyard to the battlefield")), ([, what]): Steps | null =>
   (what.req.filter?.zone !== 'graveyard' ? null : [{ op: 'may', who: 'you', must: true, body: { steps: [{ op: 'move', what, to: 'battlefield', under: 'owner' }] }, whenYouDo: { steps: [{ op: 'move', to: 'battlefield', under: 'you',
     what: { t: 'target', i: 0, req: { what: 'object', filter: sortFilter({ not: { types: ['instant', 'sorcery'] }, controller: 'you', zone: 'graveyard', manaValueVs: { cmp: '<=', n: { stat: 'manaValue', of: IT } } }), min: 0, max: 1, text: 'up to one target permanent card with equal or lesser mana value from your graveyard' } } }] } }]));
 /** "Look at the top X cards of your library, where X is the excess damage dealt this way. You may exile one of those cards. Put the rest on the bottom of your library in a random order. You may play the exiled card this turn" (CR 120.10). */
-const spoils: P<Steps> = map(seq(lit('~ deals'), number, lit('damage to'), one, dot, lit('look at the top x cards of your library , where x is the excess damage dealt this way'), dot, lit('you may exile one'), ofThem, dot, word('put'), restUnder, dot, lit('you may play the exiled card this turn')), ([, n, , to, , , , , , , , rest]): Steps =>
+const spoils: P<Steps> = map(seq(lit('~ deals'), number, lit('damage to'), oneTarget, dot, lit('look at the top x cards of your library , where x is the excess damage dealt this way'), dot, lit('you may exile one'), ofThem, dot, word('put'), restUnder, dot, lit('you may play the exiled card this turn')), ([, n, , to, , , , , , , , rest]): Steps =>
   [{ op: 'damage', n, to }, { op: 'look', who: 'you', zone: 'library', n: { result: 'excess' } as Quantity }, { op: 'chooses', who: 'you', filter: {}, n: 1, upTo: true, aside: true }, { op: 'exile', what: IT }, { op: 'mayCast', what: GONE, dur: 'untilEOT', play: true }, rest]);
 /** "Reveal cards from the top of your library until you reveal a nonland card. Put the revealed cards on the bottom of your library in a random order. When you reveal a nonland card this way, ~ deals damage equal to that card's mana value to any target" (CR 603.12). */
-const blast: P<Steps> = map(seq(lit('reveal cards from the top of your library until you reveal'), oneCard, dot, lit('put the revealed cards on the bottom of your library in a random order'), dot, lit('when you reveal'), oneCard, lit("this way , ~ deals damage equal to that card's mana value to any target")), ([, until, , , , , again]): Steps | null =>
+const blast: P<Steps> = map(seq(lit('reveal cards from the top of your library until you reveal'), kindOfCard, dot, lit('put the revealed cards on the bottom of your library in a random order'), dot, lit('when you reveal'), kindOfCard, lit("this way , ~ deals damage equal to that card's mana value to any target")), ([, until, , , , , again]): Steps | null =>
   (JSON.stringify(until) !== JSON.stringify(again) ? null : [{ op: 'may', who: 'you', must: true, body: { steps: [{ op: 'revealUntil', who: 'you', until, to: 'aside', rest: 'aside' }, { op: 'putRest', to: 'bottomRandom', itHit: true }] }, whenYouDo: { steps: [{ op: 'damage', n: { stat: 'manaValue', of: IT }, to: { t: 'target', i: 0, req: { what: 'any', min: 1, max: 1, text: 'any target' } } }] } }]));
 /** "Exile the top X cards of your library. You may cast an instant or sorcery spell with mana value X or less from among them without paying its mana cost. Then put the exiled instant and sorcery cards that weren't cast this way into your hand and the rest on the bottom ..." */
 const vortex: P<Steps> = map(seq(lit('exile the top x cards of your library'), dot, lit('you may cast an instant or sorcery spell with mana value x or less from among them without paying its mana cost'), dot, lit("put the exiled instant and sorcery cards that weren't cast this way into your hand and"), restUnder), ([, , , , , rest]): Steps => {
@@ -117,8 +108,8 @@ const vortex: P<Steps> = map(seq(lit('exile the top x cards of your library'), d
 const nextCombat: P<Steps> = map(seq(lit('at the beginning of the next combat phase this turn'), punct(','), lazy(() => clause)), ([, , steps]): Steps => [{ op: 'delayed', when: { ev: 'step', step: 'beginCombat', whose: 'each' }, body: { steps }, dur: 'untilEOT', once: true }]);
 
 /** "Gain control of target creature until end of turn. If you control a Villain with greater mana value than that creature, gain control of that creature until the end of your next turn instead." */
-const holdsLonger: P<Steps> = map(seq(lit('gain control of'), one, lit('until end of turn'), dot, word('if'), lazy(() => condition), punct(','), lit('gain control of that creature until the end of your next turn instead')), ([, what, , , , cond]): Steps =>
-  [{ op: 'aim', what }, { op: 'if', cond, then: { steps: [{ op: 'control', what: same(what), dur: 'untilEndOfYourNextTurn' }] }, otherwise: { steps: [{ op: 'control', what: same(what), dur: 'untilEOT' }] } }]);
+const holdsLonger: P<Steps> = map(seq(lit('gain control of'), oneTarget, lit('until end of turn'), dot, word('if'), lazy(() => condition), punct(','), lit('gain control of that creature until the end of your next turn instead')), ([, what, , , , cond]): Steps =>
+  [{ op: 'aim', what }, { op: 'if', cond, then: { steps: [{ op: 'control', what: sameAim(what), dur: 'untilEndOfYourNextTurn' }] }, otherwise: { steps: [{ op: 'control', what: sameAim(what), dur: 'untilEOT' }] } }]);
 
 /** Those that run over a full stop, and single ones (effect.ts acrossSentences). */
 export const wholeNames: P<Steps> = alt<P<Steps>[]>(handAndRest, yardAndRest, zombieEach, twins, severalFrom, faceDown, handAndTop, eachOther, halfBack, castsNext, wovenAnew, oneForOne, spoils, blast, vortex, holdsLonger);

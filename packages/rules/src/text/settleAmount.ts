@@ -5,7 +5,7 @@
 // read, and the line is left to the players.
 import { countsMoved } from '../ir.js';
 import type { EffectIR, Quantity, StepIR, TriggerIR } from '../ir.js';
-import { ownWords } from './settleCast.js';
+import { ownWords, INNER } from './settleCast.js';
 import type { AbilityBody } from './templates/table.js';
 
 /** Trigger events whose facts carry an amount. */
@@ -21,8 +21,6 @@ export function carriesAmount(w: TriggerIR): boolean {
 
 /** A delayed trigger's own event (CR 603.7): the same. */
 const laterCarries = (w: TriggerIR): boolean => [w, ...(w.or ?? [])].every(carriesAmount);
-
-const INNER = ['body', 'ifYouDo', 'whenYouDo', 'ifYouDont', 'win', 'lose', 'then', 'otherwise'] as const;
 
 /** Parts of an instruction with instructions, or whole abilities, of their own: judged as they are. */
 const OTHERS: ReadonlySet<string> = new Set([...INNER, 'modes', 'abilities', 'ability', 'spec', 'whenSpent', 'except']);

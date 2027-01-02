@@ -17,6 +17,7 @@ import { SAME_LOYAL } from './sameWordsLoyal.js';
 import { SAME_SWEEP } from './sameWordsSweep.js';
 import { SAME_TAIL } from './sameWordsTail.js';
 import { SAME_AS_TOO } from './sameWordsTriggers.js';
+import { cap } from './grammar/vocab.js';
 
 /**
  * Spree and tiered (CR 702.172, 702.183) say in one word what is otherwise written "choose ... and
@@ -808,8 +809,6 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(Exile the top [a-z]+ cards of your library\. Put all (?:[a-z]+ )?cards) from among them onto the battlefield\.$/gm, '$1 exiled this way onto the battlefield.'],
   ...PLAYED_WORDS,
 ];
-
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * "As long as a creature card with flying is in a graveyard, ~ has flying. The same is true for fear, first strike,

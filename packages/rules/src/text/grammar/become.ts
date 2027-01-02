@@ -13,29 +13,26 @@
 //  - "with base power and toughness 3/3" and "becomes a 3/3 ...": layer 7b (CR 613.4b).
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, BecomeMod, Duration, KeywordId, Quantity, Ref, StaticIR, StepIR } from '../../ir.js';
-import { LANDWALKS } from './vocab.js';
+import { KNOWN_LOWER, LANDWALKS } from './vocab.js';
 import { ARTIFACT_SUBTYPES, BASIC_LAND_MANA, keywordAbility, LAND_SUBTYPES, OTHER_SUBTYPES } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import type { Token } from '../lexer.js';
-import type { P, ParseCtx } from './kit.js';
-import { alt, lazy, lit, longest, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
+import type { P, ParseCtx, Steps } from './kit.js';
+import { alt, andBetween, basePT, lazy, lit, longest, many, map, not, number, opt, punct, quoted, seq, tok, word } from './kit.js';
 import { duration } from './duration.js';
 import { tokenName } from './token.js';
 import type { KeywordRead } from './keyword.js';
 import { betweenNon, filterPhrase } from './filter.js';
 import { keywordItems, keywordList } from './keyword.js';
 import { itRef, objectRef } from './target.js';
-import { CARD_TYPES, KNOWN_SUBTYPES, besidesTypes, colorWord, keywordName, PLAIN_KEYWORDS, singular, subtype, subtypeWord } from './vocab.js';
+import { CARD_TYPES, besidesTypes, colorWord, keywordName, PLAIN_KEYWORDS, singular, subtype, subtypeWord } from './vocab.js';
 
-type Steps = StepIR[];
 type Affected = Extract<StaticIR, { layer: unknown }>['affected'];
 
 // ---------------------------------------------------------------------------------------------
 // What it becomes
 // ---------------------------------------------------------------------------------------------
 
-/** "3/3" as a base power and toughness: plain numbers, no sign. */
-const basePT: P<[number, number]> = tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] : null));
 /** The same, or "X/X" with a "where X is ..." to say what X is (CR 107.3). */
 const sizePT: P<[Quantity, Quantity]> = alt<P<[Quantity, Quantity]>[]>(basePT,
   // "Each equal to X plus 1" (CR 107.3).
@@ -49,7 +46,7 @@ const colorList: P<Color[]> = (t, i, c) => {
   const out = [first.v];
   let at = first.i;
   for (;;) {
-    const next = seq(alt(seq(punct(','), word('and')), punct(','), word('and')), colorWord)(t, at, c);
+    const next = seq(andBetween, colorWord)(t, at, c);
     if (!next) break;
     out.push(next.v[1]);
     at = next.i;
@@ -63,8 +60,6 @@ export const typeWord: P<CardType> = tok((tk) => {
   const w = singular(tk.w).w as CardType;
   return CARD_TYPES.includes(w) && w !== 'instant' && w !== 'sorcery' ? w : null;
 });
-
-const KNOWN = new Set(KNOWN_SUBTYPES.map((s) => s.toLowerCase()));
 
 interface Spec {
   article: boolean;
@@ -108,7 +103,7 @@ const allTypes = alt(lit('and all creature types'), lit('with all creature types
 /** "that's still a land", in the same sentence (CR 205.1b). */
 const stillHere = seq(alt(lit("that's"), lit('that is'), lit("that're"), lit('that are')), word('still'), opt(word('a', 'an')), word('land', 'lands'));
 
-const QUOTED = seq(alt(lit('and gains'), word('with', 'and')), tok((tk) => (tk.k === 'quote' ? tk.text : null)));
+const QUOTED = seq(alt(lit('and gains'), word('with', 'and')), quoted);
 /** 'with "Whenever this creature attacks, ..."' or, after keywords, 'and "..."': read as abilities of what it becomes; one that is not read whole is not read at all. */
 const withQuoted: P<AbilityIR[]> = (t, i, c) => {
   const r = QUOTED(t, i, c);
@@ -137,7 +132,7 @@ const spec: P<Spec> = (t, i, c) => {
     const r = subtypeWord(c.ownSubtypes)(t, at, c);
     if (!r) break;
     const lower = r.v.subtype.toLowerCase();
-    if (!KNOWN.has(lower) && !c.ownSubtypes.some((s) => s.toLowerCase() === lower)) known = false;
+    if (!KNOWN_LOWER.has(lower) && !c.ownSubtypes.some((s) => s.toLowerCase() === lower)) known = false;
     subtypes.push(r.v.subtype);
     at = r.i;
   }
@@ -232,7 +227,7 @@ const losesAll: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all abiliti
 const losesLand: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all land types and abilities')), (): BecomeMod[] =>
   [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [], landTypes: true } }, { layer: '6', modify: { k: 'removeAbilities', which: 'all' } }]);
 /** Any keyword can be lost, also one that says more: every protection, every ward (CR 613.1f). */
-const lostKeywords: P<KeywordId[]> = map(many(keywordName, alt(seq(punct(','), word('and')), punct(','), word('and')), 1), (ks) => (ks.every((k) => PLAIN_KEYWORDS.has(k) || k === 'flanking' || k === 'protection' || k === 'ward') ? ks : null));
+const lostKeywords: P<KeywordId[]> = map(many(keywordName, andBetween, 1), (ks) => (ks.every((k) => PLAIN_KEYWORDS.has(k) || k === 'flanking' || k === 'protection' || k === 'ward') ? ks : null));
 /** "loses all landwalk abilities" (CR 702.14a). */
 const losesLandwalk: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lit('all landwalk abilities')), () => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: [...LANDWALKS] } }]);
 const losesKeywords: P<BecomeMod[]> = map(seq(word('lose', 'loses'), lostKeywords), ([, ks]) => [{ layer: '6' as const, modify: { k: 'removeAbilities' as const, which: ks } }]);
@@ -279,8 +274,6 @@ const part = (still: boolean): P<BecomeMod[]> => longest(
 /** A sentence that only gives keywords is a grant (StepIR grant), not a become. */
 const notOnlyGains = (mods: BecomeMod[]): BecomeMod[] | null => (mods.every((m) => m.modify.k === 'addAbilities') ? null : mods);
 
-const joiner = alt(seq(punct(','), word('and')), word('and'), punct(','));
-
 /** One or more parts joined by "and" and commas. */
 const partsWith = (one: P<BecomeMod[]>): P<BecomeMod[]> => (t, i, c) => {
   const first = one(t, i, c);
@@ -288,7 +281,7 @@ const partsWith = (one: P<BecomeMod[]>): P<BecomeMod[]> => (t, i, c) => {
   const mods = [...first.v];
   let at = first.i;
   for (;;) {
-    const j = joiner(t, at, c);
+    const j = andBetween(t, at, c);
     if (!j) break;
     const next = one(t, j.i, c);
     if (!next) break;
@@ -319,7 +312,7 @@ const ofChoice: P<BecomeMod[]> = map(seq(word('become', 'becomes'), alt<P<Become
   // "Every basic land type in addition to their other types" (CR 305.7).
   map(seq(lit('every basic land type'), keepsOthers), ([, also]): BecomeMod | null => (also ? { layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: Object.keys(BASIC_LAND_MANA) } } : null)),
   map(seq(basicLandType, word('or'), basicLandType), ([a, , b]) => landTypeMod(null, [a, b], false)),
-  map(seq(basicLandType, not(alt(inAddition, joiner))), ([a]) => landTypeMod(a, undefined, false)),
+  map(seq(basicLandType, not(alt(inAddition, andBetween))), ([a]) => landTypeMod(a, undefined, false)),
 )), ([, m]) => [m]);
 /** Whether what is said of land types is said of lands, and a choice of permanents on the battlefield (a spell has no such effect here). */
 function fitsChoice(what: Ref, mods: readonly BecomeMod[]): boolean {
@@ -350,7 +343,7 @@ const said = (still: boolean): P<Steps> => alt<P<Steps>[]>(
 
 /** "Creatures your opponents control get -4/-0 and lose all abilities until end of turn": a pump (layer 7c) and the rest, of the same objects. */
 const pumpAnd: P<Steps> = map(
-  seq(objectRef, each_, word('get', 'gets'), ptChange, joiner, map(partsWith(alt(ofChoice, part(false))), notOnlyGains), duration),
+  seq(objectRef, each_, word('get', 'gets'), ptChange, andBetween, map(partsWith(alt(ofChoice, part(false))), notOnlyGains), duration),
   ([what, , , [p, tg], , mods, dur]): Steps | null => !fitsChoice(what, mods) ? null : [{ op: 'pump', what, p, t: tg, dur }, become({ t: 'it' }, mods, dur)],
 );
 
@@ -486,7 +479,7 @@ const other = seq(lit('all other'), alt(
   map(lit('card types'), () => false),
 ));
 export const replacesAll = (verb: P<string>): P<BecomeMod[]> => map(
-  seq(verb, spec, opt(seq(joiner, gainsKeywords)), joiner, opt(word('it')), word('lose', 'loses'), other), ([, s, has, , , , [, abilities]]) => {
+  seq(verb, spec, opt(seq(andBetween, gainsKeywords)), andBetween, opt(word('it')), word('lose', 'loses'), other), ([, s, has, , , , [, abilities]]) => {
     if (s.keeps !== null || s.types.length === 0 || (s.subtypes.length === 0 && s.types.join() !== 'land') || s.every || s.legendary || s.named !== null) return null;
     // "A colorless land" with no land type named: a land keeps the ones it has (CR 205.1a).
     const out: BecomeMod[] = [{ layer: '4', modify: { k: 'setTypes', supertypes: null, types: s.types, subtypes: s.subtypes.length === 0 ? null : s.subtypes } }];

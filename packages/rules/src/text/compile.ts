@@ -8,7 +8,7 @@ import { ofGiver } from './settleGiver.js';
 import { thoseOfNothing } from './those.js';
 import { settleThat, strip as withoutNouns } from './settleThat.js';
 import { anchoredTo, chosenSentences, enterChoiceLine, expandAnchors, settleChoices } from './enterChoice.js';
-import type { CostSymbol, Card } from '@proxytable/shared';
+import type { CostSymbol, Card, Color } from '@proxytable/shared';
 import { parseManaCost } from '@proxytable/shared';
 import type { ObjectFilter, AbilityIR, AbilityOf, CompiledCard, CompiledFace, ConditionIR, Confidence, CostIR, CostPart, Designation, EffectIR, PlayerRef, Quantity, Ref, RuleModIR, Span, StepIR, TargetReq, TriggerIR } from '../ir.js';
 import { SACRIFICED } from './grammar/quantity.js';
@@ -33,7 +33,7 @@ import type { Piece } from './split.js';
 import { BULLET, MODE_HEADER, continues, splitAbilities, splitKeywordList } from './split.js';
 import type { TypoRule } from './typos.js';
 import type { P, ParseCtx } from './grammar/kit.js';
-import { alt, end, lit, many, map, opt, parseAll, punct, seq, whole, word } from './grammar/kit.js';
+import { alt, end, lit, many, map, opt, parseAll, PLAIN_CTX, punct, seq, whole, word } from './grammar/kit.js';
 import { cost as wholeCost, costPart, buildCost } from './grammar/cost.js';
 import { manaOfSource } from './grammar/conditionBoard.js';
 import { eventAnswers, eventIf, groupIf, narrowed } from './grammar/eventConditions.js';
@@ -55,8 +55,8 @@ import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
 import { inferZone } from './grammar/laterTimes.js';
-import { settleInstead } from './grammar/instead.js';
-import { RULES_WORDS } from './grammar/vocab.js';
+import { NOT_PLAIN, settleInstead } from './grammar/instead.js';
+import { cap, RULES_WORDS, COLOR_WORDS, BASIC_LAND_TYPES } from './grammar/vocab.js';
 import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
@@ -337,7 +337,7 @@ export function learnKeywords(cards: readonly Card[], base: KeywordBook = {}): K
       const action = explainedAction(piece.text, piece.reminders, book);
       if (action) { book[action.word] = action.def; continue; }
       const kw = inventedKeywordName(piece.text);
-      if (kw && !Object.hasOwn(book, kw.name) && readKnownKeyword(piece.text, PLAIN_CTX_FOR_LEARNING) === null) {
+      if (kw && !Object.hasOwn(book, kw.name) && readKnownKeyword(piece.text, PLAIN_CTX) === null) {
         book[kw.name] = piece.reminders.join(' ');
       }
     }
@@ -346,8 +346,6 @@ export function learnKeywords(cards: readonly Card[], base: KeywordBook = {}): K
   Object.defineProperty(book, BOOK_NAMES, { value: [...new Set([...poolNames(base), ...learnNames(cards)])].sort().join('\n'), enumerable: false, writable: true, configurable: true });
   return book;
 }
-
-const PLAIN_CTX_FOR_LEARNING: ParseCtx = { ownSubtypes: [], compileQuoted: () => [] };
 
 // ---------------------------------------------------------------------------------------------
 // Confidence (docs section 3.1)
@@ -825,10 +823,6 @@ function settleTargeter(body: AbilityBody): AbilityBody | null {
   };
   return { ...body, effect: fix(body.effect) as EffectIR } as AbilityBody;
 }
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** Instructions after which "If you can't, ..." asks a plain question: they do one thing, with no choice or branch of their own. */
-const NOT_PLAIN: readonly string[] = ['if', 'may', 'pay', 'modal', 'delayed', 'manual', 'flip', 'choosePlayer', 'chooses'];
 
 /** The target references of one instruction, by number; not those of abilities it hands out. */
 function targetRefsOf(s: StepIR): Ref[] {
@@ -1323,7 +1317,7 @@ const ONLY_MANA = /\s*Spend only (?:mana of (the chosen color) to activate this 
 /** Which mana pays, by those words. */
 function onlyMana(m: RegExpExecArray): CostIR['only'] {
   if (m[1] !== undefined) return { part: 'all', chosenColor: true };
-  const colors = [m[2], m[3]].flatMap((w) => (w === undefined ? [] : [({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' } as const)[w as 'white']]));
+  const colors = [m[2], m[3]].flatMap((w) => (w === undefined ? [] : [COLOR_WORDS[w] as Color]));
   return { part: 'x', colors };
 }
 function readActivated(printed: string, lexed: readonly Token[], colon: number, c: ParseCtx, modes: readonly string[]): AbilityBody | null {
@@ -1998,7 +1992,7 @@ function tapBonusOf(text: string, c: ParseCtx): Extract<RuleModIR, { k: 'tapBonu
   const filter = kindOf(f.f);
   if (!Object.keys(filter).every((k) => TAPPED_FIELDS.includes(k)) || !Object.keys(filter.not ?? {}).every((k) => TAPPED_FIELDS.includes(k))) return null;
   // "any type that permanent produced": the word is one for what was tapped.
-  if (m[9] !== undefined && !(m[9].toLowerCase() === 'permanent' || new RegExp('\\b' + m[9] + '$', 'i').test(said) || (m[9].toLowerCase() === 'land' && [...(filter.types ?? []), ...(filter.allTypes ?? [])].includes('land')) || (m[9].toLowerCase() === 'land' && (filter.subtypes ?? []).length > 0 && (filter.subtypes ?? []).every((x) => ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'].includes(x))))) return null;
+  if (m[9] !== undefined && !(m[9].toLowerCase() === 'permanent' || new RegExp('\\b' + m[9] + '$', 'i').test(said) || (m[9].toLowerCase() === 'land' && [...(filter.types ?? []), ...(filter.allTypes ?? [])].includes('land')) || (m[9].toLowerCase() === 'land' && (filter.subtypes ?? []).length > 0 && (filter.subtypes ?? []).every((x) => BASIC_LAND_TYPES.includes(x))))) return null;
   const chosen = /chosen/i.test(of);
   if (chosen !== (m[8]?.toLowerCase() === 'that color')) return null;
   if (/c\}/i.test(of)) return yours && m[7]?.toUpperCase() === '{C}' ? { k: 'tapBonus', on: 'yoursForC', add: ['C'], filter } : null;
@@ -2560,8 +2554,8 @@ function explainedAction(text: string, reminders: readonly string[], book: Keywo
   const word = said?.toLowerCase();
   if (word === undefined || Object.hasOwn(book, word) || KEYWORD_NAMES.includes(word) || RULES_WORDS.has(word)) return null;
   const def = reminders.join(' ');
-  if (!effectBody(word, lex(word), PLAIN_CTX_FOR_LEARNING).steps.every((s) => s.op === 'manual')) return null;
-  return readAction(def, word, PLAIN_CTX_FOR_LEARNING) === null ? null : { word, def };
+  if (!effectBody(word, lex(word), PLAIN_CTX).steps.every((s) => s.op === 'manual')) return null;
+  return readAction(def, word, PLAIN_CTX) === null ? null : { word, def };
 }
 
 /** The instructions of each invented keyword action, by book: read once, null when the explanation is no plain effect. */

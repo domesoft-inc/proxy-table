@@ -2,8 +2,7 @@
 // control would die, exile it instead", "If one or more tokens would be created under your
 // control, twice that many of those tokens are created instead".
 import type { Duration, ObjectFilter, Quantity, Ref, ReplacementIR, StepIR, TokenSpec } from '../ir.js';
-import { COLOR_NAMES } from './grammar/vocab.js';
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+import { cap, COLOR_NAMES, numberName } from './grammar/vocab.js';
 
 /** What explain.ts lends: its own words for descriptions, references, durations and tokens. */
 export interface ReplaceWords {
@@ -14,9 +13,6 @@ export interface ReplaceWords {
   token: (spec: TokenSpec, n: Quantity) => string;
   quantity: (q: Quantity) => string;
 }
-
-const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-const num = (n: number): string => NUMBERS[n] ?? String(n);
 
 /** "a red source you control": a description that has nothing but a colour, a controller and "another" is a source. */
 export function sourceText(f: ObjectFilter | 'self', w: ReplaceWords): string {
@@ -71,11 +67,11 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   if (r.event === 'zoneChange' && m.anywhere === 'enchanted' && a.k === 'moveInstead' && a.to === 'library') return "If a card would be put into enchanted player's graveyard from anywhere, it is revealed and put on the bottom of that player's library instead";
   if (r.event === 'zoneChange' && m.discardedBy === 'effect') return 'If an effect causes you to discard a card, discard it, but you may put it on top of your library instead of into your graveyard';
   if (r.event === 'zoneChange' && m.discardedBy && a.k === 'moveInstead')
-    return 'If a spell or ability an opponent controls causes you to discard ~, put it onto the battlefield' + (a.counters ? ' with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : '') + ' instead of putting it into your graveyard';
+    return 'If a spell or ability an opponent controls causes you to discard ~, put it onto the battlefield' + (a.counters ? ' with ' + (a.counters.n === 1 ? 'a' : numberName(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : '') + ' instead of putting it into your graveyard';
   if (r.event === 'zoneChange' && m.anywhere !== undefined && m.anywhere in whose) return 'If ' + whose[m.anywhere as keyof typeof whose] + ' from anywhere, ' + (a.k === 'moveInstead' && a.shuffle ? "reveal it and shuffle it into its owner's library instead" : 'exile it instead');
   if (r.event === 'zoneChange' && m.anywhere === 'opponent' && m.what !== undefined && m.what !== 'self') return 'If ' + thing(m.what, w) + " card not on the battlefield would be put into an opponent's graveyard, exile it instead";
   if (r.event === 'zoneChange' && m.anywhere !== undefined && a.k === 'moveInstead')
-    return 'If a card' + (m.anywhere === 'any' ? ' or token would be put into a graveyard' : " would be put into an opponent's graveyard") + ' from anywhere, ' + (a.counters ? 'instead exile it with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : 'exile it instead');
+    return 'If a card' + (m.anywhere === 'any' ? ' or token would be put into a graveyard' : " would be put into an opponent's graveyard") + ' from anywhere, ' + (a.counters ? 'instead exile it with ' + (a.counters.n === 1 ? 'a' : numberName(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : 'exile it instead');
   if (a.k === 'loseInstead' && a.draws) return 'If you would gain life, draw that many cards instead';
   if (a.k === 'loseInstead') return 'If an opponent would gain life, that player loses that much life instead';
   if (r.event === 'zoneChange' && m.what !== undefined && (a.k === 'moveInstead' || a.k === 'returnInstead')) {
@@ -83,7 +79,7 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     const head = once + thing(m.what, w) + ' would die, ';
     // "... instead exile that card and create a 2/2 black Zombie creature token": the token is part of what happens instead.
     if (a.k === 'moveInstead') return a.to !== 'exile' ? null : a.token ? head + 'instead exile that card and create ' + w.token(a.token, 1) : head + 'exile it instead' + (a.back ? ". Return it to the battlefield under its owner's control at the beginning of the next end step" : '');
-    return head + 'instead return it to the battlefield' + (a.tapped ? ' tapped' : '') + (a.counters ? ' with ' + (a.counters.n === 1 ? 'a' : num(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : '');
+    return head + 'instead return it to the battlefield' + (a.tapped ? ' tapped' : '') + (a.counters ? ' with ' + (a.counters.n === 1 ? 'a' : numberName(a.counters.n)) + ' ' + a.counters.kind + ' counter' + (a.counters.n === 1 ? '' : 's') + ' on it' : '');
   }
   if (r.event === 'token' && (a.k === 'change' || a.k === 'also')) {
     const head = 'If one or more ' + (m.what !== undefined && m.what !== 'self' ? w.many(m.what) : 'tokens') + ' would be created under your control, ';
@@ -102,10 +98,10 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
     const oneOfEach = kinds.length === a.tokens.length && a.tokens.every((t, i) => t.predefined === kinds[i]);
     return 'If you would create ' + w.a(m.what) + ', instead create ' + (oneOfEach ? 'one of each' : made.length <= 2 ? made.join(' and ') : made.slice(0, -1).join(', ') + ', and ' + made[made.length - 1]);
   }
-  if (r.event === 'counters' && a.k === 'change' && m.player === 'you' && m.counter === 'energy') return 'If you would get one or more {E}, you get ' + ((a.times ?? 1) === 2 ? 'twice that many' : 'that many plus ' + num(a.by as number)) + ' {E} instead';
-  if (r.event === 'counters' && a.k === 'change' && m.player === 'you') return 'If you would get one or more counters, you get ' + ((a.times ?? 1) === 2 ? 'twice that many' : 'that many plus ' + num(a.by as number)) + ' of each of those kinds of counters instead';
+  if (r.event === 'counters' && a.k === 'change' && m.player === 'you' && m.counter === 'energy') return 'If you would get one or more {E}, you get ' + ((a.times ?? 1) === 2 ? 'twice that many' : 'that many plus ' + numberName(a.by as number)) + ' {E} instead';
+  if (r.event === 'counters' && a.k === 'change' && m.player === 'you') return 'If you would get one or more counters, you get ' + ((a.times ?? 1) === 2 ? 'twice that many' : 'that many plus ' + numberName(a.by as number)) + ' of each of those kinds of counters instead';
   if (r.event === 'counters' && a.k === 'change' && m.what !== undefined && m.counter !== undefined) {
-    const n = (a.times ?? 1) === 2 ? 'twice that many' : 'that many plus ' + num(typeof a.by === 'number' ? a.by : 0);
+    const n = (a.times ?? 1) === 2 ? 'twice that many' : 'that many plus ' + numberName(typeof a.by === 'number' ? a.by : 0);
     return 'If one or more ' + m.counter + ' counters would be put on ' + thing(m.what, w) + ', ' + n + ' ' + m.counter + ' counters are put on it instead';
   }
   if (r.event === 'damage' && a.k === 'change') {
@@ -118,11 +114,11 @@ export function replacementMore(r: ReplacementIR, w: ReplaceWords): string | nul
   if (r.event === 'draw' && a.k === 'revealKindInstead') return 'If you would draw a card, you may instead choose land or nonland, reveal cards until you reveal one of that kind, and put it into your hand and the rest on the bottom';
   if (r.event === 'draw' && a.k === 'drawInstead') return 'If an opponent would draw a card' + (m.notStepDraw ? ' except the first one they draw in each of their draw steps' : '') + ', instead that player skips that draw and you draw a card';
   if (r.event === 'draw' && a.k === 'untapInstead') return 'If you would draw a card, you may untap ' + thing(a.filter, w) + ' instead';
-  if (r.event === 'drawing') return a.k === 'eachDrawsOne' ? 'If an opponent would draw two or more cards, instead you and that player each draw a card' : 'If you would draw one or more cards, you draw that many cards plus ' + num(a.k === 'change' ? a.by as number : 0) + ' instead';
-  if (r.event === 'draw' && a.k === 'change') return 'If you would draw a card' + (m.notStepDraw ? ' except the first one you draw in each of your draw steps' : '') + ', draw ' + num(a.times ?? 1) + ' cards instead';
+  if (r.event === 'drawing') return a.k === 'eachDrawsOne' ? 'If an opponent would draw two or more cards, instead you and that player each draw a card' : 'If you would draw one or more cards, you draw that many cards plus ' + numberName(a.k === 'change' ? a.by as number : 0) + ' instead';
+  if (r.event === 'draw' && a.k === 'change') return 'If you would draw a card' + (m.notStepDraw ? ' except the first one you draw in each of your draw steps' : '') + ', draw ' + numberName(a.times ?? 1) + ' cards instead';
   if (r.event === 'proliferate' && a.k === 'change') return 'If you would proliferate, proliferate twice instead';
-  if (r.event === 'scry' && a.k === 'change') return 'If you would scry a number of cards, scry that many cards plus ' + num(a.by as number) + ' instead';
-  if (r.event === 'surveil' && a.k === 'change') return 'You may look at an additional ' + num(a.by as number) + ' cards each time you surveil';
+  if (r.event === 'scry' && a.k === 'change') return 'If you would scry a number of cards, scry that many cards plus ' + numberName(a.by as number) + ' instead';
+  if (r.event === 'surveil' && a.k === 'change') return 'You may look at an additional ' + numberName(a.by as number) + ' cards each time you surveil';
   if (r.event === 'explore') return 'If a creature you control would explore, instead ' + (a.k === 'change' ? 'it explores, then it explores again' : 'you scry 1, then that creature explores');
   if (r.event === 'scry' && a.k === 'instead' && a.effect.steps[0]?.op === 'draw') return 'If you would scry a number of cards, draw that many cards instead';
   if (r.event === 'scry' && a.k === 'instead') {

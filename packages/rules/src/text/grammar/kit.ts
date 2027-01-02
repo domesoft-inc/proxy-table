@@ -34,6 +34,10 @@ export const PLAIN_CTX: ParseCtx = { ownSubtypes: [], compileQuoted: () => [] };
 export type Res<T> = { v: T; i: number } | null;
 export type P<T> = (toks: readonly Token[], i: number, c: ParseCtx) => Res<T>;
 type Out<X> = X extends P<infer U> ? U : never;
+/** The tokens a parser is given. */
+export type Toks = Parameters<P<unknown>>[0];
+/** What a rule for an instruction reads: the steps it stands for. */
+export type Steps = StepIR[];
 
 // What a parser can start with. Nearly every parser of a long choice fails on its first token, so a
 // choice asks beforehand which of its alternatives could read that token and calls only those. This
@@ -372,3 +376,27 @@ export function parseAll<T>(p: P<T>, toks: readonly Token[], c: ParseCtx = PLAIN
 
 /** A number: digits or a number word. */
 export const number: P<number> = starting(tok((tk) => (tk.k === 'num' && tk.sign === '' ? tk.n : tk.k === 'word' ? tk.n : null)), startsWith(KIND_KEY.num, ...Object.keys(NUMBER_WORDS)));
+
+// The marks and joining words that many grammars pass over between two things they read.
+/** A comma, or none. */
+export const comma = opt(punct(','));
+/** The dash or colon between a word and its cost, or none. */
+export const dash = opt(alt(punct('—'), punct('-'), punct(':')));
+/** The end of a sentence inside one rule, with the "Then" the next may begin with. */
+export const dot = seq(punct('.'), opt(word('then')), opt(punct(',')));
+/** Between the members of a list: ", and", a comma or "and". */
+export const andBetween = alt(seq(punct(','), word('and')), punct(','), word('and'));
+/** Between the members of a choice: a comma, ", or" or "or". */
+export const orBetween = alt(seq(punct(','), opt(word('or'))), word('or'));
+
+/** From one instruction to the next: a full stop, a comma or the word alone. */
+export const breakWord = alt(punct('.'), seq(punct(','), opt(word('then', 'and'))), word('then', 'and'));
+/** The same, where the next sentence too may begin with "Then". */
+export const stop = alt(seq(punct('.'), opt(word('then'))), seq(punct(','), opt(word('then', 'and'))), word('then', 'and'));
+/** "exile it instead" or "instead exile it". */
+export const insteadOf = <T>(p: P<T>): P<T> => alt<P<T>[]>(map(seq(word('instead'), p), ([, v]) => v), map(seq(p, word('instead')), ([v]) => v));
+
+/** "3/3" as a base power and toughness: plain numbers, no sign. */
+export const basePT: P<[number, number]> = tok((tk) => (tk.k === 'pt' && /^\d+$/.test(tk.p) && /^\d+$/.test(tk.t) ? [Number(tk.p), Number(tk.t)] : null));
+/** A quoted ability, its words without the quotes. */
+export const quoted: P<string> = tok((tk) => (tk.k === 'quote' ? tk.text : null));

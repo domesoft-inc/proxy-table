@@ -1,7 +1,7 @@
 // More of what spells and the effect part of abilities say in other words than the reader knows (sameWords.ts says when these are used), of wordings one to four cards print.
-type Pair = readonly [RegExp, string | ((...found: string[]) => string)];
+import { cap } from './grammar/vocab.js';
 
-const big = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+type Pair = readonly [RegExp, string | ((...found: string[]) => string)];
 
 export const SAME_EFFECTS: readonly Pair[] = [
   // --- who does it, and how often ---
@@ -44,7 +44,7 @@ export const SAME_EFFECTS: readonly Pair[] = [
   [/\bwhenever target creature you control deals combat damage to a creature, destroy the damaged creature\./gi, 'target creature you control gains "Whenever this creature deals combat damage to a creature, destroy that creature."'],
   // --- a kicked spell's larger number ---
   [/\b(Prevent the next )(\w+)( damage that would be dealt to any target this turn)\. If this spell was kicked, prevent the next (\w+) damage that would be dealt to that permanent or player this turn instead\./g, 'If this spell was kicked, prevent the next $4$3. Otherwise, prevent the next $2$3.'],
-  [/\b([Ww]henever that creature deals combat damage this turn), (if this spell was kicked), you gain life equal to that damage\./g, (_all: string, when: string, kicked: string) => big(kicked) + ', ' + when.charAt(0).toLowerCase() + when.slice(1) + ', you gain that much life.'],
+  [/\b([Ww]henever that creature deals combat damage this turn), (if this spell was kicked), you gain life equal to that damage\./g, (_all: string, when: string, kicked: string) => cap(kicked) + ', ' + when.charAt(0).toLowerCase() + when.slice(1) + ', you gain that much life.'],
   [/\b(You (?:may )?choose an? [^.\n]*? from it\. )You gain life equal to that (?:creature )?card's toughness, then that player discards that card\./g, "$1That player discards that card. You gain life equal to that card's toughness."],
   [/\bYou may choose (an? [^.\n]*? from it)\. If you do, that player exiles that card\./g, 'You may exile $1.'],
   [/\breveals their hand, then you choose a card other than a basic land card from it\. /g, 'reveals their hand. You choose a nonbasic card from it. '],
@@ -60,7 +60,7 @@ export const SAME_EFFECTS: readonly Pair[] = [
   [/\bThat permanent's controller or that player (creates|draws|loses|gains)\b/g, "That player or that permanent's controller $1"],
   // --- as many as were ---
   [/\breturn an? (\w+ card|card) from your graveyard to your hand for each card (revealed|discarded) this way\./gi, (all: string, card: string, did: string) => all.charAt(0) + 'eturn a number of ' + card + 's from your graveyard to your hand equal to the number of cards ' + did + ' this way.'],
-  [/\b[Ff]or each counter removed, ([^.\n]*? until end of turn)\./g, (_all: string, does: string) => big(does) + ' for each counter removed this way.'],
+  [/\b[Ff]or each counter removed, ([^.\n]*? until end of turn)\./g, (_all: string, does: string) => cap(does) + ' for each counter removed this way.'],
   [/\b[Ii]f (?:that player|they) discards? an? (\w+ card) this way, /g, 'If a $1 was discarded this way, '],
   [/\bReveal a number of cards from the top of your library equal to ([^.\n]*?)\. Put one into your hand and /g, 'Reveal the top X cards of your library, where X is $1. Put one of them into your hand and '],
   // --- which of them ---
@@ -79,7 +79,7 @@ export const SAME_EFFECTS: readonly Pair[] = [
   [/\bFlip a coin at the beginning of the next end step\. If you lose the flip, ([^.\n]*)\./g, 'At the beginning of the next end step, flip a coin. If you lose the flip, $1.'],
   [/\b([Ww]hen you next cast an instant or sorcery spell this turn, copy that spell) an additional time\./g, '$1.'],
   [/\bReturn ~ to the battlefield under its owner's control when that token dies\./g, "When that token dies, return ~ to the battlefield under its owner's control."],
-  [/\b(instead destroy all creatures), (then create [^.\n]*)\. Creatures destroyed this way can't be regenerated\./g, (_all: string, all: string, then: string) => all + ". They can't be regenerated. " + big(then.slice(5)) + '.'],
+  [/\b(instead destroy all creatures), (then create [^.\n]*)\. Creatures destroyed this way can't be regenerated\./g, (_all: string, all: string, then: string) => all + ". They can't be regenerated. " + cap(then.slice(5)) + '.'],
   [/(\{[TQ]\}[^:\n]*: )(Destroy all \w+s) of the color of your choice\./g, '$1Choose a color. $2 of the chosen color.'],
   [/\bYou can't activate this ability during combat\./g, 'Activate only outside combat.'],
 ];

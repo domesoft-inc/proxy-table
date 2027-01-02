@@ -2,12 +2,10 @@
 // rest.", "Return all nonland permanents not chosen this way to their owners' hands." (CR 101.4, 608.2c-d): what was chosen is
 // spared, whoever chose it, and "other" is other than that, never other than the source.
 import type { ObjectFilter, Ref, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { count } from './quantity.js';
-
-type Steps = StepIR[];
 
 /** Permanents on the battlefield, nothing said of whose they are. */
 function onBoard(f: ObjectFilter, plural: boolean, many: boolean): ObjectFilter | null {

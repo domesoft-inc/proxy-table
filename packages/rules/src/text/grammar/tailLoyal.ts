@@ -1,20 +1,17 @@
 // Instructions of a sentence or a few that loyalty abilities and a handful of spells print: many spells cast at once out of a graveyard,
 // a hand or exile, cards put down as artifact creatures, a search of every player's library, and what follows creatures tapped for it.
-import type { EffectIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
+import type { EffectIR, ObjectFilter, Quantity, Ref } from '../../ir.js';
+import type { P, Steps } from './kit.js';
 import { SAID_BEFORE } from '../../ir.js';
-import { alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, dot, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { cardOnly } from './library.js';
 import { eitherPay, unlessEither } from './offers.js';
 import { theirAcross, theirClauses } from './theirTurn.js';
-import { that } from './referents.js';
+import { IT, that } from './referents.js';
 import { target } from './target.js';
+import { unpaid } from './vocab.js';
 
-type Steps = StepIR[];
-const IT: Ref = { t: 'it' };
-const dot = seq(punct('.'), opt(word('then')), opt(punct(',')));
-const unpaid = lit('without paying (its|their) mana (cost|costs)');
 /** "Instant and/or sorcery cards", "red spells": what a card or spell is, and nothing of where it lies. */
 const bare = (f: ObjectFilter): ObjectFilter => { const { zone: _z, controller: _c, ...rest } = f; return sortFilter(rest); };
 const only = (f: ObjectFilter): { only?: ObjectFilter } => (Object.keys(bare(f)).length > 0 ? { only: bare(f) } : {});

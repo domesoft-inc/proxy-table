@@ -4,7 +4,16 @@
 // off again. A finished ability never carries it.
 import type { ObjectFilter, Ref } from '../../ir.js';
 import type { P } from './kit.js';
-import { map, seq, word } from './kit.js';
+import { alt, map, seq, word } from './kit.js';
+
+/** What was spoken of last ("it"), the card itself ("~"), and a card set aside. */
+export const IT: Ref = { t: 'it' };
+export const SELF: Ref = { t: 'self' };
+export const ASIDE: Ref = { t: 'aside' };
+/** What the event was about, whatever was chosen or spoken of since (text/settleSubject.ts). */
+export const EVENT_IT: Ref = { t: 'bound', name: 'it' };
+/** What was exiled this way, as it last was where it came from. */
+export const GONE: Ref = { t: 'result', of: 'exiled' };
 
 export type ThatNoun = 'creature' | 'artifact' | 'enchantment' | 'land' | 'planeswalker' | 'permanent' | 'card' | 'spell' | 'token';
 const NOUNS: readonly ThatNoun[] = ['creature', 'artifact', 'enchantment', 'land', 'planeswalker', 'permanent', 'card', 'spell', 'token'];
@@ -19,6 +28,9 @@ export function thatRef(...only: ThatNoun[]): P<Ref> {
 export function thatRefs(...only: ThatNoun[]): P<Ref> {
   return map(seq(word('that'), word(...(only.length > 0 ? only : NOUNS).map((n) => n + "'s"))), ([, n]) => that(n.slice(0, -2)));
 }
+
+/** "that card", "those cards", "it" or "them", after a verb: what was just found or named. */
+export const them = alt(seq(word('that', 'those'), word('card', 'cards')), word('it', 'them'));
 
 /** What a thing the text spoke of can be called; null when the words do not say (a "Dragon", "it"). */
 export type Kinds = ReadonlySet<string> | null;

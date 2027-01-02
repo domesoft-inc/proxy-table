@@ -6,7 +6,8 @@ import type { ManaType } from '../../state.js';
 import { manaRun } from './cost.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, andBetween, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { timesSaid } from './vocab.js';
 
 type TapMade = Extract<RuleModIR, { k: 'tapMade' }>;
 
@@ -19,7 +20,7 @@ const pure: P<ManaType[]> = map(manaRun, (run) => {
 const insteadOfType = seq(lit('instead of any other type'), opt(lit('and amount')));
 type Out = Pick<TapMade, 'make' | 'times' | 'one'>;
 const produces: P<Out> = alt<P<Out>[]>(
-  map(seq(lit('it produces'), alt(map(word('twice'), () => 2), map(seq(number, word('times')), ([n]) => n)), lit('as much of that mana instead')), ([, times]) => (times < 2 ? null : { times })),
+  map(seq(lit('it produces'), timesSaid, lit('as much of that mana instead')), ([, times]) => (times < 2 ? null : { times })),
   map(seq(lit('it produces'), pure, insteadOfType), ([, t, [, one]]) => (t.length !== 1 || !t[0] ? null : { make: [t[0]], ...(one ? { one: true as const } : {}) })),
   map(seq(lit('it produces colorless mana'), insteadOfType), ([, [, one]]) => (one ? null : { make: ['C' as const] })),
   map(seq(lit('it produces mana of a color of your choice'), insteadOfType), ([, [, one]]) => (one ? null : { make: 'anyColor' as const })),
@@ -38,7 +39,7 @@ const tapped: P<TapMade> = alt<P<TapMade>[]>(
 /** "Plains produce {R}, ... and Forests produce {B}": one after the other. */
 const kindMakes: P<TapMade> = map(seq(filterPhrase, word('produce'), pure), ([f, , t]) =>
   (f.f.subtypes?.length !== 1 || t.length !== 1 || !t[0] ? null : { k: 'tapMade' as const, of: sortFilter(f.f), make: [t[0]] }));
-const eachKind: P<TapMade[]> = map(seq(lit('if tapped for mana'), punct(','), many(kindMakes, alt(seq(punct(','), word('and')), punct(','), word('and')), 2), lit('instead of any other type')), ([, , all]) => all);
+const eachKind: P<TapMade[]> = map(seq(lit('if tapped for mana'), punct(','), many(kindMakes, andBetween, 2), lit('instead of any other type')), ([, , all]) => all);
 
 /** As abilities of a permanent. */
 export const tapMadeStatic: P<{ mods: StaticIR[] }> = map(alt(map(tapped, (r) => [r]), eachKind), (all) => ({ mods: all.map((rule) => ({ rule })) }));

@@ -10,7 +10,7 @@ import type { PlayerRef, ConditionIR, EffectIR, Ref, StepIR } from '../../ir.js'
 export const INSTEAD_OF = 'insteadOf';
 
 /** Instructions with a choice or a branch of their own: what would take their place is not plain. */
-const NOT_PLAIN: readonly string[] = ['if', 'may', 'pay', 'modal', 'delayed', 'manual', 'flip', 'choosePlayer', 'chooses'];
+export const NOT_PLAIN: readonly string[] = ['if', 'may', 'pay', 'modal', 'delayed', 'manual', 'flip', 'choosePlayer', 'chooses'];
 
 /** The object references of one instruction (not of the abilities it hands out). */
 function objectRefs(s: StepIR): Ref[] {

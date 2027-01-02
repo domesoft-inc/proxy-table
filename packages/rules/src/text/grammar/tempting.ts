@@ -6,12 +6,11 @@
 // "Faces a villainous choice" (CR 701.55) is read by effect.ts, which reads its two options.
 import type { ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
-import type { P } from './kit.js';
-import { alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { alt, lit, map, not, opt, punct, seq, word } from './kit.js';
 import { amount } from './quantity.js';
 import { itRef, target } from './target.js';
-
-type Steps = StepIR[];
+import { timesSaid } from './vocab.js';
 
 export const RING_BEARER_YOURS: ObjectFilter = { controller: 'you', designation: 'ringBearer' };
 
@@ -23,7 +22,7 @@ const incubator = (n: Quantity, under?: PlayerRef): Steps => [
 /** More times than any card says are not written out: a short text with a huge number in it would fill the memory of who reads it. */
 const MOST_TIMES = 20;
 const incubate: P<Steps> = alt(
-  map(seq(word('incubate'), amount, opt(alt(map(word('twice'), () => 2), map(seq(number, word('times')), ([n]) => n)))), ([, n, times = 1]): Steps | null => (times > MOST_TIMES ? null : Array.from({ length: times }, () => incubator(n)).flat())),
+  map(seq(word('incubate'), amount, opt(timesSaid)), ([, n, times = 1]): Steps | null => (times > MOST_TIMES ? null : Array.from({ length: times }, () => incubator(n)).flat())),
   // "Exile target nonland permanent. Its controller incubates X, where X is its mana value": that player creates it (CR 701.53a).
   map(seq(lit('its controller incubates'), alt(map(seq(word('x'), punct(','), lit('where x is its mana value')), (): Quantity => ({ stat: 'manaValue', of: { t: 'it' } })), map(seq(amount, not(punct(','))), ([n]) => n))), ([, n]) => incubator(n, 'controllerOfIt')),
 );

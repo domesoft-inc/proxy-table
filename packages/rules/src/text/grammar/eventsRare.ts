@@ -6,12 +6,11 @@ import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { ahead, alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { attachedSubject, groupSubject, kindOf, knownEvent, subject, whoseWord } from './trigger.js';
-import { ORDINAL_WORDS } from './vocab.js';
+import { attachedSubject, groupSubject, kindOf, knownEvent, SELF, subject, whoseWord } from './trigger.js';
+import { anyOrdinal } from './vocab.js';
+import { combatKind } from './eventsWide.js';
 
-const SELF: ObjectFilter = { nameIsSelf: true };
 const onField = (f: ObjectFilter): ObjectFilter | null => (f.zone === undefined || f.zone === 'battlefield' ? kindOf(f) : null);
-const ordinal: P<number> = map(word(...ORDINAL_WORDS), (w) => ORDINAL_WORDS.indexOf(w) + 1);
 
 /** CR 701.23f, 701.24, 700.17, 119.4. */
 const deed: P<TriggerIR> = alt<P<TriggerIR>[]>(
@@ -29,11 +28,11 @@ const deed: P<TriggerIR> = alt<P<TriggerIR>[]>(
 
 /** "Draws their second card during their turn", "casts their second spell during their turn": counted over that turn (CR 603.2h). */
 const inTheirTurn: P<TriggerIR> = alt<P<TriggerIR>[]>(
-  map(seq(whoseWord, word('cast', 'casts'), word('your', 'their'), ordinal, lit('spell during (your|their) turn')), ([w, , , nth]) => ({ ev: 'cast' as const, whose: w, nth, turn: 'theirs' as const })),
-  map(seq(whoseWord, word('draw', 'draws'), word('your', 'their'), ordinal, lit('card during (your|their) turn')), ([w, , , nth]) => ({ ev: 'draws' as const, whose: w, nth, turn: 'theirs' as const })),
+  map(seq(whoseWord, word('cast', 'casts'), word('your', 'their'), anyOrdinal, lit('spell during (your|their) turn')), ([w, , , nth]) => ({ ev: 'cast' as const, whose: w, nth, turn: 'theirs' as const })),
+  map(seq(whoseWord, word('draw', 'draws'), word('your', 'their'), anyOrdinal, lit('card during (your|their) turn')), ([w, , , nth]) => ({ ev: 'draws' as const, whose: w, nth, turn: 'theirs' as const })),
   map(seq(whoseWord, alt(map(lit('(draw|draws) a card'), () => 'draws' as const), map(lit('(gain|gains) life'), () => 'gainsLife' as const)), lit('during their turn')), ([w, ev]) => (w === 'your' ? null : { ev, whose: w, turn: 'theirs' as const })),
   // "Your first or second card each turn": either of the two.
-  map(seq(whoseWord, word('draw', 'draws'), word('your', 'their'), ordinal, word('or'), ordinal, lit('card each turn')), ([w, , , a, , b]) => (a === b ? null : { ev: 'draws' as const, whose: w, nth: a, or: [{ ev: 'draws' as const, whose: w, nth: b }] })),
+  map(seq(whoseWord, word('draw', 'draws'), word('your', 'their'), anyOrdinal, word('or'), anyOrdinal, lit('card each turn')), ([w, , , a, , b]) => (a === b ? null : { ev: 'draws' as const, whose: w, nth: a, or: [{ ev: 'draws' as const, whose: w, nth: b }] })),
 );
 
 /** "An opponent who controls an artifact named ~ draws a card during their turn" (CR 603.2): asked as the event happens. */
@@ -44,7 +43,7 @@ const controlling: P<TriggerIR> = map(seq(alt(map(lit('an opponent'), () => 'opp
 });
 
 /** "The fourth spell of a turn is cast": of all players' spells together (CR 603.2h). */
-const spellOfTurn: P<TriggerIR> = map(seq(word('the'), ordinal, lit('spell of a turn is cast')), ([, n]) => ({ ev: 'cast' as const, whose: 'each' as const, more: { spellOfTurn: n } }));
+const spellOfTurn: P<TriggerIR> = map(seq(word('the'), anyOrdinal, lit('spell of a turn is cast')), ([, n]) => ({ ev: 'cast' as const, whose: 'each' as const, more: { spellOfTurn: n } }));
 
 /** What a creature does or becomes: CR 701.14, 702.100b, 702.112b. */
 const creatureDeed: P<TriggerIR> = map(
@@ -81,14 +80,13 @@ const anyPlayers: P<TriggerIR> = alt<P<TriggerIR>[]>(
  * one or more of your opponents". "Another one of your opponents": nobody attacks themself (CR 506.2), so it is any of them.
  */
 const someOfThem = alt(lit('one or more of your opponents'), lit('one or more opponents'));
-const harm: P<{ combat?: true; noncombat?: true }> = map(opt(word('combat', 'noncombat')), (k) => (k === undefined ? {} : k === 'combat' ? { combat: true as const } : { noncombat: true as const }));
 const ATTACKERS: ObjectFilter = { types: ['creature'] };
 const manyOpponents: P<TriggerIR> = alt<P<TriggerIR>[]>(
-  map(seq(lit('one or more'), filterPhrase, word('deal'), harm, lit('damage to'), alt(someOfThem, lit('your opponents'))), ([, f, , k]) => {
+  map(seq(lit('one or more'), filterPhrase, word('deal'), combatKind, lit('damage to'), alt(someOfThem, lit('your opponents'))), ([, f, , k]) => {
     const what = f.plural ? onField(f.f) : null;
     return what && { ev: 'dealsDamage' as const, filter: what, oneOrMore: true as const, whose: 'opponent' as const, ...k, more: { players: true as const } };
   }),
-  map(seq(alt<P<ObjectFilter>[]>(map(lit('~'), () => SELF), map(lit('a source you control'), () => ({ controller: 'you' as const }))), word('deals'), harm, lit('damage to'), someOfThem), ([f, , k]) => ({ ev: 'dealsDamage' as const, filter: f, whose: 'opponent' as const, ...k, more: { players: true as const } })),
+  map(seq(alt<P<ObjectFilter>[]>(map(lit('~'), () => SELF), map(lit('a source you control'), () => ({ controller: 'you' as const }))), word('deals'), combatKind, lit('damage to'), someOfThem), ([f, , k]) => ({ ev: 'dealsDamage' as const, filter: f, whose: 'opponent' as const, ...k, more: { players: true as const } })),
   map(seq(lit('a player attacks'), someOfThem), () => ({ ev: 'attacks' as const, whose: 'each' as const, oneOrMore: true as const, filter: ATTACKERS, defender: 'notYou' as const, more: { players: true as const } })),
   map(seq(someOfThem, lit('are attacked')), () => ({ ev: 'attacks' as const, oneOrMore: true as const, filter: ATTACKERS, defender: 'notYou' as const, more: { players: true as const } })),
   map(alt(lit('an opponent attacks another one of your opponents'), lit('an opponent attacks another opponent')), () => ({ ev: 'attacks' as const, whose: 'opponent' as const, oneOrMore: true as const, filter: { ...ATTACKERS, controller: 'opponent' as const }, defender: 'notYou' as const })),

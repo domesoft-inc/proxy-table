@@ -5,13 +5,12 @@ import type { CardType } from '../../state.js';
 import { filterPhrase } from './filter.js';
 import { counterUpOrDown } from './counterMoves.js';
 import { counterKind } from './counterWords.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { target } from './target.js';
 import { subtype } from './vocab.js';
+import { IT } from './referents.js';
 
-type Steps = StepIR[];
-const IT: Ref = { t: 'it' };
 const here = (f: ObjectFilter): boolean => (f.zone ?? 'battlefield') === 'battlefield';
 
 /** "Choose target creature. The next time one or more creatures or planeswalkers enter this turn, they enter as copies of the chosen creature" (CR 614.1c, 614.12, 707.2). */

@@ -7,7 +7,7 @@ import type { P } from './kit.js';
 import { ahead, alt, end, lazy, lit, longest, map, mapAt, number, opt, punct, seq, tok, word, not } from './kit.js';
 import { LATER } from './filterMore.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { colorWord } from './vocab.js';
+import { colorWord, statWord } from './vocab.js';
 import { forEachCounter } from './counterWords.js';
 import { amountThisWay, forEachThisWay } from './thisWay.js';
 import { amountSpent, forEachSpent } from './spent.js';
@@ -93,12 +93,6 @@ export const TAPPED = 'tapped';
 /** The other permanent tapped to pay for the ability (effects/context.ts of the same name). */
 export const TAPPED_FOR_COST = 'tappedForCost';
 
-const stat: P<'power' | 'toughness' | 'manaValue'> = alt(
-  map(word('power'), () => 'power' as const),
-  map(word('toughness'), () => 'toughness' as const),
-  map(lit('mana value'), () => 'manaValue' as const),
-);
-
 const counterKind: P<string> = tok((tk) => (tk.k === 'pt' ? tk.p + '/' + tk.t : tk.k === 'word' && !['counter', 'counters', 'a', 'an', 'cards', 'card'].includes(tk.w) && tk.n === undefined ? tk.w : null));
 const counterHolder: P<Ref> = alt<P<Ref>[]>(
   map(lit('~'), () => ({ t: 'self' as const })),
@@ -158,7 +152,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(lit('the greatest mana value of a commander that player owns on the battlefield or in the command zone'), () => ({ commandersValue: 'greatest' as const, here: true as const, of: 'thatPlayer' as const })),
   map(lit('the mana value of a commander you own on the battlefield or in the command zone'), () => ({ commandersValue: 'greatest' as const, here: true as const, pick: true as const })),
   // "the total mana value of those cards": of what was milled, exiled or revealed just before (CR 608.2c).
-  map(seq(opt(word('the')), word('total'), stat, word('of'), alt(map(alt(lit('those cards'), lit('the (milled|exiled|revealed) cards')), () => 'card' as const), map(lit('those (creatures|permanents)'), () => 'permanent' as const))), ([, , s, , noun]) => ({ totalOf: { t: 'it' as const, noun }, sum: s })),
+  map(seq(opt(word('the')), word('total'), statWord, word('of'), alt(map(alt(lit('those cards'), lit('the (milled|exiled|revealed) cards')), () => 'card' as const), map(lit('those (creatures|permanents)'), () => 'permanent' as const))), ([, , s, , noun]) => ({ totalOf: { t: 'it' as const, noun }, sum: s })),
   map(seq(lit('the number of'), filterPhrase, lit("in that player's graveyard")), ([, f]) => (f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'graveyard') ? null : { count: sortFilter({ ...f.f, zone: 'graveyard' as const }), of: { t: 'player' as const, p: 'thatPlayer' as const } })),
   map(seq(lit('the number of'), counterKind, word('counter', 'counters'), word('on'), counterHolder), ([, kind, , , on]) => ({ countersOn: on, kind })),
   map(seq(lit('the number of cards in your'), word('hand', 'graveyard', 'library')), ([, z]) => ({ cards: z as 'hand' | 'graveyard' | 'library', of: 'you' as const })),
@@ -206,14 +200,14 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the greatest number of'), alt(map(lit('cards an opponent (has|have) drawn'), () => 'cardDrawn' as const), map(lit('cards an opponent (has|have) discarded'), () => 'cardDiscarded' as const), map(lit('spells an opponent (has|have) cast'), () => 'spell' as const)), lit('this turn')), ([, what]) => ({ mostHappened: what })),
   map(lit('its power minus its base power'), () => ({ minus: [{ stat: 'power' as const, of: { t: 'it' as const } }, { basePowerOf: { t: 'it' as const } }] as [Quantity, Quantity] })),
   map(seq(number, word('minus'), word('x')), ([n]) => ({ minus: [n, { x: true as const }] as [Quantity, Quantity] })),
-  map(seq(statOwner, stat), ([of, s]) => ({ stat: s, of })),
-  map(seq(lit('the'), stat, word('of'), statOf), ([, s, , of]) => ({ stat: s, of })),
+  map(seq(statOwner, statWord), ([of, s]) => ({ stat: s, of })),
+  map(seq(lit('the'), statWord, word('of'), statOf), ([, s, , of]) => ({ stat: s, of })),
   map(seq(timesWord, lazy(() => plainQuantity)), ([times, of]) => ({ times, of })),
-  map(seq(opt(word('the')), word('total', 'combined'), stat, word('of'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f })),
-  map(seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f, greatest: true as const })),
-  map(seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase, word('and'), filterPhrase), ([, , s, , f, , g]) => (f.plural && g.plural ? { total: s, of: f.f, greatest: true as const, also: g.f } : null)),
+  map(seq(opt(word('the')), word('total', 'combined'), statWord, word('of'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f })),
+  map(seq(opt(word('the')), word('greatest', 'highest'), statWord, word('among'), filterPhrase), ([, , s, , f]) => ({ total: s, of: f.f, greatest: true as const })),
+  map(seq(opt(word('the')), word('greatest', 'highest'), statWord, word('among'), filterPhrase, word('and'), filterPhrase), ([, , s, , f, , g]) => (f.plural && g.plural ? { total: s, of: f.f, greatest: true as const, also: g.f } : null)),
   // "the power of target creature you control" (CR 608.2h).
-  map(seq(word('the'), stat, word('of'), lazy(() => target)), ([, s, , of]) => (of.t === 'target' && of.req.what === 'object' && of.req.max === 1 ? { stat: s, of } : null)),
+  map(seq(word('the'), statWord, word('of'), lazy(() => target)), ([, s, , of]) => (of.t === 'target' && of.req.what === 'object' && of.req.max === 1 ? { stat: s, of } : null)),
   // "the amount of {E} you have", "... paid this way" (CR 107.14; effect.ts paidEnergy says of which payment).
   map(seq(lit('the amount of'), energySymbol, lit('you have')), () => ({ playerCounters: 'energy', of: 'you' as const })),
   map(seq(lit('the amount of'), energySymbol, lit('paid this way')), () => ({ bound: 'paidEnergy' })),
@@ -236,7 +230,7 @@ const plainQuantity: P<Quantity> = longest<P<Quantity>[]>(
   map(seq(lit('the number of'), filterPhrase, word('it', '~'), word('devoured')), ([, f]) => (f.plural && devourable(f.f) ? { devoured: f.f } : null)),
   map(lit('the number of times ~ has mutated'), () => ({ bound: 'timesMutated' })),   // CR 702.140d
   // "the mana value of the exiled card used to craft it" (CR 702.167c), as sameWords.ts writes it.
-  map(seq(word('the'), stat, lit('of the card used to craft ~')), ([, s]) => ({ stat: s, of: { t: 'linked' as const, key: 'crafted' as const } })),
+  map(seq(word('the'), statWord, lit('of the card used to craft ~')), ([, s]) => ({ stat: s, of: { t: 'linked' as const, key: 'crafted' as const } })),
   map(seq(lit('the number of times'), kickedOne, lit('was kicked')), () => ({ bound: TIMES_KICKED })),
   map(seq(word('half'), lazy(() => plainQuantity), punct(','), word('rounded'), word('down', 'up')), ([, q, , , way]) => ({ half: q, ...(way === 'up' ? { up: true as const } : {}) })),
   // What happened this turn (state.ts TurnLog).

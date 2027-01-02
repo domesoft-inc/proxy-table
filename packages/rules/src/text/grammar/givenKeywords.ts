@@ -7,7 +7,7 @@
 //  - "Target creature card in your graveyard gains embalm until end of turn. The embalm cost is equal
 //    to its mana cost."
 // Only keywords whose work reads what the object has now, never what is printed on the card.
-import type { AbilityIR, CostPart, KeywordId, ObjectFilter, OwnCost, RuleModIR, StaticIR, StepIR } from '../../ir.js';
+import type { AbilityIR, CostPart, KeywordId, OwnCost, RuleModIR, StaticIR, StepIR } from '../../ir.js';
 import { GIVEN_WAYS, YARD_WAYS, keywordAbility } from '../../ir.js';
 import { asLongAs, whileFirst } from './condition.js';
 import type { ConditionIR } from '../../ir.js';
@@ -18,6 +18,7 @@ import { keywordRead, type KeywordRead } from './keyword.js';
 import type { P } from './kit.js';
 import { ahead, alt, end, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { objectRef } from './target.js';
+import { withoutZone } from './otherPlayers.js';
 
 interface StaticRead { mods: StaticIR[]; cond?: ConditionIR }
 interface Given { ability: AbilityIR; own?: OwnCost }
@@ -74,7 +75,6 @@ const byItsCost = (allowed: readonly KeywordId[]): P<Given> => (t, i, c) => {
 };
 
 const given = (g: Given): Pick<Extract<RuleModIR, { k: 'spellsHave' }>, 'ability' | 'own'> => ({ ability: g.ability, ...(g.own ? { own: g.own } : {}) });
-const bare = (f: ObjectFilter): ObjectFilter => { const { zone: _z, ...rest } = f; return sortFilter(rest); };
 const ofSpells: P<Given> = alt(byItsCost(OF_SPELLS), said(OF_SPELLS));
 const has = lit('(has|have)');
 const over = ahead(alt(punct('.'), end));
@@ -82,17 +82,17 @@ const over = ahead(alt(punct('.'), end));
 /** "Spells you cast", "each instant and sorcery spell you cast", "the first creature spell you cast each turn"; from where, when that is said. */
 const spellsCast: P<Omit<Extract<RuleModIR, { k: 'spellsHave' }>, 'k' | 'ability' | 'own'>> = alt(
   map(seq(lit('the first'), filterPhrase, lit('you cast'), alt(map(lit('from exile'), () => 'exile' as const), map(lit('from anywhere other than your hand'), () => 'notHand' as const)), lit('each turn')), ([, f, , from]) =>
-    (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : { spells: bare(f.f), from, nth: 1 })),
+    (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : { spells: withoutZone(f.f), from, nth: 1 })),
   map(seq(lit('the first'), filterPhrase, lit('you cast each turn that mana from a treasure was spent to cast')), ([, f]) =>
-    (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : { spells: bare(f.f), manaFrom: 'Treasure' as const, nth: 1 })),
-  map(seq(word('each'), filterPhrase, lit("you cast that's exactly"), number, word('colors')), ([, f, , n]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined || f.f.colorCount !== undefined ? null : { spells: bare({ ...f.f, colorCount: ['=', n] }) })),
-  map(seq(lit('the first'), filterPhrase, lit('you cast each turn')), ([, f]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : { spells: bare(f.f), nth: 1 })),
+    (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : { spells: withoutZone(f.f), manaFrom: 'Treasure' as const, nth: 1 })),
+  map(seq(word('each'), filterPhrase, lit("you cast that's exactly"), number, word('colors')), ([, f, , n]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined || f.f.colorCount !== undefined ? null : { spells: withoutZone({ ...f.f, colorCount: ['=', n] }) })),
+  map(seq(lit('the first'), filterPhrase, lit('you cast each turn')), ([, f]) => (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : { spells: withoutZone(f.f), nth: 1 })),
   map(lit('commander spells you cast'), () => ({ spells: { commander: true as const } })),
   map(seq(opt(word('each')), filterPhrase, lit('you cast'), opt(alt(map(lit('from your hand'), () => 'hand' as const), map(lit('from exile'), () => 'exile' as const))), opt(seq(lit('with mana value'), number, lit('or greater')))), ([each, f, , from, mv]) =>
     (f.plural === (each !== undefined) || f.f.zone !== 'stack' || f.f.controller !== undefined || (mv !== undefined && f.f.manaValue !== undefined) ? null
-      : { spells: sortFilter({ ...bare(f.f), ...(mv !== undefined ? { manaValue: ['>=', mv[1]] as ['>=', number] } : {}) }), ...(from !== undefined ? { from } : {}) })),
+      : { spells: sortFilter({ ...withoutZone(f.f), ...(mv !== undefined ? { manaValue: ['>=', mv[1]] as ['>=', number] } : {}) }), ...(from !== undefined ? { from } : {}) })),
   // "Instant and sorcery spells you control have rebound".
-  map(filterPhrase, (f) => { const { controller, ...rest } = f.f; return f.plural && rest.zone === 'stack' && controller === 'you' ? { spells: bare(rest) } : null; }),
+  map(filterPhrase, (f) => { const { controller, ...rest } = f.f; return f.plural && rest.zone === 'stack' && controller === 'you' ? { spells: withoutZone(rest) } : null; }),
 );
 
 /** "Slivercycling {3}" (CR 702.29e), of the kind the sentence has named. */
@@ -102,17 +102,17 @@ const kindCycling: P<Given & { kind: string }> = map(seq(tok((tk) => (tk.k === '
 export const givenStatics: P<StaticRead>[] = [
   // "Each Sliver card in each player's hand has slivercycling {3}".
   map(seq(opt(word('each')), filterPhrase, lit("in each player's hand"), has, alt(said(IN_HAND), kindCycling), over), ([each, f, , , g]): StaticRead | null =>
-    (f.plural === (each !== undefined) || f.f.zone !== undefined || f.f.controller !== undefined || ('kind' in g && g.kind !== f.f.subtypes?.[0]?.toLowerCase()) ? null : { mods: [{ rule: { k: 'cardsHave', zone: 'hand', cards: bare(f.f), ...given(g), everyone: true } }] })),
+    (f.plural === (each !== undefined) || f.f.zone !== undefined || f.f.controller !== undefined || ('kind' in g && g.kind !== f.f.subtypes?.[0]?.toLowerCase()) ? null : { mods: [{ rule: { k: 'cardsHave', zone: 'hand', cards: withoutZone(f.f), ...given(g), everyone: true } }] })),
   // "Each Vampire creature card you own that isn't on the battlefield has madness. The madness cost is equal to its mana cost" (CR 702.35a): discarded from a hand, cast from exile.
   map(seq(word('each'), filterPhrase, lit("you own that isn't on the battlefield has madness"), punct('.'), lit('(the|its) madness cost is equal to its mana cost')), ([, f]): StaticRead | null => {
     const madness = { ability: keywordAbility('madness', { cost: { parts: [] } }), own: {} };
     return f.plural || f.f.zone !== undefined || f.f.controller !== undefined ? null
-      : { mods: (['hand', 'exile'] as const).map((zone): StaticIR => ({ rule: { k: 'cardsHave', zone, cards: bare(f.f), ...given(madness) } })) };
+      : { mods: (['hand', 'exile'] as const).map((zone): StaticIR => ({ rule: { k: 'cardsHave', zone, cards: withoutZone(f.f), ...given(madness) } })) };
   }),
   // "The first spell you cast during each of your turns with mana value 2 or greater has cascade": the same as "during your turn, the first such spell you cast each turn".
   map(seq(lit('the first'), filterPhrase, lit('you cast during each of your turns'), opt(seq(lit('with mana value'), number, lit('or greater'))), has, ofSpells, over), ([, f, , mv, , g]): StaticRead | null =>
     (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined || (mv !== undefined && f.f.manaValue !== undefined) ? null
-      : { mods: [{ rule: { k: 'spellsHave', spells: sortFilter({ ...bare(f.f), ...(mv !== undefined ? { manaValue: ['>=', mv[1]] as ['>=', number] } : {}) }), nth: 1, ...given(g) } }], cond: { c: 'yourTurn' } })),
+      : { mods: [{ rule: { k: 'spellsHave', spells: sortFilter({ ...withoutZone(f.f), ...(mv !== undefined ? { manaValue: ['>=', mv[1]] as ['>=', number] } : {}) }), nth: 1, ...given(g) } }], cond: { c: 'yourTurn' } })),
   // "Each spell you cast has split second if mana from an artifact was spent to cast it" (CR 106.4, 601.2h, 702.61).
   map(seq(spellsCast, has, ofSpells, lit('if mana from an artifact was spent to cast (it|them)'), over), ([s, , g]): StaticRead | null =>
     (s.nth !== undefined || s.manaFrom !== undefined ? null : { mods: [{ rule: { k: 'spellsHave', ...s, manaFrom: 'artifact', ...given(g) } }] })),
@@ -131,12 +131,12 @@ export const givenStatics: P<StaticRead>[] = [
 
 /** "The next instant or sorcery spell you cast this turn has storm": counted from the spells cast before it (effects/gameEnd.ts). */
 export const nextSpellHas: P<StepIR[]> = map(seq(lit('the next'), filterPhrase, alt(map(lit('you cast this turn (has|gains)'), () => 'you' as const), map(lit('that player casts this turn (has|gains)'), () => 'thatPlayer' as const)), ofSpells), ([, f, who, g]) =>
-  (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : [{ op: 'playerRule', who, rule: { k: 'spellsHave', spells: bare(f.f), next: true, ...given(g) }, dur: 'untilEOT' }]));
+  (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : [{ op: 'playerRule', who, rule: { k: 'spellsHave', spells: withoutZone(f.f), next: true, ...given(g) }, dur: 'untilEOT' }]));
 
 /** "The next noncreature spell you cast this turn has affinity for artifacts" (CR 702.41a): it costs {1} less for each. */
 export const nextAffinity: P<StepIR[]> = map(seq(lit('the next'), filterPhrase, lit('you cast this turn has affinity for'), filterPhrase), ([, f, , per]) =>
   (f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined || !per.plural || (per.f.zone !== undefined && per.f.zone !== 'battlefield') || per.f.controller !== undefined ? null
-    : [{ op: 'playerRule', who: 'you', rule: { k: 'costChange', spells: bare(f.f), who: 'you', delta: [{ kind: 'generic', n: 1 }], reduce: true, per: { count: sortFilter({ ...per.f, zone: 'battlefield', controller: 'you' }) }, next: true }, dur: 'untilEOT' }]));
+    : [{ op: 'playerRule', who: 'you', rule: { k: 'costChange', spells: withoutZone(f.f), who: 'you', delta: [{ kind: 'generic', n: 1 }], reduce: true, per: { count: sortFilter({ ...per.f, zone: 'battlefield', controller: 'you' }) }, next: true }, dur: 'untilEOT' }]));
 
 /** "Target creature card in your graveyard gains embalm until end of turn. The embalm cost is equal to its mana cost": two sentences. */
 const yardOnly = (what: Extract<StepIR, { op: 'grant' }>['what']): boolean => (what.t === 'each' ? what.filter.zone === 'graveyard' : what.t === 'target' && what.req.or === undefined && what.req.filter?.zone === 'graveyard');

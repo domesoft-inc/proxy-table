@@ -1,8 +1,9 @@
 // The same meaning in other words, for what sameWordsFew.ts leaves: Auras and their hosts, the three Defeats, and instructions said in one breath that are two.
 // Each pair says what the card does, no more and no less.
+import { HOST } from './sameWordsFew.js';
+
 type Pair = readonly [RegExp, string | ((...m: string[]) => string)];
 
-const HOST = '(creature|permanent|land|artifact|enchantment)';
 const re = (s: string, flags = 'gm'): RegExp => new RegExp(s.replace(/HOST/g, HOST).replace(/SELF/g, '(?:~|[Tt]his (?:Aura|creature|artifact|enchantment|card))'), flags);
 
 export const SAME_MOST: readonly Pair[] = [

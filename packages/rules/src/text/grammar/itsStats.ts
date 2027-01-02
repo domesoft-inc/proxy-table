@@ -1,12 +1,11 @@
 // "If its power is 4 or greater", "if its power is greater than each other creature's power" (CR 208,
 // 608.2c): of the object an effect speaks of, as it is or last was.
-import type { Comparison, ConditionIR, Ref } from '../../ir.js';
+import type { Comparison, ConditionIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, seq, word } from './kit.js';
-import { thatRef } from './referents.js';
+import { IT, thatRef } from './referents.js';
 
 type Stat = 'power' | 'toughness' | 'manaValue';
-const IT: Ref = { t: 'it' };
 const stat: P<Stat> = alt<P<Stat>[]>(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
 
 export const itsStats: P<ConditionIR> = alt<P<ConditionIR>[]>(

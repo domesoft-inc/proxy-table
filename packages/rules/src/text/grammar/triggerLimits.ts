@@ -6,6 +6,7 @@ import type { ConditionIR, StepIR, TriggerIR, TriggerLimitIR } from '../../ir.js
 import { lex } from '../lexer.js';
 import type { P } from './kit.js';
 import { PLAIN_CTX, alt, lit, map, number, opt, punct, seq, word } from './kit.js';
+import { ordinalToFifth } from './vocab.js';
 
 const times: P<number> = alt(
   map(word('once'), () => 1),
@@ -51,12 +52,11 @@ export function ifOtherwise(cond: ConditionIR, steps: StepIR[]): StepIR[] | null
   return [{ op: 'if', cond, then: { steps: steps.slice(0, at) }, otherwise: { steps: steps.slice(at + 1) } }];
 }
 
-const whose: P<'your' | 'opponent' | 'each'> = alt(
+export const whose: P<'your' | 'opponent' | 'each'> = alt(
   map(word('you'), () => 'your' as const),
   map(lit('an opponent'), () => 'opponent' as const),
   map(lit('a player'), () => 'each' as const),
 );
-const ordinal: P<number> = alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3), map(word('fourth'), () => 4), map(word('fifth'), () => 5));
 const everyTurn = alt(lit('each turn'), lit('of each turn'), lit('in a turn'), lit('of a turn'));
 
 /**
@@ -65,8 +65,8 @@ const everyTurn = alt(lit('each turn'), lit('of each turn'), lit('in a turn'), l
  * life for the first time each turn" (the first time only: turnFacts.nthRange).
  */
 export const nthEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
-  map(seq(whose, word('draw', 'draws'), word('your', 'their'), ordinal, word('card'), everyTurn), ([w, , , nth]) => ({ ev: 'draws' as const, whose: w, nth })),
-  map(seq(whose, word('lose', 'loses'), lit('life for the'), ordinal, word('time'),
+  map(seq(whose, word('draw', 'draws'), word('your', 'their'), ordinalToFifth, word('card'), everyTurn), ([w, , , nth]) => ({ ev: 'draws' as const, whose: w, nth })),
+  map(seq(whose, word('lose', 'loses'), lit('life for the'), ordinalToFifth, word('time'),
     alt(map(everyTurn, () => undefined), map(lit('during each of (their|his) turns'), () => 'theirs' as const), map(lit('during each of your turns'), () => 'your' as const))),
   ([w, , , nth, , turn]) => {
     // "during each of their turns" is said of the player who loses life; "your turns" of the controller.
@@ -77,7 +77,7 @@ export const nthEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 );
 
 /** "for the second time each turn": which time it must be. */
-export const nthTime: P<number> = map(seq(lit('for the'), ordinal, word('time'), everyTurn), ([, n]) => n);
+export const nthTime: P<number> = map(seq(lit('for the'), ordinalToFifth, word('time'), everyTurn), ([, n]) => n);
 
 const UNCHOSEN = /^choose one that (?:hasn't|has not|hasn’t) been chosen( this turn)?\s*[—:-]?\s*$/i;
 

@@ -7,12 +7,12 @@ import { ofGiver } from '../settleGiver.js';
 import type { CardType, Supertype } from '../../state.js';
 import { tokenBaseName } from '../../tokenDefs.js';
 import type { P } from './kit.js';
-import { ahead, alt, lit, many, map, not, opt, punct, seq, tok, word } from './kit.js';
+import { ahead, alt, andBetween, lit, many, map, not, opt, orBetween, punct, quoted, seq, tok, word } from './kit.js';
 import { keywordList, keywordRead } from './keyword.js';
 import { cardName } from './named.js';
 import { objectRef } from './target.js';
 import { count, forEach, quantityPhrase, thatMany, withForEach } from './quantity.js';
-import { PLAIN_KEYWORDS, RULES_WORDS, colorWord, keywordName, singular, subtype, titleCase } from './vocab.js';
+import { PLAIN_KEYWORDS, RULES_WORDS, colorWord, keywordName, singular, subtype, titleCase, BASIC_LAND_TYPES } from './vocab.js';
 
 /** The predefined tokens of CR 111.10 the compiler knows by name. */
 export const PREDEFINED_TOKENS: readonly string[] = ['Treasure', 'Food', 'Clue', 'Blood', 'Gold', 'Powerstone', 'Map', 'Junk', 'Shard', 'Mutagen', 'Incubator', 'Lander', 'Vibranium', 'Heartwood', 'Walker'];
@@ -29,7 +29,7 @@ const predefined: P<string> = tok((tk) => {
 
 const colorList: P<Color[]> = alt<P<Color[]>[]>(
   map(word('colorless'), () => []),
-  map(many(colorWord, alt(seq(punct(','), word('and')), punct(','), word('and')), 1), (cs) => cs),
+  map(many(colorWord, andBetween, 1), (cs) => cs),
 );
 
 const tokenType: P<CardType> = tok((tk) => {
@@ -55,10 +55,10 @@ export const tokenName: P<string> = map(seq(word('named'), many(alt(nameWord, ma
 /** 'with "Spells you cast cost {2} less to cast" and "{T}: Draw a card."', 'with indestructible, "Equipped creature gets +5/+5," and equip {0}': a list with more than one thing that is no plain keyword. */
 const mixedList: P<AbilityIR[]> = (t, i, c) => {
   const r = seq(word('with'), many(alt<P<AbilityIR | string>[]>(
-    map(tok((tk) => (tk.k === 'quote' ? tk.text : null)), (text) => text),
+    map(quoted, (text) => text),
     map(keywordName, (k) => (PLAIN_KEYWORDS.has(k) ? keywordAbility(k) : null)),
     map(keywordRead, ({ kw, ...extra }) => (kw === 'equip' || kw === 'ward' ? keywordAbility(kw, extra) : null)),
-  ), alt(seq(punct(','), word('and')), punct(','), word('and')), 2))(t, i, c);
+  ), andBetween, 2))(t, i, c);
   if (!r || !r.v[1].some((x) => typeof x === 'string') || r.v[1].filter((x) => typeof x === 'string' || (x.kind === 'keyword' && (x.kw === 'equip' || x.kw === 'ward'))).length < 2) return null;
   const nested = r.v[1].map((x) => (typeof x === 'string' ? c.compileQuoted(x.replace(/,$/, '.')) : [x]));
   return nested.some((n) => n.length === 0) ? null : { v: nested.flat(), i: r.i };
@@ -69,13 +69,13 @@ const withAbilities: P<AbilityIR[]> = (t, i, c) => {
   const mixed = mixedList(t, i, c);
   if (mixed) return mixed;
   // "with crew 2", "with flying and crew 2", 'with toxic 1 and "..."': a keyword that takes a number or a cost, last or before a quoted ability (CR 702.122, 702.6, 702.21, 702.164).
-  const costed = seq(word('with'), many(seq(map(keywordName, (k) => (PLAIN_KEYWORDS.has(k) ? k : null)), alt(seq(punct(','), word('and')), punct(','), word('and')))), keywordRead, opt(seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
+  const costed = seq(word('with'), many(seq(map(keywordName, (k) => (PLAIN_KEYWORDS.has(k) ? k : null)), andBetween)), keywordRead, opt(seq(word('and'), quoted)))(t, i, c);
   if (costed && ['crew', 'saddle', 'equip', 'ward', 'toxic', 'devour', 'annihilator', 'rampage', 'afflict', 'bushido', 'mobilize', 'renown', 'firebending'].includes(costed.v[2].kw)) {
     const { kw, ...extra } = costed.v[2];
     const nested = costed.v[3] ? c.compileQuoted(costed.v[3][1]) : [];
     return costed.v[3] && nested.length === 0 ? null : { v: [...costed.v[1].map(([k]) => keywordAbility(k)), keywordAbility(kw, extra), ...nested], i: costed.i };
   }
-  const kws = seq(word('with'), keywordList, opt(seq(opt(punct(',')), word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))))(t, i, c);
+  const kws = seq(word('with'), keywordList, opt(seq(opt(punct(',')), word('and'), quoted)))(t, i, c);
   if (kws) {
     const [, ks, q] = kws.v;
     const abilities: AbilityIR[] = ks.map((k) => keywordAbility(k));
@@ -91,24 +91,24 @@ const withAbilities: P<AbilityIR[]> = (t, i, c) => {
   if (counted && counted.v[1].n !== undefined) {
     const { kw, ...extra } = counted.v[1];
     // 'with toxic 1 and "This token can't block."'
-    const also = seq(word('and'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))(t, counted.i, c);
+    const also = seq(word('and'), quoted)(t, counted.i, c);
     if (!also) return { v: [keywordAbility(kw, extra)], i: counted.i };
     const nested = c.compileQuoted(also.v[1]);
     return nested.length === 0 ? null : { v: [keywordAbility(kw, extra), ...nested], i: also.i };
   }
   const enchants = seq(word('with'), enchantAndMore)(t, i, c);
   if (enchants) return { v: enchants.v[1], i: enchants.i };
-  const quoted = seq(word('with'), tok((tk) => (tk.k === 'quote' ? tk.text : null)))(t, i, c);
-  if (quoted) {
-    const nested = c.compileQuoted(quoted.v[1]);
+  const inQuotes = seq(word('with'), quoted)(t, i, c);
+  if (inQuotes) {
+    const nested = c.compileQuoted(inQuotes.v[1]);
     if (nested.length === 0) return null;
     // 'with "Equipped creature gets +1/+1" and equip {2}': a keyword with its cost after the quoted ability (CR 702.6).
-    const more = seq(word('and'), keywordRead)(t, quoted.i, c);
+    const more = seq(word('and'), keywordRead)(t, inQuotes.i, c);
     if (more && (more.v[1].kw === 'equip' || more.v[1].kw === 'ward')) {
       const { kw, ...extra } = more.v[1];
       return { v: [...nested, keywordAbility(kw, extra)], i: more.i };
     }
-    return { v: nested, i: quoted.i };
+    return { v: nested, i: inQuotes.i };
   }
   return null;
 };
@@ -198,7 +198,7 @@ const plain: P<TokenSpec> = map(
 
 /** "A colorless land token named Everywhere that is every basic land type" (CR 205.3i, 305.6). */
 const everyLand: P<TokenSpec> = map(seq(opt(colorList), word('land'), tokenWord, tokenName, alt(lit("that's"), lit('that (is|are)')), lit('every basic land type')),
-  ([colors, , , name]) => ({ name, colors: colors ?? [], supertypes: [], types: ['land'], subtypes: ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'], abilities: [] }));
+  ([colors, , , name]) => ({ name, colors: colors ?? [], supertypes: [], types: ['land'], subtypes: [...BASIC_LAND_TYPES], abilities: [] }));
 
 /** The names of a pool as tokens are named after them, worked out once for each pool. */
 const TOKEN_NAMES = new WeakMap<readonly string[], ReadonlySet<string>>();
@@ -213,7 +213,7 @@ function namesOfTokens(pool: readonly string[]): ReadonlySet<string> {
  * section 3.5 related links). Only the card of that name says what the token is, so where the names of the pool are
  * known and it is not among them, the players make the token.
  */
-const byName: P<TokenSpec> = map(seq(many(tok((tk) => (tk.k === 'word' && /^[A-Z]/.test(tk.raw) && !RULES_WORDS.has(tk.w) ? tk.raw : null)), undefined, 1), tokenWord),
+const byName: P<TokenSpec> = map(seq(many(nameWord, undefined, 1), tokenWord),
   ([ws], c) => (c.names && c.names.length > 0 && !namesOfTokens(c.names).has(tokenBaseName(ws.join(' '))) ? null : { name: ws.join(' '), colors: [], supertypes: [], types: [], subtypes: [], abilities: [] }));
 
 /** "Amass Zombies 2" (CR 701.47a): an Army of your own first if you have none, then counters on one and the creature type. */
@@ -246,7 +246,7 @@ export const eitherToken: P<StepIR[]> = map(seq(word('create'), word('a', 'an'),
 });
 
 /** "Create your choice of a Clue token, a Food token, or a Treasure token" (CR 608.2d). */
-export const choiceOfToken: P<StepIR[]> = map(seq(lit('create your choice of'), many(map(seq(word('a', 'an'), predefined, word('token')), ([, n]) => n), alt(seq(punct(','), opt(word('or'))), word('or')), 2)), ([, names]): StepIR[] | null => {
+export const choiceOfToken: P<StepIR[]> = map(seq(lit('create your choice of'), many(map(seq(word('a', 'an'), predefined, word('token')), ([, n]) => n), orBetween, 2)), ([, names]): StepIR[] | null => {
   const make = (name: string): StepIR => ({ op: 'token', spec: { colors: [], supertypes: [], types: ['artifact'], subtypes: [name], abilities: [], predefined: name }, n: 1 });
   if (new Set(names).size !== names.length) return null;
   const [last, ...before] = [...names].reverse().map(make);
@@ -297,7 +297,7 @@ const numbered: P<TokenRead> = map(
 
 /** "a Clue, Food, or Treasure token": the predefined tokens named. */
 export const predefinedList: P<TokenSpec[]> = map(
-  seq(word('a', 'an'), many(predefined, alt(seq(punct(','), opt(word('or'))), word('or')), 2), tokenWord),
+  seq(word('a', 'an'), many(predefined, orBetween, 2), tokenWord),
   ([, names]) => names.map((name) => ({ colors: [], supertypes: [], types: ['artifact' as const], subtypes: [name], abilities: [], predefined: name })),
 );
 
@@ -346,7 +346,7 @@ export const tokenPhrase: P<TokenRead> = alt(halfOf, numbered, nameFirst, map(
 
 /** "Create a Clue token and a Food token", "a 1/1 ... token, a 0/3 ... token, and ...": all at once, all of them entering the same way. */
 export const severalTokens: P<StepIR[]> = map(
-  seq(word('create'), many(tokenPhrase, alt(seq(punct(','), word('and')), punct(','), word('and')), 2)),
+  seq(word('create'), many(tokenPhrase, andBetween, 2)),
   ([, lots]): StepIR[] | null => {
     const [first, ...also] = lots as [TokenRead, ...TokenRead[]];
     if (lots.some((l) => l.attacking || l.attachTo || l.blocking || l.spec.copyOf || l.tapped !== first.tapped)) return null;

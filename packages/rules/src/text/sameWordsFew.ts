@@ -2,7 +2,8 @@
 // Each pair says what the card does, no more and no less.
 type Pair = readonly [RegExp, string | ((...m: string[]) => string)];
 
-const HOST = '(creature|permanent|land|artifact|enchantment)';
+/** What an Aura can be on, as the patterns here and in sameWordsMost.ts name it. */
+export const HOST = '(creature|permanent|land|artifact|enchantment)';
 const re = (s: string, flags = 'gm'): RegExp => new RegExp(s.replace(/HOST/g, HOST).replace(/SELF/g, '(?:~|[Tt]his Aura)'), flags);
 
 export const SAME_FEW: readonly Pair[] = [
