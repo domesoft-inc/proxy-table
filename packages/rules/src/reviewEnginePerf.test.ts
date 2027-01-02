@@ -13,6 +13,8 @@ import type { EffectIR } from './ir.js';
 import type { Action } from './actions.js';
 import { beforeAction } from './loops.js';
 import { activateForbidden } from './playerRules.js';
+import { learnedHidden } from './learned.js';
+import { clone } from './clone.js';
 import { playTable, written } from './testing/play.js';
 import { token, tokenDefOf } from './testing/scenario.js';
 import { describe, expect, it } from 'vitest';
@@ -222,5 +224,19 @@ describe('remembering an action for loops', () => {
     };
     // Twice as many took about eight times as many lookups.
     expect(lookups(40)).toBeLessThan(lookups(20) * 2.5);
+  });
+});
+
+describe('what was learned from an action', () => {
+  it('the board of each state is worked out once for all the seats, not once for each', () => {
+    const lookups = (players: number): number => {
+      const guards = Array.from({ length: 40 }, (_, i) => written('Test Guard ' + i, 'Creature — Soldier', '{1}', '', { pt: '2/2' }));
+      const sc = playTable({ players, battlefield: [guards] }).sc;
+      const [before, after] = [countingLookups(sc.state), countingLookups(clone(sc.state))];
+      expect(learnedHidden(before.state, after.state, sc.lib, 0)).toBe(false);
+      return before.lookups() + after.lookups();
+    };
+    // Twice the players took 1.9 times the lookups.
+    expect(lookups(4)).toBeLessThan(lookups(2) * 1.3);
   });
 });
