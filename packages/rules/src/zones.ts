@@ -373,8 +373,11 @@ function lastKnown(state: GameState, lib: CardLibrary, id: ObjId): Derived {
   return lki;
 }
 
-/** Creates that many of a token for a player in the middle of a move or of damage, where nothing can be asked (CR 614.6, 615.5). */
-export function tokensAtOnce(state: GameState, lib: CardLibrary, seat: Seat, spec: TokenSpec, n: number): void {
+/**
+ * Creates that many of a token for a player in the middle of a move or of damage, where nothing can be asked (CR 614.6, 615.5).
+ * going: how many permanents are about to leave by the same move, whose places are free for them.
+ */
+export function tokensAtOnce(state: GameState, lib: CardLibrary, seat: Seat, spec: TokenSpec, n: number, going = 0): void {
   const defOf = (s: TokenSpec): TokenDef => statedToken(lib, s, { seats: [seat] }, (k) => (typeof k === 'number' ? { n: k, star: false } : null));
   // CR 614.1a: "twice that many" and the like meet it too; two or more apply in the order listed.
   const plan = tokenPlan(state, lib, seat, [{ def: defOf(spec), n }], { picks: Array<number>(16).fill(0), used: 0 }, (s, q) => (typeof q === 'number' && s.types.length > 0 ? { def: defOf(s), n: q } : null));
@@ -382,7 +385,7 @@ export function tokensAtOnce(state: GameState, lib: CardLibrary, seat: Seat, spe
   const all: ObjId[] = [];
   for (const g of plan.groups) {
     // No more objects than the table has room for, and no more tokens than can be counted.
-    const made = createToken(state, lib, g.def, seat, { n: Math.max(0, Math.min(g.n, 100, MAX_BATTLEFIELD - state.zones.battlefield.length, MAX_SWARM - tally(objectsIn(state, 'battlefield')))), tapped: false, attacking: null, beside: all });
+    const made = createToken(state, lib, g.def, seat, { n: Math.max(0, Math.min(g.n, 100, MAX_BATTLEFIELD + going - state.zones.battlefield.length, MAX_SWARM - tally(objectsIn(state, 'battlefield')))), tapped: false, attacking: null, beside: all });
     all.push(...made);
     if (made.length === 0 && g.n > 0) emit(state, 'public', { k: 'note', text: 'The table is full: ' + g.n + ' tokens were not created.' });
     // Of more than that one stands for the rest (swarm.ts).
@@ -485,7 +488,7 @@ function moveAsItIs(
     else for (let k = 0; k < times; k++) gainLife(state, lib, leaving.life.seat, leaving.life.n);
   }
   const instead = leaving.token;
-  if (instead) tokensAtOnce(state, lib, instead.seat, instead.spec, howMany(obj));
+  if (instead) tokensAtOnce(state, lib, instead.seat, instead.spec, howMany(obj), obj.zone === 'battlefield' && entering.req.to !== 'battlefield' ? 1 : 0);
   req = entering.req;
   const battleTypes = before?.types.includes('battle') ? [...before.subtypes] : null;
   const spell = obj.zone === 'stack' ? obj.stack : null;
