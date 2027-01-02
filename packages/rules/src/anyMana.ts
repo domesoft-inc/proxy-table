@@ -2,6 +2,7 @@
 // permissions about paying (CR 609.4b), asked wherever a mana cost is planned or paid. The cost itself does not change,
 // nor does the mana: only what is allowed to pay for what.
 import type { Color, CostSymbol } from '@proxytable/shared';
+import type { CastWay } from './state.js';
 import { payableWith } from './castWays.js';
 import { chosenFor } from './chosen.js';
 import type { CardLibrary } from './library.js';
@@ -24,6 +25,15 @@ function lifeInstead(state: GameState, lib: CardLibrary, seat: Seat, symbols: re
     if (s.kind === 'color') return colors.includes(s.c) ? { kind: 'phyrexian', c: s.c } : s;
     return s.kind === 'hybrid' && s.options.some((o) => colors.includes(o as Color)) ? { kind: 'phyrexian', options: s.options } : s;
   });
+}
+
+/**
+ * A cost as the way a spell is cast lets it be paid (castWays.ts payableWith). Where mana of any type pays for the colors, which
+ * symbol was black is told no more: what a rule lets be paid with life instead is noted on the symbols before that (CR 609.4b, 118.9).
+ */
+export function paidThisWay(state: GameState, lib: CardLibrary, seat: Seat, way: CastWay | null | undefined, mana: readonly CostSymbol[]): CostSymbol[] {
+  if (!way?.anyMana) return payableWith(way, mana);
+  return payableWith(way, lifeInstead(state, lib, seat, mana).map((s, i) => (s !== mana[i] && s.kind === 'phyrexian' ? { ...s, byRule: true as const } : s)));
 }
 
 /** "You may spend white mana as though it were red mana" (CR 609.4b): what asks for red may be paid with either. */
@@ -54,10 +64,10 @@ const MAX_TOLD_APART = 8;
  */
 export function phyrexianPaid(state: GameState, lib: CardLibrary, seat: Seat, target: PayTarget | null, printed: readonly CostSymbol[], lives: number, pays: (symbols: readonly CostSymbol[], lives: number) => boolean): number {
   if (lifeColors(state, lib, seat).length === 0) return lives;
-  const own = printed.flatMap((s) => (s.kind === 'phyrexian' ? [s] : []));
+  const own = printed.flatMap((s) => (s.kind === 'phyrexian' && !s.byRule ? [s] : []));
   const most = Math.min(lives, own.length);
   if (own.length > MAX_TOLD_APART) return most;
-  const others = asPaid(state, lib, seat, target, printed.filter((s) => s.kind !== 'phyrexian'));
+  const others = asPaid(state, lib, seat, target, printed.filter((s) => s.kind !== 'phyrexian' || s.byRule));
   // One paid with mana after all: the rule is not about it, so no life is offered for it a second time.
   const withMana = own.map((s): CostSymbol => (s.options ? { kind: 'hybrid', options: s.options } : s.c === undefined ? { kind: 'generic', n: 1 } : { kind: 'color', c: s.c }));
   const taken = Array.from({ length: 2 ** own.length }, (_x, bits) => own.map((_s, i) => (bits >> i) % 2 === 1));

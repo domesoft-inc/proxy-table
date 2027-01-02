@@ -679,7 +679,9 @@ nobody hosting.
   **Hide** or shuffle. The banner that says what you are revealing has **Hide**, which ends the reveal for
   everyone, and **✕**, which only closes the banner for you. An opponent's revealed cards sit beside their
   battlefield.
-- **Log:** long lists of revealed or milled cards end with "and N more". If you pass the turn for a
+- **Log:** long lists of revealed or milled cards end with "and N more". Putting a card of your library
+  somewhere else in it says that you rearrange your library, and closing a search without shuffling says so
+  too; neither names a card. If you pass the turn for a
   disconnected player, the log says so.
 - **Undo** takes back your last action, only while nobody else has done anything since. It can't undo the
   start, a shuffle, a mulligan, a draw, looking at or searching your library, a mill, a reveal, or a pass
@@ -690,6 +692,8 @@ nobody hosting.
   keyword your group invented is explained too, if one of your cards explains it in brackets. Untick **Explain the
   card's keywords beside it** in **Settings**, **Board**, to do without the boxes. The deck editor's card panel has
   them under the card.
+- In a rules game the large copy of a permanent also says, in its lower corner, its power and toughness now
+  when they are not the printed ones, the damage on it and its counters.
 - The **Card** tab on the right shows the card you last pointed at or clicked, with its full text.
 
 **Finding your way around the table**
@@ -911,6 +915,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   their name in the dock) first: the creatures you click next attack that player. Then press the big
   button.
 - **Blocking.** Click one of your creatures, then the attacker it blocks. Then press the big button.
+  Each attacker shows its power and toughness with everything that changes them, and the box adds up the
+  damage you take from the attackers you have not blocked.
 - **Vehicles.** Click the Vehicle and choose **Crew**. The game asks which of your untapped creatures to
   tap: each name shows its power, and the dock adds them up as you pick. Creatures that came in this
   turn may crew. The Vehicle is a creature until the end of the turn. When you can crew one, the game
@@ -1014,7 +1020,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 - When a card says players can't do something (gain life, draw, cast a kind of spell, play a land), the game
   does not offer it and says which card stops it. **Fix…** is never stopped by such a card.
 - **Undo** appears while you can take back your last action: only until someone else acts, and never after
-  a draw, a shuffle, a reveal or a mulligan. A fix that drew, shuffled or showed cards cannot be undone
+  a draw, a shuffle, a reveal, a mulligan, or anything that lets somebody look at a hidden card, such as
+  taking a face-down creature. A fix that drew, shuffled or showed cards cannot be undone
   either.
 - **Concede** (under **More**) leaves the game: you lose and the others play on. Your cards leave the game with you.
 - If a player disconnects and the game waits for them, **Answer for …** gives their usual answer so the

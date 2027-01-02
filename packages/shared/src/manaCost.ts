@@ -7,7 +7,7 @@
 export type Color = 'W' | 'U' | 'B' | 'R' | 'G';
 
 export type CostSymbol =
-  | { kind: 'generic'; n: number; /** In a cost that mana of any type may pay (CR 609.4b): how many of them were not generic. */ typed?: number }
+  | { kind: 'generic'; n: number; /** In a cost that mana of any type may pay (CR 609.4b): how many of them were not generic. */ typed?: number; /** The least mana the whole cost takes, whatever is paid with life (the rules engine's leastMana.ts). */ least?: number }
   | { kind: 'color'; c: Color }
   | { kind: 'colorless' }
   /** A hybrid symbol: pay any one option. A number is the generic option of `{2/W}`. */
@@ -18,7 +18,8 @@ export type CostSymbol =
    * `options` is a Phyrexian hybrid: `{G/W/P}` is G or W or 2 life, `{2/P}` is two mana or 2 life,
    * `{C/P}` is colorless mana or 2 life.
    */
-  | { kind: 'phyrexian'; c?: Color; options?: (Color | 'C' | number)[] }
+  /** byRule: no Phyrexian symbol of the cost, but one that a rule in force lets be paid with life all the same. */
+  | { kind: 'phyrexian'; c?: Color; options?: (Color | 'C' | number)[]; byRule?: true }
   | { kind: 'snow' }
   | { kind: 'x' };
 

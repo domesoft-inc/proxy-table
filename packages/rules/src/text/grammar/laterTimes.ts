@@ -118,6 +118,18 @@ function returnsItself(e: EffectIR | undefined): boolean {
   });
 }
 
+/** Whether an effect moves the card itself out of exile, also where that is offered ("you may put ~ from exile onto the battlefield") or hangs on something. */
+function leavesExile(e: EffectIR | undefined): boolean {
+  return e?.steps.some((s) => {
+    switch (s.op) {
+      case 'move': return s.from === 'exile' && s.what.t === 'self';
+      case 'may': return leavesExile(s.body) || leavesExile(s.ifYouDo);
+      case 'pay': case 'if': return leavesExile(s.then) || leavesExile(s.otherwise);
+      default: return false;
+    }
+  }) ?? false;
+}
+
 /**
  * An ability that returns its own card from the graveyard works from there (CR 113.6): an activated
  * one always, a triggered one when its event is not about the card itself ("When ~ dies" is seen
@@ -129,7 +141,7 @@ export function inferZone<T extends { kind: string }>(body: T): T {
   const paidFrom = b.cost?.parts.find((p) => p.k === 'exile' && p.from !== undefined);
   if (b.kind === 'activated' && b.zone === undefined && paidFrom?.k === 'exile') return b.cost?.tap || b.cost?.untap ? body : { ...body, zone: paidFrom.from };
   // "Put this card from exile onto the battlefield tapped": as said, it works from there (CR 113.6m).
-  if (b.kind === 'activated' && b.zone === undefined && !b.cost?.tap && !b.cost?.untap && b.effect?.steps.some((s) => s.op === 'move' && s.from === 'exile' && s.what.t === 'self')) return { ...body, zone: 'exile' };
+  if (b.kind === 'activated' && b.zone === undefined && !b.cost?.tap && !b.cost?.untap && leavesExile(b.effect)) return { ...body, zone: 'exile' };
   if (b.zone !== undefined || !returnsItself(b.effect)) return body;
   if (b.kind === 'activated') return b.cost?.tap || b.cost?.untap ? body : { ...body, zone: 'graveyard' };
   if (b.kind !== 'triggered' || !b.when) return body;

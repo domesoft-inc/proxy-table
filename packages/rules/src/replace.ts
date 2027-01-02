@@ -254,7 +254,7 @@ function sameOutcome(a: Applicable, b: Applicable): boolean {
 }
 
 /** Effects that all only add to an amount, or all only multiply it by a whole number: in any order the amount is the same, and nobody is asked. */
-function anyOrder(pool: readonly Applicable[]): boolean {
+export function anyOrder(pool: readonly Applicable[]): boolean {
   const alone = pool.every((c) => c.rep.limit === undefined && c.rep.optional === undefined && c.rep.unless === undefined);
   const sum = (c: Applicable): boolean => c.rep.apply.k === 'change' && (c.rep.apply.times ?? 1) === 1 && typeof c.rep.apply.by === 'number' && c.rep.apply.by >= 0;
   const product = (c: Applicable): boolean => c.rep.apply.k === 'change' && Number.isInteger(c.rep.apply.times ?? 1) && (c.rep.apply.times ?? 1) >= 1 && c.rep.apply.by === 0;
@@ -481,10 +481,13 @@ export const lossEffects = (state: GameState, lib: CardLibrary, seat: Seat, boar
 /** The effects on this player's scry (CR 701.22, 614.1a): more cards looked at, or something else in its place. */
 export const scryEffects = (state: GameState, lib: CardLibrary, seat: Seat): Applicable[] => effectsOn(state, lib, 'scry').filter((c) => (c.rep.apply.k === 'instead' || c.rep.apply.k === 'change') && seatFits(state, lib, c, seat));
 
-/** How many more cards this player looks at as they surveil (CR 614.1a): every such effect adds its own, so their order does not matter. */
-export function surveilsMore(state: GameState, lib: CardLibrary, seat: Seat): number {
-  return effectsOn(state, lib, 'surveil').reduce((n, c) => n + (c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' && seatFits(state, lib, c, seat) ? c.rep.apply.by : 0), 0);
+/** How many more cards this player may look at as they surveil (CR 614.1a), for each effect that lets them: every one adds its own, so their order does not matter. */
+export function surveilsMore(state: GameState, lib: CardLibrary, seat: Seat): { by: number; name: string; key: string }[] {
+  return effectsOn(state, lib, 'surveil').flatMap((c) => (c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' && seatFits(state, lib, c, seat) ? [{ by: c.rep.apply.by, name: c.name, key: c.key }] : []));
 }
+
+/** Whether a permanent counts the cards somebody looks at ("lose 1 life for each card looked at"), so that looking at more is not for nothing. */
+export const looksAreCounted = (state: GameState, lib: CardLibrary): boolean => allChars(state, lib, 'battlefield').some((d) => JSON.stringify(d.abilities).includes('"lookedAt"'));
 
 /** The effects on this permanent's exploring that have not applied to it yet (CR 614.1a, 614.5, 701.44). */
 export const exploreEffects = (state: GameState, lib: CardLibrary, it: Derived, used: readonly string[]): Applicable[] =>
@@ -627,7 +630,7 @@ export function tokenPlan(
 // ---------------------------------------------------------------------------------------------
 
 /** One hit as the planner needs it (damage.ts Hit). */
-export interface ReplHit { src: Derived; to: Target; n: number; unpreventable?: true; /** How many alike sources deal n between them (damage.ts Hit), and each of them where not the same. */ sources?: number; shares?: Share[] }
+export interface ReplHit { src: Derived; to: Target; n: number; unpreventable?: true; /** How many alike sources deal n between them (damage.ts Hit), and each of them where not the same. */ sources?: number; shares?: Share[]; /** The changes made to it already, by their keys: each applies once (CR 614.5). */ changed?: string[] }
 /** A change to what is left of a hit after prevention. */
 export interface DamageChange { times: number; by: number; /** Only when that much or more is left. */ least?: number; /** The effect that puts something else in the place of the damage (ReplacementOutcome change with then). */ turned?: Applicable }
 
@@ -711,37 +714,63 @@ export const redirectsFrom = (state: GameState, c: Applicable, hit: { src: Deriv
 export const redirectEffects = (state: GameState, lib: CardLibrary, board: readonly Derived[]): Applicable[] =>
   effectsOn(state, lib, 'damage', board).filter((c) => c.rep.apply.k === 'redirect');
 
+/** The effects that change damage, each with "that much damage plus X, where X is ~'s power" as it is now. */
+const damageChanges = (state: GameState, lib: CardLibrary, board: readonly Derived[]): Applicable[] => effectsOn(state, lib, 'damage', board).flatMap((c): Applicable[] => {
+  const a = c.rep.apply;
+  if (a.k !== 'change' || typeof a.by === 'number') return a.k === 'change' ? [c] : [];
+  const by = quantity(state, lib, a.by, { controller: c.controller, source: c.source });
+  if (by === null) return [];
+  const one = { ...(c.raw ?? c.rep), apply: { ...a, by: Math.max(0, by) } };
+  return [{ ...c, rep: c.src ? byAll(one, c.src) : one, ...(c.raw ? { raw: one } : {}) }];
+});
+
+const changesOf = (state: GameState, lib: CardLibrary, all: readonly Applicable[], hit: ReplHit, target: Derived | null, combat: boolean): Applicable[] =>
+  withOthers(all, { what: target?.id, source: hit.src.id }, (c) => !hit.changed?.includes(c.key) && damageFits(state, lib, c, hit, target, combat));
+
+/** What each of a stack of sources deals of a hit. */
+const apieceOf = (hit: ReplHit): Share[] => hit.shares ?? evenly(hit.n, hit.sources as number);
+/** The most one source deals: what "4 or more damage" is asked of (CR 616.1f). */
+const mostOfOne = (hit: ReplHit): number => ((hit.sources ?? 1) > 1 ? Math.max(...apieceOf(hit).map(([n]) => n)) : hit.n);
+
+/** A hit as the effect changes it: each of a stack of sources by itself. */
+export function changeHit<T extends ReplHit>(hit: T, c: Applicable): T {
+  const keys = [...(hit.changed ?? []), c.key];
+  if ((hit.sources ?? 1) === 1) return { ...hit, n: changed(hit.n, c.rep), changed: keys };
+  const shares = apieceOf(hit).map(([n, k]): Share => [n <= 0 ? 0 : n >= (c.rep.match.least ?? 0) ? changed(n, c.rep) : n, k]);
+  return { ...hit, n: sumOf(shares), shares, changed: keys };
+}
+
+/**
+ * The effects that change a hit which could come before one that has it dealt elsewhere (CR 616.1, damage.ts movedElsewhere).
+ * Not one that puts something else in the place of the damage: that is left to damagePlan, after the others.
+ */
+export function changesBefore(state: GameState, lib: CardLibrary, board: readonly Derived[]): (hit: ReplHit, target: Derived | null, combat: boolean) => Applicable[] {
+  const all = damageChanges(state, lib, board).filter((c) => c.rep.apply.k === 'change' && !c.rep.apply.then);
+  return all.length === 0 ? () => [] : (hit, target, combat) => changesOf(state, lib, all, hit, target, combat).filter((c) => mostOfOne(hit) >= (c.rep.match.least ?? 0));
+}
+
 export function damagePlan(
   state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly ReplHit[], combat: boolean,
   picks: readonly number[], partial: (i: number) => boolean,
 ): DamagePlan {
   const plan: DamagePlan = { n: hits.map((h) => h.n), shares: hits.map((h) => h.shares), after: hits.map(() => []), turned: [], used: 0, ask: null };
-  // "That much damage plus X, where X is ~'s power": as it is now.
-  const all = effectsOn(state, lib, 'damage', board).flatMap((c): Applicable[] => {
-    const a = c.rep.apply;
-    if (a.k !== 'change' || typeof a.by === 'number') return a.k === 'change' ? [c] : [];
-    const by = quantity(state, lib, a.by, { controller: c.controller, source: c.source });
-    if (by === null) return [];
-    const one = { ...(c.raw ?? c.rep), apply: { ...a, by: Math.max(0, by) } };
-    return [{ ...c, rep: c.src ? byAll(one, c.src) : one, ...(c.raw ? { raw: one } : {}) }];
-  });
+  const all = damageChanges(state, lib, board);
   if (all.length === 0) return plan;
   const p: Picker = { picks, used: 0 };
   hits.forEach((hit, i) => {
     const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
     if (hit.n <= 0 || ('obj' in hit.to && !target)) return;
-    let left = withOthers(all, { what: target?.id, source: hit.src.id }, (c) => damageFits(state, lib, c, hit, target, combat));
+    let left = changesOf(state, lib, all, hit, target, combat);
     if (left.length === 0) return;
     const seat = 'player' in hit.to ? hit.to.player : (target as Derived).controller;
     const whom = 'player' in hit.to ? 'you' : (target as Derived).name;
     let prevention = !hit.unpreventable && partial(i);
     let late = false;
-    const many = (hit.sources ?? 1) > 1;
-    /** What each of a stack of sources deals by now. */
-    const apiece = (): Share[] => plan.shares[i] ?? evenly(hit.n, hit.sources as number);
+    /** The hit as it is by now. */
+    let by: ReplHit = hit;
     for (;;) {
       // "4 or more damage" is asked of what the damage is by then (CR 616.1f), of each source by itself.
-      const now = left.filter((c) => late || (many ? Math.max(...apiece().map(([n]) => n)) : plan.n[i] as number) >= (c.rep.match.least ?? 0));
+      const now = left.filter((c) => late || mostOfOne(by) >= (c.rep.match.least ?? 0));
       if (now.length === 0) break;
       const selfs = now.filter((c) => c.self);
       const pool: (Applicable | null)[] = selfs.length > 0 ? selfs : [...now, ...(prevention ? [null] : [])];
@@ -762,12 +791,9 @@ export function damagePlan(
       if (late) (plan.after[i] as DamageChange[]).push({ ...(c.rep.match.least !== undefined ? { least: c.rep.match.least } : {}), times: c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1, by: c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0, ...(c.rep.apply.k === 'change' && c.rep.apply.then ? { turned: c } : {}) });
       else {
         const was = plan.n[i] as number;
-        if (many) {
-          // Each of them is changed by itself.
-          const now = apiece().map(([n, k]): Share => [n <= 0 ? 0 : n >= (c.rep.match.least ?? 0) ? changed(n, c.rep) : n, k]);
-          plan.shares[i] = now;
-          plan.n[i] = sumOf(now);
-        } else plan.n[i] = changed(was, c.rep);
+        by = changeHit(by, c);
+        plan.n[i] = by.n;
+        plan.shares[i] = by.shares;
         if (c.rep.apply.k === 'change' && c.rep.apply.then && was > 0) plan.turned.push({ hit: i, by: c, n: was });
       }
       // Nothing is left for the other effects to change (CR 614.6).

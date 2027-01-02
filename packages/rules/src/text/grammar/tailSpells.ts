@@ -24,24 +24,24 @@ const eachDeals: P<StepIR[]> = alt<P<StepIR[]>[]>(
     [hits(a, to, { withNext: true }), hits(b, to.t === 'target' ? { ...to, i: SAID_BEFORE } : to)]),
 );
 
-/** "Choose two target creatures controlled by the same player. That player sacrifices one of them. Return the other to its owner's hand" (CR 701.21a): the other is the one of them that is still there. */
+/** "Choose two target creatures controlled by the same player. That player sacrifices one of them. Return the other to its owner's hand" (CR 701.21a): the other is the one not chosen. */
 export const oneOfTwo: P<StepIR[]> = map(seq(word('choose'), lazy(() => targetReq), punct('.'), alt(lit('that player'), lit('their controller')), opt(lit('chooses and')), lit('sacrifices one of'), alt(word('them'), lit('those creatures')), opt(lit('of their choice')),
   opt(map(seq(punct('.'), alt<P<(other: Ref) => StepIR>[]>(
     map(lit("return the other to its owner's hand"), () => (other) => ({ op: 'returnToHand', what: other })),
     map(lit('put a -1/-1 counter on the other'), () => (other) => ({ op: 'counters', kind: '-1/-1', n: 1, on: other })),
   )), ([, then]) => then))), ([, req, , , , , , , then]) => {
   if (req.what !== 'object' || req.max !== 2 || req.min !== 2 || req.equal?.stat !== 'controller') return null;
-  const both: Ref = { t: 'target', i: 0, req };
-  return [{ op: 'aim', what: both }, { op: 'chooses', who: 'controllerOfIt', filter: {}, n: 1, among: true }, { op: 'sacrifice', what: { t: 'it' }, byController: true }, ...(then ? [then({ ...both, i: SAME_AIM })] : [])];
+  const both: Extract<Ref, { t: 'target' }> = { t: 'target', i: 0, req };
+  return [{ op: 'aim', what: both }, { op: 'chooses', who: 'controllerOfIt', filter: {}, n: 1, among: true }, { op: 'sacrifice', what: { t: 'it' }, byController: true }, ...(then ? [then({ ...both, i: SAME_AIM, unpicked: true as const })] : [])];
 });
 
-/** "Choose three target permanents. Destroy one of them at random", "Choose two target creatures .... Exile one of those creatures and put two +1/+1 counters on the other" (CR 608.2d): the other is the one still there. */
+/** "Choose three target permanents. Destroy one of them at random", "Choose two target creatures .... Exile one of those creatures and put two +1/+1 counters on the other" (CR 608.2d): the other is the one not chosen. */
 export const oneOfSeveral: P<StepIR[]> = map(seq(word('choose'), lazy(() => targetReq), punct('.'), word('destroy', 'exile'), lit('one of'), alt(word('them'), lit('those (creatures|permanents|lands|artifacts)')), opt(lit('at random')),
   opt(map(seq(alt(word('and'), punct('.')), word('put'), amount, lit('+1/+1 counters on the other')), ([, , n]) => n))), ([, req, , verb, , , random, more]) => {
   if (req.what !== 'object' || req.max < 2 || req.max > 9 || req.min !== req.max || (more !== undefined && req.max !== 2)) return null;
-  const all: Ref = { t: 'target', i: 0, req };
+  const all: Extract<Ref, { t: 'target' }> = { t: 'target', i: 0, req };
   return [{ op: 'aim', what: all }, { op: 'chooses', who: 'you', filter: {}, n: 1, among: true, ...(random ? { random: true as const } : {}) }, { op: verb as 'destroy' | 'exile', what: { t: 'it' } },
-    ...(more === undefined ? [] : [{ op: 'counters' as const, kind: '+1/+1', n: more, on: { ...all, i: SAME_AIM } }])];
+    ...(more === undefined ? [] : [{ op: 'counters' as const, kind: '+1/+1', n: more, on: { ...all, i: SAME_AIM, unpicked: true as const } }])];
 });
 
 /** The Clockwork creatures (StepIR windUp). */

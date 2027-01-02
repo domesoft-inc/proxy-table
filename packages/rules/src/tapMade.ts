@@ -12,21 +12,21 @@ import { condition } from './triggers.js';
 
 type TapMade = Extract<RuleModIR, { k: 'tapMade' }>;
 
-/** The rules of kind k in force: what permanents and emblems say (CR 114.4) while the condition they say it under holds (CR 611.3a), and what resolved effects made for a while. field: the permanents, where the caller has them. */
-export function manaRules<K extends 'tapMade' | 'tapBonus'>(state: GameState, lib: CardLibrary, k: K, field?: readonly Derived[]): { rule: Extract<RuleModIR, { k: K }>; src: Derived | null; controller: Seat; source: ObjId | null }[] {
+/** The rules of kind k in force: what permanents and emblems say (CR 114.4) while the condition they say it under holds (CR 611.3a), and what resolved effects made for a while. field: the permanents, where the caller has them. paid: the game such a condition is asked of, where that is not the one there is yet (mana.ts stateOnceMade). */
+export function manaRules<K extends 'tapMade' | 'tapBonus'>(state: GameState, lib: CardLibrary, k: K, field?: readonly Derived[], paid: () => GameState = () => state): { rule: Extract<RuleModIR, { k: K }>; src: Derived | null; controller: Seat; source: ObjId | null }[] {
   type Of = Extract<RuleModIR, { k: K }>;
   return [
     ...[...(field ?? allChars(state, lib, 'battlefield')), ...emblemChars(state, lib)].flatMap((src) => src.abilities.flatMap(({ ir }) => {
       if (ir.kind !== 'static') return [];
       const said = ir.mods.flatMap((m) => ('rule' in m && m.rule.k === k ? [{ rule: m.rule as Of, src, controller: src.controller, source: src.id }] : []));
-      return said.length > 0 && ir.cond && condition(state, lib, ir.cond, { controller: src.controller, source: src.id }) !== true ? [] : said;
+      return said.length > 0 && ir.cond && condition(paid(), lib, ir.cond, { controller: src.controller, source: src.id }) !== true ? [] : said;
     })),
     ...(state.playerRules ?? []).flatMap((e) => (e.rule.k === k ? [{ rule: e.rule as RuleModIR as Of, src: null, controller: e.controller, source: e.source }] : [])),
   ];
 }
 
-const inForce = (state: GameState, lib: CardLibrary, d: Derived, field?: readonly Derived[]): TapMade[] =>
-  (!libraryFacts(lib).tapMade ? [] : manaRules(state, lib, 'tapMade', field)
+const inForce = (state: GameState, lib: CardLibrary, d: Derived, field?: readonly Derived[], paid?: () => GameState): TapMade[] =>
+  (!libraryFacts(lib).tapMade ? [] : manaRules(state, lib, 'tapMade', field, paid)
     .filter((r) => (!r.rule.youTap || d.controller === r.controller) && matchBody(state, r.rule.of, d, r.controller, r.source ?? '')).map((r) => r.rule));
 
 type Made = { made: ManaType[]; given: number[] };
@@ -49,9 +49,9 @@ function changed(r: TapMade, { made, given }: Made): Made[] {
  * 616.1): one that asks for two or more mana may no longer apply, or apply only then. An order that comes to the same types
  * and less of them than another is not offered.
  */
-export function tappedFor(state: GameState, lib: CardLibrary, d: Derived, made: readonly ManaType[], given: readonly number[] = [], field?: readonly Derived[]): Made[] {
+export function tappedFor(state: GameState, lib: CardLibrary, d: Derived, made: readonly ManaType[], given: readonly number[] = [], field?: readonly Derived[], paid?: () => GameState): Made[] {
   const plain = { made: [...made], given: [...given] };
-  const rules = made.length === 0 ? [] : inForce(state, lib, d, field);
+  const rules = made.length === 0 ? [] : inForce(state, lib, d, field, paid);
   if (rules.length === 0) return [plain];
   // Which of them do the same: of those one after the other comes to the same as the other after the one, so only how many are left of each counts.
   const does = rules.map(({ make, one, times, atLeast }) => JSON.stringify([make, one, times, atLeast]));

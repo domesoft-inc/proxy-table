@@ -36,7 +36,7 @@ const oneAgainstTheRest: P<Steps> = map(seq(thing, lit('deals damage equal to it
 /** "Whenever that creature is dealt damage this turn, it deals that much damage to each other creature and each player" (CR 603.7b). */
 const damageSpreads: P<Steps> = map(seq(word('choose'), thing, dot, lit('whenever that creature is dealt damage this turn'), punct(','), lit('it deals that much damage to each other creature and each player')), ([, what]): Steps =>
   [{ op: 'aim', what }, { op: 'delayed', when: { ev: 'dealtDamage' }, on: IT, watch: 'object', dur: 'untilEOT', body: { steps: [
-    { op: 'damage', n: { bound: 'amount' }, to: { t: 'each', filter: { types: ['creature'], notRef: IT } }, from: IT, withNext: true }, { op: 'damage', n: { bound: 'amount' }, to: { t: 'player', p: 'eachPlayer' }, from: IT }] } }]);
+    { op: 'damage', n: { bound: 'amount' }, to: { t: 'each', filter: { types: ['creature'], notRef: IT } }, from: IT, withNext: true, keepIt: true }, { op: 'damage', n: { bound: 'amount' }, to: { t: 'player', p: 'eachPlayer' }, from: IT }] } }]);
 /** "~ deals X damage to target opponent or planeswalker and half X damage, rounded up, to you, where X is the number of Mountains you control." */
 const halfToYou: P<Steps> = map(seq(lit('~ deals x damage to'), one, lit('and half x damage'), punct(','), lit('rounded up'), punct(','), lit('to you')), ([, to]): Steps =>
   [{ op: 'damage', n: { x: true }, to, withNext: true }, { op: 'damage', n: { half: { x: true }, up: true }, to: { t: 'player', p: 'you' } }]);

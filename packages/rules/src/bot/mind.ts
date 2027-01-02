@@ -853,8 +853,7 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     const called = find(t, id)?.def?.name.toLowerCase();
     if (called === undefined) return false;
     if (b.differentNames !== true) {
-      const o = find(t, id);
-      const worthOne = b.differentNames === 'manaValue' ? String(manaValue((o?.def ? t.own(o.def.name)?.manaCost : undefined) ?? '')) : String(o ? power(o) : 0);
+      const worthOne = String(b.numbers?.[id] ?? 0);
       if (named.has(worthOne)) return false;
       named.add(worthOne);
       return true;

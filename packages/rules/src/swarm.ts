@@ -61,6 +61,15 @@ function speaksOfOthers(a: AbilityIR): boolean {
   return a.kind === 'replacement' && a.rep.match.what !== 'self';
 }
 
+/** What a static ability gives others on top of what they have: nearly always the same whichever effect is the newest (only what takes keywords away can tell). */
+const ADDS: ReadonlySet<string> = new Set(['addPT', 'addAbilities']);
+/**
+ * Whether each of these sets something of other permanents ("creatures are blue"): against another such effect the newest counts,
+ * so those that came at different times are not one, as a stack has one time stamp. (Those one instruction makes may be.)
+ */
+const setsOthers = (obj: GameObject): boolean => [obj.copyOf, obj.tokenDef?.values, obj.tokenDef?.back].some((v) => v?.abilities.some((a) =>
+  a.kind === 'static' && a.mods.some((m) => 'modify' in m && !('t' in m.affected && m.affected.t === 'self') && !ADDS.has(m.modify.k))));
+
 /** Whether this can stand for many: a token on the battlefield that nothing ties to one other object, that is not legendary (CR 704.5j), and whose abilities are about itself. */
 export const canSwarm = (obj: GameObject): boolean =>
   obj.kind === 'token' && obj.zone === 'battlefield' && obj.attachedTo === null && !obj.paired && !obj.linked && !obj.copyOf?.supertypes.includes('legendary')
@@ -395,7 +404,7 @@ export type MakesMana = (id: ObjId) => boolean;
  */
 export function gather(state: GameState, mana: MakesMana = () => false, since?: number): void {
   if (!atRest(state, since !== undefined) || state.zones.battlefield.length <= CROWD) return;
-  const alone = state.zones.battlefield.map((id) => state.objects[id] as GameObject).filter((o) => (o.many === undefined || (since !== undefined && o.timestamp >= since)) && canSwarm(o));
+  const alone = state.zones.battlefield.map((id) => state.objects[id] as GameObject).filter((o) => (o.many === undefined || (since !== undefined && o.timestamp >= since)) && canSwarm(o) && !setsOthers(o));
   if (alone.length <= CROWD) return;
   const named = idsSpokenOf(state);
   const entered = new Set(state.turn.log?.entered ?? []);

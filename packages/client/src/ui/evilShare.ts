@@ -2,7 +2,7 @@
 // player who turned it on in Settings, beside their name in the waiting room. The server is told only
 // the number, and only by a player who shares it.
 import type { CardRef, ClientMsg, ServerMsg } from '@proxytable/shared';
-import type { CardIndex } from '../data/cardIndex.js';
+import type { CardIndex, IndexCard } from '../data/cardIndex.js';
 import { evilLabel, titleOf, type DeckEvil } from '../data/evil.js';
 import { evilOfDeck, loadEvil } from '../data/evilList.js';
 import { onLeftRoom, onServerMessage } from '../net/serverBus.js';
@@ -14,16 +14,22 @@ import { registerSettingsSection } from './settingsDialog.js';
 export const SHARE_EVIL = 'evil.share';
 
 export function summaryEvil(summary: DeckSummary, commanders: readonly CardRef[], index: Pick<CardIndex, 'findCard'>): DeckEvil {
-  const copies = new Map<string, number>();
-  for (const { name } of summary.cards) copies.set(name, (copies.get(name) ?? 0) + 1);
-  const leads = new Map<string, number>();
-  for (const { name } of commanders) leads.set(name, (leads.get(name) ?? 0) + 1);
+  // By the card each copy is, and not by its name: a homemade card may have the name of a real one.
+  const rows = new Map<IndexCard, { all: number; led: number }>();
+  for (const ref of summary.cards) {
+    const card = index.findCard(ref);
+    if (!card) continue; // Nobody knows its words: it scores nothing.
+    const row = rows.get(card);
+    if (row) row.all += 1; else rows.set(card, { all: 1, led: 0 });
+  }
+  for (const ref of commanders) {
+    const card = index.findCard(ref);
+    const row = card && rows.get(card);
+    if (row && row.led < row.all) row.led += 1;
+  }
   // Another copy in the deck is a card like any other.
-  return evilOfDeck(summary.distinct.flatMap(({ ref }) => {
-    const all = copies.get(ref.name) ?? 0;
-    const led = Math.min(all, leads.get(ref.name) ?? 0);
-    return [{ count: led, commander: true }, { count: all - led, commander: false }].filter((x) => x.count > 0).map((x) => ({ card: index.findCard(ref), ...x }));
-  }));
+  return evilOfDeck([...rows].flatMap(([card, { all, led }]) =>
+    [{ count: led, commander: true }, { count: all - led, commander: false }].filter((x) => x.count > 0).map((x) => ({ card, ...x }))));
 }
 
 /** "Dread Sovereign · 63.42 Evil Score". */

@@ -68,8 +68,9 @@ jobs:
       - run: npm ci
       # The game server as one exe with Node inside it, which the app ships for "Host a game".
       - run: npm run package -- --sidecar
-      # A test build: the casino is open and the player's own profile is left alone.
-      - run: npm run tauri -w @proxytable/desktop -- build --no-bundle
+      # A test build: the casino is open and the player's own profile is left alone. It has the developer
+      # tools (Ctrl+Shift+I), which a release never has: the `release` job below builds without the feature.
+      - run: npm run tauri -w @proxytable/desktop -- build --no-bundle --features devtools
         env:
           VITE_TEST_BUILD: '1'
       - uses: actions/upload-artifact@v7
