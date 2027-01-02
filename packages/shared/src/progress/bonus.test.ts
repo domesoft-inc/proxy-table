@@ -5,14 +5,14 @@ import { noStats, satOut } from './stats.js';
 import type { AdvancedStats } from './advanced.js';
 
 const counted = (values: AdvancedStats['values']): AdvancedStats => ({ values, versus: [] });
-const lost = { won: false };
+const lost = { won: false, rounds: 6 };
 const total = (values: AdvancedStats['values'], game = lost): number => bonusesFor(counted(values), game).reduce((n, b) => n + b.xp, 0);
 
 it('a receipt tells of every level and chest pick, listed or not, also with no room for more picks', () => {
   for (const [full, count] of [[false, 3000], [true, 3000], [true, 50]] as const) {
-    const p = { ...freshProgress(), rolls: 0, level: 9, ...(full ? { drafts: Array.from({ length: 500 }, () => ['chest-magic', 'chest-scrolls', 'chest-hoops']) } : {}) };
+    const p = { ...freshProgress(), rolls: 0, level: 9, streak: count * 1000, ...(full ? { drafts: Array.from({ length: 500 }, () => ['chest-magic', 'chest-scrolls', 'chest-hoops']) } : {}) };
     const waiting = draftsWaiting(p);
-    const r = finishGame(p, { ...noStats(), turns: 12, ownTurns: 6, damage: count * 1000 }, { won: true });
+    const r = finishGame(p, { ...noStats(), turns: 12, ownTurns: 6, damage: 80 }, { won: true });
     expect(p.level).toBeGreaterThan(10);
     expect(climbOf(r)).toEqual({ levels: p.level - 9, to: p.level, picks: draftsWaiting(p) - waiting });
     expect(r.reached !== undefined).toBe(p.level - 9 > 1000);
@@ -27,16 +27,23 @@ describe('bonus XP', () => {
       { text: 'Players knocked out', count: 2, xp: 200 },
     ]);
   });
-  it('stops paying for Treasures at 50, and never for +1/+1 counters', () => {
+  it('pays 100 XP at most for anything an endless combo can repeat, and 50 for Treasures', () => {
     expect(total({ treasures: 400 })).toBe(50);
-    expect(total({ plusCounters: 400 })).toBe(800);
+    expect([10, 1e12].map((plusCounters) => total({ plusCounters }))).toEqual([20, 100]);
+    for (const key of ['leadTurns', 'ownWipes', 'quietStretch', 'monarchTimes', 'monarchTurns', 'flipsWon', 'stolen'] as const) expect(total({ [key]: 1e9 })).toBe(100);
+    expect(total({ knockedOut: 3 })).toBe(300);
   });
   it('pays the winning blow to the winner alone', () => {
     const values = { winningBlow: { name: 'Ember Drake', n: 9 } };
-    expect([total(values), total(values, { won: true })]).toEqual([0, 25]);
+    expect([total(values), total(values, { won: true, rounds: 6 })]).toEqual([0, 25]);
   });
   it('pays for coming through unharmed', () => {
-    expect(total({ neverLostCreature: true, noCombatDamage: true })).toBe(6000);
+    expect(total({ neverLostCreature: true, noCombatDamage: true, timesAttacked: 1 })).toBe(2000);
+  });
+  it('pays for that only from the fourth round on, and for no combat damage only to someone who was attacked, a winner too', () => {
+    const safe = { neverLostCreature: true, noCombatDamage: true, mostCreatures: 1, timesAttacked: 1 };
+    expect([3, 4].map((rounds) => total(safe, { won: true, rounds }))).toEqual([0, 2000]);
+    expect(total({ ...safe, timesAttacked: 0 }, { won: true, rounds: 9 })).toBe(1000);
   });
   it('needs something done: nothing on any turn, or gone before the first, is sitting out', () => {
     expect([0, 1, 9].map((ownTurns) => satOut({ ...noStats(), turns: 9, ownTurns }))).toEqual([true, true, true]);
@@ -48,8 +55,8 @@ describe('bonus XP', () => {
   });
   it('does not pay for what nobody put to the test, nor for waiting and giving up', () => {
     const safe = { neverLostCreature: true, noCombatDamage: true, quietStretch: 12, endedAbove: true };
-    expect(total({ ...safe, mostCreatures: 0, timesAttacked: 0 })).toBe(220);
-    expect(total({ ...safe, mostCreatures: 3, timesAttacked: 2 })).toBe(6220);
+    expect(total({ ...safe, mostCreatures: 0, timesAttacked: 0 })).toBe(200);
+    expect(total({ ...safe, mostCreatures: 3, timesAttacked: 2 })).toBe(2200);
     expect(total({ ...safe, mostCreatures: 3, timesAttacked: 2, outHow: 'Conceded' })).toBe(0);
   });
   it('asks for playing on about half of your turns', () => {

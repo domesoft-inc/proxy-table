@@ -93,7 +93,7 @@ import { afterEither, calledOff, deed, eitherPay, mayEither, offerActions, unles
 import { reselects, reselectsEach, saidOfThatPlayer, sameIncubated, temptingClauses } from './tempting.js';
 import { alsoDeals, spellDeals } from './alsoDeals.js';
 import { endsInWideSearch, foundThenCast, foundThenPut, libraryAcross, libraryClauses, maySacrificeSome, orHalves, shuffleIfSearched, topOrElse } from './library.js';
-import { becomeAcross, becomeClauses, underLeadingDuration } from './become.js';
+import { handsOut, becomeAcross, becomeClauses, underLeadingDuration } from './become.js';
 import { turnClauses, turnSentences } from './turns.js';
 import { designationClauses } from './designations.js';
 import { asideAcross, exilesTop, castThisWay, whenTurnedUp } from './aside.js';
@@ -109,6 +109,7 @@ import { ownWords } from '../settleCast.js';
 import { voteClauses } from './voting.js';
 import { exiledPlay, playUntilNext } from './exiledPlay.js';
 import { auraToToken, raceExile } from './raceExile.js';
+import { ifYouLostLife, paidInCards } from './paidInCards.js';
 import { clashes, oddOrEven, processOf, repeats } from './clash.js';
 import { sharedKeywords } from './sharedKeywords.js';
 import { withNames } from './named.js';
@@ -1214,7 +1215,7 @@ const dealsOut: P<Steps> = map(
 const poisonUpTo: P<Steps> = map(seq(lit('if target player has fewer than'), number, lit('poison counters'), punct(','), lit('they get a number of poison counters equal to the difference')), ([, n]) => [
   { op: 'counters', kind: 'poison', on: { t: 'target', i: 0, req: { what: 'player', players: 'any', min: 1, max: 1, text: 'target player' } }, n: { minus: [n, { poison: 'targetPlayer' }] } },
 ]);
-const acrossSentences: P<Steps> = alt(becomesNamed(lazy(() => granted)), lazy(() => moreAcross), lazy(() => fewAcross), lazy(() => paidAcross), lazy(() => wholeAcross), lazy(() => wholeMore), lazy(() => wholeNames), lazy(() => wholeSums), lazy(() => wholeSweep), lazy(() => loyalAcross), secretFirst, lastAcross, eachBack, lazy(() => oneOfTwo), lazy(() => oneOfSeveral), lazy(() => changesAimed), lazy(() => windsUp), lazy(() => drawnOnes), lazy(() => inTurnsPut), outsideOrExiled, topOrElse, handOrYard, chosenKindMore, lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, millsInstead, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), exchangeAnd(lazy(() => clause)), sacrificesAndAttaches(lazy(() => clause)), offEachOf(lazy(() => clause)), chosenNamesakes(lazy(() => clause)), blighted(lazy(() => granted)), chosenBecome(lazy(() => granted)), copyGains(lazy(() => granted)), oddOrEven(lazy(() => clause)), raceExile, auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => theyBecomeAcross), copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
+const acrossSentences: P<Steps> = alt(becomesNamed(lazy(() => granted)), lazy(() => moreAcross), lazy(() => fewAcross), lazy(() => paidAcross), lazy(() => wholeAcross), lazy(() => wholeMore), lazy(() => wholeNames), lazy(() => wholeSums), lazy(() => wholeSweep), lazy(() => loyalAcross), secretFirst, lastAcross, eachBack, lazy(() => oneOfTwo), lazy(() => oneOfSeveral), lazy(() => changesAimed), lazy(() => windsUp), lazy(() => drawnOnes), lazy(() => inTurnsPut), outsideOrExiled, topOrElse, handOrYard, chosenKindMore, lazy(() => copyAimed), lazy(() => manifestHands), foundThenPut, foundThenCast, eachNames, (t, i, c) => friendOrFoe(t, i, c), allOrAll, choiceSpares, oneOfExiled, searchTheirs, searchMoreAcross, preventThen, keepOneEach, regrow, wheelTokens, asMonarch, millsInstead, wheelHands, pactDebt, youAndThatDraw, sharedKeywords, clashes(lazy(() => clause)), exchangeAnd(lazy(() => clause)), sacrificesAndAttaches(lazy(() => clause)), offEachOf(lazy(() => clause)), chosenNamesakes(lazy(() => clause)), blighted(lazy(() => granted)), chosenBecome(lazy(() => granted)), copyGains(lazy(() => granted)), oddOrEven(lazy(() => clause)), raceExile, paidInCards, ifYouLostLife(lazy(() => clause)), auraToToken(lazy(() => create)), poisonUpTo, gainsFlashback, lazy(() => gainsByItsCost), keepsOfEachKind, exileSacrificeReturn, dealsOut, handsOut, youAndOpponentDraw, manaAcross, castsAcross, playUntilNext, impulse, exiledPlay, inSomeOrder(dig), inSomeOrder(digAmong), lazy(() => digMore), untils, combatSentences, chanceSentences, libraryAcross, becomeAcross, lazy(() => theyBecomeAcross), copiesAcross, lazy(() => turnSentences), lazy(() => copyOrElse), lazy(() => tokensFight), suspendSentences, reselects, reselectsEach, asideAcross);
 
 /**
  * The steps of a keyword action, copied for one time it is done. Each time names targets of its own
@@ -3130,6 +3131,8 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
     const happened = ifYouDo === null ? null : entered ?? ifYouDid(last);
     // "Put a +1/+1 counter on it. If you do, ...": whether any counter was put there (CR 608.2c), by what the instruction changed.
     if (ifYouDo !== null && last && (last.op === 'counters' || (last.op === 'move' && last.what.t === 'linked' && last.pick))) { out.steps.push({ op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: body(ifYouDo) }); return; }
+    // "Remove a counter from a creature you control. If you do, ...": whether any came off.
+    if (ifYouDo !== null && last?.op === 'takeCounters' && !last.upTo && last.n !== undefined) { out.steps.push({ op: 'if', cond: { c: 'compare', a: { result: 'countersRemoved' }, cmp: '>=', b: 1 }, then: body(ifYouDo) }); return; }
     // "Shuffle a card from your hand into your library. If you do, ...": whether one was.
     if (ifYouDo !== null && last?.op === 'shuffle' && before?.op === 'move' && before.to === 'library' && before.what.t === 'it') { before.tally = true; out.steps.push({ op: 'if', cond: { c: 'result', of: 'tucked' }, then: later(ifYouDo) }); return; }
     // "At the beginning of the next end step, sacrifice it. If you do, ...": asked then, of what is done then (CR 603.7).
