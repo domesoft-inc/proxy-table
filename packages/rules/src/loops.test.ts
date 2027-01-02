@@ -130,13 +130,15 @@ describe('noticing a loop', () => {
     }
   });
 
-  it('starts again after a fix', () => {
-    const t = table({ battlefield: put(spark) });
-    t.use('Candle Mite');
-    t.use('Candle Mite');
-    t.d.act(1, { t: 'fix', op: { op: 'life', seat: 0, set: 40 } } as Action);
-    t.use('Candle Mite');
-    expect(t.offer()).toBeUndefined();
+  it('goes on after a fix that changes only a number, and starts again after one that does more', () => {
+    for (const [op, offered] of [[{ op: 'life', seat: 0, set: 40 }, true], [{ op: 'setStep', step: 'main2', active: null }, false]] as const) {
+      const t = table({ battlefield: put(spark) });
+      t.use('Candle Mite');
+      t.use('Candle Mite');
+      t.d.act(1, { t: 'fix', op } as Action);
+      t.use('Candle Mite');
+      expect(t.offer() !== undefined, op.op).toBe(offered);
+    }
   });
 });
 

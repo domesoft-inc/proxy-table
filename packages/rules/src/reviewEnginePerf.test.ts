@@ -215,7 +215,7 @@ describe('remembering an action for loops', () => {
       ids.slice(0, 3).forEach((id, i) => { t.sc.state.objects[id]!.counters = { charge: i === 2 ? 2 : 1 }; });
       const counted = countingLookups(t.sc.state);
       const entry = beforeAction(counted.state, 0, { t: 'activate', obj: ids[0], ability: 0, taps: ids } as unknown as Action);
-      if (entry === null || entry === 'break') throw new Error('it is not remembered');
+      if (entry === null || typeof entry === 'string') throw new Error('it is not remembered');
       // Which of those that look alike each is: two with one counter, one with two, and the rest.
       expect((entry.act as unknown as { taps: { $n: number }[] }).taps.map((r) => r.$n)).toStrictEqual([0, 1, 0, ...Array.from({ length: n - 3 }, (_, i) => i)]);
       return counted.lookups();

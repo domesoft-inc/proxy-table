@@ -14,17 +14,18 @@ The app shows these to players after an update. Add a note with one command, not
 
 ### Better
 
+- **Older host:** The waiting room tells you when the host has an older version, since new features may be missing there.
 - **Casino skill games:** A round now costs what Bronze pays: 30 Pizza Rolls, or 60 for a race. After a Platinum chest, that game gives no other for 6 hours.
 - **Library in the log:** At the free table the log says when a library is rearranged, and when a search ends without a shuffle. It never names a card.
 
 ### Fixed
 
+- **Endless combos:** Bigger token combos are repeated at once, mill combos empty every library, and a correction in between no longer hides the offer.
+- **Splitting an attack:** Split a token stack while choosing attackers, and every part can attack a different player.
 - **Choosing blockers:** Attackers stay lit and show their real power and toughness. The box adds up the damage you have not blocked yet.
 - **Evil score:** A homemade card with the name of a real one now counts with its own text in a deck's score.
-- **Uncounterable spells:** A spell that can't be countered only under a condition is now read, and the game follows it.
 - **Face-down cards and Undo:** You can't undo an action that let somebody look at a hidden card, such as taking a face-down creature.
-- **Order of damage effects:** When damage is both redirected and doubled, the affected player now chooses which happens first.
-- **Rare card wordings:** About sixty rare wordings and rulings now play as the card says, such as melee, secret votes and copies as they enter.
+- **Rare card wordings:** About sixty rare wordings and rulings now play as the card says, such as secret votes, or damage that is both redirected and doubled.
 
 ## 0.1.26
 

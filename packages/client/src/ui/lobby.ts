@@ -1,7 +1,7 @@
 // From "cards loaded" to playing: the room list, the waiting room, the table, and back. All game
 // state comes from the server; this only decides which screen shows the latest view.
 import { tokenPrintingsFrom } from '../data/tokenArt.js';
-import { BOOKIE_ZONE_MS, LIMITS, ROOM_GONE, type PlayerView, type RoomSummary } from '@proxytable/shared';
+import { APP_VERSION, BOOKIE_ZONE_MS, LIMITS, compareVersions, ROOM_GONE, type PlayerView, type RoomSummary } from '@proxytable/shared';
 import { knowsPrinting, withPrinting } from '../data/imageResolver.js';
 import { flipRef } from './viewModel.js';
 import type { CardIndex } from '../data/cardIndex.js';
@@ -575,7 +575,9 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     if (!waiting) showWaitingRoom(enteringText);
     waiting!.update(view, status.state === 'joined', client.rules, info);
     if (view && !view.started && info?.betting) showZone(client, view, info);
+    // The game is played by the server, so what is new in this app is missing there, and nothing else would say so.
     if (client.notice !== null) waiting!.showNotice(client.notice);
+    else if (info && compareVersions(info.version ?? '0', APP_VERSION) < 0) waiting!.showNotice(`This game is hosted on an older version of Proxy Table${info.version ? ` (${info.version})` : ''}, so new features such as repeating endless combos may be missing. Whoever is hosting should close the app, open it again to update, and host again.`);
     if (versus && view && info) {
       versus = false;
       if (info.bots?.length === 0) client.send({ t: 'bot', op: 'add' });

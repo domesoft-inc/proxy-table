@@ -1918,6 +1918,8 @@ export interface LoopEntry {
   board: string;
   /** Public log lines of what it put on the stack. */
   said: string[];
+  /** The table was corrected by hand since: it may not go the same way again. */
+  before?: true;
 }
 
 /** An agreed loop: done of times rounds are played. respond: after those, on to the next priority of one of those seats. */
