@@ -50,7 +50,11 @@ export class RoomBooth {
 
   /** What a watcher is about to be sent: the events, and the table as it is after them. */
   watch(messages: readonly AnyServerMsg[], table: () => readonly AnyServerMsg[]): void {
-    if (messages.some((m) => m.t === 'rulesUndone')) this.director.clear();
+    if (messages.some((m) => m.t === 'rulesUndone')) {
+      this.director.clear();
+      const now = table().find((m) => m.t === 'rulesView');
+      if (now?.t === 'rulesView') this.booth?.takeBack((now.view as SeatView).turn.number);
+    }
     const events = messages.flatMap((m) => (m.t === 'rulesEvents' ? (m.events as GameEvent[]) : []));
     if (events.length === 0) return;
     const view = table().find((m) => m.t === 'rulesView');
