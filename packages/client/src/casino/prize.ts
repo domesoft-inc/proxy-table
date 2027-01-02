@@ -32,7 +32,7 @@ function told(id: string): { name: string; rarity: string; color: string } {
   return { name: item?.name ?? id, rarity: tier.label, color: tier.color };
 }
 
-const clock = (ms: number): string => {
+export const clock = (ms: number): string => {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((v) => String(v).padStart(2, '0')).join(':');
 };

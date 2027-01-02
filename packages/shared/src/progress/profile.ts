@@ -16,7 +16,7 @@ import { FEATURED_ODDS, featuredEnds, featuredItem } from './featured.js';
 import { WHEEL_BETS, WHEEL_PRIZES, guessHiLo, hiloOf, startHiLo, turnWheel, type Guess, type HiLo } from './games.js';
 import { isPocket, roulettePays, rouletteStake, spinRoulette, type RouletteBet } from './roulette.js';
 import { dealPoker, drawPoker, pokerOf, pokerWin, type PokerHand } from './poker.js';
-import { ARCADE, HORSES, arcadeChest, arcadePays, arcadeStars, horseBet, horsePays, isArcade, pickHorse, type ArcadeGame } from './arcade.js';
+import { ARCADE, HORSES, arcadeChest, arcadeChestWait, arcadePays, arcadeStars, horseBet, horsePays, isArcade, pickHorse, type ArcadeChests, type ArcadeGame } from './arcade.js';
 import { CLAW_COST, clawOdds, type Grab } from './claw.js';
 import { normalizeMatches, type MatchRecord } from './history.js';
 import { isPlayerId } from './people.js';
@@ -76,6 +76,8 @@ export interface Profile extends Progress {
   marbleRace?: MarbleRace;
   /** The arcade game being played: paid for and not yet scored. */
   arcade?: ArcadeGame;
+  /** When each arcade game last gave a chest. */
+  arcadeChests?: ArcadeChests;
   /** What was saved that this version does not know; absent when there is nothing. */
   kept?: Kept;
 }
@@ -304,6 +306,8 @@ export function normalizeProfile(raw: unknown): Profile {
   const hand = handOf(r.blackjack);
   if (hand) out.blackjack = hand;
   if (isArcade(r.arcade)) out.arcade = r.arcade;
+  const given = Object.entries(record(r.arcadeChests)).filter(([game, at]) => isArcade(game) && typeof at === 'number' && Number.isFinite(at));
+  if (given.length) out.arcadeChests = Object.fromEntries(given) as ArcadeChests;
   const duel = record(r.duelStake);
   if (typeof duel.round === 'string' && Number.isSafeInteger(duel.bet) && (duel.bet as number) > 0) {
     out.duelStake = { round: duel.round, bet: duel.bet as number, over: duel.over === true };
@@ -438,6 +442,8 @@ export interface ActionResult {
   claw?: Grab;
   /** What an arcade game's score brought. */
   prize?: number;
+  /** It brought a chest too. */
+  chest?: true;
   horses?: { winner: number; win: number };
   /** The featured item, when the spin won it. */
   featured?: string;
@@ -799,18 +805,22 @@ function arcade(p: Profile, game: ArcadeGame): ActionResult {
   return { ok: true };
 }
 
-function arcadeEnd(p: Profile, { game, run, score }: Extract<ProfileAction, { k: 'arcadeEnd' }>): ActionResult {
+function arcadeEnd(p: Profile, { game, run, score }: Extract<ProfileAction, { k: 'arcadeEnd' }>, now: number): ActionResult {
   const stats = p.casinoStats?.[game];
   if (!stats || p.arcade !== game || run !== stats.plays || !Number.isFinite(score)) return no('That play is over.');
   delete p.arcade;
   const stars = arcadeStars(game, score);
   const prize = arcadePays(game, stars);
   p.rolls += prize;
-  if (arcadeChest(stars)) p.chests = [...p.chests, 'chest-universal'];
+  const chest = arcadeChest(stars) && !arcadeChestWait(p.arcadeChests, game, now);
+  if (chest) {
+    p.chests = [...p.chests, 'chest-universal'];
+    p.arcadeChests = { ...p.arcadeChests, [game]: now };
+  }
   tally(p, game, 0, 0, prize);
   const best = Math.max(stats.best ?? 0, Math.round(score));
   if (best) p.casinoStats![game]!.best = best;
-  return { ok: true, prize };
+  return { ok: true, prize, ...(chest ? { chest } : {}) };
 }
 
 function horses(p: Profile, bet: number, horse: number, random: () => number): ActionResult {
@@ -948,7 +958,7 @@ export function applyAction(p: Profile, action: ProfileAction, now: number, rand
     case 'arcade':
       return arcade(p, action.game);
     case 'arcadeEnd':
-      return arcadeEnd(p, action);
+      return arcadeEnd(p, action, now);
     case 'horses':
       return horses(p, action.bet, action.horse, random);
     case 'merge':

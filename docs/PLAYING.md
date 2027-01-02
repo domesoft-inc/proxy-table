@@ -498,9 +498,10 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 
 ### The arcade games
 
-A round costs 10 Pizza Rolls, a race 20. Every game has four goals, shown before you start: **Bronze** pays
-three times what you paid, **Silver** six times and **Gold** twelve times. **Platinum** is hard to reach: it pays what Gold
-does and puts a chest in your Inventory that can hold an item of any theme. Your best score is kept. How to play is on the
+A round costs 30 Pizza Rolls, a race 60. Every game has four goals, shown before you start: **Bronze** gives
+back what you paid, **Silver** pays twice that and **Gold** four times. **Platinum** is hard to reach: it pays what Gold
+does and puts a chest in your Inventory that can hold an item of any theme. After a chest, that game gives no other for
+6 hours: Platinum still pays its Pizza Rolls, and the machine shows the time left. Other games are not held up. Your best score is kept. How to play is on the
 machine. You play alone, against the computer in the races, and anyone who walks up sees your game.
 
 - **Redline Harbor** (cars), **Canyon Howl** (motorbikes) and **Crust Cup** (karts): three laps against seven rivals.
