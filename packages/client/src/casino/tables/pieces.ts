@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { motionLevel } from '../../ui/motion.js';
 import { live } from '../floor/play.js';
+import { pictureOf } from '../floor/still.js';
 
 export type V3 = readonly [x: number, y: number, z: number];
 export interface Thing {
@@ -50,6 +51,8 @@ export class Pieces {
   private readonly pieces = new Map<string, Piece>();
   private readonly shapes = new Map<string, THREE.Object3D>();
   private over: string | null = null;
+  /** What is drawn instead while nothing changes. */
+  private picture: ReturnType<typeof pictureOf> = null;
 
   constructor(private readonly root: THREE.Object3D, private readonly make: (shape: string) => THREE.Object3D) {}
 
@@ -73,7 +76,29 @@ export class Pieces {
     });
   }
 
+  /**
+   * Draws all of it as the few shapes it comes to, until something is shown, moved or pressed again: for a
+   * table nobody plays at. Every man on its board by itself is what the hall would spend most of its time on.
+   */
+  rest(): void {
+    const { root } = this;
+    if (this.picture || !root.parent || [...this.pieces.values()].some((p) => p.path.length || p.leaving || p.lift)) return;
+    this.picture = pictureOf(root);
+    if (!this.picture) return;
+    root.parent.add(live(this.picture.group));
+    root.removeFromParent();
+  }
+  wake(): void {
+    const { picture } = this;
+    if (!picture) return;
+    picture.group.parent?.add(this.root);
+    picture.group.removeFromParent();
+    picture.done();
+    this.picture = null;
+  }
+
   show(things: readonly Thing[]): void {
+    this.wake();
     const still = motionLevel() !== 'full';
     const named = new Set(things.map((t) => t.id));
     for (const [id, piece] of this.pieces) if (!named.has(id)) {

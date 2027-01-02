@@ -21,7 +21,7 @@ export function bezier(x1: number, y1: number, x2: number, y2: number): (t: numb
 }
 
 const MOST = 90;
-const CRUST = new THREE.MeshStandardMaterial({ color: '#f0a63a', metalness: 0.4, roughness: 0.4 });
+export const CRUST = new THREE.MeshStandardMaterial({ color: '#f0a63a', metalness: 0.4, roughness: 0.4 });
 
 export interface Spray {
   /** Throws `count` pizza rolls up and out towards +z. */

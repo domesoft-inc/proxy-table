@@ -14,6 +14,7 @@ import { carpet, marbled, neon, picture, wallpaper } from './paint.js';
 import { COLUMNS, HALL, PLOTS, STATIONS, STATUE, type Station } from './plan.js';
 import type { Stand } from './play.js';
 import { joinStill } from './still.js';
+import { breaks } from './warm.js';
 
 /** The signs over the open tables. */
 const TABLE_SIGNS: readonly (readonly [kind: string, text: string, colour: string, width: number])[] = [
@@ -26,13 +27,17 @@ const TABLE_SIGNS: readonly (readonly [kind: string, text: string, colour: strin
 
 export interface World {
   scene: THREE.Scene;
+  /** Gets ready what `camera` sees, and leaves out the machines behind you; without one, everything there is. */
+  look(camera?: THREE.PerspectiveCamera): void;
   /** `t` is the time in seconds; everything that turns or blinks follows it. */
   move(t: number): void;
   /** The machines that are played where they stand (play.ts). */
   stands: ReadonlyMap<Station, { group: THREE.Group; stand: Stand }>;
 }
 
-export function buildWorld(renderer: THREE.WebGLRenderer): World {
+/** Takes a second or more, in which the page goes on. */
+export async function buildWorld(renderer: THREE.WebGLRenderer): Promise<World> {
+  const pause = breaks();
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0a0408');
   scene.fog = new THREE.Fog('#1a0812', 48, 110);
@@ -214,16 +219,21 @@ export function buildWorld(renderer: THREE.WebGLRenderer): World {
 
   // ---- the machines
   const stands = new Map<Station, { group: THREE.Group; stand: Stand }>();
+  /** Each machine with the room it takes up: who sits there, and what flies out of it, as well. */
+  const places: { group: THREE.Group; room: THREE.Sphere }[] = [];
   for (const [i, station] of STATIONS.entries()) {
+    await pause();
     const group = new THREE.Group();
     group.position.set(station.x, 0, station.z);
     group.rotation.y = (station.turn * Math.PI) / 2;
     const step = buildMachine(station, group, i, (stand) => void stands.set(station, { group, stand }));
     if (step) moving.push(step);
     scene.add(group);
+    places.push({ group, room: new THREE.Sphere(new THREE.Vector3(station.x, 1.8, station.z), Math.hypot(station.w, station.d) / 2 + 3) });
   }
 
   for (const plot of PLOTS) {
+    await pause();
     const group = new THREE.Group();
     group.position.set(plot.x, 0, plot.z);
     group.rotation.y = (plot.turn * Math.PI) / 2;
@@ -235,5 +245,17 @@ export function buildWorld(renderer: THREE.WebGLRenderer): World {
     for (const step of moving) step(t);
   };
   joinStill(scene, move);
-  return { scene, move, stands };
+
+  // Where everything is, is worked out anew only for what can be seen.
+  scene.matrixWorldAutoUpdate = false;
+  scene.updateMatrixWorld(true);
+  const sight = new THREE.Frustum();
+  const through = new THREE.Matrix4();
+  const look = (camera?: THREE.PerspectiveCamera): void => {
+    camera?.updateMatrixWorld();
+    if (camera) sight.setFromProjectionMatrix(through.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const { group, room } of places) group.visible = !camera || sight.intersectsSphere(room);
+    for (const child of scene.children) if (child.visible) child.updateMatrixWorld();
+  };
+  return { scene, move, look, stands };
 }
