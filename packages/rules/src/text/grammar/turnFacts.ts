@@ -12,15 +12,12 @@ import { filterPhrase } from './filter.js';
 import { energySymbol, quantityPhrase } from './quantity.js';
 import { withoutZone } from './otherPlayers.js';
 import { counterKind } from './counterWords.js';
-import { colorWord } from './vocab.js';
+import { colorWord, ordinalToFifth, statWord, thisTurn, youHave } from './vocab.js';
 
-const youHave = alt(lit("you've"), lit('you have'), word('you'));
 const atLeast: P<[Comparison, number]> = alt(
   map(seq(number, lit('or more')), ([n]) => ['>=', n] as [Comparison, number]),
   map(seq(lit('at least'), number), ([, n]) => ['>=', n] as [Comparison, number]),
 );
-const ordinal: P<number> = alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3), map(word('fourth'), () => 4), map(word('fifth'), () => 5));
-const thisTurn = lit('this turn');
 
 type Happened = Extract<ConditionIR, { c: 'happened' }>;
 const did = (what: Happening, who: Happened['who'], n?: [Comparison, number], of?: string): Happened =>
@@ -36,7 +33,7 @@ function sacrificedKind(f: ObjectFilter): string | undefined | null {
   return keys.length === 1 && rest.types?.length === 1 ? rest.types[0] as CardType : null;
 }
 
-const spellKind: P<'spell' | 'noncreatureSpell' | 'instantSorcerySpell'> = alt(map(lit('noncreature (spell|spells)'), () => 'noncreatureSpell' as const), map(lit('instant (or|and) sorcery (spell|spells)'), () => 'instantSorcerySpell' as const), map(seq(lit('instant and'), punct('/'), lit('or sorcery (spell|spells)')), () => 'instantSorcerySpell' as const), map(word('spell', 'spells'), () => 'spell' as const));
+export const spellKind: P<'spell' | 'noncreatureSpell' | 'instantSorcerySpell'> = alt(map(lit('noncreature (spell|spells)'), () => 'noncreatureSpell' as const), map(lit('instant (or|and) sorcery (spell|spells)'), () => 'instantSorcerySpell' as const), map(seq(lit('instant and'), punct('/'), lit('or sorcery (spell|spells)')), () => 'instantSorcerySpell' as const), map(word('spell', 'spells'), () => 'spell' as const));
 
 /**
  * What "you" did this turn, after "you've": the new facts, and the old ones a sentence may join
@@ -176,10 +173,10 @@ const ofOneThing: P<ConditionIR> = alt<P<ConditionIR>[]>(
 );
 
 /** "this is the second time this ability has resolved this turn" (CR 608.2h). Without "this turn" the words are left unread: over which time is the card's author's to say. */
-const resolved: P<ConditionIR> = map(seq(lit('this is the'), ordinal, opt(seq(word('or'), ordinal)), lit('time this ability'), alt(lit('has resolved'), word('resolved', 'resolves')), thisTurn), ([, nth, second]) => fact({ k: 'resolved', nth, ...(second ? { also: second[1] } : {}) }));
+const resolved: P<ConditionIR> = map(seq(lit('this is the'), ordinalToFifth, opt(seq(word('or'), ordinalToFifth)), lit('time this ability'), alt(lit('has resolved'), word('resolved', 'resolves')), thisTurn), ([, nth, second]) => fact({ k: 'resolved', nth, ...(second ? { also: second[1] } : {}) }));
 /** "If it's the third time", after a sentence that asked it with all the words. */
 const activatedOften: P<ConditionIR> = map(seq(lit('this ability has been activated'), number, lit('or more times'), thisTurn), ([, n]) => fact({ k: 'activated', n }));
-const timesAgain: P<ConditionIR> = map(seq(lit("it's the"), ordinal, word('time')), ([, nth]) => fact({ k: 'resolved', nth }));
+const timesAgain: P<ConditionIR> = map(seq(lit("it's the"), ordinalToFifth, word('time')), ([, nth]) => fact({ k: 'resolved', nth }));
 const resolvedAgain: P<ConditionIR> = (t, i, c) => (c.times ? timesAgain(t, i, c) : null);
 
 /** "it entered the battlefield this turn", "~ entered this turn" (CR 400.7). */
@@ -187,7 +184,6 @@ const entered: P<ConditionIR> = map(
   seq(alt(map(lit('~'), () => SELF), map(alt(word('it'), lit('that (creature|permanent|artifact|land|token)')), () => IT)), word('entered'), opt(lit('the battlefield')), thisTurn),
   ([what]) => ({ c: 'is' as const, what, filter: { enteredThisTurn: true as const } }));
 
-export const statWord: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
 const than: P<Comparison> = alt<P<Comparison>[]>(
   map(lit('is less than or equal to'), () => '<=' as const),
   map(lit('is greater than or equal to'), () => '>=' as const),

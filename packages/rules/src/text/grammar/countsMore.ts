@@ -7,9 +7,8 @@ import type { Comparison, ConditionIR, ObjectFilter, Quantity, Ref, TriggerIR } 
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
 import { ahead, alt, lit, map, not, number, opt, punct, seq, tok, word } from './kit.js';
-import { colorWord } from './vocab.js';
+import { colorWord, orBeyond, thisTurn } from './vocab.js';
 
-const thisTurn = lit('this turn');
 const noZone = (f: ObjectFilter): ObjectFilter => { const { zone: _zone, ...rest } = f; return sortFilter(rest); };
 /** Said of the battlefield and of nobody's in particular. */
 const anybodys = (f: ObjectFilter): ObjectFilter | null => ((f.zone === undefined || f.zone === 'battlefield') && f.controller === undefined ? noZone(f) : null);
@@ -76,7 +75,7 @@ const thanAttacker: P<ConditionIR> = map(seq(lit('you control more'), filterPhra
 const SELF: Ref = { t: 'self' };
 /** What a condition of its own static ability says of "it": "its power is 6 or greater", "it's attacking alone" (CR 506.5). */
 export const ofItself: P<ConditionIR> = alt<P<ConditionIR>[]>(
-  map(seq(word('its', 'his', 'her'), word('power', 'toughness'), word('is'), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))), ([, s, , n, cmp]) =>
+  map(seq(word('its', 'his', 'her'), word('power', 'toughness'), word('is'), number, orBeyond), ([, s, , n, cmp]) =>
     ({ c: 'compare' as const, a: { stat: s as 'power' | 'toughness', of: SELF }, cmp, b: n })),
   map(alt(lit("it's attacking alone"), lit('it is attacking alone'), lit('~ is attacking alone')), () => ({ c: 'all' as const, conds: [
     { c: 'is' as const, what: SELF, filter: { attacking: true } }, { c: 'compare' as const, a: { count: { types: ['creature' as const], attacking: true } }, cmp: '=' as const, b: 1 }] })),

@@ -3,7 +3,7 @@
 // "the battlefield", in any order: tapped, transformed, attacking, and under whose control.
 import type { ObjectFilter, PlayerRef, Ref, StepIR } from '../../ir.js';
 import { SAME_AIM } from '../../ir.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount, count, forEach } from './quantity.js';
@@ -11,7 +11,6 @@ import { counterKind } from './counterWords.js';
 import { objectRef, target, severalTargets } from './target.js';
 import { ORDINAL_WORDS } from './vocab.js';
 
-type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
 type How = Pick<Move, 'tapped' | 'transformed' | 'flipped' | 'attacking' | 'attackingWho' | 'under' | 'counters' | 'countersIf' | 'entersWith' | 'attachTo'>;
 

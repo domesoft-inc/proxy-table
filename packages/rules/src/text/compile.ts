@@ -56,7 +56,7 @@ import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
 import { inferZone } from './grammar/laterTimes.js';
 import { settleInstead } from './grammar/instead.js';
-import { RULES_WORDS } from './grammar/vocab.js';
+import { cap, RULES_WORDS } from './grammar/vocab.js';
 import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
 import { linkFace, linkWords } from './links.js';
@@ -825,7 +825,6 @@ function settleTargeter(body: AbilityBody): AbilityBody | null {
   };
   return { ...body, effect: fix(body.effect) as EffectIR } as AbilityBody;
 }
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Instructions after which "If you can't, ..." asks a plain question: they do one thing, with no choice or branch of their own. */
 const NOT_PLAIN: readonly string[] = ['if', 'may', 'pay', 'modal', 'delayed', 'manual', 'flip', 'choosePlayer', 'chooses'];

@@ -5,16 +5,15 @@
 import type { EventFilter, ObjectFilter, Quantity, ReplacementIR } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
+import { alt, comma, lazy, lit, many, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { asLongAs } from './condition.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { counterKind } from './counterWords.js';
 import { equalTo, whereX } from './quantity.js';
-import { CARD_TYPES, colorWord, subtype } from './vocab.js';
+import { CARD_TYPES, colorWord, combatOnly, subtype } from './vocab.js';
 import { staticAmount } from './staticMore.js';
 
 type Rep = ReplacementIR;
-const comma = opt(punct(','));
 const typeWord: P<CardType> = tok((tk) => (tk.k === 'word' ? CARD_TYPES.find((t) => t === tk.w) ?? null : null));
 /** "red", "artifact", "Giant": one thing said of a source. */
 export const eachKind: P<ObjectFilter> = alt<P<ObjectFilter>[]>(map(colorWord, (c) => ({ colors: [c] })), map(typeWord, (t) => ({ types: [t] })), map(subtype, (s) => (s.plural ? null : { subtypes: [s.subtype] })));
@@ -67,7 +66,6 @@ export const dealsInstead: P<Changed> = alt<P<Changed>[]>(
   map(seq(lit('it deals'), how, opt(seq(word('to'), thatOne)), word('instead')), ([, m]) => m),
   map(seq(lit('instead it deals'), how, opt(seq(word('to'), thatOne))), ([, m]) => m),
 );
-const combatOnly: P<boolean | undefined> = map(opt(word('combat', 'noncombat')), (w) => (w === undefined ? undefined : w === 'combat'));
 const inCombat = (c: boolean | undefined): Pick<EventFilter, 'combat'> => (c === undefined ? {} : { combat: c });
 
 const wouldDeal = seq(word('if'), alt<P<ObjectFilter | 'self'>[]>(map(lit('~'), () => 'self' as const), aSource, oneThing), lit('would deal'), combatOnly, word('damage'), opt(seq(word('to'), recipient)), comma);

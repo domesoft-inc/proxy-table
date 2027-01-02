@@ -1,12 +1,12 @@
 // Word lists the sub-grammars share: card types, supertypes, colours, subtypes and keywords.
 import type { Color } from '@proxytable/shared';
-import type { KeywordId } from '../../ir.js';
+import type { Comparison, KeywordId } from '../../ir.js';
 import { KEYWORD_IDS } from '../../ir.js';
 import { KEYWORDS } from '../../keywords.js';
 import type { CardType, Supertype } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
-import { alt, lit, tok } from './kit.js';
+import { alt, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 
 /** CR 205.2a, the types a Commander game meets. */
 export const CARD_TYPES: readonly CardType[] = ['artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery'];
@@ -31,7 +31,12 @@ export const KNOWN_SUBTYPES: readonly string[] = [
   'Citizen', 'Food', 'Treasure', 'Clue', 'Blood', 'Gold', 'Map', 'Powerstone', 'Junk', 'Mutagen', 'Forest', 'Island', 'Mountain',
   'Plains', 'Swamp', 'Gate', 'Cave', 'Desert', 'Town', 'Shrine', 'Saga', 'Curse', 'Role', 'Rune', 'Shard',
 ];
-const KNOWN_LOWER = new Set(KNOWN_SUBTYPES.map((s) => s.toLowerCase()));
+/** The same in lower case. */
+export const KNOWN_LOWER = new Set(KNOWN_SUBTYPES.map((s) => s.toLowerCase()));
+
+/** The basic land types (CR 205.3i), and each by its plural. */
+export const BASIC_LAND_TYPES: readonly string[] = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
+export const BASIC_BY_PLURAL: Readonly<Record<string, string>> = { plains: 'Plains', islands: 'Island', swamps: 'Swamp', mountains: 'Mountain', forests: 'Forest' };
 
 /** Plurals that do not end in a plain s (CR 205.3 subtypes in the plural). */
 const IRREGULAR_PLURALS: Readonly<Record<string, string>> = {
@@ -63,6 +68,13 @@ export function singular(w: string): { w: string; plural: boolean } {
 export function titleCase(w: string): string {
   return w.toLowerCase().replace(/(^|-)([a-z])/g, (_m, lead: string, ch: string) => lead + ch.toUpperCase());
 }
+
+/** With its first letter a capital, the rest as it is. */
+export const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The numbers a sentence spells out. */
+export const NUMBER_NAMES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+export const numberName = (n: number): string => NUMBER_NAMES[n] ?? String(n);
 
 /**
  * Words that are never a subtype even when capitalised at the start of a sentence: the rules
@@ -132,6 +144,10 @@ function subtypeWordOf(ownSubtypes: readonly string[]): P<{ subtype: string; plu
 }
 
 export const ORDINAL_WORDS: readonly string[] = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'];
+/** "first" to "twentieth", as a number. */
+export const anyOrdinal: P<number> = map(word(...ORDINAL_WORDS), (w) => ORDINAL_WORDS.indexOf(w) + 1);
+/** "first" to "fifth" alone: what the rules that count within a turn take. */
+export const ordinalToFifth: P<number> = alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3), map(word('fourth'), () => 4), map(word('fifth'), () => 5));
 
 /** Keyword names by their words, longest first: "first strike" before "first". */
 const KEYWORD_PHRASES: readonly [string[], KeywordId][] = KEYWORD_IDS
@@ -164,3 +180,21 @@ export const besidesTypes = alt(lit('in addition to (its|their) other types'), l
 
 /** Every landwalk there is (CR 702.14a). */
 export const LANDWALKS: readonly KeywordId[] = ['forestwalk', 'islandwalk', 'swampwalk', 'mountainwalk', 'plainswalk', 'nonbasicLandwalk', 'artifactLandwalk', 'legendaryLandwalk', 'snowLandwalk', 'landwalkOf'];
+
+// Phrases said in many kinds of sentence.
+export const thisTurn = lit('this turn');
+export const youHave = alt(lit("you've"), lit('you have'), word('you'));
+/** The lexer gives "and/or" as three tokens. */
+export const andOr = seq(word('and'), punct('/'), word('or'));
+/** "without paying its mana cost", of one or of several. */
+export const unpaid = lit('without paying (its|their) mana (cost|costs)');
+/** "twice", "three times". */
+export const timesSaid = alt(map(word('twice'), () => 2), map(seq(number, word('times')), ([n]) => n));
+/** What a number of an object is called (CR 208, 202.3). */
+export const statWord: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
+/** "or greater", "or less", after a number. */
+export const orBeyond: P<Comparison> = alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const));
+/** "combat" or "noncombat" before "damage": true, false, or undefined when neither is said (CR 510.2). */
+export const combatOnly: P<boolean | undefined> = map(opt(word('combat', 'noncombat')), (w) => (w === undefined ? undefined : w === 'combat'));
+/** The same as the field of a replacement's event. */
+export const combatMatch: P<{ combat?: boolean }> = map(opt(word('combat', 'noncombat')), (w) => (w === undefined ? {} : { combat: w === 'combat' }));

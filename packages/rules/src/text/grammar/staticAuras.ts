@@ -2,7 +2,7 @@
 // of what it was (CR 205.1a, 303.4, 502.3, 508.1, 509.1, 601.2f, 613.1, 702.16).
 import type { AbilityIR, ConditionIR, ObjectFilter, Quantity, RuleModIR, StaticIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, opt, punct, seq, tok, word } from './kit.js';
+import { alt, lazy, lit, map, opt, punct, quoted, seq, tok, word } from './kit.js';
 import { filterPhrase } from './filter.js';
 import { granted } from './effect.js';
 import type { StaticRead } from './static.js';
@@ -45,7 +45,7 @@ const namedCostMore: P<StaticRead> = map(seq(lit('spells with the chosen name en
  * "Enchanted permanent is a colorless Clue artifact with "..." and loses all other abilities", "is an enchantment and loses all other card types"
  * (CR 205.1a, 613.1d-f): its card types and their subtypes go; its supertypes, and its color where nothing is said of it, stay.
  */
-const madeArtifact: P<StaticRead> = map(seq(enchantedThing, lit('is a'), opt(word('colorless')), word('treasure', 'clue', 'food'), lit('artifact with'), tok((tk) => (tk.k === 'quote' ? tk.text : null)), opt(punct(',')), word('and'), opt(word('it')), lit('loses all other abilities')),
+const madeArtifact: P<StaticRead> = map(seq(enchantedThing, lit('is a'), opt(word('colorless')), word('treasure', 'clue', 'food'), lit('artifact with'), quoted, opt(punct(',')), word('and'), opt(word('it')), lit('loses all other abilities')),
   ([, , colorless, kind, , text], c) => {
     const abilities = c.compileQuoted(text);
     return abilities.length === 0 ? null : { mods: [

@@ -1,11 +1,10 @@
 // The words for extra turns and phases, skipping, ending the turn and leaving combat (explain.ts).
 import type { EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, RuleModIR, SkipWhat, StepIR } from '../ir.js';
+import { numberName } from './grammar/vocab.js';
 
 type TurnStep = Extract<StepIR, { op: 'extraTurn' | 'extraPhase' | 'endTurn' | 'endCombat' | 'skip' | 'removeFromCombat' }>;
 export interface TurnWords { ref: (r: Ref) => string; filter: (f: ObjectFilter) => string; player: (p: PlayerRef) => string; amount: (q: Quantity) => string; chain: (e: EffectIR) => string }
 
-const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-const num = (n: number): string => NUMBERS[n] ?? String(n);
 const UNIT: Readonly<Record<SkipWhat, [string, string]>> = {
   turn: ['turn', 'turns'], untap: ['untap step', 'untap steps'], upkeep: ['upkeep step', 'upkeep steps'], draw: ['draw step', 'draw steps'], combat: ['combat phase', 'combat phases'],
 };
@@ -18,7 +17,7 @@ export function turnStepText(s: TurnStep, w: TurnWords): string {
       const n = s.n ?? 1;
       const heads = typeof n === 'object' && 'bound' in n && n.bound === 'heads';
       const vote = typeof n === 'object' && 'bound' in n && n.bound.startsWith('votes:') ? n.bound.slice(6) : null;
-      const turns = heads || vote !== null ? 'an extra turn' : typeof n !== 'number' ? w.amount(n) + ' extra turns' : n === 1 ? 'an extra turn' : num(n) + ' extra turns';
+      const turns = heads || vote !== null ? 'an extra turn' : typeof n !== 'number' ? w.amount(n) + ' extra turns' : n === 1 ? 'an extra turn' : numberName(n) + ' extra turns';
       const first = (vote !== null ? 'for each ' + vote + ' vote, ' : '') + (s.who === 'you' ? 'take ' : w.player(s.who) + ' takes ') + turns + ' after this one' + (heads ? ' for each coin that came up heads' : '');
       if (s.skip) return first + '. Skip the ' + UNIT[s.skip][0] + ' of that turn';
       return s.atEndStep ? first + ". At the beginning of that turn's end step, " + w.chain(s.atEndStep) : first;
@@ -38,7 +37,7 @@ export function turnStepText(s: TurnStep, w: TurnWords): string {
       const n = s.n ?? 1;
       const unit = UNIT[s.unit][n === 1 ? 0 : 1];
       if (typeof n === 'object' && 'bound' in n && n.bound === 'heads') return (s.who === 'you' ? 'skip your next ' : w.player(s.who) + ' skips their next ') + UNIT[s.unit][0] + ' for each coin that came up heads';
-      return (s.who === 'you' ? 'skip your next ' : w.player(s.who) + ' skips their next ') + (n === 1 ? '' : (typeof n === 'number' ? num(n) : w.amount(n)) + ' ') + unit + (s.thisTurn ? ' this turn' : '');
+      return (s.who === 'you' ? 'skip your next ' : w.player(s.who) + ' skips their next ') + (n === 1 ? '' : (typeof n === 'number' ? numberName(n) : w.amount(n)) + ' ') + unit + (s.thisTurn ? ' this turn' : '');
     }
     case 'removeFromCombat': return 'remove ' + w.ref(s.what) + ' from combat';
   }

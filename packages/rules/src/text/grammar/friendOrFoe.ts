@@ -2,10 +2,9 @@
 // same sentence about each player (effects/friendOrFoe.ts narrows who that is); both halves must be read whole.
 import type { StepIR } from '../../ir.js';
 import { effectBody } from './effect.js';
-import type { P, ParseCtx } from './kit.js';
+import type { P, ParseCtx, Toks } from './kit.js';
 import { lit, opt, punct, seq } from './kit.js';
 
-type Toks = Parameters<P<unknown>>[0];
 const head = seq(lit('for each player'), opt(punct(',')), lit('choose friend or foe'), punct('.'));
 
 /** The sentences from i on that speak of each friend, or of each foe, as sentences about each player; null when they say anything the engine does not do by itself. */

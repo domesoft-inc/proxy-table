@@ -19,8 +19,8 @@ import type { ConditionIR, CostIR, CostPart, ObjectFilter, Quantity, Ref, RuleMo
 import { keywordAbility } from '../../ir.js';
 import { leaveForKind } from './leaveForKind.js';
 import { colorWord } from './vocab.js';
-import type { P } from './kit.js';
-import { ahead, alt, end, lazy, lit, many, map, opt, punct, not, number, seq, tok, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { ahead, alt, end, lazy, lit, many, map, opt, punct, not, number, seq, tok, word, dash } from './kit.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
 import { cost, manaRun } from './cost.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
@@ -32,11 +32,9 @@ import { duration } from './duration.js';
 import { aimedCard, objectRef, target } from './target.js';
 import { castCommander, castEachMilled, castMilled } from './aside.js';
 
-type Steps = StepIR[];
 type Dur = 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'whileSource' | 'whileYouControlSource';
 interface StaticRead { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' | 'graveyard' }
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
-const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 const thisSpell = alt(lit('~'), lit('this spell'), lit('this card'));
 
 /** "Spectacle {B}", "Escape—{G}{G}{U}{U}, Exile five other cards from your graveyard": the cost read whole or the line is not read. */

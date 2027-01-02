@@ -2,26 +2,24 @@
 // or lost unless somebody pays, and cards that have the name of something.
 import type { ObjectFilter, PileFate, Ref, StepIR } from '../../ir.js';
 import { SAME_AIM } from '../../ir.js';
-import type { P } from './kit.js';
-import { alt, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { alt, dot, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { cardOnly } from './library.js';
 import { condition } from './condition.js';
 import { target } from './target.js';
 
-type Steps = StepIR[];
 const IT: Ref = { t: 'it' };
 /** What was exiled, as it last was where it came from. */
 const GONE: Ref = { t: 'result', of: 'exiled' };
 const ASIDE: Ref = { t: 'aside' };
-const dot = seq(punct('.'), opt(word('then')), opt(punct(',')));
 const onePlayer: P<{ who: 'targetPlayer' | 'targetOpponent' }> = alt(map(lit('target player'), () => ({ who: 'targetPlayer' as const })), map(lit('target opponent'), () => ({ who: 'targetOpponent' as const })));
 /** The same target said again. */
 const same = (r: Ref): Ref => ({ ...r, i: SAME_AIM } as Ref);
 const aFoe: StepIR = { op: 'choosePlayer', from: 'opponent' };
 const turnedUp = (n: number): StepIR => ({ op: 'look', who: 'you', zone: 'library', n, reveal: true });
 const top = (verb: string): P<number> => map(seq(lit(verb + ' the top'), number, lit('cards of your library')), ([, n]) => n);
-const kindOfCard: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural ? null : cardOnly(f.f)));
+export const kindOfCard: P<ObjectFilter> = map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural ? null : cardOnly(f.f)));
 
 // --- an opponent chooses, or makes the piles ---
 /** "Reveal the top five cards of your library and separate them into two piles. An opponent chooses one of those piles. Put a card from the chosen pile into your hand, then put all other cards revealed this way on the bottom of your library in any order." */

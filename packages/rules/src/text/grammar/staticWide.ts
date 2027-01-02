@@ -14,7 +14,7 @@ import { rareStatics } from './staticRare.js';
 import { auraStatics } from './staticAuras.js';
 import { tailStatics } from './staticTail.js';
 import { typeWord } from './become.js';
-import { besidesTypes, subtype } from './vocab.js';
+import { BASIC_BY_PLURAL, besidesTypes, subtype } from './vocab.js';
 
 const rule = (r: RuleModIR): StaticIR => ({ rule: r });
 type Who = 'you' | 'eachOpponent' | 'eachPlayer';
@@ -64,13 +64,12 @@ const attackOnce: P<StaticRead> = map(lit("~ can't attack a player it has alread
 const namedOff: P<StaticRead> = map(seq(lit("activated abilities of sources with the chosen name can't be activated"), opt(lit("unless they're mana abilities"))), ([, mana]) =>
   ({ mods: [rule({ k: 'playerCant', who: 'eachPlayer', what: 'activate', filter: { chosenName: true }, ...(mana ? { exceptMana: true as const } : {}) })] }));
 
-const BASIC: Readonly<Record<string, string>> = { plains: 'Plains', islands: 'Island', swamps: 'Swamp', mountains: 'Mountain', forests: 'Forest' };
 /** "Nonbasic lands are Mountains": with their land types go the abilities of their rules text (CR 305.7). */
-const landsAre: P<StaticRead> = map(seq(opt(whileFirst), filterPhrase, word('are'), word(...Object.keys(BASIC)), opt(asLongAs)), ([cond, f, , type, held]) => {
+const landsAre: P<StaticRead> = map(seq(opt(whileFirst), filterPhrase, word('are'), word(...Object.keys(BASIC_BY_PLURAL)), opt(asLongAs)), ([cond, f, , type, held]) => {
   const what = anybodys(f.f);
   if (what === null || !f.plural || (what.types ?? []).join() !== 'land' || (cond && held)) return null;
   const when = cond ?? held;
-  return { mods: [{ layer: '4', affected: { filter: what }, modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [BASIC[type] as string], landTypes: true } }], ...(when ? { cond: when } : {}) };
+  return { mods: [{ layer: '4', affected: { filter: what }, modify: { k: 'setTypes', supertypes: null, types: null, subtypes: [BASIC_BY_PLURAL[type] as string], landTypes: true } }], ...(when ? { cond: when } : {}) };
 });
 
 const pluralType: P<CardType> = (t, i, c) => { const r = typeWord(t, i, c); const tk = t[i]; return r && tk?.k === 'word' && tk.w.endsWith('s') ? r : null; };

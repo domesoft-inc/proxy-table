@@ -16,7 +16,7 @@ import { counterKind } from './counterWords.js';
 export interface ActivationRead { sorcery?: true; oncePerTurn?: true; /** "As an instant", of a mana ability: with priority only, never while a cost is being paid. */ asInstant?: true; /** "If this card is in your graveyard". */ inYard?: true; /** "If ~ is on the battlefield or in your graveyard". */ yardToo?: true; /** "If this card is suspended". */ suspended?: true; perTurn?: number; cond?: ConditionIR; during?: Step[]; /** "Activate only once": never again, for as long as it is that object. */ onlyOnce?: true }
 
 /** The steps of the combat phase (CR 506.1). */
-const COMBAT: readonly Step[] = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'];
+export const COMBAT: readonly Step[] = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'];
 /** From the start of combat until blocks are declared: once they are, the declare blockers step has begun (CR 509.1). */
 const BEFORE_BLOCKS: Step[] = ['beginCombat', 'declareAttackers'];
 const BEFORE_DAMAGE: Step[] = ['untap', 'upkeep', 'draw', 'main1', 'beginCombat', 'declareAttackers', 'declareBlockers'];

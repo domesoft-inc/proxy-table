@@ -2,10 +2,9 @@
 import type { CauseEv, EffectIR, ObjectFilter, ReplacementIR } from '../ir.js';
 import type { ReplaceWords } from './explainReplace.js';
 import { damageTo, sourceText } from './explainReplace.js';
+import { numberName } from './grammar/vocab.js';
 
-const NUMBERS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-const num = (n: number): string => NUMBERS[n] ?? String(n);
-const counters = (c: { kind: string; n: number }): string => ' with ' + (c.n === 1 ? 'a' : num(c.n)) + ' ' + c.kind + ' counter' + (c.n === 1 ? '' : 's') + ' on it';
+const counters = (c: { kind: string; n: number }): string => ' with ' + (c.n === 1 ? 'a' : numberName(c.n)) + ' ' + c.kind + ' counter' + (c.n === 1 ? '' : 's') + ' on it';
 const HAPPENED: Record<CauseEv, string> = { enters: 'entering', leaves: 'leaving the battlefield', attacks: 'attacking', dies: 'dying', cast: 'being cast', combatDamage: 'dealing combat damage to a player', youGainLife: 'gaining life', turnedFaceUp: 'being turned face up' };
 
 /** Instructions within a sentence: no capital, no full stop. */
@@ -38,9 +37,9 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
     return event + (first === undefined ? (whom === 'you' ? 'skip that draw instead' : 'that player skips that draw instead') : 'instead ' + low(effect(a.effect)));
   }
   if (r.event === 'counters' && a.k === 'change' && m.what !== undefined && typeof a.by === 'number' && (m.counter === undefined || m.by !== undefined || a.by < 0)) {
-    const n = (a.times ?? 1) === 2 ? 'twice that many' : 'that many ' + (a.by < 0 ? 'minus ' : 'plus ') + num(Math.abs(a.by));
+    const n = (a.times ?? 1) === 2 ? 'twice that many' : 'that many ' + (a.by < 0 ? 'minus ' : 'plus ') + numberName(Math.abs(a.by));
     // "That many -1/-1 counters minus one": what is taken off comes after the kind.
-    const fewer = a.by < 0 && m.counter !== undefined && m.by === undefined ? 'that many ' + m.counter + ' counters minus ' + num(-a.by) : null;
+    const fewer = a.by < 0 && m.counter !== undefined && m.by === undefined ? 'that many ' + m.counter + ' counters minus ' + numberName(-a.by) : null;
     const kinds = m.counter === undefined ? 'of each of those kinds of counters' : m.counter + ' counters';
     const what = (m.counter === undefined ? '' : m.counter + ' ') + 'counters';
     if (m.effect) return 'If an effect would put one or more ' + what + ' on ' + thing(m.what) + ', it puts twice that many of those counters on that permanent instead';
@@ -61,10 +60,10 @@ export function replacementNewer(r: ReplacementIR, w: ReplaceWords, effect: (e: 
     return 'If ' + thing(m.what) + (Object.keys(m.what).length === 0 ? ' would be put into a graveyard, ' : ' would die, ') + goes + ' instead' + (a.then ? '. When you do, ' + effect(a.then).replace(/\.$/, '').replace(/^[A-Z]/, (l) => l.toLowerCase()) : '');
   }
   if (r.event === 'life' && a.k === 'change' && (a.times === 0 || m.player === 'eachPlayer')) return a.times === 0 ? 'If a player would gain life, that player gains no life instead' : null;
-  if (r.event === 'mill' && a.k === 'change' && a.by !== 0 && typeof a.by === 'number') return 'If an opponent would mill one or more cards, they mill that many cards plus ' + num(a.by) + ' instead';
+  if (r.event === 'mill' && a.k === 'change' && a.by !== 0 && typeof a.by === 'number') return 'If an opponent would mill one or more cards, they mill that many cards plus ' + numberName(a.by) + ' instead';
   if (r.event === 'enter' && a.k === 'moveInstead' && m.what !== undefined) return 'If ' + thing(m.what) + ' would enter and it wasn\'t cast, exile it instead';
   if (a.k === 'payToEnter') {
-    const what = a.act === 'discard' ? w.a(a.filter) + ' card' : a.n === 1 ? w.a(a.filter) : num(a.n) + ' ' + w.many(a.filter);
+    const what = a.act === 'discard' ? w.a(a.filter) + ' card' : a.n === 1 ? w.a(a.filter) : numberName(a.n) + ' ' + w.many(a.filter);
     return 'If ~ would enter, ' + (a.may ? 'you may ' : '') + a.act + ' ' + what + " instead. If you do, put ~ onto the battlefield. If you don't, put it into its owner's graveyard";
   }
   return null;

@@ -14,14 +14,12 @@ import type { AbilityIR, ConditionIR, PlayerRef, StaticIR, StepIR, TriggerIR } f
 import { isAutomatic } from '../../effects/automatic.js';
 import type { Token } from '../lexer.js';
 import { DUNGEON_NAMES } from '../../dungeons.js';
-import type { P } from './kit.js';
-import { alt, lazy, lit, map, opt, punct, seq, tok, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { alt, lazy, lit, map, opt, punct, quoted, seq, word } from './kit.js';
 import { condition } from './condition.js';
 import type { KeywordRead } from './keyword.js';
 import { player } from './player.js';
 import { itRef, objectRef } from './target.js';
-
-type Steps = StepIR[];
 
 // ---------------------------------------------------------------------------------------------
 // Keywords
@@ -46,8 +44,6 @@ const becomeMonarch: P<Steps> = map(seq(opt(player), word('become', 'becomes'), 
   if (!ONE_PLAYER.includes(who) || (who === 'you') !== (verb === 'become')) return null;
   return [{ op: 'becomeMonarch', who }];
 });
-
-const quoted: P<string> = tok((tk) => (tk.k === 'quote' ? tk.text : null));
 
 /** What an emblem can have and the engine carries out from the command zone: static and triggered abilities it reads whole (CR 114.4). */
 function emblemAbilities(nested: AbilityIR[]): AbilityIR[] | null {

@@ -7,11 +7,10 @@
 // target.ts and trigger.ts can hook them in; the clauses are built from those files by linkClauses,
 // which effect.ts calls.
 import type { Comparison, ObjectFilter, Ref, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lit, map, opt, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 
-type Steps = StepIR[];
 type Move = Extract<StepIR, { op: 'move' }>;
 
 const withIt = alt(lit('exiled with ~'), lit('exiled with it'), lit('exiled by ~'));

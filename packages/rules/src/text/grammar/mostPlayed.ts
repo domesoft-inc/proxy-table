@@ -3,14 +3,13 @@ import type { AbilityIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '
 import { CHOSEN_VALUE } from './chanceWords.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { laterAcross } from './laterPlayed.js';
 import { quantityPhrase } from './quantity.js';
 import { objectRef } from './target.js';
 import { subtype } from './vocab.js';
 
-type Steps = StepIR[];
 const IT: Ref = { t: 'it' };
 /** The binding that keeps what was spoken of while other things are done (StepIR hold). */
 export const HELD = 'held';

@@ -1,11 +1,10 @@
 // Choices made in secret and shown together, and what they decide: "each player secretly chooses a number 0 or greater,
 // then ...", "each opponent secretly chooses silence or snitch", "for each vote an opponent received" (CR 101.4a, 701.38).
 // settleChance.ts keeps what speaks of such a choice only after one.
-import type { ConditionIR, Quantity, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
+import type { ConditionIR, Quantity } from '../../ir.js';
+import type { P, Steps } from './kit.js';
 import { alt, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 
-type Steps = StepIR[];
 type Said = Extract<Quantity, { said: unknown }>;
 const said = (who: Said['said']): Said => ({ said: who });
 const is = (a: Quantity, cmp: '=' | '!=' | '>=', b: Quantity): ConditionIR => (cmp === '!=' ? { c: 'not', cond: { c: 'compare', a, cmp: '=', b } } : { c: 'compare', a, cmp, b });

@@ -17,7 +17,7 @@
 //
 // Nothing is guessed: a line that speaks of a choice the card is not seen to make, or speaks of it
 // where the engine could not look it up, is left for its controller to confirm (partial).
-import { KNOWN_SUBTYPES } from './grammar/vocab.js';
+import { cap, KNOWN_SUBTYPES } from './grammar/vocab.js';
 import { isCreatureType } from '../creatureTypes.js';
 import type { Color } from '@proxytable/shared';
 import type { AbilityIR, CostPart, ReplacementOutcome, Span } from '../ir.js';
@@ -100,7 +100,6 @@ function headOf(p: Piece, labels: readonly string[]): Head | null {
 }
 
 const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * The pieces of a face with anchor words laid out: a header whose words are bullets under it

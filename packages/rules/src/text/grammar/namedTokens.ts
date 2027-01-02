@@ -9,19 +9,17 @@ import type { AbilityIR, ConditionIR, Quantity, ResultOf, StepIR } from '../../i
 import { wholeHand } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lit, map, seq, word } from './kit.js';
+import { statWord } from './vocab.js';
 
-const stat: P<'power' | 'toughness' | 'manaValue'> = alt(
-  map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const),
-);
 const exiledNoun = word('creature', 'card', 'permanent', 'artifact', 'spell');
 const exiledPossessive = word("creature's", "card's", "permanent's", "artifact's", "spell's");
 
 /** "the mana value of the exiled creature", "the exiled card's power": thisWay.ts keeps it only where one instruction before exiled something. */
 export const exiledStat: P<Quantity> = alt<P<Quantity>[]>(
-  map(seq(word('the'), stat, lit('of the exiled'), exiledNoun), ([, s]): Quantity => ({ stat: s, of: { t: 'result', of: 'exiled' } })),
+  map(seq(word('the'), statWord, lit('of the exiled'), exiledNoun), ([, s]): Quantity => ({ stat: s, of: { t: 'result', of: 'exiled' } })),
   // "the power of the creature exiled this way" (CR 608.2h).
-  map(seq(word('the'), stat, lit('of the'), exiledNoun, lit('exiled this way')), ([, s]): Quantity => ({ stat: s, of: { t: 'result', of: 'exiled' } })),
-  map(seq(lit('the exiled'), exiledPossessive, stat), ([, , s]): Quantity => ({ stat: s, of: { t: 'result', of: 'exiled' } })),
+  map(seq(word('the'), statWord, lit('of the'), exiledNoun, lit('exiled this way')), ([, s]): Quantity => ({ stat: s, of: { t: 'result', of: 'exiled' } })),
+  map(seq(lit('the exiled'), exiledPossessive, statWord), ([, , s]): Quantity => ({ stat: s, of: { t: 'result', of: 'exiled' } })),
 );
 
 /** What "If you do" asks after an instruction that is carried out without asking: whether it did that to anything (CR 608.2c). */

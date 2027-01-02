@@ -12,8 +12,8 @@
 // run over a full stop. Whatever these do not read whole stays unread.
 import type { EffectIR, ObjectFilter, PlayerRef, Quantity, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
-import type { P } from './kit.js';
-import { ahead, alt, end, lazy, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { ahead, alt, comma, end, lazy, lit, longest, map, number, opt, punct, seq, word } from './kit.js';
 import { effectIf, ifCond } from './condition.js';
 import { bareSearch, filterPhrase, sortFilter } from './filter.js';
 import { LATER } from './filterMore.js';
@@ -25,7 +25,6 @@ import { untilLeaves } from './linked.js';
 import { together } from './together.js';
 import { sharedKeywords } from './sharedKeywords.js';
 
-type Steps = StepIR[];
 type Look = Extract<StepIR, { op: 'look' }>;
 type Search = Extract<StepIR, { op: 'search' }>;
 type Chooses = Extract<StepIR, { op: 'chooses' }>;
@@ -217,7 +216,6 @@ const where: P<{ to: 'hand' | 'battlefield'; tapped?: true }> = alt(
   map(seq(lit('onto the battlefield'), opt(word('tapped'))), ([, tapped]) => ({ to: 'battlefield' as const, ...(tapped ? { tapped: true as const } : {}) })),
   map(lit('into (your|their) hand'), () => ({ to: 'hand' as const })),
 );
-const comma = opt(punct(','));
 const and = opt(word('and', 'then'));
 /** "reveal it", "reveal them", and "reveal" with its object left out before "and put it ...". */
 const reveals = seq(comma, and, word('reveal', 'reveals'), opt(them));

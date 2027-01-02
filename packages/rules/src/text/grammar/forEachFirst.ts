@@ -1,14 +1,13 @@
 // "For each land you control, draw a card", "for each creature exiled this way, its controller draws a card":
 // the number said before the instruction. It is the instruction once with that number.
 import type { Quantity, Ref, ResultOf, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lazy, lit, map, not, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { forEach } from './quantity.js';
 import { forEachThisWay } from './thisWay.js';
 import { goesOn } from './thirdPerson.js';
 
-type Steps = StepIR[];
 const DOES: readonly StepIR['op'][] = ['draw', 'gainLife', 'loseLife', 'counters', 'mill', 'damage', 'proliferate', 'token'];
 
 /** The one instruction, done n times over; null when it is not one plain "a card", "1 life", "a counter". */

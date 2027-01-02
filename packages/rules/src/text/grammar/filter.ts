@@ -11,8 +11,8 @@ import type { Comparison, KeywordId, ObjectFilter } from '../../ir.js';
 import type { CardType, Supertype, ZoneName } from '../../state.js';
 import { counterKind } from './counterWords.js';
 import type { P } from './kit.js';
-import { ahead, alt, beginsWith, lazy, lit, many, map, not, number, opt, punct, remembered, seq, tok, word } from './kit.js';
-import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtype } from './vocab.js';
+import { ahead, alt, beginsWith, lazy, lit, many, map, not, number, opt, orBetween, punct, remembered, seq, tok, word } from './kit.js';
+import { CARD_TYPES, COLOR_WORDS, SUPERTYPES, colorWord, keywordName, singular, subtype, andOr } from './vocab.js';
 import { namedSuffix } from './named.js';
 import { craftedSuffix, linkedSuffix } from './linked.js';
 import { LATER, moreAdjective, moreSuffix, thatIsMore, traitSuffix } from './filterMore.js';
@@ -138,8 +138,6 @@ const nonNoun: P<Noun> = (t, i, c) => {
   return a && 'nonSub' in a.v && n && n.v.types.length === 1 && n.v.subtypes.length === 0 ? { v: { ...n.v, without: a.v.nonSub }, i: n.i } : null;
 };
 
-/** "or", commas, and "and" between plurals ("artifacts and enchantments you control" is their union). */
-const andOr = seq(word('and'), punct('/'), word('or'));   // the lexer gives "and/or" as three tokens
 const orJoin = alt(seq(punct(','), word('or')), seq(punct(','), andOr), andOr, seq(punct(','), word('and')), word('or'), word('and'), punct(','));
 
 /**
@@ -314,7 +312,7 @@ const suffix: P<Suffix> = alt<P<Suffix>[]>(
   map(seq(lit('that (shares|share) a color with'), word('a', 'an'), lazy(() => filterPhrase)), ([, , g]): Suffix | null => (g.plural || (g.f.zone ?? 'battlefield') !== 'battlefield' || g.f.controller !== 'you' ? null : { trait: { sharesColor: g.f } })),
   map(seq(alt(word("that's"), lit('that is'), lit('that are')), thatIs), ([, s]) => s),
   // "each creature that isn't an Insect, Rat, or Squirrel".
-  map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), subtype), ([, s]) => s.subtype), alt(seq(punct(','), opt(word('or'))), word('or')), 1)), ([, subs]) => ({ not: { subtypes: subs } })),
+  map(seq(alt(lit("that isn't"), lit('that is not'), lit("that aren't")), many(map(seq(opt(word('a', 'an')), subtype), ([, s]) => s.subtype), orBetween, 1)), ([, subs]) => ({ not: { subtypes: subs } })),
   map(lit("that isn't enchanted"), () => ({ not: { attached: 'enchanted' as const } })),
   map(lit("that isn't equipped"), () => ({ not: { attached: 'equipped' as const } })),
   map(lit("that aren't equipped"), () => ({ not: { attached: 'equipped' as const } })),

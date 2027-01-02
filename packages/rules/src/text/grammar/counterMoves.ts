@@ -1,13 +1,11 @@
 // Counters that go from one permanent to another as they are (CR 122.5, 122.8), and a choice among the
 // permanents the instruction before put counters on.
-import type { Quantity, Ref, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
+import type { Quantity, Ref } from '../../ir.js';
+import type { P, Steps } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase } from './filter.js';
 import { itRef, objectRef, target } from './target.js';
-
-type Steps = StepIR[];
 
 /**
  * "Put its counters on target creature", "put those counters on ...": as many of each kind as the

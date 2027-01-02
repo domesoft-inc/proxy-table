@@ -4,13 +4,11 @@
 import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex } from '../lexer.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { anotherOr, bareSearch, filterPhrase } from './filter.js';
 import { PLAYER_WORDS, player } from './player.js';
 import { amount, count, thatMany, whereLetter } from './quantity.js';
-
-type Steps = StepIR[];
 
 /** One player the engine can find without a target of its own: who may be told to search a library. */
 const SEARCHERS: readonly PlayerRef[] = ['you', 'thatPlayer', 'controllerOfIt', 'ownerOfIt', 'defendingPlayer'];

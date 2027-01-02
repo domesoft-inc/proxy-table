@@ -2,7 +2,7 @@
 // instructions of an effect and as static abilities. Each wording is read whole or not at all: a
 // turn or a phase too many, or one too few, is not something the table shrugs off.
 import type { ConditionIR, ObjectFilter, PlayerRef, Quantity, SkipWhat, StaticIR, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { filterPhrase } from './filter.js';
 import { alt, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { asLongAs } from './condition.js';
@@ -11,7 +11,6 @@ import { clause } from './effect.js';
 import { player } from './player.js';
 import { objectRef } from './target.js';
 
-type Steps = StepIR[];
 type Phases = Extract<StepIR, { op: 'extraPhase' }>['phases'];
 const one = (s: StepIR): Steps => [s];
 

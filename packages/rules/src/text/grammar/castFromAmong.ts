@@ -9,6 +9,7 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { onTop, rider } from './castFromMore.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, longest, many, map, opt, punct, seq, word } from './kit.js';
+import { unpaid } from './vocab.js';
 
 type CastFrom = Extract<RuleModIR, { k: 'castFrom' }>;
 interface Read { mods: StaticIR[]; cond?: ConditionIR }
@@ -58,7 +59,6 @@ const tail: P<Tail> = alt<P<Tail>[]>(
   map(onTop, (c) => ({ extra: c.parts })),
   rider,
 );
-const free = lit('without paying (its|their) mana (cost|costs)');
 
 const build = (w: What, p: Pool, more: Tail & Pick<CastFrom, 'yourTurn'>, conds: ConditionIR[]): Read | null => {
   // What is asked of or becomes of a spell is not said of a land played by the same words; only the turn's one spell would be, too.
@@ -78,11 +78,11 @@ const whiles: P<ConditionIR[]> = many(alt(lazy(() => whileFirst), map(seq(word('
 export const castFromAmong: P<Read> = longest<P<Read>[]>(
   map(seq(whiles, lit('you may'), alt(map(seq(several, lit('from among'), pool), ([w, , p]) => ({ w, p })),
     map(lit('play cards exiled with ~'), () => ({ w: { cards: {}, play: true as const }, p: { zone: 'exile' as const, linked: true as const } }))),
-  opt(free), opt(tail), opt(map(seq(lit('as long as'), lazy(() => condition)), ([, c]) => c))), ([conds, , { w, p }, gratis, more, last]) =>
+  opt(unpaid), opt(tail), opt(map(seq(lit('as long as'), lazy(() => condition)), ([, c]) => c))), ([conds, , { w, p }, gratis, more, last]) =>
     // (Alone, "you may play cards exiled with ~" is read in casts.ts.)
     // "You can't cast more than one spell this way" says nothing of the lands, which a rule's one use a turn would count too.
     w.play && more?.oncePerTurn ? null : build(w, p, { ...(more ?? {}), ...(gratis !== undefined ? { free: true as const } : {}) }, last ? [...conds, last] : conds)),
   // "Once each turn, you may cast a spell from among cards exiled with ~ without paying its mana cost."
-  map(seq(HOW_OFTEN, lit('you may'), one, lit('from among'), pool, opt(free), opt(tail)), ([often, , w, , p, gratis, more]) =>
+  map(seq(HOW_OFTEN, lit('you may'), one, lit('from among'), pool, opt(unpaid), opt(tail)), ([often, , w, , p, gratis, more]) =>
     build(w, p, { ...(more ?? {}), ...often, ...(gratis !== undefined ? { free: true as const } : {}) }, [])),
 );

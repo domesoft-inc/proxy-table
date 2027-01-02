@@ -2,12 +2,10 @@
 // "suspect target creature", "~ is no longer suspected" (CR 701.60).
 import type { AbilityIR, Ref, StepIR } from '../../ir.js';
 import { dataSpan } from '../../ir.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lit, map, opt, seq, word } from './kit.js';
 import { amount } from './quantity.js';
 import { objectRef } from './target.js';
-
-type Steps = StepIR[];
 
 /** Chosen as it is done, no target: a creature of yours with the least toughness (CR 701.39a). */
 const bolster: P<Steps> = map(seq(word('bolster'), amount), ([, n]): Steps => [

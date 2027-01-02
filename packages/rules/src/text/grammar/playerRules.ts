@@ -15,7 +15,7 @@ import type { ZoneName } from '../../state.js';
 import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, longest, many, map, number, opt, punct, remembered, self, seq, tok, word } from './kit.js';
-import { colorWord } from './vocab.js';
+import { colorWord, orBeyond } from './vocab.js';
 import { asLongAs, condition, whileFirst } from './condition.js';
 import { manaRun } from './cost.js';
 import { counterKind, forEachCounter } from './counterWords.js';
@@ -303,7 +303,7 @@ const nthCountable = (f: ObjectFilter): boolean => Object.keys(f).every((k) => [
 /** "Spells you cast", "Dragon spells your opponents cast", "spells" (everyone's). */
 const castSpells: P<Subject> = remembered(alt<P<Subject>[]>(
   // "Creature spells you cast with power 4 or greater": the size said after who casts them.
-  map(seq(filterPhrase, casters, word('with'), word('power', 'toughness'), number, alt(map(alt(lit('or greater'), lit('or more')), () => '>=' as const), map(alt(lit('or less'), lit('or fewer')), () => '<=' as const))),
+  map(seq(filterPhrase, casters, word('with'), word('power', 'toughness'), number, orBeyond),
     ([f, who, , s, n, cmp]) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined && f.f.power === undefined && f.f.toughness === undefined
       ? { spells: withoutZone({ ...f.f, ...(s === 'power' ? { power: [cmp, n] as [Comparison, number] } : { toughness: [cmp, n] as [Comparison, number] }) }), who } : null)),
   map(seq(filterPhrase, casters, lit('with toughness greater than (their|its) power')), ([f, who]) => (f.plural && f.f.zone === 'stack' && f.f.controller === undefined && f.f.trait === undefined

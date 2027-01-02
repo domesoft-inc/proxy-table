@@ -7,15 +7,13 @@
 import type { ObjectFilter, PlayerRef, Ref, StepIR } from '../../ir.js';
 import type { CardType } from '../../state.js';
 import { putThere } from './filterMore.js';
-import type { P } from './kit.js';
-import { alt, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { alt, andBetween, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
 import { count } from './quantity.js';
 import { CARD_TYPES, subtype } from './vocab.js';
-
-type Steps = StepIR[];
 
 const GROUPS: readonly PlayerRef[] = ['eachPlayer', 'eachOpponent'];
 /** Who may be told to choose among their own: a group, or one player an effect can find. */
@@ -187,7 +185,7 @@ const withTheirs: P<Steps> = alt<P<Steps>[]>(
 );
 
 const oneOfKind: P<CardType> = map(seq(word('a', 'an'), tok((tk) => (tk.k === 'word' && (CARD_TYPES as readonly string[]).includes(tk.w) && tk.w !== 'instant' && tk.w !== 'sorcery' ? (tk.w as CardType) : null))), ([, k]) => k);
-const kindsKept: P<CardType[]> = map(seq(oneOfKind, many(map(seq(alt(seq(punct(','), word('and')), punct(','), word('and')), oneOfKind), ([, k]) => k))), ([k, rest]) => [k, ...rest]);
+const kindsKept: P<CardType[]> = map(seq(oneOfKind, many(map(seq(andBetween, oneOfKind), ([, k]) => k))), ([k, rest]) => [k, ...rest]);
 
 /**
  * "For each player, you choose from among the permanents that player controls an artifact, a

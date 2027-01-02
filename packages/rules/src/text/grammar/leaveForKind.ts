@@ -7,6 +7,7 @@ import { duration } from './duration.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
+import { unpaid } from './vocab.js';
 
 type Leave = Extract<RuleModIR, { k: 'castFrom' }>;
 export interface Narrow { only?: ObjectFilter; uses?: number }
@@ -43,7 +44,6 @@ const fromYard: P<StepIR[]> = map(alt(
   return rules.length === 0 || !rules.every((r) => told(r.cards)) ? null : rules.map((r) => ({ op: 'playerRule', who: 'you', rule: r as PlayerRuleIR, dur }));
 });
 
-const unpaid = lit('without paying (its|their) mana (cost|costs)');
 /** "Until end of turn, you may cast a creature spell from among cards exiled with ~ without paying its mana cost" (CR 607.2a). */
 const fromExiled: P<StepIR[]> = map(alt(
   map(seq(duration, opt(punct(',')), lit('you may'), castAmong, lit('cards exiled with ~'), opt(unpaid)), ([dur, , , k, , free]) => ({ dur, k, free })),

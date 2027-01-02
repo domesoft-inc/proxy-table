@@ -2,8 +2,8 @@
 // that says where a permanent goes, a name nobody may use, and sums of a few kinds (mana symbols, cards in exile and the graveyard).
 import type { CostIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import { SAID_BEFORE, SAME_AIM } from '../../ir.js';
-import type { P } from './kit.js';
-import { alt, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { alt, dot, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { CLASH_WON } from './chanceWords.js';
 import { TAPPED_FOR_COST } from './quantity.js';
@@ -13,11 +13,9 @@ import { tokenPhrase } from './token.js';
 import { target } from './target.js';
 import { colorWord } from './vocab.js';
 
-type Steps = StepIR[];
 type ManaSym = 'W' | 'U' | 'B' | 'R' | 'G' | 'C';
 type Aimed = Extract<Ref, { t: 'target' }>;
 const IT: Ref = { t: 'it' };
-const dot = seq(punct('.'), opt(word('then')), opt(punct(',')));
 const same = (r: Aimed): Ref => ({ ...r, i: SAME_AIM });
 const one: P<Aimed> = map(lazy(() => target), (r) => (r.t === 'target' && r.req.max === 1 && r.req.min === 1 ? r : null));
 const thing: P<Aimed> = map(one, (r) => (r.req.what === 'object' ? r : null));

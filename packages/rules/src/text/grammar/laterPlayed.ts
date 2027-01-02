@@ -5,12 +5,11 @@ import type { CardType } from '../../state.js';
 import { filterPhrase } from './filter.js';
 import { counterUpOrDown } from './counterMoves.js';
 import { counterKind } from './counterWords.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lazy, lit, many, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { target } from './target.js';
 import { subtype } from './vocab.js';
 
-type Steps = StepIR[];
 const IT: Ref = { t: 'it' };
 const here = (f: ObjectFilter): boolean => (f.zone ?? 'battlefield') === 'battlefield';
 

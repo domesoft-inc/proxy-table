@@ -1,13 +1,12 @@
 // Counters players have (CR 122.1, 122.1f): "target opponent gets a poison counter", "you get an
 // experience counter", "each opponent loses all counters", "target player loses all rad counters".
-import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
+import type { PlayerRef, Quantity, Ref } from '../../ir.js';
+import type { P, Steps } from './kit.js';
 import { alt, lit, map, opt, punct, seq, word } from './kit.js';
 import { player } from './player.js';
 import { energyRun } from './cost.js';
 import { count, energySymbol, equalTo, forEach, thatMany } from './quantity.js';
 
-type Steps = StepIR[];
 /** Whose counters: a target player is a target of the instruction (CR 115.1). */
 const whoGets: P<Ref> = map(player, (p: PlayerRef): Ref => (p === 'targetPlayer' || p === 'targetOpponent'
   ? { t: 'target', i: 0, req: { what: 'player', players: p === 'targetOpponent' ? 'opponent' : 'any', min: 1, max: 1, text: p === 'targetOpponent' ? 'target opponent' : 'target player' } }

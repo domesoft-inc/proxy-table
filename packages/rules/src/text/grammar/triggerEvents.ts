@@ -17,7 +17,7 @@ import { lex } from '../lexer.js';
 import type { P, Res } from './kit.js';
 import { alt, lit, longest, map, not, number, opt, punct, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
-import { ORDINAL_WORDS } from './vocab.js';
+import { anyOrdinal } from './vocab.js';
 import { attackYou } from './shields.js';
 import { thatRef } from './referents.js';
 import { nthEvent } from './triggerLimits.js';
@@ -119,7 +119,6 @@ const counterWords: P<{ counter?: string }> = alt(
 const many: P<boolean> = alt(map(lit('one or more'), () => true), map(word('a', 'an'), () => false));
 const group = (yes: boolean): { oneOrMore?: true } => (yes ? { oneOrMore: true as const } : {});
 
-const anyOrdinal: P<number> = map(word(...ORDINAL_WORDS), (w) => ORDINAL_WORDS.indexOf(w) + 1);
 /**
  * CR 122.1, 122.6: counters put on a permanent or removed from one. "You put", "you remove": the
  * player who does it. "a counter": once for each counter; "one or more counters": once for each

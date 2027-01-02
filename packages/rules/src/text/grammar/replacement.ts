@@ -18,9 +18,9 @@
 //
 // Every wording is read whole or not at all. "You may ... instead" (but for untapping a permanent
 // instead of drawing) and an "instead" with a target are not read: nobody but a spell or ability on the stack can target (CR 115.1).
-import type { Duration, EventFilter, ObjectFilter, Quantity, ReplacementIR, ReplacementOutcome, Ref, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
-import { ahead, alt, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
+import type { Duration, EventFilter, ObjectFilter, Quantity, ReplacementIR, ReplacementOutcome, Ref } from '../../ir.js';
+import type { P, Steps } from './kit.js';
+import { ahead, alt, comma, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { duration } from './duration.js';
 import { filterPhrase } from './filter.js';
 import { objectRef } from './target.js';
@@ -32,9 +32,9 @@ import { predefinedList, tokenPhrase } from './token.js';
 import { insteadDo, nextDraw, nextLoss } from './insteadDo.js';
 import { moreFirst, moreReplacements, wouldEnter } from './replacementMore.js';
 import { sweepPairs, sweepReplacements } from './replacementSweep.js';
+import { combatOnly, thisTurn } from './vocab.js';
 
 type Rep = ReplacementIR;
-const comma = opt(punct(','));
 
 /** "a creature you control", "another Soldier": one object by description. */
 const aThing: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
@@ -154,27 +154,26 @@ const takesCounters: P<Rep> = map(seq(lit('as ~ enters'), punct(','), lit('remov
 
 // --- damage ----------------------------------------------------------------------------------
 
-const kindOfDamage: P<boolean | undefined> = map(opt(word('combat', 'noncombat')), (w) => (w === undefined ? undefined : w === 'combat'));
 const damageRep = (source: EventFilter['source'] | undefined, combat: boolean | undefined, to: Recipient | undefined, m: Changed): Rep =>
   ({ event: 'damage', match: { ...(source !== undefined ? { source } : {}), ...(combat !== undefined ? { combat } : {}), ...(to ?? {}) }, apply: { k: 'change', by: m.by, ...(m.times !== 1 ? { times: m.times } : {}) } });
 
 const wouldDeal: P<Rep> = map(
-  seq(word('if'), selfOr(alt(aSource, aThing)), lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), opt(seq(word('while'), condition)), comma, dealsInstead),
+  seq(word('if'), selfOr(alt(aSource, aThing)), lit('would deal'), combatOnly, word('damage'), opt(seq(word('to'), recipient)), opt(seq(word('while'), condition)), comma, dealsInstead),
   // "... while there are four or more card types among cards in your graveyard": asked as the damage would be dealt.
   ([, source, , combat, , to, held, , m]): Rep => ({ ...damageRep(source, combat, to?.[1], m), ...(held ? { unless: { c: 'not', cond: held[1] } } : {}) }));
 
 /** "If equipped creature would deal combat damage (to a player), it deals double that damage instead", "double all damage equipped creature would deal" (CR 614.1a, 701.10g). */
 const attachedDeals: P<Rep> = alt<P<Rep>[]>(
-  map(seq(alt(lit('if (equipped|enchanted) creature would deal'), lit('if the permanent ~ is attached to would deal')), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([, combat, , to, , m]): Rep => {
+  map(seq(alt(lit('if (equipped|enchanted) creature would deal'), lit('if the permanent ~ is attached to would deal')), combatOnly, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([, combat, , to, , m]): Rep => {
     const rep = damageRep(undefined, combat, to?.[1], m);
     return { ...rep, match: { ...rep.match, byAttached: true } };
   }),
-  map(seq(word('double'), word('all'), kindOfDamage, lit('damage (equipped|enchanted) creature would deal')), ([, , combat]): Rep => ({ event: 'damage', match: { byAttached: true, ...(combat !== undefined ? { combat } : {}) }, apply: { k: 'change', by: 0, times: 2 } })),
+  map(seq(word('double'), word('all'), combatOnly, lit('damage (equipped|enchanted) creature would deal')), ([, , combat]): Rep => ({ event: 'damage', match: { byAttached: true, ...(combat !== undefined ? { combat } : {}) }, apply: { k: 'change', by: 0, times: 2 } })),
 );
 
 /** "If a source an opponent controls would deal damage to you, prevent 1 of that damage" (CR 615.1, 615.7). */
 const preventSome: P<Rep> = map(
-  seq(word('if'), selfOr(alt(aSource, aThing)), lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, word('prevent'), alt<P<Quantity>[]>(map(seq(number, lit('of that damage')), ([n]) => n), map(seq(lit('x of that damage'), comma, lit('where x is'), lazy(() => quantityPhrase)), ([, , , n]) => n))),
+  seq(word('if'), selfOr(alt(aSource, aThing)), lit('would deal'), combatOnly, word('damage'), opt(seq(word('to'), recipient)), comma, word('prevent'), alt<P<Quantity>[]>(map(seq(number, lit('of that damage')), ([n]) => n), map(seq(lit('x of that damage'), comma, lit('where x is'), lazy(() => quantityPhrase)), ([, , , n]) => n))),
   ([, source, , combat, , to, , , n]): Rep => ({ event: 'damage', match: { ...(source !== undefined ? { source } : {}), ...(combat !== undefined ? { combat } : {}), ...(to?.[1] ?? {}) }, apply: { k: 'prevent', n } }));
 
 // --- life, cards, scry, triggers -------------------------------------------------------------
@@ -295,8 +294,6 @@ export const generalReplacement: P<Rep[]> = alt<P<Rep[]>[]>(oneReplacement, held
 
 // --- made by a spell or ability for a while --------------------------------------------------
 
-type Steps = StepIR[];
-const THIS_TURN = lit('this turn');
 /** References to one object, or to the objects an instruction just spoke of: what an effect made now can be fixed on (CR 611.2c). */
 const ONE: readonly Ref['t'][] = ['it', 'target', 'self', 'enchanted', 'equipped'];
 const forNow = (rep: Rep, dur: Duration, more: { what?: Ref; from?: Ref; creature?: true } = {}): Steps => [{ op: 'replace', rep, dur, ...more }];
@@ -335,12 +332,12 @@ const leavesForExile: P<Steps> = map(seq(word('if'), objectRef, lit('would leave
 
 /** "If that creature would deal combat damage to a player this turn, it deals that much damage plus 2 instead." */
 const dealsThisTurn: P<Steps> = alt<P<Steps>[]>(
-  map(seq(word('if'), objectRef, lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), THIS_TURN, comma, dealsInstead), ([, from, , combat, , to, , , m]): Steps | null =>
+  map(seq(word('if'), objectRef, lit('would deal'), combatOnly, word('damage'), opt(seq(word('to'), recipient)), thisTurn, comma, dealsInstead), ([, from, , combat, , to, , , m]): Steps | null =>
     (!ONE.includes(from.t) ? null : forNow(damageRep(undefined, combat, to?.[1], m), 'untilEOT', { from }))),
-  map(seq(word('if'), alt(aSource, aThing), lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), THIS_TURN, comma, dealsInstead), ([, source, , combat, , to, , , m]): Steps =>
+  map(seq(word('if'), alt(aSource, aThing), lit('would deal'), combatOnly, word('damage'), opt(seq(word('to'), recipient)), thisTurn, comma, dealsInstead), ([, source, , combat, , to, , , m]): Steps =>
     forNow(damageRep(source, combat, to?.[1], m), 'untilEOT')),
   // "Until your next upkeep, if another red source you control would deal damage ..., it deals that much damage plus 1 ... instead."
-  map(seq(duration, comma, word('if'), alt(aSource, aThing), lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([dur, , , source, , combat, , to, , m]): Steps | null =>
+  map(seq(duration, comma, word('if'), alt(aSource, aThing), lit('would deal'), combatOnly, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([dur, , , source, , combat, , to, , m]): Steps | null =>
     (dur === 'whileSource' || dur === 'permanent' ? null : forNow(damageRep(source, combat, to?.[1], m), dur))),
 );
 
@@ -360,7 +357,7 @@ const entersTappedNow: P<Steps> = map(seq(aThings, lit('enter tapped this turn')
 const entersWithNow: P<Steps> = map(seq(lit('this turn'), comma, word('each'), filterPhrase, lit('enters with'), word('a', 'an'), opt(word('additional')), counterKind, lit('counter on it')), ([, , , { f: { zone, ...what }, plural }, , , , kind]): Steps | null =>
   (plural || (zone !== undefined && zone !== 'battlefield') ? null : forNow({ event: 'enter', match: { what }, apply: { k: 'entersWithCounters', kind, n: 1 } }, 'untilEOT')));
 /** "Until your next turn, if that creature would deal combat damage to one of your opponents, it deals triple that damage to that player instead." */
-const dealsUntil: P<Steps> = map(seq(duration, comma, word('if'), objectRef, lit('would deal'), kindOfDamage, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([dur, , , from, , combat, , to, , m]): Steps | null =>
+const dealsUntil: P<Steps> = map(seq(duration, comma, word('if'), objectRef, lit('would deal'), combatOnly, word('damage'), opt(seq(word('to'), recipient)), comma, dealsInstead), ([dur, , , from, , combat, , to, , m]): Steps | null =>
   (dur === 'whileSource' || dur === 'permanent' || !ONE.includes(from.t) ? null : forNow(damageRep(undefined, combat, to?.[1], m), dur, { from })));
 
 /** "If any source would deal 1 or more damage to a permanent or player this turn, it deals 2 damage to that permanent or player instead" (CR 614.1a): that much, whatever it was. */

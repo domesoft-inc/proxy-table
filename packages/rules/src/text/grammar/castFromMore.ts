@@ -80,7 +80,7 @@ export const rider: P<Pick<CastFrom, 'after' | 'enterWith'>> = alt<P<Pick<CastFr
 );
 export const onTop: P<CostIR> = map(seq(word('by'), byCost, lit('in addition to'), opt(word('paying')), alt(lit('its other costs'), lit('their other costs'))), ([, c]) => (c.mana || c.tap || c.untap ? null : c));
 
-const HOW_OFTEN: P<Pick<CastFrom, 'oncePerTurn' | 'yourTurn'>> = map(seq(alt(map(lit('once during each of your turns'), () => true), map(lit('once each turn'), () => false)), opt(punct(','))),
+export const HOW_OFTEN: P<Pick<CastFrom, 'oncePerTurn' | 'yourTurn'>> = map(seq(alt(map(lit('once during each of your turns'), () => true), map(lit('once each turn'), () => false)), opt(punct(','))),
   ([yours]) => ({ oncePerTurn: true as const, ...(yours ? { yourTurn: true as const } : {}) }));
 /** The same for a leave of a while (leaveForKind.ts). */
 export const manyKinds: P<{ whats: What[]; one?: true }> = map(many, (whats) => ({ whats }));

@@ -11,10 +11,10 @@ import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { attachedSubject, groupSubject, kindOf, opposingEvent, subject, whoseWord } from './trigger.js';
-import { ORDINAL_WORDS } from './vocab.js';
+import { anyOrdinal } from './vocab.js';
 
 const SELF: ObjectFilter = { nameIsSelf: true };
-type Whose = 'your' | 'opponent' | 'each';
+export type Whose = 'your' | 'opponent' | 'each';
 type About = Pick<TriggerIR, 'filter' | 'oneOrMore' | 'subject'>;
 
 const some = (f: ObjectFilter): { filter?: ObjectFilter } => (Object.keys(f).length > 0 ? { filter: f } : {});
@@ -28,7 +28,7 @@ const onePermanent: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
 );
 const permanents: P<ObjectFilter> = map(filterPhrase, (f) => (f.plural && (f.f.zone === undefined || f.f.zone === 'battlefield') ? kindOf(f.f) : null));
 const about: P<About> = alt<P<About>[]>(attachedSubject, groupSubject, map(subject, (f) => ({ filter: f })));
-const kind: P<{ combat?: true; noncombat?: true }> = map(opt(word('combat', 'noncombat')), (k) => (k === undefined ? {} : k === 'combat' ? { combat: true as const } : { noncombat: true as const }));
+export const combatKind: P<{ combat?: true; noncombat?: true }> = map(opt(word('combat', 'noncombat')), (k) => (k === undefined ? {} : k === 'combat' ? { combat: true as const } : { noncombat: true as const }));
 const hurt: P<Whose> = alt(
   map(word('you'), () => 'your' as const),
   map(alt(lit('an opponent'), lit('one of your opponents'), lit('another player')), () => 'opponent' as const),
@@ -58,10 +58,10 @@ const withMore = (m: TriggerMore | undefined): { more?: TriggerMore } => (m === 
 /** CR 120: what deals damage, how much of it, and what to. The victim is "that creature" of the effect, so a bare "it" is not read (opposingEvent's own care). */
 const damageEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "... to a permanent or player": whatever it is (CR 120.1).
-  map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), amount, kind, lit('damage to a permanent or player')), ([a, , n, k]) => ({ ev: 'dealsDamage' as const, ...a, ...k, ...withMore(n) })),
-  map(seq(about, lit('(deals|deal)'), opt(amount), kind, lit('damage to'), hurt, lit('who controls more lands than you')), ([a, , n, k, , w]) => (w === 'your' ? null : { ev: 'dealsDamage' as const, ...a, whose: w, ...k, ...withMore(n), hurtHas: 'moreLands' as const })),
-  map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), opt(amount), kind, lit('damage to'), hurt), ([a, , n, k, , w]) => ({ ev: 'dealsDamage' as const, ...a, whose: w, ...k, ...withMore(n) })),
-  map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), opt(amount), kind, word('damage')), ([a, , n, k]) => ({ ev: 'dealsDamage' as const, ...a, ...k, ...withMore(n) })),
+  map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), amount, combatKind, lit('damage to a permanent or player')), ([a, , n, k]) => ({ ev: 'dealsDamage' as const, ...a, ...k, ...withMore(n) })),
+  map(seq(about, lit('(deals|deal)'), opt(amount), combatKind, lit('damage to'), hurt, lit('who controls more lands than you')), ([a, , n, k, , w]) => (w === 'your' ? null : { ev: 'dealsDamage' as const, ...a, whose: w, ...k, ...withMore(n), hurtHas: 'moreLands' as const })),
+  map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), opt(amount), combatKind, lit('damage to'), hurt), ([a, , n, k, , w]) => ({ ev: 'dealsDamage' as const, ...a, whose: w, ...k, ...withMore(n) })),
+  map(seq(alt(about, map(source, (f) => some(f))), lit('(deals|deal)'), opt(amount), combatKind, word('damage')), ([a, , n, k]) => ({ ev: 'dealsDamage' as const, ...a, ...k, ...withMore(n) })),
   map(lit('damage is dealt to one of the chosen players'), () => ({ ev: 'dealtDamage' as const, whose: 'each' as const, toPlayer: true as const, player: 'eitherChosen' as const })),
   // "~ is dealt 3 or more damage".
   map(seq(subject, lit('is dealt'), amount, word('damage')), ([f, , n]) => ({ ev: 'dealtDamage' as const, filter: f, more: n })),
@@ -70,8 +70,8 @@ const damageEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 );
 /** "Equipped creature deals combat damage to a creature", "a source deals damage to ~". */
 const damageToThing: P<TriggerIR> = alt<P<TriggerIR>[]>(
-  saidOther(map(seq(attachedSubject, word('deals'), kind, lit('damage to'), onePermanent), ([a, , k, , v]) => ({ ev: 'dealsDamage' as const, ...a, ...k, victim: v }))),
-  map(seq(source, word('deals'), kind, lit('damage to ~')), ([f, , k]) => (Object.keys(f).length > 0 ? null : { ev: 'dealtDamage' as const, filter: SELF, ...k })),
+  saidOther(map(seq(attachedSubject, word('deals'), combatKind, lit('damage to'), onePermanent), ([a, , k, , v]) => ({ ev: 'dealsDamage' as const, ...a, ...k, victim: v }))),
+  map(seq(source, word('deals'), combatKind, lit('damage to ~')), ([f, , k]) => (Object.keys(f).length > 0 ? null : { ev: 'dealtDamage' as const, filter: SELF, ...k })),
 );
 
 const IT_WORDS: readonly string[] = ['it', 'its', "it's", 'itself'];
@@ -198,7 +198,6 @@ const zoneEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 );
 
 const everyTurn = alt(lit('each turn'), lit('of each turn'));
-const ordinal: P<number> = map(word(...ORDINAL_WORDS), (w) => ORDINAL_WORDS.indexOf(w) + 1);
 /** Events that are about players alone, dice, and permanents that phase. */
 const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, lit('(lose|loses) the game')), ([w]) => ({ ev: 'losesGame' as const, whose: w })),
@@ -206,7 +205,7 @@ const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, lit('(roll|rolls) one or more dice')), ([w]) => ({ ev: 'rolls' as const, whose: w, oneOrMore: true as const })),
   map(seq(whoseWord, lit('(roll|rolls) a natural'), number), ([w, , n]) => ({ ev: 'rolls' as const, whose: w, result: ['=', n] as [Comparison, number], more: { natural: true as const } })),
   map(seq(whoseWord, lit("(roll|rolls) a die's highest natural result")), ([w]) => ({ ev: 'rolls' as const, whose: w, more: { highest: true as const } })),
-  map(seq(whoseWord, lit('(roll|rolls) (your|their)'), ordinal, word('die'), everyTurn), ([w, , n]) => ({ ev: 'rolls' as const, whose: w, more: { time: ['=', n] as [Comparison, number] } })),
+  map(seq(whoseWord, lit('(roll|rolls) (your|their)'), anyOrdinal, word('die'), everyTurn), ([w, , n]) => ({ ev: 'rolls' as const, whose: w, more: { time: ['=', n] as [Comparison, number] } })),
   map(lit('you gain or lose life'), () => ({ ev: 'gainsLife' as const, whose: 'your' as const, or: [{ ev: 'losesLife' as const, whose: 'your' as const }] })),
   map(seq(subject, lit('phases'), word('in', 'out')), ([f, , how]) => ({ ev: how === 'in' ? 'phasesIn' as const : 'phasesOut' as const, filter: f })),
   map(seq(lit('an ability of (equipped|enchanted) creature is activated'), opt(punct(',')), lit("if it isn't a mana ability")), () => ({ ev: 'activates' as const, subject: 'attached' as const, activated: 'notMana' as const })),

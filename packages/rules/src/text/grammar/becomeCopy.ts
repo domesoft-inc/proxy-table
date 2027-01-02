@@ -16,8 +16,8 @@ import { alt, lazy, lit, many, map, opt, punct, seq, word, type P } from './kit.
 import { filterPhrase } from './filter.js';
 import { oneExiled } from './linked.js';
 import { objectRef } from './target.js';
+import type { Steps } from './kit.js';
 
-type Steps = StepIR[];
 type Copy = Extract<StepIR, { op: 'becomeCopy' }>;
 
 /** One exception: a Modification, or 'name' for "its name is ~". */

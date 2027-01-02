@@ -9,6 +9,7 @@ import { alt, lit, longest, many, map, number, opt, punct, seq, tok, word } from
 import { filterPhrase } from './filter.js';
 import { moreRestrictions } from './spending.js';
 import { amount, equalTo, forEach } from './quantity.js';
+import { andOr } from './vocab.js';
 
 type Mana = ManaChoice[number];
 
@@ -76,9 +77,6 @@ const anyColor: P<AddBody> = alt<P<AddBody>[]>(
   map(seq(opt(word('one', 'a')), lit('mana of any'), colorWord), () => ({ choices: 'anyColor' as const, n: 1 })),
   map(seq(lit('one mana of any one'), colorWord), () => ({ choices: 'anyColor' as const, n: 1 })),
 );
-
-/** The lexer gives "and/or" as three tokens. */
-const andOr = seq(word('and'), punct('/'), word('or'));
 
 /** "that much {G}", "twice that much mana ...": of the number the event or the effect has (settleAmount.ts keeps it to those). */
 const thatMuch: P<Quantity> = map(seq(opt(word('twice')), lit('that much')), ([twice]) => (twice ? { times: 2, of: { bound: 'amount' } } : { bound: 'amount' }));

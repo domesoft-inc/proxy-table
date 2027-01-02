@@ -5,7 +5,7 @@
 import type { KeywordId, ObjectFilter, Ref, SharedKind, StepIR } from '../../ir.js';
 import { filterPhrase } from './filter.js';
 import type { P } from './kit.js';
-import { alt, lit, many, map, opt, punct, seq, word } from './kit.js';
+import { alt, andBetween, lit, many, map, opt, punct, seq, word } from './kit.js';
 import { objectRef } from './target.js';
 import { keywordName, PLAIN_KEYWORDS } from './vocab.js';
 
@@ -15,7 +15,7 @@ export const sharedKind: P<SharedKind> = alt<P<SharedKind>[]>(
   map(keywordName, (k: KeywordId) => (PLAIN_KEYWORDS.has(k) ? k : null)),
 );
 /** "flying", "flying and trample", "flying, first strike, and trample". */
-const kinds: P<SharedKind[]> = map(seq(sharedKind, many(map(seq(alt(seq(punct(','), word('and')), punct(','), word('and')), sharedKind), ([, k]) => k))), ([k, rest]) => [k, ...rest]);
+const kinds: P<SharedKind[]> = map(seq(sharedKind, many(map(seq(andBetween, sharedKind), ([, k]) => k))), ([k, rest]) => [k, ...rest]);
 
 const has: P<{ among: ObjectFilter; kind: SharedKind }> = alt<P<{ among: ObjectFilter; kind: SharedKind }>[]>(
   map(seq(lit('if a'), filterPhrase, word('has'), sharedKind), ([, f, , k]) => (f.plural || f.f.controller !== 'you' ? null : { among: f.f, kind: k })),

@@ -4,14 +4,13 @@ import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import { dividedAmong } from './chance.js';
 import { manaRun } from './cost.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { ahead, alt, end, lazy, lit, map, number, opt, punct, seq, tok, word } from './kit.js';
 import { oneOfEach as kindsApart } from './digs.js';
 import { objectRef } from './target.js';
 import { quantityPhrase } from './quantity.js';
 import { nextAcross, nextClauses } from './playedNext.js';
 
-type Steps = StepIR[];
 const IT: Ref = { t: 'it' };
 
 /** "For each attacking creature, its owner puts it on their choice of the top or bottom of their library" (CR 401.4): each owner says it of all of theirs. */

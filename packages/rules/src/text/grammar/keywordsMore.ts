@@ -9,8 +9,8 @@
 import type { ConditionIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import { GIFTS, keywordAbility } from '../../ir.js';
 import type { CostIR } from '../../ir.js';
-import type { P } from './kit.js';
-import { alt, end, lit, map, number, opt, punct, seq, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { alt, dash, end, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { cost, manaRun } from './cost.js';
 import { costText } from '../explain.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -18,7 +18,6 @@ import type { KeywordRead } from './keyword.js';
 import { amount, devourable, whereX } from './quantity.js';
 import { objectRef, target } from './target.js';
 
-const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 const atLeastOne: P<number> = map(number, (n) => (Number.isInteger(n) && n >= 1 ? n : null));
 
 /** Keywords a static ability or an effect can grant with their number: "gains rampage 2 until end of turn". */
@@ -108,7 +107,6 @@ export const moreKeywordReads: P<KeywordRead>[] = [
   map(seq(word('replicate'), dash, cost), ([, , c]) => ({ kw: 'replicate' as const, cost: c })),
 ];
 
-type Steps = StepIR[];
 const NONLAND: ObjectFilter = { not: { types: ['land'] } };
 
 /**

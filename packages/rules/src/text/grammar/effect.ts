@@ -10,8 +10,8 @@ import type { AbilityIR, ConditionIR, CostIR, Duration, ObjectFilter, PlayerRef,
 import { keywordAbility, SAID_BEFORE, SAME_PLAYERS } from '../../ir.js';
 import type { Token } from '../lexer.js';
 import { lex, sliceText } from '../lexer.js';
-import type { P, ParseCtx } from './kit.js';
-import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, remembered, seq, tok, whole, word } from './kit.js';
+import type { P, ParseCtx, Steps } from './kit.js';
+import { many, ahead, alt, end, lazy, lit, longest, map, not, number, opt, punct, remembered, seq, tok, whole, word, quoted } from './kit.js';
 import { landPermission, loyaltyTwiceNow, nextTurnBan, playerSteps } from './playerRules.js';
 import { counterKind, forEachCounter } from './counterWords.js';
 import { delayedThisTurn, nextCastThisTurn, watchedFor, watchedThisTurn } from './triggerEvents.js';
@@ -112,8 +112,8 @@ import { auraToToken, raceExile } from './raceExile.js';
 import { clashes, oddOrEven, processOf, repeats } from './clash.js';
 import { sharedKeywords } from './sharedKeywords.js';
 import { withNames } from './named.js';
+import { thisTurn } from './vocab.js';
 
-type Steps = StepIR[];
 const one = (s: StepIR): Steps => [s];
 
 const who: P<PlayerRef> = player;
@@ -456,8 +456,6 @@ const becomesTreasure: P<Steps> = map(seq(objectRef, word('becomes'), lit('a tre
     { layer: '6', modify: { k: 'removeAbilities', which: 'all' } },
     { layer: '6', modify: { k: 'addAbilities', abilities } },
   ] }));
-
-const quoted: P<string> = tok((tk) => (tk.k === 'quote' ? tk.text : null));
 
 /** A quoted ability, read. */
 const quotedAbilities: P<AbilityIR[]> = (t, i, c) => {
@@ -1245,7 +1243,6 @@ const actionWord: P<Steps> = (toks, i, c) => {
   return { v: again ? [...doneAt(steps, 2 * i), ...doneAt(steps, 2 * i + 1)] : doneAt(steps, 2 * i), i: i + (again ? 2 : 1) };
 };
 
-const THIS_TURN = lit('this turn');
 const preventSide: P<'to' | 'by' | 'both'> = alt<P<'to' | 'by' | 'both'>[]>(
   map(alt(lit('to and dealt by'), lit('to and by'), lit('by and dealt to')), () => 'both' as const),
   map(word('to'), () => 'to' as const), map(word('by'), () => 'by' as const),
@@ -1285,12 +1282,12 @@ const preventAll: P<Steps> = alt(
   // "... to and dealt by ~ this combat": it ends with the combat phase.
   map(seq(preventLead, preventSide, objectRef, lit('this combat')), ([lead, side, what]) =>
     one({ ...lead, what, side, thisCombat: true as const })),
-  map(seq(preventLead, preventTo, THIS_TURN, opt(preventSources)), ([lead, to, , sources]) =>
+  map(seq(preventLead, preventTo, thisTurn, opt(preventSources)), ([lead, to, , sources]) =>
     (to.what && !sources ? null : one({ ...lead, ...to, ...(sources ? { sources } : {}) }))),
-  map(seq(preventLead, THIS_TURN, word('by'), kindOfSources), ([lead, , , sources]) => one({ ...lead, sources })),
-  map(seq(preventLead, THIS_TURN, preventSide, objectRef), ([lead, , side, what]) => one({ ...lead, what, side })),
-  map(seq(preventLead, preventSide, objectRef, THIS_TURN), ([lead, side, what]) => one({ ...lead, what, side })),
-  map(seq(preventLead, THIS_TURN), ([lead]) => one({ ...lead })),
+  map(seq(preventLead, thisTurn, word('by'), kindOfSources), ([lead, , , sources]) => one({ ...lead, sources })),
+  map(seq(preventLead, thisTurn, preventSide, objectRef), ([lead, , side, what]) => one({ ...lead, what, side })),
+  map(seq(preventLead, preventSide, objectRef, thisTurn), ([lead, side, what]) => one({ ...lead, what, side })),
+  map(seq(preventLead, thisTurn), ([lead]) => one({ ...lead })),
 );
 
 /** The targets "that player controls" of a clause said once for each of several players; null when it has none. */

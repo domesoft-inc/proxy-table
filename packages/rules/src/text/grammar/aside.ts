@@ -6,8 +6,8 @@
 // sets the cards aside (Ref aside); each of the others takes some of them or puts the rest away.
 import type { ConditionIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import type { P } from './kit.js';
-import { alt, ahead, lit, longest, map, not, number, opt, punct, seq, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { alt, ahead, lit, longest, map, not, number, opt, punct, seq, word, dot } from './kit.js';
 import { aimedThere, target } from './target.js';
 import { cardOnly, untilWhat } from './library.js';
 import { unlikeSpells } from './digs.js';
@@ -19,7 +19,6 @@ import { amount, ptChange, quantityPhrase, whereX } from './quantity.js';
 import { suspendsThat } from './suspend.js';
 import { withTogether } from './together.js';
 
-type Steps = StepIR[];
 const IT: Ref = { t: 'it' };
 const ASIDE: Ref = { t: 'aside' };
 
@@ -78,7 +77,7 @@ export const exilesTop: P<Steps> = alt<P<Steps>[]>(
   map(seq(player, word('exiles'), topN, lit('of their library'), opt(whereX)), ([who, , n0, , x]) => { const n = fill(n0, x); return n === null || !EXILES_TOP.includes(who) ? null : [{ op: 'impulse', who: 'you', n, of: libraryOf(who), dur: 'untilEOT', now: true }]; }),
 );
 
-const sentence = alt(seq(punct('.'), opt(word('then')), opt(punct(','))), seq(punct(','), word('then'), opt(punct(','))));
+const sentence = alt(dot, seq(punct(','), word('then'), opt(punct(','))));
 const thatCard = alt(lit('that card'), word('it'), lit('the exiled card'));
 const free = alt(lit('without paying its mana cost'), lit('without paying their mana costs'));
 /** "a creature spell", "an Aura spell", "an instant or sorcery spell with mana value less than or equal to ~'s power". */

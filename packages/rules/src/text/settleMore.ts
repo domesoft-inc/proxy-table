@@ -9,6 +9,7 @@ import { SAID_BEFORE, SAME_AIM } from '../ir.js';
 import { effectText } from './explain.js';
 import { counterMovesFit } from './settleCounterMoves.js';
 import { DIFFERENCE, SACRIFICED, TAPPED, TAPPED_FOR_COST } from './grammar/quantity.js';
+import { cap } from './grammar/vocab.js';
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -160,7 +161,6 @@ interface Around {
   eachIt?: boolean;
 }
 
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const byHand = (s: StepIR): StepIR => ({ op: 'manual', text: cap(effectText({ steps: [s] })) });
 
 /** One sacrifice of one permanent by the controller ("sacrifice an artifact"). */

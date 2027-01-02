@@ -7,6 +7,7 @@ import type { P } from './kit.js';
 import { alt, lazy, lit, map, opt, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { countedNow } from './quantity.js';
+import { statWord } from './vocab.js';
 
 const thisCard = alt(lit('~'), lit('this spell'));
 /** "you controlled a Dragon as you cast this spell" (CR 608.2h): of permanents, one or more of them. */
@@ -44,10 +45,9 @@ export const castRecordCondition: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(lit("it's attacking"), which), ([, as]) => ({ c: 'attackingPlayer' as const, as })),
 );
 
-const stat: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
 /** "the greatest power among creatures you controlled as you cast this spell". */
 export const asCastAmount: P<Quantity> = alt(map(
-  seq(opt(word('the')), word('greatest', 'highest'), stat, word('among'), filterPhrase, opt(lit('you controlled')), lit('as you cast'), thisCard),
+  seq(opt(word('the')), word('greatest', 'highest'), statWord, word('among'), filterPhrase, opt(lit('you controlled')), lit('as you cast'), thisCard),
   ([, , s, , f, past]) => {
     if (!f.plural || (past === undefined ? f.f.controller !== 'you' : f.f.controller !== undefined)) return null;
     return { asCast: { total: s, of: sortFilter({ ...f.f, controller: 'you' }), greatest: true as const } };

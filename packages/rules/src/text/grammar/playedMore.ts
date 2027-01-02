@@ -2,7 +2,7 @@
 // countered, permanents each player picks, the other cards a permanent has exiled, each of a group attached elsewhere.
 import type { ObjectFilter, Quantity, Ref, StepIR, TriggerIR } from '../../ir.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { ahead, alt, end, lit, map, not, number, opt, punct, seq, word } from './kit.js';
 import { cardOnly } from './library.js';
 import { manaRun } from './cost.js';
@@ -11,7 +11,6 @@ import { count } from './quantity.js';
 import { thatRef } from './referents.js';
 import { withTogether } from './together.js';
 
-type Steps = StepIR[];
 const IT: Ref = { t: 'it' };
 type Group = 'eachPlayer' | 'eachOpponent';
 

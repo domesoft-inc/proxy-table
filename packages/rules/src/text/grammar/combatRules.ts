@@ -2,7 +2,7 @@
 // resolving effect says for a turn (CR 508.1c-h, 509.1a-h, 510.1a, 611.2, 615.12). Every wording
 // is read whole or not at all: a restriction half read would refuse plays the card allows.
 import type { CombatRuleIR, Comparison, ConditionIR, CostIR, Duration, KeywordId, ObjectFilter, Ref, RuleModIR, StaticIR, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { ahead, alt, lit, map, not, number, opt, punct, seq, word } from './kit.js';
 import { costPart, manaRun } from './cost.js';
 import { counterKind } from './counterWords.js';
@@ -195,7 +195,6 @@ export const combatStatic = (affected: P<Affected>): P<{ mods: StaticIR[] }> =>
 
 // --- What a resolving effect says (CR 611.2) ---------------------------------------------------
 
-type Steps = StepIR[];
 const step = (what: Ref, r: CombatRuleIR, dur: Duration, thisCombat = false): StepIR => ({ op: 'combatRule', what, rule: r, dur, ...(thisCombat ? { thisCombat: true as const } : {}) });
 
 /** "this turn" or "this combat": both end with the turn at the latest; "this combat" with the combat. */

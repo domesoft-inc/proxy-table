@@ -4,17 +4,16 @@
 // would draw a card, return a card from your graveyard to your hand instead. If you can't, you lose the
 // game". Carried out at once by atOnce.ts, so only plain instructions are read: nothing with a target.
 import type { EventFilter, ObjectFilter, ReplacementIR, StepIR } from '../../ir.js';
-import type { ParseCtx, P } from './kit.js';
-import { alt, lazy, lit, map, opt, punct, seq, word } from './kit.js';
+import type { ParseCtx, P, Toks } from './kit.js';
+import { alt, comma, lazy, lit, map, opt, punct, seq, word } from './kit.js';
 import { condition } from './condition.js';
 import type { Recipient } from './damageInstead.js';
 import { aSource, recipient } from './damageInstead.js';
 import { effectBody } from './effect.js';
 import { filterPhrase } from './filter.js';
+import { combatMatch } from './vocab.js';
 
 type Rep = ReplacementIR;
-type Toks = Parameters<P<unknown>>[0];
-const comma = opt(punct(','));
 
 /** Instructions atOnce.ts may be handed, each about "you", the player or the object of the event, or ~. */
 const PLAIN: ReadonlySet<string> = new Set(['draw', 'outside', 'mill', 'loseLife', 'gainLife', 'counters', 'token', 'exile', 'returnToHand', 'move', 'playerSacrifices', 'dig', 'if', 'loseGame', 'may', 'discard', 'scry', 'look', 'impulse', 'chooses', 'sacrifice', 'search', 'shuffle', 'shuffleInto']);
@@ -100,15 +99,14 @@ function rest(t: Toks, i: number, c: ParseCtx, dropping: boolean): StepIR[] | nu
 
 // --- damage -------------------------------------------------------------------------------------
 
-const combatWord: P<Pick<EventFilter, 'combat'>> = map(opt(word('combat', 'noncombat')), (w) => (w === undefined ? {} : { combat: w === 'combat' }));
 const sourced: P<ObjectFilter | 'self'> = alt<P<ObjectFilter | 'self'>[]>(
   map(lit('~'), () => 'self' as const), aSource,
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural || !(f.f.zone === undefined || f.f.zone === 'battlefield' || f.f.zone === 'stack') ? null : f.f)),
 );
 const event: P<EventFilter> = map(seq(word('if'), alt<P<EventFilter>[]>(
-  map(seq(combatWord, lit('damage would be dealt to'), recipient), ([combat, , to]) => ({ ...combat, ...to })),
-  map(seq(lit('~ would be dealt'), combatWord, word('damage')), ([, combat]) => ({ ...combat, what: 'self' as const })),
-  map(seq(sourced, lit('would deal'), combatWord, lit('damage to'), recipient), ([source, , combat, , to]) => ({ source, ...combat, ...to })),
+  map(seq(combatMatch, lit('damage would be dealt to'), recipient), ([combat, , to]) => ({ ...combat, ...to })),
+  map(seq(lit('~ would be dealt'), combatMatch, word('damage')), ([, combat]) => ({ ...combat, what: 'self' as const })),
+  map(seq(sourced, lit('would deal'), combatMatch, lit('damage to'), recipient), ([source, , combat, , to]) => ({ source, ...combat, ...to })),
 ), comma), ([, m]) => m);
 
 const about = (m: Recipient): { player: boolean; amount: boolean; self: boolean; it: boolean } =>

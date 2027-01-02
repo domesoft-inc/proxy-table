@@ -3,8 +3,8 @@
 //  - "put a number of +1/+1 counters on ~ equal to the difference";
 //  - "~ gains flying and gets +X/+0 until end of turn" (the ability said first).
 // effect.ts lists them among its clauses.
-import type { Quantity, Ref, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
+import type { Quantity, Ref } from '../../ir.js';
+import type { P, Steps } from './kit.js';
 import { lazy, lit, map, opt, seq, tok, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
@@ -12,8 +12,6 @@ import { granted } from './effect.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount, equalTo } from './quantity.js';
 import { objectRef, target } from './target.js';
-
-type Steps = StepIR[];
 
 /**
  * The target takes the first amount, every other object of the kind the second. "Other" is other

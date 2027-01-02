@@ -1,7 +1,7 @@
 // The ability IR back to canonical English (docs/RULES-ENGINE.md section 3.2, step 7), for confirm
 // prompts, the "Engine reads:" panel and the round-trip tests: compile(explain(ir)) gives ir back
 // (spans aside) for everything the compiler produces. "~" stands for the card.
-import { ORDINAL_WORDS } from './grammar/vocab.js';
+import { cap, NUMBER_NAMES, ORDINAL_WORDS } from './grammar/vocab.js';
 import type { Comparison, MadeOnly, Selection } from '../ir.js';
 import { enterChoiceText } from './enterChoice.js';
 import type { ReplaceWords } from './explainReplace.js';
@@ -33,8 +33,6 @@ import { COLOR_NAMES } from './grammar/vocab.js';
 import { copySpellText, exceptText } from './explainCopies.js';
 import { withItself } from '../withItself.js';
 
-const NUMBER_NAMES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const article = (w: string): string => (w.startsWith('another ') ? '' : /^[aeiou]/i.test(w) ? 'an ' : 'a ') + w;
 
 const PLURALS: Readonly<Record<string, string>> = {

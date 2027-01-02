@@ -1,10 +1,9 @@
 // What the player whose turn it is does with what is theirs, in a sentence or a few: a card
 // revealed or exiled that is put onto the battlefield or cast, and whole hands exiled for a while (CR 118.12, 406.3, 608.2g).
 import type { Ref, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lit, map, number, punct, seq, word } from './kit.js';
 
-type Steps = StepIR[];
 const IT: Ref = { t: 'it' };
 const dot = punct('.');
 const they = alt(lit('the player'), lit('that player'), word('they'));

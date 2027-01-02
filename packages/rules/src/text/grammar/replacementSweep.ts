@@ -1,12 +1,11 @@
 // Replacement effects one or two cards print, of cards that have nothing else left to read (CR 614): every wording is read whole or not at all.
 import type { ReplacementIR } from '../../ir.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, comma, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
 import type { Recipient } from './damageInstead.js';
 import { aSource, recipient } from './damageInstead.js';
 
 type Rep = ReplacementIR;
-const comma = opt(punct(','));
 
 /** "Put it on top of its owner's library instead", where that may be left (CR 616.1): asked as the move is about to be made. */
 const ontoLibrary: P<Rep> = alt<P<Rep>[]>(

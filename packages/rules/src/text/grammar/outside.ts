@@ -7,8 +7,8 @@
 import type { ObjectFilter, StepIR } from '../../ir.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { alt, lit, map, number, opt, punct, seq, word, type P } from './kit.js';
+import type { Steps } from './kit.js';
 
-type Steps = StepIR[];
 type Outside = Extract<StepIR, { op: 'outside' }>;
 
 /** What a filter of such a card may ask: what is printed on it. outside.ts outsideFits judges each of them; nothing else is read. */

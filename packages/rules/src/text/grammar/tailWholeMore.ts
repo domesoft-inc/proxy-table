@@ -2,18 +2,16 @@
 // or that planeswalker's controller" does, a counter on either of two, and sums of what a loop did.
 import type { ConditionIR, ObjectFilter, Ref, StepIR } from '../../ir.js';
 import { SAME_AIM } from '../../ir.js';
-import type { P } from './kit.js';
-import { alt, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { alt, dot, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { cardOnly } from './library.js';
 import { condition, effectCondition } from './condition.js';
 import { counterKind } from './counterWords.js';
 import { target } from './target.js';
 
-type Steps = StepIR[];
 type Aimed = Extract<Ref, { t: 'target' }>;
 const IT: Ref = { t: 'it' };
-const dot = seq(punct('.'), opt(word('then')), opt(punct(',')));
 /** The same target said again. */
 const same = (r: Aimed): Ref => ({ ...r, i: SAME_AIM });
 const one: P<Aimed> = map(lazy(() => target), (r) => (r.t === 'target' && r.req.what === 'object' && r.req.max === 1 && r.req.min === 1 ? r : null));

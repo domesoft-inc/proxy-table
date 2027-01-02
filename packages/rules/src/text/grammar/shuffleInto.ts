@@ -4,12 +4,10 @@
 //    (that owner reveals: PlayerRef ownerOfIt);
 //  - "they put it onto the battlefield" of a card a player revealed from their own library: it
 //    enters under its owner's control, who is that player.
-import type { StepIR } from '../../ir.js';
 import { SAME_AIM } from '../../ir.js';
 import { alt, lit, map, number, opt, punct, seq, word, type P } from './kit.js';
 import { target } from './target.js';
-
-type Steps = StepIR[];
+import type { Steps } from './kit.js';
 
 const into: P<Steps> = map(
   seq(lit('the owner of'), target, word('shuffles'), word('it'), lit('into their library'),

@@ -12,16 +12,14 @@
 //    reader of the trigger knows, so it is read whole or not at all.
 import type { AbilityOf, CostIR, ObjectFilter, Ref, StepIR } from '../../ir.js';
 import { lex } from '../lexer.js';
-import type { P, ParseCtx } from './kit.js';
-import { alt, lit, map, number, opt, punct, seq, whole, word } from './kit.js';
+import type { P, ParseCtx, Steps } from './kit.js';
+import { alt, dash, lit, map, number, opt, punct, seq, whole, word } from './kit.js';
 import { cost } from './cost.js';
 import type { KeywordRead } from './keyword.js';
 import { filterPhrase } from './filter.js';
 import { amount } from './quantity.js';
 import { objectRef } from './target.js';
 
-type Steps = StepIR[];
-const dash = opt(alt(punct('—'), punct('-'), punct(':')));
 const atLeastOne: P<number> = map(number, (n) => (Number.isInteger(n) && n >= 1 ? n : null));
 
 /** "Suspend 3—{R}", "Suspend 2 {1}{U}". */

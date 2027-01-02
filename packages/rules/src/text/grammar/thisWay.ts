@@ -5,14 +5,13 @@
 // earlier instruction can be meant, and leaves the words by hand anywhere else.
 import type { AbilityIR, Comparison, ConditionIR, CostIR, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, ResultAmount, ResultOf, StepIR, TriggerIR } from '../../ir.js';
 import { countsMoved } from '../../ir.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lazy, lit, map, number, opt, seq, punct, word } from './kit.js';
 import { equalTo } from './quantity.js';
 import { lex } from '../lexer.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { counterKind } from './counterWords.js';
-
-type Steps = StepIR[];
+import { cap, statWord } from './vocab.js';
 
 const THIS_WAY = alt(lit('this way'), lit('in this way'));
 
@@ -103,7 +102,6 @@ const DIES_THIS_TURN = ' dies this turn';
 const OF_KIND = ' counters of kind ';
 const removedOf = (kind: string | undefined): Quantity => ({ result: 'countersRemoved' as const, ...(kind === undefined ? {} : { filter: { name: OF_KIND + kind } }) });
 const kindRemoved = (s: StepIR | undefined): string | undefined => (s?.op === 'counters' ? (s.kinds ? undefined : s.kind) : s?.op === 'takeCounters' ? s.kind : undefined);
-const statWord: P<'power' | 'toughness' | 'manaValue'> = alt(map(word('power'), () => 'power' as const), map(word('toughness'), () => 'toughness' as const), map(lit('mana value'), () => 'manaValue' as const));
 const amountOf = opt(alt(lit('the amount of'), lit('the total'), word('the')));
 /** "the discarded card", "the milled card": the one thing the instruction before, or the cost, did that to (CR 608.2h). (What was sacrificed is asked for in quantity.ts, what was exiled in namedTokens.ts.) */
 const givenKind: P<'discarded' | 'milled' | 'revealed' | 'beheld'> = map(word('discarded', 'milled', 'revealed', 'beheld'), (w) => w as 'discarded' | 'milled' | 'revealed' | 'beheld');
@@ -416,8 +414,6 @@ const sameKind = (a: ObjectFilter | undefined, b: ObjectFilter | undefined): boo
   const { zone: _b, ...y } = b ?? {};
   return JSON.stringify(sortFilter(x)) === JSON.stringify(sortFilter(y));
 };
-
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The one part of a cost that takes an announced number of counters off, when nothing else in the cost has an X. */
 const isX = (q: Quantity): boolean => typeof q === 'object' && 'x' in q;

@@ -10,17 +10,16 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { cardName } from './named.js';
 import { counterKind } from './counterWords.js';
 import { withoutZone } from './otherPlayers.js';
+import { thisTurn, youHave } from './vocab.js';
 
 const SELF: Ref = { t: 'self' };
 const compare = (a: Quantity, cmp: Comparison, b: number): ConditionIR => ({ c: 'compare', a, cmp, b });
 const not = (cond: ConditionIR): ConditionIR => ({ c: 'not', cond });
-const atLeast: P<[Comparison, number]> = alt(
+export const atLeast: P<[Comparison, number]> = alt(
   map(seq(number, lit('or more')), ([n]) => ['>=', n] as [Comparison, number]),
   map(seq(lit('at least'), number), ([, n]) => ['>=', n] as [Comparison, number]),
   map(seq(number, lit('or fewer')), ([n]) => ['<=', n] as [Comparison, number]),
 );
-const youHave = alt(lit("you've"), lit('you have'), word('you'));
-const thisTurn = lit('this turn');
 const YARD: ObjectFilter = { controller: 'you', zone: 'graveyard' };
 
 /** "cards in your graveyard", "instant and sorcery cards in your graveyard": a description of cards of that zone. */

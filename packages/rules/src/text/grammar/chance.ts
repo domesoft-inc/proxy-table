@@ -21,9 +21,9 @@ import { landTypesToChoose } from '../../chosen.js';
 import { KEYWORDS } from '../../keywords.js';
 import type { Token } from '../lexer.js';
 import { NUMBER_WORDS, lex } from '../lexer.js';
-import type { P, ParseCtx } from './kit.js';
+import type { P, ParseCtx, Steps } from './kit.js';
 import { nameSaid } from './searchTheirs.js';
-import { ahead, alt, end, lazy, lit, many, map, number, opt, punct, seq, tok, whole, word } from './kit.js';
+import { ahead, alt, andBetween, end, lazy, lit, many, map, number, opt, punct, seq, tok, whole, word } from './kit.js';
 import { CHOSEN_VALUE, ROLLED } from './chanceWords.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
@@ -35,7 +35,6 @@ import { objectRef, target, ANY_NUMBER } from './target.js';
 import { PREDEFINED_TOKENS } from './token.js';
 import { PLAIN_KEYWORDS, RULES_WORDS, keywordName, singular, titleCase } from './vocab.js';
 
-type Steps = StepIR[];
 const digits: P<number> = tok((tk) => (tk.k === 'num' && tk.sign === '' ? tk.n : null));
 
 // ---------------------------------------------------------------------------------------------
@@ -323,7 +322,7 @@ const counterChoice: P<Steps> = map(
 
 /** "Put a flying counter, a deathtouch counter, and a lifelink counter on target creature": one of each, on the same object. */
 const severalKinds: P<Steps> = map(
-  seq(word('put'), many(map(seq(word('a', 'an'), kindInList, word('counter')), ([, k]) => k), alt(seq(punct(','), word('and')), punct(','), word('and')), 2), word('on'), objectRef),
+  seq(word('put'), many(map(seq(word('a', 'an'), kindInList, word('counter')), ([, k]) => k), andBetween, 2), word('on'), objectRef),
   ([, kinds, , on]): Steps | null => {
     if (new Set(kinds).size !== kinds.length) return null;
     const again: Ref = on.t === 'target' || on.t === 'each' || on.t === 'oneOf' ? { t: 'it' } : on;

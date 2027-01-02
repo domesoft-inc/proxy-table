@@ -9,13 +9,12 @@ import { learnSteps } from './outside.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import type { CostIR, EffectIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR, TokenSpec } from '../../ir.js';
 import type { Token } from '../lexer.js';
-import type { P } from './kit.js';
+import type { P, Steps } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { cost, manaRun } from './cost.js';
 import { amount } from './quantity.js';
 
 type Pay = Extract<StepIR, { op: 'pay' }>;
-type Steps = StepIR[];
 
 const PLAIN_VERB: Record<string, string> = { sacrifices: 'sacrifice', discards: 'discard', pays: 'pay', exiles: 'exile', taps: 'tap', returns: 'return' };
 const VERBS = [...Object.values(PLAIN_VERB), 'remove'];

@@ -2,15 +2,13 @@
 // "exchange control of A and B", and the static "You control enchanted creature". The plain "gain
 // control of ..." is in effect.ts and the durations ("until ~ leaves the battlefield") in duration.ts.
 import { enchantedRef } from './referents.js';
-import type { ObjectFilter, PlayerRef, ReplacementIR, StaticIR, StepIR } from '../../ir.js';
-import type { P } from './kit.js';
+import type { ObjectFilter, PlayerRef, ReplacementIR, StaticIR } from '../../ir.js';
+import type { P, Steps } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { duration } from './duration.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
 import { objectRef, oneRef, target } from './target.js';
-
-type Steps = StepIR[];
 
 /** One player, never a group: control goes to one player. */
 const ONE_PLAYER: readonly PlayerRef[] = ['targetPlayer', 'targetOpponent', 'thatPlayer', 'defendingPlayer', 'controllerOfIt', 'controllerOfSource', 'ownerOfIt', 'playerToRight', 'playerToLeft'];

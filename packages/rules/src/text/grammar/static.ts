@@ -15,7 +15,7 @@ import { gerundCost, castSpellRules, castStatics, thenOfCards, thenThisWay } fro
 import { castFromAmong } from './castFromAmong.js';
 import { castFromMore, castSelfFrom } from './castFromMore.js';
 import { yardPlays } from './yardPlay.js';
-import { ahead, alt, end, lazy, lit, longest, many, map, number, opt, punct, remembered, seq, tok, word } from './kit.js';
+import { ahead, alt, andBetween, end, lazy, lit, longest, many, map, number, opt, punct, remembered, seq, tok, word } from './kit.js';
 import { costChangeStatic, playerRuleStatic } from './playerRules.js';
 import { besidesTypes, colorWord, keywordName, subtype, subtypeWord } from './vocab.js';
 import { manaRun } from './cost.js';
@@ -225,8 +225,6 @@ const change = (who: Affected): P<StaticIR[]> => alt<P<StaticIR[]>[]>(
 /** Bare keywords after a joiner: "gets +2/+2 and trample" (the verb left out). */
 const bareGrant = (who: Affected): P<StaticIR[]> => map(granted, (ab) => [grantMod(who, ab)]);
 
-const joiner = alt(seq(punct(','), word('and')), punct(','), word('and'));
-
 /** What the affected objects get, joined by commas and "and". */
 const changes = (who: Affected): P<StaticIR[]> => (t, i, c) => {
   const first = change(who)(t, i, c);
@@ -234,7 +232,7 @@ const changes = (who: Affected): P<StaticIR[]> => (t, i, c) => {
   const mods = [...first.v];
   let at = first.i;
   for (;;) {
-    const j = joiner(t, at, c);
+    const j = andBetween(t, at, c);
     if (!j) break;
     // "it can attack as though it didn't have defender and it can't be blocked".
     const again = 'filter' in who ? null : word('it')(t, j.i, c);
@@ -597,7 +595,7 @@ const noGoaded = (p: P<StaticRead>): P<StaticRead> => map(p, (r) => (JSON.string
 
 /** "You, planeswalkers you control, and other creatures you control have hexproof" (CR 702.11b, 702.11d): the player and each of the groups. */
 const youAndYours: P<StaticRead> = (t, i, c) => {
-  const who = seq(word('you'), many(seq(alt(seq(punct(','), word('and')), punct(','), word('and')), filterPhrase), undefined, 1), lit('have hexproof'))(t, i, c);
+  const who = seq(word('you'), many(seq(andBetween, filterPhrase), undefined, 1), lit('have hexproof'))(t, i, c);
   if (!who || !who.v[1].every(([, f]) => f.plural && f.f.controller === 'you' && (f.f.zone === undefined || f.f.zone === 'battlefield'))) return null;
   return { v: { mods: [rule({ k: 'playerCant', who: 'you', what: 'beTargeted', by: 'opponents' }), ...who.v[1].map(([, f]) => grantMod({ filter: f.f }, [keywordAbility('hexproof')]))] }, i: who.i };
 };

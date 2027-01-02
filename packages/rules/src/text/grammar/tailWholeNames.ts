@@ -2,22 +2,20 @@
 // battlefield face down (CR 701.40, 701.58), and what somebody else does with the cards they reveal.
 import type { NamesOf, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
 import { SAME_AIM } from '../../ir.js';
-import type { P } from './kit.js';
-import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import type { P, Steps } from './kit.js';
+import { alt, dot, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { cardOnly } from './library.js';
 import { clause } from './effect.js';
 import { condition } from './condition.js';
 import { target } from './target.js';
 
-type Steps = StepIR[];
 type Aimed = Extract<Ref, { t: 'target' }>;
 const IT: Ref = { t: 'it' };
 const ASIDE: Ref = { t: 'aside' };
 const GONE: Ref = { t: 'result', of: 'exiled' };
 /** The same target said again. */
 const same = (r: Aimed): Ref => ({ ...r, i: SAME_AIM });
-const dot = seq(punct('.'), opt(word('then')), opt(punct(',')));
 const comma = seq(opt(punct(',')), opt(word('and', 'then')));
 const one: P<Aimed> = map(lazy(() => target), (r) => (r.t === 'target' && r.req.what === 'object' && r.req.max === 1 && r.req.min === 1 ? r : null));
 const who: P<'targetPlayer' | 'targetOpponent'> = alt(map(lit('target player'), () => 'targetPlayer' as const), map(lit('target opponent'), () => 'targetOpponent' as const));
