@@ -16,7 +16,7 @@ import type { MoveRequest, ObjId, Seat, Target, TokenDef } from '../state.js';
 import { getDef, hasBack } from '../library.js';
 import { attachmentsOf, cardOf, findObject, getObject, makeObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, filterEnv, moveAll, objectsOf } from './context.js';
+import { MANUAL, askFor, filterEnv, moveAll, objectsOf, playersOfRef } from './context.js';
 import { randomizeBottom } from './looks.js';
 import { attach } from './permanents.js';
 import { resultItems, resultObjects } from './results.js';
@@ -177,5 +177,10 @@ export function aim(run: Run, step: StepOf<'aim'>): Out {
   if (step.note === 'copy') run.memo.copied = one ? clone(copiableValuesOf(run.state, run.lib, one)) : null;
   if (step.note === 'attached') run.memo.worn = them.flatMap((id) => attachmentsOf(run.state, { obj: id }).map((o) => o.id));
   run.memo.aimed = true;
+  // "~ deals 3 damage to any target at the beginning of the next end step": what waits is about that permanent or player (CR 115.4, 603.7c); no longer legal, about nobody (CR 608.2b).
+  if (step.what.t === 'target' && step.what.req.what === 'any') {
+    const seat = playersOfRef(run, step.what)[0];
+    run.st.bindings.aimedAt = them[0] !== undefined ? { obj: them[0] } : seat !== undefined ? { player: seat } : { n: 0 };
+  }
   return 'next';
 }

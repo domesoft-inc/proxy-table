@@ -256,19 +256,52 @@ function mostObeyed(state: GameState, b: Board, rb: RuleBoard, options: readonly
   const told = eachMustAttack(state, b, rb, options);
   const together = told.some((id) => solo0(state, b, rb, [id]) !== undefined) && attacksTogether(state, rb);
   const all = together ? eachMustAttack(state, b, rb, options, true) : told;
-  const weights = new Map(all.map((id) => [id, forEach(Math.max(1, Number(together) + requirementsOn(state, b, rb, options.find((o) => o.id === id))), at(b, id))]));
+  const solos = all.filter((id) => solo0(state, b, rb, [id]) !== undefined);
+  // Beside one that attacks alone, a creature that may only attack beside another counts as well: in a group that has its companion it obeys what it is told to.
+  const paired = solos.length === 0 ? [] : eachMustAttack(state, b, rb, options, together, true).filter((id) => !all.includes(id) && solo0(state, b, rb, [id]) === undefined);
+  const weights = new Map([...all, ...paired].map((id) => [id, forEach(Math.max(1, Number(together) + requirementsOn(state, b, rb, options.find((o) => o.id === id))), at(b, id))]));
   const weight = (id: ObjId): number => weights.get(id) ?? 0;
   const size = (id: ObjId): number => howMany(at(b, id));
   const obeyed = (ids: readonly ObjId[]): number => mostForced(rb, options, ids, weight, size).reduce((n, a) => n + weight(a.id), 0);
-  const solos = all.filter((id) => solo0(state, b, rb, [id]) !== undefined);
   let must = all.filter((id) => !solos.includes(id));
   let most = obeyed(must);
+  if (paired.length > 0) { const group = pairedGroup(state, b, rb, options, paired, weight, size); const n = group.reduce((sum, id) => sum + weight(id), 0); if (n > most) { must = group; most = n; } }
   // (A stack is more than one: it cannot attack alone, swarm.ts.)
   for (const id of solos) { const n = size(id) > 1 ? 0 : obeyed([id]); if (n > most) { must = [id]; most = n; } }
   return { must, most, weight, alone: solos.length > 0 };
 }
 
-function eachMustAttack(state: GameState, b: Board, rb: RuleBoard, options: readonly AttackOption[], beside = false): ObjId[] {
+/**
+ * A group that can really attack together for nothing, with the creatures in it that may only attack beside another (CR 508.1c): those that
+ * obey a requirement, and of the rest no more than it takes to have those there. Where no more than N may attack, such a creature gets its
+ * place together with the companions it needs, one after the other as long as the group obeys more for it. (Not every choice of companions is
+ * tried: the group may now and then not be the best there is, but it can always be declared, so nobody is asked for more than can be done.)
+ */
+function pairedGroup(state: GameState, b: Board, rb: RuleBoard, options: readonly AttackOption[], paired: readonly ObjId[], weight: (id: ObjId) => number, size: (id: ObjId) => number): ObjId[] {
+  const met = (ids: readonly ObjId[]): ObjId[] => { const left = [...ids]; for (let id = loneAttacker(state, b, rb, left); id !== null; id = loneAttacker(state, b, rb, left)) left.splice(left.indexOf(id), 1); return left; };
+  /** These without those that nobody needs, of them in this order. */
+  const without = (ids: readonly ObjId[], spare: readonly ObjId[]): ObjId[] => spare.reduce<ObjId[]>((kept, id) => { const less = kept.filter((x) => x !== id); return loneAttacker(state, b, rb, less) === null ? less : kept; }, [...ids]);
+  const free = met(eachMustAttack(state, b, rb, options, true, true).filter((id) => solo0(state, b, rb, [id]) === undefined));
+  const group = without(free, free.filter((id) => weight(id) === 0));
+  const worth = (ids: readonly ObjId[]): number => ids.reduce((n, id) => n + weight(id), 0);
+  const placed = (ids: readonly ObjId[], first: readonly ObjId[]): ObjId[] => met(mostForced(rb, options, ids, (id) => weight(id) + (first.includes(id) ? worth(free) + 1 : 0), size).map((a) => a.id));
+  let best = placed(group, []);
+  if (best.length === group.length) return best;
+  /** Each of them with the companions it needs, those that obey the most themselves. */
+  const sets = paired.filter((id) => free.includes(id)).map((id) => without(free, free.filter((x) => x !== id).sort((x, y) => weight(x) - weight(y))));
+  for (let first: ObjId[] = [], more = true; more;) {
+    more = false;
+    for (const set of sets) {
+      const ids = [...new Set([...first, ...set])];
+      const next = placed([...new Set([...group, ...ids])], ids);
+      if (worth(next) > worth(best)) { best = without(next, next.filter((id) => weight(id) === 0)); first = ids; more = true; }
+    }
+  }
+  return best;
+}
+
+/** beside: every creature that could attack for nothing, told to or not. paired: also one that may only attack beside another. */
+function eachMustAttack(state: GameState, b: Board, rb: RuleBoard, options: readonly AttackOption[], beside = false, paired = false): ObjId[] {
   return options.filter((o) => {
     const d = at(b, o.id);
     if (d === undefined) return false;
@@ -278,7 +311,7 @@ function eachMustAttack(state: GameState, b: Board, rb: RuleBoard, options: read
     if (toldToAttack(state, rb, d) === 0 && !reachesThem && !beside) return false;
     if (o.costs && o.costs.every((c) => c !== null)) return false;
     // One that may only attack beside another is left to the players: the log says when it stays home.
-    return !staticRulesOn(state, rb, 'cantAttackUnless', d).some((m) => alsoAttacking(m.rule.cond) !== null);
+    return paired || !staticRulesOn(state, rb, 'cantAttackUnless', d).some((m) => alsoAttacking(m.rule.cond) !== null);
   }).map((o) => o.id);
 }
 
@@ -496,7 +529,8 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
     return nameOf(b, missing?.id ?? '') + ' attacks this combat if able.';
   }
   // "If a creature an opponent controls attacks, all creatures that opponent controls attack if able": one requirement more on each, once one attacks (CR 508.1d).
-  if (seen.size > 0 && solo0(state, b, rb, seen) === undefined && attacksTogether(state, rb)) {
+  // (Beside one that attacks alone that requirement is counted above already, with those that need a companion.)
+  if (!best.alone && seen.size > 0 && solo0(state, b, rb, seen) === undefined && attacksTogether(state, rb)) {
     const all = eachMustAttack(state, b, rb, now, true).filter((id) => solo0(state, b, rb, [id]) === undefined);
     const more = (id: ObjId): number => 1 + requirementsOn(state, b, rb, now.find((o) => o.id === id));
     const sum = (attacks: readonly { id: ObjId }[]): number => attacks.reduce((n, a) => n + (all.includes(a.id) ? more(a.id) : 0), 0);

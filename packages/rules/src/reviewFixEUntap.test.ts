@@ -77,6 +77,38 @@ describe('counters removed in place of untapping', () => {
     main(none);
     expect(tapped(none, 'Test Block')).toBe(true);
   });
+  describe('two kinds of which all would come off', () => {
+    const gale = thing('Test Gale', "If a permanent with a wind counter on it would untap during its controller's untap step, remove all wind counters from it instead.");
+    const two = (name = 'Test Ox') => placed(creature(name, '{1}', 2, 2), { tapped: true, counters: { wind: 3, freeze: 1 } });
+    const open = (t: PlayTable) => { t.d.run((s) => asked(s)?.body.k === 'modes', 4000); return asked(t.sc.state)!; };
+    const say = (t: PlayTable, i: number) => t.d.act(0, { t: 'answer', prompt: asked(t.sc.state)!.id, answer: { k: 'modes', modes: [i] } });
+    it('its controller chooses which, and the other stays; the one with the fewest is proposed', () => {
+      const t = before([two(), frost, gale, placed(basic('Forest'), { tapped: true })]);
+      const p = open(t);
+      expect([p.seat, p.body.k === 'modes' && p.body.texts.map((x) => x.replace(/.*all /, '')), p.default]).toStrictEqual([0, ['freeze counters (1) from it.', 'wind counters (3) from it.'], { k: 'modes', modes: [0] }]);
+      // Nothing untaps before that is settled.
+      expect(tapped(t, 'Forest')).toBe(true);
+      say(t, 1);
+      main(t);
+      expect([tapped(t, 'Test Ox'), t.sc.find('Test Ox').counters, tapped(t, 'Forest')]).toStrictEqual([true, { freeze: 1 }, false]);
+    });
+    it('each permanent by itself, also when the question is asked again', () => {
+      const t = before([two(), two('Test Yak'), frost, gale]);
+      open(t);
+      say(t, 1);
+      const was = open(t);
+      t.d.act(0, { t: 'fix', op: { op: 'reaskPrompt' } });
+      expect({ ...open(t), id: '' }).toStrictEqual({ ...was, id: '' });
+      say(t, 0);
+      main(t);
+      expect([t.sc.find('Test Ox').counters, t.sc.find('Test Yak').counters]).toStrictEqual([{ freeze: 1 }, { wind: 3 }]);
+    });
+    it('nobody is asked about one that does not untap anyway', () => {
+      const t = before([two(), frost, gale, thing('Test Chain', "Creatures don't untap during their controllers' untap steps.")]);
+      main(t);
+      expect([tapped(t, 'Test Ox'), t.sc.find('Test Ox').counters]).toStrictEqual([true, { wind: 3, freeze: 1 }]);
+    });
+  });
 });
 
 describe("\"until the end of your next turn, they can't phase in\"", () => {

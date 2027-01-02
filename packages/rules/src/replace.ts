@@ -416,7 +416,7 @@ export function moreCardsBetter(state: GameState, lib: CardLibrary, seat: Seat, 
 export function mostOfOneDraw(state: GameState, lib: CardLibrary, seat: Seat, used: readonly string[]): number {
   let n = 1;
   let times = 1;
-  for (const c of effectsOn(state, lib, 'draw', undefined, true)) {
+  for (const c of [...effectsOn(state, lib, 'draw', undefined, true), ...givenLater(state, lib)]) {
     if (used.includes(c.key) || !seatFits(state, lib, c, seat)) continue;
     if (takesDraw(c)) return Infinity;
     if (c.rep.apply.k !== 'change') continue;
@@ -424,6 +424,14 @@ export function mostOfOneDraw(state: GameState, lib: CardLibrary, seat: Seat, us
     times *= Math.max(1, c.rep.apply.times ?? 1);
   }
   return n * times;
+}
+/** The effects on one draw that a static ability would give some permanent under a condition that does not hold yet (CR 613.1f): counted for every player, whose permanents it may be given to. */
+function givenLater(state: GameState, lib: CardLibrary): Applicable[] {
+  return allChars(state, lib, 'battlefield').flatMap((src) => src.abilities.flatMap(({ ir }, i) => {
+    if (ir.kind !== 'static' || ir.conf !== 'understood' || !ir.cond || condition(state, lib, ir.cond, { controller: src.controller, source: src.id }) === true) return [];
+    const reps = ir.mods.flatMap((m) => ('rule' in m || m.modify.k !== 'addAbilities' ? [] : m.modify.abilities.flatMap((a) => (a.kind === 'replacement' && a.rep.event === 'draw' ? [a.rep] : []))));
+    return reps.flatMap((rep, k) => state.players.map((p) => ({ key: src.id + '#' + i + '+' + k + '/' + p.seat, source: src.id, src, controller: p.seat, name: src.name, rep, self: false })));
+  }));
 }
 const timesOf = (c: Applicable): number => (c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1);
 

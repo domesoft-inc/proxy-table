@@ -1737,14 +1737,15 @@ const waiting = (when: TriggerIR, steps: StepIR[], text: string): StepIR[] => {
     if (Array.isArray(x)) return x.map(then);
     if (typeof x !== 'object' || x === null) return x;
     const o = x as Record<string, unknown>;
-    if (o.t === 'target') { const aim = x as Ref & { t: 'target' }; aims.push(aim); return aim.req.what === 'player' ? { t: 'bound', name: 'player' } : { t: 'it' }; }
+    if (o.t === 'target') { const aim = x as Ref & { t: 'target' }; aims.push(aim); return aim.req.what === 'player' ? { t: 'bound', name: 'player' } : aim.req.what === 'any' ? { t: 'bound', name: 'aimedAt' } : { t: 'it' }; }
     const foe = o.who === 'targetOpponent';
     const ref = (o.whoRef ?? (foe || o.who === 'targetPlayer' ? { t: 'target', i: 0, req: { what: 'player', players: foe ? 'opponent' : 'any', min: 1, max: 1, text: foe ? 'target opponent' : 'target player' } } : undefined)) as Ref | undefined;
     if (ref?.t === 'target') { aims.push(ref); const { whoRef: _, ...rest } = o; return { ...rest, who: 'thatPlayer' }; }
     return Object.fromEntries(Object.entries(o).map(([key, v]) => [key, then(v)]));
   };
   const body = then(steps) as StepIR[];
-  if (aims.length > 1) return [{ op: 'manual', text }];
+  // ("Any target" may be a player, and "it" is an object only: effects/aside.ts aim keeps which it was. Of several only one would be kept.)
+  if (aims.length > 1 || (aims[0]?.req.what === 'any' && aims[0].req.max !== 1)) return [{ op: 'manual', text }];
   // A player: "that player" of what waits is this very target, whoever else the spell targets or the event was about.
   const [aim] = aims;
   if (aim?.req.what === 'player') return [{ op: 'eachDoes', who: aim.req.players === 'opponent' ? 'targetOpponent' : 'targetPlayer', whoRef: aim, body: { steps: [{ op: 'delayed', when, body: { steps: body } }] } }];
