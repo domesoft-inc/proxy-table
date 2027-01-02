@@ -21,8 +21,11 @@ function chainOf(target: Element | null): HTMLElement[] {
   return chain;
 }
 
-const elementsIn = (el: HTMLElement): HTMLElement[] =>
-  (Array.from(el.childNodes) as HTMLElement[]).filter((c) => c.dataset !== undefined).flatMap((c) => [c, ...elementsIn(c)]);
+/**
+ * What matches in `el`, in the order of the page. The browser looks: every pointer message asks this
+ * for each player, and reading the whole table element by element took milliseconds each time.
+ */
+const found = (el: HTMLElement, selector: string): HTMLElement[] => Array.from(el.querySelectorAll<HTMLElement>(selector));
 
 export function aimAt(target: Element | null, clientX: number, clientY: number): Aim | null {
   const chain = chainOf(target);
@@ -53,41 +56,38 @@ export function aimAt(target: Element | null, clientX: number, clientY: number):
 
 /** The seats drawn across the table from a side that is drawn as one's own (none over the whole table). */
 export function seatsAcross(root: HTMLElement): ReadonlySet<number> {
-  const all = elementsIn(root);
   // Over the whole table the bottom seat is still in the page, hidden: the table says so with 'watching'.
-  if ([root, ...all].some((el) => el.dataset.aim === 'table' && has(el, 'watching'))) return new Set();
-  const areas = all.filter((el) => has(el, 'seat-area'));
+  if ([root, ...found(root, '[data-aim]')].some((el) => el.dataset.aim === 'table' && has(el, 'watching'))) return new Set();
+  const areas = found(root, '.seat-area');
   if (!areas.some((el) => has(el, 'me'))) return new Set();
   return new Set(areas.filter((el) => !has(el, 'me') && el.dataset.seat !== undefined).map((el) => Number(el.dataset.seat)));
 }
 
 export function placeOf(root: HTMLElement, aim: Aim): Place | null {
-  const all = elementsIn(root);
-  const table = all.find((el) => el.dataset.aim === 'table') ?? root;
+  const table = found(root, '[data-aim]').find((el) => el.dataset.aim === 'table') ?? root;
   const shown = (el: HTMLElement): boolean => el.getBoundingClientRect().width > 0;
   const on = (el: HTMLElement, x = aim.x, y = aim.y): Place => {
     const r = el.getBoundingClientRect();
     return { x: r.left + x * r.width, y: r.top + y * r.height, el };
   };
-  const inside = elementsIn(table);
   if (aim.iid !== undefined) {
-    const card = inside.find((el) => el.dataset.iid === aim.iid && shown(el));
+    const card = found(table, '[data-iid]').find((el) => el.dataset.iid === aim.iid && shown(el));
     if (card) return on(card);
   }
   if (aim.zone === 'table' || aim.zone === 'stack') {
-    const zone = [table, ...inside].find((el) => el.dataset.aim === aim.zone && shown(el));
+    const zone = [table, ...found(table, '[data-aim]')].find((el) => el.dataset.aim === aim.zone && shown(el));
     return zone ? on(zone) : null;
   }
-  const area = inside.find((el) => has(el, 'seat-area') && el.dataset.seat === String(aim.seat) && shown(el));
+  const area = found(table, '.seat-area').find((el) => el.dataset.seat === String(aim.seat) && shown(el));
   if (!area) return null;
-  const parts = elementsIn(area).filter(shown);
   if (aim.zone === 'hand' && aim.index !== undefined) {
     // A hand a watcher may not see is a row of card backs.
-    const slots = parts.filter((el) => has(el, 'hand-slot') || has(el, 'opp-hand-slot'));
+    const slots = found(area, '.hand-slot, .opp-hand-slot').filter(shown);
     const slot = slots[Math.min(aim.index, slots.length - 1)];
     if (slot) return on(slot);
   }
-  const zone = parts.find((el) => el.dataset.aim === aim.zone);
+  const zones = found(area, '[data-aim]');
+  const zone = zones.find((el) => el.dataset.aim === aim.zone && shown(el));
   if (zone) return on(zone, aim.x, aim.zone === 'battlefield' && !has(area, 'me') ? 1 - aim.y : aim.y);
-  return on(parts.find((el) => el.dataset.aim === 'plate') ?? area);
+  return on(zones.find((el) => el.dataset.aim === 'plate' && shown(el)) ?? area);
 }
