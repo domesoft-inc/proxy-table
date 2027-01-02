@@ -375,7 +375,8 @@ function halfUp(obj: GameObject, values: CopiableValues): CopiableValues {
 
 /** A copy of a Room has the doors it has unlocked itself, not those of what it copied (CR 709.5, 707.2), and a copy of a flip card is flipped or not by itself. */
 export function ownDoors(lib: CardLibrary, obj: GameObject, kept: CopiableValues): CopiableValues {
-  if (obj.status.flipped) return halfUp(obj, kept);
+  // (A flipped permanent that is now a copy of a card with no lower half is that card all the same, CR 110.5c.)
+  if (obj.status.flipped && kept.lower) return halfUp(obj, kept);
   if (kept.room === undefined || obj.zone !== 'battlefield') return kept;
   const doors: CopiableValues = { ...roomValues(getDef(lib, kept.room), obj.unlocked ?? []), supertypes: kept.supertypes, types: kept.types, subtypes: kept.subtypes };
   if (kept.ownName !== undefined) { doors.name = kept.ownName; doors.ownName = kept.ownName; }
@@ -487,7 +488,7 @@ export function printedName(state: GameState, lib: CardLibrary, obj: GameObject)
  */
 interface LibraryFacts {
   /** A card asks whether it is the first spell its caster has cast this game. */
-  firstSpell: boolean; cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean; /** An ability about how others enter that works from the graveyard. */ inYard: boolean; /** "drawn this turn", said of a card. */ drawnCards: boolean; /** Whether mana was spent on what entered, and damage to a player prevented by whatever: asked by some card. */ unpaid: boolean; heedsPrevented: boolean; /** "red sources you controlled dealt ... this turn". */ colorDealt: boolean; began: boolean; since: boolean; hitInCombat: boolean;
+  cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean; /** An ability about how others enter that works from the graveyard. */ inYard: boolean; /** "drawn this turn", said of a card. */ drawnCards: boolean; /** Whether mana was spent on what entered, and damage to a player prevented by whatever: asked by some card. */ unpaid: boolean; heedsPrevented: boolean; /** "red sources you controlled dealt ... this turn". */ colorDealt: boolean; began: boolean; since: boolean; hitInCombat: boolean;
   ascend: boolean; playerCantActivate: boolean }
 const facts = new WeakMap<CardLibrary, LibraryFacts>();
 
@@ -501,13 +502,12 @@ const SAYS = {
 export function libraryFacts(lib: CardLibrary): LibraryFacts {
   let found = facts.get(lib);
   if (found === undefined) {
-    found = { firstSpell: false, cantActivate: false, activatesHasty: false, tapBonus: false, tapMade: false, daybound: false, storied: false, elsewhere: false, inYard: false, drawnCards: false, unpaid: false, heedsPrevented: false, colorDealt: false, began: false, since: false, hitInCombat: false, ascend: false, playerCantActivate: false };
+    found = { cantActivate: false, activatesHasty: false, tapBonus: false, tapMade: false, daybound: false, storied: false, elsewhere: false, inYard: false, drawnCards: false, unpaid: false, heedsPrevented: false, colorDealt: false, began: false, since: false, hitInCombat: false, ascend: false, playerCantActivate: false };
     for (const def of Object.values(lib.defs)) {
       const words = JSON.stringify(def);
       if (words.includes('"k":"cantActivate"')) found.cantActivate = true;
       if (SAYS.ascend(words)) found.ascend = true;
       if (SAYS.playerCantActivate(words)) found.playerCantActivate = true;
-      if (words.includes('"firstSpell":true')) found.firstSpell = true;
       if (words.includes('"k":"activatesHasty"')) found.activatesHasty = true;
       if (words.includes('"kw":"daybound"') || words.includes('"kw":"nightbound"')) found.daybound = true;
       if (SAYS.storied(words)) found.storied = true;

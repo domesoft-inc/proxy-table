@@ -613,8 +613,8 @@ export interface StackData {
    * cast (CR 601.2b, 118.9; castWays.ts): another cost, no cost, or by a permission. Absent otherwise.
    */
   way?: CastWay;
-  /** The permanents whose "you may pay 2 life; it costs {G} less" its caster took (CR 118.8, 601.2b; lifeForLess.ts). Absent before the caster has said. */
-  lifeFor?: ObjId[];
+  /** Which offers of "you may pay 2 life; it costs {G} less" its caster took, by their key, one of a stack each (CR 118.8, 601.2b; lifeForLess.ts). Absent before the caster has said. */
+  lifeFor?: string[];
   /** The optional additional costs its caster chose to pay, by their order on the card (CR 118.8, 601.2b). Absent before the caster has said. */
   extras?: number[];
   /**

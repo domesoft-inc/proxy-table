@@ -694,7 +694,7 @@ export interface CostChanges { add: Repeated[]; reduce: Repeated[]; notes: strin
   /** Reductions that take off colored mana only ("this effect reduces only the amount of colored mana you pay"). */
   colored?: Repeated[];
   /** What its caster may still take for life, before saying so (lifeForLess.ts). */
-  offers?: { source: ObjId; name: string; life: number; less: string }[];
+  offers?: { /** Which offer of which permanent it is: what StackData.lifeFor names. */ key: string; source: ObjId; name: string; life: number; less: string }[];
   /** The least mana the spell costs, once everything else is counted. */
   least?: number }
 
@@ -710,6 +710,8 @@ const symbolWords = (s: CostSymbol): string =>
  */
 export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived, caster: Seat, targets: number): CostChanges {
   const found: CostChanges = { add: [], reduce: [], notes: [] };
+  /** How often an offer with these words came from this permanent already: one with the same ability twice makes two offers. */
+  const before = new Map<string, number>();
   const take = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null, name: string, many = 1): void => {
     let times = many;
     if (rule.per !== undefined) {
@@ -725,12 +727,15 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
       const one = times / many;
       if (source === null) return;
       const said = findObject(state, d.id)?.stack?.lifeFor;
-      const taken = (said ?? []).filter((id) => id === source).length;
+      const words = source + '/' + JSON.stringify(rule);
+      before.set(words, (before.get(words) ?? 0) + 1);
+      const key = words + '#' + before.get(words);
+      const taken = (said ?? []).filter((k) => k === key).length;
       if (said !== undefined && taken === 0) return;
       // Before its caster has said, it could be cast for less if the life is there (CR 119.4).
       if (said === undefined && (playerOf(state, caster).life < rule.forLife || lifeLocked(state, lib, caster, 'lose', 'payment') || lifeBarred(state, lib))) return;
       const open = Math.min(many, MAX_OFFERS, rule.forLife > 0 ? Math.floor(playerOf(state, caster).life / rule.forLife) : many);
-      if (said === undefined) for (let i = 0; i < open; i++) (found.offers ??= []).push({ source, name, life: rule.forLife, less: rule.delta.map(symbolWords).join('') });
+      if (said === undefined) for (let i = 0; i < open; i++) (found.offers ??= []).push({ key, source, name, life: rule.forLife, less: rule.delta.map(symbolWords).join('') });
       else (found.parts ??= []).push({ k: 'life', n: rule.forLife * taken });
       times = one * (said === undefined ? open : taken);
     }

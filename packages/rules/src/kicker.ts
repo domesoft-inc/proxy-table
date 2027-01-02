@@ -33,9 +33,13 @@ export function leastSpellX(state: GameState, lib: CardLibrary, obj: GameObject)
   return obj.stack?.kind !== 'spell' ? undefined : chars(state, lib, obj.id).abilities.flatMap((a) => (a.ir.kind === 'spell' && a.ir.xMin !== undefined ? [a.ir.xMin] : []))[0];
 }
 
-/** "Kicker {X}. X can't be 0": the least X of a spell that was kicked for it. */
+/** "Kicker {X}. X can't be 0": the least X of a spell that was kicked for it, and not only for another kicker cost it has (CR 702.33b). */
 export function leastKickedX(state: GameState, lib: CardLibrary, obj: GameObject): number | undefined {
-  return (obj.stack?.kicked ?? []).length > 0 ? chars(state, lib, obj.id).abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'kicker' && a.ir.xMin !== undefined ? [a.ir.xMin] : []))[0] : undefined;
+  const kicked = obj.stack?.kicked ?? [];
+  if (kicked.length === 0) return undefined;
+  // In the order of kickerCosts, which kicked counts in.
+  const mins = chars(state, lib, obj.id).abilities.flatMap(({ ir }) => (ir.kind === 'keyword' && (ir.kw === 'kicker' || ir.kw === 'buyback') && ir.cost ? [ir.xMin] : []));
+  return kicked.map((i) => mins[i]).find((n) => n !== undefined);
 }
 
 /** Whether a kicker cost can be asked for and paid by the engine: nothing in it was left unread. */
