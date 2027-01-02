@@ -7,7 +7,7 @@ import type { CardLibrary } from './library.js';
 import { HIDDEN_ZONES, type GameState, type Seat } from './state.js';
 import { canSeePart, seesHere } from './view.js';
 
-/** The physical cards on the table (a token by its id), each with whether it is hidden where it is (in a hand or a library, or face down), and those of them this seat may know. */
+/** The physical cards on the table (a token by the id it has or had by itself), each with whether it is hidden where it is (in a hand or a library, or face down), and those of them this seat may know. */
 function cardsOf(state: GameState, lib: CardLibrary, seat: Seat): { all: Map<string, boolean>; known: Set<string> } {
   return whileAsking(state, lib, () => {
     const all = new Map<string, boolean>();
@@ -15,12 +15,12 @@ function cardsOf(state: GameState, lib: CardLibrary, seat: Seat): { all: Map<str
     const sees = seesHere(state, lib, seat);
     for (const obj of Object.values(state.objects)) {
       const may = sees(obj);
-      const key = obj.card ?? obj.id;
+      const key = obj.card ?? obj.topToken ?? obj.id;
       all.set(key, obj.status.faceDown || HIDDEN_ZONES.includes(obj.zone));
       if (may) known.add(key);
       for (const part of obj.pile ?? []) {
-        // (A token under it has no card to go by: it is known by the permanent and by when it came there.)
-        const under = part.card ?? obj.id + '/' + part.nth;
+        // (A token under it has no card to go by: it is known by the id it had before it came there.)
+        const under = part.card ?? part.token ?? obj.id + '/' + part.nth;
         if (under !== key) all.set(under, part.faceDown === true);
         if (canSeePart(state, obj, part, seat, may)) known.add(under);
       }

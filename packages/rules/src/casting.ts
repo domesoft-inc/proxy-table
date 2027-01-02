@@ -17,7 +17,7 @@ import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
 import { ask, dropPending, makePrompt, openPrompts, pushTask, pushTasks, takeAnswer, takeAnswers } from './agenda.js';
 import { nextAim, opponentAims, takeAim } from './aims.js';
 import { chars, controlledBy, controllerOf } from './characteristics.js';
-import { paidThisWay } from './anyMana.js';
+import { lifeColors, paidThisWay } from './anyMana.js';
 import { clone } from './clone.js';
 import { showInHand } from './hidden.js';
 import { tax as commanderTax } from './commander.js';
@@ -1031,7 +1031,11 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       }
       const cost = wholeCost(state, lib, obj, steps);
       // CR 702.132a: another player may be asked to pay some of it, then this stage runs again.
-      const assist = assistTask(state, lib, obj.id, cost.mana ?? []);
+      const assist = assistTask(state, lib, obj.id, cost.mana ?? [], (n) => {
+        const then: GameObject = { ...obj, stack: { ...st, genericHelp: (st.genericHelp ?? 0) + n } };
+        const game = { ...state, objects: { ...state.objects, [obj.id]: then } };
+        return costs.couldPayFor(game, lib, obj.controller, wholeCost(game, lib, then, steps), obj.id, st.x ?? 0);
+      });
       if (assist) {
         pushTasks(state, [assist, task({ k: 'cast', obj: obj.id, sub: 'totalCost' })]);
         return;
@@ -1196,7 +1200,7 @@ function summedCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: 
   const creatures = helped(state, lib, obj);
   if (creatures.length > 0 && cost.mana) {
     // Every creature tapped (and artifact, or card exiled, CR 702.126a, 702.66a) pays for something; of the ways to share it out, the first whose rest can be paid.
-    const ways = convokeWays(obj.stack?.way?.anyMana ? paidThisWay(state, lib, obj.controller, obj.stack.way, cost.mana) : cost.mana, creatures).filter((w) => w.paid.length === creatures.length);
+    const ways = convokeWays(obj.stack?.way?.anyMana ? paidThisWay(state, lib, obj.controller, obj.stack.way, cost.mana) : cost.mana, creatures, lifeColors(state, lib, obj.controller)).filter((w) => w.paid.length === creatures.length);
     const rest = ways.map((w) => ({ ...cost, mana: w.mana }));
     return rest.find((left) => costs.couldPayFor(state, lib, obj.controller, left, obj.id, obj.stack?.x ?? 0)) ?? rest[0] ?? cost;
   }
@@ -1349,7 +1353,7 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
     // CR 702.51a: untapped creatures may pay part of it, X included.
     const spell = chars(state, lib, obj.id);
     const help = [...helpers(state, lib, seat, helpWords(state, lib, seat, spell), obj.id, st.way?.tag), ...assistPayers(state, lib, seat, spell, x)];
-    const manas = cost.mana && help.length > 0 ? convokeWays(cost.mana, help).map((w) => w.mana) : [cost.mana];
+    const manas = cost.mana && help.length > 0 ? convokeWays(cost.mana, help, lifeColors(state, lib, seat)).map((w) => w.mana) : [cost.mana];
     return manas.some((mana) => costs.couldPayFor(state, lib, seat, mana ? { ...cost, mana } : cost, obj.id, x));
   };
   // Seldom is X above the mana there could be and a little that cost reductions take off: looked for there first.
@@ -1968,7 +1972,7 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     const parts = partsOfWay(at, lib, seat, way, info, asCast);
     // CR 702.51a: untapped creatures may pay part of a spell with convoke.
     const help = [...helpers(at, lib, seat, helpWords(at, lib, seat, asCast), card.id, way?.tag), ...assistPayers(state, lib, seat, asCast, 0)];
-    return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: paidThisWay(state, lib, seat, way, mana), parts, ...(own.waterbend.length > 0 ? { waterbend: own.waterbend } : {}) }, card.id, face === card.face ? card.id : null, null,
+    return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help, lifeColors(state, lib, seat)).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: paidThisWay(state, lib, seat, way, mana), parts, ...(own.waterbend.length > 0 ? { waterbend: own.waterbend } : {}) }, card.id, face === card.face ? card.id : null, null,
       // The other face is paid for as the spell it would be (CR 712.8c).
       face === card.face ? undefined : { kind: 'spell', d: asCast, from: card.zone, disturb: card.zone === 'graveyard' && disturbCost(at, lib, card) !== null }));
   });

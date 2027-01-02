@@ -426,6 +426,8 @@ export interface GameObject {
   pile?: MergedPart[];
   /** With pile: when the part on top came, among the parts (MergedPart.nth). */
   nth?: number;
+  /** With pile: the id the token on top had by itself (MergedPart.token), where that is not this permanent's own. */
+  topToken?: ObjId;
   /** With pile: the copy effects that were on it before parts merged with it, by their ids, and the last part (MergedPart.nth) there was then. Later parts are on top of or under what the effect makes of it (CR 613.2, 731.2a). */
   copiedAt?: Record<string, number>;
   /** How many times it has mutated (CR 702.140d). */
@@ -455,6 +457,8 @@ export interface MergedPart {
   faceDown: boolean;
   nth: number;
   marks?: string[];
+  /** For a token: the id it had as a permanent of its own, by which it is still known to be the same one (learned.ts). */
+  token?: ObjId;
 }
 
 /**

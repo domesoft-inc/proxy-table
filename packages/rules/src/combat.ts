@@ -282,12 +282,12 @@ function eachMustAttack(state: GameState, b: Board, rb: RuleBoard, options: read
   }).map((o) => o.id);
 }
 
-/** How many requirements to attack a creature obeys by attacking (CR 508.1d): each effect that says so is one. */
+/** How many requirements to attack a creature obeys by attacking for nothing (CR 508.1d): each effect that says so is one. What it would obey only by attacking somebody it has to pay for is not asked of it. */
 function requirementsOn(state: GameState, b: Board, rb: RuleBoard, option: AttackOption | undefined): number {
   const d = option && at(b, option.id);
   if (!option || !d) return 0;
   const wanted = mustAttackPlayers(state, rb, d);
-  return toldToAttack(state, rb, d) + Math.max(0, ...option.targets.map((t) => wanted.get(aim(t)) ?? 0));
+  return toldToAttack(state, rb, d) + Math.max(0, ...option.targets.map((t, i) => ((option.costs?.[i] ?? null) === null ? wanted.get(aim(t)) ?? 0 : 0)));
 }
 
 /** What a whole attack declaration costs the active player (CR 508.1g): locked in as it is declared. */

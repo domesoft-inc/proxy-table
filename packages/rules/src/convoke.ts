@@ -13,7 +13,8 @@ import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { emit } from './events.js';
 import { matchBody } from './layers.js';
-import { byLife, leastOf, most as mostMana, withLeast } from './leastMana.js';
+import { lifeColors } from './anyMana.js';
+import { leastOf, most as mostMana, smaller, withLeast } from './leastMana.js';
 import { nextSpellGets } from './playerRules.js';
 import { ruleBoard } from './rules.js';
 import type { CostIR } from './ir.js';
@@ -102,7 +103,7 @@ export function runWaterbend(state: GameState, lib: CardLibrary, t: Task): void 
   }), { ...t, stage: 1 });
 }
 
-/** off: it stands for mana taken off the cost, or paid by another player, and never for what the least mana of a cost adds to it. */
+/** off: it stands for mana taken off the cost, and never for what the least mana of a cost adds to it. */
 type Convoker = { id: ObjId; colors: readonly Color[]; off?: true };
 
 /**
@@ -181,8 +182,9 @@ const MAX_WAYS = 256;
  * Or a symbol like {2/W} is paid as {2}, by two creatures where a white one could pay it alone.
  * Where the cost takes a least amount of mana (leastMana.ts), what the symbols lack of it is generic mana that creatures pay for
  * as well: {1}{B/P}{B/P} that takes three, with life for both symbols, is paid by three creatures of any color (CR 601.2b, 601.2f).
+ * lifeFor: the colors a rule lets its caster pay life for (anyMana.ts).
  */
-export function convokeWays(printed: readonly CostSymbol[], creatures: readonly Convoker[]): { mana: CostSymbol[]; paid: ObjId[] }[] {
+export function convokeWays(printed: readonly CostSymbol[], creatures: readonly Convoker[], lifeFor: readonly Color[] = []): { mana: CostSymbol[]; paid: ObjId[] }[] {
   // The least mana the cost takes counts what the creatures pay for as well (leastMana.ts).
   const least = leastOf(printed);
   const mana = least === 0 ? printed : printed.map((s) => (s.kind === 'generic' ? { kind: s.kind, n: s.n, ...(s.typed === undefined ? {} : { typed: s.typed }) } : s)).filter((s) => s.kind !== 'generic' || s.n > 0);
@@ -193,25 +195,28 @@ export function convokeWays(printed: readonly CostSymbol[], creatures: readonly 
     const key = JSON.stringify(s);
     kinds.set(key, [...(kinds.get(key) ?? []), i]);
   });
-  let plans: { kept: number[]; generic: number[]; life: number[] }[] = [{ kept: [], generic: [], life: [] }];
+  let plans: { kept: number[]; generic: number[]; less: { i: number; as: CostSymbol }[] }[] = [{ kept: [], generic: [], less: [] }];
   for (const alike of kinds.values()) {
-    const most = genericOption(mana[alike[0] as number] as CostSymbol) > 0 ? alike.length : 0;
-    // (Those paid with life matter only where that leaves more generic mana to pay.)
-    const byLifeToo = least > 0 && mana[alike[0] as number]?.kind === 'phyrexian' ? alike.length : 0;
-    const splits = Array.from({ length: byLifeToo + 1 }, (_l, l) => alike.slice(l)).flatMap((rest, l) => rest.concat(-1).flatMap((_i, k) =>
-      Array.from({ length: Math.min(most, rest.length - k) + 1 }, (_g, g) => ({ kept: rest.slice(0, k), generic: rest.slice(k, k + g), life: alike.slice(0, l) }))));
-    plans = plans.flatMap((p) => splits.map((s) => ({ kept: [...p.kept, ...s.kept], generic: [...p.generic, ...s.generic], life: [...p.life, ...s.life] })))
-      .sort((a, b) => a.life.length - b.life.length).slice(0, MAX_WAYS);
+    const one = mana[alike[0] as number] as CostSymbol;
+    const most = genericOption(one) > 0 ? alike.length : 0;
+    // Those paid with life, or with the one mana of {2/W}: they matter only where that leaves more generic mana to pay.
+    let lesser: { i: number; as: CostSymbol }[][] = [[]];
+    if (least > 0) for (const as of smaller(one, lifeFor)) lesser = lesser.flatMap((had) => Array.from({ length: alike.length - had.length + 1 }, (_n, n) => [...had, ...alike.slice(had.length, had.length + n).map((i) => ({ i, as }))]));
+    const splits = lesser.flatMap((less) => { const rest = alike.slice(less.length); return rest.concat(-1).flatMap((_i, k) =>
+      Array.from({ length: Math.min(most, rest.length - k) + 1 }, (_g, g) => ({ kept: rest.slice(0, k), generic: rest.slice(k, k + g), less }))); });
+    plans = plans.flatMap((p) => splits.map((s) => ({ kept: [...p.kept, ...s.kept], generic: [...p.generic, ...s.generic], less: [...p.less, ...s.less] })))
+      .sort((a, b) => a.less.length - b.less.length).slice(0, MAX_WAYS);
   }
   const ways = new Map<string, { mana: CostSymbol[]; paid: ObjId[] }>();
-  for (const { kept, generic, life } of plans) {
-    const open = mana.flatMap((s, i): CostSymbol[] => (kept.includes(i) || life.includes(i) ? [] : [generic.includes(i) ? { kind: 'generic', n: genericOption(s) } : s]));
+  for (const { kept, generic, less } of plans) {
+    const small = less.map((x) => x.i);
+    const open = mana.flatMap((s, i): CostSymbol[] => (kept.includes(i) || small.includes(i) ? [] : [generic.includes(i) ? { kind: 'generic', n: genericOption(s) } : s]));
     const { mana: left, paid: shared } = convokeReduce(open, creatures);
-    const unpaid = [...left, ...kept.map((i) => clone(mana[i] as CostSymbol)), ...life.flatMap((i) => { const s = mana[i]; return s?.kind === 'phyrexian' ? [byLife(s)] : []; })];
+    const unpaid = [...left, ...kept.map((i) => clone(mana[i] as CostSymbol)), ...less.map((x) => clone(x.as))];
     // What all of this lacks of the least mana, for the creatures that have paid for nothing yet. (How much {X} is, is not known here.)
     const lack = least === 0 || mana.some((s) => s.kind === 'x') ? 0 : Math.max(0, least - shared.length - unpaid.reduce((n, s) => n + (s.kind === 'generic' ? s.n : mostMana(s)), 0));
     const more = creatures.filter((c) => !c.off && !shared.includes(c.id)).slice(0, lack).map((c) => c.id);
-    if (life.length > 0 && more.length === 0) continue;
+    if (less.length > 0 && more.length === 0) continue;
     const paid = [...shared, ...more];
     const way = { mana: least === 0 ? unpaid : withLeast(unpaid, least - paid.length, [], true), paid };
     const key = JSON.stringify([way.mana.map((s) => JSON.stringify(s)).sort(), [...paid].sort()]);
@@ -221,8 +226,8 @@ export function convokeWays(printed: readonly CostSymbol[], creatures: readonly 
 }
 
 /** The most of these creatures that can pay for something at once (CR 702.51a). */
-const mostPaid = (mana: readonly CostSymbol[], creatures: readonly Convoker[]): ObjId[] =>
-  convokeWays(mana, creatures).reduce<ObjId[]>((best, w) => (w.paid.length > best.length ? w.paid : best), []);
+export const mostPaid = (mana: readonly CostSymbol[], creatures: readonly Convoker[], lifeFor: readonly Color[]): ObjId[] =>
+  convokeWays(mana, creatures, lifeFor).reduce<ObjId[]>((best, w) => (w.paid.length > best.length ? w.paid : best), []);
 
 /** How a spell may be paid in part with something besides mana: by tapping permanents, or by exiling cards. */
 type HelpKind = 'convoke' | 'improvise' | 'delve' | 'harmonize';
@@ -316,6 +321,7 @@ export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: re
     return;
   }
   const able = helpersOf(state, lib, obj.controller, kind, id);
+  const lifeFor = lifeColors(state, lib, obj.controller);
   const done = (): void => { st.helpAsked = [...(st.helpAsked ?? []), kind]; };
   if (t.stage >= 1) {
     const answer = takeAnswers(state).answers[0];
@@ -325,14 +331,14 @@ export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: re
       const one = chosen[0];
       const permanent = one ? findObject(state, one.id) : undefined;
       if (!permanent) return;
-      const off = mostPaid(mana, byPower(powerOf(state, lib, permanent.id))).length;
+      const off = mostPaid(mana, byPower(powerOf(state, lib, permanent.id)), lifeFor).length;
       st.genericHelp = (st.genericHelp ?? 0) + off;
       if (off > 0) st.harmonized = { obj: permanent.id, n: off };
       permanent.status.tapped = true;
       emit(state, 'public', { k: 'tap', obj: permanent.id });
       return;
     }
-    const paid = mostPaid(mana, chosen);
+    const paid = mostPaid(mana, chosen, lifeFor);
     if (kind === 'convoke') st.convoked = paid;
     else if (paid.length > 0) st.genericHelp = (st.genericHelp ?? 0) + paid.length;
     if (kind === 'delve') {
@@ -350,7 +356,7 @@ export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: re
   if (kind === 'harmonize') {
     // Proposed: nobody if the cost can be paid as it is, else the creature of the least power with which it can.
     const weakest = [...able].sort((a, b) => powerOf(state, lib, a.id) - powerOf(state, lib, b.id));
-    const enough = (c: Convoker): boolean => { const pay = byPower(powerOf(state, lib, c.id)); return convokeWays(mana, pay).some((w) => payable(w.mana, [c.id])); };
+    const enough = (c: Convoker): boolean => { const pay = byPower(powerOf(state, lib, c.id)); return convokeWays(mana, pay, lifeFor).some((w) => payable(w.mana, [c.id])); };
     const one = payable([...mana], []) ? undefined : weakest.find(enough);
     ask(state, makePrompt(state, {
       seat: obj.controller, for: obj.id, title: ASKS[kind].title,
@@ -360,11 +366,11 @@ export function runConvoke(state: GameState, lib: CardLibrary, t: Task, mana: re
     return;
   }
   // No more than can pay for something, so that whatever is chosen is used.
-  const max = mostPaid(mana, able).length;
+  const max = mostPaid(mana, able, lifeFor).length;
   if (max === 0) { done(); return; }
   const makesMana = (c: Convoker): boolean => kind !== 'delve' && chars(state, lib, c.id).abilities.some((a) => a.ir.kind === 'activated' && a.ir.mana === true);
   const first = [...able.filter((c) => !makesMana(c)), ...able.filter(makesMana)];
-  const works = (n: number): boolean => convokeWays(mana, first.slice(0, n)).some((w) => w.paid.length === n && payable(w.mana, kind === 'delve' ? [] : w.paid));
+  const works = (n: number): boolean => convokeWays(mana, first.slice(0, n), lifeFor).some((w) => w.paid.length === n && payable(w.mana, kind === 'delve' ? [] : w.paid));
   let least = 0;
   while (least < max && !works(least)) least++;
   const enough = works(least);
