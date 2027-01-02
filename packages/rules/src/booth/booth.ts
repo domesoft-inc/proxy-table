@@ -9,6 +9,7 @@ import type { SeatView } from '../contracts.js';
 import type { GameEvent } from '../events.js';
 import { howMany, type CardKey, type ObjId, type Seat } from '../state.js';
 import { CALLS, ROASTS, type Voice } from './lines.js';
+import { Story, type Then } from './story.js';
 
 export type Kind =
   | 'start' | 'commander' | 'commanderAgain' | 'ring' | 'bomb' | 'spell' | 'aimed' | 'killed' | 'killedCommander' | 'wipe' | 'hit' | 'bigHit' | 'blocked' | 'drain'
@@ -21,9 +22,13 @@ export interface Moment {
   /** Takes the place of a waiting moment with the same key: no "aimed at" once it has hit. */
   key?: string;
   a?: Seat; b?: Seat; v?: Seat; c?: string; k?: string; n?: number; life?: number;
+  /** What is so about it, given the game so far, and the card of a's that v took earlier. */
+  then?: ReadonlySet<Then>; owed?: string;
 }
 export interface Line { voice: Voice; text: string; moment: Moment }
-export interface BoothOptions { dice(): number; names: readonly string[]; clean?: boolean }
+/** Which lines of each kind have been said. Kept from one game to the next, so that the next one sounds different. */
+export type Said = Map<string, Set<number>>;
+export interface BoothOptions { dice(): number; names: readonly string[]; clean?: boolean; said?: Said }
 
 interface Thing { name: string; controller: Seat; types: readonly string[]; mv: number; commander: boolean; token: boolean; card?: CardKey | null }
 /** Something that left the table. `fought`: in combat, so nobody's doing in particular. */
@@ -53,7 +58,11 @@ export class Booth {
   private lastPoisoner = new Map<Seat, Seat>();
   private alive = 0;
 
-  constructor(private readonly players: number) {}
+  private readonly story: Story;
+
+  constructor(private readonly players: number) {
+    this.story = new Story(players);
+  }
 
   /** Once: a story does not get better for being told every turn. */
   private once(what: string, gap = Infinity): boolean {
@@ -130,7 +139,7 @@ export class Booth {
           break;
         }
         case 'created': made.set(e.controller, (made.get(e.controller) ?? 0) + howMany(e)); break;
-        case 'draw': if (e.n >= 3) say({ kind: 'draw', heat: Math.min(6, e.n), a: e.seat, n: e.n }); break;
+        case 'draw': if (e.n >= 3 && this.turn > 0) say({ kind: 'draw', heat: Math.min(6, e.n), a: e.seat, n: e.n }); break;
         case 'life':
           if (e.delta < 0 && e.cause !== 'damage') this.blame(this.lastKiller, e.seat, e.cause === 'loss' && ev.source ? this.things.get(ev.source)?.controller : undefined);
           if (e.cause === 'loss' && e.delta < 0 && ev.source) (drained.get(ev.source) ?? drained.set(ev.source, new Set()).get(ev.source)!).add(e.seat);
@@ -182,7 +191,12 @@ export class Booth {
       const t = this.things.get(src);
       if (t && seats.size >= 2 && seats.size >= this.alive - 1) say({ kind: 'drain', heat: 3, a: t.controller, c: spoken(t.name, t.commander) });
     }
-    return out;
+    return out.map((m) => {
+      // As it was just before it happened: a line may be said some time later.
+      const owed = this.story.debt(m), told: Moment = { ...m, then: this.story.about(m), ...(owed === undefined ? {} : { owed }) };
+      this.story.happened(m);
+      return told;
+    });
   }
 
   /** Who hurt (or poisoned) a player last; nobody, when it was the player's own doing or cannot be told. */
@@ -243,34 +257,57 @@ export class Booth {
   }
 }
 
+/** What stands in front of a line (lines.ts), and the line. */
+const LINE = /^(!)?(?:\?(\w+) )?(.*)$/;
+/** How often a line about this very game goes before one that would fit any. */
+const ABOUT_THIS_GAME = 0.7;
+
 /** Puts moments into words, never the same line twice while there are others. */
 export class Talker {
-  private readonly used = new Map<string, Set<number>>();
+  private readonly used: Said;
   /** Lines since she last said it: her best word wears out if it is used every time. */
   private sinceBest = 99;
-  constructor(private readonly o: BoothOptions) {}
+  constructor(private readonly o: BoothOptions) {
+    this.used = o.said ?? new Map();
+  }
+
+  private one<T>(from: readonly T[]): T {
+    return from[Math.min(from.length - 1, Math.floor(this.o.dice() * from.length))]!;
+  }
 
   private pick(from: readonly string[], key: string, m: Moment): string | null {
-    // Nor a line about who did it, or with what, when that cannot be told.
-    const all = from.map((t, i) => [t, i] as const).filter(([t]) => (!this.o.clean || !t.startsWith('!')) && (m.a !== undefined || !t.includes('{a}')) && (m.k !== undefined || !t.includes('{k}')));
-    const fresh = all.filter(([t]) => this.sinceBest > 9 || !t.includes('fucked'));
+    const all = from.flatMap((line, i) => {
+      const [, swears, then, text] = LINE.exec(line)!;
+      if (this.o.clean && swears) return [];
+      if (then !== undefined && !m.then?.has(then as Then)) return [];
+      // Nor a line about who did it, or with what, when that cannot be told.
+      if ((m.a === undefined && text!.includes('{a}')) || (m.k === undefined && text!.includes('{k}')) || (m.owed === undefined && text!.includes('{owed}'))) return [];
+      return [{ i, text: text!, then }];
+    });
+    const fresh = all.filter(({ text }) => this.sinceBest > 9 || !text.includes('fucked'));
     const ok = fresh.length > 0 ? fresh : all;
     if (ok.length === 0) return null;
     let used = this.used.get(key);
     if (!used) this.used.set(key, used = new Set());
-    let open = ok.filter(([, i]) => !used.has(i));
-    if (open.length === 0) { const last = [...used].at(-1); used.clear(); open = ok.length > 1 ? ok.filter(([, i]) => i !== last) : ok; }
-    const [text, i] = open[Math.min(open.length - 1, Math.floor(this.o.dice() * open.length))]!;
+    let open = ok.filter(({ i }) => !used.has(i));
+    if (open.length === 0) {
+      // All of these have been said: from the top, but not with the one said last.
+      const last = [...used].at(-1);
+      for (const { i } of ok) used.delete(i);
+      open = ok.length > 1 ? ok.filter(({ i }) => i !== last) : ok;
+    }
+    const ours = open.filter(({ then }) => then !== undefined);
+    const { i, text } = this.one(ours.length > 0 && this.o.dice() < ABOUT_THIS_GAME ? ours : open);
     used.add(i);
     this.sinceBest = text.includes('fucked') ? 0 : this.sinceBest + 1;
-    return text.replace(/^!/, '');
+    return text.replace(/\[([^\]]*)\]/g, (_, some: string) => this.one(some.split('|')));
   }
 
   private fill(text: string, m: Moment): string {
     const who = (s: Seat | undefined): string => (s === undefined ? 'somebody' : this.o.names[s] ?? 'Seat ' + (s + 1));
     const n = m.kind === 'start' ? HOW_MANY[m.n ?? 0] ?? String(m.n) : m.kind === 'commanderAgain' && text.includes('{n} time') ? ORDINAL[m.n ?? 0] ?? String(m.n) : String(m.n ?? '');
-    return text.replaceAll('{a}', who(m.a)).replaceAll('{b}', who(m.b)).replaceAll('{v}', who(m.v)).replaceAll('{c}', m.c ?? 'a card').replaceAll('{k}', m.k ?? 'a card')
-      .replaceAll('{n}', n).replaceAll('{life}', String(m.life ?? ''));
+    const blanks: Record<string, string> = { a: who(m.a), b: who(m.b), v: who(m.v), c: m.c ?? 'a card', k: m.k ?? 'a card', owed: m.owed ?? 'a card', n, life: String(m.life ?? '') };
+    return text.replace(/\{(\w+)\}/g, (_, blank: string) => blanks[blank] ?? '');
   }
 
   /** The call, and Veronica's answer when she has one: always to the big ones, now and then to the rest. */

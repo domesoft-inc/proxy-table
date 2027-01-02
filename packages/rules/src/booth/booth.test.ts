@@ -11,6 +11,8 @@ import type { Seat } from '../state.js';
 import { eventsFor, viewFor } from '../view.js';
 import { Booth, Director, spoken, Talker, type Kind, type Moment } from './index.js';
 import { CALLS, ROASTS } from './lines.js';
+import { heard, toRecord } from './recording.js';
+import { Story } from './story.js';
 
 const dice = (seed: number) => (): number => {
   seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -165,10 +167,59 @@ describe('words', () => {
     expect(places.length).toBeGreaterThan(1);
     for (let i = 1; i < places.length; i++) expect(places[i]! - places[i - 1]!).toBeGreaterThan(8);
   });
+  it('sounds different in the next game, from the same dice', () => {
+    const said = new Map<string, Set<number>>();
+    const game = (): string => new Talker({ dice: dice(6), names: NAMES, said }).lines(at('commander', { heat: 9 })).map((l) => l.text).join(' ');
+    expect(new Set([game(), game(), game(), game()]).size).toBe(4);
+  });
+  it('has something to hear in every line, and none of it is a name', () => {
+    const recorded = new Set(toRecord().map((c) => c.who + c.text));
+    for (const [who, book] of [['jarvis', CALLS], ['veronica', ROASTS]] as const)
+      for (const line of Object.values(book).flat()) {
+        const parts = heard(who, line.replace(/^!?(\?\w+ )?/, '').replace(/\[([^|\]]*)[^\]]*\]/g, '$1').replaceAll('{n}', '5').replaceAll('{life}', '5'));
+        expect(parts.some((p) => recorded.has(who + p) || /\b5\b/.test(p))).toBe(true);
+      }
+    expect([...recorded].filter((text) => /[{}[\]|]/.test(text))).toEqual([]);
+  });
   it('calls a legend by its own name', () => {
     expect(spoken('Mara, Queen of Dust', true)).toBe('Mara');
     expect(spoken('Mara of the Deep', true)).toBe('Mara');
     expect(spoken('Oak // Ash', false)).toBe('Oak');
+  });
+});
+
+describe('what it remembers of the game', () => {
+  const hit = at('hit', { a: 0, v: 1, life: 20 });
+  it('knows first blood, and who owes whom a card', () => {
+    const s = new Story(3);
+    expect([...s.about(hit)]).toEqual(['first', 'early']);
+    s.happened(hit);
+    s.happened(at('killed', { a: 1, v: 0, c: 'Oak' }));
+    expect(s.debt(hit)).toBe('Oak');
+    expect(s.about(hit).has('first')).toBe(false);
+    expect(s.about(hit).has('revenge')).toBe(true);
+    // Paid back, and now it is the other one who is owed something.
+    s.happened(at('killed', { a: 0, v: 1, c: 'Elm' }));
+    expect(s.debt(hit)).toBeUndefined();
+    expect(s.debt(at('hit', { a: 1, v: 0 }))).toBe('Elm');
+  });
+  it('knows a winner who was nearly dead', () => {
+    const s = new Story(3), win = at('win', { a: 1, life: 30, turn: 30 });
+    expect(s.about(win).has('comeback')).toBe(false);
+    s.happened(at('hit', { a: 0, v: 1, life: 2 }));
+    expect(s.about(win).has('comeback')).toBe(true);
+  });
+  it('uses such a line only when it is so, and names the card', () => {
+    const lines = (m: Moment): string => { const t = new Talker({ dice: dice(8), names: NAMES }); return Array.from({ length: 12 }, () => t.lines(m)[0]!.text).join('\n'); };
+    expect(lines(at('hit'))).not.toMatch(/First blood|owes/);
+    expect(lines(at('hit', { then: new Set(['revenge'] as const), owed: 'Oak' }))).toMatch(/Ann owes Bob for Oak/);
+  });
+  it('does not take the opening hands for a draw', () => {
+    const view = { battlefield: [], players: [0, 1].map((seat) => ({ seat, life: 20, status: 'playing' })) } as unknown as SeatView;
+    const drew = { e: { k: 'draw', seat: 0, n: 7 } } as unknown as GameEvent, turn = { e: { k: 'step', turn: 1, step: 'upkeep' } } as unknown as GameEvent;
+    const b = new Booth(2);
+    expect(b.feed([drew], view)).toEqual([]);
+    expect(b.feed([turn, drew], view).map((m) => m.kind)).toEqual(['start', 'draw']);
   });
 });
 
