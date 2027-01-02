@@ -99,8 +99,6 @@ export const copyClauses: P<Steps>[] = [
   lazy(() => copyOfOwn),
   lazy(() => copyForOthers),
   lazy(() => copyForEachOpponent),
-  lazy(() => halfCopies),
-  lazy(() => copyMoreIf),
   lazy(() => tokenCopy),
   // "as you cast spells from your hand this turn, they gain cascade": for the rest of the turn each such spell cascades (CR 702.85a, 603.7b).
   map(seq(lit('as you cast spells from your hand this turn'), opt(punct(',')), alt(lit('they gain cascade'), lit('they have cascade'))), (): Steps =>
@@ -351,29 +349,30 @@ const copyForOthers: P<Steps> = map(
 
 /**
  * "Destroy target creature. If it dies this way, its controller creates two copies of it at half its
- * size, rounded up" (CR 707.9b; payments.ts writes it as one sentence).
+ * size, rounded up" (CR 707.9b), in the words of the card.
  */
 const halfCopies: P<Steps> = map(
-  seq(lit('destroy'), objectRef, punct(','), lit('then its controller creates two half-sized copies of it')),
+  seq(lit('destroy'), objectRef, punct('.'), lit('if that creature dies this way'), punct(','), lit('its controller creates two tokens that are copies of that creature'), punct(','),
+    lit("except their power is half that creature's power and their toughness is half that creature's toughness"), punct('.'), lit('round up each time')),
   ([, what]): Steps | null => (what.t === 'target' ? [
     { op: 'destroy', what },
     { op: 'if', cond: { c: 'result', of: 'died' }, then: { steps: [{ op: 'token', n: 2, under: 'controllerOfIt', spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'result', of: 'died' }, except: { mods: [], halve: true } } }] } },
   ] : null),
 );
 
-/** "Create a token that's a copy of target token you control, two of them if it is a Squirrel" (payments.ts writes it so). */
+/** "Create a token that's a copy of target token you control, two of them if it is a Squirrel": in one step, both sentences together. */
 const copyMoreIf: P<Steps> = map(
-  seq(word('create'), lit("a token that's a copy of"), objectRef, punct(','), lit('or two such tokens if it is a'), subtypeWord([])),
-  ([, , what, , , sub]): Steps | null => {
+  seq(word('create'), lit("a token that's a copy of"), objectRef, punct('.'), lit('if that token is'), word('a', 'an'), subtypeWord([]), punct(','), lit('instead create two tokens that are copies of it')),
+  ([, , what, , , , sub]): Steps | null => {
     if (what.t !== 'target') return null;
     const make = (n: number): { steps: Steps } => ({ steps: [{ op: 'token', n, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: what } }] });
     return [{ op: 'if', cond: { c: 'is', what, filter: { subtypes: [sub.subtype] } }, then: make(2), otherwise: make(1) }];
   },
 );
 
-/** The same with the sentence after it: "The tokens enter tapped and attacking.", and with a count said first (forEachFirst.ts). */
+/** The copy rules of several sentences: the two above, and a copy with the sentence after it: "The tokens enter tapped and attacking.", and with a count said first (forEachFirst.ts). */
 const entersLater: P<Steps> = map(lazy(() => tokenCopy), (s) => (s[0]?.op === 'token' && s[0].tapped ? s : null));
-export const copiesAcross: P<Steps> = alt(entersLater, lazy(() => forEachFirst(entersLater)));
+export const copiesAcross: P<Steps> = alt(halfCopies, copyMoreIf, entersLater, lazy(() => forEachFirst(entersLater)));
 
 /** "create a token that's a copy of target creature, except it isn't legendary and it's a 1/1". */
 const entersHow: P<{ tapped: true; attacking?: true }> = map(seq(word('tapped'), opt(lit('and attacking'))), ([, a]) => ({ tapped: true as const, ...(a ? { attacking: true as const } : {}) }));

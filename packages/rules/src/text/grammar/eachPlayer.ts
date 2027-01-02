@@ -132,7 +132,7 @@ const fromHands: P<Steps> = map(
 
 /** "Exile an instant or sorcery card from each graveyard", "exile a card at random from each opponent's graveyard": you choose one of each (CR 608.2d), then all are exiled at once; "each opponent exiles a card from their graveyard": they do. */
 const fromYards: P<Steps> = alt<P<Steps>[]>(
-  // "For each opponent, choose an artifact or land that player controls": not targets (CR 115.1), one of each player's; "the chosen permanents" are all of them (payments.ts mendOffer).
+  // "For each opponent, choose an artifact or land that player controls": not targets (CR 115.1), one of each player's; "the chosen permanents" are all of them (rewordings.ts).
   map(seq(word('for'), everyone, punct(','), opt(word('you')), word('choose'), word('a', 'an'), filterPhrase, opt(lit('that player controls'))),
     ([, who, , , , , f, said]) => {
       const { controller, ...what } = f.f;

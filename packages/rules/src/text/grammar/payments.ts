@@ -102,25 +102,6 @@ export function afterGroupPay(last: Pay, which: 'eachNot' | 'eachDoes' | 'none' 
 }
 const isFree = (c: CostIR): boolean => (c.mana ?? []).length === 0 && c.parts.length === 0 && !c.tap && !c.untap;
 
-/** "each opponent may have you draw a card' For each opponent who doesn't, ...": a slip of the key beside the full stop, mended in place (same length, so spans hold). */
-export function mendOffer(text: string): string {
-  // Two copy wordings whose second sentence changes what the first does: each is written as one sentence (grammar/copies.ts).
-  const half = /(^|[.:] )Destroy (target [^.]+)\. If that creature dies this way, its controller creates two tokens that are copies of that creature, except their power is half that creature's power and their toughness is half that creature's toughness\. Round up each time\./.exec(text);
-  if (half) return text.replace(half[0], (half[1] ?? '') + 'Destroy ' + half[2] + ', then its controller creates two half-sized copies of it.');
-  const more = /(a token that's a copy of target [^.]+)\. If that token is an? (\w+), instead create two tokens that are copies of it\./.exec(text);
-  if (more) return text.replace(more[0], more[1] + ', or two such tokens if it is a ' + more[2] + '.');
-  // "..., choose an artifact or land that player controls. Destroy the chosen permanents.": what was chosen just before.
-  const picks = /(\bfor each (?:opponent|player), (?:you )?choose an? [^.]+)\. (Destroy|Exile|Tap) the chosen (?:permanents|creatures)\./.exec(text);
-  if (picks) return text.replace(picks[0], picks[1] + ', then ' + (picks[2] as string).toLowerCase() + ' them.');
-  // "Choose up to four target cards ... . Return them to the battlefield": the same targets, returned in one sentence.
-  const chosen = /^Choose ((?:up to \w+ )?target [^.]+)\. Return them (to [^.]+)\.$/.exec(text);
-  if (chosen) return 'Return ' + chosen[1] + ' ' + chosen[2] + '.';
-  // "Then if there are three or more bore counters on it, remove those counters and ...": which counters, said once (CR 608.2c).
-  text = text.replace(/\bif (?:there are|(it|~) has) (\w+) or more (\S+) counters on (it|~), (you may )?remove (?:those counters|them all|all of them|them|all those counters)(?: from (?:it|~))?(?= and |, |\.)/i,
-    (_m, _who: string | undefined, n: string, kind: string, on: string, may: string | undefined) => 'if ' + on + ' has ' + n + ' or more ' + kind + ' counters on it, ' + (may ?? '') + 'remove all ' + kind + ' counters from ' + on);
-  return text.replace(/(\bmay (?:have|pay) [^.'"]*?)' (?=For each (?:opponent|player) who)/, (_m, a: string) => a + '. ');
-}
-
 const MOMENT = /^(.+?),? (at the beginning of (?:your|each|each player's|each opponent's|each of your) (?:upkeep|upkeeps|end step|end steps|draw step|precombat main phase|combat|combat on your turn))( unless .+?)?\.?$/i;
 
 /**

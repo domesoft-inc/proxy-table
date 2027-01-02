@@ -18,12 +18,8 @@ export const SAME_EFFECTS: readonly Pair[] = [
   [/\bPut all exiled cards you own with (\w+) counters on them into your hand\./g, 'Put each card you own in exile with a $1 counter on it into your hand.'],
   [/\b(Choose target permanent an opponent controls\. Search that player's library for a card with the same name) and put it\b/g, '$1 as that permanent and put it'],
   [/\b(Search target opponent's library for an? [^.\n]*? card)\. You may cast that card without paying its mana cost\. Then that player shuffles\./g, '$1 and exile it. Then that player shuffles. You may cast that card without paying its mana cost.'],
-  // (So many targets are chosen as it is cast, and the number is that of then, CR 601.2c.)
-  [/\b(Return up to X target cards from your graveyard to your hand, where X is the number of [^.\n]*?) as you cast (?:this spell|~)\./g, '$1.'],
   [/\b(Return (?:~|this card) from (?:your graveyard|exile) to the battlefield [^.\n]*?\bcounter on )(?:him|her|them)\b/g, '$1it'],
-  [/\breturn (?:her|him) to the battlefield under (?:her|his) owner's control with (an? [^ ]+ counter) on (?:her|him)\. (?:She|He) loses\b/g, "return it to the battlefield under its owner's control with $1 on it. It loses"],
   [/(^|: )Exile (~|this artifact) and all cards from all graveyards\./gm, '$1Exile $2. Exile all graveyards.'],
-  [/\b([Ee]xcept )(?:his|her) name is\b/g, '$1its name is'],
   [/\bChoose up to (two|three) creatures, then destroy the rest\./g, 'Choose up to $1 creatures. Destroy all other creatures.'],
   [/\bUntil end of turn, target creature can't be blocked by (creatures with power 2 or less) and\/or ([A-Z][a-z]+)s\./g, "Target creature can't be blocked this turn by $1. It can't be blocked by $2s this turn."],
   [/\b([Tt]arget player) sacrifices a permanent(?: of their choice)? for each (\w+ counter on (?:~|this Equipment|this artifact))\./g, (_all: string, who: string, per: string) => who + ' sacrifices X permanents, where X is the number of ' + per.replace(' counter ', ' counters ') + '.'],
@@ -40,7 +36,6 @@ export const SAME_EFFECTS: readonly Pair[] = [
   [/~'s loyalty\b(?! (?:abilit|counter))/g, 'the number of loyalty counters on ~'],
   [/\bthat creature gets an additional (\+\d+\/\+\d+ and gains)\b/g, 'that creature gets $1'],
   [/\bIf it's an? (\w+) creature or (\w+) creature, instead ([^.\n]*)\./g, "If it's a $1 creature or a $2 creature, $3 instead."],
-  [/\b(target [^.\n]*?creature) that's blocking it\b/g, '$1 blocking it'],
   [/\bwhenever target creature you control deals combat damage to a creature, destroy the damaged creature\./gi, 'target creature you control gains "Whenever this creature deals combat damage to a creature, destroy that creature."'],
   // --- a kicked spell's larger number ---
   [/\b(Prevent the next )(\w+)( damage that would be dealt to any target this turn)\. If this spell was kicked, prevent the next (\w+) damage that would be dealt to that permanent or player this turn instead\./g, 'If this spell was kicked, prevent the next $4$3. Otherwise, prevent the next $2$3.'],
@@ -66,20 +61,16 @@ export const SAME_EFFECTS: readonly Pair[] = [
   // --- which of them ---
   [/(~|This [a-z]+) deals (\d+|X) damage to each of those creatures with (flying|reach|trample)\./g, 'For each of those creatures, if it has $3, $1 deals $2 damage to it.'],
   [/\bDestroy any of them that are ([A-Z][a-z]+)s\./g, "For each of those creatures, if it's a $1, destroy it."],
-  [/\bPut each (creature) card milled this way onto the battlefield\./g, 'Put all $1 cards milled this way onto the battlefield.'],
   [/\b([Tt]ap any number of untapped ([A-Z][a-z]+) creatures you control\. If you do, [^.\n]*? on each of those) \2s\./g, '$1 creatures.'],
   [/\bReveal the top three cards of your library and put one of them into your hand\. (You gain life equal to that card's mana value\.) Put all other cards revealed this way into your graveyard\./g, 'Reveal the top three cards of your library. Put one of them into your hand and the rest into your graveyard. $1'],
   [/\b(target basic land cards) from a player's graveyard on top of their library in any order\. That player draws /g, "$1 from a single graveyard on top of their owner's library in any order. Its owner draws "],
   [/\b([Ss]earch your library for) a land card of each basic land type\b/g, '$1 a Plains card, an Island card, a Swamp card, a Mountain card, and a Forest card'],
   [/\bseven or more lands and\/or ([A-Z][a-z]+)\b/g, 'seven or more permanents that are lands or $1'],
-  [/\bThis creature and each other creature with the same name as it get /g, 'Creatures named ~ get '],
   [/~ and each other creature with the same name as it get /g, 'Creatures named ~ get '],
   // --- when, and if ---
   [/(^|: )Whenever (target creature) deals damage this turn, /gm, '$1Choose $2. Whenever that creature deals damage this turn, '],
-  [/\bFlip a coin at the beginning of the next end step\. If you lose the flip, ([^.\n]*)\./g, 'At the beginning of the next end step, flip a coin. If you lose the flip, $1.'],
   [/\b([Ww]hen you next cast an instant or sorcery spell this turn, copy that spell) an additional time\./g, '$1.'],
   [/\bReturn ~ to the battlefield under its owner's control when that token dies\./g, "When that token dies, return ~ to the battlefield under its owner's control."],
-  [/\b(instead destroy all creatures), (then create [^.\n]*)\. Creatures destroyed this way can't be regenerated\./g, (_all: string, all: string, then: string) => all + ". They can't be regenerated. " + cap(then.slice(5)) + '.'],
   [/(\{[TQ]\}[^:\n]*: )(Destroy all \w+s) of the color of your choice\./g, '$1Choose a color. $2 of the chosen color.'],
   [/\bYou can't activate this ability during combat\./g, 'Activate only outside combat.'],
 ];

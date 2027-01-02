@@ -21,17 +21,13 @@ export const SAME_FEW: readonly Pair[] = [
   [/\b([Cc]reatures) controlled by that player or by that permanent's controller\b/g, "$1 that player or that permanent's controller controls"],
   [/^(Whenever [^.\n]+ deals (?:combat )?damage to a creature, )destroy the other creature\./gm, '$1destroy that creature.'],
   [/^(Whenever [^.\n]+ deals (?:combat )?damage to a planeswalker, )destroy that planeswalker\./gm, '$1destroy it.'],
-  [/\b([Tt]arget opponent sacrifices (?:a|an) creature or planeswalker) they control with the greatest\b/g, '$1 with the greatest'],
   // The player an Aura is on (CR 303.4m).
   [/^(Whenever enchanted player [^.\n]+?, )they (lose|draw|discard|mill)\b/gm, '$1that player $2s'],
-  [/^(Whenever enchanted player casts [^.\n]+ deals \d+ damage to )them\.$/gm, '$1that player.'],
-  [/^(Whenever a player attacks enchanted player [^.\n]*?, )that attacking player may ([^.\n]+)\. If the player does, they /gm, '$1that player may $2. If they do, they '],
   [/^(Whenever a player attacks enchanted player [^.\n]*?, )that attacking player /gm, '$1that player '],
   // What an Aura is on, by another of its kinds (CR 303.4).
   // An Aura that can be on one kind of land only says that kind for what it is on (CR 303.4c).
   [/\b([Ee]nchanted )(?:Plains|Island|Swamp|Mountain|Forest)\b(?! has\b| is tapped)/g, '$1land'],
   [re("(?<=, )enchanted creature deals (\\d+) damage to its (owner|controller)\\."), "enchanted creature deals $1 damage to enchanted creature's $2."],
-  [re("(^|: )[Ee]nchanted creature's owner shuffles it into their library\\."), "$1Shuffle enchanted creature into its owner's library."],
   [re('^You control enchanted artifact creature\\.'), 'You control enchanted creature.'],
   [re("^At the beginning of the (upkeep|end step) of enchanted HOST's controller, "), "At the beginning of enchanted $2's controller's $1, "],
   [re("^At the beginning of enchanted HOST's controller's (upkeep|end step), "), "At the beginning of enchanted permanent's controller's $2, "],
@@ -43,11 +39,9 @@ export const SAME_FEW: readonly Pair[] = [
   [re("^(At the beginning of enchanted permanent's controller's (?:upkeep|end step), SELF deals \\d+ damage to that player unless they) sacrifice that HOST\\."), '$1 sacrifice enchanted permanent.'],
   [re("^(At the beginning of enchanted permanent's controller's upkeep, that player may pay (?:\\{\\w\\})+\\. If )the player does, untap the creature\\."), '$1they do, untap enchanted creature.'],
   [re("^When SELF leaves the battlefield, enchanted HOST's controller sacrifices it\\."), 'When ~ leaves the battlefield, sacrifice enchanted permanent by its controller.'],
-  [re("^(At the beginning of your upkeep, )enchanted HOST's controller sacrifices it and you create "), '$1sacrifice enchanted $2 by its controller. Create '],
   [re("\\b([Rr]eturn enchanted HOST) and SELF to their owners' hands\\."), "$1 to its owner's hand. Return ~ to its owner's hand."],
   [re('^When(?:ever)? enchanted (artifact|permanent) is put into a graveyard, '), 'When enchanted $1 dies, '],
   [re('^When enchanted land is put into a graveyard, '), 'When enchanted land dies, '],
-  [re("^(When enchanted land becomes tapped, destroy it) and (SELF deals \\d+ damage to) that land's controller\\."), '$1. $2 its controller.'],
   [re("^(Enchanted creature (?:has|gets) [^.\\n]+ as long as )its controller controls another creature\\."), "$1enchanted creature's controller controls two or more creatures."],
   [re("^(Enchanted creature (?:has|gets) [^.\\n]+ as long as )its controller controls no other creatures\\."), "$1enchanted creature's controller controls one or fewer creatures."],
   [re("^(Enchanted creature gets )-(\\d+)/-0\\. It gets -(\\d+)/-0 instead as long as its controller ([^.\\n]+)\\."), (_all: string, lead: string, a: string, b: string, cond: string) =>
@@ -59,26 +53,15 @@ export const SAME_FEW: readonly Pair[] = [
   [/^(~ deals X damage to target creature or planeswalker and you gain X life)\. X is /gm, '$1, where X is '],
   // A rule for a player's next turn: the player is chosen first, as the words after it speak of them (CR 508.1d, 601.2c).
   [/(^|: )During (target (?:player|opponent))'s next turn, (?:creatures|each creature) that player controls attacks?( you| ~|) if able\./gm, '$1Choose $2. Creatures that player controls attack$3 during their next turn if able.'],
-  // A spell not cast yet is not among those cast: "another" says nothing of it (CR 601.3).
-  [/^(Cast this spell only if you've cast )another (white|blue|black|red|green) spell this turn\.$/gm, '$1a $2 spell this turn.'],
   [/^As long as (you've discarded a card this turn), you may pay (\{[^.\n]+\}) to cast this spell\.$/gm, "If $1, you may pay $2 rather than pay this spell's mana cost."],
   [/^You can cast spells only during your turn and you can cast no more than (two) spells each turn\.$/gm, "You can cast spells only during your turn.\nYou can't cast more than $1 spells each turn."],
-  [/^(Whenever an? (?:[a-z]+ )?(?:artifact|creature|enchantment|land|permanent)) enters under an opponent's control\b/gm, '$1 an opponent controls enters'],
   [/\bit's a (land|creature|artifact) or (double-faced) card\b/g, "it's a $1 card or a $2 card"],
-  [/\b(all creatures) it blocked this (turn|combat)\b/g, '$1 that were blocked by it this $2'],
   [/\b(each creature) it blocked this (turn|combat)\b/g, '$1 that was blocked by it this $2'],
   // A number counted as it is done is the same said in the sentence after it (CR 608.2h).
   [/\bcount (the number of [^.\n]+)\. (Creatures your opponents control with power less than or equal to )that number (can't block this turn)/g, '$2$1 $3'],
   [/\bprevent all combat damage ~ would deal this turn\b/g, 'prevent all combat damage that would be dealt by ~ this turn'],
   [/\bhave it (deal damage equal to its power to you and any target)\b/g, 'have ~ $1'],
-  [/\b(search that player's library for a card and exile it, then )the player shuffles\b/g, '$1that player shuffles'],
-  [/\bthat player reveals their hand and you choose (a [^.\n]*card from it\. Exile that card)/gi, 'that player reveals their hand. You choose $1'],
-  [/^(When ~ enters, if tribute wasn't paid, it gains [a-z ]+) and "/gm, '$1. It gains "'],
-  [/\bif ~ has (\w+ or more) (\w+) counters on it, remove all of them from it and create\b/g, 'if ~ has $1 $2 counters on it, remove all $2 counters from it and create'],
   [/\b(reveal your hand and put all [a-z ]+ cards from )it( onto the battlefield)\b/g, '$1your hand$2'],
-  [/^(Whenever you roll a )1 or 2,/gm, '$12 or less,'],
-  [/\b(that player reveals the top card of their library\. If it's an? [^.\n]+ card, )the player (may put it onto the battlefield)\b/g, '$1that player $2'],
-  [/\b([Ii]t|~) deals damage equal to its power divided as you choose among (any number of targets)\b/g, '$1 deals X damage divided as you choose among $2, where X is its power'],
   [/\bEach of them gets (\+X\/\+X) and gains (?=[a-z ]+ until end of turn, where X is)/g, 'Those creatures get $1 and gain '],
   [/^(Whenever an? [^,.\n]* an opponent controls (?:dies|is put into a graveyard), [^.\n]* unless )that (?:opponent|player) pays\b/gm, '$1its controller pays'],
   [/^(When ~ is put into your graveyard from the battlefield, (?:you may )?)shuffle (?:it|~) into your library\b/gm, "$1shuffle ~ into its owner's library"],
@@ -86,7 +69,6 @@ export const SAME_FEW: readonly Pair[] = [
   [/^(Whenever [^.\n]*, if this card is in your graveyard, you may put )this card (on top of your library\.)/gm, '$1~ from your graveyard $2'],
   [/\b(target player reveals their hand) and (discards all cards with )that spell's mana value\b/g, "$1, then $2mana value equal to that spell's mana value"],
   [/(\bchoose a player\. That player adds \w+ mana of any one color) they choose\b/g, '$1'],
-  [/(\btarget (?:opponent|player) may [^.\n]*\. If (?:they don't|that player doesn't), )they (lose|discard|sacrifice) /g, '$1that player $2s '],
   [/(\bchoose target opponent\. )If they (lost life this turn), they reveal their hand, (you choose a nonland card from it, and )they discard that card\. Otherwise, they discard a card\./g, '$1If that player $2, that player reveals their hand, $3that player discards that card. Otherwise, that player discards a card.'],
   [/\bFor each ((?:\{[WUBRG]\})+ spent to cast (?:~|this spell)), put (an? \S+ counter on [^.\n]*)\./g, 'Put $2 for each $1.'],
   [/(\bsearch that player's library for a card and exile it), then (?:the|that) player shuffles\b/g, '$1. Then that player shuffles'],
@@ -109,14 +91,9 @@ export const SAME_FEW: readonly Pair[] = [
   [/\b([Ff]or each [A-Z]\S+) (you control, create a [^.]* Role token attached to )that [A-Z][a-z]+\./g, '$1 creature $2it.'],
   [/\bThen for each ([A-Z]\S+ creature you control, create a [^.]* Role token attached to it\.)/g, 'For each $1'],
   [/\b(You may pay \{X\}, where X is )(the number of \S+ counters on )it\. (If you don't, (?:tap|sacrifice) ~ and )it deals X damage to you\./g, '$1$2~. $3it deals damage to you equal to $2~.'],
-  [/(~ deals \d+ damage to you) and attacks this turn if able\./g, '$1. ~ attacks this turn if able.'],
   [/\b(Its owner shuffles it into their library), then investigates\./g, '$1. Its owner investigates.'],
   [/\b(At the beginning of your upkeep, you may put )another( \+1\/\+1 counter on (?:~|this creature)\.)/g, '$1a$2'],
-  [/\b(If they don't, )they( lose)( \d+ life and you draw a card\.)/g, '$1that player$2s$3'],
   [/("[^"\n]*\b[Ss]acrifice (?:~|this [a-z]+) unless you pay its )(mana cost\.")/g, '$1own $2'],
-  // CR 702.24a, given to others.
-  [/\bhave "[Cc]umulative upkeep (\{[^"]*\})\.?"/g, 'have "At the beginning of your upkeep, put an age counter on ~. Then sacrifice ~ unless you pay $1 for each age counter on ~."'],
-  [/\bhas "[Cc]umulative upkeep (\{[^"]*\})\.?"/g, 'has "At the beginning of your upkeep, put an age counter on ~. Then sacrifice ~ unless you pay $1 for each age counter on ~."'],
   [/\b(each other player copies that spell)\. Each of those players may choose new targets for their copy\./g, '$1 and may choose new targets for the copy.'],
   [/^(Whenever you attack with one or more creatures, untap up to X lands, where X is the greatest power among )those creatures\./gm, '$1attacking creatures you control.'],
   // What is not done is said first, and then what comes of it (CR 118.12a).
@@ -131,7 +108,6 @@ export const SAME_FEW: readonly Pair[] = [
   [/^(Whenever you cast an? [^,.\n]*creature spell), it gains bloodthirst (\d+)\.(?: \([^\n]*\))?$/gm, (_all: string, head: string, n: string) => head + ', if an opponent was dealt damage this turn, that creature enters with ' + (n === '1' ? 'an additional +1/+1 counter' : n + ' additional +1/+1 counters') + ' on it.'],
   [/\bbecomes an? ((?:[A-Z][a-z]+ )+creature) with power and toughness each equal to (that spell's mana value)\./g, 'becomes an X/X $1, where X is $2.'],
   [/(~ explores\. Then you may have) it (become a copy of another creature you control until end of turn)\./g, '$1 ~ $2.'],
-  [/(~ deals \d+ damage to you) and (attacks this turn if able)\./g, '$1 and ~ $2.'],
   [/\b(If they do, spells) they cast (this turn cost)\b/g, '$1 that player casts $2'],
   [/\bIf cards with at least (\w+) different mana values are revealed this way, (that player loses the game)\./g, 'If a card is revealed this way and there are $1 or more mana values among cards in your hand, $2.'],
   [/\b(If you don't, sacrifice ~) and it deals damage equal to (the number of \+1\/\+1 counters on it) to (each creature without flying and each player)\./g, '$1, then it deals X damage to $3, where X is $2.'],
@@ -145,7 +121,6 @@ export const SAME_FEW: readonly Pair[] = [
   [/\b([Ff]lip two coins\. )If both coins come up heads, ([^.\n]+\.) If both coins come up tails, /g, '$1If two or more coins come up heads, $2 If no coins come up heads, '],
   [/\beach opponent and each (battle|planeswalker) they protect\b/g, 'each opponent and each $1 an opponent protects'],
   [/\b(Whenever players finish voting, )you and (each opponent who voted for a choice you voted for) may scry (\d+)\./g, '$1you may scry $3. Then $2 may scry $3.'],
-  [/\b(Whenever players finish voting, [^\n]*?)You scry X, where/g, '$1Scry X, where'],
   // (The permanent is shared with the one that left, whoever picks it.)
   [/\b(each opponent sacrifices a permanent) of their choice (that shares a card type with)\b/g, '$1 $2'],
   [/\b(untap those creatures and )they get (?:an additional )?(?=\+)/g, '$1those creatures get '],
@@ -159,5 +134,4 @@ export const SAME_FEW: readonly Pair[] = [
   [/^Whenever ~ or another creature with the same name deals\b/gm, 'Whenever a creature named ~ deals'],
   // The power of the creature given up, as it was (CR 608.2h).
   [/\bIf the exploited creature had (power|toughness) (\d+) or greater\b/g, "If the exploited creature's $1 was $2 or greater"],
-  [/\bif that player had another land enter (?:the battlefield )?under their control this turn\b/g, 'if that player had two or more lands enter under their control this turn'],
 ];
