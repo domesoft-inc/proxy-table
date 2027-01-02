@@ -63,8 +63,8 @@ type RowDeck =
   | { k: 'kept' }
   /** One of his own is being looked for. */
   | { k: 'searching' }
-  /** There was none of his own to be had. */
-  | { k: 'none' }
+  /** There was none of his own to be had; `failed`: what looks for one could not be loaded. */
+  | { k: 'none'; failed: boolean }
   /** One the player brings. */
   | { k: 'his'; own: OwnDeck }
   /** The host's, whichever that is. */
@@ -203,7 +203,7 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
           ? want ? `Playing a copy of your deck, ${want.summary.name}` : `Choose your deck and ${they.he} plays a copy of it.`
           : now.k === 'chosen'
             ? `Playing ${now.selection.summary.name}`
-            : now.k === 'his' ? `Playing ${now.own.about}` : now.k === 'none' ? `${name} could not put a deck together from these cards. Choose one for ${they.him}.` : `Choosing ${they.his} deck…`,
+            : now.k === 'his' ? `Playing ${now.own.about}` : now.k === 'none' ? now.failed ? `What puts ${they.his} decks together could not be loaded. Choose one for ${they.him}.` : `${name} could not put a deck together from these cards. Choose one for ${they.him}.` : `Choosing ${they.his} deck…`,
       );
       copy.hidden = now.k === 'copy';
       another.disabled = !connected || looking;
@@ -226,13 +226,21 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
       looking = true;
       // Let the words be drawn first: going through thirty thousand cards takes a moment.
       await new Promise((done) => setTimeout(done, 30));
-      const [found] = await Promise.all([find(name).catch(() => null), loadEvil()]);
+      let failed = false;
+      const [found] = await Promise.all([
+        find(name).catch((error: unknown) => {
+          console.error('A deck for the computer player could not be looked for.', error);
+          failed = true;
+          return null;
+        }),
+        loadEvil(),
+      ]);
       // While he looked the host gave him another deck, or sent him away: this one is not his.
       if (closed) return;
       looking = false;
       if (rows.get(name)?.element !== element) return;
       if (deck.k === 'searching') {
-        deck = found ? { k: 'his', own: found } : { k: 'none' };
+        deck = found ? { k: 'his', own: found } : { k: 'none', failed };
         if (found) rememberDeck(found.key);
       }
       // Otherwise "Another of his own" was greyed out for the search, and is offered again.

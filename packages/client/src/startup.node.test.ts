@@ -157,6 +157,20 @@ describe('what is loaded when the app starts', () => {
     expect(workshop.filter((f) => f.startsWith('keywordHelp/') || f === 'ui/workshop/keywordDialog.ts')).toEqual([]);
   });
 
+  it('leaves the engine alone in the lobby until the computer player builds a deck', () => {
+    const engine = (files: Iterable<string>): string[] => names(files).filter((f) => /^\.\.\/\.\.\/rules\/src\/(engine|effects|text\/compile)\.ts$/.test(f));
+    // The waiting room with its computer player's panel is there at the start, without the engine.
+    expect(names(atStart)).toEqual(expect.arrayContaining(['ui/botPanel.ts', 'ui/botDecks.ts']));
+    expect(engine(atStart)).toEqual([]);
+    // A precon or one of his own files needs no engine; only building a deck does, and that comes last.
+    const decks = readFileSync(resolve(src, 'ui/botDecks.ts'), 'utf8');
+    const fetched = [...decks.matchAll(/await import\('([^']+)'\)/g)].map((m) => m[1]);
+    expect(fetched).toEqual(['../../../rules/src/bot/precons.js', '@proxytable/rules/bot/decks']);
+    expect(engine(loadedWith(resolve(packages, 'rules/src/bot/precons.ts')))).toEqual([]);
+    expect(engine(loadedWith(resolve(packages, 'rules/src/bot/decks.ts')))).not.toEqual([]);
+    expect(decks.indexOf('index.listDecks()')).toBeLessThan(decks.indexOf("import('@proxytable/rules/bot/decks')"));
+  });
+
   it('leaves what makes the music and the sounds to the sound worker', () => {
     expect(names(atStart)).toEqual(expect.arrayContaining(['audio/songList.ts', 'store/sound/builder.ts']));
     expect(names(atStart).filter((f) => ['audio/music.ts', 'store/sound/render.ts', 'store/sound/recipes.ts'].includes(f) || f.startsWith('audio/songs/'))).toEqual([]);
