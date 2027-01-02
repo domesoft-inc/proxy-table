@@ -616,7 +616,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   }
   const onto = scr.field === true;
   const moved: ObjId[] = [];
-  const able = (ids: ObjId[], to: ZoneName): ObjId[] => (to === 'battlefield' ? ableToEnter(run, ids, seat) : ids);
+  const able = (ids: ObjId[], to: ZoneName): ObjId[] => (to === 'battlefield' ? ableToEnter(run, ids, under ?? seat) : ids);
   split.forEach((part, i) => moved.push(...moveAll(run, able(placed[i] ?? [], part.to), part.to, 'effect', arrive(part.to, part.tapped))));
   moved.push(...moveAll(run, able(rest, onto ? 'battlefield' : step.to), onto ? 'battlefield' : step.to, 'effect', step.faceDown ? { faceDown: true, onlyFor: [seat] } : arrive(onto ? 'battlefield' : step.to, onto ? step.mayEnter?.tapped : step.tapped)));
   // CR 701.20a: shown to everyone when the effect says so (a card put onto the battlefield or into a graveyard already is).
