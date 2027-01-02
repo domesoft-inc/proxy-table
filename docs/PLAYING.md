@@ -356,7 +356,10 @@ next game does it. A level that adds a challenge to your board says so there too
   counts if it fought. Everyone sees their own MVP, never anybody else's.
 - **Experience receipt:** your XP added up line by line, any win streak, and your Pizza Roll payout.
 - **Match statistics:** damage, spells, creatures, cards, turns and mana. A gold **+XP** tag marks the
-  numbers that add to your match score. The other numbers are just for bragging.
+  numbers that add to your match score. The other numbers are just for bragging. Only so much of each
+  counts in one game, so an endless combo wins you the game but not a fortune: damage up to 80 and 40 times
+  dealing it, each for every opponent, 120 cards drawn, 100 spells, 100 cards sent to the graveyard, 40 cards
+  exiled, 40 lands and 30 cards brought back. The tag says **max** when you went past that.
 - **Advanced Statistics:** the button under the match statistics opens more than 200 further numbers, in
   sections: card awards, firsts, combat, mana, luck, and you against each opponent. The ones
   that stood out pay bonus XP, listed under **Bonus XP** beside your other XP. The
@@ -368,7 +371,15 @@ played a card, attacked or used an ability. If a **Fix…** decided it (someone 
 took half your own life or more that way and lost, or did it to a computer player and won), you are paid for
 last place and for what you did, with no win, streak or bonus XP, and winning bets only give their stake
 back. Bonus XP asks that you played on about half of your turns; conceding gives none for coming through
-unharmed.
+unharmed. Never losing a creature and never taking combat damage pay only from the fourth round on, and the
+second only if somebody attacked you. Anything you can do over and over, such as placing counters or
+flipping coins, pays 100 bonus XP at most in a game.
+
+Longer games pay more for where you finish, up to 60 rounds. A challenge "across your games" counts only so
+much from any one game: for what the match score counts, as much as it does there, and 100 of most other things.
+
+**Win streaks** multiply your match XP by how many games you have won in a row, with no limit. Everyone in
+the room sees them: a 🔥 by the player's name in the waiting room and in the Bookie Zone.
 
 "Mana made" counts mana your cards produced. "Your longest turn" includes the time others spent
 answering during it. A free table has no end and no rules to count with, so it has no results screen.
@@ -1209,7 +1220,7 @@ locked in. The host can switch the zone off in the room's **Game settings**.
 1. Click any outcome to put it on your **bet slip**. You can bet on anyone at the table, also against
    yourself. The box at the top searches every bet.
 2. Choose **Parlay** or **Singles**. Singles are separate bets. A parlay puts 2 to 10 picks on one stake:
-   all of them must come in, and the pay multiplies, with no top limit. Once you
+   all of them must come in, and the pay multiplies, up to 100 times the stake. Once you
    have a pick, the bets it already settles turn gray: with exactly 24 life, every range of that player's life;
    with 10 to 19 tokens, "made 20 or more". Picks that only go together, such as many spells and many in
    one turn, can share a parlay and pay a little less. Singles have no such limit.
@@ -1231,6 +1242,8 @@ before it is decided loses them. People watching can bet too, if they join befor
 - **Decks:** each deck's mana curve and what it holds, in numbers. It never names the cards.
 
 Most bets need a rules table. A free table has fewer, because nothing there counts the plays.
+
+No bet pays more than 100 times its stake, and one wild game moves a player's odds only so far.
 
 A winning bet also earns XP, a tenth of the Pizza Rolls it pays, with no limit.
 

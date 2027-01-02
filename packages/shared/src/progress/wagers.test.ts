@@ -114,9 +114,14 @@ it('drops a saved wager with odds no bet is ever given', () => {
   expect(normalizeProfile({ ...freshProfile(), wagers: [wager] }).wagers).toBeUndefined();
 });
 
-it('honors a one in a million parlay in full, with every chest its levels bring', () => {
-  const times = timesFor(1e-6);
-  expect(times).toBe(900_000);
+it('pays a hundred times the stake at most, a parlay too', () => {
+  expect([0.5, 0.01, 1e-6].map(timesFor)).toEqual([1.8, 90, 100]);
+  const table: TableAsk = { names: ['Ann', 'Bo'], mine: 0, startingLife: 40 };
+  expect(quoteParlay([{ kind: 'exact', seat: 0, pick: 7 }, { kind: 'rounds', seat: 0, pick: 0 }], table, [])).toMatchObject({ times: 100 });
+});
+
+it('honors a bet placed at longer odds before there was a limit, with every chest its levels bring', () => {
+  const times = 900_000;
   let p: Profile = { ...freshProfile(), level: 10, wagers: [{ id: 1, room: 'r', kind: 'winner', seat: 0, name: 'Ann', pick: 0, startingLife: 20, players: 2, amount: 1_200_000, times }] };
   p = normalizeProfile(JSON.parse(JSON.stringify(p)));
   applyAction(p, { k: 'wagerSettle', room: 'r', final: true, facts: { winner: 0, life: [20, 0], turns: 9, seconds: 60, stats: [null, null] } }, 0, random);
@@ -355,4 +360,17 @@ describe('judging by the advanced statistics', () => {
   it('gives the stake back where nobody knows', () => {
     expect(won(single({ kind: 'hitEveryone', seat: 0, pick: 0 }), facts({}))).toBeNull();
   });
+});
+
+it('an endless combo does not settle the odds of later games, whoever tells of it', () => {
+  const game = (damage: number): PlayedGame => ({ won: true, draw: false, sameDeck: false, life: 20, rounds: 6, seconds: 900, players: 2, stats: { damage, tokens: damage } });
+  const combo = { deck: null, form: scoutForm([game(2e12), game(30), game(30)]) };
+  const usual = { deck: null, form: scoutForm([game(30), game(30), game(30)]) };
+  const older = normalizeScout({ form: { ...combo.form, sums: { damage: [3, 1e9] } } });
+  expect(older.form.sums.damage).toEqual([3, 480]);
+  for (const [kind, first] of [['top:damage', combo], ['top:tokens', combo], ['top:damage', older]] as const) {
+    const p = chance({ kind, seat: 1, pick: 0, names: ['Ann', 'Bo'], mine: 1, startingLife: 40, scouts: [first, usual] }, []);
+    expect(p).toBeGreaterThan(0.1);
+    expect(p).toBeLessThan(0.5);
+  }
 });

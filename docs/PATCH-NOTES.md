@@ -12,11 +12,18 @@ The app shows these to players after an update. Add a note with one command, not
 
 ## Next version
 
+### New
+
+- **Win streaks on show:** The waiting room and the Bookie Zone show how many games in a row each player has won.
+
 ### Better
 
 - **Casino skill games:** A round now costs what Bronze pays: 30 Pizza Rolls, or 60 for a race. After a Platinum chest, that game gives no other for 6 hours.
 - **Library in the log:** At the free table the log says when a library is rearranged, and when a search ends without a shuffle. It never names a card.
 - **More deck cards play themselves:** Fourteen more cards work in rules games. "Activate only if" on planeswalkers now waits for its condition.
+- **Fair pay for endless combos:** Each thing you do counts only up to a limit towards XP and Pizza Rolls, so a billion tokens wins the game but not a fortune.
+- **Coming through unharmed:** Its bonus XP needs four rounds. Never taking combat damage now pays 1,000 XP, and only if somebody attacked you.
+- **Betting limits:** A bet pays up to 100 times its stake. One wild game no longer throws off the odds on a player.
 
 ### Fixed
 

@@ -31,7 +31,7 @@ function entry(m: MatchRecord): HTMLElement {
   if (m.deck) root.append(line('Your deck', m.deck));
   if (m.mvp) root.append(line(`Match MVP · ${m.mvp.name}`, m.mvp.headline, 'hot'));
   root.append(line('Duration', duration(m.seconds)), make('h3', '', 'Your stats'));
-  for (const f of factorsOf(m.stats)) root.append(line(f.label, n(f.count), f.count ? '' : 'none'));
+  for (const f of factorsOf(m.stats, m.players)) root.append(line(f.label, n(f.count), f.count ? '' : 'none'));
   root.append(
     make('h3', '', 'Earned'),
     line('Match score', n(m.score)),

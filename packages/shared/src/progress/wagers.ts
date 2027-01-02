@@ -220,8 +220,10 @@ export function chance(ask: OddsAsk, matches: readonly MatchRecord[]): number {
   return ranges[pick]!.guess === 0 ? 0 : blend(fell[pick]!, of, guess);
 }
 
-/** What a win pays, times the bet: a tenth less than fair, never under 1.01. There is no most: a wild bet pays as it deserves. */
-export const timesFor = (p: number): number => Math.max(1.01, Math.floor(90 / p) / 100);
+/** The most any bet pays, times the stake, a parlay too: a player can build a deck that does the unlikely every time. */
+export const MOST_TIMES = 100;
+/** What a win pays, times the bet: a tenth less than fair, never under 1.01 nor over MOST_TIMES. */
+export const timesFor = (p: number): number => Math.min(MOST_TIMES, Math.max(1.01, Math.floor(90 / p) / 100));
 
 /** The odds as shown: the big ones without their hundredths, and from a million on in short. */
 export const sayTimes = (times: number): string =>
