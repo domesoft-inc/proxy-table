@@ -161,6 +161,9 @@ describe('what the eighth review found', () => {
     t.settle();
     const got = t.sc.state.turn.log?.gotCounters ?? [];
     expect(t.tokens().every((o) => got.includes(o.id))).toBe(true);
+    const put = t.sc.state.turn.log?.plusPut ?? [];
+    expect(t.tokens().every((o) => put.some((x) => x.at === o.id && x.by === 0))).toBe(true);
+    expect(put.reduce((n, x) => n + x.n, 0)).toBe(23);
   });
 
   it('no more than one creature can attack: a stack is as many as it stands for', () => {
@@ -172,6 +175,15 @@ describe('what the eighth review found', () => {
       const all = body.options.map((o) => ({ id: o.id, target: o.targets[0]! }));
       expect(() => t.d.act(0, { t: 'answer', prompt: p.id, answer: { k: 'attackers', attacks: all } })).toThrow('No more than 1 creature');
     }
+  });
+
+  it('one of a stack can be chosen to attack alone, with another creature beside the stack', () => {
+    const t = table([device('No more than one creature can attack each combat.', 'Gate'), readCard('Ox', 'Creature — Ox', '{1}', '', '2/2')], 3);
+    for (let i = 0; i < 20 && t.sc.state.pending?.prompts[0]?.body.k !== 'attackers'; i++) t.d.pass(t.sc.state.turn.priority!);
+    const p = t.sc.state.pending!.prompts[0]!;
+    const one = (p.body as Extract<typeof p.body, { k: 'attackers' }>).options.find((o) => t.sc.state.objects[o.id]!.kind === 'token' && howMany(t.sc.state.objects[o.id]) === 1)!;
+    t.d.act(0, { t: 'answer', prompt: p.id, answer: { k: 'attackers', attacks: [{ id: one.id, target: one.targets[0]! }] } });
+    expect(t.sc.state.turn.combat!.attackers.map((a) => a.id)).toEqual([one.id]);
   });
 
   it('a gain that becomes a loss is a loss for each', () => {

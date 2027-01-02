@@ -137,7 +137,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
     case 'coin': if (inRange(b.seat)) (turnLog(state).flips ??= []).push(b.seat); return;
     case 'counters': {
       const grown = b.delta > 0 && b.kind === '+1/+1' && 'obj' in b.on ? find(b.on.obj) : null;
-      if (grown && inRange(grown.controller)) (turnLog(state).plusPut ??= []).push({ by: b.by ?? null, on: grown.controller, creature: grown.types.includes('creature'), n: b.delta, at: grown.id });
+      if (grown && inRange(grown.controller)) (turnLog(state).plusPut ??= []).push({ by: b.by ?? null, on: grown.controller, creature: grown.types.includes('creature'), n: b.delta * (b.many ?? 1), at: grown.id });
       if (b.delta > 0 && 'obj' in b.on) {
         const got = (turnLog(state).gotCounters ??= []);
         if (!got.includes(b.on.obj)) got.push(b.on.obj);

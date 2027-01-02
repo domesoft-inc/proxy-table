@@ -468,8 +468,9 @@ function loosenForLimits(state: GameState, lib: CardLibrary): void {
   const most = Math.max(0, ...ruleBoard(state, lib, Object.values(b)).mods.map((m) => (m.rule.k === 'attackLimit' || (m.rule.k === 'combatLimit' && m.rule.of === 'attack') ? m.rule.n : 0)));
   if (most === 0) return;
   const able = attackOptions(state, lib).map((o) => o.id);
-  const alone = able.filter((id) => howMany(at(b, id)) === 1).length;
-  if (alone < most) loosen(state, able, most);
+  // (Beside each stack as many of its own as may attack: another creature on its own is no help to who wants one of these.)
+  const alone = (id: ObjId): number => able.filter((x) => howMany(at(b, x)) === 1 && nameOf(b, x) === nameOf(b, id)).length;
+  loosen(state, able.filter((id) => howMany(at(b, id)) > 1 && alone(id) < most), most);
 }
 
 function askAttackers(state: GameState, lib: CardLibrary, task: TaskOf<'declareAttackers'>): void {
