@@ -79,6 +79,7 @@ npm workspaces, all TypeScript apart from the small Rust shell of the desktop ap
 - [docs/DESKTOP.md](docs/DESKTOP.md): the desktop app, the card sync, the card workshop, releases
 - [docs/RULES-ENGINE.md](docs/RULES-ENGINE.md): how the rules engine works
 - [docs/COMPUTER-PLAYER.md](docs/COMPUTER-PLAYER.md): the computer player
+- [docs/BOOTH.md](docs/BOOTH.md): the two commentators
 - [docs/REVIEWS.md](docs/REVIEWS.md): how pull requests are reviewed
 
 Open work is in the [GitHub issues](https://github.com/domesoft-inc/proxy-table/issues).
