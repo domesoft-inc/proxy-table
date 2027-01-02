@@ -1661,7 +1661,7 @@ export type Ref =
   /** What an earlier instruction of this effect did something to, where it is now: "the creatures sacrificed this way" (CR 608.2c). yours: only cards you own. */
   /** card: "a creature card put into a graveyard this way": judged by what the card is there, not by what the permanent was (CR 608.2c, 109.2). */
   /** yours 'not': "that other players own". */
-  | { t: 'result'; of: ResultOf; only?: ObjectFilter; yours?: true | 'not'; card?: true }
+  | { t: 'result'; of: ResultOf; only?: ObjectFilter; yours?: true | 'not'; card?: true; /** With 'gotCounter': the kind the card says, which is the kind that was put (thisWay.ts). */ counter?: string }
   /** "A creature dealt damage this way": the permanents the one instruction before that deals damage really dealt it to (CR 120.3, 608.2c). */
   | { t: 'dealt'; creature?: true }
   /**
@@ -2271,7 +2271,8 @@ export type Quantity =
       /** "The total mana value of cards milled this way", "the greatest ..." (greatest): of those objects, as they were (CR 608.2h). */
       by?: 'power' | 'toughness' | 'manaValue'; greatest?: true;
       /** With 'milled': "creature cards put into a graveyard this way", so none that went elsewhere instead (CR 614.6, 701.17c). */
-      inYard?: true;
+      /** 'yours': into your own graveyard, where the cards of several players were moved (CR 404.2). 'theirs' only while the text is read (thisWay.ts). */
+      inYard?: true | 'yours' | 'theirs';
       /** "For each card type among cards discarded this way": how many different ones (CR 205.2a). */
       types?: true;
       /** "The greatest number of cards a player discarded this way": of the one player with the most. */

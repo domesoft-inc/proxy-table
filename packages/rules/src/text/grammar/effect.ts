@@ -2419,7 +2419,7 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
         const read = chain(text, toks, there.i, e, c);
         // "... put them into your graveyard, then create a token for each card put into your graveyard this way": those moved just now.
         const moved = read[0]?.op === 'move' && read[0].to === 'graveyard' && read[0].what.t === 'it';
-        const steps = moved ? JSON.parse(JSON.stringify(read).split('{"result":"milled","inYard":true}').join('{"totalOf":{"t":"it"},"sum":"number"}')) as StepIR[] : read;
+        const steps = moved ? JSON.parse(JSON.stringify(read).replace(/\{"result":"milled","inYard":(?:true|"yours"|"theirs")\}/g, '{"totalOf":{"t":"it"},"sum":"number"}')) as StepIR[] : read;
         return steps.length === 1 && steps[0]?.op === 'move' && steps[0].what.t === 'it' || steps.length === 1 && steps[0]?.op === 'returnToHand' && steps[0].what.t === 'it' ? { op: 'delayed', when, body: { steps } }
           // Anything more is done only if one of them is there (settleExiled.ts keeps it to cards exiled right before).
           : steps.length === 0 || steps.some((x) => x.op === 'manual') || anyExiled(t, i, c)?.i !== there.i - 1 ? null

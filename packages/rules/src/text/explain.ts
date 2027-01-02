@@ -272,7 +272,7 @@ function refText(r: Ref): string {
       return 'each ' + (r.only ? filterText(r.only) : 'of those') + ' with the most votes or tied for most votes';
     case 'several': return list(r.of.map(refText), 'and');
     case 'dealt': return (r.creature ? 'a creature' : 'a permanent') + ' dealt damage this way';
-    case 'result': return 'each ' + resultNoun(r.of, r.only, false, r.card) + ' this way' + (r.yours === 'not' ? ' that another player owns' : r.yours ? ' from your graveyard' : '');
+    case 'result': return 'each ' + (r.counter === undefined ? resultNoun(r.of, r.only, false, r.card) : filterText(r.only ?? {}) + ' that had ' + article(r.counter) + ' counter put on it') + ' this way' + (r.yours === 'not' ? ' that another player owns' : r.yours ? ' from your graveyard' : '');
     // "the exiled card", "a creature card with mana value X or less exiled with ~", "the chosen creature" (CR 607.2).
     case 'linked':
       if (r.key === 'chosen') return 'the chosen creature';
@@ -310,6 +310,9 @@ function resultAmountText(of: string): string | null {
 let pendingX: Quantity | null = null;
 /** Whether the last exile spoken of was of cards in a graveyard: what was exiled "this way" is then cards, not permanents. */
 let exiledCards = false;
+/** The same for a count: "creature card put into your graveyard" where the cards of several players were moved. */
+const countedNoun = (q: Extract<Quantity, { result: unknown }>, many: boolean): string =>
+  (q.inYard === 'yours' ? cardWords({ ...q.filter, zone: undefined } as ObjectFilter, many) + ' put into your graveyard' : resultNoun(q.result, q.filter, many));
 
 /** A quantity in words, as "where X is ..." and "equal to ..." name it. */
 export function quantityText(q: Quantity): string {
@@ -401,7 +404,8 @@ export function quantityText(q: Quantity): string {
   if ('result' in q && q.types) return 'the number of card types among ' + resultNoun(q.result, q.filter, true) + ' this way';
   if ('result' in q && q.by !== undefined && q.paid && q.result === 'revealed') return "the revealed card's " + (q.by === 'manaValue' ? 'mana value' : q.by);
   if ('result' in q && q.by !== undefined) return 'the ' + (q.greatest ? 'greatest ' : 'total ') + (q.by === 'manaValue' ? 'mana value' : q.by) + (q.greatest ? ' among ' : ' of ') + resultNoun(q.result, q.filter, true) + ' this way';
-  if ('result' in q) return resultAmountText(q.result) ?? 'the number of ' + resultNoun(q.result, q.filter, true) + ' this way';
+  if ('result' in q && q.result === 'drawn' && q.filter?.controller === 'you') return 'the number of cards you drew this way';
+  if ('result' in q) return resultAmountText(q.result) ?? 'the number of ' + countedNoun(q, true) + ' this way';
   if ('timesAttacked' in q) return 'the number of times it has attacked this turn';
   if ('ofSpell' in q) return 'what that spell counts';
   if ('ofEach' in q && q.ofEach === 'manaValue') return 'its mana value';
@@ -563,10 +567,10 @@ function amountTail(q: Quantity): string {
 /** " for each creature sacrificed this way", " for each counter removed this way"; null for an amount that is not counted one by one. */
 function forEachResult(q: Extract<Quantity, { result: unknown }>): string | null {
   if (q.by !== undefined || q.types || q.mostOfOne) return null;
-  if (q.result === 'drawn') return ' for each card drawn this way';
+  if (q.result === 'drawn') return q.filter?.controller === 'you' ? ' for each card you drew this way' : ' for each card drawn this way';
   if (q.result === 'countersRemoved') return ' for each counter removed this way';
   if (resultAmountText(q.result) !== null) return null;
-  return ' for each ' + resultNoun(q.result, q.filter, false) + ' this way';
+  return ' for each ' + countedNoun(q, false) + ' this way';
 }
 
 function equalTo(q: Quantity): string | null {
