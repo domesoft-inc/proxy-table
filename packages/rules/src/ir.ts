@@ -900,6 +900,8 @@ export type StepIR =
   | { op: 'takeInitiative'; who: PlayerRef; whoRef?: Ref }
   /** Around a draw that is to be revealed: which cards were in the hand before, then the new ones are shown for as long as the effect resolves and are what "them" means (CR 701.20). */
   | { op: '_drawn'; at: 'before' | 'after' }
+  /** "Sacrifice an artifact, a creature, and a land" (a dungeon's room): a different permanent for each, chosen one after the other and sacrificed together (CR 701.21a, 609.3). */
+  | { op: '_sacrificeKinds'; kinds: CardType[] }
   /** "It becomes night" (CR 732.1). */
   | { op: 'dayNight'; is: 'day' | 'night' }
   /** "You become the monarch", "target player becomes the monarch" (CR 726.1, 726.3): the one player of who; the monarch before stops being it. */

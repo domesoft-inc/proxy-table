@@ -1800,6 +1800,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'venture': return one(s.undercity ? 'venture into Undercity' : 'venture into the dungeon');
     case 'takeInitiative': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' take' : ' takes') + ' the initiative');
     case '_drawn': return one('');
+    case '_sacrificeKinds': return one('sacrifice one each of: ' + s.kinds.join(', '));
     case 'speedUp': return one('your speed increases by 1');
     case 'dayNight': return one('it becomes ' + s.is);
     case 'becomeMonarch': return one(PLAYER_WORDS[s.who] + (s.who === 'you' ? ' become' : ' becomes') + ' the monarch');
