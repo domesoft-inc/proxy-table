@@ -1193,6 +1193,10 @@ number stops the program with a message.
 says so if that folder has no `index.html`. Files whose names start with a dot, and links that lead out of
 that folder, are not served.
 
+Through a Tailscale Funnel every player counts as the same address, so they share the two limits for one
+address. Hosting from the app raises them to 200 connections and 60 new rooms a minute; a server you start
+yourself behind a Funnel needs them raised here.
+
 An unexpected error is written in the window and the program keeps running, so games are not lost. If a
 game then misbehaves, close the window and start again.
 
