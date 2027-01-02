@@ -360,10 +360,10 @@ function earned(state: GameState, seat: Seat, kw: string, d: Derived): boolean {
 /** All there is to say of a token but which one it is and how many it stands for: two with the same are given up alike. */
 const sameToken = (state: GameState, o: GameObject, d: Derived): string =>
   JSON.stringify([{ ...o, controlSinceTurn: isSummoningSick(state, o) }, d], (k, v: unknown) => (k === 'id' || k === 'timestamp' || k === 'many' ? undefined : v));
-/** What could name one permanent among others like it, in one text to look its id up in: what is attached or paired, effects, fights, and what is on the stack or still to come. */
+/** What could name one permanent among others like it, in one text to look its id up in: what is attached or paired, effects, fights, rules of combat, and what is on the stack or still to come. */
 const namesSomewhere = (state: GameState, casting: ObjId): string =>
   JSON.stringify([state.zones.battlefield.map((id) => ({ ...findObject(state, id), id: '' })), state.zones.stack.filter((id) => id !== casting).map((id) => findObject(state, id)),
-    state.effects, state.ruleEffects, state.replacements, state.shields ?? [], state.redirects ?? [], state.delayed, state.pendingTriggers, state.turn.combat]);
+    state.effects, state.ruleEffects, state.replacements, state.shields ?? [], state.redirects ?? [], state.combatRules ?? [], state.delayed, state.pendingTriggers, state.turn.combat]);
 
 /**
  * Emerge (CR 702.119): one way for each permanent that could be sacrificed, since the sacrifice is chosen with the cost

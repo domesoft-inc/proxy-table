@@ -227,23 +227,29 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
  */
 export function sacrificeKinds(run: Run, step: StepOf<'_sacrificeKinds'>, answers: Answer[] | null): Out {
   const { state, lib, memo, you } = run;
-  /** What was chosen for each kind so far; null where there was nothing for it. */
-  const done = Array.isArray(memo.scr) ? [...(memo.scr as (ObjId | null)[])] : [];
+  const held = (memo.scr ?? null) as { done: (ObjId | null)[]; at: number } | null;
+  const mine = (): Derived[] => allChars(state, lib, 'battlefield').filter((d) => d.controller === you && !cantBeMadeToSacrifice(state, lib, d.id));
   // One out of a swarm is one permanent given up, and there may be another of it for the next kind (swarm.ts).
-  if (done.length === 0 && !answers) loosen(state, allChars(state, lib, 'battlefield').filter((d) => d.controller === you && step.kinds.some((k) => d.types.includes(k))).map((d) => d.id), step.kinds.length);
+  if (held === null && !answers) loosen(state, allChars(state, lib, 'battlefield').filter((d) => d.controller === you && step.kinds.some((k) => d.types.includes(k))).map((d) => d.id), step.kinds.length);
+  /** What was chosen for each kind so far; null where nothing is, or what was is no choice any more (a fix while another kind was asked about). */
+  const now = mine();
+  const done = step.kinds.map((k, i) => { const id = held?.done[i] ?? null; return now.some((d) => d.id === id && d.types.includes(k)) ? id : null; });
+  let at = answers && held ? held.at : null;
   for (;;) {
-    const kind = step.kinds[done.length];
+    const could = mine().filter((d) => !done.includes(d.id));
+    // The kind the answer is about, then the first that has nothing yet and something for it.
+    const i = at ?? step.kinds.findIndex((k, j) => done[j] === null && could.some((d) => d.types.includes(k)));
+    const kind = step.kinds[i];
     if (kind === undefined) break;
-    const mine = allChars(state, lib, 'battlefield').filter((d) => d.controller === you && !done.includes(d.id) && !cantBeMadeToSacrifice(state, lib, d.id));
-    const later = step.kinds.slice(done.length + 1);
-    const from = mine.filter((d) => d.types.includes(kind));
-    const filled = (without: ObjId | null): number => mostOfKinds(later, mine.filter((d) => d.id !== without).map((d) => later.map((k) => d.types.includes(k))));
+    const later = step.kinds.filter((_k, j) => j !== i && done[j] === null);
+    const from = could.filter((d) => d.types.includes(kind));
+    const filled = (without: ObjId | null): number => mostOfKinds(later, could.filter((d) => d.id !== without).map((d) => later.map((k) => d.types.includes(k))));
     const rest = from.map((d) => filled(d.id));
     const most = Math.max(...rest);
-    const options = from.filter((_d, i) => rest[i] === most).map((d) => d.id);
-    const said = chosenOf(answers, 0)[0];
-    if (answers || options.length < 2) { done.push(said !== undefined && options.includes(said) ? said : options[0] ?? null); answers = null; continue; }
-    memo.scr = done;
+    const options = from.filter((_d, j) => rest[j] === most).map((d) => d.id);
+    const said = at === null ? undefined : chosenOf(answers, 0)[0];
+    if (at !== null || options.length < 2) { done[i] = said !== undefined && options.includes(said) ? said : options[0] ?? null; at = null; continue; }
+    memo.scr = { done, at: i };
     return askFor(run, makePrompt(state, {
       seat: you, for: run.obj.id, title: 'choosing what to sacrifice',
       body: { k: 'chooseObjects', from: options, min: 1, max: 1, text: 'Sacrifice one of these for the ' + kind + '.' },

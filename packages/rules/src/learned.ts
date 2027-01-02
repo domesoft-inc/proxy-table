@@ -4,27 +4,25 @@
 // be looked at (CR 401.5), hands that are now revealed. This compares what each seat knew before and after.
 import { whileAsking } from './asking.js';
 import type { CardLibrary } from './library.js';
-import { HIDDEN_ZONES, type GameState, type ObjId, type Seat } from './state.js';
+import { HIDDEN_ZONES, type GameState, type Seat } from './state.js';
 import { canSeePart, seesHere } from './view.js';
 
-/** Where a card is, and whether it is still hidden there: in a hand or a library, or face down. */
-interface Place { id: ObjId; hidden: boolean }
-
-/** The physical cards on the table (a token by its id), and those of them this seat may know. */
-function cardsOf(state: GameState, lib: CardLibrary, seat: Seat): { all: Map<string, Place>; known: Set<string> } {
+/** The physical cards on the table (a token by its id), each with whether it is hidden where it is (in a hand or a library, or face down), and those of them this seat may know. */
+function cardsOf(state: GameState, lib: CardLibrary, seat: Seat): { all: Map<string, boolean>; known: Set<string> } {
   return whileAsking(state, lib, () => {
-    const all = new Map<string, Place>();
+    const all = new Map<string, boolean>();
     const known = new Set<string>();
     const sees = seesHere(state, lib, seat);
     for (const obj of Object.values(state.objects)) {
       const may = sees(obj);
       const key = obj.card ?? obj.id;
-      all.set(key, { id: obj.id, hidden: obj.status.faceDown || HIDDEN_ZONES.includes(obj.zone) });
+      all.set(key, obj.status.faceDown || HIDDEN_ZONES.includes(obj.zone));
       if (may) known.add(key);
       for (const part of obj.pile ?? []) {
-        if (part.card === null) continue;
-        if (part.card !== key) all.set(part.card, { id: obj.id, hidden: part.faceDown === true });
-        if (canSeePart(state, obj, part, seat, may)) known.add(part.card);
+        // (A token under it has no card to go by: it is known by the permanent and by when it came there.)
+        const under = part.card ?? obj.id + '/' + part.nth;
+        if (under !== key) all.set(under, part.faceDown === true);
+        if (canSeePart(state, obj, part, seat, may)) known.add(under);
       }
     }
     return { all, known };
@@ -33,7 +31,7 @@ function cardsOf(state: GameState, lib: CardLibrary, seat: Seat): { all: Map<str
 
 /**
  * Whether, between the two states, somebody came to know a hidden card. One that by knew and showed by moving it
- * (as a spell, a land, a discard) does not count: a spell cast by mistake can be taken back. One that stays where it is, hidden from others, does.
+ * to where all see it (as a spell, a land, a discard) does not count: a spell cast by mistake can be taken back. One that is still hidden there does, for who may look at it all the same.
  * by null: nobody in particular did it, so every card learned counts.
  */
 export function learnedHidden(before: GameState, after: GameState, lib: CardLibrary, by: Seat | null): boolean {
@@ -42,10 +40,8 @@ export function learnedHidden(before: GameState, after: GameState, lib: CardLibr
     const now = cardsOf(after, lib, seat);
     const then = seat === by && had ? had : cardsOf(before, lib, seat);
     for (const key of now.known) {
-      const was = then.all.get(key);
-      if (!was || then.known.has(key)) continue;
-      const is = now.all.get(key) as Place;
-      if (!had?.known.has(key) || (is.hidden && is.id === was.id)) return true;
+      if (!then.all.has(key) || then.known.has(key)) continue;
+      if (!had?.known.has(key) || now.all.get(key)) return true;
     }
   }
   return false;

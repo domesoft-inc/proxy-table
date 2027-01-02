@@ -250,10 +250,13 @@ const mustAttack = (state: GameState, b: Board, rb: RuleBoard, options: readonly
 /**
  * The same, with how many requirements they obey between them, and how many each creature that must attack would (weight). One that
  * can only attack alone is asked for when it obeys more by itself than all the others can together (CR 506.5, 508.1d); alone: there is such a one.
+ * As something must attack then, "all creatures that opponent controls attack if able" is one requirement more on each, also on those nothing else tells to.
  */
 function mostObeyed(state: GameState, b: Board, rb: RuleBoard, options: readonly AttackOption[]): { must: ObjId[]; most: number; weight: (id: ObjId) => number; alone: boolean } {
-  const all = eachMustAttack(state, b, rb, options);
-  const weights = new Map(all.map((id) => [id, forEach(Math.max(1, requirementsOn(state, b, rb, options.find((o) => o.id === id))), at(b, id))]));
+  const told = eachMustAttack(state, b, rb, options);
+  const together = told.some((id) => solo0(state, b, rb, [id]) !== undefined) && attacksTogether(state, rb);
+  const all = together ? eachMustAttack(state, b, rb, options, true) : told;
+  const weights = new Map(all.map((id) => [id, forEach(Math.max(1, Number(together) + requirementsOn(state, b, rb, options.find((o) => o.id === id))), at(b, id))]));
   const weight = (id: ObjId): number => weights.get(id) ?? 0;
   const size = (id: ObjId): number => howMany(at(b, id));
   const obeyed = (ids: readonly ObjId[]): number => mostForced(rb, options, ids, weight, size).reduce((n, a) => n + weight(a.id), 0);
@@ -394,12 +397,13 @@ const sameCost = (a: CostIR | null, b: CostIR | null): boolean => JSON.stringify
  * Asks for the cost of a declaration (CR 508.1h, 509.1e) through the pay prompt. The default pays
  * the proposed plan, as for any payment; with no way to pay it takes the declaration back, so a
  * default is always a legal answer and nobody is left in a payment they cannot make.
+ * seen: the game as it is when it is paid (withTapped).
  */
-function askDeclarationCost(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, declaring: 'attack' | 'block', exclude: ObjId[], back: Parameters<typeof ask>[2]): void {
-  const plan = planDeclarationPayment(state, lib, seat, cost, exclude);
+function askDeclarationCost(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, declaring: 'attack' | 'block', exclude: ObjId[], back: Parameters<typeof ask>[2], seen: GameState = state): void {
+  const plan = planDeclarationPayment(seen, lib, seat, cost, exclude);
   const prompt = makePrompt(state, {
     seat, title: declaring === 'attack' ? 'paying to attack' : 'paying to block',
-    body: { k: 'pay', cost, plan, declaring, ...planTakes(state, lib, plan) },
+    body: { k: 'pay', cost, plan, declaring, ...planTakes(seen, lib, plan) },
     default: plan ? { k: 'pay', plan } : { k: 'pay', plan: null, back: true },
   });
   ask(state, prompt, back);
@@ -630,7 +634,7 @@ export const declareAttackers: CombatModule['declareAttackers'] = (state, lib, t
       declareThese(state, lib, attacks, chosen, enlisted);
       return;
     }
-    askDeclarationCost(state, lib, state.turn.active, cost, 'attack', exclude, { k: 'declareAttackers', stage: 2, memo: { ...memo, given } });
+    askDeclarationCost(state, lib, state.turn.active, cost, 'attack', exclude, { k: 'declareAttackers', stage: 2, memo: { ...memo, given } }, withTapped(state, lib, attacks));
   };
   const held = heldAttacks(task.memo);
   if (held !== null) {

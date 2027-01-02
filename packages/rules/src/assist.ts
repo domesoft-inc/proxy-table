@@ -36,11 +36,11 @@ function couldGive(state: GameState, lib: CardLibrary, seat: Seat, limit: number
 }
 
 /** The most another player could pay for this spell, as payers of {1} each (convoke.ts): for the question whether it could be cast at all, and how large X may be. */
-export function assistPayers(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, x: number): { id: ObjId; colors: [] }[] {
+export function assistPayers(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, x: number): { id: ObjId; colors: []; off: true }[] {
   const limit = assistLimit(d, x);
   if (limit === 0) return [];
   const most = Math.max(0, ...opponentsOf(state, seat).map((s) => couldGive(state, lib, s, limit)));
-  return Array.from({ length: most }, (_x, i) => ({ id: 'assist' + i, colors: [] }));
+  return Array.from({ length: most }, (_x, i) => ({ id: 'assist' + i, colors: [], off: true }));
 }
 
 const genericIn = (mana: readonly CostSymbol[]): number => mana.reduce((n, s) => n + (s.kind === 'generic' ? s.n : 0), 0);

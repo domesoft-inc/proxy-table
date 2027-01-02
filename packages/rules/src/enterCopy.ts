@@ -42,7 +42,7 @@ function models(state: GameState, lib: CardLibrary, c: AsCopy, seat: number, sel
 }
 
 /** An effect of another permanent by which this one enters as a copy, and what it is then a copy of. */
-interface Imposed { c: AsCopy; model: ObjId }
+interface Imposed { c: AsCopy; model: ObjId; /** What it says and whose it is: two with the same apply to the same. */ says: string }
 
 /** "Creatures you control enter as a copy of ~" on other permanents (CR 614.12): all that say so of this one, which enters under seat's control. */
 function imposed(state: GameState, lib: CardLibrary, obj: GameObject, seat: number, from: GameObject | null, beside: readonly ObjId[] = []): Imposed[] {
@@ -59,7 +59,7 @@ function imposed(state: GameState, lib: CardLibrary, obj: GameObject, seat: numb
       if (entryExcused(before, lib, ir.rep, from, src.controller, src.id)) continue;
       const on = findObject(state, src.id)?.attachedTo;
       const model = ir.rep.apply.fixed === 'self' ? src.id : on && 'obj' in on ? on.obj : undefined;
-      if (model !== undefined && model !== obj.id && findObject(state, model)?.zone === 'battlefield') out.push({ c: ir.rep.apply, model });
+      if (model !== undefined && model !== obj.id && findObject(state, model)?.zone === 'battlefield') out.push({ c: ir.rep.apply, model, says: JSON.stringify([ir.rep, src.controller, model]) });
     }
   }
   return out;
@@ -73,6 +73,47 @@ function distinct(state: GameState, lib: CardLibrary, all: readonly Imposed[]): 
     const key = JSON.stringify([c, of ? copiableValuesOf(state, lib, of) : model]);
     return !seen.has(key) && seen.add(key) !== undefined;
   });
+}
+
+/** More effects than this on one permanent are not put in order: any of them may then be the last. */
+const MAX_IN_ORDER = 6;
+
+/**
+ * The effects that can be the last to apply (CR 616.1): each applies once, and after each it is asked again which of the
+ * others still do (CR 616.1f), since a copy is no Elf where the model is none. What one makes of it is a whole copy, so what
+ * applies next depends only on the one before. from: those that apply to it as it is.
+ */
+function lastOnes(state: GameState, lib: CardLibrary, obj: GameObject, from: readonly Imposed[], spell: GameObject | null, beside: readonly ObjId[]): Imposed[] {
+  const once = (all: readonly Imposed[]): Imposed[] => all.filter((x, i) => all.findIndex((y) => y.says === x.says) === i);
+  const first = once(from);
+  if (first.length === 0 || first.length > MAX_IN_ORDER) return distinct(state, lib, first);
+  const after = new Map<string, Imposed[]>();
+  const next = (x: Imposed): Imposed[] => {
+    const known = after.get(x.says);
+    if (known) return known;
+    const trial = clone(state);
+    const copy = findObject(trial, obj.id);
+    let then: Imposed[] = [];
+    if (copy) {
+      become(trial, lib, copy, x.model, x.c);
+      then = once(imposed(trial, lib, copy, copy.controller, spell && { ...copy, stack: spell.stack }, beside));
+    }
+    after.set(x.says, then);
+    return then;
+  };
+  const last = new Map<string, Imposed>();
+  const seen = new Set<string>();
+  const go = (x: Imposed, before: readonly string[]): void => {
+    const applied = [...before, x.says].sort();
+    const at = JSON.stringify([applied, x.says]);
+    if (seen.has(at)) return;
+    seen.add(at);
+    const open = next(x).filter((y) => !applied.includes(y.says));
+    if (open.length === 0) last.set(x.says, x);
+    for (const y of open) go(y, applied);
+  };
+  for (const x of first) go(x, []);
+  return distinct(state, lib, [...last.values()]);
 }
 
 /** What an effect says of the next ones to enter this turn: the first such effect that is still waiting, or was met by what enters with this one. */
@@ -165,7 +206,7 @@ export function runEnterCopy(state: GameState, lib: CardLibrary, t: Task, enter:
   const from = memo.stack === null ? null : { ...obj, stack: memo.stack as StackData };
   const c = copyAbility(d, applies(without(state, [obj.id, ...beside]), lib, d.controller, from));
   // What such a permanent says comes last, whatever it could have chosen: as a copy it is one of those too.
-  const forced = answer === undefined || t.memo.imposed === true ? distinct(state, lib, imposed(state, lib, obj, obj.controller, from, beside)) : [];
+  const forced = answer === undefined || t.memo.imposed === true ? lastOnes(state, lib, obj, imposed(state, lib, obj, obj.controller, from, beside), from, beside) : [];
   const [only] = forced;
   if (only) {
     // Several: its controller says in which order they apply (CR 616.1), and it stays what the last of them makes of it.
