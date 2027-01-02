@@ -8,7 +8,7 @@ export { ANVIL, JACKPOTS, OGRE_CELLS, OGRE_REELS, OGRE_ROWS, OGRE_SYMBOLS, OGRE_
 export { PEGS, PLINKO, PLINKO_FRAME_S, PLINKO_PAYS, PLINKO_SLOTS, type BallAt, type Drop } from './plinko.js';
 export { MARKETS, TRAITS, WAGER_STATS, lifeRanges, marketOf, rangesFor, type Market, type MarketGroup, type Range, type Theme, type Trait, type WagerStat } from './markets.js';
 export { CURVE, SCOUT_LETTERS, noForm, normalizeScout, scoutDeck, scoutForm, wagerStats, type DeckScout, type FormScout, type PlayedGame, type Scout, type ScoutCard } from './scout.js';
-export { BOOKIE_ZONE_MS, PARLAY, PARLAY_LEGS, WAGERS_OPEN, chance, clash, describePick, describeWager, legOf, quoteParlay, seenFor, sayTimes, specials, timesFor, unhinged, won as wagerWon, type GameFacts, type Leg, type OddsAsk, type Pick as WagerPick, type Quote, type Special, type TableAsk, type Wager } from './wagers.js';
+export { BOOKIE_ZONE_MS, MOST_TIMES, PARLAY, PARLAY_LEGS, WAGERS_OPEN, chance, clash, describePick, describeWager, legOf, quoteParlay, seenFor, sayTimes, specials, timesFor, unhinged, won as wagerWon, type GameFacts, type Leg, type OddsAsk, type Pick as WagerPick, type Quote, type Special, type TableAsk, type Wager } from './wagers.js';
 export { MARBLE_LENGTHS, MOST_MARBLES, marbleLength, marbleBet, marblePays, type MarbleLength, type MarbleRace } from './marbles.js';
 export { MINE_SIZES, around, layField, sweep, type MineField, type MineSize } from './mines.js';
 export { CARDS_KEPT, ITEM_CHANCE, MAX_DROPS, MONEY_CHANCE, SCORE_PER_CARD, SCRATCH_THEMES, SCRATCH_TIERS, THEMED_CHANCE, dropCard, type Prize, type ScratchCard, type ScratchTheme } from './scratch.js';

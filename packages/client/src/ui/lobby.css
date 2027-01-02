@@ -383,6 +383,7 @@
 /* From harmless to vile, the redder the worse; the number says it too. */
 .ptl .ptl-tag.evil { max-width: 100%; white-space: normal; text-align: center; color: #b9a3e6; border-color: #b9a3e673; background: #b9a3e61a; }
 .ptl .ptl-tag.evil:is([data-evil='5'], [data-evil='6'], [data-evil='7'], [data-evil='8'], [data-evil='9']) { color: #f08aa0; border-color: #f08aa073; background: #f08aa01a; }
+.ptl .ptl-tag.streak { color: #ffb45c; border-color: #ffb45c80; background: #ff7a1a24; }
 .ptl .ptl-tag.bot { color: var(--pt-accent-2, #62b2ea); border-color: currentColor; }
 .ptl .ptl-bots { display: grid; gap: 12px; }
 .ptl .ptl-bot { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--pt-border, #333c4e); border-radius: 10px; }
