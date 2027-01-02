@@ -15,7 +15,7 @@ import { exert } from './exert.js';
 import { NO_ENERGY, energyOf, payEnergy } from './energy.js';
 import { emit } from './events.js';
 import { noteActed } from './effects/acted.js';
-import type { AbilityOf, AbilitySort, CostIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
+import type { AbilityOf, CostIR, CostPart, ObjectFilter, Quantity, RuleModIR } from './ir.js';
 import { namesObjects } from './ir.js';
 import { canUnattach, unattach } from './unattach.js';
 import { alikeOnes, goTogether, TOGETHER, UNLIKE } from './landTypes.js';
@@ -674,12 +674,6 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
   if (part.alike && typeof part.n === 'number') return alikeOnes(state, lib, fit, part.n, part.alike).able;
   return part.top ? fit.slice(-(typeof part.n === 'number' ? Math.max(1, part.n) : 1)) : fit;
 }
-
-/** These, a swarm as often as it has tokens to choose from (swarm.ts), up to n: so many are taken out of it before the question (runTask). */
-const apiece = (state: GameState, ids: readonly ObjId[], n: number): ObjId[] => ids.flatMap((id) => {
-  const many = howMany(findObject(state, id));
-  return many === 1 ? [id] : Array.from({ length: Math.max(1, Math.min(many, n, MAX_BATTLEFIELD)) }, () => id);
-});
 
 /** How many permanents or cards these are (swarm.ts). */
 const sized = (state: GameState, ids: readonly ObjId[]): number => tally(ids.map((id) => findObject(state, id) ?? {}));

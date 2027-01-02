@@ -3,7 +3,6 @@
 // control would deal damage, it deals that much damage plus 1 instead". Stored in
 // state.replacements like a continuous effect; replace.ts applies them, and turn.ts ends them.
 import { newId } from '../rng.js';
-import type { Answer } from '../prompts.js';
 import type { Seat } from '../state.js';
 import { findObject, isPlaying, lifeAfter } from '../state.js';
 import { chars } from '../characteristics.js';

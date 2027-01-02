@@ -6,11 +6,11 @@ import { chars } from '../characteristics.js';
 import { clone } from '../clone.js';
 import type { AbilityIR, Quantity, Ref, StepIR, TokenSpec } from '../ir.js';
 import type { CardDef } from '../library.js';
-import { defByName, faceOf, faceValues, findDef, hasBack, printedValues } from '../library.js';
+import { defByName, faceOf, faceValues, findDef, hasBack } from '../library.js';
 import { statedToken, tokenBaseName } from '../tokenDefs.js';
 import { withExceptions } from '../copies.js';
 import { copiableValuesOf, otherFace } from '../copyValues.js';
-import type { CopiableValues, Derived, GameObject, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
+import type { CopiableValues, Derived, ObjId, Seat, StatValue, Target, TokenDef } from '../state.js';
 import { MAX_BATTLEFIELD, findObject, howMany, objectsIn, opponentsOf, readTurnLog, tally, turnLog } from '../state.js';
 import { canSwarm, CROWD, LOOSE, MAX_SWARM, standForRest } from '../swarm.js';
 import { makePrompt } from '../agenda.js';
@@ -25,9 +25,8 @@ import { SACRIFICED, announcedTargets, movedTo, MANUAL, askFor, derivedOf, objec
 import type { Answer, Prompt } from '../prompts.js';
 import { markUsed, orderPrompt, tokenPlan } from '../replace.js';
 
-/** The most tokens one instruction makes, and the most permanents the engine will fill a battlefield to (docs section 7). */
+/** The most tokens one instruction makes (docs section 7). */
 export const MAX_TOKENS = 100;
-export { MAX_BATTLEFIELD };
 
 // --- tokens ----------------------------------------------------------------------------------
 

@@ -265,9 +265,7 @@ export type AbilityIR = { conf: Confidence; span: Span; why?: string;
       /** Where it triggers from, like an activated ability's zone (CR 113.6): the battlefield when absent; 'graveyard' for "return ~ from your graveyard" on an event that is not about the card itself; 'command' for a commander's ability that works from the command zone (CR 903). */
       zone?: ZoneName;
       /** The zones it works in besides zone: "if ~ is in the command zone or on the battlefield" is zone 'command' with alsoIn ['battlefield'] (worksIn); being an intervening "if", it is looked at again as the ability resolves (stack.ts, CR 603.4). */
-      alsoIn?: ZoneName[];
-      /** With limit: the event uses the turn's one time up even when the intervening "if" fails ("your second main phase"). */
-      spentByEvent?: true }
+      alsoIn?: ZoneName[] }
   /**
    * A static ability (CR 113.3d, 604). zone: where it works; the battlefield when absent. alsoIn: the
    * zones it works in besides ("As long as ~ is in the command zone or on the battlefield": zone
@@ -401,9 +399,6 @@ export type Selection = { t: 'self' } | /** "Tap enchanted creature": what the s
 /** The parts that name objects to pay with. */
 export type ObjectCostPart = Extract<CostPart, { what: Selection }>;
 export const namesObjects = (p: CostPart): p is ObjectCostPart => 'what' in p;
-
-/** The cost with nothing in it (CR 118.5 is a cost of {0}, which is mana: []; this is "no cost"). */
-export const NO_COST: CostIR = { parts: [] };
 
 // ---------------------------------------------------------------------------------------------
 // Effects (CR 608.2, 610, 701)
@@ -1610,7 +1605,6 @@ export type StepIR =
   | { op: 'castSuspended' }
   /** One step the compiler could not read inside an otherwise read ability: makes it 'partial'. */
   | { op: 'manual'; text: string };
-export type StepOp = StepIR['op'];
 
 /** One part of a 'become' instruction: a characteristic change and the layer it belongs to (CR 613.1). */
 export interface BecomeMod { layer: Layer; modify: Modification;

@@ -7,7 +7,7 @@
 // for a later eachDoes. What all of them did together is one "this way" afterwards (results.ts).
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
-import type { EffectIR, Quantity, StepIR } from '../ir.js';
+import type { Quantity, StepIR } from '../ir.js';
 import type { Answer } from '../prompts.js';
 import { emit } from '../events.js';
 import type { ObjId, Seat } from '../state.js';

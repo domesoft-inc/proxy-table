@@ -3227,5 +3227,3 @@ export function effectBody(text: string, toks: readonly Token[], given: ParseCtx
   if (out.steps[0]?.op === 'aim' && !ownGraveyardCard(out.steps[0].what) && !(out.steps[0].what.t === 'target' && out.steps[0].what.req.filter?.linkedTo === 'exiled') && out.steps.some((s) => s.op === 'mayCast')) return { steps: [{ op: 'manual', text: sliceText(text, toks, from, to) }] };
   return out;
 }
-
-export type { Duration };

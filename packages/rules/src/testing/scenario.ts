@@ -99,8 +99,7 @@ export function asCommander(card: CardSpec): CardSpec {
   return { ...card, commander: true };
 }
 
-const BASIC_NAMES = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] as const;
-export type BasicLandType = (typeof BASIC_NAMES)[number];
+export type BasicLandType = 'Plains' | 'Island' | 'Swamp' | 'Mountain' | 'Forest';
 
 /**
  * A basic land: basic('Forest'). It carries no ability as data: its mana ability is intrinsic

@@ -238,11 +238,6 @@ function playerMatches(who: string, controller: Seat, seat: Seat): boolean {
 /** Of "the chosen player's maximum hand size": chosen as the source entered (CR 607.2d). */
 const chosenOne = (state: GameState, source: ObjId, seat: Seat): boolean => chosenFor(state, source).player === seat;
 
-/** Whether a seat may play the card from exile by a resolved effect ("you may play it this turn"). */
-export function mayPlayFromExile(state: GameState, seat: Seat, id: ObjId): boolean {
-  return state.ruleEffects.some((e) => e.rule === 'mayPlay' && e.controller === seat && e.objs.includes(id));
-}
-
 // ---------------------------------------------------------------------------------------------
 // Protection, hexproof, shroud (CR 702.16, 702.11, 702.18)
 // ---------------------------------------------------------------------------------------------

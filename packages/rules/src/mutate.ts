@@ -17,7 +17,7 @@ import { MUTATE_TITLE } from './promptTitles.js';
 import { carryToPermanent } from './spellEffects.js';
 import { hasteThisTurn, gainsFrom } from './suspend.js';
 import { costText } from './text/explain.js';
-import type { CastWay, GameObject, GameState, ObjId, Task } from './state.js';
+import type { CastWay, GameObject, GameState, Task } from './state.js';
 import { findObject } from './state.js';
 
 /** The way of a spell cast for its mutate cost (StackData.way). */

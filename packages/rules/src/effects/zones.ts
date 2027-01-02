@@ -1,7 +1,7 @@
 // Moving permanents and cards: destroy, exile, sacrifice, return to hand, put somewhere (CR 701.8,
 // 701.21, 400).
 import { chooseAttacked, enterAttacking } from './attackWhat.js';
-import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
+import { randomizeBottom } from './looks.js';
 import { noteBend } from '../bends.js';
 import { makePrompt } from '../agenda.js';
 import type { CardType, Derived } from '../state.js';
@@ -9,13 +9,10 @@ import { allChars, chars, controllerOf } from '../characteristics.js';
 import type { ObjectFilter, Ref, StepIR } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
-import { clone } from '../clone.js';
-import { defenderFor } from '../combat.js';
-import { emit } from '../events.js';
 import type { GameObject, MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeMadeToSacrifice } from '../playerRules.js';
 import { grantCast } from '../castWays.js';
-import { apnapOrder, findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf, tally } from '../state.js';
+import { findObject, getObject, hasKeyword, isPlaying, isToken, tally } from '../state.js';
 import { newId } from '../rng.js';
 import { drawAtRandom } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';

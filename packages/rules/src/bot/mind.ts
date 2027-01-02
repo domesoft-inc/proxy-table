@@ -10,10 +10,10 @@ import type { ActionHint, ObjectView, SeatView } from '../contracts.js';
 import type { Answer, Prompt } from '../prompts.js';
 import { LAND_SUBTYPES } from '../ir.js';
 import { isAnswerShape } from '../prompts.js';
-import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
+import type { ObjId, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
-import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
+import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
 import { CIPHER_TITLE, ENLIST_TITLE, FRIEND_TITLE, NO_TARGET_NOTE, PICK_TITLE, PILE_TITLE, RESELECT_TITLE, ASSIST_AMOUNT_TITLE, ASSIST_TITLE, COIN_TITLE, COINS_TITLE, FLIP_ON_TITLE, SEPARATE_TITLE, SHOW_FOR_COUNTERS_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, MUTATE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE, PILE_ORDER_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
@@ -891,7 +891,3 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   }
   return { k: 'chooseObjects', objs: order.slice(0, Math.max(b.min, Math.min(n, b.from.length))) };
 }
-
-/** A few words on what a card is, for whoever writes its lines. */
-export const nameOf = name;
-export type { Seat };

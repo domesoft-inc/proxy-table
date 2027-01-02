@@ -30,7 +30,7 @@ import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, CopiableValues, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
 import { apnapOrder, partOf, phaseOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, nextSeat, opponentsOf, happened, differentNames, mostOfAName, stamp, tally, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
-import { castsOfThis, commanderCasts, devotion, greatestCommander } from '../statics.js';
+import { castsOfThis, commanderCasts, greatestCommander } from '../statics.js';
 import { castTypes, PERMANENT_TYPES } from '../kinds.js';
 import { howManyDevoured, mostOfOneType } from '../creatureTypes.js';
 import { attackedThisCombat, beganNumber } from '../turnFacts.js';

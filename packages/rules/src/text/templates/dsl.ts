@@ -81,5 +81,3 @@ export function compilePattern(pattern: string): P<Slots> {
 export function specificity(pattern: string): number {
   return pattern.replace(/\{[^}]*\}/g, ' ').replace(/[[\]()|]/g, ' ').split(/\s+/).filter((w) => w !== '').length;
 }
-
-export { number };

@@ -76,6 +76,3 @@ export const PLAYER_WORDS: Readonly<Record<PlayerRef, string>> = {
   controllerOfSource: "that source's controller", opponentsWhoCouldNot: "each opponent who can't", eachOtherOpponent: 'each other opponent', eachButControllerOfIt: 'each player other than its controller', eachButOwnerOfIt: 'each player other than its owner', eachButThatPlayer: 'each player other than that player', sourceController: "~'s controller", sourceOwner: "~'s owner", chosenPlayer: 'the chosen player',
   enchantedPlayer: 'enchanted player', otherChosen: 'the other chosen player', hostController: "enchanted permanent's controller", hostOwner: "enchanted permanent's owner", monarch: 'the monarch', giftee: 'the promised opponent', thatOrController: "that player or that permanent's controller", thosePlayers: 'each of those players', attackingOpponent: 'each opponent attacking that player',
 };
-
-/** True for players named in the third person singular ("each opponent loses", "you lose"). */
-export const isThirdPerson = (p: PlayerRef): boolean => p !== 'you';

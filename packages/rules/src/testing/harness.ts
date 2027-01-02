@@ -12,7 +12,6 @@ import type { GameEvent } from '../events.js';
 import type { AbilityIR, CostIR, KeywordId } from '../ir.js';
 import { keywordAbility } from '../ir.js';
 import type { CardLibrary } from '../library.js';
-import { getDef } from '../library.js';
 import { isAnswerShape } from '../prompts.js';
 import { newId, newObjId } from '../rng.js';
 import type { GameState, ObjId, Seat, StackData, StopPrefs } from '../state.js';
@@ -81,15 +80,6 @@ export function driver(table: Table) {
   return d;
 }
 
-/** The object a card or token became, by following 'zone' events from its old id. */
-export function follow(events: readonly GameEvent[], id: ObjId): ObjId | null {
-  let now: ObjId | null = id;
-  for (const ev of events) {
-    if (ev.e.k === 'zone' && ev.e.old === now) now = ev.e.new;
-  }
-  return now;
-}
-
 /** Stops in every step of every turn, so that a test passes priority by hand, one pass at a time. */
 export function stopEverywhere(): StopPrefs {
   return { ...defaultStops(), own: [...STEPS], opponents: [...STEPS] };
@@ -103,12 +93,6 @@ export function everyoneStopsEverywhere(state: GameState): void {
 /** Never stops anywhere: the seat passes whenever it may. */
 export function stopNowhere(): StopPrefs {
   return { ...defaultStops(), own: [], opponents: [], onOpponentStack: false, whenAttacked: false };
-}
-
-/** The printed name of a card or token object, for assertions. */
-export function nameOf(state: GameState, lib: CardLibrary, id: ObjId): string {
-  const obj = getObject(state, id);
-  return obj.card === null ? (obj.tokenDef?.values.name ?? '') : getDef(lib, (state.cards[obj.card] as { def: string }).def).name;
 }
 
 /** Throws unless every waiting prompt's default answer is well formed and legal (answers.validateAnswer). */
@@ -169,13 +153,4 @@ export function setKeywords(state: GameState, id: ObjId, keywords: readonly Keyw
   };
   effect({ k: 'removeAbilities', which: 'all' });
   effect({ k: 'addAbilities', abilities: keywords.map((kw) => keywordAbility(kw)) });
-}
-
-/** Sets a permanent's power and toughness for the rest of the game with a layer-7b effect. */
-export function setPT(state: GameState, id: ObjId, power: number, toughness: number): void {
-  state.effects.push({
-    id: newId(state, 'e', (x) => state.effects.some((e) => e.id === x)), layer: '7b', timestamp: stamp(state), source: null,
-    controller: getObject(state, id).controller, affected: { locked: [id] }, modify: { k: 'setPT', power, toughness }, cda: false,
-    duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved',
-  });
 }

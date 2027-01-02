@@ -18,7 +18,7 @@ import { VILLAINOUS_TITLE } from '../promptTitles.js';
 import { cantBeMadeToSacrifice, countersForbidden, lifeLocked, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
 import { seatWord } from '../turnOrder.js';
-import { apnapOrder, findObject, getObject, opponentsOf, playerOf, howMany, MAX_BATTLEFIELD, tally, zoneList } from '../state.js';
+import { apnapOrder, findObject, getObject, opponentsOf, playerOf, howMany, tally, zoneList } from '../state.js';
 import { condition } from '../triggers.js';
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';

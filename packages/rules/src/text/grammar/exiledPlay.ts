@@ -2,7 +2,7 @@
 // cards" (CR 601.3, 611.2a): the cards exiled from the top of one or of several libraries and the
 // leave to play or cast them for a while, said in any of the orders cards use. The leave is one
 // instruction with the exile (StepIR impulse), so "those cards" can only be the ones it exiled.
-import type { ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
+import type { PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, map, not, opt, punct, seq, word } from './kit.js';
 import type { Narrow } from './leaveForKind.js';

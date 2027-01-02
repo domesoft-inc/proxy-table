@@ -69,7 +69,6 @@ function traitPrinted(t: Trait, p: Printed, you: Seat): boolean {
 /** A filter against copiable values (no layers): enough for the conditions and counts of static abilities. */
 function matchesPrinted(f: ObjectFilter, p: Printed, you: Seat, source: ObjId | null, that?: Seat, all?: readonly Printed[]): boolean {
   const v = p.v;
-  const subs = v.subtypes.map((s) => s.toLowerCase());
   if (f.types && !f.types.some((t) => v.types.includes(t))) return false;
   if (f.allTypes && !f.allTypes.every((t) => v.types.includes(t))) return false;
   if (f.subtypes && !f.subtypes.some((s) => isOfSubtype(v, s, askedTypes(f)))) return false;
@@ -347,7 +346,6 @@ function quantityPrinted(state: GameState, q: Quantity, all: readonly Printed[],
   if ('cards' in q) return q.of === 'you' ? state.zones[q.cards][you]?.length ?? 0 : q.of === 'thatPlayer' && that !== undefined ? state.zones[q.cards][that]?.length ?? 0 : null;
   // "Two or more nonland permanents entered under your control this turn": what the turn's log says of them (state.ts asEntered).
   if ('turned' in q && q.who !== 'thatPlayer') {
-    const log = readTurnLog(state);
     return tally(turnedObjects(state, q.turned).filter((d) => (q.who === 'anyone' || (q.who === 'you') === (d.controller === you)) && matchesPrinted(q.filter, { obj: { id: d.id, kind: d.kind } as GameObject, v: { ...d, power: null, toughness: null } as unknown as CopiableValues, controller: d.controller }, you, source)));
   }
   if ('turnEvents' in q) return null;

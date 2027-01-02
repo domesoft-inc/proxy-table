@@ -26,7 +26,7 @@ import { cost, manaRun } from './cost.js';
 import { addNot, filterPhrase, sortFilter } from './filter.js';
 import { oneExiled } from './linked.js';
 import type { KeywordRead } from './keyword.js';
-import { forEach, withForEach, amount, equalTo, quantityPhrase } from './quantity.js';
+import { forEach, withForEach, amount, equalTo } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
 import { aimedCard, objectRef, target } from './target.js';

@@ -35,7 +35,7 @@ import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
-import { isEquip, manaSources, manaSourcesDetailed, paidManaSources, sickForTap, slowMana, xManaSources } from './mana.js';
+import { manaSources, manaSourcesDetailed, paidManaSources, sickForTap, slowMana, xManaSources } from './mana.js';
 import { addsMana } from './text/grammar/addsMana.js';
 import { lifeBarred, activateForbidden, castForbidden, xAllowed, enterForbidden, ignoresHexproof, objectCant, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
@@ -45,8 +45,8 @@ import { manaSpentTriggers } from './spentRiders.js';
 import { extraLandDrops, ruleBoard, untargetable, withOneBoard } from './rules.js';
 import type { CardType, CastStage, CastWay, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task, ZoneName } from './state.js';
 import {
-  cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
-  permanentsOf, playerOf, sameTarget, readTurnLog, tally, task, turnLog,
+  cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, livingSeats, makeMoveRequest, makeStackData, objectsIn,
+  playerOf, sameTarget, readTurnLog, tally, task, turnLog,
 } from './state.js';
 import { ownWords } from './ownWords.js';
 import { costText, effectText } from './text/explain.js';
@@ -1659,7 +1659,6 @@ const compare = (a: number | null, [cmp, b]: [Comparison, number]): boolean => {
 
 /** Whether an object (as chars() gives it) fits a filter, for the player "you" and the source of the ability. */
 export function matchesFilter(state: GameState, d: Derived, f: ObjectFilter, you: Seat, source: ObjId | null, env?: FilterEnv): boolean {
-  const lower = (list: readonly string[]): string[] => list.map((s) => s.toLowerCase());
   if (d.zone === 'stack' && !kindOnStack(state, f, d)) return false;
   if (f.types && !f.types.some((x) => d.types.includes(x))) return false;
   if (f.allTypes && !f.allTypes.every((x) => d.types.includes(x))) return false;

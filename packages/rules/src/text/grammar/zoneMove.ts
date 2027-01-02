@@ -4,7 +4,7 @@
 import type { ObjectFilter, PlayerRef, Ref, StepIR } from '../../ir.js';
 import { SAME_AIM } from '../../ir.js';
 import type { P } from './kit.js';
-import { ahead, alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { amount, count, forEach } from './quantity.js';
 import { counterKind } from './counterWords.js';

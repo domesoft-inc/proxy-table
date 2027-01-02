@@ -158,10 +158,6 @@ function chooser(ps: readonly P<unknown>[]): (tk: Token | undefined) => readonly
   };
 }
 
-/** Succeeds with v without reading anything. */
-export const pure = <T>(v: T): P<T> => starting((_t, i) => ({ v, i }), READS_NOTHING);
-export const fail: P<never> = starting(() => null, startsWith());
-
 /** One word, any of the given spellings (lower case). Number words match too ("one"). */
 export function word(...alts: string[]): P<string> {
   return starting((t, i) => {

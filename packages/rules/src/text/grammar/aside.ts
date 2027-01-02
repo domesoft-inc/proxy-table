@@ -7,7 +7,7 @@
 import type { ConditionIR, ObjectFilter, PlayerRef, Quantity, Ref, StepIR } from '../../ir.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import type { P } from './kit.js';
-import { lazy, alt, ahead, lit, longest, map, not, number, opt, punct, seq, word } from './kit.js';
+import { alt, ahead, lit, longest, map, not, number, opt, punct, seq, word } from './kit.js';
 import { aimedThere, target } from './target.js';
 import { cardOnly, untilWhat } from './library.js';
 import { unlikeSpells } from './digs.js';

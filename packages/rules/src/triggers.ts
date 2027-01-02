@@ -26,7 +26,7 @@ import { ask, makePrompt, pushTask, takeAnswer, takeAnswers } from './agenda.js'
 import { nextAim, opponentAims, takeAim } from './aims.js';
 import type { FilterEnv } from './filterMore.js';
 import { countersOf, hasMore, matchesMore, mostOfOpponent, statFor } from './filterMore.js';
-import { announceTargets, effectSteps, enoughModes, markDeadModes, modalMax, modeTexts, namedReqs, spokenPlayer, suggestedModes, targetCandidates, targetReqs } from './casting.js';
+import { announceTargets, effectSteps, enoughModes, markDeadModes, modalMax, modeTexts, namedReqs, spokenPlayer, suggestedModes, targetCandidates } from './casting.js';
 import * as characteristics from './characteristics.js';
 import { namedWords } from './ownWords.js';
 import { ENLISTED } from './enlist.js';
@@ -53,7 +53,7 @@ import { addShares, doing, doneForAll, forEach, loosenTargets, OF_SUBJECT, onlyT
 import { commanderColors } from './commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from './statics.js';
 import {
-  apnapOrder, countersOn, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
+  apnapOrder, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, makeMoveRequest, playerOf,
 } from './state.js';
 import { ownedTogether } from './meld.js';
 import { newId, nextInt } from './rng.js';
@@ -2025,10 +2025,7 @@ export const collect: TriggersModule['collect'] = (state, lib) => {
             const about = fact.player ?? playerOfEvent(fact.bindings, fact.subject ?? undefined);
             const seen: Ctx = { ...ctx, paid: paid ?? 0, /* A permanent that was not cast has X = 0 (CR 107.3m). */ ...(fact.x === undefined && fact.ev !== 'enters' ? {} : { x: fact.x ?? 0 }), /* "Whenever ~ deals damage to a creature, if that creature ...": what was dealt it, as the effect's "it" is. */ it: fact.ev === 'dealsDamage' && when.victim && fact.victim ? fact.victim : fact.subject, ...(about === undefined ? {} : { player: about, that: about }), ...(def && 'player' in def ? { defender: def.player } : {}), ...(fact.ev === 'cast' ? { mana: fact.mana ?? 0 } : {}) };
             const holds = condition(state, lib, ir.ifCond, seen);
-            if (holds === false) {
-              if (limited && ir.spentByEvent) for (const id of allOf(c.d.id)) if (!isUsed(id)) findObject(state, id)?.usedAbilities.push(index);
-              return;
-            }
+            if (holds === false) return;
             if (holds === null) confidence = minConfidence(confidence, 'partial');
             // "if a creature you control dealt combat damage to a player this turn, ... that player ...":
             // the one player it was; with several, or none known, who is meant is the controller's to say.

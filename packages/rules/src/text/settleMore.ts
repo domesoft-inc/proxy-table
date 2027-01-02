@@ -526,6 +526,3 @@ function settleFields<T extends { kind: string }>(read: T, text: string): T | nu
 }
 
 const ASKED = ['counters', 'damaged', 'colorCount', 'anyOf', 'attached', 'enteredThisTurn'] as const;
-
-/** For tests: whether a filter uses any of the fields this file settles. */
-export const usesMore = (f: ObjectFilter): boolean => moreFields({ f }).size > 0;

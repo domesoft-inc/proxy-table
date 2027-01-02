@@ -11,8 +11,6 @@ import { ahead, alt, lit, map, number, opt, seq, tok, word } from './kit.js';
 import { colorWord } from './vocab.js';
 import { filterPhrase } from './filter.js';
 
-type Spent = Extract<Quantity, { spent: unknown }>;
-
 /** One mana symbol that names a type of mana: {W}, {U}, {B}, {R}, {G} or {C}. */
 const manaType: P<Color | 'C' | 'snow'> = (t, i, c) => symbolType(t, i, c) ?? wordType(t, i, c);
 /** "Red mana", "snow mana" and {S} (CR 107.4h): the mana a snow permanent made. */
