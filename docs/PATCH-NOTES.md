@@ -12,6 +12,12 @@ The app shows these to players after an update. Add a note with one command, not
 
 ## Next version
 
+### Fixed
+
+- **Creatures with no abilities:** Cards that ask for a creature with no abilities, or count them, now see the abilities other cards give or take away.
+
+## 0.1.28
+
 ### Better
 
 - **More cards play themselves:** Fourteen more cards work in rules games, such as ones that swap life totals or give each opponent a different creature.
@@ -19,7 +25,6 @@ The app shows these to players after an update. Add a note with one command, not
 ### Fixed
 
 - **Planeswalker conditions:** In rules games, a planeswalker's "Activate only if" now has to be true before the ability can be used.
-- **Creatures with no abilities:** Cards that ask for a creature with no abilities, or count them, now see the abilities other cards give or take away.
 
 ## 0.1.27
 
