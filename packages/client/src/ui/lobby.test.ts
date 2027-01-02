@@ -1,7 +1,7 @@
 // The lobby's screen changes: the room list, creating, joining and watching a room, a refusal, a lost
 // seat, leaving and coming back. The server is a fake socket: the first one is the room list's, the
 // next the room's.
-import type { RoomSummary, ServerMsg } from '@proxytable/shared';
+import { APP_VERSION, type RoomSummary, type ServerMsg } from '@proxytable/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CardIndex } from '../data/cardIndex.js';
 import { asElement, asFake, FakeElement, type FakeText } from '../testing/fakeDom.js';
@@ -107,6 +107,22 @@ async function reconnect(key: string): Promise<void> {
   socket().receive({ t: 'seat', seatKey: key, seat: 0, room: 'QWER' });
   socket().receive({ t: 'state', view: lobbyView() });
 }
+
+describe('a game server of another version', () => {
+  const text = (el: FakeElement): string => (el.hidden ? '' : el.childNodes.map((n) => (n instanceof FakeElement ? text(n) : (n as FakeText).data)).join(''));
+  it.each([
+    ['one that does not say', undefined, true],
+    ['an older one', '0.1.3', true],
+    ['the same', APP_VERSION, false],
+    ['a newer one', '99.0.0', false],
+  ])('%s: the player is told when what is new may be missing', async (_name, version, told) => {
+    const ws = await createRoom();
+    ws.receive({ t: 'seat', seatKey: 'key-1', seat: 0, room: 'QWER' });
+    ws.receive({ t: 'room', ...(version ? { version } : {}), id: 'QWER', name: "Ann's room", mode: 'rules', spectators: 0 });
+    ws.receive({ t: 'state', view: lobbyView() });
+    expect(text(root).includes('hosted on an older version')).toBe(told);
+  });
+});
 
 describe('the desktop app, which nobody serves', () => {
   const desktopLobby = (saved?: string, hosts: string[] = []) => {

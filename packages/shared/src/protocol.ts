@@ -477,9 +477,10 @@ export type ServerMsg =
    * player's mouse, when that is another number: players who are out of a running game may too. bots: the computer players, in a
    * rules room (empty: none, but one may be added); an older server leaves it out. evil: the evil
    * scores of the decks whose players share them, and of every computer player's whose score is known (an older
-   * app that added it says none); an older server leaves it out.
+   * app that added it says none); an older server leaves it out. version: the server's (APP_VERSION), which decides what a
+   * game can do; a server up to 0.1.26 leaves it out.
    */
-  | { t: 'room'; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; watching?: number; bots?: BotInfo[]; ready?: number[]; botOptions?: BotOptions; booth?: BoothOptions; betting?: { on: boolean }; evil?: [seat: number, score: number][] }
+  | { t: 'room'; version?: string; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; watching?: number; bots?: BotInfo[]; ready?: number[]; botOptions?: BotOptions; booth?: BoothOptions; betting?: { on: boolean }; evil?: [seat: number, score: number][] }
   /** The Bookie Zone opened, changed or closed (null). ms: how long until bets close. locked, skipped: the seats that are done. */
   | { t: 'bookie'; open: { ms: number; locked: number[]; skipped: number[] } | null }
   /** While the zone is open: each seat's deck in numbers and earlier games, for the odds; null where nothing was told. */

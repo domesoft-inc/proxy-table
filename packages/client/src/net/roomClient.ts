@@ -60,6 +60,8 @@ export interface RoomClientOptions {
 
 /** What the server says about the room itself (its `room` message). */
 export interface RoomInfo {
+  /** The version of the game server; undefined from one of before it said so. */
+  version?: string | undefined;
   id: string;
   name: string;
   mode: 'manual' | 'rules';
@@ -267,7 +269,7 @@ export function createRoomClient(
       pov = message;
       changed();
     } else if (message.t === 'room') {
-      info = { id: message.id, name: message.name, mode: message.mode, spectators: message.spectators, bots: message.bots, ready: message.ready, evil: message.evil, botOptions: message.botOptions, booth: message.booth, betting: message.betting };
+      info = { version: message.version, id: message.id, name: message.name, mode: message.mode, spectators: message.spectators, bots: message.bots, ready: message.ready, evil: message.evil, botOptions: message.botOptions, booth: message.booth, betting: message.betting };
       changed();
     } else if (message.t === 'bookie') {
       zone = message.open && { until: Date.now() + message.open.ms, locked: message.open.locked, skipped: message.open.skipped };

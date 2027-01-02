@@ -3,7 +3,7 @@
 // sockets here: a Peer is anything that can be sent a ServerMsg.
 import { cleanText, seatIn } from './validate.js';
 import type { AnyClientMsg, AnyServerMsg, BotLevel, RoomMode, RoomSummary } from '@proxytable/shared';
-import { LIMITS, RULES_LIMITS, PLAYMAT_PRESETS, BOT_LINES_PER_GAME, PERSONAS, isPersona, parseBotLines, pickBack, pickLooks, type ExtraLines, type BotOptions, type Receipt, type ReceiptRow } from '@proxytable/shared';
+import { APP_VERSION, LIMITS, RULES_LIMITS, PLAYMAT_PRESETS, BOT_LINES_PER_GAME, PERSONAS, isPersona, parseBotLines, pickBack, pickLooks, type ExtraLines, type BotOptions, type Receipt, type ReceiptRow } from '@proxytable/shared';
 import { realTimers, type TimerId, type Timers } from './clock.js';
 import type { Game } from './game.js';
 import { randomInt, randomUUID } from './ids.js';
@@ -604,7 +604,7 @@ export class Room {
    */
   private info(): { msg: AnyServerMsg; json: string } {
     const bots = this.game.mode === 'rules' ? { bots: this.bots.map(({ seat, bot }) => ({ seat, level: bot.level, quiet: bot.quiet, open: bot.open, persona: bot.persona })), botOptions: { ...this.botOptions }, booth: { ...this.booth.options } } : {};
-    const msg: AnyServerMsg = { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.spectators.size, ...(this.watchers.size === this.spectators.size ? {} : { watching: this.watchers.size }), ready: this.readySeats(), evil: this.sharedEvils(), ...bots, ...this.bookie.info };
+    const msg: AnyServerMsg = { t: 'room', version: APP_VERSION, id: this.code, name: this.name, mode: this.game.mode, spectators: this.spectators.size, ...(this.watchers.size === this.spectators.size ? {} : { watching: this.watchers.size }), ready: this.readySeats(), evil: this.sharedEvils(), ...bots, ...this.bookie.info };
     const json = JSON.stringify(msg);
     if (this.lastInfo?.json !== json) this.lastInfo = { msg, json };
     return this.lastInfo;
