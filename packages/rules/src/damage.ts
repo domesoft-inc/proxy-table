@@ -17,7 +17,7 @@ import type { AtOnce } from './atOnce.js';
 import { runAtOnce } from './atOnce.js';
 import { ALL_OF_IT, amountShields, covers, fromChosen, plan, shieldLasts } from './shields.js';
 import type { DamagePlan, OrderAsk } from './replace.js';
-import { damagePlan, excused, orderPrompt, redirectAim, redirectEffects, redirectsFrom, sourceFits, useShieldCounter } from './replace.js';
+import { changeHit, changesBefore, damagePlan, describeEffect, excused, orderPrompt, redirectAim, redirectEffects, redirectsFrom, sourceFits, useShieldCounter } from './replace.js';
 import { gainLife } from './replaceTasks.js';
 import { hasDeathtouch, hasLifelink } from './keywords.js';
 import { matchBody } from './layers.js';
@@ -41,6 +41,8 @@ export interface Hit { src: Derived; to: Target; n: number;
   itself?: true;
   /** Where they divide their damage among several hits: which of them deal this one (the first at place at), and how much each. */
   at?: number; shares?: Share[];
+  /** The effects that changed it already, by their keys (replace.ts). */
+  changed?: string[];
   /** CR 615.12: this damage can't be prevented (prevention effects and protection do nothing to it). */
   unpreventable?: true;
   /** This is prevented damage being dealt back: it is not dealt back again, or two such shields would never end. */
@@ -255,13 +257,15 @@ interface Elsewhere { key: string; to: Target; words: string; next?: DamageRedir
  * or more apply, the player the damage would be dealt to, or the controller of the permanent, says which
  * is first (CR 616.1; picks, asked for as in replace.damagePlan). A hit may come apart: from says which
  * of the hits given each one is of. Damage that would all be prevented where it was stays there, as its
- * player would have it.
+ * player would have it. An effect that changes how much it is ("double that damage") is among those to order where
+ * it makes a difference: before one for the next 2 damage, or where the damage would go it would not apply.
  */
 function movedElsewhere(state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, given: readonly Hit[], combat: boolean, picks: readonly number[]): { hits: Hit[]; from: number[]; used: Map<string, number>; picked: number; ask: OrderAsk | null } {
   const next = nextRedirects(state);
   const auras = redirectEffects(state, lib, board);
   const out = { hits: [] as Hit[], from: [] as number[], used: new Map<string, number>(), picked: 0, ask: null as OrderAsk | null };
   if (next.length === 0 && (state.redirects ?? []).length === 0 && auras.length === 0) return { ...out, hits: [...given], from: given.map((_h, i) => i) };
+  const changing = changesBefore(state, lib, board);
   const nameOf = (to: Target): string => ('player' in to ? seatWord(to.player) : byId.get(to.obj)?.name ?? 'something else');
   const applying = (hit: Hit, target: Derived | null, seen: readonly string[]): Elsewhere[] => {
     const list: Elsewhere[] = [];
@@ -300,14 +304,23 @@ function movedElsewhere(state: GameState, lib: CardLibrary, board: readonly Deri
     let r = options[0];
     if (!r) { out.hits.push(part.hit); out.from.push(part.i); continue; }
     const seat = affected(part.hit);
-    if (seat !== undefined && options.some((o) => o.like !== options[0]?.like)) {
+    const changes = seat === undefined ? [] : changing(part.hit, targetOf(part.hit), combat).filter((c) => options.some((o) => (o.next && !o.next.nextTime && o.next.left <= ALL_OF_IT / 2)
+      || !changing({ ...(part as Part).hit, to: o.to }, 'obj' in o.to ? byId.get(o.to.obj) ?? null : null, combat).some((x) => x.key === c.key)));
+    // (CR 616.1a: a self-replacement effect is no choice, and comes first.)
+    let change = changes.find((c) => c.self);
+    if (!change && seat !== undefined && (changes.length > 0 || options.some((o) => o.like !== options[0]?.like))) {
       const pick = picks[out.picked];
       if (pick === undefined || !Number.isInteger(pick) || pick < 0) {
         const what = about(part.hit);
-        out.ask ??= { seat, options: options.map((o) => o.words + what) };
-      } else r = options[Math.min(pick, options.length - 1)] as Elsewhere;
+        out.ask ??= { seat, options: [...options.map((o) => o.words), ...changes.map(describeEffect)].map((words) => words + what) };
+      } else {
+        const k = Math.min(pick, options.length + changes.length - 1);
+        r = options[k] ?? r;
+        change = changes[k - options.length];
+      }
       out.picked += 1;
     }
+    if (change) { queue.unshift({ ...part, hit: changeHit(part.hit, change) }); continue; }
     const spent = r.next ? out.used.get(r.next.id) ?? 0 : 0;
     // Damage from several sources at once, more than the effect has left: the same player says which of it goes elsewhere (CR 615.7, of shields).
     if (r.next && !r.next.nextTime && seat !== undefined) {
