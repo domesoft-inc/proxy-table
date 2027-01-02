@@ -46,10 +46,10 @@ describe('each opponent, one of two ways', () => {
 });
 
 describe('counters taken off one permanent, of more than one kind (CR 118.3, 601.2b)', () => {
-  const bell = (text: string) => readCard('Test Bell', 'Artifact', '{1}', '{0}: Each opponent loses 3 life unless they ' + text + '.');
+  const bell = (text: string) => readCard('Test Bell', 'Artifact', '{1}', '{0}: ' + (text.includes('unless') ? text : 'Each opponent loses 3 life unless they ' + text) + '.');
   /** Everybody takes the counters; the payer of each turn names the kind. Returns the kinds asked about, in order. */
   const ring = (text: string, counters: Record<string, number>, want: string[], players = 2) => {
-    const t = playTable({ players, battlefield: [[placed(bell(text), { counters })]] });
+    const t = playTable({ players, pools: Array.from({ length: players }, () => ''), battlefield: [[placed(bell(text), { counters })]] });
     const offered: string[][] = [];
     t.activate(0, 'Test Bell', 0, (p) => {
       if (p.body.k === 'yesNo') return { k: 'yesNo', yes: /counter/.test(p.body.text) };
@@ -67,5 +67,14 @@ describe('counters taken off one permanent, of more than one kind (CR 118.3, 601
   it('each of several payers their own, and where one before took the last of a kind another comes off', () => {
     expect(ring('discard a card or remove a counter from ~', { charge: 2, time: 1 }, ['time', 'charge'], 3)).toStrictEqual([[kinds, kinds], { charge: 1 }, [40, 40]]);
     expect(ring('discard a card or remove a counter from ~', { charge: 2, time: 1 }, ['time', 'time'], 3)).toStrictEqual([[kinds, kinds], { charge: 1 }, [40, 40]]);
+  });
+  it.each([
+    'remove a counter from ~ and remove a charge counter from ~',
+    'remove a charge counter from ~ and remove a counter from ~',
+  ])('the kind named is for that part of the price alone: %s', (price) => {
+    const text = 'For each opponent, ~ deals 1 damage to that player unless they pay {1} or ' + price;
+    expect(ring(text, { charge: 1, time: 1 }, ['time'])).toStrictEqual([[kinds], {}, [40]]);
+    expect(ring(text, { charge: 2, time: 2 }, ['time'])).toStrictEqual([[kinds], { charge: 1, time: 1 }, [40]]);
+    expect(ring(text, { charge: 2, time: 2 }, ['charge'])).toStrictEqual([[kinds], { time: 2 }, [40]]);
   });
 });
