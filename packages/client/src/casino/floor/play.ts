@@ -44,12 +44,25 @@ export interface Host {
   turned(): number;
 }
 
+/** A place at a machine. */
+export interface Stool {
+  x: number;
+  z: number;
+  yaw: number;
+  /** It is yours by the rules of the game: whoever has none makes way for you. */
+  own?: boolean;
+  /** There is no chair here: you stand, also where the others sit. */
+  waits?: boolean;
+}
+
 export interface Played {
   /** Written over the picture: the game's words and buttons. */
   panel: HTMLElement;
   view(): View;
-  /** Where the others see you stand, in the station's own space; `yaw` 0 looks at its back. */
-  stand(): { x: number; z: number; yaw: number };
+  /** Where the others see you, in the station's own space; `yaw` 0 looks at its back. */
+  stand(): Stool;
+  /** Other places there, for when somebody has that one. */
+  spare?: readonly Stool[];
   /** Every frame. */
   move?(dt: number): void;
   /** The pointer moved, with or without a button. */

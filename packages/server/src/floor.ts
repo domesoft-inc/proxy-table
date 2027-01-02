@@ -88,6 +88,8 @@ export class FloorHall {
       const game = m.game === undefined || m.game === null ? null : typeof m.game === 'string' && /^[a-z]{1,20}$/.test(m.game) ? m.game : undefined;
       if (!here || game === undefined) return false;
       Object.assign(here, { x, z, yaw, game });
+      if (game !== null && (m.place === 'own' || m.place === 'stands')) here.place = m.place;
+      else delete here.place;
       this.tell(conn, { t: 'floorAt', walker: here });
       return true;
     }

@@ -10,6 +10,8 @@ export interface FloorWalker {
   look?: number;
   x: number;
   z: number;
+  /** At a game: their own chair there, or no chair at all. Otherwise one that they leave to whom it belongs. */
+  place?: 'own' | 'stands';
   /** Which way they look, in radians: 0 is away from the door, growing to the left. */
   yaw: number;
   /** The game they stand at and play, by its kind, or null while they walk. */
@@ -30,7 +32,7 @@ export const FLOOR_LOOK_MAX = 14_000;
 
 export type FloorClientMsg =
   | { t: 'floor'; a: 'enter'; name: string; look?: number; x: number; z: number; yaw: number }
-  | { t: 'floor'; a: 'at'; x: number; z: number; yaw: number; game?: string | null }
+  | { t: 'floor'; a: 'at'; x: number; z: number; yaw: number; game?: string | null; place?: FloorWalker['place'] }
   /** What your machine shows now; null when you leave it. */
   | { t: 'floor'; a: 'show'; show: FloorShow | null }
   /** Spins the roulette wheel of a machine for everyone who plays there. */

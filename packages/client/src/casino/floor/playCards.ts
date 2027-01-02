@@ -40,6 +40,12 @@ export function blackjackStand(group: THREE.Group, decor: THREE.Object3D, offer:
     return { cards: cardRow(at, 10, 0.12, new THREE.Vector3(-0.4, 0.2, -1.2)), chips, name: words(at, 0.62, 0.29) };
   });
   let look: BlackjackLook | null = null;
+  /** At a friends' table, where the seat is yours. */
+  let together = false;
+  const stool = (seat: number) => {
+    const a = SEATS[seat]!;
+    return { x: Math.sin(a) * 2.62, z: -0.75 + Math.cos(a) * 2.57, yaw: a };
+  };
   const dress = (): void => {
     decor.visible = !look;
     dealer.cards.show(look ? [...look.dealer, ...Array.from({ length: look.back }, () => null)] : []);
@@ -57,6 +63,7 @@ export function blackjackStand(group: THREE.Group, decor: THREE.Object3D, offer:
   offer({
     show(raw) {
       const it = raw as Partial<BlackjackLook> | null;
+      together = typeof (raw as { table?: unknown } | null)?.table === 'string';
       look = it && Array.isArray(it.hands) ? {
         seat: Math.max(0, Math.min(3, Math.floor(num(it.seat)))),
         dealer: readCards(it.dealer, 8), back: Math.max(0, Math.min(2, Math.floor(num(it.back)))), house: num(it.house),
@@ -77,10 +84,9 @@ export function blackjackStand(group: THREE.Group, decor: THREE.Object3D, offer:
         const mine = seats.flatMap((b) => corners(Math.sin(b) * 1.55 - 0.45, Math.sin(b) * 1.55 + 0.45, TOP, TOP + 0.1, -0.75 + Math.cos(b) * 1.55 - 0.25, -0.75 + Math.cos(b) * 1.55 + 0.35));
         return frame([...mine, ...corners(-0.5, 0.5, TOP, TOP + 0.1, -0.65, -0.1)], new THREE.Vector3(Math.sin(a) * 0.6, 1.05, Math.cos(a)), host.aspect(), host.below());
       },
-      stand: () => {
-        const a = SEATS[look?.seat ?? 1]!;
-        return { x: Math.sin(a) * 2.62, z: -0.75 + Math.cos(a) * 2.57, yaw: a };
-      },
+      stand: () => ({ ...stool(look?.seat ?? 1), own: together }),
+      // Each who plays alone has the same seat in their own game, and a stool of their own here.
+      spare: [0, 1, 2, 3].map(stool),
     })),
   });
 }

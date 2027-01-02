@@ -41,6 +41,18 @@ describe('the casino floor', () => {
     expect((bo!.got.at(-1) as { walker: object }).walker).not.toHaveProperty('look');
   });
 
+  it('passes on who has a chair of their own, until they get up', () => {
+    const { people: [ann, bo] } = floorWith('Ann', 'Bo');
+    for (const p of [ann, bo]) p!.say({ a: 'enter', name: 'A', x: 0, z: 14, yaw: 0 });
+    const heard = (): unknown => (bo!.got.at(-1) as { walker: { place?: string } }).walker.place;
+    ann!.say({ a: 'at', x: 1, z: 1, yaw: 0, game: 'chess', place: 'own' });
+    expect(heard()).toBe('own');
+    ann!.say({ a: 'at', x: 1, z: 1, yaw: 0, game: 'chess', place: 'mine' });
+    expect(heard()).toBeUndefined();
+    ann!.say({ a: 'at', x: 1, z: 1, yaw: 0, game: null, place: 'stands' });
+    expect(heard()).toBeUndefined();
+  });
+
   it('turns away what is not a message of its own', () => {
     const { people: [ann] } = floorWith('Ann');
     expect(ann!.say({ a: 'at', x: 0, z: 0, yaw: 0 })).toBe(false);

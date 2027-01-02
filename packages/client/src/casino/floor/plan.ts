@@ -187,6 +187,39 @@ export interface Spot {
   yaw: number;
 }
 
+/** Someone at a machine. `own`: the place is theirs by the rules of the game. */
+export interface Placed {
+  id: number;
+  x: number;
+  z: number;
+  own: boolean;
+}
+/** Nearer than this, two figures are inside each other. */
+export const APART = 0.9;
+
+/**
+ * Which place at a machine you take: a number in `places`, and past their end one beside them, where you
+ * stand. `places` begins with the one the game gives you. `last` is what you have now. Each player works
+ * it out for themselves, so of two who clash only the one who came into the hall later gives way.
+ */
+export function placeFor(places: readonly Spot[], others: readonly Placed[], me: number, last: number | null): { at: number; spot: Spot } {
+  const [want] = places as readonly [Spot];
+  const beside = [1, -1, 2, -2, 3, -3].flatMap((side) => [0, 1].map((back): Spot => {
+    const [sin, cos] = [Math.sin(want.yaw), Math.cos(want.yaw)];
+    return { ...walk({ x: want.x + cos * side + sin * back, z: want.z - sin * side + cos * back }, 0, 0), yaw: want.yaw };
+  }));
+  const all = [...places, ...beside];
+  const firm = others.filter((o) => o.own || o.id < me);
+  const free = (spot: Spot, of: readonly Placed[]): boolean => of.every((o) => Math.hypot(o.x - spot.x, o.z - spot.z) >= APART);
+  const first = (from: readonly Spot[], of: readonly Placed[]): number => from.findIndex((spot) => free(spot, of));
+  // Whoever stands beside takes a real place as soon as there is one.
+  let at = last !== null && last >= places.length ? first(places, others) : -1;
+  if (at < 0 && last !== null && all[last] && free(all[last], firm)) at = last;
+  if (at < 0) at = first(all, others);
+  if (at < 0) at = Math.max(0, first(all, firm));
+  return { at, spot: all[at]! };
+}
+
 export const DOORWAY: Readonly<Spot> = { x: 0, z: 14.5, yaw: 0 };
 
 /** Moves by (dx, dz), sliding along whatever is in the way. */

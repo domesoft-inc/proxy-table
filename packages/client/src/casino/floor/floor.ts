@@ -6,6 +6,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import type { FloorWalker } from '@proxytable/shared';
 import '../casino.css';
 import './floor.css';
 import { getPref, setPref } from '../../prefs.js';
@@ -21,8 +22,8 @@ import { joinFloor } from './link.js';
 import { Mouse } from './mouse.js';
 import { Peek } from './peek.js';
 import { clear, Crowd } from './people.js';
-import { DOORWAY, facing, hasRoom, OPEN, SITS, STATIONS, walk, type Spot, type Station } from './plan.js';
-import { FOV, NEAR, type Host, type Played, type Stand } from './play.js';
+import { DOORWAY, facing, hasRoom, OPEN, placeFor, SITS, STATIONS, walk, type Spot, type Station } from './plan.js';
+import { FOV, NEAR, type Host, type Played, type Stand, type Stool } from './play.js';
 import { Shows } from './shows.js';
 import type { Tv } from './tv.js';
 import { later } from './later.js';
@@ -111,7 +112,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
   const you: Spot & { pitch: number } = { ...DOORWAY, pitch: 0 };
   let playing: string | null = null;
   /** The machine you play at where it stands. */
-  let seated: { game: Played; group: THREE.Group; station: Station; stand: Stand; left(): void } | null = null;
+  let seated: { game: Played; group: THREE.Group; station: Station; stand: Stand; /** See `placeFor`. */ place: number | null; left(): void } | null = null;
   let rising = 0;
   const held = new Set<string>();
   const speed = { x: 0, z: 0 };
@@ -364,7 +365,7 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
     };
     const game = stand.sit(host);
     game.panel.classList.add('cs-3d-game');
-    seated = { game, group, station, stand, left: () => void (here = false) };
+    seated = { game, group, station, stand, place: null, left: () => void (here = false) };
     speed.x = speed.z = 0;
     page.classList.add('seated');
     hint.textContent = `E to leave · ${game.key ? 'V for another view · ' : ''}hold right-click to ${game.orbit ? 'look all around it' : 'turn the view'} · Esc for the menu`;
@@ -488,7 +489,10 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
 
     if (seated) lookAtGame(dt);
     else wander(dt);
-    link.tell(seated ? besideIt() : you, playing);
+    if (seated) {
+      const { spot, place } = besideIt(seated);
+      link.tell(spot, playing, place);
+    } else link.tell(you, playing);
     for (const [at, { stand }] of world.stands) stand.move?.(dt, Math.hypot(at.x - you.x, at.z - you.z));
     crowd.move(dt);
     world.move(motionLevel() === 'off' ? 0 : now / 1000);
@@ -499,11 +503,18 @@ export async function openFloor(root: HTMLElement, onClose: () => void, list: ()
   }
 
   /** Where the others see you while you play. */
-  function besideIt(): Spot {
-    const { game, group } = seated!;
-    const { x, z, yaw } = game.stand();
-    const at = group.localToWorld(new THREE.Vector3(x, 0, z));
-    return { x: at.x, z: at.z, yaw: yaw + group.rotation.y };
+  function besideIt(here: NonNullable<typeof seated>): { spot: Spot; place?: FloorWalker['place'] } {
+    const { game, group } = here;
+    const inHall = ({ x, z, yaw }: Stool): Spot => {
+      const at = group.localToWorld(new THREE.Vector3(x, 0, z));
+      return { x: at.x, z: at.z, yaw: yaw + group.rotation.y };
+    };
+    const want = game.stand();
+    if (want.own) return { spot: inHall(want), place: 'own' };
+    const places = want.waits ? [want] : [want, ...(game.spare ?? [])];
+    const { at, spot } = placeFor(places.map(inHall), crowd.placed(), link.me, here.place);
+    here.place = at;
+    return { spot, ...(want.waits || at >= places.length ? { place: 'stands' } : {}) };
   }
 
   /** How much of the picture the game's panel covers, measured now and then. */

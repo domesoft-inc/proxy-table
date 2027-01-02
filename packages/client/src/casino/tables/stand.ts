@@ -27,6 +27,8 @@ function inTurn<T>(move: () => Promise<T>): Promise<T> {
 const TELL_MS = 3200;
 /** What lies on a table, and the names over it, are lower than this; its sign is higher. */
 const CLEAR = 1.75;
+/** How far behind a chair one waits. */
+const BEHIND = 1.15;
 /** What the button to another view says. */
 const VIEWS: Record<Angle, string> = { seat: 'View: from your chair', top: 'View: from above', near: 'View: up close' };
 const BUYS = [100, 250, 500, 1000, 2500, 5000];
@@ -413,7 +415,13 @@ export function openTable(kit: Kit, set: TableSet, offer: Offer): void {
         if (code === 'KeyV' && angles.length > 1) return turnTo(), true;
         return !!set.keys?.includes(code) && (set.key?.(s, code), true);
       },
-      stand: () => set.place(s.seat ?? 0, s.n || game.seats[0]!),
+      stand() {
+        const n = s.n || game.seats[0]!;
+        if (s.seat !== null) return { ...set.place(s.seat, n), own: true };
+        // No chair yet: behind the first one, out of everybody's.
+        const { x, z, yaw } = set.place(0, n);
+        return { x: x + Math.sin(yaw) * BEHIND, z: z + Math.cos(yaw) * BEHIND, yaw, waits: true };
+      },
       move(dt) {
         set.frame?.(s, dt);
       },

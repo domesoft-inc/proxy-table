@@ -410,6 +410,7 @@ already past it, drops a **Casino Chip** on your receipt, and from then on **Cas
   **Games list** in the menu meanwhile.
 - **Open tables:** Blackjack, Roulette, the card tables and the board games have no table to set up first. Walk up, press **E**
   and you are in a chair; a friend who walks up sits down beside you, and everyone leaves when they like.
+  Nobody sits inside anybody else: whoever waits for a chair stands until one is free.
 - At Battleship, Tic-Tac-Toe, Air Hockey, Billiards and the Marble Race you open a table instead, and a friend who
   walks up is offered **Join**.
 - **Picture**, in the menu (Esc), switches between the full picture and a lighter one, without smooth edges and glow,

@@ -1,7 +1,7 @@
 // The casino floor's own line to the game server: says where you are and what
 // your machine shows, and hears it of the others.
 // With no server, or one from before there was a floor, you walk alone.
-import { versionProtocol, FLOOR_LOOK_MAX, FLOOR_TVS, type FloorClientMsg, type FloorServerMsg, type FloorVideo } from '@proxytable/shared';
+import { versionProtocol, FLOOR_LOOK_MAX, FLOOR_TVS, type FloorClientMsg, type FloorServerMsg, type FloorVideo, type FloorWalker } from '@proxytable/shared';
 import { findServer } from '../../net/serverAddress.js';
 import type { Crowd } from './people.js';
 import type { Shows } from './shows.js';
@@ -12,10 +12,12 @@ const RETRY_MS = 5000;
 const TELL_MS = 100;
 
 export interface FloorLink {
+  /** Your number in the hall, while you are together. */
+  readonly me: number;
   /** Whether a server has let you in. */
   readonly together: boolean;
   /** Tells your place, if it changed and was not just told. */
-  tell(at: Spot, game: string | null): void;
+  tell(at: Spot, game: string | null, place?: FloorWalker['place']): void;
   /** Asks for a spin of the machine's shared wheel; false when no server would answer. */
   spin(station: number): boolean;
   /** What the machine you play at shows; null when you leave it. Told as often as your place is. */
@@ -31,9 +33,11 @@ export function joinFloor(name: string, look: number | undefined, where: () => S
   let retry: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   let inside = false;
+  let me = 0;
   let told = '';
   let toldAt = 0;
   let toldGame: string | null = null;
+  let toldPlace: FloorWalker['place'];
   let showing: { station: number; look: object } | null = null;
   let shown = '';
   let shownAt = 0;
@@ -63,6 +67,7 @@ export function joinFloor(name: string, look: number | undefined, where: () => S
       }
       if (msg.t === 'floorIn') {
         inside = true;
+        me = msg.you;
         told = shown = '';
         for (const walker of msg.walkers) crowd.put(walker);
       } else if (msg.t === 'floorAt') crowd.put(msg.walker);
@@ -105,21 +110,25 @@ export function joinFloor(name: string, look: number | undefined, where: () => S
   }
 
   return {
+    get me() {
+      return me;
+    },
     get together() {
       return inside;
     },
-    tell(at, game) {
+    tell(at, game, place) {
       if (!inside || socket?.readyState !== WebSocket.OPEN) return;
       const now = performance.now();
       tellShow(now);
       // Sitting down to a game is told at once: nothing more is told until you get up.
-      if (now - toldAt < TELL_MS && game === toldGame) return;
-      const here = { ...spot(at), game };
+      if (now - toldAt < TELL_MS && game === toldGame && place === toldPlace) return;
+      const here = { ...spot(at), game, ...(place ? { place } : {}) };
       const text = JSON.stringify(here);
       if (text === told) return;
       told = text;
       toldAt = now;
       toldGame = game;
+      toldPlace = place;
       say({ t: 'floor', a: 'at', ...here });
     },
     spin(station) {

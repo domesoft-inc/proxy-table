@@ -4,6 +4,7 @@ import type { FloorWalker } from '@proxytable/shared';
 import { human } from './human/human.js';
 import { numberOf } from './human/look.js';
 import { fitText, painted } from './paint.js';
+import type { Placed } from './plan.js';
 import { live } from './play.js';
 import { player } from './model/player.js';
 
@@ -117,6 +118,11 @@ export class Crowd {
     return this.people.get(id)?.now.name;
   }
 
+  /** Where the others are who play something. */
+  placed(): Placed[] {
+    return [...this.people.values()].flatMap(({ now }) => (now.game ? [{ id: now.id, x: now.x, z: now.z, own: now.place === 'own' }] : []));
+  }
+
   drop(id: number): void {
     const person = this.people.get(id);
     if (!person) return;
@@ -148,7 +154,7 @@ export class Crowd {
       position.z += dz * part;
       const turn = Math.atan2(Math.sin(now.yaw - rotation.y), Math.cos(now.yaw - rotation.y));
       rotation.y += turn * Math.min(1, dt * 10);
-      f.move(dt, far > 0.02 ? Math.min(7, (far * part) / Math.max(dt, 0.001)) : 0, !!now.game && this.sits(now.game));
+      f.move(dt, far > 0.02 ? Math.min(7, (far * part) / Math.max(dt, 0.001)) : 0, !!now.game && now.place !== 'stands' && this.sits(now.game));
     }
   }
 }

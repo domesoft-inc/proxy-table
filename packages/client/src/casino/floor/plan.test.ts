@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BOARD } from '../games.js';
-import { DOORWAY, HALL, PLOTS, SOLID, STATIONS, facing, walk } from './plan.js';
+import { DOORWAY, HALL, PLOTS, APART, SOLID, STATIONS, facing, placeFor, walk, type Placed, type Spot } from './plan.js';
 
 vi.mock('../sound.js');
 
@@ -35,6 +35,48 @@ describe('the casino floor', () => {
     const boxes = [...STATIONS, ...PLOTS].map((s) => (s.turn % 2 ? { s, x: s.x, z: s.z, hx: s.d / 2, hz: s.w / 2 } : { s, x: s.x, z: s.z, hx: s.w / 2, hz: s.d / 2 }));
     const clash = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => Math.abs(a.x - b.x) < a.hx + b.hx + 0.8 && Math.abs(a.z - b.z) < a.hz + b.hz + 0.8).map((b) => `${a.s.kind} and ${b.s.kind}`));
     expect(clash).toEqual([]);
+  });
+
+  /** Everyone works out their place in turn, again and again, as they do in the hall. */
+  function settle(people: { id: number; places: Spot[]; own?: boolean; last?: number }[]): Map<number, Placed> {
+    const now = new Map<number, Placed>();
+    for (let round = 0; round < 6; round++) {
+      // All at once, so that nobody has heard yet where the others go.
+      const heard = [...now.values()];
+      for (const p of people) {
+        const it = p.own ? { at: 0, spot: p.places[0]! } : placeFor(p.places, heard.filter((o) => o.id !== p.id), p.id, p.last ?? null);
+        p.last = it.at;
+        now.set(p.id, { id: p.id, x: it.spot.x, z: it.spot.z, own: !!p.own });
+      }
+    }
+    return now;
+  }
+  const apart = (now: Map<number, Placed>): number => {
+    const all = [...now.values()];
+    return Math.min(...all.flatMap((a, i) => all.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.z - b.z))));
+  };
+  const row = (n: number): Spot[] => Array.from({ length: n }, (_, i) => ({ x: i * 1.3, z: 14, yaw: 0 }));
+
+  it('puts nobody inside another, also when all sit down at once', () => {
+    for (const many of [2, 4, 6]) {
+      for (const places of [1, 4]) {
+        const people = Array.from({ length: many }, (_, i) => ({ id: i + 1, places: row(places) }));
+        expect(apart(settle(people)), `${many} at ${places}`).toBeGreaterThanOrEqual(APART);
+      }
+    }
+  });
+
+  it('leaves a chair to whom the game gave it, whoever came first', () => {
+    const now = settle([{ id: 1, places: row(4) }, { id: 2, places: [row(1)[0]!], own: true }]);
+    expect(now.get(2)).toMatchObject({ x: 0, z: 14 });
+    expect(now.get(1)).toMatchObject({ x: 1.3, z: 14 });
+  });
+
+  it('keeps your place when another leaves, and gives a chair to one who stands', () => {
+    const [first, second]: Placed[] = [{ id: 1, x: 0, z: 14, own: false }, { id: 2, x: 1.3, z: 14, own: false }];
+    expect(placeFor(row(3), [second!], 3, 2).at).toBe(2);
+    expect(placeFor(row(2), [first!, second!], 3, null).at).toBeGreaterThan(1);
+    expect(placeFor(row(2), [second!], 3, 2).at).toBe(0);
   });
 
   it('stops at walls and machines, however large the step', () => {

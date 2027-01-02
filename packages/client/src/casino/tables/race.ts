@@ -322,7 +322,7 @@ const beside = (place: number, seat: number): V3 => {
 export const CANDYLAND_SET: TableSet<CandyView> = {
   kind: 'candyland',
   build(kit) {
-    squareTable(kit, 1.72, 1.66, '#b0386f', [[-0.5, 1.22], [0.5, 1.22], [-0.5, -1.22], [0.5, -1.22]]);
+    squareTable(kit, 1.72, 1.66, '#b0386f', [[-0.62, 1.22], [0.62, 1.22], [-0.62, -1.22], [0.62, -1.22]]);
     kit.box(LAND_W + 0.04, 0.016, LAND_D + 0.04, paint('#ffffff', 0.6, 0), 0, TOP + 0.008, -0.16);
     laid(kit, candyBoard(), LAND_W, LAND_D, LAND - 0.001, 0, -0.16);
     // The castle at the end of the path.
@@ -366,7 +366,7 @@ export const CANDYLAND_SET: TableSet<CandyView> = {
   },
   angles: ['seat', 'top'],
   place(seat) {
-    const x = seat % 2 ? 0.5 : -0.5;
+    const x = seat % 2 ? 0.62 : -0.62;
     const back = seat > 1;
     return { x, z: back ? -1.24 : 1.24, yaw: back ? Math.PI : 0 };
   },
