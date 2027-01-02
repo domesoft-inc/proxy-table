@@ -4,7 +4,7 @@
 import type { AdvancedStats } from './advanced.js';
 import type { MatchRecord } from './history.js';
 import { MARKETS, WAGER_STATS, figureOf, lifeRanges, marketOf, rangesFor, shifted, topOf, type Market, type Theme, type Trait, type WagerStat } from './markets.js';
-import { settles } from './overlap.js';
+import { settles, tooMuch } from './overlap.js';
 import type { Scout } from './scout.js';
 
 /** How long the Bookie Zone stays open. */
@@ -283,6 +283,7 @@ export function quoteParlay(picks: readonly Pick[], table: TableAsk, matches: re
   if (picks.length > PARLAY_LEGS) return bad(`A parlay holds at most ${PARLAY_LEGS} picks.`);
   const odds = picks.map((pick) => ({ pick, p: chance({ ...pick, ...table }, matches) })).sort((a, b) => a.p - b.p);
   if (odds.some((o) => !o.p)) return bad('One of those picks cannot be bet on.');
+  if (tooMuch(picks, table.startingLife, table.names.length)) return bad('Those picks cannot all come in together.');
   let all = 1;
   let apart = 1;
   for (const [i, { pick, p }] of odds.entries()) {

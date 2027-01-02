@@ -1,7 +1,7 @@
 // Which two picks cannot share a parlay because one settles the other: they are about the very same
 // number, or one coming in makes the other certain or impossible. Picks that merely go together (many
 // spells, and many in one turn) may share one; they pay a little less (wagers.ts, `linked`). Pure.
-import { rangesFor } from './markets.js';
+import { rangesFor, topOf } from './markets.js';
 import type { Pick } from './wagers.js';
 
 /** From the least to the most a number can be. */
@@ -44,10 +44,26 @@ const FIRST: Record<string, readonly string[]> = {
   firstAbility: ['activations'], firstGain: ['lifeGained'], firstDealt: ['damage'], firstTaken: ['damageTaken'], firstLost: ['creaturesLost'], firstAttack: ['attacks'], firstSpell: ['spells'], cmdrFirstCast: ['cmdrCasts'],
 };
 
+/** Yes-or-no bets that cannot come in without at least one of each of these. */
+const NEEDS: Record<string, readonly string[]> = {
+  everyType: ['creature', 'instant', 'sorcery', 'artifact', 'enchantment', 'planeswalker', 'spells'], fiveColors: ['white', 'blue', 'black', 'red', 'green', 'spells'],
+  hitEveryone: ['opponentsHit', 'toPlayers', 'damage'], firstBlood: ['opponentsHit', 'toPlayers', 'damage'],
+};
+
+/**
+ * Parts that count nothing twice, so together they are never more than the whole. `all`: nor less,
+ * there being no other parts. `*` after the whole: the whole table's, and the parts are its players'.
+ */
+const SUMS: readonly { whole: string; parts: readonly string[]; all?: true }[] = [
+  { whole: 'tableSpells*', parts: ['spells'], all: true }, { whole: 'tableDamage*', parts: ['damage'] }, { whole: 'tableDeaths*', parts: ['creaturesLost'] }, { whole: 'boardWipes*', parts: ['ownWipes'] },
+  { whole: 'spells', parts: ['spellsOwnTurn', 'spellsOtherTurns'], all: true }, { whole: 'damage', parts: ['toPlayers', 'toCreatures', 'toWalkers'] }, { whole: 'toPlayers', parts: ['vs:dealt'] }, { whole: 'damage', parts: ['vs:dealt'] },
+];
+
 /** Every bet these tables name (for the test that they all exist). */
 export const NAMED: readonly string[] = [
   ...Object.entries(YES).flatMap(([kind, [figure]]) => [kind, figure]), ...Object.entries(SAME).flat(), ...Object.entries(MIRROR).flat(),
-  ...[WITHIN, FIRST].flatMap((table) => Object.entries(table).flatMap(([a, b]) => [a, ...b])),
+  ...SUMS.flatMap(({ whole, parts }) => [whole, ...parts]),
+  ...[WITHIN, FIRST, NEEDS].flatMap((table) => Object.entries(table).flatMap(([a, b]) => [a, ...b])),
 ].map((name) => name.replace(/^foe:/, '').replace(/\*$/, ''));
 
 interface Figure {
@@ -152,11 +168,42 @@ function fatesSettle(a: Pick, b: Pick, life: number, players: number): boolean {
   return (one.stands && two.plain) || (two.stands && one.plain);
 }
 
+/** Whether `a` cannot come in without some of what `b` says there is none of. */
+function needsSome(a: Pick, b: Pick, life: number, players: number): boolean {
+  if (a.seat !== b.seat) return false;
+  const yes = a.pick === 0 || a.kind === 'firstBlood';
+  const needs = topOf(a.kind) !== null ? [topOf(a.kind)!] : yes ? (NEEDS[a.kind] ?? []) : [];
+  // The first of something happened, so there was some.
+  const first = Object.entries(FIRST).find(([turn]) => turn === b.kind)?.[1] ?? [];
+  if (needs.some((kind) => first.includes(kind))) return rangesFor(b.kind, life, players)[b.pick]?.holds(Infinity) ?? false;
+  const { name, span } = figureIn(b, life, players);
+  return needs.includes(name) && span[1] === 0;
+}
+
+/** Whether picks that are fine two by two cannot all come in: the parts come to more than the whole. */
+export function tooMuch(picks: readonly Pick[], life: number, players: number): boolean {
+  const figures = picks.filter((p) => topOf(p.kind) === null).map((p) => figureIn(p, life, players));
+  return SUMS.some(({ whole, parts, all }) => {
+    const table = whole.endsWith('*');
+    return figures.filter((f) => f.name === whole.replace('*', '')).some((big) => {
+      const some = figures.filter((f) => parts.includes(f.name) && (table || f.seat === big.seat));
+      const sum = (end: 0 | 1): number => some.reduce((total, f) => total + Math.max(0, f.span[end]), 0);
+      return sum(0) > big.span[1] || (all === true && some.length === (table ? players : parts.length) && sum(1) < big.span[0]);
+    });
+  });
+}
+
 /** Whether one of two picks settles the other, at a table of `players` that starts on `life`. */
 export function settles(a: Pick, b: Pick, life: number, players: number): boolean {
   if (fatesSettle(a, b, life, players) || numbersSettle(a, b, life, players)) return true;
   // One roll of the dice: who goes first says everybody's place.
   if (a.kind === 'turnOrder' && b.kind === 'turnOrder') return true;
-  // Ending on 1 life is having fallen to it.
-  return [[a, b], [b, a]].some(([x, y]) => x!.kind === 'exact' && x!.pick === 1 && y!.kind === 'fellTo1' && x!.seat === y!.seat);
+  // The gap between two players, seen from either side.
+  if (a.kind === 'vs:lifeGap' && b.kind === 'vs:lifeGap' && a.seat === b.foe && a.foe === b.seat) return true;
+  return ([[a, b], [b, a]] as const).some(([x, y]) => {
+    if (needsSome(x, y, life, players)) return true;
+    if (y.kind !== 'fellTo1' || x.seat !== y.seat) return false;
+    // Ending on 1 life is having fallen to it, and whoever fell to it was never lowest above it.
+    return (x.kind === 'exact' && x.pick === 1) || (x.kind === 'lowestLife' && y.pick === 0 && figureIn(x, life, players).span[0] > 1);
+  });
 }

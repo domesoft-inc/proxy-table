@@ -726,12 +726,14 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
     const at = state;
     if (!at) return;
     called += 1;
+    const mine = called;
     picks = [];
     note = '';
     showKnight(at.names[at.mine] ?? 'You');
     // All at once: the game may start, and lock what is left, while the first is being saved.
     await Promise.all(placed().filter((w) => !w.locked).map((w) => act({ k: 'wagerCancel', id: w.id })));
-    say({ t: 'bookie', op: 'skip' });
+    // Left meanwhile: it would be said in whatever room the player is in by now.
+    if (mine === called) say({ t: 'bookie', op: 'skip' });
   }
 
   function drawBar(): void {

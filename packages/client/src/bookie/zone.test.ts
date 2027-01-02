@@ -121,6 +121,21 @@ describe('the Bookie Zone screen', () => {
     }
   });
 
+  it('does not tell a later room that the player skipped, once it is closed', async () => {
+    const at = open();
+    at.press('Bo33%');
+    at.press('9 to 12');
+    at.press('Place parlay');
+    await settle();
+    let saved!: () => void;
+    held.saving = new Promise((resolve) => (saved = resolve));
+    at.press('Play without betting');
+    at.zone.destroy();
+    saved();
+    await settle();
+    expect(at.sent).not.toContainEqual({ t: 'bookie', op: 'skip' });
+  });
+
   it('stakes the same on each, whatever is typed meanwhile', async () => {
     const { at, saved } = placing();
     at.press('+100');
