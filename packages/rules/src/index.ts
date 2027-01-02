@@ -36,7 +36,7 @@ export type { Chosen } from './chosen.js';
  * takesLate(state, seat, action, from): whether apply takes it from an older table, given what was seen there (glimpse).
  * All are implemented in engine.ts.
  */
-export { apply, defaultAnswer, legalActions, newGame, setupEvents, takesLate, waitingOn } from './engine.js';
+export { apply, defaultAnswer, goOn, legalActions, newGame, setupEvents, takesLate, waitingOn } from './engine.js';
 
 /** glimpse(state): what a "pass until" pressed on this version needs to know of it, should it arrive late. passing.ts. */
 export { glimpse } from './passing.js';
@@ -101,4 +101,10 @@ export { COMPILER_VERSION, compileCard, compileCards, compileText, learnKeywords
 export type { CompileOptions, KeywordBook } from './text/compile.js';
 export { explainAbilities, explainAbility } from './text/explain.js';
 export * from './overrides.js';
+/**
+ * The loop shortcut (CR 733.2): SeatView.loop is the offer, the 'loop' action takes it. An agreed loop is
+ * played in parts: after every accepted action call goOn(state, lib) until it says null. loops.ts.
+ */
+export { loopUnderWay, MAX_LOOP_TIMES } from './loops.js';
+export type { LoopOffer } from './loops.js';
 export { whyNot } from './casting.js';

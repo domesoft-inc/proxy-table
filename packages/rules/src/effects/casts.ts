@@ -19,6 +19,7 @@ import { began as startsCasting, noteHere } from './results.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
 import { durationOf, sourceOver, tiedDur, MANUAL, THOSE, askFor, filterEnv, objectsAfterCost, objectsOf, players, quantity } from './context.js';
 import { costText } from '../text/explain.js';
+import { emit } from '../events.js';
 import { nextInt } from '../rng.js';
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -127,6 +128,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
     if (ids.length === 0) { memo.them = []; return 'next'; }
     const { random: _r, ...rest } = step;
     memo.them = [ids[nextInt(state, ids.length)] as ObjId];
+    if (ids.length > 1) emit(state, 'public', { k: 'note', text: 'One of the cards is chosen at random.', chance: true });
     return [{ ...rest, what: { t: 'it' } }];
   }
   // A copy is its caster's own, whoever owns the card; of a card nobody else may see none is made here.

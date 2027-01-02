@@ -11,7 +11,7 @@ import type { GameEvent } from './events.js';
 import type { AbilityIR, ObjectFilter, Quantity, Ref, StepIR, TriggerLimitIR, TurnFactIR } from './ir.js';
 import type { CardType, Derived, GameState, ObjId, Seat, StackData, Target, ZoneName } from './state.js';
 import { clone } from './clone.js';
-import { attackedLastTurn, isCommander, findObject, readTurnLog, turnLog } from './state.js';
+import { attackedLastTurn, isCommander, findObject, readTurnLog, turnLog, howMany } from './state.js';
 import { castHow } from './spellKeywords.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -74,6 +74,9 @@ export function noteBegan(state: GameState, field: readonly Derived[]): void {
 /** Of the turn this is. null: nothing was noted (a game taken up in the middle of a turn). */
 export const beganNumber = (state: GameState, q: { began: 'life' | 'untappedLands' }, seat: Seat | undefined): number | null => (seat === undefined ? null : state.turn.began?.[q.began][seat] ?? null);
 
+/** How many times a player lost life with one event: once for each of a swarm that dealt them damage (swarm.ts). */
+const timesLost = (b: { shares?: [n: number, tokens: number][] }): number => b.shares?.reduce((n, [x, k]) => n + (x > 0 ? k : 0), 0) ?? 1;
+
 /** Counts an event into the parts of the turn's log this file keeps. find: an object as it is or last was. */
 export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => Derived | null, asks: { drawnCards: boolean; colorDealt: boolean; since: boolean; hitInCombat: boolean }): void {
   const b = e.e;
@@ -99,7 +102,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
     case 'life': {
       if (b.cause === 'fix' || b.delta >= 0 || !inRange(b.seat)) return;
       const list = (turnLog(state).lifeLossTimes ??= zeros());
-      list[b.seat] = (list[b.seat] ?? 0) + 1;
+      list[b.seat] = (list[b.seat] ?? 0) + timesLost(b);
       return;
     }
     case 'tap': {
@@ -134,7 +137,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
     case 'coin': if (inRange(b.seat)) (turnLog(state).flips ??= []).push(b.seat); return;
     case 'counters': {
       const grown = b.delta > 0 && b.kind === '+1/+1' && 'obj' in b.on ? find(b.on.obj) : null;
-      if (grown && inRange(grown.controller)) (turnLog(state).plusPut ??= []).push({ by: b.by ?? null, on: grown.controller, creature: grown.types.includes('creature'), n: b.delta, at: grown.id });
+      if (grown && inRange(grown.controller)) (turnLog(state).plusPut ??= []).push({ by: b.by ?? null, on: grown.controller, creature: grown.types.includes('creature'), n: b.delta * (b.many ?? 1), at: grown.id });
       if (b.delta > 0 && 'obj' in b.on) {
         const got = (turnLog(state).gotCounters ??= []);
         if (!got.includes(b.on.obj)) got.push(b.on.obj);
@@ -179,7 +182,8 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         const list = (turnLog(state).leftGraveyard ??= zeros());
         list[b.seat] = (list[b.seat] ?? 0) + 1;
       }
-      if (b.from !== 'graveyard' && b.to === 'graveyard') (turnLog(state).intoGraveyard ??= []).push({ seq: e.seq, seat: b.seat, types: [...b.lki.types], token: b.lki.kind === 'token', ...(b.lki.kind !== 'token' && ((b.new === null ? null : find(b.new)) ?? b.lki).types.includes('creature') ? { creatureCard: true as const } : {}) });
+      // (An ability that leaves the stack is no card: CR 113.1, 608.2n.)
+      if (b.from !== 'graveyard' && b.to === 'graveyard' && b.lki.kind !== 'ability') (turnLog(state).intoGraveyard ??= []).push({ seq: e.seq, seat: b.seat, types: [...b.lki.types], token: b.lki.kind === 'token', ...(b.lki.kind !== 'token' && ((b.new === null ? null : find(b.new)) ?? b.lki).types.includes('creature') ? { creatureCard: true as const } : {}) });
       if (b.from !== 'graveyard' && b.to === 'graveyard' && b.lki.kind !== 'token' && inRange(b.seat)) {
         // The card as it is there: one that was face down or a copy on the battlefield is itself again.
         const card = b.new === null ? null : find(b.new);
@@ -204,11 +208,11 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
         // CR 701.21a: the player who controlled it sacrificed it.
         const all = (turnLog(state).sacrificed ??= Array.from({ length: state.seats }, () => ({} as Record<string, number>)));
         const mine = (all[b.lki.controller] ??= {});
-        for (const key of ['*', ...(b.lki.kind === 'token' ? [] : ['nontoken']), ...b.lki.types, ...b.lki.subtypes, ...(b.lki.types.includes('artifact') || b.lki.types.includes('creature') ? ['artifact|creature'] : [])]) mine[key] = (mine[key] ?? 0) + 1;
+        for (const key of ['*', ...(b.lki.kind === 'token' ? [] : ['nontoken']), ...b.lki.types, ...b.lki.subtypes, ...(b.lki.types.includes('artifact') || b.lki.types.includes('creature') ? ['artifact|creature'] : [])]) mine[key] = (mine[key] ?? 0) + howMany(b.lki);
       }
       if (b.from === 'battlefield' && b.to === 'graveyard' && inRange(b.lki.controller)) {
         const gone = (turnLog(state).permanentsDied ??= zeros());
-        gone[b.lki.controller] = (gone[b.lki.controller] ?? 0) + 1;
+        gone[b.lki.controller] = (gone[b.lki.controller] ?? 0) + howMany(b.lki);
       }
       if (b.from === 'hand' && (b.cause === 'discard' || b.cause === 'cycle') && inRange(b.seat)) {
         const list = (turnLog(state).discards ??= zeros());
@@ -226,7 +230,7 @@ export function noteMore(state: GameState, e: GameEvent, find: (id: ObjId) => De
       if (!entered.includes(b.obj)) entered.push(b.obj);
       if (inRange(b.controller) && !b.copied) {
         const made = (turnLog(state).tokensCreated ??= zeros());
-        made[b.controller] = (made[b.controller] ?? 0) + 1;
+        made[b.controller] = (made[b.controller] ?? 0) + (b.many ?? 1);   // (It may be gone again already.)
       }
       return;
     }
@@ -360,8 +364,8 @@ export function nthRange(state: GameState, e: GameEvent, later: readonly GameEve
     return [now - castFor(state, b.obj), now];
   }
   if (b.k === 'life' && b.delta < 0 && b.cause !== 'fix') {
-    const now = (log?.lifeLossTimes?.[b.seat] ?? 1) - after((x) => (x.k === 'life' && x.seat === b.seat && x.delta < 0 && x.cause !== 'fix' ? 1 : 0));
-    return [now - 1, now];
+    const now = (log?.lifeLossTimes?.[b.seat] ?? timesLost(b)) - after((x) => (x.k === 'life' && x.seat === b.seat && x.delta < 0 && x.cause !== 'fix' ? timesLost(x) : 0));
+    return [now - timesLost(b), now];
   }
   if (b.k === 'life' && b.delta > 0 && b.cause !== 'fix') {
     // The log keeps how much life was gained, not how often (CR 119.3): only the first time can be
@@ -484,7 +488,11 @@ export function noteModes(state: GameState, st: StackData): void {
 // ---------------------------------------------------------------------------------------------
 
 /** Whether a number is a prime one. */
-export const isPrime = (n: number): boolean => n >= 2 && Array.from({ length: Math.floor(Math.sqrt(n)) - 1 }, (_, i) => i + 2).every((d) => n % d !== 0);
+export function isPrime(n: number): boolean {
+  // Without a list of the divisors: after a loop (loops.ts) a number can have sixteen digits.
+  for (let d = 2; d * d <= n; d++) if (n % d === 0) return false;
+  return n >= 2;
+}
 
 /** What a caller knows about the game around a condition. */
 export interface FactEnv {

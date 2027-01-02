@@ -39,8 +39,11 @@ export interface TriggerOption { id: string; source: ObjId | null; text: string 
 
 /** What is being asked. The comment on each line is the rule and the answer it takes. */
 export type PromptBody =
-  /** CR 103.5: keep the hand of handSize cards or mulligan; free: this mulligan costs no card (103.5c). */
-  | { k: 'mulligan'; handSize: number; free: boolean }
+  /**
+   * CR 103.5: keep the hand of handSize cards or mulligan; free: this mulligan costs no card (103.5c).
+   * bottom: how many of them keeping puts on the bottom; not there from an older engine, nor when none.
+   */
+  | { k: 'mulligan'; handSize: number; free: boolean; bottom?: number }
   /** CR 103.5: put n cards from hand on the bottom of the library, in the order answered. */
   | { k: 'bottom'; n: number; from: ObjId[] }
   /** CR 601.2c: choose targets; legal[i] lists the candidates for reqs[i]. */
@@ -88,7 +91,8 @@ export type PromptBody =
   | { k: 'commanderToCommand'; obj: ObjId; from: ZoneName; to: ZoneName }
   /** "You may ...". */
   /** pick: the answer is the player's own to give (a card played for free would be lost by a No they did not mean): a client offers no ready answer on its one-key button. */
-  | { k: 'yesNo'; text: string; pick?: true }
+  /** loop: whether another player's loop may be repeated (loops.ts); no is "I want to respond". Players are "Seat 1". */
+  | { k: 'yesNo'; text: string; pick?: true; loop?: { by: Seat; times: number; steps: string[]; changes: string[]; /** The loop never ends: yes agrees that the game is a draw (CR 104.4b); times is then the most it can run before somebody stops it. */ draw?: true; /** Somebody said they could stop it, and three rounds went by. */ again?: true } }
   /** Choose between min and max of these objects: discard, sacrifice, search. */
   | { k: 'chooseObjects'; from: ObjId[]; min: number; max: number; text: string;
       /** Crew (CR 702.122a): the objects chosen must have this much power between them, or more (crew.ts checks the answer). */
@@ -110,7 +114,9 @@ export type PromptBody =
       /** "that share a land type" (CR 205.3i): an answer whose cards have no land type in common is refused (answers.ts). */
       shareLandType?: true;
       /** "Two that share a card type" (CR 205.2a), "three with different names": an answer whose cards do not go together is refused (answers.ts). */
-      alike?: Alike }
+      alike?: Alike;
+      /** A swarm that is chosen stays whole, where any other answer takes one token out of it (swarm.ts). */
+      whole?: true }
   /**
    * CR 400.11b: choose up to max cards you own from outside the game. The engine holds only the cards the
    * game was given, so the client looks through the player's own card files with filter (outside.ts
@@ -158,7 +164,8 @@ export type Answer =
   /** The index of the chosen option. */
   | { k: 'replacement'; choice: number }
   | { k: 'commanderToCommand'; move: boolean }
-  | { k: 'yesNo'; yes: boolean }
+  /** after: only with a no to a loop: let it run so many times first, fewer than were asked for (CR 733.2b). */
+  | { k: 'yesNo'; yes: boolean; after?: number }
   | { k: 'chooseObjects'; objs: ObjId[] }
   /** The definitions chosen (DefKey, of the player's own cards in the library), and what was chosen in exile; both empty: none. */
   | { k: 'outside'; defs: string[]; objs: ObjId[] }
@@ -260,7 +267,8 @@ export function isAnswerShape(body: PromptBody, answer: unknown): answer is Answ
     case 'assignDamage': return has('amounts') && isArrayOf(a.amounts, isCount) && a.amounts.length === body.recipients.length;
     case 'replacement': return has('choice') && isCount(a.choice);
     case 'commanderToCommand': return has('move') && isBool(a.move);
-    case 'yesNo': return has('yes') && isBool(a.yes);
+    case 'yesNo':
+      return (has('yes') && isBool(a.yes)) || (body.loop !== undefined && has('yes', 'after') && a.yes === false && isCount(a.after));
     case 'chooseObjects': return has('objs') && isArrayOf(a.objs, isString);
     case 'outside': return has('defs', 'objs') && isArrayOf(a.defs, isString) && isArrayOf(a.objs, isString);
     case 'choosePlayer': return has('seat') && isCount(a.seat);

@@ -33,6 +33,8 @@ export type Action =
   | { t: 'fix'; op: FixOp }
   /** Leave the game (CR 104.3a, 800.4a). */
   | { t: 'concede' }
+  /** Repeat the loop offered in SeatView.loop (its id) this many times, if nobody wants to respond (CR 733.2, loops.ts). */
+  | { t: 'loop'; id: string; times: number }
   /** Replace the sender's stop and auto-pass preferences. */
   | { t: 'setStops'; stops: StopPrefs };
 
@@ -78,6 +80,8 @@ export type FixOp =
   | { op: 'split'; obj: ObjId }
   /** One more of a token, for the same player: its copiable values (CR 707.2), so no counters and untapped. */
   | { op: 'duplicateToken'; obj: ObjId }
+  /** Takes n out of a stack of tokens shown as one (swarm.ts): the object then stands for n, and a new one for the others. */
+  | { op: 'separate'; obj: ObjId; n: number }
   | { op: 'removeFromCombat'; obj: ObjId }
   | { op: 'addAttacker'; obj: ObjId; target: Target }
   | { op: 'addBlocker'; obj: ObjId; blocking: ObjId }

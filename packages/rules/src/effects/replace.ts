@@ -5,7 +5,7 @@
 import { newId } from '../rng.js';
 import type { Answer } from '../prompts.js';
 import type { Seat } from '../state.js';
-import { isPlaying } from '../state.js';
+import { isPlaying, lifeAfter } from '../state.js';
 import { drawCards, lifeLocked } from '../playerRules.js';
 import { emit } from '../events.js';
 import type { Applicable } from '../replace.js';
@@ -75,7 +75,7 @@ function carryOut(run: Run, c: Applicable, seat: Seat, scried: number): void {
     if ((s.op !== 'loseLife' && s.op !== 'gainLife') || typeof s.n !== 'number' || s.n <= 0) continue;
     const p = state.players[seat];
     if (!p || !isPlaying(state, seat) || lifeLocked(state, lib, seat, s.op === 'gainLife' ? 'gain' : 'lose')) continue;
-    p.life += s.op === 'gainLife' ? s.n : -s.n;
+    p.life = lifeAfter(p.life, s.op === 'gainLife' ? s.n : -s.n);
     emit(state, 'public', { k: 'life', seat, delta: s.op === 'gainLife' ? s.n : -s.n, cause: s.op === 'gainLife' ? 'gain' : 'loss' });
   }
 }

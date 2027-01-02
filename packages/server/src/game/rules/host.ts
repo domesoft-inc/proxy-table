@@ -9,6 +9,8 @@ import { LIMITS, RULES_LIMITS, RULES_PROTOCOL_VERSION, profileOf, satOut, tokenN
 import {
   apply,
   defaultAnswer,
+  goOn,
+  loopUnderWay,
   defKey,
   extendLibrary,
   findDef,
@@ -64,7 +66,9 @@ interface Running {
   lib: CardLibrary;
   state: EngineState;
   /** The state before the last action, for its seat to undo (one step, as the manual table). */
-  undo: { seat: Seat; state: EngineState; counts: Count[]; tally: Tally; beforeCast?: Counted } | null;
+  undo: { seat: Seat; state: EngineState; counts: Count[]; tally: Tally; beforeCast?: Counted; /** The loop a fix broke off: undoing the fix goes on with it. */ loop?: NonNullable<Running['loop']> } | null;
+  /** A loop being agreed on or played: the table before it was proposed, which its player's undo goes back to. null: hidden cards were shown since. */
+  loop?: { undo: Running['undo'] };
   /** The versions before this one, newest last, for a "pass until" pressed on one of them: at most PAST_KEPT. */
   past: Glimpse[];
   /** What each seat has done, to tell its player at the end. */
@@ -366,7 +370,18 @@ export class RulesRoom implements RulesHost {
     if (!r.ok) return refuse(r.reason, r.fix ? { fix: { t: 'fix', op: r.fix } satisfies Action } : {});
     accepted?.(r.state);
     // Leaving is for good; anything that showed a hidden card or was random is final (CR 701.24).
+    const broken = action.t === 'fix' ? game.loop : undefined;
+    if (action.t === 'fix' || action.t === 'concede') delete game.loop;
+    // Settings somebody changes meanwhile are not part of the loop: taking it back keeps them.
+    if (action.t === 'setStops' && game.loop?.undo) {
+      const undo = game.loop.undo;
+      const stops = r.state.players[seat]!.stops;
+      game.loop.undo = { ...undo, state: { ...undo.state, players: undo.state.players.map((p, i) => (i === seat ? { ...p, stops: { ...stops, passUntil: p.stops.passUntil } } : p)) } };
+    }
     this.commit(r, r.final || action.t === 'concede' ? null : seat, action.t === 'fix');
+    if (broken && game.undo) game.undo.loop = broken;
+    // (A pile of triggers that is played in parts too.)
+    if ((action.t === 'loop' || (!game.loop && loopUnderWay(r.state))) && game.undo) game.loop = { undo: game.undo };
     this.automaticInARow = 0;
     return true;
   }
@@ -389,7 +404,9 @@ export class RulesRoom implements RulesHost {
     // Back in the middle of a cast, that cast's own start is the one a cancel puts back.
     if (game.state.casting && game.undo.beforeCast) game.beforeCast = game.undo.beforeCast;
     else delete game.beforeCast;
-    game.undo = null;
+    const loop = game.undo.loop;
+    game.undo = loop?.undo ?? null;
+    if (loop) game.loop = loop; else delete game.loop;
     // A card brought in and taken back: its key goes to the next card made.
     for (const key of game.brought.keys()) if (!Object.hasOwn(game.state.cards, key)) game.brought.delete(key);
     this.printed = null;
@@ -436,12 +453,25 @@ export class RulesRoom implements RulesHost {
     return true;
   }
 
+  goOn(): boolean {
+    const game = this.game;
+    const r = game && goOn(game.state, game.lib);
+    if (!r) return false;
+    this.commit(r, null);
+    return true;
+  }
+
+  playing(): boolean {
+    return this.game !== null && loopUnderWay(this.game.state) && this.game.state.pending === null;
+  }
+
   leave(seat: number): boolean {
     const game = this.game;
     if (!game) return false;
     const r = apply(game.state, game.lib, seat, { t: 'concede' }, game.state.v);
     if (!r.ok) return false;
     log(this.g, name(this.g, seat) + ' left the game and conceded.');
+    delete game.loop;
     this.commit(r, null);
     return true;
   }
@@ -462,6 +492,12 @@ export class RulesRoom implements RulesHost {
     game.undo = undoBy === null ? null : { seat: undoBy, state: game.state, ...counted(game), ...(before ? { beforeCast: before } : {}) };
     game.past = [...game.past, glimpse(game.state)].slice(-PAST_KEPT);
     game.state = r.state;
+    if (game.loop) {
+      // The others agreeing and the rounds played are all part of what the proposer may take back.
+      if (r.final) game.loop.undo = null;
+      game.undo = game.loop.undo;
+      if (!loopUnderWay(r.state)) delete game.loop;
+    }
     // A cancelled cast never happened (CR 601.2), the mana made for it included. What came after it did: the spell
     // that offered the cast goes on.
     const cancelled = game.beforeCast ? r.events.map((x) => x.e.k).lastIndexOf('cancelled') : -1;

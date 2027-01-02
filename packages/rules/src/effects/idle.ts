@@ -5,7 +5,7 @@ import { wholeHand } from '../ir.js';
 import { matchesObjectFilter } from '../layers.js';
 import { cantBeMadeToSacrifice, countersForbidden, drawsAllowed, lifeLocked } from '../playerRules.js';
 import type { ObjId, Seat } from '../state.js';
-import { findObject, hasType, opponentsOf, zoneList } from '../state.js';
+import { findObject, hasType, opponentsOf, tally, zoneList } from '../state.js';
 import { choiceAmong, forSacrifice, openAmount, openStat } from './choices.js';
 import type { Run } from './context.js';
 import { filterEnv, objectsOf, players, quantity, whole } from './context.js';
@@ -66,7 +66,7 @@ function tooFew(run: Run, body: EffectIR): boolean {
 
 /** How many permanents this player controls that fit and can be sacrificed (CR 701.21a). */
 const toGiveUp = (run: Run, s: Extract<StepIR, { op: 'playerSacrifices' }>, seat: Seat): number =>
-  allChars(run.state, run.lib, 'battlefield').filter((d) => d.controller === seat && !cantBeMadeToSacrifice(run.state, run.lib, d.id) && matchesObjectFilter(run.state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))).length;
+  tally(allChars(run.state, run.lib, 'battlefield').filter((d) => d.controller === seat && !cantBeMadeToSacrifice(run.state, run.lib, d.id) && matchesObjectFilter(run.state, { ...s.filter, controller: 'any' }, d, seat, run.self, filterEnv(run))));
 
 function choosesNothing(run: Run, s: Extract<StepIR, { op: 'chooses' }>, next: StepIR | undefined): boolean {
   if (s.plus || s.kinds || s.aside || s.outOf || (s.among && !forSacrifice(next)) || s.filter.zone === 'library') return false;

@@ -304,7 +304,8 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   // Nor these (CR 702.145c-g): day and night, and the permanents that turn over with them.
   settleDayNight(state, lib);
   // A battle that just lost its last counter triggers before it is looked at (CR 310.7, 603.2).
-  if (state.zones.battlefield.some((id) => { const o = findObject(state, id); return o !== undefined && (o.counters.defense ?? 0) <= 0 && characteristics.chars(state, lib, id).types.includes('battle'); })) collect(state, lib);
+  // (Asked of all at once: one by one each would be worked out with everything that applies to it.)
+  if (characteristics.allChars(state, lib).some((d) => d.types.includes('battle') && (findObject(state, d.id)?.counters.defense ?? 0) <= 0)) collect(state, lib);
   // The same for a Saga: the chapter its new lore counter set off must be seen as waiting (CR 704.5s).
   if (state.zones.battlefield.some((id) => (findObject(state, id)?.counters.lore ?? 0) > 0)) collect(state, lib);
   // What happened this turn is brought up to date first: a creature may live on it ("as long as you created a token").

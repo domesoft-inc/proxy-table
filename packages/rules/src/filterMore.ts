@@ -16,8 +16,9 @@ import { printedValues } from './library.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
 import { linkedIds } from './linked.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
-import { cameThisTurn, opponentsOf, readTurnLog } from './state.js';
+import { cameThisTurn, opponentsOf, readTurnLog, tally } from './state.js';
 import { eventsSince } from './events.js';
+import { forEach } from './swarm.js';
 import { dealtAny, foughtTheGone } from './turnFacts.js';
 import { isLinked } from './linked.js';
 import { hasTrait } from './traits.js';
@@ -93,8 +94,8 @@ export function partnerOf(state: GameState, id: ObjId): ObjId | null {
 
 /** The counters of a kind on an object; '*' is every kind together (CR 122.1). */
 /** The counters of a kind on several permanents together; '**': how many kinds there are among them all (CR 122.1). */
-export const countersAmong = (each: readonly Readonly<Record<string, number>>[], kind: string): number =>
-  (kind === '**' ? new Set(each.flatMap((c) => Object.keys(c).filter((k) => (c[k] ?? 0) > 0))).size : each.reduce((n, c) => n + countersOf(c, kind), 0));
+export const countersAmong = (each: readonly { counters: Readonly<Record<string, number>>; many?: number }[], kind: string): number =>
+  (kind === '**' ? new Set(each.flatMap(({ counters: c }) => Object.keys(c).filter((k) => (c[k] ?? 0) > 0))).size : each.reduce((n, d) => n + forEach(countersOf(d.counters, kind), d), 0));
 export function countersOf(counters: Readonly<Record<string, number>>, kind: string): number {
   if (kind === '**') return Object.values(counters).filter((v) => v > 0).length;
   if (kind !== '*') return counters[kind] ?? 0;
@@ -108,7 +109,7 @@ export const statFor = (d: Derived, of: 'power' | 'toughness' | 'manaValue' | 'c
 
 /** The most of these any one opponent of a player controls. */
 export const mostOfOpponent = (state: GameState, you: Seat, found: readonly Derived[], all = false, fewest = false): number =>
-  (fewest ? Math.min : Math.max)(...(fewest ? [] : [0]), ...(all ? [you, ...opponentsOf(state, you)] : opponentsOf(state, you)).map((seat) => found.filter((d) => d.controller === seat).length));
+  (fewest ? Math.min : Math.max)(...(fewest ? [] : [0]), ...(all ? [you, ...opponentsOf(state, you)] : opponentsOf(state, you)).map((seat) => tally(found.filter((d) => d.controller === seat))));
 
 /** The player an Aura is on; of one that has left, the player it was on (CR 608.2h, 614.4). */
 const enchantedBy = (state: GameState, source: ObjId | null, env: FilterEnv | undefined): Seat | null => env?.enchanted ?? enchantedPlayer(state, source, env?.look?.({ t: 'self' }));

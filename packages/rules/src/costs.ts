@@ -23,18 +23,19 @@ import type { CardLibrary } from './library.js';
 import { halfCosts } from './library.js';
 import {
   type PayTarget, activateNow, checkActivation, isEquip, isOfSort, matchesFilter, maySpend, optionFor, payTargetOf, pickOption, refuse, sickForTap, tappedForAttack, TAPPED_FOR_ATTACK, unitsOf,
-  manaSources,
+  manaSources, manaSourcesDetailed, type ManaSourceDetail,
 } from './mana.js';
 import { PHYREXIAN_LIFE, exactlyPays, planPaymentWith, type PlanExtra } from './payment.js';
-import { ruleBoard } from './rules.js';
-import type { CostChanges } from './playerRules.js';
+import { ruleBoard, withOneBoard } from './rules.js';
+import type { CostChanges, Repeated } from './playerRules.js';
 import { cantBeSacrificed, counted, counterStays, countersForbidden, lifeBarred, lifeLocked, objectCant, sacrificeBarred, spellCostChanges } from './playerRules.js';
 import { gainLife, millForCost, putCounters } from './replaceTasks.js';
 import { condition, syncTurnLog } from './triggers.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { Answer, PaymentPlan, Prompt, PromptBody } from './prompts.js';
 import type { Derived, GameState, Json, ManaUnit, ObjId, PaidRecord, Seat, Target, TaskOf, ZoneName } from './state.js';
-import { emptyPaid, partOf, findObject, getObject, makeMoveRequest, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from './state.js';
+import { emptyPaid, partOf, findObject, getObject, howMany, makeMoveRequest, MAX_BATTLEFIELD, MAX_POOL, opponentsOf, playerOf, readTurnLog, tally, turnLog, zoneList } from './state.js';
+import { loosenShared, MAX_SWARM_TRIGGERS, readyToChoose, refill, separate, single } from './swarm.js';
 import { moveObjects } from './zones.js';
 import { givenForLess, kickerNotes } from './kicker.js';
 import { costText } from './text/explain.js';
@@ -80,30 +81,44 @@ function genericOf(state: GameState, generic: number, x: number, only: CostIR['o
   return [...(generic > pips ? [{ kind: 'generic', n: generic - pips } as CostSymbol] : []), ...Array.from({ length: pips }, () => clone(one))];
 }
 
-/** Takes one colored or colorless mana off the cost; when the cost has none of that type, generic mana instead (CR 118.7a-d). */
-function reduceBy(cost: { generic: number; rest: CostSymbol[] }, delta: CostSymbol): void {
+/** So many of a symbol, or as many as the cost has, off it: how many went. */
+function takeOff(cost: Repeated[], match: (s: CostSymbol) => boolean, n: number): number {
+  let left = n;
+  for (const r of cost) {
+    if (left <= 0) break;
+    if (!match(r.s)) continue;
+    const off = Math.min(left, r.times);
+    r.times -= off;
+    left -= off;
+  }
+  return n - left;
+}
+
+const isMana = (c: string) => (s: CostSymbol): boolean => (c === 'C' ? s.kind === 'colorless' : s.kind === 'color' && s.c === c);
+
+/** Takes so much colored or colorless mana off the cost; where the cost has none of that type left, generic mana instead (CR 118.7a-d). */
+function reduceBy(cost: { generic: number; rest: Repeated[] }, { s: delta, times }: Repeated): void {
   const less = (n: number): void => { cost.generic = Math.max(0, cost.generic - n); };
-  const dropOne = (match: (s: CostSymbol) => boolean): void => {
-    const at = cost.rest.findIndex(match);
-    if (at >= 0) cost.rest.splice(at, 1); else less(1);
-  };
+  const drop = (c: string, n: number): void => less(n - takeOff(cost.rest, isMana(c), n));
   switch (delta.kind) {
-    case 'generic': less(delta.n); break;
-    case 'color': dropOne((s) => s.kind === 'color' && s.c === delta.c); break;
-    case 'colorless': dropOne((s) => s.kind === 'colorless'); break;
-    case 'snow': less(1); break;
+    case 'generic': less(delta.n * times); break;
+    case 'color': drop(delta.c, times); break;
+    case 'colorless': drop('C', times); break;
+    case 'snow': less(times); break;
     case 'x': break;
     case 'hybrid': {
-      // The payer chooses a half (CR 118.7e): the first one the cost can use, else the first.
-      const pick = delta.options.find((o) => (typeof o === 'string' ? cost.rest.some((s) => (s.kind === 'color' && s.c === o) || (o === 'C' && s.kind === 'colorless')) : false)) ?? delta.options[0];
-      if (typeof pick === 'number') less(pick);
-      else if (pick === 'C') reduceBy(cost, { kind: 'colorless' });
-      else if (pick) reduceBy(cost, { kind: 'color', c: pick });
+      // The payer chooses a half (CR 118.7e): the first one the cost can use, as long as it can, else the first.
+      let left = times;
+      for (const o of delta.options) if (typeof o === 'string') left -= takeOff(cost.rest, isMana(o), left);
+      less(left * (typeof delta.options[0] === 'number' ? delta.options[0] : 1));
       break;
     }
-    case 'phyrexian': if (delta.c) reduceBy(cost, { kind: 'color', c: delta.c }); else less(1); break;
+    case 'phyrexian': if (delta.c) drop(delta.c, times); else less(times); break;
   }
 }
+
+/** Whether a symbol that is not of one color alone can be paid with that color, so that a reduction of it may take the symbol off. */
+const takes = (s: CostSymbol | undefined, c: Color | undefined): boolean => s !== undefined && ((s.kind === 'hybrid' && c !== undefined && s.options.includes(c)) || (s.kind === 'phyrexian' && s.c === c));
 
 /** The most ways of taking a colored-only reduction off hybrid symbols that are told apart (reduceColored). */
 const MAX_REDUCED_WAYS = 16;
@@ -119,18 +134,11 @@ const MAX_REDUCED_WAYS = 16;
  * that takes the most off is returned, as the symbols left besides generic mana, with no outcome
  * twice; there is always at least one. The cost itself is left as the first of them.
  */
-function reduceColored(cost: { generic: number; rest: CostSymbol[] }, deltas: readonly CostSymbol[]): CostSymbol[][] {
-  const left: Color[] = [];
-  for (const d of deltas) {
-    if (d.kind !== 'color') continue;
-    const at = cost.rest.findIndex((s) => s.kind === 'color' && s.c === d.c);
-    if (at >= 0) cost.rest.splice(at, 1); else left.push(d.c);
-  }
+function reduceColored(cost: { rest: CostSymbol[] }, left: Color[]): CostSymbol[][] {
   // Each color left takes a symbol the payer could pay with it, no symbol twice. The colors are
   // matched to the symbols in every way that takes the most off: {W}{U} less takes both of
   // {W/U}{W/B}, in either order. (Taking fewer off is never better: a matching that can grow
   // keeps every symbol it had, so the outcomes with the most symbols gone cover the others.)
-  const takes = (s: CostSymbol | undefined, c: Color | undefined): boolean => s !== undefined && ((s.kind === 'hybrid' && c !== undefined && s.options.includes(c)) || (s.kind === 'phyrexian' && s.c === c));
   const rest = cost.rest;
   // How many symbols go is worked out first and on its own, by augmenting paths: a maximum
   // matching, whatever the search for the other outcomes below gets to see.
@@ -197,7 +205,7 @@ function costChanges(state: GameState, lib: CardLibrary, spell: ObjId): CostChan
   const changes = spellCostChanges(state, lib, d, obj.controller, (obj.stack?.targets ?? []).reduce((n, ts) => n + ts.length, 0));
   // CR 601.2f: {1} less, or as much as the card says, for each permanent the caster said they will sacrifice.
   const times = sacrificesForLess(d) * givenForLess(obj.stack);
-  return times > 0 ? { ...changes, reduce: [...changes.reduce, { kind: 'generic', n: times }] } : changes;
+  return times > 0 ? { ...changes, reduce: [...changes.reduce, { s: { kind: 'generic', n: times }, times: 1 }] } : changes;
 }
 
 /** How much less each permanent sacrificed for it makes a spell cost; 0 for a spell that offers no such thing. */
@@ -206,14 +214,42 @@ const sacrificesForLess = (d: Derived): number => d.abilities.flatMap((a) => (a.
 /** "Costs three mana to cast" of what would cost less: the generic part grows by what is missing (CR 601.2f). */
 const atLeast = (generic: number, rest: readonly CostSymbol[], changes: CostChanges): number => Math.max(generic, (changes.least ?? 0) - rest.length);
 
-/** Applies cost changes to mana symbols: increases, then reductions (CR 601.2f). One result for each way a colored-only reduction may come off (reduceColored). */
-function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostChanges): CostSymbol[][] {
-  const sum = split(symbols, x);
-  for (const s of changes.add) {
-    if (s.kind === 'generic') sum.generic += s.n; else if (s.kind === 'x') sum.generic += x; else sum.rest.push(clone(s));
+/** Said of a cost of more symbols than are written out: the players settle it (CostPart 'unread'), and it is never made smaller. */
+export const TOO_MANY: CostPart = { k: 'unread', text: 'more than ' + MAX_POOL + ' mana symbols' };
+
+/**
+ * These symbols written out one by one, or null when they are more than MAX_POOL together. All of them are counted, and not
+ * each kind by itself: so it makes no difference where they come from or which of them a reduction takes.
+ */
+export const writeOut = (runs: readonly Repeated[]): CostSymbol[] | null =>
+  (runs.reduce((n, r) => n + r.times, 0) > MAX_POOL ? null : runs.flatMap(({ s, times }) => Array.from({ length: times }, () => clone(s))));
+
+/**
+ * Applies cost changes to a cost: increases, then reductions in their order, then those of colored mana only (CR 601.2f).
+ * All of it is counted, and only what is left is written out. Returns one list of symbols for each way a colored-only
+ * reduction may come off (reduceColored); none when there are too many symbols (TOO_MANY). That is settled before such a
+ * reduction is matched to hybrid and Phyrexian symbols, which takes them one by one.
+ */
+function change(sum: { generic: number; rest: CostSymbol[] }, x: number, changes: CostChanges, less: readonly CostSymbol[] = []): CostSymbol[][] {
+  const cost = { generic: sum.generic, rest: sum.rest.map((s): Repeated => ({ s, times: 1 })) };
+  for (const { s, times } of changes.add) {
+    if (s.kind === 'generic') cost.generic += s.n * times; else if (s.kind === 'x') cost.generic += x * times; else cost.rest.push({ s, times });
   }
-  for (const s of changes.reduce) reduceBy(sum, s);
-  return reduceColored(sum, changes.colored ?? []).map((rest) => { const n = atLeast(sum.generic, rest, changes); return [...(n > 0 ? [{ kind: 'generic', n } as CostSymbol] : []), ...rest]; });
+  for (const r of changes.reduce) reduceBy(cost, r);
+  for (const s of less) reduceBy(cost, { s, times: 1 });
+  const colored = (changes.colored ?? []).flatMap(({ s, times }) => (s.kind === 'color' ? [{ c: s.c, n: times - takeOff(cost.rest, isMana(s.c), times) }] : []));
+  const rest = writeOut(cost.rest);
+  sum.generic = cost.generic;
+  sum.rest = rest ?? [];
+  if (!rest) return [];
+  // (Never more of a color than there are symbols it could take.)
+  return reduceColored(sum, colored.flatMap(({ c, n }) => Array.from({ length: Math.min(n, rest.filter((s) => takes(s, c)).length) }, () => c)));
+}
+
+/** The same for mana symbols, as the whole costs they may become; none when it is too much to write out. */
+export function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostChanges): CostSymbol[][] {
+  const sum = split(symbols, x);
+  return change(sum, x, changes).map((rest) => { const n = atLeast(sum.generic, rest, changes); return [...(n > 0 ? [{ kind: 'generic', n } as CostSymbol] : []), ...rest]; });
 }
 
 /**
@@ -223,17 +259,17 @@ function applyChanges(symbols: readonly CostSymbol[], x: number, changes: CostCh
  *
  * More than one cost comes back when a colored-only reduction may come off one hybrid symbol or
  * another (CR 601.2b, 118.7c): the caster may pay any one of them, so the card can be paid for
- * when any of them can (totalCost settles on one as it is cast).
+ * when any of them can (totalCost settles on one as it is cast). None comes back for one that is paid by hand (TOO_MANY).
  */
-export function changedMana(state: GameState, lib: CardLibrary, seat: Seat, d: Derived | null, mana: CostSymbol[], less: readonly CostSymbol[] = []): CostSymbol[][] {
-  if (mana.some((s) => s.kind === 'x')) return [mana];
+export function changedMana(state: GameState, lib: CardLibrary, seat: Seat, d: Derived | null, mana: CostSymbol[], less: readonly CostSymbol[] = [], evenX = false): CostSymbol[][] {
+  if (!evenX && mana.some((s) => s.kind === 'x')) return [mana];
   // less: what the way it is cast takes off ("spells you cast this way cost {2} less", castWays.ts).
-  const changes = d === null ? { add: [], reduce: [], notes: [] } : spellCostChanges(state, lib, d, seat, 0);
-  const reduce = [...changes.reduce, ...less];
+  const changes: CostChanges = d === null ? { add: [], reduce: [], notes: [] } : spellCostChanges(state, lib, d, seat, 0);
+  const reduce = [...changes.reduce, ...less.map((s): Repeated => ({ s, times: 1 }))];
   // What could be sacrificed to make it cheaper counts toward whether it can be paid.
   if (d && sacrificesForLess(d)) {
-    const spare = state.zones.battlefield.filter((id) => chars(state, lib, id).controller === seat && !chars(state, lib, id).types.includes('land')).length;
-    if (spare > 0) reduce.push({ kind: 'generic', n: spare * sacrificesForLess(d) });
+    const spare = tally(state.zones.battlefield.map((id) => chars(state, lib, id)).filter((o) => o.controller === seat && !o.types.includes('land')));
+    if (spare > 0) reduce.push({ s: { kind: 'generic', n: spare * sacrificesForLess(d) }, times: 1 });
   }
   return changes.add.length + reduce.length + (changes.colored?.length ?? 0) === 0 && changes.least === undefined ? [mana] : applyChanges(mana, 0, { ...changes, reduce });
 }
@@ -267,7 +303,7 @@ function withoutOnly(state: GameState, lib: CardLibrary, seat: Seat, source: Obj
   // (An {X} in it is still to be chosen: it is no mana the floor could count on.)
   const sum = split(ir.cost.mana ?? [], 0);
   sum.generic += all.more;
-  takeOff(sum, fresh, off + all.off, all.floored);
+  takeAllOff(sum, fresh, off + all.off, all.floored);
   return { ...ir.cost, mana: [...(sum.generic > 0 ? [{ kind: 'generic', n: sum.generic } as CostSymbol] : []), ...sum.rest] };
 }
 
@@ -403,12 +439,14 @@ function abilitiesLess(state: GameState, lib: CardLibrary, seat: Seat, source: O
 }
 
 /** Takes mana off: first what may not bring the cost below one mana, then the rest, with its colored mana (CR 601.2f: reductions in any order, and this one takes off the most). */
-function takeOff(sum: { generic: number; rest: CostSymbol[] }, colored: readonly CostSymbol[], off: number, floored: number): void {
+function takeAllOff(sum: { generic: number; rest: CostSymbol[] }, colored: readonly CostSymbol[], off: number, floored: number): void {
   const spare = sum.rest.length > 0 ? sum.generic : Math.max(0, sum.generic - 1);
   const n = Math.min(floored, spare);
-  if (n > 0) reduceBy(sum, { kind: 'generic', n });
-  for (const s of colored) reduceBy(sum, s);
-  if (off > 0) reduceBy(sum, { kind: 'generic', n: off });
+  sum.generic = Math.max(0, sum.generic - n);
+  const cost = { generic: sum.generic, rest: sum.rest.map((s): Repeated => ({ s, times: 1 })) };
+  for (const s of colored) reduceBy(cost, { s, times: 1 });
+  sum.generic = Math.max(0, cost.generic - off);
+  sum.rest = cost.rest.flatMap(({ s, times }) => (times > 0 ? [s] : []));
 }
 
 /** The same for "the first activated ability you activate during your turn that targets a creature you control": 0 unless this one is it. */
@@ -484,17 +522,13 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   if (sd.kind === 'spell' && (obj.kind !== 'spellCopy' || sd.castCopy)) {
     if (sd.castFrom === 'command' && obj.card !== null) sum.generic += tax(state, obj.card);
     const changes = costChanges(state, lib, id);
-    for (const s of changes.add) {
-      if (s.kind === 'generic') sum.generic += s.n; else if (s.kind === 'x') sum.generic += x; else sum.rest.push(clone(s));
-    }
-    for (const s of changes.reduce) reduceBy(sum, s);
-    // "Spells you cast this way cost {2} less to cast": said by the permission it is cast with.
-    for (const s of sd.way?.less ?? []) reduceBy(sum, s);
     // A colored-only reduction that may come off one hybrid symbol or another (CR 601.2b, 118.7c):
     // the caster's choice. They are not asked: the first outcome they could pay for is taken, with
     // everything else the spell costs counted (life paid for a Phyrexian symbol and life a rule
     // adds come from the same total, CR 119.4).
-    const ways = reduceColored(sum, changes.colored ?? []);
+    // (way.less: "spells you cast this way cost {2} less to cast", said by the permission it is cast with.)
+    const ways = change(sum, x, changes, sd.way?.less);
+    if (ways.length === 0) base = { ...base, parts: [...base.parts, TOO_MANY] };
     if (ways.length > 1) {
       const generic = (rest: readonly CostSymbol[]): CostSymbol[] => { const n = atLeast(sum.generic, rest, changes); return n > 0 ? [{ kind: 'generic', n }] : []; };
       const payable = ways.find((rest) => canPayFor(state, lib, obj.controller, { mana: payableWith(sd.way, [...generic(rest), ...rest]), parts: [...base.parts, ...(changes.parts ?? [])] }, sourceOf(state, id), id, sd.x));
@@ -511,7 +545,7 @@ export const totalCost: CostsModule['totalCost'] = (state, lib, id, assemble) =>
   const all = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? abilitiesLess(state, lib, obj.controller, sourceOf(state, id), sd.ability, sd.targets.flat()) : { off: 0, floored: 0, more: 0 };
   sum.generic += all.more + (less?.more ? said : 0);
   const colored = sd.kind !== 'spell' && sd.ability?.kind === 'activated' ? [...powerUpLess(state, lib, sourceOf(state, id), sd.ability), ...activationColored(state, lib, obj.controller, sourceOf(state, id), less, sd.targets.flat())] : [];
-  takeOff(sum, colored, off + all.off, all.floored);
+  takeAllOff(sum, colored, off + all.off, all.floored);
   const mana = [...genericOf(state, sum.generic, x, base.only, sourceOf(state, id)), ...sum.rest];
   const total = costOf(hasMana || sd.kind === 'spell' || mana.length > 0 ? mana : null, base.tap === true, base.untap === true, clone(base.parts));
   if (base.waterbend) total.waterbend = clone(base.waterbend);
@@ -567,7 +601,7 @@ const quantity = (q: Quantity, x: number | null, who?: { state: GameState; lib: 
   typeof q === 'object' && 'half' in q ? halfOf(q, quantity(q.half, x, who)) :
   typeof q === 'object' && 'cards' in q && q.cards === 'hand' && q.of === 'you' ? (who ? who.state.zones.hand[who.seat]?.length ?? 0 : null) :
   // "Half the lands you control", as the cost is paid.
-  typeof q === 'object' && 'count' in q ? (who ? allChars(who.state, who.lib, 'battlefield').filter((d) => d.controller === who.seat && matchesFilter(q.count, d, { controller: who.seat, source: null })).length : null) :
+  typeof q === 'object' && 'count' in q ? (who ? tally(allChars(who.state, who.lib, 'battlefield').filter((d) => d.controller === who.seat && matchesFilter(q.count, d, { controller: who.seat, source: null }))) : null) :
   typeof q === 'object' && 'lifeOf' in q ? (who && q.lifeOf === 'you' ? Math.max(0, playerOf(who.state, who.seat).life) : null) :
   typeof q === 'number' ? (Number.isInteger(q) && q >= 0 ? q : null) : typeof q === 'object' && 'x' in q ? x : null;
 
@@ -631,14 +665,25 @@ export function candidatesFor(state: GameState, lib: CardLibrary, seat: Seat, pa
   // A spell is not in hand any more when its costs are paid (CR 601.2a): it cannot be discarded to itself.
   if (part.opponents) return zoneList(state, 'exile').filter((id) => usable(state, lib, seat, part, source, id, null));
   const ids = (part.alike === 'yard' ? state.players.flatMap((_p, k) => zoneList(state, zone, k)) : zoneList(state, zone, seat)).filter((id) => zone !== 'hand' || id !== source).concat(part.orYard ? zoneList(state, 'graveyard', seat) : [], part.orYours ? zoneList(state, 'battlefield', seat) : []);
-  const fit = ids.filter((id) => usable(state, lib, seat, part, source, id, (part.what as { filter: ObjectFilter }).filter));
+  const fit = withOneBoard(state, lib, () => ids.filter((id) => usable(state, lib, seat, part, source, id, (part.what as { filter: ObjectFilter }).filter)));
   // "Two that share a card type": what has nothing to go with is no choice at all.
   if (part.alike && typeof part.n === 'number') return alikeOnes(state, lib, fit, part.n, part.alike).able;
   return part.top ? fit.slice(-(typeof part.n === 'number' ? Math.max(1, part.n) : 1)) : fit;
 }
 
+/** These, a swarm as often as it has tokens to choose from (swarm.ts), up to n: so many are taken out of it before the question (runTask). */
+const apiece = (state: GameState, ids: readonly ObjId[], n: number): ObjId[] => ids.flatMap((id) => {
+  const many = howMany(findObject(state, id));
+  return many === 1 ? [id] : Array.from({ length: Math.max(1, Math.min(many, n, MAX_BATTLEFIELD)) }, () => id);
+});
+
+/** How many permanents or cards these are (swarm.ts). */
+const sized = (state: GameState, ids: readonly ObjId[]): number => tally(ids.map((id) => findObject(state, id) ?? {}));
+
 /** Different objects for every part that has to be chosen for, or null when there are not enough of them: one permanent never pays for two parts (CR 118.3). Kuhn's matching, over a handful of candidates. */
 export function apart(wants: readonly { from: readonly ObjId[]; n: number }[]): ObjId[][] | null {
+  // (A stack of tokens may ask for billions.)
+  if (wants.some((w) => w.n > w.from.length)) return null;
   const slots = wants.flatMap((w, k) => Array.from({ length: w.n }, () => k));
   const held = new Map<ObjId, number>();
   const place = (slot: number, seen: Set<ObjId>): boolean => (wants[slots[slot] as number]?.from ?? []).some((id) => {
@@ -661,14 +706,18 @@ const spreads = (part: CostPart): boolean => part.k === 'removeCounters' && (par
 /** One counter of a choice: the permanent it comes off and its kind. */
 const counterKey = (id: ObjId, kind: string): string => id + '|' + kind;
 const counterOf = (key: string): { on: ObjId; kind: string } => ({ on: key.slice(0, key.indexOf('|')), kind: key.slice(key.indexOf('|') + 1) });
+/** each: of a swarm, what every one of it has (swarm.ts); has: all of them, or that of one where they come off one. */
+/** size: how many of a swarm are still there, when some are used up. */
+interface CounterSource { id: ObjId; kind: string; has: number; each?: number; size?: number }
 /** Where the counters of such a part can come from, with how many of each kind each permanent has (CR 118.3). */
-function counterSources(state: GameState, lib: CardLibrary, seat: Seat, part: RemovePart, source: ObjId | null): { id: ObjId; kind: string; has: number }[] {
-  const kinds = (id: ObjId): { id: ObjId; kind: string; has: number }[] => Object.entries(getObject(state, id).counters)
+function counterSources(state: GameState, lib: CardLibrary, seat: Seat, part: RemovePart, source: ObjId | null): CounterSource[] {
+  const kinds = (id: ObjId): CounterSource[] => Object.entries(getObject(state, id).counters)
     .filter(([kind, has]) => has > 0 && (part.kind === '*' || kind === part.kind) && !counterStays(state, lib, id, kind)).map(([kind, has]) => ({ id, kind, has }));
   if (part.among === undefined) return source !== null && findObject(state, source)?.zone === 'battlefield' ? kinds(source) : [];
   if (typeof part.one === 'string') return findObject(state, part.one)?.zone === 'battlefield' ? kinds(part.one) : [];
   return allChars(state, lib, 'battlefield').filter((d) => controllerOf(state, lib, getObject(state, d.id)) === seat && fitsPart(state, lib, seat, part.among ?? {}, d, source))
-    .flatMap((d) => kinds(d.id));
+    // From among them: each of a swarm has as many (swarm.ts); off one of them: what that one has.
+    .flatMap((d) => kinds(d.id).map((c) => (part.one === undefined ? { ...c, has: c.has * howMany(d), ...(howMany(d) > 1 ? { each: c.has } : {}) } : c)));
 }
 /** The permanents that hold n of them by themselves. */
 const holders = (from: readonly { id: ObjId; has: number }[], n: number): ObjId[] => [...new Set(from.map((c) => c.id))].filter((id) => sumOf(from.filter((c) => c.id === id)) >= n);
@@ -677,16 +726,36 @@ const enoughOf = (part: RemovePart, from: readonly { id: ObjId; has: number }[],
 const sumOf = (list: readonly { has: number }[]): number => list.reduce((n, c) => n + c.has, 0);
 
 /** What one part of a cost takes off, and where from; one: all of it off one permanent. */
-interface Removal { from: { id: ObjId; kind: string; has: number }[]; n: number; one: boolean }
+interface Removal { from: CounterSource[]; n: number; one: boolean }
+/** Whether it matters that it all comes off one: a single counter always does, and is then not tried on each permanent in turn. */
+const offOne = (r: Removal): boolean => r.one && r.n > 1;
 /**
  * Whether the counters suffice for every part at once (CR 601.2h): one counter pays for one of them.
  * Enough for any of the parts together, among the counters those parts could take, is enough for all.
  */
-function enoughTogether(all: readonly Removal[]): boolean {
-  const single = all.findIndex((r) => r.one && r.n > 0);
+const enoughTogether = (all: readonly Removal[], sizeOf: (id: ObjId) => number): boolean => (all.length > 1 ? enoughApart(splitUp(all, sizeOf)) : all.every((r) => !r.one || r.n === 0 ? sumOf(r.from) >= r.n : holders(r.from, r.n).length > 0));
+/**
+ * The same parts with each swarm as single tokens, one for each part that takes all of it off one, and the others
+ * together: the parts then mean the same token by the same name. What names one permanent means the first.
+ */
+function splitUp(all: readonly Removal[], sizeOf: (id: ObjId) => number): Removal[] {
+  const ones = all.filter(offOne).length + 1;
+  return all.map((r) => ({ ...r, from: r.from.flatMap((c): CounterSource[] => {
+    const size = c.size ?? sizeOf(c.id);
+    if (size === 1 || (c.each === undefined && !r.one)) return [c];
+    const each = c.each ?? c.has;
+    const apart = Math.min(size, ones);
+    // Counters that are used up already are nobody's any more.
+    const all = c.each === undefined ? each * size : c.has;
+    const singles = Array.from({ length: apart }, (_, i): CounterSource => ({ id: i === 0 ? c.id : c.id + '#' + i, kind: c.kind, has: Math.max(0, Math.min(each, all - i * each)) }));
+    return offOne(r) || size === apart ? singles : [...singles, { id: c.id + '#', kind: c.kind, has: Math.max(0, all - each * apart) }];
+  }) }));
+}
+function enoughApart(all: readonly Removal[]): boolean {
+  const single = all.findIndex(offOne);
   if (single >= 0) {
     const r = all[single] as Removal;
-    return holders(r.from, r.n).some((id) => enoughTogether(all.map((x, i) => (i === single ? { ...x, from: x.from.filter((c) => c.id === id), one: false } : x))));
+    return holders(r.from, r.n).some((id) => enoughApart(all.map((x, i) => (i === single ? { ...x, from: x.from.filter((c) => c.id === id), one: false } : x))));
   }
   for (let set = 1; set < 2 ** all.length; set++) {
     const some = all.filter((_r, i) => (set >> i) % 2 === 1);
@@ -696,11 +765,40 @@ function enoughTogether(all: readonly Removal[]): boolean {
   return true;
 }
 
+const sizes = (state: GameState) => (id: ObjId): number => howMany(findObject(state, id));
+
+/** What each part of a cost takes off, where the engine can say how much (CR 118.3). */
+function removalsOf(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, x: number | null): { i: number; r: Removal }[] {
+  return cost.parts.flatMap((part, i) => (part.k === 'removeCounters' ? [{ i, r: { from: spreads(part) ? counterSources(state, lib, seat, part, source) : fromSelf(state, part, source), n: quantity(part.n, x, { state, lib, seat }) ?? 0, one: part.one === true } }] : []));
+}
+/** The counters of a part that takes one kind off the source itself. */
+function fromSelf(state: GameState, part: RemovePart, source: ObjId | null): CounterSource[] {
+  const has = source === null ? 0 : findObject(state, source)?.counters[part.kind] ?? 0;
+  return source === null || has === 0 ? [] : [{ id: source, kind: part.kind, has }];
+}
+
+/** A way to take every removal of a cost, no counter twice: the parts with the least to choose from go first. By part, one share for each source. */
+function suggestRemovals(all: readonly { i: number; r: Removal }[]): Map<number, number[]> {
+  const used = new Map<string, number>();
+  return new Map([...all].sort((a, b) => sumOf(a.r.from) - sumOf(b.r.from)).map(({ i, r }) => {
+    let left = r.n;
+    return [i, r.from.map((c) => {
+      const key = counterKey(c.id, c.kind);
+      const take = Math.max(0, Math.min(left, c.has - (used.get(key) ?? 0)));
+      left -= take;
+      used.set(key, (used.get(key) ?? 0) + take);
+      return take;
+    })];
+  }));
+}
+
 /** The question how the removal is spread: one share for each permanent that has such counters, no more than it has. */
-function spreadPrompt(state: GameState, lib: CardLibrary, ctx: PayContext, part: RemovePart, n: number): Prompt {
+function spreadPrompt(state: GameState, lib: CardLibrary, ctx: PayContext, part: RemovePart, n: number, suggested?: number[]): Prompt {
   const from = counterSources(state, lib, ctx.seat, part, ctx.source);
   let left = n;
-  const amounts = from.map((c) => { const take = Math.min(left, c.has); left -= take; return take; });
+  const first = from.map((c) => { const take = Math.min(left, c.has); left -= take; return take; });
+  // (Where no way is found to pay all of it, each part is suggested by itself.)
+  const amounts = suggested && suggested.length === from.length && suggested.reduce((a, b) => a + b, 0) === n ? suggested : first;
   return makePrompt(state, {
     seat: ctx.seat, title: 'removing ' + (part.kind === '*' ? '' : part.kind + ' ') + 'counters to pay a cost', for: ctx.obj,
     body: { k: 'divide', total: n, among: from.map((c) => ({ obj: c.id })), min: 0, most: from.map((c) => c.has), ...(part.kind === '*' ? { of: from.map((c) => c.kind + ' counters') } : {}) }, default: { k: 'divide', amounts },
@@ -713,7 +811,7 @@ function spreadPrompt(state: GameState, lib: CardLibrary, ctx: PayContext, part:
  */
 function onlySpread(from: readonly { id: ObjId; kind: string; has: number }[], n: number): string[] | null {
   if (n > 0 && from.length !== 1 && sumOf(from) !== n) return null;
-  return from.flatMap((s) => Array.from({ length: s.has }, () => counterKey(s.id, s.kind))).slice(0, n);
+  return from.flatMap((s) => Array.from({ length: Math.min(s.has, n) }, () => counterKey(s.id, s.kind))).slice(0, n);
 }
 
 /** For a payment inside an effect (effects/counterspells.ts): the question how a cost's counters are spread, or null when it has none to spread or there is one way only. */
@@ -725,14 +823,15 @@ export function askSpread(state: GameState, lib: CardLibrary, seat: Seat, cost: 
 export function spreadPicks(state: GameState, lib: CardLibrary, seat: Seat, part: CostPart, source: ObjId | null, amounts?: readonly number[]): string[] {
   if (part.k !== 'removeCounters' || !spreads(part) || typeof part.n !== 'number') return [];
   const from = counterSources(state, lib, seat, part, source);
-  const keys = from.flatMap((c, i) => Array.from({ length: Math.min(c.has, amounts === undefined ? c.has : amounts[i] ?? 0) }, () => counterKey(c.id, c.kind)));
+  const keys = from.flatMap((c, i) => Array.from({ length: Math.min(c.has, part.n as number, amounts === undefined ? c.has : amounts[i] ?? 0) }, () => counterKey(c.id, c.kind)));
   return keys.slice(0, part.n);
 }
 
 /** The cost with the permanent named that part i takes its counters from. */
 const fromOne = (cost: CostIR, i: number, id: ObjId): CostIR => ({ ...cost, parts: cost.parts.map((p, k) => (k === i && p.k === 'removeCounters' ? { ...p, one: id } : p)) });
 
-interface Resolved { part: ObjectPart; objs: ObjId[] }
+/** whole: a swarm among objs goes as it is, not one out of it (swarm.ts). */
+interface Resolved { part: ObjectPart; objs: ObjId[]; whole: boolean }
 /** Whether counters of a kind can be put on the source as a cost: it is on the battlefield and no rule in force forbids it (CR 118.3, 614.17b). */
 export function canPutOn(state: GameState, lib: CardLibrary, source: ObjId | null, kind: string): boolean {
   return source !== null && findObject(state, source)?.zone === 'battlefield' && !countersForbidden(state, lib, { obj: source }, kind);
@@ -782,7 +881,7 @@ function checkParts(
         continue;
       }
       const from = source === null ? [] : Array.from({ length: n }, () => source);
-      if ( (source === null || !findObject(state, source))) return refuse('There are not enough ' + part.kind + ' counters to remove.');
+      if (source === null || !findObject(state, source)) return refuse('There are not enough ' + part.kind + ' counters to remove.');
       for (const id of new Set(from)) counters.push({ on: id, kind: part.kind, n: from.filter((x) => x === id).length });
       const wanted = (id: ObjId): number => counters.filter((c) => c.on === id && c.kind === part.kind).reduce((s, c) => s + c.n, 0);
       if (from.some((id) => (getObject(state, id).counters[part.kind] ?? 0) < wanted(id))) return refuse('There are not enough ' + part.kind + ' counters to remove.');
@@ -827,7 +926,7 @@ function checkParts(
       const crew = part.k === 'tapOther' ? part.totalPower : undefined;
       const evidence = evidenceOf(part);
       if (evidence !== undefined && manaTotal(state, lib, objs) < evidence) return refuse('Exile cards with total mana value ' + evidence + ' or greater from your graveyard.');
-      if (crew === undefined && evidence === undefined && (part.orMore ? objs.length < n : objs.length !== n)) return refuse('Choose exactly ' + n + ' to ' + WORD[part.k] + '.');
+      if (crew === undefined && evidence === undefined && (part.orMore ? sized(state, objs) < n : objs.length !== n && sized(state, objs) !== n)) return refuse('Choose exactly ' + n + ' to ' + WORD[part.k] + '.');
       if (part.alike && !goTogether(state, lib, objs, part.alike)) return refuse(UNLIKE[part.alike]);
       for (const id of objs) {
         if (!usable(state, lib, seat, part, source, id, part.what.t === 'choose' ? part.what.filter : null)) return refuse('One of the things chosen to ' + WORD[part.k] + ' does not qualify.');
@@ -840,7 +939,7 @@ function checkParts(
     if (part.k === 'tapOther' && part.totalPower !== undefined && totalPower(state, lib, objs, part) < part.totalPower) {
       return refuse('Tap creatures with total power ' + part.totalPower + ' or more.');
     }
-    objects.push({ part, objs });
+    objects.push({ part, objs, whole: part.all === true || (part.what.t !== 'self' && sized(state, objs) === n) });
   }
   return { ok: true, objects, life, energy, counters, put, mill, exileTop, exert: exerts, unattach: unattaches };
 }
@@ -942,7 +1041,7 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   if (symbols.some((s) => s.kind === 'x') && x === null) return refuse('Announce X first.');
 
   // 1. Everything is checked before anything happens (CR 118.3, 601.2h).
-  const parts = checkParts(state, lib, seat, atX(cost, x), source, choices.chosen, x);
+  const parts = withOneBoard(state, lib, () => checkParts(state, lib, seat, atX(cost, x), source, choices.chosen, x));
   if (!parts.ok) return parts;
   let sourceObj: ReturnType<typeof findObject> = undefined;
   if (cost.tap || cost.untap) {
@@ -970,14 +1069,18 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   const phyrexian = checked.life === 0 ? 0 : phyrexianPaid(state, lib, seat, payTargetOf(state, lib, forObj), symbols, checked.life / PHYREXIAN_LIFE,
     (left, lives) => exactlyPays(left, x ?? 0, spending, lives * PHYREXIAN_LIFE));
 
-  // 2. Doing it.
-  const paid: PaidRecord = emptyPaid();
-  for (const tap of plan.taps) {
-    const info = checkActivation(state, lib, seat, tap.source, tap.ability);
-    if (!info.ok) throw new Error('payCost: a checked tap became illegal: ' + info.reason);
-    const out = activateNow(state, lib, seat, tap.source, tap.ability, optionFor(info.info, tap.produce), true);
-    if (!out.ok) throw new Error('payCost: a checked tap was refused: ' + out.reason);
+  // 2. Making the mana (CR 601.2g), first on a copy: what that leaves has to pay the rest (CR 601.2h, 118.3), or nothing happens.
+  const { taps } = plan;
+  if (taps.length > 0 && (cost.tap || cost.untap || cost.parts.some((p) => p.k !== 'life'))) {
+    const trial = clone(state);
+    const made = makeMana(trial, lib, seat, cost, source, taps, parts);
+    const problem = typeof made === 'string' ? made : restProblem(trial, lib, seat, cost, source, parts, made);
+    if (problem !== null) return refuse(problem);
   }
+  const ready = makeMana(state, lib, seat, cost, source, taps, parts);
+  if (typeof ready === 'string') throw new Error('payCost: a checked tap was refused: ' + ready);
+  const { lots, keep, objects } = ready;
+  const paid: PaidRecord = emptyPaid();
   const pool = playerOf(state, seat).pool;
   const spend = [...checked.spend].sort((a, b) => b - a);
   const units = checked.spend.map((i) => pool[i] as ManaUnit);
@@ -990,10 +1093,19 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   if (cost.tap && sourceObj) { sourceObj.status.tapped = true; emit(state, 'public', { k: 'tap', obj: sourceObj.id }); paid.tapped.push(sourceObj.id); }
   if (cost.untap && sourceObj) { sourceObj.status.tapped = false; emit(state, 'public', { k: 'untap', obj: sourceObj.id }); }
   for (const c of parts.counters) {
-    const have = getObject(state, c.on);
-    const left = (have.counters[c.kind] ?? 0) - c.n;
-    if (left > 0) have.counters[c.kind] = left; else delete have.counters[c.kind];
-    emit(state, 'public', { k: 'counters', on: { obj: have.id }, kind: c.kind, delta: -c.n, by: seat });
+    let n = c.n;
+    const lot = lots.get(c.on) ?? [];
+    for (let i = 0; i < lot.length && n > 0; i++) {
+      const have = getObject(state, lot[i] as ObjId);
+      const has = have.counters[c.kind] ?? 0;
+      if (has <= 0) continue;
+      // So many of a swarm lose all they have; the next one loses what is still to pay.
+      keep(have.id, Math.max(1, Math.floor(n / has)));
+      const off = Math.min(n, has);
+      if (off < has) have.counters[c.kind] = has - off; else delete have.counters[c.kind];
+      n -= off * howMany(have);
+      emit(state, 'public', { k: 'counters', on: { obj: have.id }, kind: c.kind, delta: -off, by: seat });
+    }
   }
   if (parts.exert) exert(state, seat, source as ObjId);
   if (parts.unattach !== null) unattach(state, getObject(state, parts.unattach));
@@ -1006,8 +1118,8 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
     moves.push(...top.map((id) => makeMoveRequest(id, 'exile', 'cost')));
     paid.exiled.push(...top);
   }
-  const named = parts.objects.flatMap((o) => (o.part.random ? [] : o.objs));
-  for (const { part, objs: said } of parts.objects) {
+  const named = objects.flatMap((o) => (o.part.random ? [] : o.objs));
+  for (const { part, objs: said } of objects) {
     const objs = part.random ? randomOf(state, candidatesFor(state, lib, seat, part, source).filter((id) => !named.includes(id)), said.length) : said;
     // A card taken at random for one part is not there for the next.
     if (part.random) named.push(...objs);
@@ -1056,6 +1168,57 @@ export const payCost: CostsModule['payCost'] = (state, lib, seat, cost, source, 
   return { ok: true, paid };
 };
 
+interface Made { /** What the counters come off: a permanent, and what was taken out of its swarm since. */ lots: Map<ObjId, ObjId[]>; /** Divides a swarm: what that leaves of it goes with it where it is given as a whole. */ keep: (id: ObjId, n: number) => void; objects: Resolved[] }
+
+/** Takes out of their swarms the permanents a cost is paid with, and makes the mana for it. A reason when an ability cannot be used after all. */
+function makeMana(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, taps: PaymentPlan['taps'], parts: PartsCheck): Made | string {
+  const objects = parts.objects.map((o) => ({ ...o, objs: [...o.objs] }));
+  const lots = new Map(parts.counters.map((c) => [c.on, [c.on]]));
+  const keep = (id: ObjId, n: number): void => {
+    const rest = separate(state, id, n);
+    if (rest === null) return;
+    for (const { whole, objs } of objects) if (whole && objs.includes(id)) objs.push(rest);
+    for (const lot of lots.values()) if (lot.includes(id)) lot.splice(lot.indexOf(id) + 1, 0, rest);
+  };
+  // A cost is paid with one permanent at a time: one out of a swarm (swarm.ts).
+  if ((cost.tap || cost.untap) && source !== null) keep(source, 1);
+  for (const tap of taps) keep(tap.source, 1);
+  for (const { whole, objs } of objects) if (!whole) for (const id of objs) keep(id, 1);
+  for (const tap of taps) {
+    const info = checkActivation(state, lib, seat, tap.source, tap.ability);
+    if (!info.ok) return info.reason;
+    const out = activateNow(state, lib, seat, tap.source, tap.ability, optionFor(info.info, tap.produce), true);
+    if (!out.ok) return out.reason;
+  }
+  // "All" of them is all there still are.
+  for (const o of objects) if (o.part.all) o.objs = o.objs.filter((id) => usable(state, lib, seat, o.part, source, id, o.part.what.t === 'choose' ? o.part.what.filter : null));
+  return { lots, keep, objects };
+}
+
+/** Why the rest of a cost cannot be paid now that the mana for it was made, or null. */
+function restProblem(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, parts: PartsCheck, { lots, objects }: Made): string | null {
+  const SPENT = ' cannot be used for mana and for another part of the same cost.';
+  const name = (id: ObjId | null): string => (id !== null && findObject(state, id) ? chars(state, lib, id).name : 'That');
+  if (cost.tap || cost.untap) {
+    const o = source === null ? undefined : findObject(state, source);
+    if (o?.zone !== 'battlefield' || o.status.tapped !== (cost.untap === true)) return name(source) + SPENT;
+  }
+  for (const { part, objs } of objects) {
+    const lost = objs.find((id) => !usable(state, lib, seat, part, source, id, part.what.t === 'choose' ? part.what.filter : null));
+    if (lost !== undefined) return name(lost) + SPENT;
+    if (part.k === 'tapOther' && part.totalPower !== undefined && totalPower(state, lib, objs, part) < part.totalPower) return 'Once the mana is made, those creatures have too little power.';
+  }
+  const wanted = new Map<string, number>();
+  for (const c of parts.counters) plus(wanted, counterKey(c.on, c.kind), c.n);
+  for (const [key, n] of wanted) {
+    const { on, kind } = counterOf(key);
+    const has = (lots.get(on) ?? []).reduce((sum, id) => { const o = findObject(state, id); return sum + (o?.counters[kind] ?? 0) * howMany(o); }, 0);
+    if (has < n) return 'The ' + kind + ' counters of ' + name(on) + SPENT;
+  }
+  if (parts.put.some((c) => !canPutOn(state, lib, source, c.kind))) return name(source) + SPENT;
+  return (state.zones.library[seat] as ObjId[]).length < parts.mill + parts.exileTop ? 'There are not enough cards left in your library.' : null;
+}
+
 /** Whether a player could pay this much life now (CR 119.4, 119.8), and paying it outside a cost. */
 export const canPayLife = (state: GameState, lib: CardLibrary, seat: Seat, n: number): boolean => n <= playerOf(state, seat).life && !lifeLocked(state, lib, seat, 'lose', 'payment');
 export const payLife = (state: GameState, seat: Seat, n: number): void => { pay(state, seat, n); };
@@ -1072,8 +1235,42 @@ export function pay(state: GameState, seat: Seat, n: number): number {
 // Could it be paid
 // ---------------------------------------------------------------------------------------------
 
-/** canPay for a payment made for the stack object forObj, with X announced as x. */
-export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, forObj: ObjId | null, x: number | null, target?: PayTarget, bent: readonly ObjId[] = []): boolean {
+/** What making mana has used up of the permanents and counters the rest of a cost may need. */
+interface Used { /** Sacrificed. */ gone: Map<ObjId, number>; /** Tapped, or untapped. */ turned: Map<ObjId, number>; counters: Map<string, number>; mill: number }
+const plus = <K>(m: Map<K, number>, key: K, n: number): void => void m.set(key, (m.get(key) ?? 0) + n);
+
+function usedBy(taps: readonly { source: ObjId; ability: number }[], sources: readonly ManaSourceDetail[], bent: readonly ObjId[]): Used {
+  const used: Used = { gone: new Map(), turned: new Map(bent.map((id) => [id, 1])), counters: new Map(), mill: 0 };
+  for (const tap of taps) {
+    const s = sources.find((x) => x.source === tap.source && x.ability === tap.ability);
+    if (!s) continue;
+    if (s.sacrifice) plus(used.gone, s.source, 1);
+    // (One that is sacrificed as it is tapped is counted once, as gone.)
+    else if (s.tap) plus(used.turned, s.source, 1);
+    for (const c of s.takes) plus(used.counters, counterKey(s.source, c.kind), c.n);
+    used.mill += s.mill;
+  }
+  return used;
+}
+
+interface Together { /** null: too many ways to look through. The payment itself is the judge then (payCost). */ plan: PaymentPlan | null; /** What each part of the cost that asks for a choice may be paid with. */ chosen: ObjId[][] }
+interface PayOptions { forObj: ObjId | null; x: number | null; target?: PayTarget; /** Tapped for waterbend already. */ bent?: readonly ObjId[]; /** What was chosen already, by part. */ given?: readonly (readonly ObjId[] | undefined)[]; colors?: boolean }
+/** How many plans are tried to find one that leaves the rest of the cost payable. */
+const MAX_PLANS = 60;
+
+/**
+ * A way to pay the mana and everything else a cost asks for, or null when there is none. Mana is made first (CR 601.2g)
+ * and the rest is paid with what that leaves (CR 601.2h, 118.3): one permanent does not pay twice, though one that was
+ * only tapped for mana may still be sacrificed.
+ *
+ * Where a plan leaves too little, one of the abilities it uses on a permanent the rest could need has to be used less.
+ * Permanents that are alike in all of this are taken as one kind, so that it makes no difference which of them it is.
+ */
+export function payTogether(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, options: PayOptions): Together | null {
+  return withOneBoard(state, lib, () => together(state, lib, seat, cost, source, options));
+}
+
+function together(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, { forObj, x, target, bent = [], given = [], colors }: PayOptions): Together | null {
   // CR 701.67a: untapped artifacts and creatures may pay the generic mana of a waterbend cost.
   if (cost.waterbend) {
     // What is tapped for that makes no mana for the rest: those that make none come first, and of the others as few as will do.
@@ -1082,62 +1279,184 @@ export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: 
     const most = waterbendReduce(cost, able.length, x ?? 0).used;
     for (let n = Math.min(most, able.filter((id) => !makers.has(id)).length); n <= most; n++) {
       const { waterbend: _w, ...less } = waterbendReduce(cost, n, x ?? 0).cost;
-      if (canPayFor(state, lib, seat, less, source, forObj, x, target, able.slice(0, n))) return true;
+      const found = together(state, lib, seat, less, source, { forObj, x, given, bent: able.slice(0, n), ...(target ? { target } : {}), ...(colors ? { colors } : {}) });
+      if (found) return found;
     }
-    return false;
+    return null;
   }
   if (cost.tap || cost.untap) {
     const obj = source === null ? undefined : findObject(state, source);
-    if (!obj || obj.zone !== 'battlefield' || controllerOf(state, lib, obj) !== seat) return false;
-    if (cost.tap && obj.status.tapped) return false;
-    if (cost.untap && !obj.status.tapped) return false;
-    if (sickForTap(state, obj, chars(state, lib, obj.id), lib)) return false;
+    if (!obj || obj.zone !== 'battlefield' || controllerOf(state, lib, obj) !== seat) return null;
+    if (cost.tap && obj.status.tapped) return null;
+    if (cost.untap && !obj.status.tapped) return null;
+    if (sickForTap(state, obj, chars(state, lib, obj.id), lib)) return null;
   }
   cost = atX(cost, x);
   let life = 0;
   let energy = 0;
   let mill = 0;
-  const removals: Removal[] = [];
-  for (const part of cost.parts) {
-    if (part.k === 'unread') return false;
+  let puts = false;
+  /** Each part that takes permanents or cards, with what could pay it. */
+  const wants: { i: number; part: ObjectPart; n: number; from: readonly ObjId[] }[] = [];
+  for (const [i, part] of cost.parts.entries()) {
+    if (part.k === 'unread') return null;
     const n = quantity(part.n, x ?? 0, { state, lib, seat });
-    if (n === null) return false;
+    if (n === null) return null;
     if (part.k === 'life') life += n;
-    else if (part.k === 'givesLife') { if (!givenLife(state, lib, seat, part)) return false; }
+    else if (part.k === 'givesLife') { if (!givenLife(state, lib, seat, part)) return null; }
     else if (part.k === 'energy') {
       energy += n;
-      if (energy > energyOf(state, seat)) return false;
+      if (energy > energyOf(state, seat)) return null;
     }
-    else if (part.k === 'removeCounters' && spreads(part)) {
-      removals.push({ from: counterSources(state, lib, seat, part, source), n, one: part.one === true });
-    } else if (part.k === 'removeCounters') {
-      const obj = source === null ? undefined : findObject(state, source);
-      if (!obj || (obj.counters[part.kind] ?? 0) < n || (n > 0 && counterStays(state, lib, obj.id, part.kind))) return false;
-      removals.push({ from: [{ id: obj.id, kind: part.kind, has: obj.counters[part.kind] ?? 0 }], n, one: false });
+    else if (part.k === 'removeCounters') {
+      if (!spreads(part) && (source === null || !findObject(state, source) || (n > 0 && counterStays(state, lib, source, part.kind)))) return null;
     } else if (part.k === 'putCounters') {
-      if (!canPutOn(state, lib, source, part.kind)) return false;
+      if (!canPutOn(state, lib, source, part.kind)) return null;
+      puts = true;
     } else if (part.k === 'exert') {
-      if (source === null || findObject(state, source)?.zone !== 'battlefield') return false;
+      if (source === null || findObject(state, source)?.zone !== 'battlefield') return null;
     } else if (part.k === 'unattach') {
-      if (!canUnattach(state, lib, comesOff(part, source))) return false;
-    } else if (part.k === 'mill') {
-      mill += n;   // (What is exiled off the top of the library counts too.)
-      if (state.zones.library[seat]!.length < mill) return false;
-    } else if (part.all) {
-      continue;   // CR 118.5: an empty hand can be discarded.
-    } else if (part.k === 'tapOther' && part.totalPower !== undefined) {
-      if (suggestCrew(state, lib, candidatesFor(state, lib, seat, part, source), part.totalPower, part) === null) return false;
-    } else if (evidenceOf(part) !== undefined) {
-      if (suggestEvidence(state, lib, candidatesFor(state, lib, seat, part as ObjectPart, source), evidenceOf(part) as number) === null) return false;
-    } else if (candidatesFor(state, lib, seat, part, source).length < (part.what.t === 'choose' ? n : 1)) return false;
+      if (!canUnattach(state, lib, comesOff(part, source))) return null;
+    } else if (part.k === 'mill') mill += n;   // (What is exiled off the top of the library counts too.)
+    else if (!part.all) wants.push({ i, part, n: part.what.t === 'choose' ? n : 1, from: (part.what.t === 'choose' ? given[i] : undefined) ?? candidatesFor(state, lib, seat, part, source) });
+    // (CR 118.5: an empty hand can be discarded.)
   }
-  if (!enoughTogether(removals)) return false;
-  const several = choosingParts(cost, x ?? 0, { state, lib, seat }).filter((c) => c.part.totalPower === undefined && evidenceOf(c.part) === undefined);
-  if (several.length > 1 && apart(several.map((c) => ({ from: candidatesFor(state, lib, seat, c.part, source), n: c.n }))) === null) return false;
-  if (life > 0 && life > playerOf(state, seat).life) return false;
-  if (life > 0 && (lifeLocked(state, lib, seat, 'lose', 'payment') || (!cost.free && lifeBarred(state, lib)))) return false;
-  const extra: PlanExtra = { exclude: [...(cost.tap && source !== null ? [source] : []), ...bent], reserveLife: life, ...(target ? { target } : {}) };
-  return planPaymentWith(state, lib, seat, cost, { x, forObj }, extra) !== null;
+  const crews = (w: { part: ObjectPart }): number | undefined => (w.part.k === 'tapOther' ? w.part.totalPower : undefined);
+  const several = wants.filter((w) => crews(w) === undefined && evidenceOf(w.part) === undefined);
+  const all = several.reduce((sum, w) => sum + w.n, 0);
+  // More than can be asked for one by one (runTask): the players settle it.
+  if (several.length > 1 && all > MAX_BATTLEFIELD) return null;
+  const removals = removalsOf(state, lib, seat, cost, source, x ?? 0).flatMap(({ i, r }) => {
+    const keys = given[i];
+    return keys === undefined ? [{ i, r }] : [...new Set(keys)].map((key) => ({ i, r: { from: r.from.filter((c) => counterKey(c.id, c.kind) === key), n: keys.filter((k) => k === key).length, one: false } }));
+  });
+
+  /** What each part is paid with once that much is used up, or null when something is missing. A token of a stack is its id and a number. */
+  const rest = (used: Used): ObjId[][] | null => {
+    if (source !== null && (used.gone.has(source) || ((cost.tap || cost.untap) && used.turned.has(source))) && howMany(findObject(state, source)) === 1 && (cost.tap || cost.untap || puts)) return null;
+    if (mill > 0 && (state.zones.library[seat] as ObjId[]).length < mill + used.mill) return null;
+    const lost = (w: { part: ObjectPart }, id: ObjId): number => (used.gone.get(id) ?? 0)
+      // Tapped for mana it is no untapped creature any more, and is still one to sacrifice.
+      + (w.part.k === 'tapOther' || w.part.k === 'untapOther' || (w.part.what.t === 'choose' && w.part.what.filter.tapped !== undefined) ? used.turned.get(id) ?? 0 : 0);
+    const units = (w: { part: ObjectPart; from: readonly ObjId[] }, most: number): ObjId[] => w.from.flatMap((id) => {
+      const out = lost(w, id);
+      const many = howMany(findObject(state, id)) - out;
+      return many === 1 && out === 0 ? [id] : Array.from({ length: Math.max(0, Math.min(many, most, MAX_BATTLEFIELD)) }, (_, k) => (k + out === 0 ? id : id + '#' + (k + out)));
+    });
+    const chosen: ObjId[][] = cost.parts.map(() => []);
+    for (const w of wants) {
+      const need = crews(w);
+      const evidence = evidenceOf(w.part);
+      if (evidence !== undefined) {
+        const cards = suggestEvidence(state, lib, w.from, evidence);
+        if (cards === null) return null;
+        chosen[w.i] = cards;
+        continue;
+      }
+      if (need !== undefined) {
+        const plain = units(w, need).map((id) => id.split('#')[0] as ObjId);
+        const crew = suggestCrew(state, lib, plain, need, w.part.k === 'tapOther' ? w.part : undefined);
+        if (crew === null) return null;
+        chosen[w.i] = crew;
+      } else if (sized(state, w.from) - w.from.reduce((n, id) => n + lost(w, id), 0) < w.n) return null;
+    }
+    const each = several.length < 2 ? several.map((w) => (sized(state, w.from) === w.n ? [...w.from] : w.part.alike ? alikeOnes(state, lib, units(w, w.n).map((id) => id.split('#')[0] as ObjId), w.n, w.part.alike).first : units(w, w.n).slice(0, w.n))) : apart(several.map((w) => ({ from: units(w, all), n: w.n })));
+    if (each === null) return null;
+    several.forEach((w, k) => { chosen[w.i] = each[k] as ObjId[]; });
+    const left = removals.map(({ r }) => ({ ...r, from: r.from.flatMap((c): CounterSource[] => {
+      const many = howMany(findObject(state, c.id));
+      const gone = used.gone.get(c.id) ?? 0;
+      if (gone >= many) return [];
+      // (Of a stack only one token has less, where the counters come off one of them.)
+      const has = many > 1 && c.each === undefined ? c.has : c.has - (used.counters.get(counterKey(c.id, c.kind)) ?? 0) - gone * (c.each ?? 0);
+      return has > 0 ? [{ ...c, has, ...(many > 1 ? { size: many - gone } : {}) }] : [];
+    }) }));
+    return enoughTogether(left, sizes(state)) ? chosen : null;
+  };
+
+  if (rest(usedBy([], [], bent)) === null) return null;
+  if (life > 0 && life > playerOf(state, seat).life) return null;
+  if (life > 0 && (lifeLocked(state, lib, seat, 'lose', 'payment') || (!cost.free && lifeBarred(state, lib)))) return null;
+  const extra: PlanExtra = { exclude: [...(cost.tap && source !== null ? [source] : []), ...bent], reserveLife: life, ...(target ? { target } : {}), ...(colors ? { colors } : {}) };
+  const planWith = (limit?: PlanExtra['limit']): PaymentPlan | null => planPaymentWith(state, lib, seat, cost, { x, forObj }, limit ? { ...extra, limit } : extra);
+  const first = planWith();
+  if (first === null) return null;
+  const sources = first.taps.length === 0 ? [] : manaSourcesDetailed(state, lib, seat);
+  const firstRest = rest(usedBy(first.taps, sources, bent));
+  if (firstRest) return { plan: first, chosen: firstRest };
+
+  // Which permanents are alike for the mana and for the rest. One whose counters are used has a kind of its own: it is used several times.
+  const kinds = new Map<ObjId, string>();
+  const alike = new Map<string, ObjId[]>();
+  const sets = [...wants.map((w) => new Set(w.from)), ...removals.map(({ r }) => new Set(r.from.map((c) => c.id)))];
+  const named = new Set<ObjId>([...sets.flatMap((s) => [...s]), ...(source === null ? [] : [source])]);
+  for (const id of new Set(sources.map((s) => s.source))) {
+    const its = sources.filter((s) => s.source === id);
+    const counters = its.some((s) => s.takes.length > 0) || sets.slice(wants.length).some((s) => s.has(id));
+    const kind = counters || id === source ? id : JSON.stringify([its.map(({ source: _id, ...s }) => s), sets.map((s) => s.has(id)), howMany(findObject(state, id)), wants.some((w) => crews(w) !== undefined) ? chars(state, lib, id).power : 0]);
+    kinds.set(id, kind);
+    const list = alike.get(kind);
+    if (list) list.push(id); else alike.set(kind, [id]);
+  }
+  /** Caps by kind and ability, as a limit for each permanent. */
+  const limitOf = (caps: ReadonlyMap<string, number>): NonNullable<PlanExtra['limit']> => {
+    const max = new Map<string, number>();
+    for (const [kind, ids] of alike) {
+      // The abilities of one kind start at different permanents, since each of those is tapped for one of them.
+      let at = 0;
+      for (const ability of new Set(sources.filter((s) => s.source === ids[0]).map((s) => s.ability))) {
+        const cap = caps.get(ability + '|' + kind);
+        if (cap === undefined) continue;
+        if (ids.length === 1) { max.set(ability + '|' + (ids[0] as ObjId), cap); continue; }
+        const able = new Set(Array.from({ length: Math.min(cap, ids.length) }, (_, k) => ids[(at + k) % ids.length]));
+        at += cap;
+        for (const id of ids) if (!able.has(id)) max.set(ability + '|' + id, 0);
+      }
+    }
+    return (id, ability) => max.get(ability + '|' + id) ?? Infinity;
+  };
+  const queue: { caps: Map<string, number>; plan: PaymentPlan }[] = [{ caps: new Map(), plan: first }];
+  const seen = new Set<string>();
+  let tries = 0;
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const uses = new Map<string, number>();
+    for (const tap of next.plan.taps) {
+      const s = sources.find((o) => o.source === tap.source && o.ability === tap.ability);
+      if (s && (named.has(s.source) || s.mill > 0)) plus(uses, tap.ability + '|' + (kinds.get(tap.source) ?? ''), 1);
+    }
+    for (const [key, n] of uses) {
+      const caps = new Map(next.caps).set(key, n - 1);
+      const name = JSON.stringify([...caps].sort(([a], [b]) => (a < b ? -1 : 1)));
+      if (seen.has(name)) continue;
+      seen.add(name);
+      if (++tries > MAX_PLANS) return { plan: null, chosen: cost.parts.map(() => []) };
+      const plan = planWith(limitOf(caps));
+      if (plan === null) continue;
+      const chosen = rest(usedBy(plan.taps, sources, bent));
+      if (chosen) return { plan, chosen };
+      queue.push({ caps, plan });
+    }
+  }
+  return null;
+}
+
+/** What payTogether chose, with a token of its own for each one it takes out of a stack. */
+export function takeChosen(state: GameState, chosen: readonly (readonly ObjId[])[]): ObjId[][] {
+  const places = new Map<ObjId, Set<number>>();
+  const read = (key: ObjId): [ObjId, number] => { const [id, k] = key.split('#'); return [id as ObjId, Number(k ?? 0)]; };
+  for (const [id, k] of chosen.flat().map(read)) places.set(id, (places.get(id) ?? new Set()).add(k));
+  const names = new Map<ObjId, ObjId>();
+  for (const [id, ks] of places) {
+    if (ks.size === 1 && ks.has(0)) continue;
+    let at: ObjId | null = id;
+    for (let k = 0; k <= Math.max(...ks) && at !== null; k++) { names.set(id + '#' + k, at); at = separate(state, at, 1); }
+  }
+  return chosen.map((ids) => ids.map((key) => { const [id, k] = read(key); return names.get(id + '#' + k) ?? id; }));
+}
+
+/** canPay for a payment made for the stack object forObj, with X announced as x. */
+export function canPayFor(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, source: ObjId | null, forObj: ObjId | null, x: number | null, target?: PayTarget): boolean {
+  return payTogether(state, lib, seat, cost, source, { forObj, x, ...(target ? { target } : {}) }) !== null;
 }
 
 /** Whether seat could pay to activate this ability of a source, also with mana that may only be spent on such abilities (CR 106.6). */
@@ -1203,7 +1522,7 @@ function contextOf(state: GameState, t: TaskOf<'pay'>): PayContext {
 function proposal(state: GameState, lib: CardLibrary, t: TaskOf<'pay'>, ctx: PayContext, memo: Record<string, Json>): PaymentPlan | null {
   const parts = checkParts(state, lib, ctx.seat, t.cost, ctx.source, chosenOf(t.cost, memo), ctx.x);
   const tapOk = !(t.cost.tap || t.cost.untap) || canPayFor(state, lib, ctx.seat, { parts: [], ...(t.cost.tap ? { tap: true as const } : {}), ...(t.cost.untap ? { untap: true as const } : {}) }, ctx.source, ctx.obj, ctx.x);
-  return parts.ok && tapOk ? planFor(state, lib, ctx) : null;
+  return parts.ok && tapOk ? planFor(state, lib, ctx, memo) : null;
 }
 
 /**
@@ -1263,9 +1582,13 @@ export function refreshPayPrompt(state: GameState, lib: CardLibrary): void {
   prompt.default = { k: 'pay', plan };
 }
 
-function planFor(state: GameState, lib: CardLibrary, ctx: PayContext): PaymentPlan | null {
-  const extra: PlanExtra = { exclude: ctx.cost.tap && ctx.source !== null ? [ctx.source] : [], reserveLife: lifeOfParts(ctx.cost, ctx.x, { state, lib, seat: ctx.seat }), ...(countsColors(state, lib, ctx) ? { colors: true } : {}) };
-  return planPaymentWith(state, lib, ctx.seat, ctx.cost, { x: ctx.x, forObj: ctx.obj }, extra);
+/** The engine's plan for the mana, which leaves alone what was chosen for the rest of the cost. */
+function planFor(state: GameState, lib: CardLibrary, ctx: PayContext, memo: Record<string, Json>): PaymentPlan | null {
+  const chosen = chosenOf(ctx.cost, memo);
+  const given = ctx.cost.parts.map((part, i) => ((part.k === 'removeCounters' && spreads(part)) || (namesObjects(part) && part.what.t === 'choose' && !part.all) ? chosen[i] : undefined));
+  // (What is tapped for waterbend was chosen, and taken off the mana, before this is asked.)
+  const { waterbend: _w, ...cost } = ctx.cost;
+  return payTogether(state, lib, ctx.seat, cost, ctx.source, { forObj: ctx.obj, x: ctx.x, given, ...(countsColors(state, lib, ctx) ? { colors: true } : {}) })?.plan ?? null;
 }
 
 /** Whether the colors of the mana spent on a spell matter to it: sunburst (CR 702.44a), "for each color of mana spent to cast it", or a waiting "when you next cast ..., that spell gains sunburst". */
@@ -1305,7 +1628,7 @@ function onlyChoice(state: GameState, lib: CardLibrary, seat: Seat, part: Object
   if (part.alike && !goTogether(state, lib, from, part.alike)) return null;
   if (part.totalMana !== undefined) return null;
   if (n === 0) return [];
-  if (from.length !== n) return null;
+  if (from.length !== n && sized(state, from) !== n) return null;
   return !fromHand(state, from) || zoneList(state, 'hand', seat).length === n ? [...from] : null;
 }
 
@@ -1346,19 +1669,30 @@ export const runTask: TaskRunner<'pay'> = (state, lib, asked) => {
     if (isEmptyCost(t.cost)) { finish(state, ctx, emptyPaid()); return; }
     const choose = choosingParts(t.cost, ctx.x, { state, lib, seat: ctx.seat });
     const crewOf = (c: (typeof choose)[number]): number | undefined => (c.part.k === 'tapOther' ? c.part.totalPower : undefined);
-    const doable = choose.every((c) => {
+    // Several out of one swarm (swarm.ts) are several to choose from. Of very many the most part is not asked about (readyToChoose).
+    const wanted = choose.reduce((sum, c) => sum + (crewOf(c) ?? c.n), 0);
+    const [one] = choose;
+    const inLots = one !== undefined && choose.length === 1 && crewOf(one) === undefined && one.n > MAX_SWARM_TRIGGERS;
+    const lot = inLots ? readyToChoose(state, candidatesFor(state, lib, ctx.seat, one.part, ctx.source), one.n) : [];
+    const lotOf = sized(state, lot);
+    if (wanted > 1 && !inLots) loosenShared(state, choose.map((c) => candidatesFor(state, lib, ctx.seat, c.part, ctx.source)), wanted);
+    const doable = (choose.length < 2 || wanted <= MAX_BATTLEFIELD) && choose.every((c) => {
       const from = candidatesFor(state, lib, ctx.seat, c.part, ctx.source);
       const need = crewOf(c);
       const evidence = evidenceOf(c.part);
       if (evidence !== undefined) return suggestEvidence(state, lib, from, evidence) !== null;
-      return need === undefined ? from.length >= c.n : suggestCrew(state, lib, from, need, c.part.k === 'tapOther' ? c.part : undefined) !== null;
+      return need === undefined ? sized(state, from) >= c.n : suggestCrew(state, lib, from, need, c.part.k === 'tapOther' ? c.part : undefined) !== null;
     });
     const spread = t.cost.parts.flatMap((part, i) => (part.k === 'removeCounters' && spreads(part) ? [{ i, part, n: quantity(part.n, ctx.x) ?? 0 }] : []));
     const enough = spread.every((c) => enoughOf(c.part, counterSources(state, lib, ctx.seat, c.part, ctx.source), c.n));
     // "Remove X counters from a creature you control": which one first, when there is more than one that has them.
     const whose = spread.find((c) => c.part.one === true && c.n > 0);
     if (whose && doable && enough) {
-      const on = holders(counterSources(state, lib, ctx.seat, whose.part, ctx.source), whose.n);
+      const all = removalsOf(state, lib, ctx.seat, t.cost, ctx.source, ctx.x);
+      const able = holders(counterSources(state, lib, ctx.seat, whose.part, ctx.source), whose.n);
+      // Only one that leaves enough for what else the cost takes off (CR 118.3), where there is such a one.
+      const leaves = all.length < 2 ? able : able.filter((id) => enoughTogether(all.map(({ i, r }) => (i === whose.i ? { from: r.from.filter((c) => c.id === id), n: r.n, one: false } : r)), sizes(state)));
+      const on = leaves.length > 0 ? leaves : able;
       if (on.length > 1) {
         ask(state, makePrompt(state, {
           seat: ctx.seat, title: 'choosing what the counters come off', for: ctx.obj,
@@ -1366,6 +1700,7 @@ export const runTask: TaskRunner<'pay'> = (state, lib, asked) => {
         }), { ...t, stage: 1, memo: { oneOf: whose.i } });
         return;
       }
+      single(state, on[0] as ObjId);
       pushTask(state, { ...t, stage: 0, memo: {}, cost: fromOne(t.cost, whose.i, on[0] as ObjId) });
       return;
     }
@@ -1375,16 +1710,20 @@ export const runTask: TaskRunner<'pay'> = (state, lib, asked) => {
       const settled = { i: [] as number[], objs: [] as string[][] };
       const settle = (i: number, objs: string[] | null): boolean => { if (objs) { settled.i.push(i); settled.objs.push(objs); } return objs !== null; };
       // One permanent never pays for two parts, so what is settled for one leaves less for the next: until nothing more is.
-      const left = (part: ObjectPart): ObjId[] => candidatesFor(state, lib, ctx.seat, part, ctx.source).filter((id) => !settled.objs.some((o) => o.includes(id)));
+      const left = (part: ObjectPart): ObjId[] => candidatesFor(state, lib, ctx.seat, part, ctx.source).filter((id) => !lot.includes(id) && !settled.objs.some((o) => o.includes(id)));
       let openChoose = choose;
       for (let was = -1; was !== openChoose.length;) {
         was = openChoose.length;
-        openChoose = openChoose.filter((c) => !settle(c.i, onlyChoice(state, lib, ctx.seat, c.part, left(c.part), c.n)));
+        openChoose = openChoose.filter((c) => { const only = onlyChoice(state, lib, ctx.seat, c.part, left(c.part), c.n - lotOf); return !settle(c.i, only && [...lot, ...only]); });
       }
       const openSpread = spread.filter((c) => !(spread.length === 1 && settle(c.i, onlySpread(counterSources(state, lib, ctx.seat, c.part, ctx.source), c.n))));
       if (openChoose.length + openSpread.length === 0) memo = { choose: settled.i, chosen: settled.objs };
       else {
         const each = choose.length > 1 && choose.every((c) => crewOf(c) === undefined && evidenceOf(c.part) === undefined) ? apart(choose.map((c) => ({ from: candidatesFor(state, lib, ctx.seat, c.part, ctx.source), n: c.n }))) : null;
+        // What leaves the mana payable is proposed (CR 601.2g-h), where there is such a choice.
+        const good = payTogether(state, lib, ctx.seat, t.cost, ctx.source, { forObj: ctx.obj, x: ctx.x })?.chosen;
+        const proposed = (c: (typeof choose)[number], from: readonly ObjId[]): ObjId[] | undefined => { const objs = (good?.[c.i] ?? []).filter((id) => !lot.includes(id)); return objs.length === c.n - lotOf && objs.every((id) => from.includes(id)) ? objs : undefined; };
+        const suggested = suggestRemovals(openSpread.length > 0 ? removalsOf(state, lib, ctx.seat, t.cost, ctx.source, ctx.x) : []);
         const prompts: Prompt[] = openChoose.map((c) => {
           const from = left(c.part);
           const need = crewOf(c);
@@ -1403,12 +1742,12 @@ export const runTask: TaskRunner<'pay'> = (state, lib, asked) => {
           }
           return makePrompt(state, {
             seat: ctx.seat, title: DOING[c.part.k], for: ctx.obj, private: c.part.k === 'discard' || fromHand(state, from),
-            body: { k: 'chooseObjects', from, min: c.n, max: c.part.orMore ? from.length : c.n, text: SAY[c.part.k] + payingFor(state, lib, ctx) + (c.part.alike ? TOGETHER[c.part.alike] : ''), ...(c.part.alike ? { alike: c.part.alike } : {}) },
-            default: { k: 'chooseObjects', objs: c.part.alike ? alikeOnes(state, lib, from, c.n, c.part.alike).first : each?.[choose.indexOf(c)] ?? from.slice(0, c.n) },
+            body: { k: 'chooseObjects', from, min: c.n - lotOf, max: c.part.orMore ? from.length : c.n - lotOf, text: SAY[c.part.k] + payingFor(state, lib, ctx) + (c.part.alike ? TOGETHER[c.part.alike] : ''), ...(c.part.alike ? { alike: c.part.alike } : {}) },
+            default: { k: 'chooseObjects', objs: c.part.alike ? alikeOnes(state, lib, from, c.n, c.part.alike).first : proposed(c, from) ?? each?.[choose.indexOf(c)] ?? from.slice(0, c.n - lotOf) },
           });
         });
-        prompts.push(...openSpread.map((c) => spreadPrompt(state, lib, ctx, c.part, c.n)));
-        ask(state, prompts, { ...t, stage: 1, memo: { choose: [...openChoose, ...openSpread].map((c) => c.i), settled: settled.i, settledAs: settled.objs, among: openSpread.map((c) => counterSources(state, lib, ctx.seat, c.part, ctx.source).map((s) => counterKey(s.id, s.kind))) } });
+        prompts.push(...openSpread.map((c) => spreadPrompt(state, lib, ctx, c.part, c.n, suggested.get(c.i))));
+        ask(state, prompts, { ...t, stage: 1, memo: { ...(lot.length > 0 ? { lot, lotOf } : {}), choose: [...openChoose, ...openSpread].map((c) => c.i), settled: settled.i, settledAs: settled.objs, among: openSpread.map((c) => counterSources(state, lib, ctx.seat, c.part, ctx.source).map((s) => counterKey(s.id, s.kind))) } });
         return;
       }
     } else memo = {};
@@ -1424,7 +1763,9 @@ export const runTask: TaskRunner<'pay'> = (state, lib, asked) => {
       const a = answers[k];
       if (a?.k === 'divide') return a.amounts.flatMap((n, j) => Array.from({ length: n }, () => among[k - (idxs.length - among.length)]?.[j] as ObjId));
       if (!a || a.k !== 'chooseObjects') throw new Error('pay: expected a chooseObjects answer');
-      return a.objs;
+      const part = cost1(t.cost, _i);
+      if (k !== 0 || typeof t.memo.lotOf !== 'number' || !part) return a.objs;
+      return [...refill(state, (t.memo.lot ?? []) as ObjId[], t.memo.lotOf, candidatesFor(state, lib, ctx.seat, part, ctx.source), a.objs), ...a.objs];
     });
     memo = { choose: [...idxs, ...((t.memo.settled ?? []) as number[])], chosen: [...chosen, ...((t.memo.settledAs ?? []) as string[][])] };
   } else if (t.stage >= 3) {
@@ -1449,6 +1790,9 @@ export const runTask: TaskRunner<'pay'> = (state, lib, asked) => {
   askToPay(state, lib, t, ctx, memo);
 };
 
+/** The part of a cost at that place, when it names objects. */
+const cost1 = (cost: CostIR, i: number): ObjectPart | null => { const part = cost.parts[i]; return part && namesObjects(part) ? part : null; };
+
 /** The objects chosen for each part of the cost, from the task memo. */
 function chosenOf(cost: CostIR, memo: Record<string, Json>): ObjId[][] {
   const idxs = (memo.choose ?? []) as number[];
@@ -1469,6 +1813,7 @@ function finish(state: GameState, ctx: PayContext, paid: PaidRecord): void {
 
 /** The planner's proposal for the mana of a cost to attack or block (CR 508.1h, 509.1e), for nothing on the stack; null too when the life it asks is not there (CR 119.4). */
 export function planDeclarationPayment(state: GameState, lib: CardLibrary, seat: Seat, cost: CostIR, exclude: readonly ObjId[] = []): PaymentPlan | null {
+  if (cost.parts.some((p) => p.k === 'unread')) return null;
   const life = lifeOfParts(cost, null, { state, lib, seat });
   if (life > 0 && !canPayLife(state, lib, seat, life)) return null;
   return planPaymentWith(state, lib, seat, freed(cost), { x: null, forObj: null }, { exclude: [...exclude] });
@@ -1479,6 +1824,7 @@ export const checkAnswer: AnswerChecker = (state, lib, prompt, answer) => {
   if (prompt.body.declaring !== undefined) {
     // Taking the declaration back is always allowed; a payment must really pay (CR 508.1i, 509.1f).
     if (answer.back) return null;
+    if (prompt.body.cost.parts.some((p) => p.k === 'unread')) return 'This costs more than the game can work out: take it back, or set it up with a fix.';
     const plan = answer.plan ?? planPaymentWith(state, lib, prompt.seat, freed(prompt.body.cost), { x: null, forObj: null }, { poolOnly: true });
     if (plan === null) return 'The mana in your pool cannot pay this cost yet.';
     const busy = plan.taps.find((tap) => tappedForAttack(state).includes(tap.source));
@@ -1498,5 +1844,10 @@ export const checkAnswer: AnswerChecker = (state, lib, prompt, answer) => {
     if (plan === null) return 'The mana in your pool cannot pay this cost yet.';
   }
   const checked = checkPlan(state, lib, ctx.seat, cost.mana ?? [], plan, ctx.x, ctx.obj, cost.tap ? ctx.source : null, cost.free);
-  return checked.ok ? null : checked.reason;
+  if (!checked.ok) return checked.reason;
+  // What it uses for mana may be what the rest of the cost was to be paid with: tried on a copy, so that the payer is told.
+  const t = state.agenda.at(-1);
+  if (plan.taps.length === 0 || t?.k !== 'pay' || t.obj !== ctx.obj) return null;
+  const out = payCost(clone(state), lib, ctx.seat, cost, ctx.source, { plan, x: ctx.x, chosen: chosenOf(cost, t.memo) }, ctx.obj);
+  return out.ok ? null : out.reason;
 };

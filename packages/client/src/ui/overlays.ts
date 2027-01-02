@@ -1,11 +1,11 @@
 // Floating panels over the table: pile viewer (graveyard, exile, command of any player), the
 // look/search panel for the viewer's library, the "you are revealing" banner and the token picker.
 // They float without a backdrop so cards can still be dragged from them onto the table.
-import { offTable } from './rules/cardChoices.js';
 import { LIMITS, type CardView, type ClientMsg, type PublicZone, type Zone } from '@proxytable/shared';
 import type { CardIndex, IndexCard } from '../data/cardIndex.js';
 import { h, setChildren, setText } from './dom.js';
 import { escapeLayer } from './escape.js';
+import { pictureQuestion, showsOwnLibrary } from './rules/pickCards.js';
 import type { Ui } from './uiTypes.js';
 import { filterCards, isNewLook, lookQuery, lookup, relatedTokenNames, tokenRefFor, viewerOf } from './viewModel.js';
 
@@ -245,10 +245,11 @@ export class Overlays {
     this.lookIds = ids;
     const rulesGame = Boolean(ui.rules);
     this.lookEl.classList.toggle('rules-look', rulesGame);
-    // A question about these cards shows them itself (rules/cardChoices.ts): one window, not two.
-    const asked = ui.rules?.view?.myPrompt?.body;
-    const inQuestion = asked?.k === 'chooseObjects' && asked.from.some((id) => ids.includes(id)) && offTable(ui.rules!.names, asked.from, ui.rules!.seat);
-    if (rulesGame && (inQuestion || ids.every((id) => this.lookDismissed.has(id)))) {
+    // The question being answered shows these cards itself; once it is answered they are no news.
+    const asked = rulesGame && pictureQuestion(ui) !== null;
+    if (asked && showsOwnLibrary(ui)) for (const id of ids) this.lookDismissed.add(id);
+    // A question about other cards only covers the panel: it is back once that is answered.
+    if (asked || (rulesGame && ids.every((id) => this.lookDismissed.has(id)))) {
       this.lookEl.hidden = true;
       return;
     }
@@ -257,6 +258,8 @@ export class Overlays {
     this.searching ??= looking.length >= total && total > 1;
     const search = this.searching;
     const shown = filterCards(looking, ui.index, lookQuery(search, this.lookFilter.value));
+    // A search goes by name, as in a rules game's question (pickCards.ts). Cards looked at keep their order: it matters.
+    if (search) shown.sort((a, b) => (a.ref?.name ?? '').localeCompare(b.ref?.name ?? ''));
 
     for (const iid of this.lookTiles.keys()) if (!looking.some((c) => c.iid === iid)) this.lookTiles.delete(iid);
     setChildren(this.lookGrid, shown.map((card) => this.lookTile(card, looking.indexOf(card))));
@@ -304,7 +307,8 @@ export class Overlays {
       tile = { el, position: label, holder };
       this.lookTiles.set(iid, tile);
     }
-    setText(tile.position, `#${position + 1}`);
+    // By name, the place would tell the order the search does not show.
+    setText(tile.position, this.searching ? '' : `#${position + 1}`);
     setChildren(tile.holder, [ui.card('look', card, 'library')]);
     return tile.el;
   }

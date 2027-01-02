@@ -1,5 +1,5 @@
 // The workshop's copy of the sets. The library (the synced card folder) is only read. In the work
-// folder (with a second copy of each edited set where the player can reach it): upload/XML's/<file> is the edited copy, base/<file> what it was copied from, and
+// folder: upload/XML's/<file> is the edited copy, base/<file> what it was copied from, and
 // state/<file>.json which card came from where, and groups/<file>.json the player's groups.
 import type { Disk } from '../desktop/disk.js';
 import { md5 } from '../desktop/md5.js';
@@ -35,7 +35,7 @@ export interface Workshop {
    * Remembers what is to be uploaded, so its arrival is known for your own. `held` are sets whose
    * shared copy changed: uploading those would undo the change.
    */
-  offerUpload(): Promise<{ files: string[]; held: string[]; uncopied?: boolean }>;
+  offerUpload(): Promise<{ files: string[]; held: string[] }>;
   /** The player's groups of a set's cards. */
   groups(file: string): Promise<Groups>;
   saveGroups(file: string, groups: Groups): Promise<void>;
@@ -91,9 +91,7 @@ const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 // Without ignoreBOM the mark at the start of a set file would be lost on saving.
 const decode = (bytes: Uint8Array): string => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 
-export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Workshop {
-  /** Whether it was written. A failure never stops a save: the work folder has the edit. */
-  const copyOut = async (file: string, xml: string): Promise<boolean> => copies === undefined || copies.write(file, encode(xml)).then(() => true, () => false);
+export function createWorkshop(library: Disk, work: Disk): Workshop {
   const files = async (disk: Disk, dir: string): Promise<string[]> => (await disk.list(dir)).filter((e) => !e.dir && /\.xml$/i.test(e.name)).map((e) => e.name);
   const read = async (disk: Disk, path: string): Promise<string | null> => {
     const at = path.lastIndexOf('/');
@@ -172,14 +170,8 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
   const write = async (doc: SetDoc): Promise<void> => {
     const before = await readState(doc.file);
     const { offered } = before;
-    /** Whether Documents holds this set; null when that cannot be told. */
-    const second = copies ? await copies.list('').then((l) => l.some((e) => e.name === doc.file), () => null) : false;
-    const copied = changed(doc) || offered.length > 0 || second !== false ? await copyOut(doc.file, doc.xml) : true;
     // Something already offered for upload may still arrive, so undoing it has to be remembered.
-    if (!changed(doc) && offered.length === 0) {
-      if (!copied) throw new Error('The copy in Documents could not be reset. Close the file and try again.');
-      return drop(doc.file);
-    }
+    if (!changed(doc) && offered.length === 0) return drop(doc.file);
     const state: State = { listing: LISTING, origins: doc.origins, deleted: doc.deleted, offered, copy: md5(encode(doc.xml)), from: md5(encode(doc.base)) };
     const held = await read(work, `${UPLOAD}/${doc.file}`);
     const heldBase = await read(work, `base/${doc.file}`);
@@ -269,8 +261,6 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
     saveRenames: (renames) => inTurn(() => writeRecord('renames/pending.json', renames)),
     discard: (file) => inTurn(async () => {
       const xml = await synced(file);
-      // First, or the second copy would keep what was thrown away with nothing left to mend it.
-      if (copies && (await copies.list('')).some((e) => e.name === file) && !(await copyOut(file, xml))) throw new Error('The copy in Documents could not be reset, so nothing was discarded. Close the file and try again.');
       await drop(file, true);
       untold.delete(file);
       return freshDoc(file, xml);
@@ -281,7 +271,7 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
       return next;
     }),
     offerUpload: () => inTurn(async () => {
-      const offer: { files: string[]; held: string[]; uncopied?: boolean } = { files: [], held: [] };
+      const offer: { files: string[]; held: string[] } = { files: [], held: [] };
       for (const file of (await files(work, UPLOAD)).sort((a, b) => a.localeCompare(b))) {
         const { incoming } = await open(file);
         if (incoming === 'conflict') offer.held.push(file);
@@ -291,7 +281,6 @@ export function createWorkshop(library: Disk, work: Disk, copies?: Disk): Worksh
         state.offered = [...state.offered.filter((s) => s !== sum), sum].slice(-OFFERED_KEPT);
         await writeRecord(`state/${file}.json`, state);
         offer.files.push(file);
-        if (!(await copyOut(file, (await read(work, `${UPLOAD}/${file}`))!))) offer.uncopied = true;
       }
       return offer;
     }),

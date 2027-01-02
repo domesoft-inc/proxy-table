@@ -318,6 +318,7 @@ class Table {
     this.stopPictures();
     this.stopScale();
     this.stopGrouping();
+    if (this.turnBar instanceof RulesBar) this.turnBar.destroy();
     this.rail.destroy();
     this.talk.destroy();
     this.overlays.destroy();

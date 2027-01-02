@@ -257,7 +257,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
     }
     case 'trigger': {
       const name = event.was?.name;
-      return capital(name === undefined ? obj(e.obj) : ours(name, e.controller)) + ' triggers' + targetsOf(e.obj) + wording(event.was);
+      return capital(name === undefined ? obj(e.obj) : ours(name, e.controller)) + ' triggers' + (e.k === 'trigger' && e.many !== undefined ? ' ' + String(e.many).replace(/\B(?=(\d{3})+$)/g, ',') + ' times' : '') + targetsOf(e.obj) + wording(event.was);
     }
     case 'chapterResolved': return null;
     case 'resolve': return capital(stacked(e.obj)) + ' resolves' + targetsOf(e.obj) + wording(putOn(e.obj)?.was);
@@ -392,6 +392,7 @@ function fixText(state: GameState, lib: CardLibrary, op: FixOp, who: (s: Seat) =
     case 'keyword': return (op.grant ? 'gives ' + obj(op.obj) + ' ' : 'takes ' + op.kw + ' from ' + obj(op.obj)) + (op.grant ? op.kw : '') + until(op.until);
     case 'control': return 'gives ' + who(op.to) + ' control of ' + obj(op.obj) + until(op.until);
     case 'attach': return op.to === null ? 'unattaches ' + obj(op.obj) : 'attaches ' + obj(op.obj) + ' to ' + target(op.to);
+    case 'separate': return 'takes ' + count(op.n, 'token') + ' out of the stack of ' + obj(op.obj);
     case 'duplicateToken': return 'creates another ' + obj(op.obj);
     case 'merge': return 'puts ' + obj(op.obj) + (op.over ? ' on top of ' : ' under ') + obj(op.onto) + ': they are one permanent';
     case 'split': return 'takes the cards from under ' + obj(op.obj);

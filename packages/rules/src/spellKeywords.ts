@@ -20,7 +20,8 @@ import type { CardLibrary } from './library.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import { ruleBoard } from './rules.js';
 import type { CastHow, Derived, GameState, ObjId, Seat } from './state.js';
-import { findObject, readTurnLog } from './state.js';
+import { findObject, howMany, readTurnLog } from './state.js';
+import { MAX_SWARM_TRIGGERS } from './swarm.js';
 import { mayLend, staticEffects, staticInfo } from './statics.js';
 import { costText } from './text/explain.js';
 
@@ -48,7 +49,10 @@ export function giftsIn(state: GameState, lib: CardLibrary): Gifts {
     if (mayLend(state, lib)) {
       reading = true;
       try {
-        for (const m of ruleBoard(state, lib).mods) if (gives(m.rule)) out.push({ rule: m.rule, seats: [m.src.controller], source: m.src.id });
+        for (const m of ruleBoard(state, lib).mods) if (gives(m.rule)) {
+          // Each of a swarm gives it (swarm.ts), up to as many times as anything triggers for one.
+          for (let i = 0; i < Math.min(howMany(m.src), MAX_SWARM_TRIGGERS); i++) out.push({ rule: m.rule, seats: [m.src.controller], source: m.src.id });
+        }
       } finally {
         reading = false;
       }

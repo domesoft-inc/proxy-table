@@ -170,6 +170,7 @@ const CLIENT_TYPES: Record<AnyClientMsg['t'], true> = {
   ready: true,
   bookie: true,
   myLevel: true,
+  myEvil: true,
   matchReceipt: true,
   rulesCards: true,
   rulesOverrides: true,
@@ -293,7 +294,11 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       ? createAssetHandler(opts.staticAssets)
       : notFound;
   const httpServer = http.createServer(webClient);
-  const wss = new WebSocketServer({ server: httpServer, maxPayload: Math.max(maxMessageBytes * HARD_LIMIT_FACTOR, ...LARGE.map((l) => l.max + maxMessageBytes)) });
+  // A view of a full table is the same few words over and over: compressed it is fifteen to thirty times
+  // smaller, in under a millisecond. Short messages go as they are. No history is kept between
+  // messages, but a connection that compresses holds its own zlib streams until it closes. maxPayload counts what a message unpacks to.
+  const perMessageDeflate = { threshold: 1024, serverNoContextTakeover: true, clientNoContextTakeover: true, zlibDeflateOptions: { level: 1 } };
+  const wss = new WebSocketServer({ server: httpServer, perMessageDeflate, maxPayload: Math.max(maxMessageBytes * HARD_LIMIT_FACTOR, ...LARGE.map((l) => l.max + maxMessageBytes)) });
   wss.on('error', () => {}); // listen failures reach the caller through httpServer below
   const conns = new Set<Conn>();
   const pool = new PoolHall<TimerId>(timers);

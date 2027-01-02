@@ -29,14 +29,62 @@ import type { DamageRedirect, Derived, GameObject, GameState, ObjId, PreventionS
 import { tokensAtOnce } from './zones.js';
 import { commanderKeys } from './merged.js';
 import { chosenFor } from './chosen.js';
-import { apnapOrder, countersOn, findObject, hasType, isPlaying, turnLog } from './state.js';
+import { MAX_BATTLEFIELD, apnapOrder, countersOn, findObject, hasType, howMany, isPlaying, turnLog } from './state.js';
+import type { Share } from './swarm.js';
+import { addShares, evenly, forEach, sumOf } from './swarm.js';
 
 /** n damage from src (as it is, or last was) to a permanent or a player. */
 export interface Hit { src: Derived; to: Target; n: number;
+  /** src stands for so many (swarm.ts), which deal n between them: what is done to the damage of one source is done for each. */
+  sources?: number;
+  /** Each of a swarm deals n to itself: n is what one of them deals. */
+  itself?: true;
+  /** Where they divide their damage among several hits: which of them deal this one (the first at place at), and how much each. */
+  at?: number; shares?: Share[];
   /** CR 615.12: this damage can't be prevented (prevention effects and protection do nothing to it). */
   unpreventable?: true;
   /** This is prevented damage being dealt back: it is not dealt back again, or two such shields would never end. */
   reflected?: true }
+
+/** Less so much, off what the first of them deal. */
+function offTheFirst(shares: readonly Share[], less: number): Share[] {
+  let left = less;
+  return shares.flatMap(([x, k]): Share[] => {
+    if (left <= 0 || x <= 0) return [[x, k]];
+    const gone = Math.min(k, Math.floor(left / x));
+    left -= gone * x;
+    const part = gone < k ? left : 0;
+    left -= part;
+    return ([[0, gone], [x - part, part > 0 ? 1 : 0], [x, k - gone - (part > 0 ? 1 : 0)]] as Share[]).filter(([, n]) => n > 0);
+  });
+}
+
+/** The same, off what the last of them deal. */
+const offTheLast = (shares: readonly Share[], less: number): Share[] => offTheFirst([...shares].reverse(), less).reverse();
+
+/**
+ * What each of the alike sources of a hit still deals of it. less: what was prevented of one that deals x; byShields: what shields that are used up stopped, which is what the first of them deal (CR 615.7); n: what is left.
+ */
+function sharesOf(hit: Hit, less: (x: number) => number, byShields: number, n: number): Share[] {
+  const all = hit.sources ?? 1;
+  if (all === 1) return [[n, 1]];
+  const out = offTheFirst((hit.shares ?? evenly(hit.n, all)).map(([x, k]): Share => [Math.max(0, x - less(x)), k]), byShields);
+  // Where a shield and another effect could have stopped the same.
+  const over = n - sumOf(out);
+  return over < 0 ? offTheFirst(out, -over) : over > 0 ? addShares(out, 0, [[Math.floor(over / all), all - (over % all)], [Math.floor(over / all) + 1, over % all]]) : out;
+}
+
+/** How much of x damage of one source is stopped, where not all of it is. "All but 1" first, then what else prevents some of it: the most its player can have prevented (CR 616.1). */
+const stopsOf = (p: { stop: number; but?: number }, x: number): number => Math.min(x, p.stop + (p.but === undefined ? 0 : Math.max(0, x - p.but)));
+
+/** The part of a hit that is n of its damage, and what is left of it: of several alike sources the first deal the one, the others the other. */
+function partsOf(hit: Hit, n: number): [Hit, Hit] {
+  const sources = hit.sources ?? 1;
+  if (sources === 1) return [{ ...hit, n }, { ...hit, n: hit.n - n }];
+  const all = hit.shares ?? evenly(hit.n, sources);
+  const rest = offTheFirst(all, n);
+  return [{ ...hit, n, shares: offTheLast(all, hit.n - n) }, { ...hit, n: hit.n - n, shares: rest }];
+}
 
 /** The n of each "toxic n" a source has, added up (CR 702.164b). */
 function toxicOf(d: Derived): number {
@@ -53,7 +101,7 @@ function toxicOf(d: Derived): number {
 function prevented(state: GameState, lib: CardLibrary, board: readonly Derived[], hit: Hit, target: Derived | null, combat: boolean): number {
   const p = prevention(state, lib, board, hit, target, combat);
   // "All but 1" first, then what else prevents some of it: the most its player can have prevented (CR 616.1).
-  return p.all ? hit.n : Math.min(hit.n, p.stop + (p.but === undefined ? 0 : Math.max(0, hit.n - p.but)));
+  return p.all ? hit.n : (hit.sources ?? 1) > 1 ? sumOf((hit.shares ?? evenly(hit.n, hit.sources as number)).map(([x, k]): Share => [stopsOf(p, x), k])) : stopsOf(p, hit.n);
 }
 
 /** The static abilities that prevent damage of this hit (CR 604.2, 615.1), and whose they are. */
@@ -74,7 +122,9 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
         const seat = chosenFor(state, src.id, src).player;
         if (seat === undefined || ('player' in hit.to ? hit.to.player : target?.controller) !== seat) continue;
       }
-      if (hit.n < (m.least ?? 0) || hit.n > (m.most ?? hit.n)) continue;
+      // (Of several alike sources: what each of them deals.)
+      const one = hit.n / (hit.sources ?? 1);
+      if (one < (m.least ?? 0) || one > (m.most ?? one)) continue;
       const on = src.attachedTo !== null && 'obj' in src.attachedTo ? src.attachedTo.obj : null;
       if (m.toAttached && (target === null || on !== target.id)) continue;
       if (m.byAttached && on !== hit.src.id) continue;
@@ -91,10 +141,10 @@ function staticPreventions(state: GameState, lib: CardLibrary, board: readonly D
       if (m.what === undefined && m.player === undefined && m.source === undefined && !m.theirSide && !m.toAttached && !m.byAttached) continue;
       if (excused(state, lib, ir.rep, src.controller, src.id)) continue;
       const { n, countersOnIt, half, takes, gain, then, ofPrevented, eachPrevented } = ir.rep.apply;
-      const but = half ? Math.floor(hit.n / 2) : ir.rep.apply.but;
+      const but = half ? Math.floor(one / 2) : ir.rep.apply.but;
       // "Prevent X of that damage, where X is ...": counted as it would be dealt.
       const some = n === 'all' ? n : counted(state, lib, n, src.controller, src.id, 0);
-      if (some !== null) out.push({ src: src.id, you: src.controller, name: src.name, n: some, ...(then ? { then } : {}), ...(ofPrevented ? { ofPrevented } : {}), ...(m.source !== undefined ? { each: true as const } : {}), ...(but !== undefined ? { but } : {}), ...(takes ? { takes } : {}), ...(gain ? { gain } : {}), ...(countersOnIt !== undefined ? { countersOnIt } : {}),
+      if (some !== null) out.push({ src: src.id, you: src.controller, name: src.name, n: some === 'all' || m.what === 'self' || m.source === 'self' || countersOnIt !== undefined ? some : some * howMany(src), ...(then ? { then } : {}), ...(ofPrevented ? { ofPrevented } : {}), ...(m.source !== undefined ? { each: true as const } : {}), ...(but !== undefined ? { but } : {}), ...(takes ? { takes } : {}), ...(gain ? { gain } : {}), ...(countersOnIt !== undefined ? { countersOnIt } : {}),
         // "... and put that many counters on it", said of ~ or of what it is attached to; the others say "for each 1 damage prevented this way".
         ...(countersOnIt !== undefined && !eachPrevented && (m.toAttached || m.what === 'self') ? { thatMany: true as const } : {}) });
     }
@@ -174,7 +224,7 @@ function preventionCounters(state: GameState, lib: CardLibrary, board: readonly 
   if (left <= 0) return out;
   for (const p of staticPreventions(state, lib, board, hit, target, combat)) {
     if (p.countersOnIt === undefined && !p.takes) continue;
-    const n = p.n === 'all' ? left : Math.min(p.n, left);
+    const n = p.n === 'all' ? left : Math.min(p.n * (hit.sources ?? 1), left);
     if (n <= 0) continue;
     if (p.countersOnIt !== undefined) out.push({ kind: p.countersOnIt, n, src: p.src });
     left -= n;
@@ -281,8 +331,9 @@ function movedElsewhere(state: GameState, lib: CardLibrary, board: readonly Deri
     const n = !r.next || r.next.nextTime ? hit.n : Math.min(hit.n, r.next.left - spent);
     if (r.next) out.used.set(r.next.id, spent + n);
     const now = [...seen, r.key];
-    if (n < hit.n) queue.unshift({ hit: { ...hit, n: hit.n - n }, i, seen: now });
-    queue.unshift({ hit: { ...hit, n, to: r.to }, i, seen: now });
+    const [moved, stays] = partsOf(hit, n);
+    if (n < hit.n) queue.unshift({ hit: stays, i, seen: now });
+    queue.unshift({ hit: { ...moved, to: r.to }, i, seen: now });
   }
   return out;
 }
@@ -312,7 +363,7 @@ function replaced(state: GameState, lib: CardLibrary, board: readonly Derived[],
     // Prevention of all of it gives nothing whatever the order: no choice to make.
     return !some.all && (some.stop > 0 || (some.but !== undefined && hit.n > some.but) || amountShields(state).some((s) => covers(state, s, hit, target, combat)));
   });
-  return { hits: hits.map((h, i): Hit => (p.n[i] === h.n ? h : { ...h, n: p.n[i] as number })), plan: { ...p, used: p.used + picked, ask: ask ?? p.ask }, from, used };
+  return { hits: hits.map((h, i): Hit => (p.n[i] === h.n && !p.shares[i] ? h : { ...h, n: p.n[i] as number, ...(p.shares[i] ? { shares: p.shares[i] } : {}) })), plan: { ...p, used: p.used + picked, ask: ask ?? p.ask }, from, used };
 }
 
 /**
@@ -419,7 +470,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
   const dealt: number[] = [];
   /** What the hits before in this list dealt to each permanent, for excess damage (CR 120.10). */
   const sofar = new Map<ObjId, number>();
-  const bySource = new Map<ObjId, { src: Derived; n: number }>();
+  const bySource = new Map<ObjId, { src: Derived; shares: Share[] }>();
   // CR 101.2, 119.7, 119.8: the rules about players and counters in force as the damage is dealt.
   const force = rulesInForce(state, lib);
   /** What a shield counter protected in this damage (CR 122.1c). */
@@ -465,6 +516,9 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     // CR 122.1c, 615.12: the counter goes also where the damage can't be prevented; hits dealt at once take one between them.
     if (target && byShields < whole && (findObject(state, target.id)?.counters.shield ?? 0) > 0 && (hit.unpreventable || prevention(state, lib, board, hit, target, combat).counter)) guarded.add(target.id);
     let rest = whole - Math.max(0, n) - byShields;
+    // Of several alike sources (Hit) those a shield stopped altogether deal nothing; anything else took the same from each.
+    const less = rest <= 0 || (hit.sources ?? 1) === 1 ? null : prevention(state, lib, board, hit, target, combat);
+    const shares = sharesOf(hit, (x) => (less === null ? 0 : less.all ? x : stopsOf(less, x)), byShields, Math.max(0, n));
     for (const rider of target && n < whole ? preventionCounters(state, lib, board, hit, target, combat, rest) : []) {
       rest -= rider.n;
       if (target && !countersForbidden(state, lib, { obj: target.id }, rider.kind, force)) putCounters(state, lib, target.id, rider.kind, rider.n, undefined, 0, rider.src);
@@ -480,8 +534,8 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       }
       // What was prevented is one effect's, the first that says something of it (CR 616.1); of damage that can't be, "that many" is what is dealt (CR 615.12a).
       if (p.then && (hit.unpreventable ? !p.ofPrevented : rest > 0)) {
-        besides(p.src, p.you, p.name, p.then, hit, hit.unpreventable ? whole : p.n === 'all' ? rest : Math.min(p.n, rest), p.each === true);
-        if (!hit.unpreventable) rest -= p.n === 'all' ? rest : Math.min(p.n, rest);
+        besides(p.src, p.you, p.name, p.then, hit, hit.unpreventable ? whole : p.n === 'all' ? rest : Math.min(p.n * (hit.sources ?? 1), rest), p.each === true);
+        if (!hit.unpreventable) rest -= p.n === 'all' ? rest : Math.min(p.n * (hit.sources ?? 1), rest);
       }
       if (p.gain && !hit.unpreventable && rest > 0) { addGain(gained, p.src, p.you, rest); rest = 0; }
     }
@@ -510,14 +564,16 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
     // The changes its affected player put after prevention apply to what is left (CR 616.1e).
     for (const c of changes.after[dealt.length] ?? []) {
       if (c.turned && n > 0 && c.turned.rep.apply.k === 'change' && c.turned.rep.apply.then) besides(c.turned.source, c.turned.controller, c.turned.name, c.turned.rep.apply.then, hit, n, c.turned.rep.match.source !== undefined);
-      if (n < (c.least ?? 0)) continue;
-      n = Math.max(0, Math.floor(n * c.times) + c.by);
+      for (const s of shares) if (s[0] > 0 && s[0] >= (c.least ?? 0)) s[0] = Math.max(0, Math.floor(s[0] * c.times) + c.by);
+      n = sumOf(shares);
     }
     if (n <= 0) { dealt.push(0); continue; }
     dealt.push(n);
     const src = hit.src;
-    const tally = bySource.get(src.id) ?? { src, n: 0 };
-    tally.n += n;
+    const tally = bySource.get(src.id) ?? { src, shares: [] };
+    const each = howMany(src) > 1 ? { shares: addShares([], hit.at ?? 0, shares) } : {};
+    // At once to several, each source gains once (CR 702.15e). Each of a swarm that is hit is dealt it (swarm.ts, CR 120.3f).
+    tally.shares = addShares(tally.shares, hit.at ?? 0, shares.map(([x, k]): Share => (hit.itself ? [x, forEach(k, target)] : [forEach(x, target), k])));
     bySource.set(src.id, tally);
     const infect = src.keywords.includes('infect');
     if ('player' in hit.to) {
@@ -528,7 +584,7 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       // Every commander among the cards of a merged permanent (CR 903.3c).
       const commanders = combat && srcObj ? commanderKeys(state, srcObj) : [];
       const card = commanders[0] ?? null;
-      emit(state, 'public', { k: 'damage', src: src.id, to: { player: seat }, n, combat, commander: card, ...together(src.id) });
+      emit(state, 'public', { k: 'damage', src: src.id, to: { player: seat }, n, combat, commander: card, ...together(src.id), ...each });
       const noPoison = countersForbidden(state, lib, { player: seat }, 'poison', force);
       if (infect || damagedAsInfect(force, seat)) {
         // CR 702.90b, 120.3b: poison counters instead of life loss.
@@ -536,17 +592,17 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
       } else if (!lifeLocked(state, lib, seat, 'lose', combat ? 'combatDamage' : 'damage', force)) {
         const lost = lifeLostTo(force, seat, p.life, n);
         p.life -= lost;   // CR 120.3a
-        if (lost > 0) emit(state, 'public', { k: 'life', seat, delta: -lost, cause: 'damage' });
+        if (lost > 0) emit(state, 'public', { k: 'life', seat, delta: -lost, cause: 'damage', ...(lost === n ? each : {}) });
       }
       for (const c of commanders) p.commanderDamage[c] = (p.commanderDamage[c] ?? 0) + n;   // CR 903.10a
-      const toxic = combat ? toxicOf(src) : 0;
+      const toxic = combat ? toxicOf(src) * shares.reduce((sum, [x, k]) => sum + (x > 0 ? k : 0), 0) : 0;
       if (toxic > 0 && !noPoison) putPlayerCounters(state, lib, seat, 'poison', toxic, src.controller, src.id);   // CR 702.164c, 120.3g.
       continue;
     }
     const obj = findObject(state, hit.to.obj);
     if (!obj || !target) continue;
     noteExcess(state, lib, obj, target, src, n, sofar);
-    emit(state, 'public', { k: 'damage', src: src.id, to: { obj: obj.id }, n, combat, commander: null, ...together(src.id) });
+    emit(state, 'public', { k: 'damage', src: src.id, to: { obj: obj.id }, n, combat, commander: null, ...together(src.id), ...each, ...(howMany(obj) > 1 ? { many: howMany(obj) } : {}) });
     if (hasType(target, 'creature')) {
       // CR 702.80a wither, 702.90c infect, 120.3d: -1/-1 counters instead of marked damage.
       if (infect || src.keywords.includes('wither') || damagedAsWither(force)) { if (!countersForbidden(state, lib, { obj: obj.id }, '-1/-1', force)) putCounters(state, lib, obj.id, '-1/-1', n, src.controller, 0, src.id, true); }   // CR 120.3d: that player puts them there.
@@ -591,12 +647,17 @@ export function dealDamage(state: GameState, lib: CardLibrary, asked: readonly H
   for (const { seat, n } of gained.values()) if (!lifeLocked(state, lib, seat, 'gain', 'other', force)) gainLife(state, lib, seat, n);
   for (const a of does.values()) runAtOnce(state, lib, a);
   // CR 702.15b, 702.15e: each lifelink source is its own life gain.
-  for (const { src, n } of bySource.values()) {
-    if (n <= 0 || !hasLifelink(src.keywords)) continue;
+  for (const { src, shares } of bySource.values()) {
+    if (sumOf(shares) <= 0 || !hasLifelink(src.keywords)) continue;
     const p = state.players[src.controller];
     if (!p || !isPlaying(state, src.controller) || lifeLocked(state, lib, src.controller, 'gain', 'other', force)) continue;
     const before = state.eventSeq;
-    gainLife(state, lib, src.controller, n);
+    // Each of a swarm gains what it dealt (swarm.ts): one by one where they are no more than single tokens may be, else told as one event that says so.
+    const few = shares.reduce((n, [x, k]) => n + (x > 0 ? k : 0), 0) <= MAX_BATTLEFIELD;
+    for (const [x, k] of shares) {
+      if (!few) gainLife(state, lib, src.controller, x, k);
+      else for (let i = 0; x > 0 && i < k; i++) gainLife(state, lib, src.controller, x);
+    }
     for (const ev of eventsSince(state, before)) ev.source ??= src.id;
   }
   if (back.length > 0) dealDamage(state, lib, back, false);

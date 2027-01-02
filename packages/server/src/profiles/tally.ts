@@ -82,7 +82,8 @@ interface Seat {
   behind: number;
   types: string[];
   manaColors: string[];
-  attackers: string[];
+  /** Those that attacked, and how many each stood for. */
+  attackers: Record<string, number>;
   /** Combat damage by each commander to each player: "card>seat". */
   commanders: Record<string, number>;
   firstLost: string;
@@ -93,11 +94,11 @@ const newSeat = (seats: number): Seat => ({
   n: {}, named: {}, cards: {}, turn: newTurn(), versus: Array.from({ length: seats }, noVersus),
   spells: 0, hits: 0, dealt: 0, draws: 0, mana: 0, gained: 0, tokens: 0, creaturesLost: 0, combatTaken: 0, ownTurns: 0, landRun: 0,
   attacksMade: 0, attacksHit: 0, attackedOn: 0, rolls: 0, rolled: 0, hands: 0, turnTime: 0, turnsTimed: 0, behind: 0,
-  types: [], manaColors: [], attackers: [], commanders: {}, firstLost: '',
+  types: [], manaColors: [], attackers: {}, commanders: {}, firstLost: '',
 });
 
 interface Combat {
-  attackers: Record<string, { seat: number; target: number; blockers: number; hit: boolean }>;
+  attackers: Record<string, { seat: number; target: number; blockers: number; hit: boolean; many?: number }>;
   blockers: string[];
   /** Attackers each seat lost. */
   lost: number[];
@@ -179,6 +180,13 @@ function award(s: Seat | undefined, key: Award, name: string, n = 1): void {
   card[key] = (card[key] ?? 0) + n;
 }
 
+/** A stack of tokens is as many as it stands for (rules/src/swarm.ts). */
+const manyOf = (o: { many?: number | undefined }): number => o.many ?? 1;
+const sumMany = (list: readonly { many?: number | undefined }[]): number => list.reduce((n, o) => n + manyOf(o), 0);
+/** What one of a stack of tokens did at most, and how many of them did something: each is a hit, or a gain, of its own. */
+const apart = (e: { shares?: [n: number, tokens: number][] | undefined }, n: number): { best: number; times: number } =>
+  e.shares ? { best: Math.max(0, ...e.shares.map(([x]) => x)), times: e.shares.reduce((sum, [x, k]) => sum + (x > 0 ? k : 0), 0) } : { best: n, times: 1 };
+
 type Lki = Extract<GameEvent['e'], { k: 'zone' }>['lki'];
 const fromLki = (l: Lki, at: Seen['at'], seat: number, since: number): Seen => ({
   name: l.name ?? '', seat, owner: l.owner ?? seat, types: l.types ?? [], subs: l.subtypes ?? [], supers: l.supertypes ?? [], token: l.kind === 'token',
@@ -195,11 +203,11 @@ function closeCombat(t: Tally): void {
   t.seats.forEach((s, seat) => {
     const mine = Object.values(combat.attackers).filter((a) => a.seat === seat);
     most(s.n, 'bestCombat', combat.damage[seat]!);
-    most(s.n, 'mostFaced', Object.values(combat.attackers).filter((a) => a.target === seat).length);
+    most(s.n, 'mostFaced', sumMany(Object.values(combat.attackers).filter((a) => a.target === seat)));
     if (!mine.length) return;
-    most(s.n, 'mostAttackers', mine.length);
+    most(s.n, 'mostAttackers', sumMany(mine));
     if (!combat.lost[seat]) add(s.n, 'cleanCombats');
-    s.attacksHit += mine.filter((a) => a.hit).length;
+    s.attacksHit += sumMany(mine.filter((a) => a.hit));
   });
   t.combat = null;
 }
@@ -268,34 +276,38 @@ function damage(t: Tally, e: Extract<GameEvent['e'], { k: 'damage' }>): void {
   const to = 'player' in e.to ? e.to.player : (thing?.seat ?? -1);
   const hurt = t.seats[to];
   const { round } = t;
+  // Each of a stack of tokens is dealt it, and each that deals some hits by itself.
+  const many = manyOf(e);
+  const n = e.n * many;
+  const { best, times } = apart(e, e.n);
   t.hurt = true;
-  add(t.table, 'tableDamage', e.n);
+  add(t.table, 'tableDamage', n);
   if ('player' in e.to && hurt) {
-    most(hurt.n, 'biggestHitTaken', e.n);
+    most(hurt.n, 'biggestHitTaken', best);
     hurt.turn.taken += e.n;
     hurt.n.firstTaken ??= round;
     if (e.combat) hurt.combatTaken += e.n;
     if (e.commander) add(hurt.n, 'cmdrDamageTaken', e.n);
     t.lastHit[to] = src ? { seat: by, name: src.name, n: e.n, turn: t.turn } : null;
-  } else if (thing) award(hurt, 'topAbsorber', thing.name, e.n);
+  } else if (thing) award(hurt, 'topAbsorber', thing.name, n);
   // What a player does to themselves is no feat.
   if (src && dealer && thing) thing.hurt = { by, turn: t.turn };
   if (!src || !dealer || by === to) return;
-  dealer.hits += 1;
-  dealer.dealt += e.n;
-  dealer.turn.damage += e.n;
+  dealer.hits += times * many;
+  dealer.dealt += n;
+  dealer.turn.damage += n;
   dealer.n.firstDealt ??= round;
-  if (src.flying) add(dealer.n, 'byFlyers', e.n);
-  if (src.token) add(dealer.n, 'byTokens', e.n);
-  if (src.types.includes('instant') || src.types.includes('sorcery')) add(dealer.n, 'bySpells', e.n);
-  award(dealer, 'topDamage', src.name, e.n);
-  named(dealer, 'hardestHitter', src.name, e.n);
+  if (src.flying) add(dealer.n, 'byFlyers', n);
+  if (src.token) add(dealer.n, 'byTokens', n);
+  if (src.types.includes('instant') || src.types.includes('sorcery')) add(dealer.n, 'bySpells', n);
+  award(dealer, 'topDamage', src.name, n);
+  named(dealer, 'hardestHitter', src.name, best);
   if (e.combat && t.combat) {
-    t.combat.damage[by]! += e.n;
+    t.combat.damage[by]! += n;
     const attacker = t.combat.attackers[e.src];
     if (attacker && ('player' in e.to || !thing?.types.includes('creature'))) attacker.hit = true;
   }
-  if (!('player' in e.to)) return add(dealer.n, thing?.types.includes('creature') ? 'toCreatures' : 'toWalkers', e.n);
+  if (!('player' in e.to)) return add(dealer.n, thing?.types.includes('creature') ? 'toCreatures' : 'toWalkers', n);
   if (!hurt) return;
   add(dealer.n, 'toPlayers', e.n);
   note(dealer.turn.hit, to);
@@ -312,8 +324,8 @@ function damage(t: Tally, e: Extract<GameEvent['e'], { k: 'damage' }>): void {
   const theirs = hurt.versus[by]!;
   ours.dealt += e.n;
   theirs.taken += e.n;
-  ours.bestHit = Math.max(ours.bestHit, e.n);
-  theirs.worstHit = Math.max(theirs.worstHit, e.n);
+  ours.bestHit = Math.max(ours.bestHit, best);
+  theirs.worstHit = Math.max(theirs.worstHit, best);
 }
 
 function moved(t: Tally, e: Extract<GameEvent['e'], { k: 'zone' }>, counts: boolean, source?: string): void {
@@ -349,42 +361,44 @@ function moved(t: Tally, e: Extract<GameEvent['e'], { k: 'zone' }>, counts: bool
 
   const s = t.seats[was.seat];
   if (!s) return;
+  const many = manyOf(lki);
   if (t.batch?.id !== e.batch) t.batch = { id: e.batch, lost: t.seats.map(() => 0), creatures: 0, by: t.seats.map(() => 0) };
-  most(s.n, 'worstLoss', (t.batch.lost[was.seat]! += 1));
+  most(s.n, 'worstLoss', (t.batch.lost[was.seat]! += many));
   const gone = e.cause !== 'sacrifice';
-  if (e.cause === 'destroy') add(s.n, 'destroyed');
-  if (!gone) add(s.n, 'sacrificed');
-  if (e.to === 'exile') add(s.n, 'exiledPermanents');
-  if (e.to === 'hand') add(s.n, 'bounced');
-  if (was.made && isTreasure(was)) add(s.n, 'treasures');
+  if (e.cause === 'destroy') add(s.n, 'destroyed', many);
+  if (!gone) add(s.n, 'sacrificed', many);
+  if (e.to === 'exile') add(s.n, 'exiledPermanents', many);
+  if (e.to === 'hand') add(s.n, 'bounced', many);
+  if (was.made && isTreasure(was)) add(s.n, 'treasures', many);
   if (!land) named(s, 'survivor', was.name, t.turn - was.since);
   const creature = was.types.includes('creature');
-  if (land && gone) add(s.n, 'landsLost');
+  if (land && gone) add(s.n, 'landsLost', many);
   if (!land && !creature && gone) {
-    add(s.n, 'noncreaturesLost');
-    for (const other of t.seats) if (other !== s) add(other.n, 'foesNoncreaturesLost');
+    add(s.n, 'noncreaturesLost', many);
+    for (const other of t.seats) if (other !== s) add(other.n, 'foesNoncreaturesLost', many);
   }
   if (e.to !== 'graveyard') return;
   if (was.commander) add(owner.n, 'cmdrDeaths');
   if (!creature) return;
-  s.creaturesLost += 1;
+  s.creaturesLost += many;
   s.n.firstLost ??= t.round;
   s.firstLost ||= was.name;
-  award(s, 'topDied', was.name);
-  add(t.table, 'tableDeaths');
+  award(s, 'topDied', was.name, many);
+  add(t.table, 'tableDeaths', many);
   t.table.firstDeathTurn ??= t.round;
   // Whoever's card did it, or dealt them the damage they died of.
   const by = (source === undefined ? undefined : t.seen[source]?.seat) ?? (was.hurt?.turn === t.turn ? was.hurt.by : undefined);
-  if (by !== undefined && t.batch.by[by] !== undefined) t.batch.by[by]! += 1;
-  if ((t.batch.creatures += 1) === 3) {
+  if (by !== undefined && t.batch.by[by] !== undefined) t.batch.by[by]! += many;
+  const before3 = t.batch.creatures < 3;
+  if ((t.batch.creatures += many) >= 3 && before3) {
     add(t.table, 'boardWipes');
     const wiper = t.batch.by.indexOf(Math.max(1, ...t.batch.by));
     if (wiper >= 0) add(t.seats[wiper]!.n, 'ownWipes');
   }
   if (t.combat?.attackers[e.old]) {
-    add(s.n, 'attackersLost');
-    t.combat.lost[was.seat]! += 1;
-  } else if (t.combat?.blockers.includes(e.old)) add(s.n, 'blockersLost');
+    add(s.n, 'attackersLost', many);
+    t.combat.lost[was.seat]! += many;
+  } else if (t.combat?.blockers.includes(e.old)) add(s.n, 'blockersLost', many);
 }
 
 const COLORS = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' } as const;
@@ -493,7 +507,7 @@ export function tallyEvents(t: Tally, events: readonly GameEvent[], byHand = fal
       t.step = e.step;
       if (t.combat && !t.combat.fought && (e.step === 'firstStrikeDamage' || e.step === 'combatDamage')) {
         t.combat.fought = true;
-        for (const [id, a] of Object.entries(t.combat.attackers)) if (!a.blockers && t.seen[id]?.at === 'field') add(t.seats[a.seat]!.n, 'unblocked');
+        for (const [id, a] of Object.entries(t.combat.attackers)) if (!a.blockers && t.seen[id]?.at === 'field') add(t.seats[a.seat]!.n, 'unblocked', manyOf(a));
       }
       if (e.step === 'beginCombat' || e.step === 'endCombat' || e.step === 'main2') closeCombat(t);
       continue;
@@ -545,8 +559,9 @@ export function tallyEvents(t: Tally, events: readonly GameEvent[], byHand = fal
         s.turn.life += e.delta;
         if (e.cause === 'gain' && e.delta > 0) {
           s.gained += e.delta;
-          add(s.n, 'timesGained');
-          most(s.n, 'biggestGain', e.delta);
+          const { best, times } = apart(e, e.delta);
+          add(s.n, 'timesGained', times);
+          most(s.n, 'biggestGain', best);
           s.n.firstGain ??= round;
         } else if (e.cause === 'payment') add(s.n, 'lifePaid', -e.delta);
         else if (e.cause === 'loss') {
@@ -581,9 +596,10 @@ export function tallyEvents(t: Tally, events: readonly GameEvent[], byHand = fal
           s.n.firstAbility ??= round;
           award(s, 'topActivated', name);
         } else {
-          add(s.n, 'triggers');
-          s.turn.triggers += 1;
-          award(s, 'topTriggered', name);
+          const many = manyOf(e);
+          add(s.n, 'triggers', many);
+          s.turn.triggers += many;
+          award(s, 'topTriggered', name, many);
         }
         break;
       }
@@ -605,9 +621,9 @@ export function tallyEvents(t: Tally, events: readonly GameEvent[], byHand = fal
           stacked(t);
           add(s.n, 'copies');
         } else if (e.zone === 'battlefield') {
-          s.tokens += 1;
+          s.tokens += manyOf(e);
           s.n.firstToken ??= round;
-          if (e.copied) add(s.n, 'copiedTokens');
+          if (e.copied) add(s.n, 'copiedTokens', manyOf(e));
           t.seen[e.obj] ??= { name: '', seat: e.controller, owner: e.controller, types: [], subs: [], supers: [], token: true, commander: false, flying: false, power: 0, at: 'field', since: t.turn, colors: [], value: 0, from: '', made: true };
         }
         break;
@@ -629,7 +645,7 @@ export function tallyEvents(t: Tally, events: readonly GameEvent[], byHand = fal
         if (e.delta <= 0) break;
         if ('player' in e.on) {
           if (e.kind === 'poison') add(t.seats[e.on.player]!.n, 'poisonTaken', e.delta);
-        } else if (e.by !== undefined) add(t.seats[e.by]!.n, e.kind === '+1/+1' ? 'plusCounters' : e.kind === 'loyalty' ? 'loyaltyCounters' : 'otherCounters', e.delta);
+        } else if (e.by !== undefined) add(t.seats[e.by]!.n, e.kind === '+1/+1' ? 'plusCounters' : e.kind === 'loyalty' ? 'loyaltyCounters' : 'otherCounters', e.delta * manyOf(e));
         break;
       case 'attach': {
         const o = t.seen[e.obj];
@@ -645,19 +661,20 @@ export function tallyEvents(t: Tally, events: readonly GameEvent[], byHand = fal
         const target = 'player' in e.target ? e.target.player : (t.seen[e.target.obj]?.seat ?? -1);
         if (s.attackedOn !== t.turn) add(s.n, 'attackTurns');
         s.attackedOn = t.turn;
-        t.combat.attackers[e.obj] = { seat: o.seat, target, blockers: 0, hit: false };
-        s.attacksMade += 1;
-        note(s.attackers, e.obj);
+        t.combat.attackers[e.obj] = { seat: o.seat, target, blockers: 0, hit: false, ...(e.many === undefined ? {} : { many: e.many }) };
+        const many = manyOf(e);
+        s.attacksMade += many;
+        s.attackers[e.obj] = Math.max(s.attackers[e.obj] ?? 0, many);
         s.n.firstAttack ??= round;
-        add(s.n, 'powerSent', Math.max(0, o.power));
+        add(s.n, 'powerSent', Math.max(0, o.power) * many);
         named(s, 'strongestAttacker', o.name, o.power);
-        award(s, 'topAttacker', o.name);
+        award(s, 'topAttacker', o.name, many);
         if (o.commander) add(t.seats[o.owner]!.n, 'cmdrAttacks');
-        if (player) add(t.seats[target]!.n, 'timesAttacked');
-        else add(s.n, 'walkerAttacks');
+        if (player) add(t.seats[target]!.n, 'timesAttacked', many);
+        else add(s.n, 'walkerAttacks', many);
         if (target >= 0 && target !== o.seat) {
-          s.versus[target]!.attacksOn += 1;
-          t.seats[target]!.versus[o.seat]!.attacksFrom += 1;
+          s.versus[target]!.attacksOn += many;
+          t.seats[target]!.versus[o.seat]!.attacksFrom += many;
         }
         break;
       }
@@ -776,9 +793,9 @@ export function tallyView(t: Tally, view: SeatView, now = 0): void {
   }
   const field = view.battlefield.map((o) => {
     const now = seenOn(t, o);
-    if (t.seen[o.id]?.made && isTreasure(now)) add(t.seats[now.seat]!.n, 'treasures');
+    if (t.seen[o.id]?.made && isTreasure(now)) add(t.seats[now.seat]!.n, 'treasures', manyOf(o));
     seen[o.id] = now;
-    return { view: o, now };
+    return { view: o, now, many: manyOf(o) };
   });
   t.seen = seen;
   for (const o of view.revealed) {
@@ -831,12 +848,12 @@ export function tallyView(t: Tally, view: SeatView, now = 0): void {
 
     const mine = field.filter((o) => o.now.seat === p.seat);
     const creatures = mine.filter((o) => o.now.types.includes('creature'));
-    const lands = mine.filter((o) => o.now.types.includes('land')).length;
-    const power = creatures.reduce((sum, o) => sum + Math.max(0, o.now.power), 0);
-    s.n.finalBoard = mine.length;
-    most(s.n, 'biggestBoard', mine.length);
-    most(s.n, 'mostCreatures', creatures.length);
-    most(s.n, 'mostTokens', mine.filter((o) => o.now.token).length);
+    const lands = sumMany(mine.filter((o) => o.now.types.includes('land')));
+    const power = creatures.reduce((sum, o) => sum + Math.max(0, o.now.power) * o.many, 0);
+    s.n.finalBoard = sumMany(mine);
+    most(s.n, 'biggestBoard', sumMany(mine));
+    most(s.n, 'mostCreatures', sumMany(creatures));
+    most(s.n, 'mostTokens', sumMany(mine.filter((o) => o.now.token)));
     s.n.finalLands = lands;
     most(s.n, 'mostLands', lands);
     s.n.finalTotalPower = power;
@@ -915,7 +932,7 @@ export function finalTally(tally: Tally, names: readonly string[], winners: read
       prevented: c('prevented'), untouchedTurns: c('untouchedTurns'), biggestGain: c('biggestGain'), timesGained: c('timesGained'), lifePaid: c('lifePaid'), lifeDrained: c('lifeDrained'),
       highestLife: first('highestLife'), lowestLife: first('lowestLife'), finalLife: life[seat]!, biggestSwing: c('biggestSwing'), poisonTaken: c('poisonTaken'),
 
-      attackTurns: c('attackTurns'), mostAttackers: c('mostAttackers'), differentAttackers: s.attackers.length, unblocked: c('unblocked'), blocked: c('blocked'),
+      attackTurns: c('attackTurns'), mostAttackers: c('mostAttackers'), differentAttackers: Object.values(s.attackers).reduce((a, b) => a + b, 0), unblocked: c('unblocked'), blocked: c('blocked'),
       attackersLost: c('attackersLost'), blockersLost: c('blockersLost'), mostBlockersOnOne: c('mostBlockersOnOne'), timesAttacked: c('timesAttacked'), mostFaced: c('mostFaced'),
       walkerAttacks: c('walkerAttacks'), favoriteTarget: name(favorite), strongestAttacker: top('strongestAttacker'), powerSent: c('powerSent'), firstAttack: first('firstAttack'),
       cleanCombats: c('cleanCombats'), attackSuccess: share(s.attacksHit, s.attacksMade), vehiclesCrewed: c('vehiclesCrewed'),

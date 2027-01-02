@@ -9,8 +9,10 @@ import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
 import type { EffectIR, Quantity, StepIR } from '../ir.js';
 import type { Answer } from '../prompts.js';
-import type { Seat } from '../state.js';
-import { findObject } from '../state.js';
+import { emit } from '../events.js';
+import type { ObjId, Seat } from '../state.js';
+import { findObject, howMany } from '../state.js';
+import { loosen, MAX_SWARM_TRIGGERS, withParts } from '../swarm.js';
 import { condition, syncTurnLog } from '../triggers.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { offerText } from './choices.js';
@@ -152,6 +154,20 @@ export function inTurn(run: Run, step: StepOf<'_inTurn'>): Out {
   return 'next';
 }
 
+/** These, with the tokens of each swarm among them on their own (swarm.ts): no more of them than an ability triggers for, and the log says so. */
+function oneByOne(run: Run, ids: readonly ObjId[]): ObjId[] {
+  const all = withParts(run.state, ids, () => { loosen(run.state, ids, MAX_SWARM_TRIGGERS); });
+  return all.filter((id) => {
+    const many = howMany(findObject(run.state, id));
+    if (many > 1) emit(run.state, 'public', { k: 'note', text: chars(run.state, run.lib, id).name + ': this was done for ' + MAX_SWARM_TRIGGERS + ' of the stack, not for the other ' + many + '. If that is not enough, set the rest with a fix.' });
+    return many === 1;
+  });
+}
+
+/** What does the same to each of a stack at once as to one after the other: the stack stays whole. */
+const WHOLE = new Set(['if', 'tap', 'untap', 'counters', 'pump']);
+const asOne = (body: unknown): boolean => [...JSON.stringify(body).matchAll(/"op":"(\w+)"/g)].every(([, op]) => WHOLE.has(op as string));
+
 /** What is done one after the other even where several do it: explore, connive (CR 701.44d, 701.50c), casting (CR 608.2g). */
 const ONE_BY_ONE = /"op":"(?:explore|castNow|discard|draw|scry|surveil|dig|look)"/;
 
@@ -159,7 +175,7 @@ const ONE_BY_ONE = /"op":"(?:explore|castNow|discard|draw|scry|surveil|dig|look)
 export function eachOne(run: Run, step: StepOf<'eachOne'>): Out {
   const before = run.st.bindings.it ?? null;
   // CR 701.50b: a creature that convoked the spell and has left since connives as it last was.
-  const each = step.what.t === 'convoked' ? (run.obj.stack?.convoked ?? []).filter((id) => findObject(run.state, id)?.zone !== 'phased') : objectsOf(run, step.what);
+  const each = step.what.t === 'convoked' ? (run.obj.stack?.convoked ?? []).filter((id) => findObject(run.state, id)?.zone !== 'phased') : asOne(step.body) ? objectsOf(run, step.what) : oneByOne(run, objectsOf(run, step.what));
   const player = run.st.bindings.player ?? null;
   const together = !ONE_BY_ONE.test(JSON.stringify(step.body));
   const held = together ? heldBack(step.body.steps) : null;

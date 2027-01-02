@@ -1,5 +1,6 @@
 /* The enlarged copy of the card under the pointer: above the table and its panels, below menus. */
-.hover-preview { position: fixed; z-index: 90; pointer-events: none; filter: drop-shadow(0 12px 22px rgb(0 0 0 / 75%)); animation: pt-zoom-in 0.12s ease-out; }
+/* Above a question of the game (.r-prompt, 95): a library search shows its cards in one. */
+.hover-preview { position: fixed; z-index: 96; pointer-events: none; filter: drop-shadow(0 12px 22px rgb(0 0 0 / 75%)); animation: pt-zoom-in 0.12s ease-out; }
 .hover-preview.still { animation: none; }
 @keyframes pt-zoom-in { from { opacity: 0; scale: 0.94; } }
 .hover-card { display: block; border-radius: 4.5%/3.2%; box-shadow: 0 0 0 1px #000c; }

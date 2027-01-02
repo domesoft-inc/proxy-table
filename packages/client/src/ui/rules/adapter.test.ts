@@ -8,6 +8,11 @@ import { abilityKey, adaptView, cardOf, deckRefs, isCopy, ownName, shownName, to
 
 const room = roomOf('Ann', 'Bob');
 
+it('gives the cards looked at from the top down, though the engine lists a library from the bottom up', () => {
+  const lib = (id: string) => obj(id, 'Plains', { zone: 'library' });
+  expect(adaptView(room, seatView({ revealed: [lib('deep'), lib('top')] })).looking.map((c) => c.iid)).toEqual(['top', 'deep']);
+});
+
 describe('cards the player\'s database does not have', () => {
   it('are drawn from what the engine reads, so a token made from card text is not "missing"', () => {
     const spirit = obj('t1', 'Dawn Spirit', {

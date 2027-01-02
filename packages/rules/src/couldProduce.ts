@@ -12,6 +12,7 @@
 // An effect that changes what lands produce ("If a land is tapped for mana, it produces ... instead",
 // CR 106.7, 106.12b) is applied to what each of them would make (tapMade.ts).
 import { craftedWith } from './linked.js';
+import { tally } from './state.js';
 import { devotion } from './statics.js';
 import { allChars } from './characteristics.js';
 import { manaOfChosen } from './chosen.js';
@@ -55,7 +56,7 @@ export function amountNow(state: GameState, lib: CardLibrary, d: Derived, board:
     // A filter that speaks of the land itself ("with power less than ~'s power") is judged with the
     // land in view; one that speaks of anything else has nothing to stand on here.
     if (/"t":"(?!self")/.test(JSON.stringify(f))) return null;
-    return board.filter((o) => matchesObjectFilter(state, f, o, d.controller, d.id, { lib, all: board, look: (ref) => (ref.t === 'self' ? d : null) })).length;
+    return tally(board.filter((o) => matchesObjectFilter(state, f, o, d.controller, d.id, { lib, all: board, look: (ref) => (ref.t === 'self' ? d : null) })));
   }
   return null;
 }
@@ -203,7 +204,7 @@ function eachLand(state: GameState, lib: CardLibrary): { lands: Derived[]; known
 /** "Each land your opponents control that could produce {C}": how many there are. */
 export function landsMaking(state: GameState, lib: CardLibrary, seat: Seat, type: ManaType): number {
   const { lands, known } = eachLand(state, lib);
-  return lands.filter((d) => d.controller !== seat && (known[d.id] ?? []).includes(type)).length;
+  return tally(lands.filter((d) => d.controller !== seat && (known[d.id] ?? []).includes(type)));
 }
 
 /**

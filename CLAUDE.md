@@ -84,6 +84,9 @@ the parts. Open work is in the GitHub issues (`gh issue list`), not in a file.
   calls `beforeEach` or `afterEach` as it loads (it would run for the first test file only). A file
   that uses `vi.mock`, `vi.spyOn` or the like is given modules of its own by itself.
 - Docs for players (`docs/PLAYING.md`) are written for non-programmers.
+- A change players will notice gets one short patch note, in the same pull request:
+  `node scripts/patch-note.mjs <important|new|better|fixed> "<title>" "<text>"`. `docs/PATCH-NOTES.md` says
+  how to word it, and a test keeps it short.
 - Keep documentation few and true: a change that makes a doc wrong fixes that doc. No plans, hand-over
   notes or to-do lists in the repo.
 
@@ -117,7 +120,8 @@ the parts. Open work is in the GitHub issues (`gh issue list`), not in a file.
   Change both, or `data/cardPack.node.test.ts` fails; `docs/DESKTOP.md` says how.
 - New table features register through `ui/features.ts`, `ui/tableFeatures.ts` and
   `ui/settingsDialog.ts`.
-- After changing the store's items run `node scripts/build-items.mjs`.
+- After changing the store's items run `node scripts/build-items.mjs`; after changing the patterns in
+  `client/src/data/evil.ts`, `node scripts/build-evil.mjs`.
 - The server stores nothing about players. A profile lives on the player's own computer
   (`progress/profile.ts`; in the app `desktop/profileFile.ts`).
 - Code comments cite section numbers of `docs/RULES-ENGINE.md`: keep the numbering.

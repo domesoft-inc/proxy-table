@@ -1,6 +1,7 @@
 // Cards in a rules game: what the engine says about each one (P/T, damage, combat, attachments,
 // summoning sickness) as badges, the glow for what can be played or picked, a click that does the
 // card's action, and the right-click menu with its actions and fixes (for any card, anyone's).
+import { bigNumber } from '../bigNumber.js';
 import { fxMenace, fxRefused } from '../fx/live.js';
 import type { CardView, Zone } from '@proxytable/shared';
 import { chosenWords } from './basics.js';
@@ -14,6 +15,9 @@ import { COLOR_WORD, type RulesController } from './controller.js';
 import { openFixPanel } from './fixPanel.js';
 import { reportEntry } from './reportDialog.js';
 import { objName, seatName, targetName } from './words.js';
+
+/** The number itself, where the badge shortens it (100K). */
+const exactly = (shown: string, exact: string): string => (shown === exact ? '' : ': ' + exact);
 
 /** A menu label for one legal action. */
 export function hintLabel(hint: ActionHint): string {
@@ -61,6 +65,8 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
   const r = obj?.rules;
   const names = rules.names;
   const out: Badge[] = [];
+  // One token that stands for many (rules/src/swarm.ts): how many comes first, in short, with the exact number in its tooltip.
+  if (obj?.many !== undefined) out.push({ cls: 'r-many', title: obj.many.toLocaleString('en-US') + ' of these tokens. They attack together; blocking, sacrificing or tapping takes one of them. Right-click to take some out.', text: '×' + bigNumber(obj.many), exact: true });
   // What the player has picked for the question being answered, before it is sent.
   const draft = rules.draft;
   const asked = draft?.prompt.body;
@@ -69,7 +75,11 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
     if (asked.k === 'pay' && zone === 'battlefield' && asked.plan?.taps.some((t) => t.source === id)) out.push({ cls: 'r-auto', title: 'Pay taps this for you', text: 'Auto' });
     if (asked.k === 'pay' && card.tapped && rules.lastManaTap === id && rules.undoable) out.push({ cls: 'r-refund', title: 'You tapped this for mana: click it to take that back', text: 'tapped ↶' });
     if (asked.k === 'bottom' && draft.objs.includes(id)) out.push({ cls: 'r-pick', title: 'Goes on the bottom of your library', text: 'bottom #' + (draft.objs.indexOf(id) + 1) });
-    if (asked.k === 'chooseObjects' && draft.objs.includes(id)) out.push({ cls: 'r-pick', title: 'Chosen', text: '✓ chosen' });
+    if (asked.k === 'chooseObjects' && draft.objs.includes(id)) {
+      // Off the table the order of the picks can be the answer: cards put back, say.
+      const nth = asked.max > 1 && zone !== 'battlefield' ? ' #' + (draft.objs.indexOf(id) + 1) : '';
+      out.push({ cls: 'r-pick', title: 'Chosen', text: '✓ chosen' + nth });
+    }
     const attacks = asked.k === 'attackers' ? draft.attacks.get(id) : undefined;
     if (attacks) out.push({ cls: 'r-attack planned', title: 'Will attack when you confirm', text: '⚔ ' + targetName(names, attacks) });
     const blocks = asked.k === 'blockers' ? (draft.blocks.get(id) ?? []) : [];
@@ -95,7 +105,7 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
     }
     if (r.pt && isCreature(obj) && !obj.faceDown) {
       const changed = r.basePt !== null && (r.basePt[0] !== r.pt[0] || r.basePt[1] !== r.pt[1]);
-      out.push({ cls: changed ? 'r-pt changed' : 'r-pt', title: 'Power/toughness as the game counts it (the card says ' + (printedPt(rules, obj) ?? 'none') + ')', text: r.pt[0] + '/' + r.pt[1] });
+      out.push({ cls: changed ? 'r-pt changed' : 'r-pt', title: 'Power/toughness as the game counts it' + exactly(bigNumber(r.pt[0]) + '/' + bigNumber(r.pt[1]), r.pt[0] + '/' + r.pt[1]) + ' (the card says ' + (printedPt(rules, obj) ?? 'none') + ')', text: bigNumber(r.pt[0]) + '/' + bigNumber(r.pt[1]), ...(bigNumber(r.pt[0]) + '/' + bigNumber(r.pt[1]) === r.pt[0] + '/' + r.pt[1] ? {} : { exact: true }) });
     }
     if (r.loyalty !== null && r.types.includes('planeswalker')) out.push({ cls: 'r-loyalty', title: 'Loyalty', text: '◆' + (obj.counters.loyalty ?? r.loyalty) });
     if (r.types.includes('battle')) {
@@ -103,7 +113,7 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
       if (obj.protector !== undefined) out.push({ cls: 'r-protector', title: 'This player protects it: they block for it and cannot attack it', text: 'protected by ' + seatName(names, obj.protector) });
     }
     for (const m of r.marks ?? []) out.push({ cls: 'r-mark', title: 'This permanent is ' + m + '.', text: m });
-    if (r.damage > 0) out.push({ cls: 'r-damage', title: 'Damage marked this turn', text: r.damage + ' dmg' });
+    if (r.damage > 0) out.push({ cls: 'r-damage', title: 'Damage marked this turn' + exactly(bigNumber(r.damage), String(r.damage)), text: bigNumber(r.damage) + ' dmg', ...(bigNumber(r.damage) === String(r.damage) ? {} : { exact: true }) });
     if (r.sick) out.push({ cls: 'r-sick', title: 'Summoning sick: it cannot attack or use {T} this turn', text: 'sick' });
     if (r.attacking) out.push({ cls: 'r-attack', title: 'Attacking', text: '⚔ ' + targetName(names, r.attacking) });
     if (r.blocking.length > 0) out.push({ cls: 'r-block', title: 'Blocking', text: '🛡 ' + r.blocking.map((id) => objName(names, id)).join(', ') });
@@ -274,6 +284,7 @@ export function rulesCardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
     entries.push({ label: 'Change control…', action: () => void openFixPanel(rules, { kind: 'control', values: { obj: id, to: rules.seat ?? 0 } }) });
     entries.push({ label: 'Attach to…', action: () => void openFixPanel(rules, { kind: 'attach', values: { obj: id } }) });
     if (obj?.kind === 'token') entries.push({ label: 'Duplicate token', action: () => void fix({ op: 'duplicateToken', obj: id }) });
+    if (obj?.many !== undefined) entries.push({ label: 'Take some out of the stack…', action: () => void openFixPanel(rules, { kind: 'separate', values: { obj: id, n: 1 } }) });
     entries.push({ label: 'Merge with… (mutate)', action: () => void openFixPanel(rules, { kind: 'merge', values: { obj: id } }) });
     if (obj?.under) entries.push({ label: 'Take the merged cards apart', action: () => void fix({ op: 'split', obj: id }) });
     entries.push({ label: 'Turn over (transform)', action: () => void fix({ op: 'transform', obj: id }) });

@@ -253,3 +253,10 @@ describe('keys at the rules table', () => {
     expect(t.root.button('Cancel').dataset.key).toBe('Esc');
   });
 });
+
+it('leaves a ticked box only the Space bar: the other keys go on working after a click on it', () => {
+  const box = Object.assign(new FakeElement('input'), { type: 'checkbox' });
+  expect(shortcutFor({ key: '1', target: box })).toEqual({ do: 'option', n: 1 });
+  expect(shortcutFor({ key: 'Enter', target: box })).toEqual({ do: 'primary' });
+  expect(shortcutFor({ key: ' ', target: box })).toBeNull();
+});

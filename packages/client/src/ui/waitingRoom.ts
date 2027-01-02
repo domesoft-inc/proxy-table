@@ -9,6 +9,7 @@ import { createBotPanel, type BotMatMsg } from './botPanel.js';
 import { ChatTab } from './chatTab.js';
 import { DeckPicker } from './deckPicker.js';
 import { h, setChildren, setText } from './dom.js';
+import { evilTag, ownDeck } from './evilShare.js';
 import { brand, heading } from './lobbyKit.js';
 import { heldDeckNotice, KIND_LABEL, mayVote, roomLink, seatRows, shareHint, startState, watchingText, type DeckSelection, type SeatRow } from './lobbyModel.js';
 import { createRoomSettings } from './roomSettings.js';
@@ -67,7 +68,7 @@ export interface WaitingRoom {
 }
 
 /** One seat as a plate: initial, name, badges, deck state, connection and commanders. */
-export function seatPlate(row: SeatRow, rules: boolean, bot?: BotInfo, art?: (ref: CardRef) => HTMLElement, ready?: boolean): HTMLElement {
+export function seatPlate(row: SeatRow, rules: boolean, bot?: BotInfo, art?: (ref: CardRef) => HTMLElement, ready?: boolean, evil?: number): HTMLElement {
   const badges = [
     bot?.persona ? h('span.ptl-tag', { title: 'How it talks' }, PERSONAS.find((p) => p.id === bot.persona)?.label ?? '') : null,
     bot ? h('span.ptl-tag.bot', { title: 'Played by the computer' }, 'Computer') : null,
@@ -77,6 +78,7 @@ export function seatPlate(row: SeatRow, rules: boolean, bot?: BotInfo, art?: (re
     row.host
       ? h('span.ptl-tag.host', { title: rules ? 'The host chose how this room plays and alone can set the card-reading file.' : 'The host chose how this room plays.' }, 'Host')
       : null,
+    evil === undefined ? null : evilTag(evil),
   ];
   return h(
     'li.ptl-plate',
@@ -129,7 +131,11 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
   /** Why the server did not take this player's deck: it stays until the deck is taken or chosen again. */
   const refused = h('p.form-error.ptl-alert.danger.deck-refused', { role: 'alert', hidden: true });
   let haveDeck = false;
+  /** Left: what the picker still reads is no news any more. */
+  let gone = false;
   const picker = new DeckPicker(index, (selection, byPlayer) => {
+    if (gone) return;
+    if (!options.spectator) void ownDeck(selection, index);
     if (!selection || !byPlayer) return;
     held.hidden = true;
     refused.hidden = true;
@@ -198,11 +204,14 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
     h('div.ptl-lobby-main', null, roomCard, joining, notice, errors, seated),
   );
   void (deck ? picker.show(deck) : picker.open());
+  // Showing the deck in force changes nothing, so the picker does not say it.
+  if (deck && !options.spectator) void ownDeck(deck, index);
 
   let seatedNow = false;
   return {
     element,
     destroy: () => {
+      gone = true;
       bots.destroy();
       booth.destroy();
       chat.destroy();
@@ -234,7 +243,7 @@ export function createWaitingRoom(options: WaitingRoomOptions): WaitingRoom {
       chat.update(view.log, view.players.map((p) => p.name));
       const open = Math.max(0, LIMITS.maxPlayers - rows.length);
       setChildren(seats, [
-        ...rows.map((row) => seatPlate(row, rulesRoom, info?.bots?.find((b) => b.seat === row.seat), art, votes?.includes(row.seat))),
+        ...rows.map((row) => seatPlate(row, rulesRoom, info?.bots?.find((b) => b.seat === row.seat), art, votes?.includes(row.seat), info?.evil?.find(([seat]) => seat === row.seat)?.[1])),
         ...Array.from({ length: open }, () => h('li.ptl-plate.open', null, h('span.ptl-avatar', { 'aria-hidden': 'true' }), h('span.ptl-plate-body', null, h('span.ptl-dim', null, 'Open seat')))),
       ]);
       setText(seatCount, `${rows.length} of ${LIMITS.maxPlayers} seats`);

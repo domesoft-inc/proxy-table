@@ -13,7 +13,7 @@
 // rules a resolved effect made for a while (GameState.playerRules).
 import { enchantedPlayer, eventPlayerIs } from './enchantPlayer.js';
 import { linkedValues } from './linked.js';
-import { libraryFacts } from './library.js';
+import { couldSay, libraryFacts } from './library.js';
 import { wasKicked } from './kicker.js';
 import type { Color, CostSymbol } from '@proxytable/shared';
 import { allChars, chars, countedChars } from './characteristics.js';
@@ -30,14 +30,18 @@ import { countersOf, kindOnStack, mostOfOpponent, statFor } from './filterMore.j
 import type { CardLibrary } from './library.js';
 import { affects as affectedBy, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, ObjId, Seat, Target, ZoneName } from './state.js';
-import { sameTarget, findObject, happened, phaseOf, playerOf, zoneList, hasKeyword, objectsIn, opponentsOf, readTurnLog } from './state.js';
+import { sameTarget, findObject, happened, phaseOf, playerOf, zoneList, hasKeyword, objectsIn, opponentsOf, howMany, readTurnLog, tally, MAX_POOL } from './state.js';
 import { condition, matchesFilter, quantity } from './triggers.js';
 import * as zones from './zones.js';
+import { forEach } from './swarm.js';
 
 type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 
 /** One rule in force: who made it, from what, and (for a rule a resolved effect made) the players it names. */
-export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null }
+/** At most so many of a stack offer the same for life, each a line of the question (spellCostChanges). */
+const MAX_OFFERS = 20;
+
+export interface InForce { rule: RuleModIR; controller: Seat; source: ObjId | null; name: string; seats: Seat[] | null; /** Of a swarm (swarm.ts): how many have it. */ many?: number }
 
 const MINE: readonly string[] = ['loyaltyTwice', 'loyaltyAgain', 'loyaltyAnyTime', 'playerCant', 'objectCant', 'payBan', 'cantCauseSacrifice', 'cantCauseDiscard', 'searchTop', 'cantCauseSearch', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'costChange', 'extraLandDrops', 'keepsMana', 'leastCost'];
 
@@ -45,7 +49,7 @@ const MINE: readonly string[] = ['loyaltyTwice', 'loyaltyAgain', 'loyaltyAnyTime
 export function rulesInForce(state: GameState, lib: CardLibrary): InForce[] {
   const out: InForce[] = [];
   for (const m of ruleBoard(state, lib).mods) {
-    if (MINE.includes(m.rule.k)) out.push({ rule: m.rule, controller: m.src.controller, source: m.src.id, name: m.src.name, seats: null });
+    if (MINE.includes(m.rule.k)) out.push({ rule: m.rule, controller: m.src.controller, source: m.src.id, name: m.src.name, seats: null, ...(howMany(m.src) > 1 ? { many: howMany(m.src) } : {}) });
   }
   // CR 113.6: a spell's ability that says it works on the stack ("as long as ~ is on the stack").
   for (const o of objectsIn(state, 'stack')) {
@@ -191,7 +195,7 @@ function forbiddenAs(state: GameState, lib: CardLibrary, seat: Seat, d: Derived,
       return says(f) + ' says you can\'t cast more than ' + rule.limitPerTurn + (rule.limitPerTurn === 1 ? ' spell' : ' spells') + ' of that kind each turn.';
     }
     if (!fits(state, rule.filter, d, f, lib)) continue;
-    if (rule.overLands && d.manaValue <= allChars(state, lib, 'battlefield').filter((o) => o.controller === seat && o.types.includes('land')).length) continue;
+    if (rule.overLands && d.manaValue <= tally(allChars(state, lib, 'battlefield').filter((o) => o.controller === seat && o.types.includes('land')))) continue;
     return says(f) + ' says you can\'t cast that now.';
   }
   return null;
@@ -210,6 +214,8 @@ export function activateForbidden(state: GameState, lib: CardLibrary, seat: Seat
   const board = someCardForbids(lib) ? ruleBoard(state, lib) : null;
   if (board?.mods.some((m) => m.rule.k === 'cantActivate' && !(mana && m.rule.exceptMana) && !(m.rule.tapping && ir && ir.cost.tap !== true) && affectedBy(state, m.rule, m.src, source, board.all))) return 'Something says the activated abilities of ' + source.name + " can't be activated.";
   if (state.ruleEffects.some((e) => e.rule === 'cantActivate' && e.objs.includes(source.id))) return 'The activated abilities of ' + source.name + " can't be activated for now.";
+  // A rule a resolved effect made is in state.playerRules; any other is some ability's.
+  if ((state.playerRules ?? []).length === 0 && !couldSay(state, lib, 'playerCantActivate')) return null;
   for (const { f, rule } of cants(state, lib, seat, 'activate')) {
     if (mana && rule.exceptMana) continue;
     if (loyalty && rule.exceptLoyalty) continue;
@@ -595,13 +601,12 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
     const zone = q.count.zone ?? 'battlefield';
     const found = countedChars(state, lib, zone).filter((d) => matchesFilter(state, q.count, d, ctx));
     // "Differently named lands you control": each name once (CR 201.2a).
-    return q.distinct ? new Set(found.map((d) => d.name.toLowerCase()).filter((n) => n !== '')).size : found.length;
+    return q.distinct ? new Set(found.map((d) => d.name.toLowerCase()).filter((n) => n !== '')).size : tally(found);
   }
   if ('total' in q) {
     // "Among creatures you control and creature cards in your graveyard": of both groups.
-    const each = [q.of, ...(q.also ? [q.also] : [])].flatMap((of) => countedChars(state, lib, of.zone ?? 'battlefield').filter((d) => matchesFilter(state, of, d, ctx)))
-      .map((d) => statFor(d, q.total));
-    return q.greatest ? each.reduce((a, b) => Math.max(a, b), 0) : each.reduce((a, b) => a + b, 0);
+    const each = [q.of, ...(q.also ? [q.also] : [])].flatMap((of) => countedChars(state, lib, of.zone ?? 'battlefield').filter((d) => matchesFilter(state, of, d, ctx)));
+    return q.greatest ? each.reduce((n, d) => Math.max(n, statFor(d, q.total)), 0) : each.reduce((n, d) => n + forEach(statFor(d, q.total), d), 0);
   }
   if ('landsMaking' in q) return landsMaking(state, lib, controller, q.landsMaking);
   if ('allCounters' in q) return [...allChars(state, lib, 'battlefield').map((d) => d.counters), ...state.players.filter((p) => p.status === 'playing').map((p) => p.counters)]
@@ -667,25 +672,27 @@ export function reductionTargets(state: GameState, lib: CardLibrary, spell: Deri
 /** What a cost change counts of the spell itself, or of who casts it (Quantity ofSpell). */
 function ofSpell(state: GameState, lib: CardLibrary, q: Extract<Quantity, { ofSpell: unknown }>, d: Derived, caster: Seat, source: ObjId | null): number {
   if (q.ofSpell === 'named') return (state.zones.graveyard[caster] ?? []).filter((id) => d.name !== '' && chars(state, lib, id).name === d.name).length;
-  if (q.ofSpell === 'casters') return allChars(state, lib, 'battlefield').filter((x) => x.controller === caster && matchesFilter(state, q.filter, x, { controller: caster, source })).length;
+  if (q.ofSpell === 'casters') return tally(allChars(state, lib, 'battlefield').filter((x) => x.controller === caster && matchesFilter(state, q.filter, x, { controller: caster, source })));
   if (q.ofSpell === 'targets') {
     const fit = (x: Derived): boolean => x.zone === 'battlefield' && matchesFilter(state, q.filter, x, { controller: caster, source });
     const aims = findObject(state, d.id)?.stack?.targets;
     if (aims) return new Set(aims.flat().flatMap((t) => ('obj' in t && findObject(state, t.obj) && fit(chars(state, lib, t.obj)) ? [t.obj] : []))).size;
     // Before it is cast nobody knows what it will target: as many as it could, and there are (CR 601.2c, 601.2f).
     const room = d.abilities.reduce((n, a) => n + (a.ir.kind === 'spell' ? [...JSON.stringify(a.ir.effect).matchAll(/"t":"target","i":(\d+)/g)].reduce((s, m) => s.add(m[1] as string), new Set<string>()).size : 0), 0);
-    return Math.min(room, allChars(state, lib, 'battlefield').filter(fit).length);
+    return Math.min(room, tally(allChars(state, lib, 'battlefield').filter(fit)));
   }
   const seen = source === null ? [] : (linkedValues(state, lib, source, { linkedTo: 'exiled', zone: 'exile' }) ?? []).flatMap((v) => v.types);
   return new Set(d.types.filter((t) => seen.includes(t))).size;
 }
 
-/** What changes the cost of a spell: the mana added, the mana taken off, and each change in words for the pay prompt. */
-export interface CostChanges { add: CostSymbol[]; reduce: CostSymbol[]; notes: string[];
+/** A symbol so many times: a stack can make a spell cost millions of {G} more, and as many less (costs.ts counts them, and never writes them out). */
+export interface Repeated { s: CostSymbol; times: number }
+/** What changes the cost of a spell: the mana added, the mana taken off, each in the order it applies, and each change in words for the pay prompt. */
+export interface CostChanges { add: Repeated[]; reduce: Repeated[]; notes: string[];
   /** Additional costs that are not mana ("cost an additional 3 life to cast"). */
   parts?: CostPart[];
   /** Reductions that take off colored mana only ("this effect reduces only the amount of colored mana you pay"). */
-  colored?: CostSymbol[];
+  colored?: Repeated[];
   /** What its caster may still take for life, before saying so (lifeForLess.ts). */
   offers?: { source: ObjId; name: string; life: number; less: string }[];
   /** The least mana the spell costs, once everything else is counted. */
@@ -703,24 +710,29 @@ const symbolWords = (s: CostSymbol): string =>
  */
 export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived, caster: Seat, targets: number): CostChanges {
   const found: CostChanges = { add: [], reduce: [], notes: [] };
-  const take = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null, name: string): void => {
-    let times = 1;
+  const take = (rule: Rule<'costChange'>, controller: Seat, source: ObjId | null, name: string, many = 1): void => {
+    let times = many;
     if (rule.per !== undefined) {
       const n = typeof rule.per === 'object' && 'happened' in rule.per && rule.per.who === 'thatPlayer' ? happened(state, rule.per.happened, 'you', caster)
         : typeof rule.per === 'object' && 'ofSpell' in rule.per ? ofSpell(state, lib, rule.per, d, caster, source) : counted(state, lib, rule.per, controller, source, targets);
       // An amount the engine cannot work out changes nothing, and says so: never a guess.
       if (n === null) { found.notes.push('A cost change of ' + name + ' could not be worked out: adjust the payment with a fix.'); return; }
-      times = Math.min(rule.most ?? Infinity, Math.max(0, Math.floor(n)));
+      times = Math.min(rule.most ?? Infinity, Math.max(0, Math.floor(n))) * many;
     }
     if (times === 0) return;
     if (rule.forLife !== undefined) {
+      // Each of a stack is an offer of its own, for its own life.
+      const one = times / many;
       if (source === null) return;
       const said = findObject(state, d.id)?.stack?.lifeFor;
-      if (said !== undefined && !said.includes(source)) return;
+      const taken = (said ?? []).filter((id) => id === source).length;
+      if (said !== undefined && taken === 0) return;
       // Before its caster has said, it could be cast for less if the life is there (CR 119.4).
       if (said === undefined && (playerOf(state, caster).life < rule.forLife || lifeLocked(state, lib, caster, 'lose', 'payment') || lifeBarred(state, lib))) return;
-      if (said === undefined) (found.offers ??= []).push({ source, name, life: rule.forLife, less: rule.delta.map(symbolWords).join('') });
-      else (found.parts ??= []).push({ k: 'life', n: rule.forLife });
+      const open = Math.min(many, MAX_OFFERS, rule.forLife > 0 ? Math.floor(playerOf(state, caster).life / rule.forLife) : many);
+      if (said === undefined) for (let i = 0; i < open; i++) (found.offers ??= []).push({ source, name, life: rule.forLife, less: rule.delta.map(symbolWords).join('') });
+      else (found.parts ??= []).push({ k: 'life', n: rule.forLife * taken });
+      times = one * (said === undefined ? open : taken);
     }
     if (rule.life !== undefined) {
       (found.parts ??= []).push({ k: 'life', n: rule.life * times });
@@ -731,10 +743,10 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
     let generic = 0;
     for (const s of rule.delta) {
       if (s.kind === 'generic') generic += s.n * times;
-      else for (let i = 0; i < times; i++) into.push(clone(s));
+      else into.push({ s: clone(s), times });
     }
-    if (generic > 0) into.push({ kind: 'generic', n: generic });
-    const words = (generic > 0 ? '{' + generic + '}' : '') + rule.delta.filter((s) => s.kind !== 'generic').map((s) => symbolWords(s).repeat(times)).join('');
+    if (generic > 0) into.push({ s: { kind: 'generic', n: generic }, times: 1 });
+    const words = (generic > 0 ? '{' + generic + '}' : '') + rule.delta.filter((s) => s.kind !== 'generic').map((s) => symbolWords(s).repeat(Math.min(times, MAX_POOL))).join('');
     found.notes.push(words + (rule.reduce ? ' less' : ' more') + (rule.coloredOnly ? ', colored mana only' : '') + (name === '' ? '' : ' (' + name + ')'));
   };
   /** The two narrowings that look at the spell itself: where it is cast from, and what it targets. */
@@ -774,7 +786,7 @@ export function spellCostChanges(state: GameState, lib: CardLibrary, d: Derived,
       const before = castThisTurn(state, caster, rule.spells);
       if (before === null || before !== rule.nth - 1) continue;
     }
-    take(rule, f.controller, f.source, f.name);
+    take(rule, f.controller, f.source, f.name, rule.targetsSelf ? 1 : f.many);
   }
   // CR 113.6d: what the spell says of its own cost.
   for (const a of d.abilities) {

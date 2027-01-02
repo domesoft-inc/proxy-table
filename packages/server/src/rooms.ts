@@ -37,6 +37,9 @@ export interface Peer {
  */
 export type RoomPhase = 'lobby' | 'playing' | 'over' | 'discarded';
 
+/** Between two parts of a repeated loop: other rooms and messages get their turn, and the table sees it count. */
+const LOOP_GAP_MS = 30;
+
 /**
  * Where a seat's player is: connected; away (the connection is gone, and they may come back); left
  * (they pressed Leave in a started game, and taking the seat again undoes it); or a computer player.
@@ -94,6 +97,8 @@ export class Room {
   /** Since when no person has been connected; null while somebody is. The timers do not count that time. */
   private nobodySince: number | null = null;
   private readonly rulesClock: RulesClock;
+  /** Until the next part of a loop the players agreed to repeat is played. */
+  private loopTimer: TimerId | undefined;
   idleTimer: TimerId | undefined;
   /** Seats of a started game whose player left it on purpose and has not come back. */
   private readonly left = new Set<number>();
@@ -134,6 +139,8 @@ export class Room {
   /** Who has pressed Ready, and each player's level, by the connection, since seats move. */
   private readonly readied = new Set<Peer>();
   private readonly levels = new WeakMap<Peer, number>();
+  /** How evil each player says their deck is; only of those who share it, and of every computer player, as the host's app says. */
+  private readonly evils = new WeakMap<Peer, number>();
   private botOptions: BotOptions = { personalities: true, chat: true, cosmetics: true };
   /** The group's own lines for the computer players, as the host's app sent them. */
   private extraLines: ExtraLines = {};
@@ -289,10 +296,12 @@ export class Room {
           if (give.reset === true) {
             bot.given = null;
             bot.wears = false;
+            this.setEvil(seat, null);
           }
         } else {
           bot.given = give;
           bot.wears = wears;
+          this.setEvil(seat, m.evil);
           this.startIfAllReady(null);
         }
         return null;
@@ -456,6 +465,21 @@ export class Room {
     if (peer && typeof level === 'number' && Number.isFinite(level) && level >= 0) this.levels.set(peer, Math.min(MAX_LEVEL, Math.floor(level)));
   }
 
+  /** Null, or anything that is no score, takes it back. True when what the room is told has changed. */
+  setEvil(from: number, score: unknown): boolean {
+    const peer = this.peers.get(from);
+    if (!peer) return false;
+    const before = this.evils.get(peer);
+    const now = typeof score === 'number' && score >= 0 && score <= 100 ? Math.round(score * 100) / 100 : undefined;
+    if (now === undefined) this.evils.delete(peer);
+    else this.evils.set(peer, now);
+    return now !== before;
+  }
+
+  private sharedEvils(): [number, number][] {
+    return [...this.peers].flatMap(([seat, peer]): [number, number][] => (this.evils.has(peer) ? [[seat, this.evils.get(peer)!]] : [])).sort((a, b) => a[0] - b[0]);
+  }
+
   /** One of the built-in mats, a different one for each seat. */
   private giveBotMat(seat: number): void {
     const id = PLAYMAT_PRESETS[seat % PLAYMAT_PRESETS.length]!;
@@ -580,7 +604,7 @@ export class Room {
    */
   private info(): { msg: AnyServerMsg; json: string } {
     const bots = this.game.mode === 'rules' ? { bots: this.bots.map(({ seat, bot }) => ({ seat, level: bot.level, quiet: bot.quiet, open: bot.open, persona: bot.persona })), botOptions: { ...this.botOptions }, booth: { ...this.booth.options } } : {};
-    const msg: AnyServerMsg = { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.spectators.size, ...(this.watchers.size === this.spectators.size ? {} : { watching: this.watchers.size }), ready: this.readySeats(), ...bots, ...this.bookie.info };
+    const msg: AnyServerMsg = { t: 'room', id: this.code, name: this.name, mode: this.game.mode, spectators: this.spectators.size, ...(this.watchers.size === this.spectators.size ? {} : { watching: this.watchers.size }), ready: this.readySeats(), evil: this.sharedEvils(), ...bots, ...this.bookie.info };
     const json = JSON.stringify(msg);
     if (this.lastInfo?.json !== json) this.lastInfo = { msg, json };
     return this.lastInfo;
@@ -626,6 +650,7 @@ export class Room {
     for (const { bot } of this.bots) bot.close();
     this.playmats.clear();
     this.rulesClock.clear();
+    this.timers.clearTimeout(this.loopTimer);
     this.booth.dispose();
     this.game.close();
     for (const s of [...this.spectators]) s.close?.();
@@ -948,8 +973,14 @@ export class Room {
     peer.send(msg, json);
   }
 
-  /** Rules rooms: brings the away and turn timers up to date. */
+  /** Rules rooms: brings the away and turn timers up to date, and keeps an agreed loop going a part at a time. */
   private syncRulesClock(): void {
+    if (this.game.playingLoop && this.loopTimer === undefined) {
+      this.loopTimer = this.timers.setTimeout(() => {
+        this.loopTimer = undefined;
+        if (!this.discarded && this.game.goOnWithLoop()) this.broadcast();
+      }, LOOP_GAP_MS);
+    }
     this.rulesClock.sync(
       this.game.rulesWaiting(),
       this.connected > 0,

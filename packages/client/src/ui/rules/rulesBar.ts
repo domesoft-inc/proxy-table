@@ -6,7 +6,8 @@
 import { STEPS } from './basics.js';
 import type { Step } from '@proxytable/rules';
 import { askConfirm } from '../confirm.js';
-import { h, setChildren, setText, symbolEl } from '../dom.js';
+import { h, setChildren, setText } from '../dom.js';
+import { manaCounts, poolCounts, poolTitle } from '../manaPool.js';
 import { openMenu } from '../menus.js';
 import { openSettings } from '../settingsDialog.js';
 import { everyTurnTip, tableTurn } from '../tableTurn.js';
@@ -14,6 +15,9 @@ import type { Ui } from '../uiTypes.js';
 import { NAG_MS } from './controller.js';
 import { openFixPanel } from './fixPanel.js';
 import { openShortcutSheet } from './keys.js';
+import { LoopOfferChip } from './loopOffer.js';
+import { refreshPictures, settlePictures } from './pickCards.js';
+import { forgetPicture } from './pickCards.js';
 import { renderPrompt } from './promptPanel.js';
 import { STEP_LABEL, forYou, seatName } from './words.js';
 
@@ -50,6 +54,7 @@ export class RulesBar {
   private readonly fix: HTMLButtonElement;
   private readonly more: HTMLButtonElement;
   private readonly stops: HTMLButtonElement;
+  private readonly loops = new LoopOfferChip(() => this.ui().rules!);
   private promptKey = '';
 
   constructor(private readonly ui: () => Ui) {
@@ -89,6 +94,7 @@ export class RulesBar {
       this.status,
       this.notice,
       this.promptBox,
+      this.loops.element,
       this.primary,
       h('div.r-secondary', null, this.endTurn, this.untilMine, this.untilChange, this.stopPassing, this.cancel, this.undo),
       h(
@@ -102,6 +108,12 @@ export class RulesBar {
       ),
     );
     this.notice.hidden = true;
+  }
+
+  /** The table is gone: nothing here listens or keeps it any more. */
+  destroy(): void {
+    this.loops.destroy();
+    forgetPicture();
   }
 
   /** Which of the viewer's two lists of stops the pips show: their own turn's, or other players' turns'. */
@@ -227,7 +239,7 @@ export class RulesBar {
     }
     const pool = me === null ? [] : (view.players[me]?.pool ?? []);
     if (pool.length > 0) {
-      parts.push(h('span.r-pool', { title: 'Mana floating in your pool' }, 'Floating ', ...pool.map((u) => symbolEl(`{${u.type}}`))));
+      parts.push(h('span.r-pool', { title: poolTitle(pool) }, 'Floating ', ...manaCounts(poolCounts(pool))));
     }
     if (rules.spectator) parts.push(h('span.r-watch', null, 'You are watching'));
     setChildren(this.status, parts);
@@ -249,8 +261,10 @@ export class RulesBar {
       if (panel && !old) panel.dataset.enter = '';
       setChildren(this.promptBox, panel ? [panel] : []);
       if (panel && scrolled > 0) panel.scrollTop = scrolled;
-    }
+      if (panel) settlePictures();
+    } else if (view.myPrompt) refreshPictures();
     this.promptBox.hidden = !view.myPrompt;
+    this.loops.update(view, rules.names);
 
     // ---- the buttons ----
     const primary = rules.primaryAction();

@@ -69,6 +69,8 @@ export interface RoomInfo {
   bots?: BotInfo[] | undefined;
   /** The seats that have readied up; undefined from a server that takes no votes. */
   ready?: number[] | undefined;
+  /** How evil the decks are whose players share it, by seat. */
+  evil?: [seat: number, score: number][] | undefined;
   /** What the computer players show. */
   botOptions?: BotOptions | undefined;
   /** The commentary booth; undefined where there is none to open. */
@@ -127,6 +129,12 @@ export interface RoomClient {
   follow(seat: number | null): void;
 }
 
+/**
+ * How long a rules game's `state` waits for the `rulesView` of the same change before it is drawn
+ * alone. The server sends one right after the other, but a line of chat brings no view.
+ */
+export const VIEW_WAIT_MS = 40;
+
 export function createRoomClient(
   conn: Connection,
   initialDeck: DeckChoice | null,
@@ -155,7 +163,11 @@ export function createRoomClient(
   let offered = false;
   let notice: string | null = null;
 
+  /** Running while a `state` waits for its `rulesView`, so that one change of the table is drawn once. */
+  let waitingForView: ReturnType<typeof setTimeout> | undefined;
   const changed = (): void => {
+    clearTimeout(waitingForView);
+    waitingForView = undefined;
     for (const cb of [...changeListeners]) cb();
   };
   const failed = (text: string): void => {
@@ -255,7 +267,7 @@ export function createRoomClient(
       pov = message;
       changed();
     } else if (message.t === 'room') {
-      info = { id: message.id, name: message.name, mode: message.mode, spectators: message.spectators, bots: message.bots, ready: message.ready, botOptions: message.botOptions, booth: message.booth, betting: message.betting };
+      info = { id: message.id, name: message.name, mode: message.mode, spectators: message.spectators, bots: message.bots, ready: message.ready, evil: message.evil, botOptions: message.botOptions, booth: message.booth, betting: message.betting };
       changed();
     } else if (message.t === 'bookie') {
       zone = message.open && { until: Date.now() + message.open.ms, locked: message.open.locked, skipped: message.open.skipped };
@@ -267,7 +279,9 @@ export function createRoomClient(
     else if (message.t === 'state') {
       view = message.view;
       offerDeck();
-      changed();
+      // Never put off again by the next one: a busy chat must not hold the table still.
+      if (view.started && view.settings.mode === 'rules' && rules.view) waitingForView ??= setTimeout(changed, VIEW_WAIT_MS);
+      else changed();
     }
     emitServerMessage(message as ServerMsg, (m) => conn.send(m));
   });
@@ -346,6 +360,7 @@ export function createRoomClient(
       leftRoom();
       offMessage();
       offStatus();
+      clearTimeout(waitingForView);
       changeListeners.clear();
       errorListeners.clear();
       rulesListeners.clear();

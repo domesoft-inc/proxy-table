@@ -101,6 +101,7 @@ import type { Action, FixOp } from './actions.js';
 import type { GameEvent } from './events.js';
 import type { AbilityIR, Confidence, CostIR, KeywordId } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
+import type { LoopOffer } from './loops.js';
 import type { Answer, AttackOption, BlockOption, PaymentPlan, Prompt, PromptKind } from './prompts.js';
 import type { RngState } from './rng.js';
 import type {
@@ -194,7 +195,9 @@ export type MoveResult =
   /** Moved. obj is the NEW object (CR 400.7), or null if it ceased to exist; to is where it really went, after replacement. */
   | { k: 'moved'; old: ObjId; obj: ObjId | null; to: ZoneName;
     /** The other cards of a melded permanent, which went the same way (CR 712.21). */
-    also?: ObjId[] }
+    also?: ObjId[];
+    /** A stack of tokens that did not all go the same way (zones.ts, apartForLimits): each part of it, this one first. */
+    parts?: { was: ObjId; lki: Derived; obj: ObjId | null; to: ZoneName }[] }
   /**
    * Not moved yet: the owner must first choose whether their commander goes to the command
    * zone instead (CR 903.9b). zones queued a 'move' task and a prompt; the move happens when
@@ -310,6 +313,8 @@ export interface SeatView {
   myPrompt: Prompt | null;
   /** Who the game is waiting for, with public-safe text: "choosing blockers", "has priority". */
   waiting: { seat: Seat; what: string }[];
+  /** The viewer's own loop, just played for the third time, which the 'loop' action may repeat (loops.ts); absent otherwise. */
+  loop?: LoopOffer;
   /** What the viewer can do right now (engine.legalActions); empty for a spectator. */
   myActions: ActionHint[];
   /** How the engine reads each card the viewer can see, by def key. */
@@ -383,6 +388,8 @@ export interface ObjectView {
   card: CardKey | null;
   tapped: boolean;
   faceDown: boolean;
+  /** For a token that stands for this many alike (swarm.ts): how many. Absent for one. */
+  many?: number;
   counters: Record<string, number>;
   /** What was chosen for the permanent as it entered ("choose a color", CR 614.12): public, like the permanent. Absent when nothing was, and for an object the viewer may not know. */
   chosen?: Chosen;
@@ -467,6 +474,8 @@ export interface StackItemView {
   inProgress: boolean;
   /** A copy of a spell (CR 707.10): not a card, and it ceases to exist when it leaves the stack. Absent otherwise. */
   copy?: true;
+  /** It triggered so many times: one item for all of them (piles.ts). Absent for one. */
+  many?: number;
 }
 
 export type CombatView = CombatState;

@@ -35,7 +35,7 @@ describe('the fix forms', () => {
     const all: FixKind[] = [
       'move', 'tap', 'counters', 'damage', 'choice', 'pt', 'keyword', 'control', 'attach', 'transform', 'merge', 'split', 'removeFromCombat', 'addAttacker', 'addBlocker',
       'removeStackItem', 'addStackItem', 'token', 'life', 'commanderDamage', 'commanderCasts', 'addMana', 'draw', 'mill', 'shuffle', 'reveal', 'look',
-      'setStep', 'setPriority', 'dayNight', 'reaskPrompt', 'undoVerdict', 'endGame', 'monarch', 'mark', 'haunt', 'encode', 'initiative', 'dungeon', 'dungeonDone', 'speed', 'blessing', 'story', 'emblem', 'removeEmblem', 'duplicateToken',
+      'setStep', 'setPriority', 'dayNight', 'reaskPrompt', 'undoVerdict', 'endGame', 'monarch', 'mark', 'haunt', 'encode', 'initiative', 'dungeon', 'dungeonDone', 'speed', 'blessing', 'story', 'emblem', 'removeEmblem', 'duplicateToken', 'separate',
     ];
     expect([...FIX_KINDS].sort()).toEqual([...all].sort());
     for (const kind of FIX_KINDS) expect(FIX_FORMS[kind]!.label).not.toBe('');
@@ -135,6 +135,7 @@ describe('the fix forms', () => {
       encode: { obj: land.id, on: null },
       attach: { obj: land.id, to: null },
       duplicateToken: { obj: creature.id },
+      separate: { obj: creature.id, n: 2 },
       transform: { obj: creature.id },
       merge: { obj: land.id, onto: creature.id, over: true },
       split: { obj: creature.id },

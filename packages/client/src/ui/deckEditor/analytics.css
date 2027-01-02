@@ -126,3 +126,13 @@
   .de-an-nav { flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
   .de-an-nav .de-chip { flex: none; }
 }
+/* The evil score, beside the deck list, in the analytics and under the card shown. */
+.de-evil-bar { margin: 0 10px 4px; padding: 3px 8px; font: inherit; font-size: var(--pt-fs-sm); font-weight: 700; text-align: center; color: #b9a3e6; background: #b9a3e61a; border: 1px solid #b9a3e673; border-radius: 8px; cursor: pointer; }
+.de-evil-score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; }
+.de-evil-score strong { font-size: 40px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.de-evil-track { height: 10px; margin-top: 8px; border-radius: 999px; overflow: hidden; background: #ffffff14; }
+.de-evil-track > span { display: block; height: 100%; background: linear-gradient(90deg, #6d4aa8, #c2304f); }
+.de-evil-worst .de-dim { font-size: var(--pt-fs-sm); }
+.de-evil-card { padding: 6px 2px; text-align: center; }
+.de-evil-card p { margin: 0; }
+.de-evil-card .de-dim { font-size: var(--pt-fs-sm); }

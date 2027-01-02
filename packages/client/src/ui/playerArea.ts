@@ -2,6 +2,7 @@
 // graveyard, exile and command zone as small piles) and a battlefield drawn in lanes: creatures in
 // front, other permanents behind them, lands at the back, nearest the player. Identical cards share
 // a pile. The viewer's own area is the large one at the bottom; opponents get compact plates.
+import { bigNumber } from './bigNumber.js';
 import { lifeShield } from './lifePanel.js';
 import type { CardView, PlayerSummary, PublicZone } from '@proxytable/shared';
 import { LIMITS } from '@proxytable/shared';
@@ -485,7 +486,8 @@ export class OpponentArea {
 
   /** The life total, with a short flash when it moves. */
   private showLife(life: number): void {
-    setText(this.lifeValue, String(life));
+    setText(this.lifeValue, bigNumber(life));
+    this.lifeValue.title = life.toLocaleString('en-US');
     if (this.shownLife !== null && life !== this.shownLife) {
       this.life.classList.toggle('life-up', life > this.shownLife);
       this.life.classList.toggle('life-down', life < this.shownLife);

@@ -8,6 +8,7 @@ import { newId, nextInt } from '../rng.js';
 import { countersForbidden, rulesInForce } from '../playerRules.js';
 import { putCounters } from '../replaceTasks.js';
 import type { ObjId, Seat } from '../state.js';
+import { forEach } from '../swarm.js';
 import { apnapOrder, COLORS, countersOn, findObject, getObject, isPlaying, nextSeat } from '../state.js';
 import { rollDice } from './chance.js';
 import { flippedBefore } from './flow.js';
@@ -221,7 +222,7 @@ export function copySummed(run: Run, step: StepOf<'copySummed'>): Out {
   const { state, lib } = run;
   const those = run.memo.them.filter((id) => findObject(state, id)?.zone === 'battlefield').map((id) => chars(state, lib, id));
   if (those.length === 0) return 'next';
-  const sum = (k: 'power' | 'toughness'): number => those.reduce((n, d) => n + (d[k] ?? 0), 0);
+  const sum = (k: 'power' | 'toughness'): number => those.reduce((n, d) => n + forEach(d[k] ?? 0, d), 0);
   return [{ op: 'token', n: 1, spec: { colors: [], supertypes: [], types: [], subtypes: [], abilities: [], copyOf: { t: 'oneOf', of: { t: 'it' } }, except: { mods: [{ k: 'setPT', power: sum('power'), toughness: sum('toughness') }, ...step.more] } } }];
 }
 

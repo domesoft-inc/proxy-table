@@ -109,10 +109,10 @@ async function open(): Promise<ProfileFile> {
 }
 
 /** Asks where to save a copy; false when the player cancelled. */
-export async function saveBackup(text: string, name: string, words = { title: 'Save a copy of your profile', kind: 'Profile' }): Promise<boolean> {
+export async function saveAs(text: string, name: string, words: { title: string; kind: string }): Promise<boolean> {
   const { save } = await import('@tauri-apps/plugin-dialog');
   // Choosing the path in the system's window is also what allows the app to write it.
-  const picked = await save({ defaultPath: name, filters: [{ name: words.kind, extensions: ['json'] }], title: words.title });
+  const picked = await save({ defaultPath: name, filters: [{ name: words.kind, extensions: [name.slice(name.lastIndexOf('.') + 1)] }], title: words.title });
   if (picked === null) return false;
   const { writeTextFile } = await import('@tauri-apps/plugin-fs');
   await writeTextFile(picked, text);

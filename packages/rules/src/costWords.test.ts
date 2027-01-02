@@ -16,7 +16,7 @@ const spell = (name: string, cost = '{4}', text = 'You gain 1 life.', type = 'So
 const off = (t: PlayTable, name: string, seat = 0): number => {
   const id = t.hand(seat).find((x) => t.names([x])[0] === name) ?? t.sc.id(name);
   const c = spellCostChanges(t.sc.state, t.sc.lib, { ...chars(t.sc.state, t.sc.lib, id), controller: seat }, seat, 0);
-  const sum = (list: { kind: string; n?: number }[]): number => list.reduce((n, s) => n + (s.n ?? 1), 0);
+  const sum = (list: typeof c.add): number => list.reduce((n, { s, times }) => n + ('n' in s ? s.n : 1) * times, 0);
   return sum(c.add) - sum(c.reduce);
 };
 

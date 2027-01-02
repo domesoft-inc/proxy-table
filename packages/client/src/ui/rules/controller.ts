@@ -382,6 +382,7 @@ export class RulesController {
     if (this.spectator) return this.say('Spectators can only watch.');
     this.refusal = null;
     this.notice = null;
+    this.follow = null;
     const picked = this.outsidePick(action, view.v);
     if (picked === 'tooLarge') return this.say('The cards you chose have too much text to send at once. Choose fewer of them.');
     // Noted before the send: the answer may come back at once, with the card already moved.

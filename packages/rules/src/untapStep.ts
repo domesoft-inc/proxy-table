@@ -11,7 +11,8 @@ import { STAY_TAPPED_TITLE, UNTAP_FEW_TITLE } from './promptTitles.js';
 import { changeCounters } from './effects/counters.js';
 import { hasRule, hasRuleOfOwn, ruleBoard, staticRulesOn } from './rules.js';
 import type { GameObject, GameState, ObjId, Seat, Task } from './state.js';
-import { findObject, untapOrUnstun } from './state.js';
+import { findObject, howMany, tally, untapOrUnstun } from './state.js';
+import { loosen } from './swarm.js';
 
 export const UNTAP = 'untap';
 
@@ -55,20 +56,26 @@ export function runUntap(state: GameState, lib: CardLibrary, t: Task): void {
 
 /** "Players can't untap more than one land during their untap steps" (CR 502.3): one limit after the other, each asked only where more would untap. */
 function withinLimits(state: GameState, lib: CardLibrary, seat: Seat, kept: readonly ObjId[], from: number): void {
-  const rb = ruleBoard(state, lib);
+  let rb = ruleBoard(state, lib);
   const limits = rb.mods.flatMap((m) => (m.rule.k === 'untapLimit' && (m.rule.who === undefined || (m.rule.who === 'you') === (m.src.controller === seat)) ? [{ rule: m.rule, src: m.src }] : [])).sort((a, b) => a.rule.n - b.rule.n);
   for (let i = from; i < limits.length; i++) {
     const { rule, src } = limits[i] as (typeof limits)[number];
-    const pool = controlledBy(state, lib, seat).flatMap((o) => {
+    const poolNow = () => controlledBy(state, lib, seat).flatMap((o) => {
       const d = o.status.tapped && !kept.includes(o.id) ? rb.byId.get(o.id) : undefined;
       return d && !hasRule(state, rb, 'doesntUntap', d) && !objectCant(state, lib, d.id, 'becomeUntapped') && matchesObjectFilter(state, rule.filter, d, src.controller, src.id, { all: rb.all }) ? [d] : [];
     });
-    if (pool.length <= rule.n) continue;
+    let pool = poolNow();
+    if (tally(pool) <= rule.n) continue;
+    // Each token of a stack is one of them (swarm.ts): so many are taken out to be chosen.
+    if (loosen(state, pool.map((d) => d.id), rule.n)) { rb = ruleBoard(state, lib); pool = poolNow(); }
     const ids = pool.map((d) => d.id);
+    // What is left of a stack is not offered, but stays in the pool, and so stays tapped.
+    const single = pool.filter((d) => howMany(d) === 1);
+    const offered = single.map((d) => d.id);
     ask(state, makePrompt(state, {
       seat, for: src.id, title: UNTAP_FEW_TITLE,
-      body: { k: 'chooseObjects', from: ids, min: rule.n, max: rule.n, text: src.name + ': choose ' + rule.n + ' of these to untap. The others stay tapped.' },
-      default: { k: 'chooseObjects', objs: [...pool].sort((a, b) => b.manaValue - a.manaValue).slice(0, rule.n).map((d) => d.id) },
+      body: { k: 'chooseObjects', from: offered, min: rule.n, max: rule.n, text: src.name + ': choose ' + rule.n + ' of these to untap. The others stay tapped.' },
+      default: { k: 'chooseObjects', objs: [...single].sort((a, b) => b.manaValue - a.manaValue).slice(0, rule.n).map((d) => d.id) },
     }), { k: 'custom', module: 'turn', name: UNTAP, stage: 1, memo: { seat, kept: [...kept], pool: ids, next: i + 1 } });
     return;
   }

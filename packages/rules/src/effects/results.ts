@@ -13,7 +13,8 @@ import { clone } from '../clone.js';
 import type { ObjectFilter, ResultAmount, ResultOf, StepIR } from '../ir.js';
 import { matchBody } from '../layers.js';
 import type { CardKey, Derived, MoveRequest, ObjId, Seat, Target, ZoneName } from '../state.js';
-import { findObject, getObject, makeMoveRequest, turnLog } from '../state.js';
+import { findObject, getObject, makeMoveRequest, tally, turnLog } from '../state.js';
+import { forEach } from '../swarm.js';
 import * as zones from '../zones.js';
 import type { Run } from './context.js';
 import { THOSE, asItEnters, filterEnv, momentOf, players, spokenOf } from './context.js';
@@ -59,7 +60,7 @@ export interface ResultLog {
   /** How many cards each player had drawn this turn as the instruction to draw began. */
   drawnBefore?: number[];
   /** Damage really dealt (CR 120.3), with the part beyond lethal damage or loyalty (CR 120.10). */
-  damage: { to: Target; n: number; excess: number; creature?: true }[];
+  damage: { to: Target; n: number; excess: number; creature?: true; /** How many the permanent stood for (swarm.ts): each was dealt that much. */ many?: number }[];
 }
 
 export function resultLog(run: Run): ResultLog {
@@ -125,7 +126,7 @@ export function moveNoted(run: Run, of: Recorded, ids: readonly ObjId[], to: Zon
     const was = there[i];
     if (!b || was === undefined) return;
     if (r.k === 'moved') {
-      log.objs.push({ of, was, lki: b.lki, now: r.obj, to: r.to, at: log.seq });
+      for (const p of r.parts ?? [{ was, lki: b.lki, obj: r.obj, to: r.to }]) log.objs.push({ of, was: p.was, lki: p.lki, now: p.obj, to: p.to, at: log.seq });
       if (r.obj !== null) arrived.push(r.obj, ...(r.also ?? []));
     } else if (r.k === 'deferred') log.objs.push({ of, was, lki: b.lki, now: null, to: null, card: b.card, at: log.seq });
   });
@@ -235,19 +236,19 @@ export function resultAmount(run: Run, q: { result: ResultOf | ResultAmount; fil
       if (log?.ran.drew === undefined) return 0;
       syncTurnLog(run.state, run.lib);
       return run.state.players.reduce((n, _p, s) => (q.filter?.controller === 'thatPlayer' && !players(run, 'thatPlayer').includes(s) ? n : n + Math.max(0, (turnLog(run.state).cardsDrawn?.[s] ?? 0) - (log?.drawnBefore?.[s] ?? 0))), 0);
-    case 'damage': return (log?.damage ?? []).reduce((a, d) => a + d.n, 0);
-    case 'excess': return (log?.damage ?? []).filter((d) => !q.theirs || ('obj' in d.to && d.creature === true && findObject(run.state, d.to.obj) !== undefined && chars(run.state, run.lib, d.to.obj).controller !== run.you)).reduce((a, d) => a + d.excess, 0);
+    case 'damage': return (log?.damage ?? []).reduce((a, d) => a + forEach(d.n, d), 0);
+    case 'excess': return (log?.damage ?? []).filter((d) => !q.theirs || ('obj' in d.to && d.creature === true && findObject(run.state, d.to.obj) !== undefined && chars(run.state, run.lib, d.to.obj).controller !== run.you)).reduce((a, d) => a + forEach(d.excess, d), 0);
     // "For each creature dealt damage this way": what was a creature as it was dealt it (CR 608.2h).
-    case 'damaged': return new Set((log?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 && d.creature ? [d.to.obj] : []))).size;
+    case 'damaged': return tally([...new Map((log?.damage ?? []).flatMap((d) => ('obj' in d.to && d.n > 0 && d.creature ? [[d.to.obj, d] as const] : []))).values()]);
     default: {
       const found = resultItems(run, q.result, q.filter, q.paid);
       const items = q.inYard ? found?.filter((x) => x.now !== null && findObject(run.state, x.now)?.zone === 'graveyard') ?? null : found;
       const { by: stat } = q;
       if (items !== null && q.types) return new Set(items.flatMap((x) => x.lki.types)).size;
-      if (items !== null && q.mostOfOne) return Math.max(0, ...run.state.players.map((_p, s) => items.filter((x) => x.lki.controller === s).length));
-      if (items === null || stat === undefined) return items?.length ?? null;
-      const each = items.map((x) => x.lki[stat] ?? 0);
-      return q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0);
+      if (items !== null && q.mostOfOne) return Math.max(0, ...run.state.players.map((_p, s) => tally(items.filter((x) => x.lki.controller === s).map((x) => x.lki))));
+      // One item may be a swarm: it was done to as many as that stood for (swarm.ts).
+      if (items === null || stat === undefined) return items === null ? null : tally(items.map((x) => x.lki));
+      return q.greatest ? Math.max(0, ...items.map((x) => x.lki[stat] ?? 0)) : items.reduce((a, x) => a + forEach(x.lki[stat] ?? 0, x.lki), 0);
     }
   }
 }

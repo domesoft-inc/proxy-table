@@ -384,6 +384,8 @@ export function createMusic({ context, build, drop, pick = Math.random }: MusicD
     if (scene !== 'game') mood = CALM;
     else song = chosen ?? nextSong();
     if (scene !== 'game') forgetGame();
+    // Some twenty megabytes a game has no use for. The menu's is kept: that is where a game is left to.
+    else for (const track of ['lobby', 'casino'] as const) made.delete(track);
     silent = level() <= 0;
     if (scene === null || silent) hush();
     else begin(scene);

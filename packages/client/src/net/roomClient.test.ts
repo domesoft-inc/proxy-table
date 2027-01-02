@@ -1,8 +1,9 @@
-import { isKnownMessageType } from './rulesTypes.js';
+import type { SeatView } from '@proxytable/rules';
+import { isKnownMessageType, type ServerIn } from './rulesTypes.js';
 import type { CardRef, ClientMsg, PlayerSummary, PlayerView, ServerMsg } from '@proxytable/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeConnection } from '../testing/netKit.js';
-import { createRoomClient, type DeckChoice } from './roomClient.js';
+import { createRoomClient, VIEW_WAIT_MS, type DeckChoice } from './roomClient.js';
 import { lastSendWent, onServerMessage } from './serverBus.js';
 
 const ref = (name: string): CardRef => ({ name, set: 'T', num: '1' });
@@ -176,6 +177,74 @@ describe('what the screens get', () => {
     expect(client.notice).toBe('Your old seat in this room was gone (the seat was given up, or the host restarted), so you have been seated as a new player.');
     expect(client.view).toBeNull();
     expect(changes).toBeGreaterThan(1);
+  });
+});
+
+describe('drawing a rules game', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const table = (log: string[] = []): PlayerView => {
+    const v = view(true, true);
+    return { ...v, log, settings: { ...v.settings, mode: 'rules' } };
+  };
+  // (Only the version is looked at. The kit's own view would bring the whole table's code in.)
+  const arrive = (v: number): ServerIn => ({ t: 'rulesView', view: { v } as SeatView, v });
+  /** A game under way, counting what is drawn from here on: the version of the table and the lines of the log. */
+  function playing() {
+    const fake = fakeConnection();
+    const client = createRoomClient(fake.conn, null);
+    const drawn: [number | undefined, number | undefined][] = [];
+    fake.seat();
+    fake.receive(state(table()));
+    fake.receive(arrive(1));
+    client.onChange(() => drawn.push([client.rules.view?.v, client.view?.log.length]));
+    return { fake, client, drawn };
+  }
+
+  it('draws one change of the table once, the log and the board together', () => {
+    const { fake, drawn } = playing();
+    fake.receive(state(table(['Ann plays a land'])));
+    expect(drawn).toEqual([]);
+    fake.receive(arrive(2));
+    vi.runAllTimers();
+    expect(drawn).toEqual([[2, 1]]);
+  });
+
+  it('never makes two changes one: each view is drawn as it arrives', () => {
+    const { fake, drawn } = playing();
+    for (const v of [2, 3]) {
+      fake.receive(state(table(Array(v).fill('line'))));
+      fake.receive(arrive(v));
+    }
+    expect(drawn).toEqual([[2, 2], [3, 3]]);
+  });
+
+  it('draws chat, which brings no view, after a moment however much of it there is', () => {
+    const { fake, drawn } = playing();
+    fake.receive(state(table(['hi'])));
+    vi.advanceTimersByTime(VIEW_WAIT_MS - 1);
+    fake.receive(state(table(['hi', 'hello'])));
+    expect(drawn).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(drawn).toEqual([[1, 2]]);
+  });
+
+  it('draws nothing after leaving', () => {
+    const { fake, client, drawn } = playing();
+    fake.receive(state(table(['hi'])));
+    client.leave();
+    vi.runAllTimers();
+    expect(drawn).toEqual([]);
+  });
+
+  it('a free table is drawn at once', () => {
+    const fake = fakeConnection();
+    const client = createRoomClient(fake.conn, null);
+    let changes = 0;
+    client.onChange(() => (changes += 1));
+    fake.receive(state(view(true, true)));
+    expect(changes).toBe(1);
   });
 });
 

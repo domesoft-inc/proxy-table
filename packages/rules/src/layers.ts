@@ -12,6 +12,7 @@
 // this"), as do the few orders the engine does not keep (a keyword counter against "loses all
 // abilities"). An effect that changes WHAT another does (an amount counted from the board) is
 // not looked for: statics.ts counts from copiable values.
+import { once } from './asking.js';
 import type { Color } from '@proxytable/shared';
 import type { LayersModule } from './contracts.js';
 import type { AbilityIR, Comparison, KeywordId, ObjectFilter, Quantity } from './ir.js';
@@ -21,7 +22,7 @@ import { laterEnds } from './later.js';
 import type { CardLibrary } from './library.js';
 import { copiedValues, manaValueOf, ownDoors } from './library.js';
 import type { ContinuousEffect, CopiableValues, Derived, DerivedAbility, GameObject, GameState, Layer, Modification, ObjId, Seat } from './state.js';
-import { findObject, hasSubtype, LAYERS, STEPS } from './state.js';
+import { findObject, hasSubtype, LAYERS, STEPS, tally } from './state.js';
 import type { StaticInfo } from './statics.js';
 import { grantedStaticEffects, staticEffects, staticInfo } from './statics.js';
 import type { FilterEnv } from './filterMore.js';
@@ -255,7 +256,7 @@ function boardCount(pass: Pass, e: ContinuousEffect, d: Derived, q: Quantity): Q
   const mine = q.ofEach === 'kin' ? (x: Derived) => x.id !== d.id && shareCreatureType(x, d) : q.ofEach === 'others' ? (x: Derived) => x.id !== d.id : (x: Derived) => x.attachedTo !== null && 'obj' in x.attachedTo && x.attachedTo.obj === d.id;
   const found = pass.bf.filter((x) => mine(x) && matchesObjectFilter(pass.state, q.filter, x, e.controller, e.source, pass.env));
   const kind = q.ofEach === 'others' ? q.counters : undefined;
-  return kind === undefined ? found.length : countersAmong(found.map((x) => pass.state.objects[x.id]?.counters ?? {}), kind);
+  return kind === undefined ? tally(found) : countersAmong(found.flatMap((x) => pass.state.objects[x.id] ?? []), kind);
 }
 
 /** The characteristics a modification changes. */
@@ -290,6 +291,8 @@ interface Prepared {
   writes: number;
   /** From a static ability: which one of its source, and the first layer it works in (statics.ts). */
   from: StaticInfo | null;
+  /** The locked list for looking up, made when it is first asked of a long one. */
+  ids?: Set<ObjId>;
   /**
    * One effect with parts in several places ("each noncreature artifact is a 2/2 artifact creature"), whose description
    * those parts may change: the same words for all of its parts. What it began to apply to, the later parts go on with (CR 613.6).
@@ -565,7 +568,7 @@ export function applyLayersAmong(state: GameState, lib: CardLibrary, base: Recor
 
   // CR 611.3: the effects of static abilities are read from the battlefield now, never stored.
   const derived = staticEffects(state, lib);
-  const plan = state.effects.length === 0 && derived.length === 0 ? null : planEffects(state, lib, derived);
+  const plan = state.effects.length === 0 && derived.length === 0 ? null : once(state, lib, 'plan', () => planEffects(state, lib, derived));
   let among: Record<ObjId, Derived | undefined> = base;
   if (plan && plan.whole && rest) {
     const more = rest().filter((d) => d.zone === 'battlefield' && base[d.id] === undefined);
@@ -606,7 +609,7 @@ interface Pass {
 function appliesTo(pass: Pass, p: Prepared, d: Derived, index: number): boolean {
   const affected = p.e.affected;
   if (affected.fits && !matchesObjectFilter(pass.state, affected.fits, d, p.e.controller, p.e.source, pass.env)) return false;
-  if ('locked' in affected) return affected.locked.includes(d.id);
+  if ('locked' in affected) return affected.locked.length < 8 ? affected.locked.includes(d.id) : (p.ids ??= new Set(affected.locked)).has(d.id);
   const begun = p.one === undefined ? undefined : pass.begun.get(p.one);
   if (begun) return begun.has(d.id);
   // CR 613.8: a filter that asks about power or toughness in a layer before they are worked

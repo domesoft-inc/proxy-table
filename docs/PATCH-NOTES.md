@@ -1,0 +1,52 @@
+# Patch notes
+
+The app shows these to players after an update. Add a note with one command, not by hand:
+
+`node scripts/patch-note.mjs new "Evil score" "See how annoying your deck is to play against."`
+
+- The kinds are `important` (the player has to do something), `new`, `better` and `fixed`.
+- Say what the player can do now or will notice, in a sentence or two. Leave out how it works, and
+  whatever only we would notice. Details go in `docs/PLAYING.md`.
+- The same title again replaces the note. A change to something still listed here changes its note.
+- The first note after a release: run `node scripts/patch-note.mjs released 0.1.24` before it.
+
+## Next version
+
+### Important
+
+- **Proxy Table Decks folder:** The app no longer updates it. Your decks are safe. To keep using it, choose it again under Open… in the deck editor.
+
+### New
+
+- **Evil score:** See how annoying each deck is to play against, from 0 to 100. Only you see yours, unless you share it in Settings.
+- **Endless combos:** Play a loop three times, then type how often to repeat it. Opponents can let it run or respond.
+- **Floating mana:** In rules games, the mana you have made but not spent yet shows under your life total.
+- **Your decks as files:** Every deck is also kept as a .cod file. In the deck editor, press Open…, then Open folder.
+- **What's new:** You see these notes once after each update. The home screen has a button to read them again.
+
+### Better
+
+- **Big games are faster:** Huge token armies no longer slow the table. Past 100 alike, most become one card with a number on it.
+- **Searching your library:** One window with pictures in alphabetical order, a filter box and number keys.
+- **Saving files:** Exports ask where to save. The app no longer puts anything in Documents by itself.
+- **Mulligans:** The question now says how many cards you would really keep.
+- **Memory:** Long games with music on use much less of it.
+- **Huge token stacks:** Every token in a stack now triggers, even with billions of them. Triggers share one spot on the stack with a gold count.
+
+### Fixed
+
+- **Top of a library:** Cards you look at or reveal are shown with the top card first.
+- **Export all:** It no longer hangs when two decks have the same very long name.
+- **Casino:** The featured prize moves again.
+- **Paying costs:** In rules games, a card or counter used up for mana no longer also pays the rest of the same cost.
+- **Match statistics:** Attacks, tokens made and creatures lost count every token of a stack, and the biggest single hit is what one of them dealt.
+
+## 0.1.25
+
+### New
+
+- **Keyword help:** Point at a card to read what its keywords mean, beside the enlarged card and in the deck editor.
+
+### Fixed
+
+- **Passing:** The pass buttons no longer give up at an opponent's spell: they wait for you, say why, and go on. Your own attack is skipped.

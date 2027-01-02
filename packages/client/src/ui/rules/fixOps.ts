@@ -139,6 +139,7 @@ export const FIX_FORMS: { [K in FixKind]?: FixForm } = {
   haunt: { label: 'Say what a card in exile haunts', group: 'Cards', fields: [{ key: 'obj', label: 'Card in exile', kind: 'obj' }, { key: 'on', label: 'Creature it haunts (none: it haunts nothing)', kind: 'obj', initial: null }] },
   attach: { label: 'Attach or detach', group: 'Cards', fields: [{ key: 'obj', label: 'Aura or Equipment', kind: 'obj' }, { key: 'to', label: 'Attach to (none: detach)', kind: 'targetOrNone', initial: null }] },
   duplicateToken: { label: 'Duplicate a token', group: 'Cards', fields: [{ key: 'obj', label: 'Token', kind: 'obj' }] },
+  separate: { label: 'Take some out of a stack of tokens', group: 'Cards', fields: [{ key: 'obj', label: 'Stack of tokens', kind: 'obj' }, { key: 'n', label: 'How many to take out', kind: 'int', initial: 1 }] },
   merge: { label: 'Merge a card with a permanent (mutate)', group: 'Cards', fields: [{ key: 'obj', label: 'Card or token', kind: 'obj' }, { key: 'onto', label: 'Permanent it merges with', kind: 'obj' }, { key: 'over', label: 'On top (untick to put it underneath)', kind: 'bool', initial: true }] },
   split: { label: 'Take a merged permanent apart', group: 'Cards', fields: [{ key: 'obj', label: 'Permanent', kind: 'obj' }] },
   transform: { label: 'Turn a two-faced card over', group: 'Cards', fields: [{ key: 'obj', label: 'Permanent', kind: 'obj' }] },

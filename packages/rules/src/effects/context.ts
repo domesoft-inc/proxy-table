@@ -23,11 +23,12 @@ import { isLaterWords, laterDuration } from '../later.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { FilterEnv } from '../filterMore.js';
 import { countersAmong, countersOf, mostOfOpponent, statFor } from '../filterMore.js';
+import { forEach } from '../swarm.js';
 import type { CardLibrary } from '../library.js';
 import type { Answer, Prompt, PromptGroup } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { Binding, ContinuousEffect, CopiableValues, Derived, EffectDuration, GameObject, GameState, Json, Modification, MoveRequest, ObjId, RuleEffect, Seat, StackData, Target, TaskOf, ZoneName } from '../state.js';
-import { apnapOrder, partOf, phaseOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, nextSeat, opponentsOf, happened, differentNames, mostOfAName, stamp, zoneList, readTurnLog } from '../state.js';
+import { apnapOrder, partOf, phaseOf, findObject, getObject, isPlaying, lifeAmong, makeMoveRequest, nextSeat, opponentsOf, happened, differentNames, mostOfAName, stamp, tally, zoneList, readTurnLog } from '../state.js';
 import { commanderColors } from '../commander.js';
 import { castsOfThis, commanderCasts, devotion, greatestCommander } from '../statics.js';
 import { castTypes, PERMANENT_TYPES } from '../kinds.js';
@@ -329,9 +330,9 @@ function becameOf(run: Run): ObjId | null {
 function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
   const { state, lib } = run;
   switch (ref.t) {
-    // CR 201.5a.
+    // CR 201.5a. Of a swarm that was divided since (swarm.ts): each part is "this creature".
     case 'giver': return ref.id !== undefined && findObject(state, ref.id)?.zone === 'battlefield' ? [ref.id] : [];
-    case 'self': { const now = run.self ?? openly(state, run.memo.card) ?? becameOf(run); return now !== null ? [now] : []; }
+    case 'self': { const now = run.self ?? openly(state, run.memo.card) ?? becameOf(run); return [...(now !== null ? [now] : []), ...Object.entries(run.st.bindings).flatMap(([name, b]) => (PART.test(name) && 'obj' in b && b.obj !== now && findObject(state, b.obj) ? [b.obj] : []))]; }
     case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...alikeTo(run, aim, ref, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
@@ -740,6 +741,8 @@ export const SACRIFICED = 'sacrificed';
 export const TAPPED_FOR_COST = 'tappedForCost';
 /** The bindings of what "it" or "them" means beyond the first object: also1, also2, ... */
 const ALSO = /^also\d+$/;
+/** And of the source: self1, self2, ... */
+const PART = /^self\d+$/;
 
 /** Hands what "it" means now on to a later ability, all of it: "create two tokens. Sacrifice them at the beginning of the next end step" (CR 603.7c). */
 export function handOn(bindings: StackData['bindings'], them: readonly ObjId[]): void {
@@ -838,8 +841,8 @@ export function quantity(run: Run, q: Quantity): number | null {
     // "Target creature gets -X/-X, where X is the number of cards in its controller's hand": whoever controls that target.
     const theirs = !q.of ? null : q.of.t === 'target' && q.of.req.what === 'object' ? ((d) => (d ? [d.controller] : []))(derivedOf(run, q.of)) : playersOfRef(run, q.of);
     const found = countedChars(run.state, run.lib, zone).filter((d) => (theirs === null || theirs.includes(d.controller)) && (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
-    if (q.counters) return found.reduce((n, d) => n + statFor(d, 'counters'), 0);
-    return q.distinct ? differentNames(found.map((d) => d.name)) : q.sameName ? mostOfAName(found.map((d) => d.name)) : found.length;
+    if (q.counters) return found.reduce((n, d) => n + forEach(statFor(d, 'counters'), d), 0);
+    return q.distinct ? differentNames(found.map((d) => d.name)) : q.sameName ? mostOfAName(found) : tally(found);
   }
   if ('turned' in q) { syncTurnLog(run.state, run.lib); return turnedCount(run.state, run.lib, q, { controller: run.you, source: run.self, lki: run.st.sourceLki }, bindingObj(run.st.bindings.it) ?? run.st.source ?? undefined); }
   if ('half' in q) {
@@ -870,8 +873,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const seen = spokenOf(run, q.of);
     if (seen === null) return null;
     const of = countedChars(run.state, run.lib, seen.filter.zone ?? 'battlefield').filter((d) => (seen.seat === undefined || d.controller === seen.seat) && matchesObjectFilter(run.state, seen.filter, d, run.you, run.self, filterEnv(run)));
-    const each = of.map((d) => statFor(d, q.total));
-    return q.greatest ? (each.length > 0 ? Math.max(...each) : 0) : each.reduce((a, b) => a + b, 0);
+    return q.greatest ? (of.length > 0 ? Math.max(...of.map((d) => statFor(d, q.total))) : 0) : of.reduce((n, d) => n + forEach(statFor(d, q.total), d), 0);
   }
   if ('cards' in q) {
     const seat = players(run, q.of)[0];
@@ -924,7 +926,7 @@ export function quantity(run: Run, q: Quantity): number | null {
     const color = q.symbols;
     // What was given up is gone: by what it last was (CR 608.2h).
     if (q.of.t === 'bound') return derivedOf(run, q.of)?.manaCost.filter((s) => ('c' in s && s.c === color) || ('options' in s && s.options?.includes(color))).length ?? null;
-    return objectsOf(run, q.of).reduce((n, id) => n + (findObject(run.state, id) === undefined ? 0 : chars(run.state, run.lib, id).manaCost.filter((s) => ('c' in s && s.c === color) || ('options' in s && s.options?.includes(color))).length), 0);
+    return objectsOf(run, q.of).reduce((n, id) => n + (findObject(run.state, id) === undefined ? 0 : forEach(chars(run.state, run.lib, id).manaCost.filter((s) => ('c' in s && s.c === color) || ('options' in s && s.options?.includes(color))).length, findObject(run.state, id))), 0);
   }
   if ('colorsOf' in q) {
     // CR 105.2; a spell that has left the stack is counted as it last was there (CR 608.2h).
@@ -946,7 +948,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('mostOfOneType' in q) return mostOfOneType(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.mostOfOneType, d, run.you, run.self, filterEnv(run))));
   if ('distinctNames' in q) return differentNames(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.distinctNames, d, run.you, run.self, filterEnv(run))).map((d) => d.name));
   if ('cardTypesIn' in q) return new Set(allChars(run.state, run.lib, 'graveyard').filter((d) => q.cardTypesIn === 'all' || (d.owner === run.you) === (q.cardTypesIn === 'you')).flatMap((d) => d.types).filter((k) => !q.permanent || PERMANENT_TYPES.includes(k))).size;
-  if ('countersAmong' in q) return countersAmong(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.countersAmong, d, run.you, run.self, filterEnv(run))).map((d) => d.counters), q.kind);
+  if ('countersAmong' in q) return countersAmong(allChars(run.state, run.lib, 'battlefield').filter((d) => matchesObjectFilter(run.state, q.countersAmong, d, run.you, run.self, filterEnv(run))), q.kind);
   if ('countersOn' in q) {
     const d = derivedOf(run, q.countersOn);
     return d ? countersOf(d.counters, q.kind) : null;
@@ -963,7 +965,7 @@ export function quantity(run: Run, q: Quantity): number | null {
   if ('totalOf' in q) {
     const { sum: what } = q;
     const all = objectsOf(run, q.totalOf);
-    return what === 'number' ? all.length : all.reduce((sum, id) => sum + (statFor(chars(run.state, run.lib, id), what) ?? 0), 0);
+    return what === 'number' ? tally(all.map((id) => getObject(run.state, id))) : all.map((id) => chars(run.state, run.lib, id)).reduce((sum, d) => sum + forEach(statFor(d, what) ?? 0, d), 0);
   }
   if ('commandersValue' in q && q.pick) { const chosen = run.st.bindings.chosenValue; if (chosen && 'n' in chosen) return chosen.n; }
   if ('commandersValue' in q && q.of) { const whose = players(run, q.of)[0]; return whose === undefined ? 0 : greatestCommander(run.state, run.lib, whose, q.here); }

@@ -135,13 +135,21 @@ export function writeCod(deck: DeckList): string {
   return lines.join('\n');
 }
 
+/** At most so many characters, and never half of one that takes two (an emoji): no file can be named so. */
+const cutTo = (text: string, most: number): string => text.slice(0, most).replace(/[\ud800-\udbff]$/, '');
+
 /** A file name for a deck: its name without the characters Windows refuses, never empty. */
 export function codFileName(deckName: string, extension = 'cod'): string {
   const safe = deckName
     .replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/[. ]+$/, '')
-    .slice(0, 80);
-  return (safe === '' ? 'deck' : safe) + '.' + extension;
+    .replace(/[. ]+$/, '');
+  return (safe === '' ? 'deck' : cutTo(safe, 80)) + '.' + extension;
+}
+
+/** The `n`th file of that name, "Name (2).cod": a long name gives way, or the number would be cut off again. */
+export function numberedCodName(file: string, n: number): string {
+  const suffix = ` (${n})`;
+  return codFileName(cutTo(file.replace(/\.cod$/i, ''), 80 - suffix.length).trimEnd() + suffix);
 }

@@ -29,7 +29,7 @@ import { enchantedPlayer } from './enchantPlayer.js';
 import type { CardLibrary } from './library.js';
 import { libraryFacts } from './library.js';
 import type { Derived, GameObject, GameState, Modification, MoveRequest, ObjId, Seat, StatValue, Target, TokenDef } from './state.js';
-import { findObject, partOf, zoneList } from './state.js';
+import { findObject, howMany, partOf, tally, zoneList } from './state.js';
 import { removeFromCombat } from './combat.js';
 import { emit } from './events.js';
 import { seatWord } from './turnOrder.js';
@@ -43,6 +43,8 @@ import { TIMES_PAID } from './copyKeywords.js';
 import type { EnterAsk } from './enterReveal.js';
 import { entersUntapped, largerFirst, moreIsBetter } from './plainlyBetter.js';
 import { IMPENDING_TAG } from './keywordAbilities.js';
+import type { Share } from './swarm.js';
+import { evenly, forEach, sumOf } from './swarm.js';
 import { chosenFor, pinChosen } from './chosen.js';
 import type { Chosen } from './chosen.js';
 import { PROTOTYPED, isPrototyped } from './prototype.js';
@@ -75,12 +77,12 @@ function anyAmount(state: GameState, lib: CardLibrary, q: Quantity, obj: GameObj
   // "The total toughness of other creatures you control": as big as they really are now, counters and all (CR 614.12, 208.3).
   if ('total' in q && q.total !== 'counters' && (q.of.zone ?? 'battlefield') === 'battlefield') {
     const total = q.total;
-    const each = allChars(state, lib, 'battlefield').filter((d) => d.id !== self && matchBody(state, q.of, d, you, self)).map((d) => d[total] ?? 0);
-    return Math.max(0, q.greatest ? Math.max(0, ...each) : each.reduce((a, b) => a + b, 0));
+    const each = allChars(state, lib, 'battlefield').filter((d) => d.id !== self && matchBody(state, q.of, d, you, self));
+    return Math.max(0, q.greatest ? Math.max(0, ...each.map((d) => d[total] ?? 0)) : each.reduce((n, d) => n + forEach(d[total] ?? 0, d), 0));
   }
   // "For each other creature you control with a +1/+1 counter on it": looked at as they are, counters and all.
   if ('count' in q && !q.distinct && q.count.counters !== undefined && (q.count.zone ?? 'battlefield') === 'battlefield')
-    return allChars(state, lib, 'battlefield').filter((d) => d.id !== self && matchBody(state, q.count, d, you, self)).length;
+    return tally(allChars(state, lib, 'battlefield').filter((d) => d.id !== self && matchBody(state, q.count, d, you, self)));
   // Counted as the permanent is about to enter, so without it (CR 614.12).
   return quantityAsEntering(state, lib, q, you, self) ?? 0;
 }
@@ -104,6 +106,8 @@ export interface Applicable {
   controller: Seat;
   name: string;
   rep: ReplacementIR;
+  /** The effect as one of a swarm has it, where rep is what all of them make of it (byAll). */
+  raw?: ReplacementIR;
   /** A self-replacement effect: before the others (CR 614.15, 616.1a). */
   self: boolean;
   /** The first ability of madness (CR 702.35a): only this one lets the card be cast. */
@@ -118,7 +122,8 @@ export interface Picker { picks: readonly number[]; used: number }
 /** A decision the picks do not answer yet: who decides, between what. */
 export interface OrderAsk { seat: Seat; options: string[]; title?: string }
 
-const usedThisTurn = (state: GameState, key: string): boolean => state.usedReplacements?.turn === state.turn.number && state.usedReplacements.keys.includes(key);
+/** many: each of a swarm has the effect, and may use it (swarm.ts). */
+const usedThisTurn = (state: GameState, key: string, many: number): boolean => state.usedReplacements?.turn === state.turn.number && state.usedReplacements.keys.filter((k) => k === key).length >= many;
 
 /** Notes that a "once each turn" effect applied (ReplacementIR limit), and ends one that was for the next time only. */
 export function markUsed(state: GameState, c: Applicable): void {
@@ -127,6 +132,41 @@ export function markUsed(state: GameState, c: Applicable): void {
   const keys = state.usedReplacements?.turn === state.turn.number ? state.usedReplacements.keys : [];
   state.usedReplacements = { turn: state.turn.number, keys: [...keys, c.key] };
 }
+
+/**
+ * What a replacement effect comes to when each of a swarm (swarm.ts) has it: each applies once (CR 614.5), which is one change of
+ * the amount as large as all of them one after the other. One about the permanent itself is its own only.
+ */
+function byAll(rep: ReplacementIR, src: Derived, many = howMany(src)): ReplacementIR {
+  const a = rep.apply;
+  if (many === 1 || rep.match.what === 'self' || rep.match.source === 'self') return rep;
+  if (a.k === 'also' && typeof a.n === 'number') return { ...rep, apply: { ...a, n: a.n * many } };
+  if (a.k !== 'change' || (a.by !== undefined && typeof a.by !== 'number')) return rep;
+  const most = (n: number): number => Math.min(Number.MAX_SAFE_INTEGER, n);
+  const times = a.times ?? 1;
+  const all = most(times ** many);
+  return { ...rep, apply: { ...a, times: all, by: most((a.by ?? 0) * (times === 1 ? many : (all - 1) / (times - 1))) } };
+}
+
+/**
+ * The effect as those of a swarm beside one of it have it, for what happens to that one (of: or is done by it): "another creature you control"
+ * is any of the others. null where the swarm is not what it is about, or the effect does not say "another".
+ */
+function ofTheOthers(c: Applicable, id: ObjId, of: 'what' | 'source'): Applicable | null {
+  const f = c.raw?.match[of];
+  if (!c.raw || !c.src || c.source !== id || typeof f !== 'object' || f.other !== true) return null;
+  const { other: _other, ...any } = f;
+  return { ...c, rep: byAll({ ...c.raw, match: { ...c.raw.match, [of]: any } }, c.src, howMany(c.src) - 1) };
+}
+/** Those that apply, also of a swarm's own to one of it. */
+const withOthers = (all: readonly Applicable[], ids: { what?: ObjId | undefined; source?: ObjId }, fits: (c: Applicable) => boolean): Applicable[] => all.flatMap((c) => {
+  if (fits(c)) return [c];
+  for (const of of ['what', 'source'] as const) {
+    const less = ids[of] === undefined ? null : ofTheOthers(c, ids[of], of);
+    if (less && fits(less)) return [less];
+  }
+  return [];
+});
 
 /**
  * Every replacement effect in force that watches this kind of event: the replacement abilities of
@@ -141,10 +181,10 @@ export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEve
       const ir = entry.ir;
       if (ir.kind !== 'replacement' || ir.rep.event !== event || ir.conf !== 'understood') return;
       const key = src.id + '#' + i;
-      if (ir.rep.limit === 'oncePerTurn' && usedThisTurn(state, key)) return;
+      if (ir.rep.limit === 'oncePerTurn' && usedThisTurn(state, key, howMany(src))) return;
       // One that has just left is asked as it last was (CR 608.2h).
       if (!evenExcused && excused(state, lib, ir.rep, src.controller, src.id, findObject(state, src.id) ? null : src)) return;
-      out.push({ key, source: src.id, src, controller: src.controller, name: src.name, rep: ir.rep, self: false });
+      out.push({ key, source: src.id, src, controller: src.controller, name: src.name, rep: event === 'triggerFires' ? ir.rep : byAll(ir.rep, src), self: false, ...(howMany(src) > 1 ? { raw: ir.rep } : {}) });
     });
   }
   for (const e of state.replacements) {
@@ -169,6 +209,10 @@ export function leavingEffects(state: GameState, lib: CardLibrary, ids: Readonly
     return ids.has(c.source) || (on !== null && ids.has(on)) ? [{ key: c.key, source: c.source, controller: c.controller, name: c.name, rep: c.rep, ...(on !== null ? { on } : {}), ...(onPlayer !== null ? { onPlayer } : {}) }] : [];
   });
 }
+
+/** How often effects that apply only once each turn may still change where something goes: so many of a swarm are moved by themselves (zones.ts). */
+export const limitedLeaving = (state: GameState, lib: CardLibrary): number => effectsOn(state, lib, 'zoneChange')
+  .reduce((n, c) => n + (c.rep.limit === 'oncePerTurn' ? howMany(c.src ?? {}) - (state.usedReplacements?.turn === state.turn.number ? state.usedReplacements.keys.filter((k) => k === c.key).length : 0) : 0), 0);
 
 /** What a replacement effect does, in a few words, for the question about the order. */
 function outcomeWords(rep: ReplacementIR): string {
@@ -294,7 +338,7 @@ export function amountPlan(cands: readonly Applicable[], n: number, p: Picker, m
 
 /** The effects on counters of this kind about to be put on this permanent (CR 122.6, 614.1a). noEffect: a cost, a turn-based action or damage puts them (EventFilter.effect). */
 export function counterEffects(state: GameState, lib: CardLibrary, on: Derived, kind: string, board?: readonly Derived[], by?: Seat, noEffect = false): Applicable[] {
-  return effectsOn(state, lib, 'counters', board).filter((c) => {
+  return withOthers(effectsOn(state, lib, 'counters', board), { what: on.id }, (c) => {
     const m = c.rep.match;
     if (m.effect && noEffect) return false;
     if (c.rep.apply.k !== 'change' || (m.counter !== undefined && m.counter !== kind)) return false;
@@ -474,7 +518,7 @@ export function extraTriggers(state: GameState, lib: CardLibrary, source: Derive
     // One that has just died is looked at as it was, with what it wore (CR 603.10a).
     if (host) return (c.src?.attachedTo != null && 'obj' in c.src.attachedTo && c.src.attachedTo.obj === source.id) || (source.wore ?? []).some((w) => w.id === c.source);
     return s === 'self' ? c.source === source.id : s !== undefined && matchBody(state, s, source, c.controller, c.source);
-  }).length;
+  }).reduce((n, c) => n + (c.rep.match.source === 'self' ? 1 : howMany(c.src ?? {})), 0);
 }
 
 /** "Room abilities of dungeons you own trigger an additional time" (CR 309.4c, 603.2d): how many times more those of this player do. */
@@ -565,8 +609,12 @@ export function tokenPlan(
       groups = other;
     } else if (a.k === 'also') {
       // "those tokens plus that many ...": as many as the tokens this effect applies to.
-      const many = typeof a.n === 'object' && 'bound' in a.n && a.n.bound === 'amount' ? groups.reduce((sum, g) => sum + (fits(c, g) ? g.n : 0), 0) : a.n;
-      const more = make(a.token, many);
+      const thatMany = typeof a.n === 'object' && 'bound' in a.n && a.n.bound === 'amount';
+      const many = thatMany ? groups.reduce((sum, g) => sum + (fits(c, g) ? g.n : 0), 0) : a.n;
+      let more = make(a.token, many);
+      // Each of a swarm has it: one after the other, and where "that many" are added and are such tokens too the next adds as many for them.
+      const each = howMany(c.src ?? {});
+      if (more && typeof a.n !== 'number' && each > 1) more = { ...more, n: Math.min(Number.MAX_SAFE_INTEGER, thatMany && fits(c, more) ? more.n * (2 ** each - 1) : more.n * each) };
       if (more && more.n > 0) groups.push({ ...more, added: true });
       else if (!more) byHand.push('Create the additional token ' + c.name + ' adds: the engine could not work out what it is.');
     }
@@ -579,13 +627,15 @@ export function tokenPlan(
 // ---------------------------------------------------------------------------------------------
 
 /** One hit as the planner needs it (damage.ts Hit). */
-export interface ReplHit { src: Derived; to: Target; n: number; unpreventable?: true }
+export interface ReplHit { src: Derived; to: Target; n: number; unpreventable?: true; /** How many alike sources deal n between them (damage.ts Hit), and each of them where not the same. */ sources?: number; shares?: Share[] }
 /** A change to what is left of a hit after prevention. */
 export interface DamageChange { times: number; by: number; /** Only when that much or more is left. */ least?: number; /** The effect that puts something else in the place of the damage (ReplacementOutcome change with then). */ turned?: Applicable }
 
 export interface DamagePlan {
   /** Each hit's amount after the changes its affected player put before prevention. */
   n: number[];
+  /** Of several alike sources, what each deals of that. */
+  shares: (Share[] | undefined)[];
   /** The changes that player put after prevention: applied to what prevention leaves, if anything. */
   after: DamageChange[][];
   /** The hits something else happens instead of, and how much each was then. */
@@ -665,28 +715,33 @@ export function damagePlan(
   state: GameState, lib: CardLibrary, board: readonly Derived[], byId: ReadonlyMap<ObjId, Derived>, hits: readonly ReplHit[], combat: boolean,
   picks: readonly number[], partial: (i: number) => boolean,
 ): DamagePlan {
-  const plan: DamagePlan = { n: hits.map((h) => h.n), after: hits.map(() => []), turned: [], used: 0, ask: null };
+  const plan: DamagePlan = { n: hits.map((h) => h.n), shares: hits.map((h) => h.shares), after: hits.map(() => []), turned: [], used: 0, ask: null };
   // "That much damage plus X, where X is ~'s power": as it is now.
   const all = effectsOn(state, lib, 'damage', board).flatMap((c): Applicable[] => {
     const a = c.rep.apply;
     if (a.k !== 'change' || typeof a.by === 'number') return a.k === 'change' ? [c] : [];
     const by = quantity(state, lib, a.by, { controller: c.controller, source: c.source });
-    return by === null ? [] : [{ ...c, rep: { ...c.rep, apply: { ...a, by: Math.max(0, by) } } }];
+    if (by === null) return [];
+    const one = { ...(c.raw ?? c.rep), apply: { ...a, by: Math.max(0, by) } };
+    return [{ ...c, rep: c.src ? byAll(one, c.src) : one, ...(c.raw ? { raw: one } : {}) }];
   });
   if (all.length === 0) return plan;
   const p: Picker = { picks, used: 0 };
   hits.forEach((hit, i) => {
     const target = 'obj' in hit.to ? byId.get(hit.to.obj) ?? null : null;
     if (hit.n <= 0 || ('obj' in hit.to && !target)) return;
-    let left = all.filter((c) => damageFits(state, lib, c, hit, target, combat));
+    let left = withOthers(all, { what: target?.id, source: hit.src.id }, (c) => damageFits(state, lib, c, hit, target, combat));
     if (left.length === 0) return;
     const seat = 'player' in hit.to ? hit.to.player : (target as Derived).controller;
     const whom = 'player' in hit.to ? 'you' : (target as Derived).name;
     let prevention = !hit.unpreventable && partial(i);
     let late = false;
+    const many = (hit.sources ?? 1) > 1;
+    /** What each of a stack of sources deals by now. */
+    const apiece = (): Share[] => plan.shares[i] ?? evenly(hit.n, hit.sources as number);
     for (;;) {
-      // "4 or more damage" is asked of what the damage is by then (CR 616.1f).
-      const now = left.filter((c) => late || (plan.n[i] as number) >= (c.rep.match.least ?? 0));
+      // "4 or more damage" is asked of what the damage is by then (CR 616.1f), of each source by itself.
+      const now = left.filter((c) => late || (many ? Math.max(...apiece().map(([n]) => n)) : plan.n[i] as number) >= (c.rep.match.least ?? 0));
       if (now.length === 0) break;
       const selfs = now.filter((c) => c.self);
       const pool: (Applicable | null)[] = selfs.length > 0 ? selfs : [...now, ...(prevention ? [null] : [])];
@@ -707,7 +762,12 @@ export function damagePlan(
       if (late) (plan.after[i] as DamageChange[]).push({ ...(c.rep.match.least !== undefined ? { least: c.rep.match.least } : {}), times: c.rep.apply.k === 'change' ? c.rep.apply.times ?? 1 : 1, by: c.rep.apply.k === 'change' && typeof c.rep.apply.by === 'number' ? c.rep.apply.by : 0, ...(c.rep.apply.k === 'change' && c.rep.apply.then ? { turned: c } : {}) });
       else {
         const was = plan.n[i] as number;
-        plan.n[i] = changed(was, c.rep);
+        if (many) {
+          // Each of them is changed by itself.
+          const now = apiece().map(([n, k]): Share => [n <= 0 ? 0 : n >= (c.rep.match.least ?? 0) ? changed(n, c.rep) : n, k]);
+          plan.shares[i] = now;
+          plan.n[i] = sumOf(now);
+        } else plan.n[i] = changed(was, c.rep);
         if (c.rep.apply.k === 'change' && c.rep.apply.then && was > 0) plan.turned.push({ hit: i, by: c, n: was });
       }
       // Nothing is left for the other effects to change (CR 614.6).
@@ -871,7 +931,7 @@ export function enteringChanges(
     else if (rep.apply.k === 'entersAlso') (out.also ??= []).push({ modify: rep.apply.modify, ...(rep.apply.pt ? { pt: rep.apply.pt } : {}), source: src, controller: srcController });
     else if (rep.apply.k === 'takesCounters') {
       out.strip = true;
-      const n = state.zones.battlefield.reduce((sum, id) => sum + Object.values(state.objects[id]?.counters ?? {}).reduce((m, x) => m + Math.max(0, x), 0), 0);
+      const n = state.zones.battlefield.reduce((sum, id) => sum + forEach(Object.values(state.objects[id]?.counters ?? {}).reduce((m, x) => m + Math.max(0, x), 0), state.objects[id] ?? {}), 0);
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
     else if (rep.apply.k === 'entersWithCounters' && rep.apply.choice) out.reveal.push({ choice: rep.apply.choice, n: typeof rep.apply.n === 'number' ? rep.apply.n : 1 });
@@ -879,7 +939,8 @@ export function enteringChanges(
     else if (rep.apply.k === 'entersWithCounters' && rep.optional) out.reveal.push({ counter: rep.apply.kind, n: amount(state, lib, rep.apply.n, from, controller, d.id) });
     else if (rep.apply.k === 'entersWithCounters' && byChoice(rep.apply.n)) return;   // Counted once the choice is made (enteringAfterChoice).
     else if (rep.apply.k === 'entersWithCounters') {
-      const n = amount(state, lib, rep.apply.n, from, controller, d.id);
+      // Each of a swarm (swarm.ts) adds its own.
+      const n = amount(state, lib, rep.apply.n, from, controller, d.id) * (src === null ? 1 : howMany(findObject(state, src)));
       if (n > 0) out.counters[rep.apply.kind] = (out.counters[rep.apply.kind] ?? 0) + n;
     }
   };
@@ -977,7 +1038,7 @@ export function enteringAfterChoice(state: GameState, lib: CardLibrary, before: 
       if (matchBody(state, what, before, src.controller, src.id, { lib })) continue;
       if (apply.k === 'entersUntapped') out.untapped = true;
       if (apply.k === 'entersTapped' && ir.rep.unlessReveal === undefined && ir.rep.unlessPayLife === undefined) out.tapped = true;
-      else if (apply.k === 'entersWithCounters') out.counters.push({ kind: apply.kind, n: amount(without(state, [now.id, ...beside]), lib, ofSource(state, lib, apply.n, src.id), null, now.controller, now.id) });
+      else if (apply.k === 'entersWithCounters') out.counters.push({ kind: apply.kind, n: amount(without(state, [now.id, ...beside]), lib, ofSource(state, lib, apply.n, src.id), null, now.controller, now.id) * howMany(src) });
     }
   }
   // Its own counters that are counted by what was chosen (none fitted while nothing was).
@@ -1064,7 +1125,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
       rep: { event: 'zoneChange', match: { what: 'self', to: ['graveyard'] }, apply: { k: 'moveInstead', to: 'exile' } },
     });
   }
-  const all = effects.filter((c) => {
+  const all = withOthers(effects, { what: me.id }, (c) => {
     const m = c.rep.match;
     // A copy of a spell and a token are no cards.
     if (m.anywhere === 'any') return (obj.kind === 'card' || (obj.kind === 'token' && m.what === undefined)) && (m.what === undefined || (m.what !== 'self' && matchBody(state, m.what, me, c.controller ?? obj.owner, c.source)));
@@ -1092,6 +1153,7 @@ export function replaceLeaving(state: GameState, lib: CardLibrary, obj: GameObje
     const cands = all.filter((c) => {
       const m = c.rep.match;
       if (done.includes(c)) return false;   // CR 614.5
+      if (cur.pastLimits && c.rep.limit === 'oncePerTurn') return false;
       if (m.to && !m.to.includes(cur.to)) return false;
       if (m.from && !m.from.includes(obj.zone)) return false;
       return !(c.rep.apply.k === 'moveInstead' && c.rep.apply.to === cur.to);

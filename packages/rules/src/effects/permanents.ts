@@ -24,7 +24,7 @@ import { newId } from '../rng.js';
 import { protectedFrom } from '../rules.js';
 import { attachesOnly, mayEnchant } from '../sba.js';
 import type { EffectDuration, GameState, ObjId, RuleEffect, Seat } from '../state.js';
-import { findObject, getObject, hasType, MADE_AT, stamp, untapOrUnstun } from '../state.js';
+import { findObject, getObject, hasType, MADE_AT, stamp, tally, untapOrUnstun } from '../state.js';
 import * as zones from '../zones.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, filterEnv, handedOn, objectsOf, playersMeant, playersOfRef, quantity, spokenOf, tiedDur } from './context.js';
@@ -203,7 +203,7 @@ export function phaseOutStep(run: Run, step: StepOf<'phaseOut'>): Out {
     const gone = phaseOut(state, run.lib, ids);
     holdPhased(state, gone);
     noteLinks(state, self, 'exiled', [], gone.map((id) => ({ id, to: 'battlefield' as const, ...(ids.includes(id) && !step.untapped ? { tapped: true as const } : {}) })));
-    run.st.bindings.phasedOut = { n: gone.filter((id) => ids.includes(id)).length };
+    run.st.bindings.phasedOut = { n: tally(gone.filter((id) => ids.includes(id)).map((id) => findObject(state, id) ?? {})) };
   } else {
     const gone = phaseOut(state, run.lib, ids);
     if (step.until === 'endOfYourNextTurn') holdPhasedFor(state, gone, run.you);

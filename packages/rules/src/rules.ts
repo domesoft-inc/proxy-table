@@ -5,6 +5,7 @@
 // Static rule changes are read from the permanents on the battlefield each time (CR 604), with
 // their computed abilities, so one that an Aura or an Equipment grants counts; rule changes made
 // by resolved effects are in GameState.ruleEffects.
+import { isAsking, once, whileAsking } from './asking.js';
 import { readingGifts } from './spellKeywords.js';
 import { allChars, chars } from './characteristics.js';
 import { clone } from './clone.js';
@@ -14,7 +15,7 @@ import { evasionAllows, minBlockers } from './keywords.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { CombatRuleEffect, Derived, GameState, ObjId, RuleEffect, Seat, Target, ZoneName } from './state.js';
-import { findObject, hasType, objectsIn, opponentsOf, readTurnLog } from './state.js';
+import { findObject, hasType, howMany, objectsIn, opponentsOf, readTurnLog, tally } from './state.js';
 import { condition, quantity } from './triggers.js';
 import { chosenFor } from './chosen.js';
 import { blockersAllowed } from './playerRules.js';
@@ -42,22 +43,11 @@ export interface RuleBoard {
   byDefender: { rule: AffectingRule; src: Derived; cond: ConditionIR; /** Of a rule about others that attack: those of whose defending player it holds now. */ shielded?: ObjId[] }[];
 }
 
-/** A question being answered that asks for the board again and again while nothing changes, and the board once it was read. */
-let asking: { state: GameState; lib: CardLibrary; board: RuleBoard | null; zones: Map<ZoneName, Map<ObjId, Derived>> } | null = null;
-
 /**
  * Answers a question that only looks at the state (which actions to offer) with the board read
- * once: ruleBoard gives the same one until answer returns. answer must not change the state.
+ * once: ruleBoard gives the same one until answer returns (asking.ts). answer must not change the state.
  */
-export function withOneBoard<T>(state: GameState, lib: CardLibrary, answer: () => T): T {
-  const before = asking;
-  if (before?.state !== state || before.lib !== lib) asking = { state, lib, board: null, zones: new Map() };
-  try {
-    return answer();
-  } finally {
-    asking = before;
-  }
-}
+export const withOneBoard = whileAsking;
 
 const SHARED: readonly ZoneName[] = ['battlefield', 'graveyard', 'exile', 'command', 'hand'];
 
@@ -69,16 +59,15 @@ const SHARED: readonly ZoneName[] = ['battlefield', 'graveyard', 'exile', 'comma
 export function charsOnBoard(state: GameState, lib: CardLibrary, id: ObjId): Derived {
   const zone = findObject(state, id)?.zone;
   // Of a library at most the top card is ever asked for, and of the stack each object once: nothing to share.
-  if (zone === undefined || !SHARED.includes(zone) || asking?.state !== state || asking.lib !== lib || readingGifts()) return chars(state, lib, id);
+  if (zone === undefined || !SHARED.includes(zone) || !isAsking(state, lib) || readingGifts()) return chars(state, lib, id);
   if (zone === 'battlefield') return ruleBoard(state, lib).byId.get(id) ?? chars(state, lib, id);
-  let known = asking.zones.get(zone);
-  if (!known) asking.zones.set(zone, known = new Map(allChars(state, lib, zone).map((d) => [d.id, d])));
+  const known = once(state, lib, 'charsOnBoard ' + zone, () => new Map(allChars(state, lib, zone).map((d) => [d.id, d])));
   return known.get(id) ?? chars(state, lib, id);
 }
 
 export function ruleBoard(state: GameState, lib: CardLibrary, given?: Derived[]): RuleBoard {
-  if (given === undefined && asking?.state === state && asking.lib === lib) return (asking.board ??= readBoard(state, lib, allChars(state, lib, 'battlefield')));
-  return readBoard(state, lib, given ?? allChars(state, lib, 'battlefield'));
+  if (given !== undefined) return readBoard(state, lib, given);
+  return once(state, lib, readingGifts() ? 'gifts ruleBoard' : 'ruleBoard', () => readBoard(state, lib, allChars(state, lib, 'battlefield')));
 }
 
 /** "Creatures you control can't be blocked as long as defending player controls ...": of each attacking creature, by whom that one attacks (CR 508.5a). */
@@ -214,7 +203,7 @@ export function extraLandDrops(state: GameState, lib: CardLibrary, seat: Seat): 
   let n = 0;
   for (const m of ruleBoard(state, lib).mods) {
     if (m.rule.k !== 'extraLandDrops') continue;
-    if (playerMatches(m.rule.who, m.src.controller, seat)) n += m.rule.n;
+    if (playerMatches(m.rule.who, m.src.controller, seat)) n += m.rule.n * howMany(m.src);
   }
   return n;
 }
@@ -444,7 +433,7 @@ export function mostBlockers(state: GameState, rb: RuleBoard, d: Derived): numbe
 /** How many creatures the player d attacks controls, tapped ones too. */
 function creaturesOfDefender(state: GameState, rb: RuleBoard, d: Derived): number {
   const defender = state.turn.combat?.attackers.find((a) => a.id === d.id)?.defender;
-  return [...rb.byId.values()].filter((c) => c.controller === defender && c.zone === 'battlefield' && c.types.includes('creature')).length;
+  return tally([...rb.byId.values()].filter((c) => c.controller === defender && c.zone === 'battlefield' && c.types.includes('creature')));
 }
 
 /** CR 509.1b, 702.111b: how few creatures may block d ("can't be blocked except by three or more creatures", menace); every such restriction holds, so the highest counts. */

@@ -100,3 +100,13 @@ describe('a battle', () => {
     expect(draft.attacks.get('a')).toEqual({ obj: 's' });
   });
 });
+
+describe('a number too long for its badge', () => {
+  it('is said in full in the tooltip', () => {
+    const o = obj('k', 'Copper Warden', { rules: { ...objRules('Copper Warden'), pt: [123456, 234567], damage: 1234567 } as never });
+    const rules = new RulesController(fakeRulesLink(seatView({ battlefield: [o] })).link, { card: () => undefined });
+    const titles = rulesBadges(rules, { iid: 'k', ref: null, owner: 0, tapped: false, faceDown: false, counters: {}, token: false, commander: false }, 'battlefield').map((b) => b.title).join(' | ');
+    expect(titles).toContain('123456/234567');
+    expect(titles).toContain('1234567');
+  });
+});

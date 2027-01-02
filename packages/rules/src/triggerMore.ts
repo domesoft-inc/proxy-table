@@ -2,7 +2,8 @@
 // event: how much damage, what a spell is aimed at and by what mana it was paid, the first time each turn.
 import type { ObjectFilter, TriggerIR } from './ir.js';
 import type { Derived, GameState, ObjId, Seat, Target } from './state.js';
-import { findObject } from './state.js';
+import { findObject, howMany, tally } from './state.js';
+import { forEach } from './swarm.js';
 
 /** What this file asks of the event (triggers.ts Fact). */
 export interface MoreFact {
@@ -90,23 +91,25 @@ export function moreMatches(state: GameState, when: TriggerIR, fact: MoreFact, e
   if (who && !state.zones.battlefield.some((id) => { const d = env.chars(id); return d.controller === fact.player && env.matches(who, d); })) return false;
   if (m.notPlayed && fact.played) return false;
   if (m.singleTarget && (fact.subject ? findObject(state, fact.subject.id)?.stack?.targets.flat() ?? [] : []).length !== 1) return false;
-  if (m.blockers && !holds((state.turn.combat?.blockers ?? []).filter((x) => fact.subject !== null && x.blocking.includes(fact.subject.id)).length, m.blockers[0], m.blockers[1])) return false;
+  if (m.blockers && !holds(tally((state.turn.combat?.blockers ?? []).filter((x) => fact.subject !== null && x.blocking.includes(fact.subject.id)).map((x) => findObject(state, x.id) ?? {})), m.blockers[0], m.blockers[1])) return false;
   if (m.blocking && !holds((state.turn.combat?.blockers ?? []).find((x) => x.id === fact.subject?.id)?.blocking.length ?? 0, m.blocking[0], m.blocking[1])) return false;
   if (m.givenUpOrDestroyed && !fact.sacrificed && !fact.destroyed) return false;
   if (m.crewers && !holds(fact.crewers ?? 0, m.crewers[0], m.crewers[1])) return false;
   if (m.withOthers) {
     const [cmp, n, f] = m.withOthers;
-    const others = (state.turn.combat?.attackers ?? []).filter((a) => a.id !== fact.subject?.id && findObject(state, a.id) !== undefined && env.matches(f, env.chars(a.id))).length;
+    // The rest of the subject's own stack are others too (swarm.ts).
+    const others = (state.turn.combat?.attackers ?? []).filter((a) => findObject(state, a.id) !== undefined && env.matches(f, env.chars(a.id)))
+      .reduce((sum, a) => sum + howMany(findObject(state, a.id)) - (a.id === fact.subject?.id ? 1 : 0), 0);
     if (!holds(others, cmp, n)) return false;
   }
   // A battle is neither a player nor a planeswalker (CR 310.5).
   if (m.atBattle && !(fact.attacked === null && (fact.attackedOf ?? null) === null)) return false;
-  if (m.onlyThere && (state.turn.combat?.attackers ?? []).some((a) => a.id !== fact.subject?.id && a.target !== null && 'player' in a.target && a.target.player === fact.attacked)) return false;
+  if (m.onlyThere && (state.turn.combat?.attackers ?? []).some((a) => (a.id !== fact.subject?.id || howMany(findObject(state, a.id)) > 1) && a.target !== null && 'player' in a.target && a.target.player === fact.attacked)) return false;
   if (m.chosen && fact.bindings.it === undefined) return false;
   if (m.explored && fact.explored !== m.explored) return false;
   if (m.totalPower) {
     const who = fact.subject?.controller;
-    const mine = (state.turn.combat?.attackers ?? []).flatMap((a) => { const d = findObject(state, a.id) ? env.chars(a.id) : null; return d && d.controller === who ? [d.power ?? 0] : []; });
+    const mine = (state.turn.combat?.attackers ?? []).flatMap((a) => { const d = findObject(state, a.id) ? env.chars(a.id) : null; return d && d.controller === who ? [forEach(d.power ?? 0, findObject(state, a.id))] : []; });
     if (!holds(mine.reduce((a, b) => a + b, 0), m.totalPower[0], m.totalPower[1])) return false;
   }
   if (m.highest && fact.natural !== fact.sides) return false;

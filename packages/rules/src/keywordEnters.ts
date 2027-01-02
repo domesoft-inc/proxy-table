@@ -17,7 +17,8 @@ import { keywordAbility } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { newId } from './rng.js';
 import type { GameObject, GameState, Json, ObjId, Task } from './state.js';
-import { findObject, getObject, makeMoveRequest, stamp } from './state.js';
+import { findObject, getObject, makeMoveRequest, stamp, tally } from './state.js';
+import { loosenShared, shownOf } from './swarm.js';
 import { cantBeSacrificed } from './playerRules.js';
 import { matchesObjectFilter } from './layers.js';
 import { filterText } from './text/explain.js';
@@ -130,13 +131,18 @@ export function runDevour(state: GameState, lib: CardLibrary, t: Task): void {
   const entry = state.events.find(({ e }) => e.k === 'zone' && e.to === 'battlefield' && e.new === id)?.e;
   const beside = [...(Array.isArray(t.memo.beside) ? t.memo.beside as ObjId[] : []), ...(entry?.k === 'zone' ? enteredTogether(state, entry.batch) : [])];
   // It is not there yet itself: neither its rules nor its replacement effects are about what goes (CR 614.12).
-  const before = without(state, [id]);
-  const able = state.zones.battlefield.filter((x) => {
+  let before = without(state, [id]);
+  const canGo = (): ObjId[] => state.zones.battlefield.filter((x) => {
     if (x === id || beside.includes(x)) return false;
     const other = chars(before, lib, x);
     return other.controller === d.controller && matchesObjectFilter(before, filter, other, d.controller, first.said ? id : null) && !cantBeSacrificed(before, lib, x);   // CR 101.2
   });
+  let able = canGo();
   if (t.stage === 0 && able.length > 0) {
+    // Each of a swarm is one to choose (swarm.ts).
+    loosenShared(state, [able], shownOf(tally(able.map((x) => findObject(state, x) ?? {}))));
+    before = without(state, [id]);
+    able = canGo();
     ask(state, makePrompt(state, {
       seat: d.controller, for: id, title: first.said ? 'choosing what to sacrifice' : 'choosing what to devour',
       body: { k: 'chooseObjects', from: able, min: 0, max: able.length, text: (first.said ? 'Sacrifice any number of ' : 'Devour: sacrifice any number of ') + filterText(filter, true) + '. ' + d.name + ' enters with ' + (n ?? 'as many') + ' +1/+1 ' + (n === 1 ? 'counter' : 'counters') + (n === null ? ' for each as you sacrifice.' : ' for each.') },

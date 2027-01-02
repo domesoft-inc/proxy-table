@@ -19,7 +19,7 @@ import { MAY_TITLE, inWords, lookingAt, openName } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, SACRIFICED, THOSE, askFor, derivedOf, describe, filterEnv, handOn, objectsOf, paidSource, players, quantity, sourceDerived, whole } from './context.js';
 import type { Derived, GameState, ObjId, Seat, Target } from '../state.js';
-import { ANNOUNCED_X, findObject, isPlaying, MADE_AT, readTurnLog } from '../state.js';
+import { ANNOUNCED_X, findObject, isPlaying, MADE_AT, readTurnLog, tally } from '../state.js';
 
 /** The most coins one instruction flips: each is a line in the log. */
 const MAX_FLIPS = 100;
@@ -39,7 +39,7 @@ type Shared = NonNullable<Extract<ConditionIR, { c: 'result' }>['share']>;
 /** What an object has that another may have too (CR 105.2, 205.2a, 201.2). */
 const sharedKeys = (d: Derived, by: Shared): string[] => (by === 'color' ? [...d.colors] : by === 'cardType' ? [...d.types] : by === 'allCardTypes' ? [[...d.types].sort().join()] : d.name ? [d.name] : []);
 /** The most of them that have one of these in common. */
-const mostAlike = (keys: readonly string[][]): number => Math.max(0, ...[...new Set(keys.flat())].map((k) => keys.filter((x) => x.includes(k)).length));
+const mostAlike = (each: readonly { keys: readonly string[]; many?: number | undefined }[]): number => Math.max(0, ...[...new Set(each.flatMap((x) => x.keys))].map((k) => tally(each.filter((x) => x.keys.includes(k)))));
 
 export function ifStep(run: Run, step: StepOf<'if'>, answers: Answer[] | null): Out {
   const { state } = run;
@@ -150,7 +150,7 @@ export function reflexive(run: Run, step: StepOf<'_reflexive'>): Out {
   const bindings = clone(run.st.bindings);
   handOn(bindings, memo.them);
   const many = step.tally ? resultItems(run, step.tally, step.tallyOf) : null;
-  if (many !== null) bindings.amount = { n: many.length };
+  if (many !== null) bindings.amount = { n: tally(many.map((x) => x.lki)) };
   // "Sacrifice a creature. When you do, ... the sacrificed creature's power": the one just sacrificed, as it last was (CR 603.12, 608.2h).
   if (JSON.stringify(step.effect).includes('"name":"' + SACRIFICED + '"')) {
     const was = derivedOf(run, { t: 'bound', name: SACRIFICED });
@@ -355,7 +355,7 @@ export function holdsNow(run: Run, cond: ConditionIR): boolean | null {
       const items = resultItems(run, cond.of, cond.filter, cond.paid, cond.was);
       if (items === null) return null;
       const [cmp, n] = cond.n ?? ['>=', 1];
-      const have = cond.share === undefined ? items.length : mostAlike(items.map((x) => sharedKeys(x.lki, cond.share as Shared)));
+      const have = cond.share === undefined ? tally(items.map((x) => x.lki)) : mostAlike(items.map((x) => ({ keys: sharedKeys(x.lki, cond.share as Shared), ...(x.lki.many === undefined ? {} : { many: x.lki.many }) })));
       return { '<': have < n, '<=': have <= n, '=': have === n, '>=': have >= n, '>': have > n, '!=': have !== n }[cmp];
     }
     case 'spentFrom': {

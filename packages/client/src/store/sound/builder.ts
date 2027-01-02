@@ -27,8 +27,8 @@ export interface Builder extends BuildSound {
 }
 
 /**
- * How long the worker is kept with nothing to do. A song leaves it holding a hundred megabytes or so of
- * finished work that a browser is in no hurry to clear from a worker at rest; stopping it does.
+ * How long a worker with nothing to do is kept. Making music leaves some 190 MB of used-up memory
+ * behind in it, which the browser gives back only when the worker ends; starting another is quick.
  */
 export const IDLE_MS = 10_000;
 
@@ -40,6 +40,9 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   const waiting = new Map<number, { request: SoundRequest; done(made: Take | null): void }>();
   let last: Promise<unknown> = Promise.resolve();
   let idle: ReturnType<typeof setTimeout> | undefined;
+  /** Whether a worker has ever answered, and how many have failed since one did. */
+  let works = false;
+  let failures = 0;
 
   const onPage: BuildSound = (request) => {
     if (options.onPage === false) return Promise.resolve(null);
@@ -60,10 +63,23 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
   const giveUp = (): void => {
     clearTimeout(idle);
     worker?.terminate();
-    worker = null;
+    // Workers come and go all the time (`rest`): where they have worked before, one that fails is
+    // tried once more, or a single bad start would leave the game without music until it is closed.
+    worker = works && ++failures < 2 ? undefined : null;
     const left = [...waiting.values()];
     waiting.clear();
-    for (const { request, done } of left) void onPage(request).then(done);
+    for (const { request, done } of left) void build(request).then(done);
+  };
+
+  /** Ends the worker unless something is asked of it soon. */
+  const rest = (): void => {
+    clearTimeout(idle);
+    if (waiting.size > 0) return;
+    idle = setTimeout(() => {
+      if (waiting.size > 0 || !worker) return;
+      worker.terminate();
+      worker = undefined;
+    }, IDLE_MS);
   };
 
   const start = (): Worker => {
@@ -71,14 +87,11 @@ export function createBuilder(options: { onPage?: boolean } = {}): Builder {
     const created = new Worker(new URL('./soundWorker.ts', import.meta.url), { type: 'module' });
     created.onmessage = (event: MessageEvent<BuildReply>) => {
       const { id, made } = event.data;
+      works = true;
+      failures = 0;
       waiting.get(id)?.done(made);
       waiting.delete(id);
-      if (waiting.size > 0 || worker !== created) return;
-      clearTimeout(idle);
-      idle = setTimeout(() => {
-        created.terminate();
-        if (worker === created) worker = undefined;
-      }, IDLE_MS);
+      rest();
     };
     created.onerror = giveUp;
     return created;

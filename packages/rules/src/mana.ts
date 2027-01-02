@@ -11,6 +11,7 @@
 // asks for X and for the mana (the xMana task below). A cost of mana is taken from the pool: the
 // player makes that mana first (poolFor). Anything else (another creature
 // sacrificed, X tokens tapped) is activated step by step with priority and resolves at once (slowMana).
+import { once } from './asking.js';
 import { craftedWith } from './linked.js';
 import { manaRules, tappedFor } from './tapMade.js';
 import { counterEffects } from './replace.js';
@@ -40,12 +41,13 @@ import type { Json } from './state.js';
 
 type TaskOfCustom = TaskOf<'custom'>;
 import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
-import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, playerOf, zoneList } from './state.js';
+import { COLORS, findObject, hasKeyword, isSummoningSick, makeMoveRequest, MAX_POOL, playerOf, zoneList } from './state.js';
 import { activateForbidden, cantBeSacrificed, counterStays, countersForbidden, keepsMana, lifeBarred, lifeLocked, manaTurnsColorless, rulesInForce, sacrificeBarred } from './playerRules.js';
 import { millForCost, putCounters } from './replaceTasks.js';
 import { wasKicked } from './kicker.js';
 import { activationLimitProblem, asksHowOften } from './restrictions.js';
 import { asPaid, lifeColors } from './anyMana.js';
+import { single } from './swarm.js';
 import { assignUnits, requirementsOf } from './payment.js';
 import { condition } from './triggers.js';
 import { hasRuleOfOwn, ruleBoard } from './rules.js';
@@ -116,14 +118,18 @@ export function identityColors(state: GameState, lib: CardLibrary, seat: Seat): 
   return identityInGame(state, lib, seat);
 }
 
+/** The most mana whose every mix of colors is listed. */
+const MIXED = 20;
+
 /** The ways one addMana step can come out. Any color means one color, n times (CR 106.8 aside). */
 function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, source: ObjId | null, said: readonly (readonly string[])[] | 'anyColor' | 'commanderIdentity' | 'devotionColor' | LandsMana | AmongMana | EachColorMana, n: number, combination = false, without?: ObjId): ManaType[][] {
+  n = Math.min(n, MAX_POOL);
   if (typeof said === 'object' && 'eachColorAmong' in said) {
     const seen = new Set((said.eachColorAmong.linkedTo !== undefined ? craftedWith(state, lib, source, said.eachColorAmong) : allChars(state, lib, 'battlefield').filter((o) => o.id !== without && matchesFilter(said.eachColorAmong, o, { controller: seat }))).flatMap((o) => o.colors));
     return [Array.from({ length: n }, () => COLORS.filter((c) => seen.has(c))).flat()];
   }
   if (said === 'devotionColor') {
-    const each = COLORS.map((c) => Array.from({ length: devotion(state, lib, seat, c, without) }, (): ManaType => c)).filter((m) => m.length > 0);
+    const each = COLORS.map((c) => Array.from({ length: Math.min(devotion(state, lib, seat, c, without), MAX_POOL) }, (): ManaType => c)).filter((m) => m.length > 0);
     return each.length === 0 ? [[]] : each;
   }
   // What the lands could produce is a list of single mana like any other (CR 106.7); none is no mana (CR 106.5).
@@ -132,7 +138,8 @@ function stepOptions(state: GameState, lib: CardLibrary, seat: Seat, source: Obj
     // "n mana in any combination": every multiset of n among the choices (CR 106.1).
     const each: ManaType[][] = choices === 'anyColor' ? COLORS.map((c) => [c]) : choices === 'commanderIdentity' ? identityColors(state, lib, seat).map((c) => [c]) : choices.map((c) => [...c] as ManaType[]);
     let out: { from: number; made: ManaType[] }[] = [{ from: 0, made: [] }];
-    for (let k = 0; k < n; k++) out = out.flatMap((o) => each.slice(o.from).map((c, j) => ({ from: o.from + j, made: [...o.made, ...c] })));
+    // (A swarm can be counted into the millions: past MIXED the ways are too many to list.)
+    for (let k = 0; k < Math.min(n, MIXED); k++) out = out.flatMap((o) => each.slice(o.from).map((c, j) => ({ from: o.from + j, made: [...o.made, ...c] })));
     return each.length === 0 ? [[]] : out.map((o) => o.made);
   }
   const rep = (c: readonly string[]): ManaType[] => Array.from({ length: n }, () => c as readonly string[]).flat() as ManaType[];
@@ -616,6 +623,7 @@ const CHANCE: readonly string[] = ['coin', 'roll', 'random'];
 export function activateNow(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, index: number, choice: number | null, paying = true): Outcome {
   const checked = checkActivation(state, lib, seat, id, index);
   if (!checked.ok) return checked;
+  single(state, id);   // One out of a swarm (swarm.ts).
   const { obj, d, info } = checked;
   if (info.x) return refuse(d.name + ' asks for X: activate it yourself, before you pay.');
   const option = pickOption(info, choice);
@@ -859,6 +867,9 @@ export interface ManaSourceDetail extends ManaSource {
   plain: boolean;
   /** Whether paying the cost itself takes more than tapping. */
   dear: boolean;
+  /** Whether one use sacrifices it, and how many cards it mills. */
+  sacrifice: boolean;
+  mill: number;
   /** The counters one use takes off it. */
   takes: { kind: string; n: number }[];
   /** How often it can be activated now, one after the other: more than once only when it takes nothing but counters, or nothing but life (which never plans the last of it). */
@@ -866,6 +877,11 @@ export interface ManaSourceDetail extends ManaSource {
 }
 
 export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Seat): ManaSourceDetail[] {
+  // Every card a player holds is tried against the same lands: read once for all of them (asking.ts).
+  return once(state, lib, 'manaSources ' + seat, () => manaSourcesNow(state, lib, seat));
+}
+
+function manaSourcesNow(state: GameState, lib: CardLibrary, seat: Seat): ManaSourceDetail[] {
   const found: ManaSourceDetail[] = [];
   // One reading of the battlefield serves every land's "tapped for mana" additions (addTapBonuses).
   const field = allChars(state, lib, 'battlefield');
@@ -887,7 +903,7 @@ export function manaSourcesDetailed(state: GameState, lib: CardLibrary, seat: Se
       const held = findObject(state, d.id)?.counters ?? {};
       found.push({
         times: again && info.life > 0 ? Math.max(1, Math.floor((playerOf(state, seat).life - 1) / info.life)) : again ? Math.max(1, Math.min(...info.removeCounters.map((c) => Math.floor((held[c.kind] ?? 0) / Math.max(1, c.n))))) : 1,
-        source: d.id, ability: index, produces, takes: info.removeCounters,
+        source: d.id, ability: index, produces, takes: info.removeCounters, sacrifice: info.sacrificeSelf, mill: info.mill ?? 0,
         costly: dear || info.rider !== undefined, dear, rider: info.rider !== undefined, riderLife: info.riderLife ?? 0, plain: plainRider(info.rider ?? []),
         isLand: d.types.includes('land'),
         snow: d.supertypes.includes('snow'), creature: d.types.includes('creature'), made: madeBy(d), bonus: info.options.flatMap((o, k) => (o.length > 0 ? [info.bonusFrom?.[k] ?? []] : [])),
@@ -937,7 +953,9 @@ export function manaSources(state: GameState, lib: CardLibrary, seat: Seat): Man
 
 export function addMana(state: GameState, seat: Seat, units: readonly ManaUnit[]): void {
   const pool = playerOf(state, seat).pool;
-  for (const u of units) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), ...(u.treasure ? { treasure: true as const } : {}), ...(u.creature ? { creature: true as const } : {}), ...(u.basicLand ? { basicLand: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: u.keep } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
+  // (Each is a thing of its own, which every view carries.)
+  if (pool.length < MAX_POOL && pool.length + units.length > MAX_POOL) emit(state, 'public', { k: 'note', text: 'The mana pool is full: it holds ' + MAX_POOL + ' mana, and no more is added.' });
+  for (const u of units.slice(0, Math.max(0, MAX_POOL - pool.length))) pool.push({ type: u.type, snow: u.snow, source: u.source, ...(u.artifact ? { artifact: true as const } : {}), ...(u.treasure ? { treasure: true as const } : {}), ...(u.creature ? { creature: true as const } : {}), ...(u.basicLand ? { basicLand: true as const } : {}), restriction: u.restriction === null ? null : clone(u.restriction), ...(u.keep ? { keep: u.keep } : {}), ...(u.whenSpent ? { whenSpent: clone(u.whenSpent) } : {}) });
 }
 
 /** Mana empties as a step or phase ends (CR 500.5); all: also what an effect lets a player keep until the turn ends; combatOver: what it lets them keep until the combat ends. lib: with it, the rules that keep mana are asked. */

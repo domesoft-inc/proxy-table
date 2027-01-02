@@ -25,7 +25,8 @@ import './progress/profileSettings.js';
 // Listens for decks other players send.
 import './ui/deckShare.js';
 import { casinoEntrance } from './casino/entrance.js';
-import { deckEditorOpener, openCasinoLayer, openHistoryLayer, openInventoryLayer, showScoreboardLater, showTableResultsLater, storeOpener } from './screens.js';
+import { homeShown } from './ui/roomList.js';
+import { deckEditorOpener, openCasinoLayer, openHistoryLayer, openInventoryLayer, showNewsAfterUpdate, showScoreboardLater, showTableResultsLater, storeOpener } from './screens.js';
 import { loadFromFolder } from './ui/folderScreen.js';
 import { enterLobby } from './ui/lobby.js';
 import { Overrides } from './ui/overrides.js';
@@ -168,7 +169,9 @@ export async function startApp(root: HTMLElement): Promise<void> {
   const overrides = await Overrides.load(defaultStore());
   // Not waited for: a store that is slow or broken must not hold up the start.
   void loadTokenArt(defaultStore()).catch(() => {});
-  const rejoining = createSeatStore().session()?.room;
+  const seat = createSeatStore();
+  const rejoining = seat.session()?.room;
+  const watched = seat.watching();
   let rescanner: Rescan | undefined;
   const onRescan = (rescan: Rescan): void => void (rescanner = rescan);
   // The desktop app keeps its own card folder, kept up to date from the group's shared one; a browser reads the player's Cockatrice folder.
@@ -184,6 +187,8 @@ export async function startApp(root: HTMLElement): Promise<void> {
     const editor = deckEditorOpener(library.cards);
     setKnownHosts(() => [...hosting.ownServer(), ...desktop.savedHosts()]);
     const lobby = enterLobby({ root, index, ...(library.rescan ? { rescan: library.rescan } : {}), overrides, onDeckEditor: editor, onStore: shop, onWorkshop: async () => (await import('./desktop/workshop.js')).openDesktopWorkshop(), progression: progression(shop, editor), hosts: () => [...hosting.ownServer(), ...desktop.savedHosts()], homeExtra: desktop.libraryRow });
+    // Not over a game the player is on the way back to, or one they watch: then at the next start.
+    if (rejoining === undefined && !watched) void showNewsAfterUpdate(homeShown);
     let hostingNow = false;
     const host = hosting.theHosting(desktop.savedHosts);
     host.onChange(() => {

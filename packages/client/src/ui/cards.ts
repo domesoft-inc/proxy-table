@@ -1,6 +1,7 @@
 // Card elements on the table: built once per card and place, updated in place on each render (so
 // images never reload), with click-to-tap, drag and drop, and the right-click menu.
 import type { CardView, Zone } from '@proxytable/shared';
+import { bigNumber } from './bigNumber.js';
 import { cardArt, cardBack } from './cardFace.js';
 import { dress, playEntrance } from '../cosmetics/worn.js';
 import { cardSize } from './cardSize.js';
@@ -84,7 +85,8 @@ function startAttach(iid: string, name: string): void {
 /** A counter badge short enough for a small card: "+2/+2" for two +1/+1 counters, "3 charge" otherwise. */
 export function counterLabel(kind: string, n: number): string {
   const pt = /^([+-])1\/([+-])1$/.exec(kind);
-  return pt && n > 0 ? `${pt[1]}${n}/${pt[2]}${n}` : `${n} ${kind}`;
+  const many = bigNumber(n);
+  return pt && n > 0 ? `${pt[1]}${many}/${pt[2]}${many}` : `${many} ${kind}`;
 }
 
 /**
@@ -307,7 +309,7 @@ export class CardElements {
     }
     for (const [kind, n] of Object.entries(card.counters)) {
       if (n === 0) continue;
-      badges.push(kind === 'tax' ? { cls: 'tax', title: 'Commander tax', text: `tax ${n}` } : { cls: 'counter', title: `${kind} counters: ${n}`, text: counterLabel(kind, n) });
+      badges.push(kind === 'tax' ? { cls: 'tax', title: 'Commander tax', text: `tax ${n}` } : { cls: 'counter', title: `${kind} counters: ${n}`, text: counterLabel(kind, n), exact: true });
     }
     if (card.token) badges.push({ cls: 'tok', text: 'token' });
     if (!ui.rules && zone === 'battlefield' && card.attacking !== undefined) {
@@ -406,7 +408,8 @@ export class CardElements {
       if (this.ui().rules) {
         // A rules game: double-click plays a card from hand or the command zone, as a drag would.
         const m = this.meta.get(el);
-        if (!m || !m.mine || (m.zone !== 'hand' && m.zone !== 'command')) return;
+        // Two clicks on a picture in a question are two picks.
+        if (!m || !m.mine || m.slot === 'pick' || (m.zone !== 'hand' && m.zone !== 'command')) return;
         e.stopPropagation();
         this.ui().send({ t: 'move', iid: m.card.iid, to: 'battlefield' });
         return;
@@ -461,7 +464,8 @@ export class CardElements {
    */
   private shiftDrag(el: HTMLElement, down: MouseEvent): void {
     const m = this.meta.get(el);
-    if (!down.shiftKey || down.button !== 0 || !m?.mine || this.ui().spectating) return;
+    // Not one that may not be dragged at all: a picture in a question (rules/pickCards.ts).
+    if (!down.shiftKey || down.button !== 0 || !m?.mine || m.slot === 'pick' || this.ui().spectating) return;
     down.preventDefault();
     let ghost: HTMLElement | null = null;
     let over: HTMLElement | null = null;

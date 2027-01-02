@@ -1,5 +1,6 @@
 // How a rules game's things are named on screen: objects, players, targets, costs, mana, steps.
 // Pure; everything comes from the SeatView and the room's player names.
+import { bigNumber } from '../bigNumber.js';
 import type { CostSymbol } from '@proxytable/shared';
 import type { Answer, CostIR, ObjectView, PassStop, PaymentPlan, SeatView, Step, Target } from '@proxytable/rules';
 import { shownName } from './adapter.js';
@@ -105,6 +106,7 @@ export function withNames<T>(names: Names, said: T): T {
 export function objName(names: Names, id: string | null | undefined): string {
   if (id === null || id === undefined) return 'nothing';
   const obj = names.objects.get(id);
+  if (obj?.many !== undefined) return (shownName(obj) ?? 'a face-down card') + ' ×' + bigNumber(obj.many);
   if (obj) return shownName(obj) ?? (obj.zone === 'hand' || obj.zone === 'library' ? 'a hidden card' : 'a face-down card');
   const item = names.stack.find((s) => s.id === id);
   if (item) return item.source ? (item.kind === 'spell' ? '' : 'ability of ') + (item.source.part ?? item.source.name) : item.kind === 'spell' ? 'a face-down spell' : 'an ability';

@@ -45,7 +45,7 @@ import { extraLandDrops, ruleBoard, untargetable, withOneBoard } from './rules.j
 import type { CardType, CastStage, CastWay, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task, ZoneName } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
-  permanentsOf, playerOf, sameTarget, readTurnLog, task, turnLog,
+  permanentsOf, playerOf, sameTarget, readTurnLog, tally, task, turnLog,
 } from './state.js';
 import { ownWords } from './ownWords.js';
 import { costText, effectText } from './text/explain.js';
@@ -70,6 +70,7 @@ import { OVERLOAD_TAG, sneakTime, castWays, disturbCost, turnedCost, castableEls
 import { alsoPrototype, prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
 import { asPrototyped, byPrototype } from './prototype.js';
 import { runSplice, spliceTask, withSpliced } from './splice.js';
+import { loosenTargets, single } from './swarm.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
@@ -969,7 +970,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
     }
     case 'targets': {
       // CR 601.2c.
-      const reqs = announcedReqs(state, lib, obj);
+      let reqs = announcedReqs(state, lib, obj);
       const shared = opponentAims(reqs);
       if (t.stage > 0 && !shared) {
         st.targets = takeAnswer(state, 'targets').chosen;
@@ -977,6 +978,7 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       }
       if (t.stage > 0) takeAim(obj, reqs, takeAnswers(state).answers[0]);
       if (reqs.length === 0) return next('divide');
+      if (loosenTargets(state, reqs, reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, obj, req))))) reqs = announcedReqs(state, lib, obj);
       // CR 601.2f-h: what would make the spell cost more than its caster could pay is not offered (dearTargets).
       const dear = st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : [];
       const legal = reqs.map((req) => (req.max === 0 ? [] : castTargets(state, lib, obj, req)).filter((c) => !('obj' in c && dear.includes(c.obj))));
@@ -1576,7 +1578,8 @@ export function targetsFor(state: GameState, lib: CardLibrary, as: GameObject, r
   if (req.min === 0) return true;
   const legal = castTargets(state, lib, as, req);
   const open = legal.filter((c) => !('obj' in c && without.includes(c.obj)));
-  if (!req.onePer) return open.length >= req.min;
+  // Each token of a stack is one to choose: they are taken out of it once the question is asked (swarm.ts loosenTargets).
+  if (!req.onePer) return tally(open.map((c) => ('obj' in c ? findObject(state, c.obj) ?? {} : {}))) >= req.min;
   const players = (list: readonly Target[]): number => new Set(list.flatMap((c) => ('obj' in c ? [chars(state, lib, c.obj).controller] : []))).size;
   return players(open) === players(legal);
 }
@@ -1630,6 +1633,8 @@ export function sourceDerivedOf(state: GameState, lib: CardLibrary, obj: GameObj
 export function announceTargets(state: GameState, obj: GameObject, except: readonly Target[] = []): void {
   const had = new Set(except.map((t) => JSON.stringify(t)));
   const targets = (obj.stack?.targets ?? []).flat().filter((t) => !had.has(JSON.stringify(t)));
+  // A target is one permanent: one out of a swarm (swarm.ts).
+  for (const t of targets) if ('obj' in t) single(state, t.obj);
   if (targets.length > 0) emit(state, 'public', { k: 'target', obj: obj.id, controller: obj.controller, targets: clone(targets) });
 }
 
@@ -1802,7 +1807,10 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
 }
 
 /** Everything a requirement of the stack object could target right now, objects in zone order, then players. */
-export function targetCandidates(state: GameState, lib: CardLibrary, obj: GameObject, req: TargetReq): Target[] {
+// (One question: what is on the table is worked out once for all of them.)
+export const targetCandidates = (state: GameState, lib: CardLibrary, obj: GameObject, req: TargetReq): Target[] => withOneBoard(state, lib, () => candidatesNow(state, lib, obj, req));
+
+function candidatesNow(state: GameState, lib: CardLibrary, obj: GameObject, req: TargetReq): Target[] {
   const out: Target[] = [];
   if (req.what !== 'player') {
     const zones_ = new Set([req.filter?.zone ?? 'battlefield', ...(req.or ? [req.or.zone ?? 'battlefield'] : []), ...(req.orToo ? [req.orToo.zone ?? 'battlefield'] : [])]);
@@ -1896,10 +1904,15 @@ const spellBy = (up: Derived, way: WayOption['way']): Derived => (way?.tag === B
 const partsOfWay = (at: GameState, lib: CardLibrary, seat: Seat, way: WayOption['way'], info: FaceInfo, asCast: Derived): CostPart[] =>
   [...wayCost(way, info.manaCost).parts, ...ownAdditional(asCast, !timelyAnyway(at, lib, seat, asCast)).parts, ...costs.changedParts(at, lib, seat, asCast)];
 
+/** The card as that way of casting it makes it. */
+function castAs(state: GameState, lib: CardLibrary, card: GameObject, face: 'front' | 'back', way: WayOption['way']): Derived {
+  const up = chars(turnedTo(state, lib, card, face), lib, card.id);
+  return turnedDown(way) ? asFaceDown(up) : spellBy(up, way);
+}
+
 /** What this way of casting the card asks for besides mana, of the spell it would be. */
 function partsNow(state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): CostPart[] {
-  const up = chars(turnedTo(state, lib, card, face), lib, card.id);
-  return partsOfWay(state, lib, seat, way, info, turnedDown(way) ? asFaceDown(up) : spellBy(up, way));
+  return partsOfWay(state, lib, seat, way, info, castAs(state, lib, card, face, way));
 }
 
 /** "Sacrifice a creature or pay 3 life", and a rule in force bars every one of them (CR 101.2, 601.2h): why, or null. */
@@ -1911,7 +1924,16 @@ function eitherBarred(state: GameState, lib: CardLibrary, seat: Seat, d: Derived
 /** Why this way of casting the card could not be paid for whatever mana there is, or null (costs.partsProblem). */
 const wayProblem = (state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): string | null =>
   costs.partsProblem(state, lib, seat, { parts: partsNow(state, lib, seat, card, face, info, way) }, face === card.face ? card.id : null)
-  ?? (turnedDown(way) ? null : eitherBarred(state, lib, seat, chars(turnedTo(state, lib, card, face), lib, card.id)));
+  ?? (turnedDown(way) ? null : eitherBarred(state, lib, seat, chars(turnedTo(state, lib, card, face), lib, card.id)))
+  ?? (tooDear(state, lib, seat, castAs(state, lib, card, face, way), info, way) ? TOO_MUCH : null);
+/** Whether it costs too many symbols to be worked out (costs.TOO_MANY), with what the card itself adds; of two halves, each of them. */
+function tooDear(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, info: FaceInfo, way: WayOption['way']): boolean {
+  const halves = way?.cost === 'free' ? null : halfCosts(d.abilities.map((x) => x.ir));
+  const mana = [...(wayCost(way, info.manaCost).mana ?? []), ...ownAdditional(d, !timelyAnyway(state, lib, seat, d)).mana];
+  return (halves ?? [[]]).every((half) => costs.changedMana(state, lib, seat, d, [...mana, ...half], way?.less ?? [], true).length === 0);
+}
+/** (The refusal comes with its fix, "Do it anyway": the card goes on the stack and the players settle the rest.) */
+const TOO_MUCH = 'This costs more mana than the game can work out. Pay for it by hand.';
 
 /** Whether it cannot only because of which cards are in the caster's hand (costs.secretlyShort). */
 const wayShort = (state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): boolean =>
@@ -2163,6 +2185,7 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
     return manas.map((mana) => ({ mana: payableWith(way, mana), parts: [...base.parts, ...own.parts, ...costs.changedParts(state, lib, seat, chars(state, lib, id))] }));
   });
   const [first] = costsOf;
+  if (!first && ways[0]) add(wayProblem(state, lib, seat, card, 'front', info, ways[0].way));
   // A cost that is no mana (CR 118.8, 119.4: life the player does not have) is said by itself: the mana may well be there.
   const life = first ? first.parts.reduce((sum, part) => sum + (part.k === 'life' && typeof part.n === 'number' ? part.n : 0), 0) : 0;
   const short = life > 0 && life > playerOf(state, seat).life;

@@ -24,11 +24,14 @@ export interface KeyLike {
   target?: unknown;
 }
 
+/** A box to tick: it has the focus once clicked, and takes no key but Space. */
+const isTick = (target: unknown): boolean => (target as { type?: string } | null | undefined)?.type === 'checkbox';
+
 /** Whether the key press belongs to something the player is typing in or operating with keys. */
 export function isTyping(target: unknown): boolean {
-  const t = target as { tagName?: string; isContentEditable?: boolean } | null | undefined;
+  const t = target as { tagName?: string; type?: string; isContentEditable?: boolean } | null | undefined;
   const tag = (t?.tagName ?? '').toLowerCase();
-  return tag === 'input' || tag === 'textarea' || tag === 'select' || t?.isContentEditable === true;
+  return (tag === 'input' && !isTick(target)) || tag === 'textarea' || tag === 'select' || t?.isContentEditable === true;
 }
 
 /** The shortcut a key press stands for; null when it is none, or the player is typing. */
@@ -42,6 +45,7 @@ export function shortcutFor(e: KeyLike): Shortcut | null {
   switch (key) {
     case ' ':
     case 'Enter':
+      if (key === ' ' && isTick(e.target)) return null;
       // A focused button or link takes Space and Enter itself.
       return tag === 'button' || tag === 'a' || e.repeat ? null : { do: 'primary' };
     case 'Escape':

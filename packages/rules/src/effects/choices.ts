@@ -18,7 +18,7 @@ import { VILLAINOUS_TITLE } from '../promptTitles.js';
 import { cantBeMadeToSacrifice, countersForbidden, lifeLocked, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
 import { seatWord } from '../turnOrder.js';
-import { apnapOrder, findObject, getObject, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from '../state.js';
+import { apnapOrder, findObject, getObject, opponentsOf, playerOf, howMany, MAX_BATTLEFIELD, tally, zoneList } from '../state.js';
 import { condition } from '../triggers.js';
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
@@ -33,6 +33,7 @@ import { chainText } from '../text/explain.js';
 import { namedWords } from '../ownWords.js';
 import { bareVerb } from '../text/explainBecome.js';
 import { holdsSecret } from '../hidden.js';
+import { doneForAll, loosen, loosenShared, MAX_SWARM_TRIGGERS, noteDone, readyToChoose, refill, single, separate, shownOf, withParts } from '../swarm.js';
 
 /**
  * CR 700.2: modes are chosen as the spell is cast or the ability put on the stack, and are here as
@@ -380,7 +381,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // "Do this only once each turn" (CR 603.2h): kept in the turn's log, for this object of the source,
   // by the id the ability keeps after the source has left (CR 113.7a); a spell has only its own.
   const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
-  if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
+  if (onceKey !== null && doneForAll(state, onceKey, run.st.source, run.st.sourceLki)) return 'next';
   if (step.again !== undefined && zoneList(state, 'graveyard', seat).length < step.again) return 'next';
   // "Put counters on it, or create tokens": with the permanent gone there is nothing to choose (CR 608.2d, 702.123a).
   const lone = step.body.steps.length === 1 ? step.body.steps[0] : undefined;
@@ -423,7 +424,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
     nothingToSpeakOf(run, step.ifYouDo);
     return 'next';
   }
-  if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
+  if (onceKey !== null) noteDone(state, onceKey);
   // "You may discard a card. If you do, ...": what follows happens only when a card really was
   // discarded, a permanent really was sacrificed (CR 118.12, 608.2c): saying yes with nothing to
   // discard does nothing. Other things that may be done are taken as done once chosen.
@@ -450,6 +451,49 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
 }
 
 /**
+ * Up to n of these, chosen by the generator (rng.ts), and said to all. Each token of a swarm is as likely as any
+ * other permanent; one that is drawn is taken out of it (swarm.ts), and the others may be drawn next.
+ */
+export function drawAtRandom(run: Run, from: readonly ObjId[], n: number): ObjId[] {
+  const { state } = run;
+  const able = [...from];
+  const drawn: ObjId[] = [];
+  if (n > MAX_SWARM_TRIGGERS) return drawLots(run, from, n);
+  while (drawn.length < n && able.length > 0) {
+    let at = nextInt(state, tally(able.map((id) => getObject(state, id))));
+    const i = able.findIndex((id) => (at -= howMany(getObject(state, id))) < 0);
+    const id = able[i] as ObjId;
+    const rest = separate(state, id, 1);
+    if (rest === null) able.splice(i, 1); else able[i] = rest;
+    drawn.push(id);
+  }
+  for (const id of drawn) emit(state, 'public', { k: 'note', text: chars(state, run.lib, id).name + ' is chosen at random.', chance: true });
+  return drawn;
+}
+
+/** So many at once: how many come out of each swarm is drawn, and those go on together as one. Past MAX_DRAWS a swarm gives its share, and only the rest is drawn. */
+function drawLots(run: Run, from: readonly ObjId[], n: number): ObjId[] {
+  const { state } = run;
+  const has = from.map((id) => howMany(getObject(state, id)));
+  const all = has.reduce((a, b) => a + b, 0);
+  const wanted = Math.min(n, all);
+  const sure = Math.max(0, wanted - MAX_DRAWS);
+  const gets = has.map((x) => Math.floor((x / all) * sure));
+  let left = all - gets.reduce((a, b) => a + b, 0);
+  for (let k = all - left; k < wanted; k++, left--) {
+    let at = nextInt(state, left);
+    const i = has.findIndex((x, j) => (at -= x - (gets[j] as number)) < 0);
+    gets[i] = (gets[i] as number) + 1;
+  }
+  const drawn = from.filter((_id, i) => (gets[i] as number) > 0);
+  from.forEach((id, i) => { if ((gets[i] as number) > 0) separate(state, id, gets[i] as number); });
+  emit(state, 'public', { k: 'note', text: wanted + ' are chosen at random.', chance: true });
+  return drawn;
+}
+/** The most draws of the generator for one choice. */
+const MAX_DRAWS = 10_000;
+
+/**
  * "Choose an opponent", "choose a player" (CR 608.2d): the controller chooses among the players
  * still in the game (CR 800.4a), and the choice becomes "that player" for the rest of the effect
  * and for anything it sets up (the 'player' binding travels with reflexive and delayed triggers).
@@ -470,7 +514,8 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
   const most = of === undefined ? undefined : seats.filter((s) => condition(state, run.lib, { c: 'compare', a: of, cmp: '>=', b: { othersMost: of } }, { controller: run.you, source: run.self, that: s }) === true);
   const options = most ?? (step.mostLife ? seats.filter((s) => state.players[s]?.life === top) : step.notAttacked ? seats.filter(spared) : seats);
   const what = step.from === 'opponent' ? 'an opponent' : 'a player';
-  if (step.random && options.length > 1) options.splice(0, options.length, options[nextInt(state, options.length)] as Seat);
+  const chance = step.random === true && options.length > 1;
+  if (chance) options.splice(0, options.length, options[nextInt(state, options.length)] as Seat);
   if (!answers && options.length > 1) {
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.obj.id, title: 'choosing ' + what,
@@ -485,7 +530,7 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
     // "The last chosen player" in another ability of the same permanent (CR 607.2d).
     const from = run.self === null ? undefined : state.objects[run.self];
     if (from?.zone === 'battlefield' && (step.kept || JSON.stringify(chars(state, run.lib, from.id).abilities.map((a) => a.ir)).includes('"attackingChosen"'))) writeChosen(from, { ...keptChoice(from), player: chosen });
-    emit(state, 'public', { k: 'chosen', seat: run.you, player: chosen });
+    emit(state, 'public', { k: 'chosen', seat: run.you, player: chosen, ...(chance ? { chance: true as const } : {}) });
   }
   return 'next';
 }
@@ -581,7 +626,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   }
   const hand = step.filter.zone === 'hand';
   const zone = step.filter.zone ?? 'battlefield';
-  const scr: { yard?: Seat } = typeof memo.scr === 'object' && memo.scr !== null && !Array.isArray(memo.scr) ? (memo.scr as { yard?: Seat }) : {};
+  const scr: { yard?: Seat; lot?: ObjId[]; lotOf?: number } = typeof memo.scr === 'object' && memo.scr !== null && !Array.isArray(memo.scr) ? (memo.scr as { yard?: Seat; lot?: ObjId[]; lotOf?: number }) : {};
   let from = choiceAmong(run, step, seat, memo.q[1]);
   if (step.any && zone === 'graveyard' && step.filter.controller === undefined) {
     // "from a graveyard": the cards of one graveyard (CR 404.2), named first when several hold cards that fit.
@@ -601,17 +646,28 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     from = from.filter((id) => getObject(state, id).owner === yard);
   }
   if (taken.length > 0) from = from.filter((id) => !taken.includes(id));
+  // One out of a swarm is one permanent chosen (swarm.ts); the part of it nobody is asked about is held in the memo.
+  let lot = answers ? (scr.lot ?? []).filter((id) => from.includes(id)) : [];
+  if (!answers && zone === 'battlefield' && !step.differentNames && from.some((id) => howMany(getObject(state, id)) > 1)) {
+    const divide = (): void => {
+      if (step.upTo) loosenShared(state, [from], shownOf(n));
+      else if (!step.random) lot = readyToChoose(state, from, n);
+    };
+    // "Choose one of them": what comes off one of them is one of them too.
+    if (step.among) memo.them = withParts(state, memo.them, divide); else divide();
+    from = choiceAmong(run, step, seat, memo.q[1]).filter((id) => !taken.includes(id));
+    if (lot.length > 0) memo.scr = { ...scr, lot, lotOf: tally(lot.map((id) => getObject(state, id))) };
+  }
+  if (answers && scr.lotOf) lot = refill(state, scr.lot ?? [], scr.lotOf, from, chosenOf(answers, 0));
+  from = from.filter((id) => !lot.includes(id));
+  const left = n - tally(lot.map((id) => getObject(state, id)));
   // "At random": the generator chooses (rng.ts), and nobody is asked.
   if (step.random) {
-    const left = [...from];
-    const drawn: ObjId[] = [];
-    while (drawn.length < n && left.length > 0) drawn.push(left.splice(nextInt(state, left.length), 1)[0] as ObjId);
-    for (const id of drawn) emit(state, 'public', { k: 'note', text: chars(state, lib, id).name + ' is chosen at random.' });
-    memo.them = drawn;
+    memo.them = [...lot, ...drawAtRandom(run, from, left)];
     return 'next';
   }
   const byName = (ids: readonly ObjId[]): ObjId[] => firstOfEachName(ids, (id) => { const d = chars(state, lib, id); const by = step.differentNames; return by === undefined || by === true ? d.name : String(d[by] ?? 0); });
-  const max = Math.min(n, step.differentNames ? byName(from).length : from.length);
+  const max = Math.min(left, step.differentNames ? byName(from).length : tally(from.map((id) => getObject(state, id))));
   const min = step.upTo ? 0 : max;
   // "With total mana value 4 or less": the sum is the limit (CR 608.2d); one the engine cannot work out is nobody's to guess.
   const most = step.atMost ? quantity(run, step.atMost.n) : null;
@@ -647,10 +703,11 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     }));
   }
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id));
-  if (chosen.length < min) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))];
-  if (step.differentNames) chosen = byName(chosen);
+  // (What a fix took away meanwhile is made up for, out of a swarm with no more than is missing.)
+  if (chosen.length < min) chosen = step.differentNames ? [...chosen, ...from.filter((id) => !chosen.includes(id))] : refill(state, chosen, min, from, []);
+  if (step.differentNames) { chosen = byName(chosen); for (const id of chosen) single(state, id); }
   if (limit && totalProblem(limit, limit.values, chosen) !== null) chosen = [];
-  memo.them = chosen.slice(0, answers || !step.upTo ? max : 0);
+  memo.them = [...lot, ...chosen.slice(0, answers || !step.upTo ? max : 0)];
   settleOrder(run, max, [memo.them]);
   return 'next';
 }
@@ -726,13 +783,15 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
   const { state, lib, memo } = run;
   const seats = players(run, step.who, step.whoRef);
   if (step.filter.zone === 'hand') return chooseFromHands(run, step, seats, n, answers);
-  const picked: ObjId[][] = Array.isArray(memo.scr) ? (memo.scr as ObjId[][]).map((x) => [...x]) : [];
+  // lot: what the player who is asked has chosen already, the part of a swarm nobody is asked about (swarm.ts).
+  const held = memo.scr as { picked: ObjId[][]; lot: ObjId[]; lotOf?: number } | null;
+  const picked: ObjId[][] = answers ? (held?.picked ?? []).map((x) => [...x]) : [];
+  const size = (ids: readonly ObjId[]): number => tally(ids.map((id) => getObject(state, id)));
   // "A card from each graveyard": of a graveyard, the cards that lie there (CR 404.2).
   const yard = step.filter.zone === 'graveyard';
   const theirs = (seat: Seat, f: ObjectFilter): Derived[] => allChars(state, lib, yard ? 'graveyard' : 'battlefield')
     .filter((d) => (yard ? d.owner : d.controller) === seat && matchesObjectFilter(state, { ...f, controller: 'any' }, d, seat, run.self, filterEnv(run)));
   const options = (seat: Seat): ObjId[] => { const all = theirs(seat, step.filter); return ofGreatest(all, step.greatest, step.greatestOf ? theirs(seat, step.greatestOf) : all).map((d) => d.id); };
-  const min = (from: readonly ObjId[]): number => (step.upTo ? 0 : Math.min(n, from.length));
   // "Any number of creatures they control with total power 4 or less" (CR 608.2d): each player's own total.
   const most = step.atMost ? quantity(run, step.atMost.n) : null;
   if (step.atMost && most === null) { memo.them = []; return MANUAL('Choose within the total the card says (the engine could not work it out).'); }
@@ -745,36 +804,42 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
   };
   if (answers) {
     const seat = seats[picked.length];
-    const from = seat === undefined ? [] : options(seat);
-    let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, n);
-    if (chosen.length < min(from)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, min(from));
+    const all = seat === undefined ? [] : options(seat);
+    const lot = refill(state, held?.lot ?? [], held?.lotOf ?? 0, all, chosenOf(answers, 0));
+    const from = all.filter((id) => !lot.includes(id));
+    const asked = n - size(lot);
+    const least = step.upTo ? 0 : Math.min(asked, size(from));
+    let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, asked);
+    if (chosen.length < least) chosen = refill(state, chosen, least, from, []);
     const limit = limitOf(from);
     if (limit && totalProblem(limit, limit.values, chosen) !== null) chosen = fitting(from, limit);
-    picked.push(chosen);
+    picked.push([...lot, ...chosen]);
   }
   for (;;) {
     const seat = seats[picked.length];
     if (seat === undefined) break;
-    const from = options(seat);
+    // One out of a swarm is one permanent chosen, not all of it (swarm.ts). An answer that names one takes it out itself.
+    const all = options(seat);
     // Nothing to decide: nothing fits, or everything that fits must be chosen (CR 609.3).
-    if (n <= 0 || from.length === 0 || (!step.upTo && from.length <= n)) { picked.push(n <= 0 ? [] : from); continue; }
+    if (n <= 0 || all.length === 0 || (!step.upTo && size(all) <= n)) { picked.push(n <= 0 ? [] : all); continue; }
+    let lot: ObjId[] = [];
+    if (step.upTo && !yard) loosenShared(state, [all], shownOf(n));
+    else if (!yard && !step.random) lot = readyToChoose(state, all, n);
+    const from = options(seat).filter((id) => !lot.includes(id));
+    const asked = n - size(lot);
     if (step.random) {
-      const left = [...from];
-      const drawn: ObjId[] = [];
-      while (drawn.length < n && left.length > 0) drawn.push(left.splice(nextInt(state, left.length), 1)[0] as ObjId);
-      for (const id of drawn) emit(state, 'public', { k: 'note', text: chars(state, lib, id).name + ' is chosen at random.' });
-      picked.push(drawn);
+      picked.push([...lot, ...drawAtRandom(run, from, asked)]);
       continue;
     }
-    memo.scr = picked;
-    const max = Math.min(n, from.length);
+    memo.scr = { picked, lot, lotOf: size(lot) };
+    const max = Math.min(asked, from.length);
     const limit = limitOf(from);
     // "... and sacrifices the rest": the question says that it is about what stays.
-    const kept = memo.q.some((s) => s.op === 'playerSacrifices' && s.rest === true) ? ' to keep' : purpose(run, n > 1, from, step.by === 'you' ? run.you : seat);
+    const kept = memo.q.some((s) => s.op === 'playerSacrifices' && s.rest === true) ? ' to keep' : purpose(run, asked > 1, from, step.by === 'you' ? run.you : seat);
     return askFor(run, makePrompt(state, {
       seat: step.by === 'you' ? run.you : seat, for: run.obj.id, title: kept === ' to keep' ? 'choosing what is kept' : 'choosing for an effect',
-      body: { k: 'chooseObjects', from, min: min(from), max, ...(limit ? { atMost: limit } : {}),
-        text: limit ? 'Choose any number of these with total ' + (limit.stat === 'manaValue' ? 'mana value' : limit.stat) + ' ' + limit.n + ' or less' + kept + '.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (n === 1 ? 'one of these' : n + ' of these') + kept + '.' },
+      body: { k: 'chooseObjects', from, min: step.upTo ? 0 : max, max, ...(limit ? { atMost: limit } : {}),
+        text: limit ? 'Choose any number of these with total ' + (limit.stat === 'manaValue' ? 'mana value' : limit.stat) + ' ' + limit.n + ' or less' + kept + '.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (asked === 1 ? 'one of these' : asked + ' of these') + kept + '.' },
       default: { k: 'chooseObjects', objs: limit ? fitting(from, limit) : step.upTo && kept !== ' to keep' ? [] : from.slice(0, max) },
     }));
   }
@@ -801,12 +866,16 @@ function choosesOfEachKind(run: Run, step: Extract<StepIR, { op: 'chooses' }>, k
     const asked = open.filter((x) => x.from.length > 1);
     done.push(open.map((x) => {
       const chosen = x.from.length > 1 ? chosenOf(answers, asked.indexOf(x))[0] : undefined;
-      return chosen !== undefined && x.from.includes(chosen) ? chosen : x.from[0] as ObjId;
+      const one = chosen !== undefined && x.from.includes(chosen) ? chosen : x.from[0] as ObjId;
+      single(state, one);
+      return one;
     }));
   }
   for (;;) {
     const seat = seats[done.length];
     if (seat === undefined) break;
+    // One of a swarm is kept, not all of it (swarm.ts).
+    loosen(state, offers(seat).flatMap((x) => x.from), 1);
     const open = offers(seat);
     const asked = open.filter((x) => x.from.length > 1);
     if (asked.length === 0) { done.push(open.map((x) => x.from[0] as ObjId)); continue; }

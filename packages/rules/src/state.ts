@@ -234,6 +234,8 @@ export interface Derived {
   faceDown: boolean;
   counters: Record<string, number>;
   damage: number;
+  /** GameObject.many. */
+  many?: number;
   attachedTo: Target | null;
   /** True when two effects in one layer may depend on each other (CR 613.8): show "check this". */
   partial: boolean;
@@ -308,6 +310,8 @@ export interface GameObject {
   dealt?: 'any' | 'combat';
   /** For kind 'token'. null otherwise. */
   tokenDef: TokenDef | null;
+  /** One token that stands for this many alike, 2 or more (swarm.ts). Absent: it is one. */
+  many?: number;
   owner: Seat;
   /** Meaningful on the battlefield and the stack (CR 108.4); elsewhere it equals owner. */
   controller: Seat;
@@ -1143,9 +1147,9 @@ export interface TurnLog {
 /** What can be asked of the turn before. */
 export type LastTurnThing = 'spell' | 'lifeLost' | 'cardDrawn' | 'creatureEntered' | 'noncombatDamage';
 /** The part of a turn's log kept for one turn more. */
-export type LastTurn = Pick<TurnLog, 'spells' | 'lifeLost' | 'cardsDrawn' | 'noncombatTaken'> & { /** The creatures that entered, and under whose control. */ came?: { id: ObjId; seat: Seat }[] };
+export type LastTurn = Pick<TurnLog, 'spells' | 'lifeLost' | 'cardsDrawn' | 'noncombatTaken'> & { /** The creatures that entered, and under whose control. */ came?: { id: ObjId; seat: Seat; /** GameObject.many. */ many?: number }[] };
 /** The creatures that entered this turn, and under whose control (CR 603.6a). */
-const cameOf = (log: TurnLog): { id: ObjId; seat: Seat }[] => (log.asEntered ?? []).filter((d) => d.types.includes('creature')).map((d) => ({ id: d.id, seat: d.controller }));
+const cameOf = (log: TurnLog): NonNullable<LastTurn['came']> => (log.asEntered ?? []).filter((d) => d.types.includes('creature')).map((d) => ({ id: d.id, seat: d.controller, ...(d.many === undefined ? {} : { many: d.many }) }));
 
 /** The log of the turn being played, started when asked for the first time in that turn. */
 export function turnLog(state: GameState): TurnLog {
@@ -1180,10 +1184,17 @@ export function readTurnLog(state: GameState): TurnLog | null {
   return have && have.turn === state.turn.number ? have : null;
 }
 
-/** How many of these names are the one most of them are (CR 201.2; an object without a name shares it with nothing, 201.2b). */
-export function mostOfAName(names: readonly string[]): number {
+/** How many permanents an object is: more than one for a swarm of tokens (swarm.ts). */
+export const howMany = (d: { many?: number } | null | undefined): number => d?.many ?? 1;
+/** How many permanents these are together, kept to what is exact. Whatever counts permanents counts with this, not with length. */
+export const tally = (found: readonly { many?: number }[]): number => Math.min(Number.MAX_SAFE_INTEGER, found.reduce((n, d) => n + howMany(d), 0));
+/** A life total after gaining this much: no further than it is exact, or losing 1 of it would change nothing. */
+export const lifeAfter = (life: number, gain: number): number => Math.min(Number.MAX_SAFE_INTEGER, life + gain);
+
+/** How many of these are of the one name most of them have (CR 201.2; an object without a name shares it with nothing, 201.2b). */
+export function mostOfAName(all: readonly { name: string; many?: number }[]): number {
   const by = new Map<string, number>();
-  for (const name of names) if (name !== '') by.set(name, (by.get(name) ?? 0) + 1);
+  for (const d of all) if (d.name !== '') by.set(d.name, (by.get(d.name) ?? 0) + howMany(d));
   return Math.max(0, ...by.values());
 }
 
@@ -1215,7 +1226,13 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
   if (what === 'plusOnCreatures') return (log.plusPut ?? []).reduce((n, x) => n + (x.creature && x.by !== null && seats.includes(x.by) ? x.n : 0), 0);
   if (what === 'plusYouPut' || what === 'plusOnYours') return (log.plusPut ?? []).reduce((n, x) => n + (seats.includes(x.on) && (what === 'plusOnYours' || (x.creature && x.by === x.on)) ? x.n : 0), 0);
   // Each creature once, for who attacked with it (CR 508.1): the controller it had then; where that was not kept, the player whose turn it is.
-  if (what === 'creatureAttacked') return log.attacked.filter((id) => { const as = (log.asAttacked ?? []).filter((d) => d.id === id); return as.length === 0 ? seats.includes(state.turn.active) : as.some((d) => seats.includes(d.controller)); }).length;
+  if (what === 'creatureAttacked') return log.attacked.reduce((n, id) => {
+    const as = (log.asAttacked ?? []).filter((d) => d.id === id);
+    const theirs = as.filter((d) => seats.includes(d.controller));
+    // A stack counts for each of its tokens, as it attacked (swarm.ts).
+    if (as.length > 0) return n + Math.max(0, ...theirs.map(howMany));
+    return seats.includes(state.turn.active) ? n + howMany(findObject(state, id)) : n;
+  }, 0);
   if (what === 'playersAttacked') return seats.reduce((n, s) => n + (log.playersAttacked?.[s]?.length ?? 0), 0);
   if (what === 'instantSorcerySpell') return seats.reduce((n, s) => n + (log.instantSorcerySpells?.[s] ?? 0), 0);
   if (what === 'cardLeftGraveyard') return seats.reduce((n, s) => n + (log.leftGraveyard?.[s] ?? 0), 0);
@@ -1243,7 +1260,9 @@ function happenedCount(state: GameState, what: import('./ir.js').Happening, seat
 /** What happened during the turn before this one, for one player or the most among the players asked: "a player cast two or more spells last turn" is one of them. */
 export function happenedLastTurn(state: GameState, what: LastTurnThing, who: 'you' | 'opponent' | 'aPlayer', you: Seat, butNot: ObjId | null = null): number {
   const log = lastTurnLog(state);
-  if (what === 'creatureEntered') return (log?.came ?? []).filter((x) => x.id !== butNot && (who === 'aPlayer' || (x.seat === you) === (who === 'you'))).length;
+  if (what === 'creatureEntered') return (log?.came ?? []).filter((x) => who === 'aPlayer' || (x.seat === you) === (who === 'you'))
+    // The others of butNot's own stack still count.
+    .reduce((n, x) => n + howMany(x) - (x.id === butNot ? 1 : 0), 0);
   const list = (what === 'spell' ? log?.spells : what === 'lifeLost' ? log?.lifeLost : what === 'noncombatDamage' ? log?.noncombatTaken : log?.cardsDrawn) ?? [];
   return who === 'you' ? list[you] ?? 0 : Math.max(0, ...list.filter((_, s) => who === 'aPlayer' || s !== you));
 }
@@ -1631,6 +1650,8 @@ export interface PendingTrigger {
   sourceLki: Derived | null;
   /** The triggered ability. null for a built-in rule trigger and for a manual one. */
   ability: AbilityIR | null;
+  /** It triggered so many times: one object on the stack stands for all of them (piles.ts). Absent: once. */
+  many?: number;
   abilityIndex: number | null;
   /** The id of the DelayedTrigger that fired, if any. */
   delayed: string | null;
@@ -1705,6 +1726,8 @@ export interface MoveRequest {
   enterPaid?: true;
   /** What the controller of the object answered so far about the order of the replacement effects on this move (CR 616.1; replace.ts). */
   replPicks?: number[];
+  /** The rest of a swarm of which as many as "once each turn" effects may save leave one by one: none of those is for these (zones.ts). */
+  pastLimits?: true;
   /** The replacement effects of permanents that leave in the same event, and of what is attached to one of them (on; onPlayer: the player the source was attached to): they still apply to it, however the moves are carried out one by one (CR 614.4; zones.ts moveObjects). */
   wereThere?: { key: string; source: ObjId; controller: Seat; name: string; rep: ReplacementIR; on?: ObjId; onPlayer?: Seat }[];
   /** A replacement effect of this permanent is why the object goes to exile, and its card speaks of what it exiled (CR 607.2a; linked.ts). */
@@ -1875,6 +1898,78 @@ export interface CastInProgress {
 
 export interface GameResult { winners: Seat[]; draw: boolean }
 
+/** One action played by hand in this step, as the loop shortcut remembers it (loops.ts). */
+export interface LoopEntry {
+  seat: Seat;
+  /** What was done, without ids: the same for the same action in another round. */
+  key: string;
+  /** The action with its objects described, to be played again. */
+  act: Json;
+  /** What was on the stack before it, and who controlled the top of it. */
+  stack: string;
+  top: Seat | null;
+  /** The table after it, as counts (JSON in a string, which copies for nothing). */
+  board: string;
+  /** Public log lines of what it put on the stack. */
+  said: string[];
+}
+
+/** An agreed loop: done of times rounds are played. respond: after those, on to the next priority of one of those seats. */
+/** played: rounds played one by one since the last that were only counted. */
+export interface LoopRun { times: number; done: number; played?: number; owner: Seat; delta: Record<string, number>; round: LoopEntry[]; respond?: Seat[]; /** What waits on the stack resolves first. */ settle?: true; /** A loop that goes on by itself (CR 104.4b): while it is played no setting passes for anybody, or it would run on. */ hold?: true }
+
+/** The memory of the loop shortcut (loops.ts, CR 733.2); of one step only. */
+export interface LoopTrack {
+  place: string;
+  entries: LoopEntry[];
+  /** The last period actions were one round of a loop played for the third time; delta: what a round changes. */
+  found?: { id: string; seat: Seat; period: number; delta: Record<string, number>; /** Nobody chooses to go on with it, and nothing in it comes to an end (CR 104.4b). */ endless?: true; /** The rounds played did not compare, so this one was tried on a copy: what waits on the stack resolves first, and then this is the round to repeat. */ round?: LoopEntry[] };
+  /** Trials since the last thing anybody did found no loop: passing does not change that. */
+  tried?: true;
+  /** What the others are being asked to agree to. */
+  proposal?: { seat: Seat; times: number; /** Of a loop that never ends: the round to play for one who stops it later. */ endless?: { delta: Record<string, number>; round: LoopEntry[] } };
+  /** Agreed on, or somebody wants to respond: the engine is carrying it out. */
+  run?: LoopRun;
+  /** Who wants to respond, until they have acted: no setting passes for them. */
+  ask?: Seat[];
+  /** Who said they can stop a loop that never ends: they get each chance to while it goes on, and everyone is asked again after three rounds in which nobody did. */
+  stops?: Seat[];
+  /** While a loop that goes on by itself is played: no setting passes for anybody. */
+  hold?: true;
+}
+
+/** The most permanents the engine makes tokens for: every one is read for each action, and sent in each view. */
+export const MAX_BATTLEFIELD = 1000;
+/** The most mana a loop or a count of permanents fills a pool with: each is a thing of its own, which every view carries. */
+export const MAX_POOL = 1000;
+
+/** A pile of triggers of which one has resolved (piles.ts). */
+export interface PileMark {
+  /** What is left of the pile, and how many things were on the stack beneath it. */
+  id: ObjId;
+  base: number;
+  /** The time stamp at which the first of it resolved: tokens as new as that came of it. */
+  since: number;
+  /** One of it resolved since the last time anybody looked. */
+  fresh: boolean;
+  /** The others follow by themselves. */
+  busy?: true;
+  /** What was answered on the way: who, which question, what; and which of them this round has used. */
+  answers: { seat: Seat; q: string; a: Json }[];
+  used: number[];
+  /** What one of them changes; how many followed; how many of those since the last that were counted; when to try counting again. */
+  delta?: Record<string, number>;
+  /** Chance or hidden cards came into it: it is played, never counted. */
+  chance?: true;
+  done?: number;
+  played?: number;
+  /** How many passes and answers the one that is being played has taken. */
+  long?: number;
+  wait?: number;
+  back?: number;
+  name?: string;
+}
+
 export interface GameState {
   /** Bumps once for every applied action. Clients send it back with each action (stale-click guard). */
   v: number;
@@ -1904,6 +1999,11 @@ export interface GameState {
   playerRules?: PlayerRuleEffect[];
   /** The last "wins the game" or "loses the game" effect the table was asked about, kept so that a fix can take it back; absent when none. */
   verdict?: GameVerdict;
+  /** What was done in this step, for noticing and repeating loops (loops.ts); absent when there is nothing to remember. */
+  loops?: LoopTrack;
+  /** Piles of triggers that are resolving, the innermost last (piles.ts); pileRun: the engine is in the middle of it. */
+  piles?: PileMark[];
+  pileRun?: true;
   /** Whether it is day or night (CR 732.1; dayNight.ts); absent while it is neither. */
   dayNight?: 'day' | 'night';
   /** Who has the initiative (CR 727.1; dungeons.ts); absent while nobody does. */
@@ -2315,6 +2415,11 @@ export function invariants(state: GameState, lib?: CardLibrary): string[] {
       if (!Object.hasOwn(state.objects, t.obj)) say(what + ' names missing object ' + t.obj);
     } else if (!seatOk(t.player)) say(what + ' names seat ' + t.player + ' out of range');
   };
+
+  // Swarms (swarm.ts).
+  for (const o of Object.values(state.objects)) {
+    if (o.many !== undefined && (!Number.isInteger(o.many) || o.many < 2 || (o.zone === 'stack' ? o.stack?.kind !== 'triggered' : o.kind !== 'token' || (o.zone !== 'battlefield' && o.zone !== 'phased')))) say('object ' + o.id + ' in ' + o.zone + ' stands for ' + o.many);
+  }
 
   // Players.
   if (!Number.isInteger(state.seats) || state.seats < 2 || state.seats > 4) say('seats is ' + state.seats + ', not 2..4');

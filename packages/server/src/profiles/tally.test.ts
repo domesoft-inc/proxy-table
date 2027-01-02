@@ -8,7 +8,7 @@ import { decidedByHand, finalTally, newTally, tallyEvents, tallyView, type Tally
 
 const NAMES = ['Ann', 'Bob', 'Cam'];
 
-interface Perm { id: string; seat: number; name?: string; types?: string[]; subs?: string[]; pt?: [number, number]; token?: boolean; commander?: boolean; counters?: Record<string, number>; on?: string; keywords?: string[]; owner?: number }
+interface Perm { id: string; seat: number; name?: string; types?: string[]; subs?: string[]; pt?: [number, number]; token?: boolean; many?: number; commander?: boolean; counters?: Record<string, number>; on?: string; keywords?: string[]; owner?: number }
 
 /** A table told of by hand: what happened, then how it looks. */
 class Table {
@@ -38,7 +38,7 @@ class Table {
     tallyView(this.t, {
       players: this.life.map((life, seat) => ({ seat, life, handCount: this.hands[seat], libraryCount: 80, status: this.status[seat], commanderDamage: seat === 1 && this.commander ? { boss: this.commander } : {}, poison: seat === 1 ? this.poison : 0, ...(this.monarch === seat ? { monarch: true } : {}) })),
       battlefield: this.field.map((p) => ({
-        id: p.id, kind: p.token ? 'token' : 'card', controller: p.seat, owner: p.owner ?? p.seat, counters: p.counters ?? {},
+        id: p.id, kind: p.token ? 'token' : 'card', ...(p.many ? { many: p.many } : {}), controller: p.seat, owner: p.owner ?? p.seat, counters: p.counters ?? {},
         rules: { name: p.name ?? p.id, types: p.types ?? ['creature'], subtypes: p.subs ?? [], supertypes: [], colors: [], pt: p.pt ?? null, commander: p.commander ?? false, keywords: p.keywords ?? [], attachedTo: p.on ? { obj: p.on } : null },
       })),
       exile: [], graveyards: this.life.map(() => []), stack: [], revealed: [], waiting: [{ seat: this.waiting, what: '' }], turn: { number: this.turn, active: 0, ...extra },
@@ -123,6 +123,26 @@ describe('advanced statistics of a game told by hand', () => {
     const [ann, bob] = g.end();
     expect(ann!.values).toMatchObject({ attackTurns: 1, mostAttackers: 3, unblocked: 2, blocked: 1, mostBlockersOnOne: 2, attackersLost: 1, cleanCombats: 0, attackSuccess: 67, bestCombat: 7, powerSent: 7, favoriteTarget: 'Bob', strongestAttacker: { name: 'a', n: 4 }, firstAttack: 1 });
     expect(bob!.values).toMatchObject({ timesAttacked: 3, mostFaced: 3, blockersLost: 1, firstBlock: 1, noCombatDamage: false, attackTurns: 0 });
+  });
+
+  it('counts each token of a stack, as if they stood apart (rules/src/swarm.ts)', () => {
+    const play = (stacked: boolean): Record<string, unknown> => {
+      const ids = stacked ? ['imps'] : ['imp1', 'imp2', 'imp3', 'imp4'];
+      const t = new Table().next(0);
+      const many = stacked ? { many: 4 } : {};
+      t.does(...ids.map((obj) => ({ k: 'created', obj, controller: 0, zone: 'battlefield', ...many })));
+      t.put(...ids.map((id) => ({ id, seat: 0, name: 'Imp', pt: [1, 1] as [number, number], token: true, ...many })));
+      t.step('beginCombat').does(...ids.map((obj) => ({ k: 'attack', obj, target: { player: 1 }, ...many })));
+      t.step('combatDamage').does(...ids.map((src) => ({ k: 'damage', src, to: { player: 1 }, n: stacked ? 4 : 1, combat: true, commander: null, ...(stacked ? { shares: [[1, 4]] } : {}) })));
+      t.does(...(stacked ? [{ k: 'life', seat: 0, delta: 4, cause: 'gain', shares: [[1, 4]] }] : ids.map(() => ({ k: 'life', seat: 0, delta: 1, cause: 'gain' }))));
+      t.does(...(stacked ? [{ k: 'trigger', obj: 'a', controller: 0, many: 4 }] : ids.map((id) => ({ k: 'trigger', obj: 'a' + id, controller: 0 }))));
+      t.does(...ids.map((obj) => ({ k: 'counters', on: { obj }, kind: '+1/+1', delta: 1, by: 0, ...many })));
+      t.next(1);
+      const s = t.t.seats[0]!;
+      return { n: s.n, tokens: s.tokens, hits: s.hits, dealt: s.dealt, made: s.attacksMade, different: Object.values(s.attackers).reduce((a, b) => a + b, 0), hit: s.attacksHit, cards: s.cards, named: s.named, versus: s.versus, taken: t.t.seats[1]!.n };
+    };
+    expect(play(true)).toEqual(play(false));
+    expect(play(true)).toMatchObject({ tokens: 4, hits: 4, dealt: 4, made: 4, different: 4, hit: 4, n: { mostTokens: 4, mostAttackers: 4, triggers: 4, timesGained: 4, biggestGain: 1, plusCounters: 4, unblocked: 4 }, taken: { biggestHitTaken: 1, timesAttacked: 4 } });
   });
 
   it('counts an attack turn once, each turn', () => {

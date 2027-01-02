@@ -53,6 +53,37 @@ describe('giving up what is being made', () => {
   });
 });
 
+describe('a worker with nothing to do', () => {
+  it('is ended after a while, which frees its memory, and never while something is being made', async () => {
+    vi.useFakeTimers();
+    try {
+      const workers = fakeWorkers();
+      const build = createBuilder({ onPage: false });
+      const [first, second] = [build(DRAW), build(SMUG)];
+      workers[0]!.onmessage!({ data: { id: 1, made: null } });
+      await first;
+      vi.advanceTimersByTime(IDLE_MS * 3);
+      expect(workers[0]!.terminated).toBe(false);
+      workers[0]!.onmessage!({ data: { id: 2, made: null } });
+      await second;
+      vi.advanceTimersByTime(IDLE_MS - 1);
+      // Asked again just in time: the wait starts over once that is made.
+      const third = build(DRAW);
+      vi.advanceTimersByTime(IDLE_MS);
+      expect(workers).toHaveLength(1);
+      expect(workers[0]!.terminated).toBe(false);
+      workers[0]!.onmessage!({ data: { id: 3, made: null } });
+      await third;
+      vi.advanceTimersByTime(IDLE_MS);
+      expect(workers[0]!.terminated).toBe(true);
+      void build(DRAW);
+      expect(workers).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('a worker that does not work', () => {
   it('leaves nothing unanswered: the page makes what was asked, and what is asked later', async () => {
     const workers = fakeWorkers();
@@ -64,6 +95,27 @@ describe('a worker that does not work', () => {
     expect(workers[0]!.terminated).toBe(true);
     expect(await build(DRAW)).not.toBeNull();
     expect(workers).toHaveLength(1);
+  });
+
+  it('is tried once more where workers have worked before, and given up when that fails too', async () => {
+    const workers = fakeWorkers();
+    const build = createBuilder({ onPage: false });
+    const first = build(DRAW);
+    workers[0]!.onmessage!({ data: { id: 1, made: null } });
+    await first;
+    // The one after it does not start: what was asked for goes to a third.
+    const second = build(SMUG);
+    workers[0]!.onerror!({ message: 'gone' });
+    expect(workers).toHaveLength(2);
+    const made = render(SMUG)!;
+    workers[1]!.onmessage!({ data: { id: 3, made } });
+    expect(await second).toBe(made);
+    const third = build(DRAW);
+    workers[1]!.onerror!({ message: 'gone' });
+    workers[2]!.onerror!({ message: 'gone' });
+    expect(await third).toBeNull();
+    expect(await build(DRAW)).toBeNull();
+    expect(workers).toHaveLength(3);
   });
 
   it('makes nothing on the page for one who would rather go without', async () => {

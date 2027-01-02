@@ -6,6 +6,7 @@
 //  - an explicit reveal or look (GameObject.revealedTo, CR 701.20) shows an object to those seats;
 //  - a spectator (seat null, or a seat number that is not at the table) sees only public things.
 // A hidden object never appears at all, not even by id: counts stand in for it.
+import { whileAsking } from './asking.js';
 import { openPrompts } from './agenda.js';
 import { hasBlessing, hasStory } from './blessing.js';
 import { emblemText, emblemsOf } from './emblems.js';
@@ -13,7 +14,7 @@ import { DUNGEONS, initiativeOf } from './dungeons.js';
 import { monarchOf } from './monarch.js';
 import { namedWords, ownWords } from './ownWords.js';
 import { loseStoppedBy } from './playerRules.js';
-import { charsOnBoard, withOneBoard } from './rules.js';
+import { charsOnBoard } from './rules.js';
 import { chosenOf, hasChoice } from './chosen.js';
 import { isCopying } from './copyValues.js';
 import { clone } from './clone.js';
@@ -27,6 +28,7 @@ import type { Confidence } from './ir.js';
 import { SEEN_MARKS, minConfidence } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
 import { findDef, printedValues } from './library.js';
+import { loopOffer } from './loops.js';
 import type { CombatState, GameObject, GameState, MergedPart, ObjId, Seat, Target } from './state.js';
 import { commanderKeys } from './merged.js';
 import { partAlone } from './library.js';
@@ -209,8 +211,8 @@ function keptAlive(state: GameState, lib: CardLibrary, p: GameState['players'][n
   return by === null ? {} : { keptAliveBy: by };
 }
 
-/** Looking changes nothing, so the board is worked out once for the whole view (rules.withOneBoard). */
-export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => withOneBoard(state, lib, () => viewOf(state, lib, seat));
+// A view only looks: what it asks about a permanent more than once is worked out once (asking.ts).
+export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => whileAsking(state, lib, () => viewNow(state, lib, seat));
 
 function dungeonView(at: NonNullable<GameState['players'][number]['dungeon']>): { name: string; room: string; text: string; next: { name: string; text: string }[] } {
   const rooms = DUNGEONS[at.name];
@@ -219,7 +221,7 @@ function dungeonView(at: NonNullable<GameState['players'][number]['dungeon']>): 
   return { name: at.name, room, text, next: (rooms[at.room]?.to ?? []).map(says) };
 }
 
-const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
+const viewNow: ViewModule['viewFor'] = (state, lib, seat) => {
   const viewer = viewerSeat(state, seat);
   // CR 401.5: "you may look at the top card of your library any time" shows that card to that seat, and to nobody else (castWays.ts).
   const top = [...seenTopCards(state, lib, viewer), ...seenFaceDown(state, lib, viewer)];
@@ -323,6 +325,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       ...(obj.pile ? { under: obj.pile.map((part) => partView(obj, part, known)) } : {}),
       tapped: obj.status.tapped,
       faceDown: obj.status.faceDown,
+      ...(obj.many === undefined ? {} : { many: obj.many }),
       counters: { ...obj.counters },
       ...(obj.protector !== undefined && obj.zone === 'battlefield' ? { protector: obj.protector } : {}),
       // CR 614.12: a choice made as it entered is public for a permanent the viewer may know.
@@ -364,6 +367,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
     }
     return {
       id: obj.id,
+      ...(obj.many === undefined ? {} : { many: obj.many }),
       kind: s.kind,
       controller: obj.controller,
       source,
@@ -417,6 +421,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
   }
 
   const myPrompt = viewer === null ? null : openPrompts(state, viewer)[0] ?? null;
+  const loop = viewer === null ? null : loopOffer(state, viewer);
 
   return {
     v: state.v,
@@ -442,6 +447,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
     combat: combat ? clone(combat) : null,
     myPrompt: myPrompt ? clone(myPrompt) : null,
     waiting: clone(waitingOn(state)),
+    ...(loop ? { loop } : {}),
     myActions,
     readings,
   };

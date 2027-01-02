@@ -10,7 +10,6 @@ import { matchesFilter } from '../mana.js';
 import type { ConditionIR, CostIR, EffectIR, Ref, StepIR } from '../ir.js';
 import { namesObjects } from '../ir.js';
 import type { CardLibrary } from '../library.js';
-import { planPayment } from '../payment.js';
 import { waterbendReduce, waterbenders } from '../convoke.js';
 import { emit } from '../events.js';
 import type { Derived } from '../state.js';
@@ -20,7 +19,8 @@ import { removeFromStack } from '../stack.js';
 import { CAST_MANA, condition } from '../triggers.js';
 import { costText as wholeCost, payQuestion, payText } from '../text/explain.js';
 import type { GameState, ObjId, Seat } from '../state.js';
-import { findObject, getObject, isPlaying, readTurnLog, turnLog, zoneList } from '../state.js';
+import { findObject, getObject, isPlaying, zoneList } from '../state.js';
+import { doneForAll, noteDone } from '../swarm.js';
 import { holdsSecret } from '../hidden.js';
 import { comesOfIt, nothingToSpeakOf } from './choices.js';
 import type { Out, QStep, Run } from './context.js';
@@ -91,16 +91,14 @@ function payNow(run: Run, seat: Seat, cost: CostIR, source: ObjId | null, picked
     }
     return false;
   }
-  const plan = planPayment(state, lib, seat, cost, { x: null, forObj: null });
-  if (plan === null && (cost.mana ?? []).length > 0) return false;
-  const chosen: ObjId[][] = cost.parts.map((part) => {
-    if (part.k === 'removeCounters') return costs.spreadPicks(state, lib, seat, part, source, amounts);
-    if (!namesObjects(part) || part.what.t === 'self') return [];
-    const n = typeof part.n === 'number' ? part.n : 0;
-    if (picked && part === toPick(run, seat, cost, source)?.part) return picked;
-    const from = costs.candidatesFor(state, lib, seat, part, source);
-    return from.slice(0, n);
-  });
+  const asked = picked ? toPick(run, seat, cost, source)?.part : undefined;
+  const given = cost.parts.map((part) => (part.k === 'removeCounters' ? costs.spreadPicks(state, lib, seat, part, source, amounts) : part === asked ? picked : undefined))
+    .map((ids) => (ids?.length === 0 ? undefined : ids));
+  // The mana and the rest of it are not paid with the same things (CR 118.3).
+  const found = costs.payTogether(state, lib, seat, cost, source, { x: null, forObj: null, given });
+  if (found === null) return false;
+  const { plan } = found;
+  const chosen = costs.takeChosen(state, cost.parts.map((_part, i) => given[i] ?? found.chosen[i] ?? []));
   // A card discarded for an opponent's "unless you discard a card" counts as discarded because of their spell or ability:
   // it is what their effect asked for, no cost of one's own. (Decision pending, see the questions issue.)
   const moment = momentOf(run, 'paid');
@@ -344,12 +342,12 @@ export function pay(run: Run, step: Extract<StepIR, { op: 'pay' }>, answers: Ans
   const aimed = step.ofAimed ? aimOf(step.otherwise) : null;
   const seats = aimed ? objectsOf(run, aimed).flatMap((id) => players({ ...run, memo: { ...run.memo, them: [id] } }, 'controllerOfIt')) : players(run, step.who, step.whoRef);
   const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
-  if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
+  if (onceKey !== null && doneForAll(state, onceKey, run.st.source, run.st.sourceLki)) return 'next';
   const paid = (by?: Seat): Out => {
     // "When ~'s echo cost is paid", "whenever you pay ~'s cumulative upkeep" (CR 702.30a, 702.24a).
     const upkeep = step.echo ? 'echoPaid' : typeof step.per === 'object' && 'kind' in step.per && step.per.kind === 'age' ? 'upkeepPaid' : null;
     if (upkeep !== null && run.self !== null) noteActed(state, run.self, upkeep);
-    if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
+    if (onceKey !== null) noteDone(state, onceKey);
     // "If a player does, ... that player": the one of the group who did.
     if (by !== undefined && step.then && (step.named || step.who === 'eachOpponent' || step.who === 'eachPlayer') && /"thatPlayer"|"name":"player"/.test(JSON.stringify(step.then))) {
       return [{ op: '_player', binding: { player: by } }, ...clone(step.then.steps), { op: '_player', binding: run.st.bindings.player ?? null }];
@@ -511,7 +509,7 @@ function payChosen(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR,
   const x = a.k === 'chooseNumber' ? Math.max(least, Math.min(max, Math.floor(a.n))) : least;
   const owed = costOf(x);
   if (owed === null || !payNow(run, seat, owed, run.self)) return refusal();
-  if (step.once) (turnLog(state).counts ??= {})[(run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done'] = 1;
+  if (step.once) noteDone(state, (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done');
   run.st.x = x;
   return step.then?.steps ?? 'next';
 }

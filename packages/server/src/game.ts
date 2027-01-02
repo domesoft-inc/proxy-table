@@ -37,7 +37,7 @@ export interface GameOptions {
 /** Messages a seat may send in the lobby as well as in the game. */
 type AnytimeMsg = 'chat' | 'die' | 'undo' | 'join' | 'deck' | 'start' | 'settings' | 'shareDeck';
 /** Answered by the transport (server.ts); one that reaches the game is an unknown message. */
-type TransportMsg = 'leave' | 'playmat' | 'back' | 'create' | 'rooms' | 'share' | 'point' | 'mirror' | 'pov' | 'ding' | 'pingCard' | 'piles' | 'bot' | 'booth' | 'ready' | 'bookie' | 'whisper' | 'myLevel' | 'matchReceipt';
+type TransportMsg = 'leave' | 'playmat' | 'back' | 'create' | 'rooms' | 'share' | 'point' | 'mirror' | 'pov' | 'ding' | 'pingCard' | 'piles' | 'bot' | 'booth' | 'ready' | 'bookie' | 'whisper' | 'myLevel' | 'myEvil' | 'matchReceipt';
 /** Rules rooms only; routed to the room's RulesHost. */
 type RulesMsg = 'rulesCards' | 'rulesOverrides' | 'rules' | 'rulesOutside' | 'rulesActFor' | 'rulesWhy';
 type InGameMsg = Exclude<AnyClientMsg['t'], AnytimeMsg | TransportMsg | RulesMsg>;
@@ -331,6 +331,15 @@ export class Game {
   /** Who the rules engine waits for, for the room's away and turn timers. */
   rulesWaiting(): RulesWaiting | null {
     return this.g.rules?.waiting() ?? null;
+  }
+
+  /** The next part of a loop the players agreed to repeat; false when none is being played. */
+  goOnWithLoop(): boolean {
+    return this.g.rules?.goOn() ?? false;
+  }
+
+  get playingLoop(): boolean {
+    return this.g.rules?.playing() ?? false;
   }
 
   /** A rules timer fired for a seat at table version v. True when a default answer was applied. */

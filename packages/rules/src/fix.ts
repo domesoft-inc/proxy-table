@@ -43,10 +43,11 @@ import { givePriority } from './priority.js';
 import type {
   ContinuousEffect, EffectDuration, GameObject, GameState, Layer, ManaType, Modification, ObjId, Seat, Step, Target, TokenDef, ZoneName } from './state.js';
 import { finish as finishPassing } from './passing.js';
-import { COLORS, MANA_TYPES, STEPS, ZONE_NAMES, castTaskOf, countTurn, findObject, isPlaying, makeCombat, makeMoveRequest, phaseOf, readTurnLog, stamp, zoneList } from './state.js';
+import { COLORS, MANA_TYPES, STEPS, ZONE_NAMES, castTaskOf, countTurn, findObject, isPlaying, makeCombat, makeMoveRequest, phaseOf, readTurnLog, stamp, zoneList, howMany } from './state.js';
 import { canSee } from './view.js';
 import { completeTokenDef } from './tokenDefs.js';
 import { createStackAbility, createToken, draw, loyaltyAfterTransform, moveObject, moveObjects, shuffleLibrary } from './zones.js';
+import { separate } from './swarm.js';
 import { MAX_SPEED, setSpeed } from './speed.js';
 
 /** Bounds on numbers a fix may carry, so a hostile message cannot make the state absurd. */
@@ -181,6 +182,14 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       const obj = findObject(state, op.obj) as GameObject;
       if (obj.kind !== 'token') return 'That is not a token.';
       return copiableValuesOf(state, lib, obj) ? null : 'A face-down token cannot be copied here.';
+    }
+    case 'separate': {
+      // (Of a pile of triggers those taken out resolve first, piles.ts.)
+      const where = findObject(state, op.obj)?.zone === 'stack' ? null : c.onBattlefield(op.obj);
+      if (where) return where;
+      const many = howMany(findObject(state, op.obj));
+      if (many < 2) return 'That is only one, not a stack of many.';
+      return inRange(op.n, 1, many - 1) ? null : 'Take out 1 to ' + (many - 1) + ' of them.';
     }
     case 'merge': {
       const where = c.obj(op.obj) ?? c.onBattlefield(op.onto);
@@ -637,6 +646,7 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
       if (values) createToken(state, lib, { values: clone(values), def: isCopying(state, obj) ? null : obj.tokenDef?.def ?? null, ...otherFace(state, lib, obj) }, controllerOf(state, lib, obj), { n: 1, tapped: false, attacking: null });
       return;
     }
+    case 'separate': separate(state, op.obj, op.n); return;
     case 'transform': {
       // CR 701.27: a permanent that transforms stays the same object; only the face up changes.
       const obj = findObject(state, op.obj) as GameObject;

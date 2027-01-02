@@ -41,9 +41,14 @@ from the browser, all under `packages/client/src/desktop/` and switched on by `i
   in list order that answers (`net/findHost.ts`, the server card in `ui/lobby.ts`). A player can
   type an address of their own, which is tried first.
 - **Updates.** On start it looks at the latest GitHub release and offers it (`update.ts`).
-- **Decks.** "My decks" live in the app's own storage, and each is also written as a `.cod` file into
-  **Documents\Proxy Table Decks**. A `.cod` file put there by hand becomes one of My decks; the app never
-  writes over or removes it (`deckFolder.ts`).
+  On the first start after an update the home screen shows what is new since the version the player had
+  (`showNewsAfterUpdate` in `screens.ts`). The notes are `docs/PATCH-NOTES.md`, which is built into the app.
+- **Decks.** "My decks" live in the app's own storage. Each is also written as a `.cod` file, into `decks` in the
+  app's data folder or a folder the player chose instead ("Open…" in the deck editor; `deckCopies.ts`), and a
+  `.cod` file put there by hand becomes one of My decks; the app never writes over or
+  removes it (`deckFolder.ts`). Exports ask where to save (`data/saveFile.ts`, `exportDecks.ts`). The app has
+  no access to the Documents folder: up to 0.1.23 it kept copies in **Documents\Proxy Table Decks** unasked,
+  and those files are left as they are.
 - **Hosting.** "Host a game" on the home screen (`hosting.ts`, `hostCard.ts`) starts the game
   server that ships inside the app, on this computer only (127.0.0.1:8787), and runs
   `tailscale funnel 8787` so Tailscale gives it a public address. Each host uses their own free
@@ -99,11 +104,10 @@ The card list can be split into groups: **+ New group**, then drag cards onto a 
 in the **Group** menu under a card. Ctrl-click or Shift-click picks several. Card Anvil's groups come
 with an import. Groups are only yours: they are not written into the set files.
 
-Each edited set file is also saved in **Documents\Proxy Table Decks**, and **Files to upload** shows it
-there. Those copies are only for you to pick up: the app writes over them.
+**Files to upload** shows the edited set files in that `upload` folder.
 
 **Copy current XMLs** copies the set files as the app has them now, without your unuploaded changes, to
-**Documents\\Proxy Table Decks\\Current XMLs**, for editing by hand. The app never writes there again:
+a `Current XMLs` folder inside a folder you pick, for editing by hand. The app never writes there again:
 pressing it again makes `Current XMLs (2)`. The workshop does not read your edits to these files.
 
 The card list shows only the cards you brought from Card Anvil, with their other faces. The others stay
@@ -218,6 +222,10 @@ The shell's own commands in `lib.rs` need none: Tauri lets the app's window call
 (`pictures`) does need its line.
 
 ## Releases
+
+Before a release, read `docs/PATCH-NOTES.md` once more: what stands under **Next version** is what every
+player sees after updating. Its heading stays as it is; `node scripts/patch-note.mjs released <x.y.z>`, run
+before the next note is written, turns it into the number.
 
 **A release is made by merging to `main` with a new version. Ask the repo's owners before raising
 the version or merging, every time.** A release reaches every installed copy, which offers it to

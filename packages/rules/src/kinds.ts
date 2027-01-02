@@ -3,7 +3,7 @@
 // statics.ts from copiable values, triggers.ts, playerRules.ts and effects/context.ts from the layers.
 import type { Quantity } from './ir.js';
 import type { GameState, Seat } from './state.js';
-import { readTurnLog } from './state.js';
+import { howMany, readTurnLog } from './state.js';
 import type { Typed } from './creatureTypes.js';
 import { creatureTypesOf, everyCreatureType, isOfSubtype } from './creatureTypes.js';
 
@@ -40,8 +40,9 @@ export const countsParty = (q: Quantity): boolean => typeof q === 'object' && ('
 
 const ROLES = ['Cleric', 'Rogue', 'Warrior', 'Wizard'];
 /** The most of these creatures that can each stand for a different one of the four (CR 700.8a-b). */
-export function partySize(creatures: readonly Typed[]): number {
-  const can = creatures.map((d) => ROLES.filter((r) => isOfSubtype(d, r, ['creature']))).filter((r) => r.length > 0);
+export function partySize(creatures: readonly (Typed & { many?: number })[]): number {
+  // One object may stand for many tokens (swarm.ts): each can fill a role, and there are four.
+  const can = creatures.flatMap((d) => { const roles = ROLES.filter((r) => isOfSubtype(d, r, ['creature'])); return roles.length > 0 ? Array.from({ length: Math.min(howMany(d), ROLES.length) }, () => roles) : []; });
   const holds = new Map<string, number>();
   const place = (i: number, tried: Set<string>): boolean => (can[i] ?? []).some((role) => {
     if (tried.has(role)) return false;

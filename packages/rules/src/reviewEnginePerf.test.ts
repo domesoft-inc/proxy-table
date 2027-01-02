@@ -10,7 +10,11 @@ import { ruleBoard, withOneBoard } from './rules.js';
 import { bindingsRead } from './triggers.js';
 import { eventsFor, viewFor } from './view.js';
 import type { EffectIR } from './ir.js';
+import type { Action } from './actions.js';
+import { beforeAction } from './loops.js';
+import { activateForbidden } from './playerRules.js';
 import { playTable, written } from './testing/play.js';
+import { token, tokenDefOf } from './testing/scenario.js';
 import { describe, expect, it } from 'vitest';
 
 /** The library, counting how often all of its definitions are listed (Object.values and the like). */
@@ -79,6 +83,34 @@ describe('the characteristics of cards off the battlefield', () => {
     const [plain, defined] = [lookups(cards('Creature — Beast', '', '3/3')), lookups(sized)];
     // Before: 7380 lookups against 2580 (two readings of the battlefield for each card). Now 260 against 220.
     expect(defined).toBeLessThan(plain * 1.5);
+  });
+});
+
+describe('a tap for mana', () => {
+  it('does not work the whole battlefield out for rules that no card of the game has', () => {
+    const ban = () => written('Test Ban', 'Enchantment', '{1}', "Players can't activate abilities.");
+    const idle = () => written('Test Idle', 'Enchantment', '{1}', '');
+    const guards = (n: number) => Array.from({ length: n }, (_, i) => written('Test Guard ' + i, 'Creature — Soldier', '{1}', '', { pt: '2/2' }));
+    const ask = (extra: ReturnType<typeof written>) => {
+      const t = playTable({ battlefield: [[forest('Test Grove'), extra, ...guards(40)], []] });
+      const counted = countingLookups(t.sc.state);
+      const source = allChars(t.sc.state, t.sc.lib).find((d) => d.name === 'Test Grove')!;
+      return { why: activateForbidden(counted.state, t.sc.lib, 0, source, true), lookups: counted.lookups() };
+    };
+    const [free, banned] = [ask(idle()), ask(ban())];
+    expect(free.why).toBeNull();
+    expect(banned.why).toContain('Test Ban');
+    // Each permanent is looked at once to see whether a fix wrote abilities on it, and never derived.
+    expect(free.lookups).toBeLessThan(banned.lookups);
+  });
+  it('sees a rule that a fix wrote on a token', () => {
+    const t = playTable({ battlefield: [[forest('Test Grove')], []] });
+    const ban = written('Test Ban', 'Enchantment', '{1}', "Players can't activate abilities.");
+    const def = tokenDefOf(token('Test Imp', 1, 1));
+    const source = () => allChars(t.sc.state, t.sc.lib).find((d) => d.name === 'Test Grove')!;
+    expect(activateForbidden(t.sc.state, t.sc.lib, 0, source(), true)).toBeNull();
+    t.d.act(0, { t: 'fix', op: { op: 'token', def: { ...def, values: { ...def.values, abilities: [...ban.extra] } }, controller: 1, n: 1, tapped: false } });
+    expect(activateForbidden(t.sc.state, t.sc.lib, 0, source(), true)).toContain('Test Imp');
   });
 });
 
@@ -172,5 +204,23 @@ describe('showing the table', () => {
     // Sharing changes the work and never what a seat is shown.
     expect(withOneBoard(together.state, sc.lib, () => show(together.state))).toStrictEqual(alone);
     expect(together.lookups()).toBeLessThan(apart.lookups());
+  });
+});
+
+describe('remembering an action for loops', () => {
+  it('the table is read once for all the objects it names, not once for each and everything like it', () => {
+    const lookups = (n: number): number => {
+      const t = playTable({ battlefield: [Array.from({ length: n }, () => token('Test Frog', 1, 1)), []] });
+      const ids = [...t.sc.state.zones.battlefield];
+      ids.slice(0, 3).forEach((id, i) => { t.sc.state.objects[id]!.counters = { charge: i === 2 ? 2 : 1 }; });
+      const counted = countingLookups(t.sc.state);
+      const entry = beforeAction(counted.state, 0, { t: 'activate', obj: ids[0], ability: 0, taps: ids } as unknown as Action);
+      if (entry === null || entry === 'break') throw new Error('it is not remembered');
+      // Which of those that look alike each is: two with one counter, one with two, and the rest.
+      expect((entry.act as unknown as { taps: { $n: number }[] }).taps.map((r) => r.$n)).toStrictEqual([0, 1, 0, ...Array.from({ length: n - 3 }, (_, i) => i)]);
+      return counted.lookups();
+    };
+    // Twice as many took about eight times as many lookups.
+    expect(lookups(40)).toBeLessThan(lookups(20) * 2.5);
   });
 });

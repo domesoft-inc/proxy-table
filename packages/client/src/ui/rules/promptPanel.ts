@@ -5,14 +5,16 @@
 // know yet is still shown by its title and answered with its default.
 import type { Answer, Prompt, StackItemView } from '@proxytable/rules';
 import { h } from '../dom.js';
+import { manaCounts, poolCounts, poolTitle } from '../manaPool.js';
 import type { Ui } from '../uiTypes.js';
-import { cardChoices, offTable } from './cardChoices.js';
 import { hidePeek, peekCards } from './cardPeek.js';
 import type { RulesController } from './controller.js';
 import { rangeText, targetsOffered, type PromptDraft } from './draft.js';
 import { openFixPanel } from './fixPanel.js';
+import { loopQuestion } from './loopOffer.js';
 import { outsideChoices } from './outsideCards.js';
 import { costPips } from './pay.js';
+import { cardPictures, forgetPicture } from './pickCards.js';
 import { reportable } from './report.js';
 import { openReportDialog } from './reportDialog.js';
 import { answerText, costText, forYou, objName, planText, sameTarget, seatName, targetName, withNames, type Names } from './words.js';
@@ -178,8 +180,8 @@ const pip = (text: string, colour: string, cls = ''): HTMLElement => h('span.pip
 function payWindow(c: Ctx, b: Extract<Prompt['body'], { k: 'pay' }>): (HTMLElement | null)[] {
   const { names, rules } = c;
   const me = rules.seat;
-  const pool = me === null ? [] : (rules.view?.players[me]?.pool ?? []).map((u) => String(u.type));
-  const pips = costPips(b.cost.mana, pool);
+  const pool = me === null ? [] : (rules.view?.players[me]?.pool ?? []);
+  const pips = costPips(b.cost.mana, pool.map((u) => String(u.type)));
   const owed = pips.filter((p) => !p.covered).length;
   const other = costText({ ...b.cost, mana: [] });
   const auto = b.plan?.taps.length ?? 0;
@@ -198,9 +200,9 @@ function payWindow(c: Ctx, b: Extract<Prompt['body'], { k: 'pay' }>): (HTMLEleme
       b.changes && b.changes.length > 0 ? h('div.r-pay-row.r-pay-changes', null, h('span.r-pay-label', null, 'Changed'), h('span.r-pay-changes-text', null, b.changes.join('; '))) : null,
       h(
         'div.r-pay-row.r-pay-pool',
-        null,
+        { title: poolTitle(pool) },
         h('span.r-pay-label', null, 'Floating'),
-        h('span.r-pay-pips', null, ...pool.map((m) => pip(m, /^[WUBRGC]$/.test(m) ? m : 'O')), pool.length === 0 ? h('span.muted', null, 'none') : null),
+        h('span.r-pay-pips', null, ...manaCounts(poolCounts(pool)), pool.length === 0 ? h('span.muted', null, 'none') : null),
       ),
       b.plan === null
         ? h('p.r-plan.none', null, planText(names, null) + (b.declaring ? " Tap lands for mana first, or don't pay and choose again." : ' Tap lands for mana first, or cancel.'))
@@ -223,13 +225,22 @@ function payWindow(c: Ctx, b: Extract<Prompt['body'], { k: 'pay' }>): (HTMLEleme
   ];
 }
 
+/** CR 103.5: always a full hand is drawn; what was mulliganed for goes back only from the hand that is kept. */
+function keepText(hand: number, bottom: number, free: boolean): string {
+  const cards = (n: number): string => n + ' card' + (n === 1 ? '' : 's');
+  const kept = hand - bottom;
+  const keep = bottom === 0 ? 'Keep this hand of ' + cards(hand) + '?' : 'Keep ' + kept + ' of these ' + cards(hand) + '? You choose ' + bottom + ' to put on the bottom of your library.';
+  // (A hand of another size was changed by a fix: the next one is not as big as that.)
+  return keep + (free ? ' This mulligan is free.' : hand === 7 ? ' After another mulligan you would keep ' + Math.max(0, kept - 1) + '.' : '');
+}
+
 function body(c: Ctx): (HTMLElement | null)[] {
   const { prompt, draft, names } = c;
   const b = withNames(names, prompt.body);
   switch (b.k) {
     case 'mulligan':
       return [
-        h('p', null, 'Keep this hand of ' + b.handSize + ' cards?' + (b.free ? ' This mulligan is free.' : '')),
+        h('p', null, keepText(b.handSize, b.bottom ?? 0, b.free)),
         h('div.r-prompt-actions', null, option(c, 'Keep', { k: 'mulligan', keep: true }), option(c, 'Mulligan', { k: 'mulligan', keep: false })),
       ];
     case 'bottom':
@@ -378,26 +389,17 @@ function body(c: Ctx): (HTMLElement | null)[] {
       ];
     }
     case 'yesNo':
+      // (As the engine says it: it puts the names in itself.)
+      if (b.loop) return loopQuestion(names, (prompt.body as typeof b).loop ?? b.loop, (label, answer) => option(c, label, answer), { text: draft.text, keep: (text) => (draft.text = text), send: c.send });
       return [h('p', null, b.text), h('div.r-prompt-actions', null, option(c, 'Yes', { k: 'yesNo', yes: true }), option(c, 'No', { k: 'yesNo', yes: false }))];
-    case 'chooseObjects':
-      if (offTable(names, b.from, c.rules.seat)) {
-        // A scry or surveil (rules/effects/cards.ts): what is not chosen stays as it lies.
-        const topFirst = prompt.title === 'scrying' || prompt.title === 'surveilling';
+    case 'chooseObjects': {
+      const pictures = cardPictures(c.ui, () => draft.objs, (id) => (draft.toggleObj(id, b.max), c.redraw()));
+      if (pictures) {
         return [
-          h('p', null, (b.max === 0 ? b.text : b.text + ' (' + rangeText(b.min, b.max) + ')') + (topFirst ? ' Shown top first.' : '')),
-          ...cardChoices({
-            ui: c.ui,
-            rules: c.rules,
-            names,
-            prompt: prompt.id,
-            ids: b.from,
-            picked: draft.objs,
-            ...(b.max === 0 ? {} : { pick: (id: string) => (draft.toggleObj(id, b.max), c.redraw()) }),
-            ...(b.atMost ? { note: (id: string) => ' (' + (b.atMost!.values[id] ?? 0) + ')' } : {}),
-            several: b.max > 1,
-            topFirst,
-            ordering: b.min === b.max && b.max === b.from.length && b.max > 1,
-          }),
+          h('p', null, b.text + (b.max === 0 ? '' : ' (' + rangeText(b.min, b.max) + ')')),
+          pictures,
+          // Picks can be out of sight behind the filter.
+          draft.objs.length > 0 ? h('p.r-left', null, 'Chosen: ' + draft.objs.map((id) => objName(names, id)).join(', ')) : null,
           b.atMost ? h('p.r-left', null, 'Total ' + draft.picked(b.atMost) + ' of at most ' + b.atMost.n) : null,
           foot(c),
         ];
@@ -424,6 +426,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
         b.atLeast ? h('p.r-left', null, 'Total ' + draft.picked(b.atLeast) + ' of at least ' + b.atLeast.n) : null,
         foot(c),
       ];
+    }
     case 'outside':
       return [
         h('p', null, b.text),
@@ -498,6 +501,7 @@ export function renderPrompt(ui: Ui, redraw: () => void): HTMLElement | null {
   const draft = rules?.draft ?? null;
   if (!rules || !prompt || !draft) {
     hidePeek();
+    forgetPicture();
     return null;
   }
   const names = rules.names;

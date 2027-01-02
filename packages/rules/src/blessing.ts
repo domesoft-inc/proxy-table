@@ -7,9 +7,9 @@
 import { allChars, chars } from './characteristics.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
-import { libraryFacts } from './library.js';
+import { couldSay, libraryFacts } from './library.js';
 import type { GameObject, GameState, Seat } from './state.js';
-import { hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying } from './state.js';
+import { hasKeyword, hasSubtype, hasSupertype, hasType, isPlaying, tally } from './state.js';
 
 export const CITY_BLESSING = 'cityBlessing';
 /** CR 702.131a-b. */
@@ -38,25 +38,26 @@ export function setBlessing(state: GameState, seat: Seat, on: boolean, as: Lasti
 
 /** CR 702.131b: every player who controls a permanent with ascend and ten or more permanents gets the blessing. */
 export function checkAscend(state: GameState, lib: CardLibrary): void {
-  if (state.zones.battlefield.length < ASCEND_PERMANENTS) return;
+  if (tally(state.zones.battlefield.map((id) => state.objects[id] ?? {})) < ASCEND_PERMANENTS) return;
   if (state.players.every((p) => p.status !== 'playing' || hasBlessing(state, p.seat))) return;
+  if (!couldSay(state, lib, 'ascend')) return;
   const all = allChars(state, lib, 'battlefield');
   for (const p of state.players) {
     if (!isPlaying(state, p.seat) || hasBlessing(state, p.seat)) continue;
     const mine = all.filter((d) => d.controller === p.seat);
-    if (mine.length >= ASCEND_PERMANENTS && mine.some((d) => hasKeyword(d, 'ascend'))) setBlessing(state, p.seat, true);
+    if (tally(mine) >= ASCEND_PERMANENTS && mine.some((d) => hasKeyword(d, 'ascend'))) setBlessing(state, p.seat, true);
   }
 }
 
 /** CR 702.195a: every player who controls a permanent with storied, and three or more that are artifacts, Sagas or legendary, has an enduring story. */
 export function checkStoried(state: GameState, lib: CardLibrary): void {
-  if (state.zones.battlefield.length < STORIED_PERMANENTS || !libraryFacts(lib).storied) return;
+  if (tally(state.zones.battlefield.map((id) => state.objects[id] ?? {})) < STORIED_PERMANENTS || !libraryFacts(lib).storied) return;
   if (state.players.every((p) => p.status !== 'playing' || hasStory(state, p.seat))) return;
   const all = allChars(state, lib, 'battlefield');
   for (const p of state.players) {
     if (!isPlaying(state, p.seat) || hasStory(state, p.seat)) continue;
     const mine = all.filter((d) => d.controller === p.seat);
-    if (mine.some((d) => hasKeyword(d, 'storied')) && mine.filter((d) => hasType(d, 'artifact') || hasSubtype(d, 'Saga') || hasSupertype(d, 'legendary')).length >= STORIED_PERMANENTS) setBlessing(state, p.seat, true, ENDURING_STORY);
+    if (mine.some((d) => hasKeyword(d, 'storied')) && tally(mine.filter((d) => hasType(d, 'artifact') || hasSubtype(d, 'Saga') || hasSupertype(d, 'legendary'))) >= STORIED_PERMANENTS) setBlessing(state, p.seat, true, ENDURING_STORY);
   }
 }
 
@@ -65,5 +66,5 @@ export function ascendAsResolving(state: GameState, lib: CardLibrary, obj: GameO
   if (obj.stack?.kind !== 'spell' || hasBlessing(state, obj.controller)) return;
   if (!hasKeyword(chars(state, lib, obj.id), 'ascend')) return;
   const mine = allChars(state, lib, 'battlefield').filter((d) => d.controller === obj.controller);
-  if (mine.length >= ASCEND_PERMANENTS) setBlessing(state, obj.controller, true);
+  if (tally(mine) >= ASCEND_PERMANENTS) setBlessing(state, obj.controller, true);
 }

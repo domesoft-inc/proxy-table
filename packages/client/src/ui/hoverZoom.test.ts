@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { asElement, asFake, FakeElement } from '../testing/fakeDom.js';
 import { cardView, indexCard, lookup, useFakeDom } from '../testing/tableKit.js';
 import { setPref } from '../prefs.js';
+import { badgeEl } from './badges.js';
 import { ImageCache } from './cardFace.js';
 import { buildPreview, canMagnify, hoverZoomPref, placePreview, previewSize, takeTooltips } from './hoverZoom.js';
 import type { Ui } from './uiTypes.js';
@@ -140,6 +141,13 @@ describe('the card\'s tooltips while it is enlarged', () => {
     element('pile', 'Graveyard: click to look through it', card);
     takeTooltips(asElement(card));
     expect([card.title, sick.title]).toEqual(['', '']);
+  });
+
+  it('stay on a badge that shortens a number, which is nowhere else in full', () => {
+    const badge = asFake(badgeEl({ cls: 'r-pt', title: 'Power/toughness: 123456/234567', text: '123K/234K', exact: true }));
+    const card = element('card', 'Lantern Moth', badge);
+    takeTooltips(asElement(card));
+    expect([card.title, badge.title]).toEqual(['', 'Power/toughness: 123456/234567']);
   });
 
   it('come back when the preview goes, unless the table has written new ones meanwhile', () => {

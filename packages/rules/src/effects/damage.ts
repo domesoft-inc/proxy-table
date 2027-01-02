@@ -1,8 +1,9 @@
 // Life, damage, fights and prevention (CR 119, 120, 615, 701.14).
+import { howMany, tally } from '../state.js';
 import { lethalSize, ruleBoard } from '../rules.js';
 import { chars } from '../characteristics.js';
-import { nextInt } from '../rng.js';
 import { clone } from '../clone.js';
+import { divided, forEach, loosen, MAX_SWARM_TRIGGERS, withParts } from '../swarm.js';
 import type { Hit } from '../damage.js';
 import { dealDamage, shieldPick, shieldQuestion } from '../damage.js';
 import type { Answer } from '../prompts.js';
@@ -20,6 +21,7 @@ import { drawsLater, gainLife } from '../replaceTasks.js';
 import { lifeLocked } from '../playerRules.js';
 import type { Derived, ObjId, Target, PreventionShield, Seat, Task } from '../state.js';
 import { hasType } from '../state.js';
+import { drawAtRandom } from './choices.js';
 import { noteActed } from './acted.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
 import { holdsNow } from './flow.js';
@@ -28,7 +30,7 @@ import { MANUAL, askFor, chosenOf, derivedOf, legalTargets, lostTarget, objectsO
 import { began, resultLog } from './results.js';
 import { openGroup } from './permanents.js';
 import { hasDeathtouch, hasTrample } from '../keywords.js';
-import { countersOn, findObject } from '../state.js';
+import { countersOn, findObject, lifeAfter } from '../state.js';
 import type { Applicable } from '../replace.js';
 import { lifeGainPlan, markUsed, orderPrompt } from '../replace.js';
 
@@ -43,7 +45,7 @@ export function life(run: Run, step: StepOf<'gainLife' | 'loseLife'>, answers: A
   const gains = step.op === 'gainLife' && !below;
   began(run, gains ? 'lifeGained' : 'lifeLost');
   if (n === 0) return 'next';
-  const attackers = (seat: Seat): number => (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && a.target.player === seat).length;
+  const attackers = (seat: Seat): number => (state.turn.combat?.attackers ?? []).filter((a) => a.target !== null && 'player' in a.target && a.target.player === seat).reduce((sum, a) => sum + howMany(findObject(state, a.id)), 0);
   // "You gain life rather than lose life from radiation" (CR 729.1a).
   const heals = step.op === 'loseLife' && step.radiation === true && ruleBoard(state, run.lib).mods.some((m) => m.rule.k === 'radHeals' && m.src.controller === run.you);
   if (heals) began(run, 'lifeGained');
@@ -96,7 +98,7 @@ function changeLives(run: Run, gain: boolean, of: readonly { seat: Seat; n: numb
     const up = gain && !turned.has(seat);
     // A gain turned into a loss is a loss, which may be forbidden too (CR 119.8).
     if (gain && !up && lifeLocked(state, run.lib, seat, 'lose')) continue;
-    p.life += up ? gets : -gets;
+    p.life = lifeAfter(p.life, up ? gets : -gets);
     emit(state, 'public', { k: 'life', seat, delta: up ? gets : -gets, cause: up ? 'gain' : 'loss' });
     if (up) resultLog(run).lifeGained += gets; else resultLog(run).lifeLost += gets;
   }
@@ -132,11 +134,15 @@ function spillOver(run: Run, hits: Hit[], pre: ReadonlyMap<ObjId, { left: number
     const over = enough.length === 0 ? 0 : Math.max(0, h.n - Math.min(...enough));
     if (over <= 0) continue;
     h.n -= over;
-    hits.push({ ...h, to: { player: chars(run.state, run.lib, h.to.obj).controller }, n: over });
+    // Of a swarm (swarm.ts) as many deal each part as that takes.
+    const each = Math.ceil((h.n + over) / (h.sources ?? 1));
+    const by = (start: number, n: number): Partial<Hit> => (h.sources === undefined ? {} : divided(start, n, each));
+    hits.push({ ...h, to: { player: chars(run.state, run.lib, h.to.obj).controller }, n: over, ...by(h.n, over) });
+    Object.assign(h, by(0, h.n));
   }
 }
 
-type Enough = Map<ObjId, { left: number | null; creature: boolean; walker: number | null }>;
+type Enough = Map<ObjId, { left: number | null; creature: boolean; walker: number | null; many: number }>;
 
 /** What would be enough for each permanent hit, before the damage (CR 120.10). */
 function enoughFor(run: Run, hits: readonly Hit[]): Enough {
@@ -151,6 +157,7 @@ function enoughFor(run: Run, hits: readonly Hit[]): Enough {
     pre.set(o.id, {
       left: hasType(d, 'creature') ? Math.max(0, lethalSize(state, ruleBoard(state, lib), d) - o.damage) : null,
       creature: hasType(d, 'creature'),
+      many: howMany(o),
       walker: hasType(d, 'planeswalker') ? countersOn(o, 'loyalty') : hasType(d, 'battle') ? countersOn(o, 'defense') : null,
     });
   }
@@ -185,6 +192,7 @@ function noteDealt(run: Run, hits: readonly Hit[], dealt: readonly number[], pre
     if (n1 <= 0) return;
     const was = 'obj' in h.to ? pre.get(h.to.obj) : undefined;
     let excess = 0;
+    const many = was?.many ?? 1;
     if (was && 'obj' in h.to) {
       const sum = sums.get(h.to.obj) ?? { n: 0, deathtouch: false, excess: 0 };
       sum.n += n1;
@@ -195,7 +203,7 @@ function noteDealt(run: Run, hits: readonly Hit[], dealt: readonly number[], pre
       sum.excess = over;
       sums.set(h.to.obj, sum);
     }
-    resultLog(run).damage.push({ to: h.to, n: n1, excess, ...('obj' in h.to && pre.get(h.to.obj)?.creature ? { creature: true as const } : {}) });
+    resultLog(run).damage.push({ to: h.to, n: n1, excess, ...('obj' in h.to && pre.get(h.to.obj)?.creature ? { creature: true as const } : {}), ...(many > 1 ? { many } : {}) });
   });
 }
 
@@ -213,6 +221,8 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const asking: Run = aimed ? { ...run, st: { ...run.st, bindings: { ...run.st.bindings, player: aimed } } } : run;
   let n = whole(quantity(asking, step.n));
   if (asking.blind != null) run.blind = asking.blind;
+  // "Each ... to another creature chosen at random": each of a swarm (swarm.ts) draws for itself, and may hit one of the others. Of more than are taken out one by one the rest draw together.
+  if (step.random && !memo.random && step.from?.t === 'each') loosen(state, objectsOf(run, step.from), MAX_SWARM_TRIGGERS);
   // "Each Dragon you control deals 1 damage to ...": every one of them deals it, at the same time (CR 120.1, 608.2c).
   const group = step.from?.t === 'each' || (step.fromAll && step.from) || (step.from?.t === 'target' && step.from.req.max > 1) ? objectsOf(run, step.from).map((id) => chars(state, lib, id)) : null;
   // None of them is there: nothing deals damage, and nothing was dealt "this way" (what an instruction before dealt is forgotten).
@@ -279,7 +289,7 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
   const itsPlayer = step.to.t === 'player' && (step.to.p === 'controllerOfIt' || step.to.p === 'ownerOfIt');
   if (step.from?.t === 'target' && group === null && ((step.to.t === 'each' && step.to.filter.notRef?.t === 'it') || itsPlayer)) memo.them = [src.id];
   const seats = group === null ? playersMeant(run, step.to) : null;
-  const objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? sources.map((from) => from.id) : said ? [] : objectsOf(run, step.to);
+  let objs = shares ? shares.flatMap((s) => ('obj' in s.to ? [s.to.obj] : [])) : itself ? sources.map((from) => from.id) : said ? [] : objectsOf(run, step.to);
   memo.them = spokenBefore;
   const fixed = step.unpreventable || (step.unpreventableIf && holdsNow(run, step.unpreventableIf) === true) ? { unpreventable: true as const } : {};
   // Divided evenly among what is still a legal target (CR 107.1a, 608.2b).
@@ -290,18 +300,23 @@ export function damage(run: Run, step: StepOf<'damage'>, answers: Answer[] | nul
     memo.random = {};
     for (const from of sources) {
       const able = objs.filter((id) => id !== from.id);
-      if (able.length > 0) memo.random[from.id] = able[nextInt(state, able.length)] as ObjId;
+      let drawn: ObjId | undefined;
+      // What the one drawn came off may be hit by the next.
+      objs = withParts(state, objs, () => { drawn = drawAtRandom(run, able, 1)[0]; });
+      if (drawn !== undefined) memo.random[from.id] = drawn;
     }
   }
   const struck = memo.random ?? null;
+  // Each of a swarm among several sources deals it (swarm.ts); to itself each deals its own only.
+  const ofAll = (from: Derived): { n: number; sources?: number } => { const one = evenly(amountOf(from)); return group === null || howMany(from) === 1 ? { n: one } : { n: forEach(one, from), sources: howMany(from) }; };
   // "Each creature deals 1 damage to its controller", with nothing spoken of before: each one's own controller (CR 608.2h).
   const theirOwn = group !== null && memo.them.length === 0 && step.to.t === 'player' && step.to.p === 'controllerOfIt';
   const hits: Hit[] = step.random ? sources.flatMap((from) => {
     const id = struck?.[from.id];
-    return id === undefined ? [] : [{ src: from, to: { obj: id }, n: amountOf(from), ...fixed }];
+    return id === undefined ? [] : [{ src: from, to: { obj: id }, ...ofAll(from), ...fixed }];
   }) : shares ? shares.map((s) => ({ src, to: s.to, n: s.n, ...fixed })) : sources.flatMap((from) => [
-    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, n: evenly(amountOf(from)), ...fixed })),
-    ...(theirOwn ? [from.controller] : seats ?? playersMeant(run, step.to)).map((seat) => ({ src: from, to: { player: seat }, n: evenly(amountOf(from)), ...fixed })),
+    ...(itself ? [from.id] : objs).map((id) => ({ src: from, to: { obj: id }, ...(itself ? { n: evenly(amountOf(from)), itself: true as const } : ofAll(from)), ...fixed })),
+    ...(theirOwn ? [from.controller] : seats ?? playersMeant(run, step.to)).map((seat) => ({ src: from, to: { player: seat }, ...ofAll(from), ...fixed })),
   ]);
   if (step.spill) spillOver(run, hits, enoughFor(run, hits), step.spill);
   // "3 damage to each creature and each player", "for each creature, ~ deals 1 damage to it": dealt together with what comes next (CR 120.3, 608.2f).
@@ -629,7 +644,7 @@ function setLives({ state, lib }: Run, wanted: { seat: Seat; n: number }[]): voi
     if (n === 0 || lifeLocked(state, lib, seat, n > 0 ? 'gain' : 'lose')) continue;
     if (n > 0) gainLife(state, lib, seat, n);
     else {
-      state.players[seat]!.life += n;
+      state.players[seat]!.life = lifeAfter(state.players[seat]!.life, n);
       emit(state, 'public', { k: 'life', seat, delta: n, cause: 'loss' });
     }
   }
@@ -640,7 +655,7 @@ export function lifeToCreatures(run: Run): Out {
   const { state, lib } = run;
   const creatures = allChars(state, lib, 'battlefield').filter((d) => d.types.includes('creature'));
   // Counted for everybody first: it is one instruction (CR 608.2f).
-  const wanted = state.players.filter((p) => isPlaying(state, p.seat)).map((p) => ({ seat: p.seat, n: creatures.filter((d) => d.controller === p.seat).length - p.life }));
+  const wanted = state.players.filter((p) => isPlaying(state, p.seat)).map((p) => ({ seat: p.seat, n: tally(creatures.filter((d) => d.controller === p.seat)) - p.life }));
   setLives(run, wanted);
   return 'next';
 }

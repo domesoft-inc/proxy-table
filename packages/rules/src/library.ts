@@ -3,6 +3,7 @@
 // A CardLibrary is built once per game from the card data the players' clients send, and is
 // immutable from then on. It lives OUTSIDE GameState, so it is never cloned, hashed or sent to
 // anyone; state refers to it by DefKey. Every engine function takes (state, lib, ...).
+import { once } from './asking.js';
 import { withExceptions } from './exceptions.js';
 import { dataSpan, NONBASIC_LAND_TYPES } from './ir.js';
 import { parseManaCost } from '@proxytable/shared';
@@ -486,15 +487,25 @@ export function printedName(state: GameState, lib: CardLibrary, obj: GameObject)
  */
 interface LibraryFacts {
   /** A card asks whether it is the first spell its caster has cast this game. */
-  firstSpell: boolean; cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean; /** An ability about how others enter that works from the graveyard. */ inYard: boolean; /** "drawn this turn", said of a card. */ drawnCards: boolean; /** Whether mana was spent on what entered, and damage to a player prevented by whatever: asked by some card. */ unpaid: boolean; heedsPrevented: boolean; /** "red sources you controlled dealt ... this turn". */ colorDealt: boolean; began: boolean; since: boolean; hitInCombat: boolean }
+  firstSpell: boolean; cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean; /** An ability about how others enter that works from the graveyard. */ inYard: boolean; /** "drawn this turn", said of a card. */ drawnCards: boolean; /** Whether mana was spent on what entered, and damage to a player prevented by whatever: asked by some card. */ unpaid: boolean; heedsPrevented: boolean; /** "red sources you controlled dealt ... this turn". */ colorDealt: boolean; began: boolean; since: boolean; hitInCombat: boolean;
+  ascend: boolean; playerCantActivate: boolean }
 const facts = new WeakMap<CardLibrary, LibraryFacts>();
+
+/** How abilities written as JSON show that they may say a thing. Finding too much only costs time. */
+const SAYS = {
+  ascend: (words: string): boolean => words.includes('"ascend"'),
+  playerCantActivate: (words: string): boolean => words.includes('"playerCant"') && words.includes('"what":"activate"'),
+};
+
 export function libraryFacts(lib: CardLibrary): LibraryFacts {
   let found = facts.get(lib);
   if (found === undefined) {
-    found = { firstSpell: false, cantActivate: false, activatesHasty: false, tapBonus: false, tapMade: false, daybound: false, storied: false, elsewhere: false, inYard: false, drawnCards: false, unpaid: false, heedsPrevented: false, colorDealt: false, began: false, since: false, hitInCombat: false };
+    found = { firstSpell: false, cantActivate: false, activatesHasty: false, tapBonus: false, tapMade: false, daybound: false, storied: false, elsewhere: false, inYard: false, drawnCards: false, unpaid: false, heedsPrevented: false, colorDealt: false, began: false, since: false, hitInCombat: false, ascend: false, playerCantActivate: false };
     for (const def of Object.values(lib.defs)) {
       const words = JSON.stringify(def);
       if (words.includes('"k":"cantActivate"')) found.cantActivate = true;
+      if (SAYS.ascend(words)) found.ascend = true;
+      if (SAYS.playerCantActivate(words)) found.playerCantActivate = true;
       if (words.includes('"firstSpell":true')) found.firstSpell = true;
       if (words.includes('"k":"activatesHasty"')) found.activatesHasty = true;
       if (words.includes('"kw":"daybound"') || words.includes('"kw":"nightbound"')) found.daybound = true;
@@ -515,4 +526,17 @@ export function libraryFacts(lib: CardLibrary): LibraryFacts {
     facts.set(lib, found);
   }
   return found;
+}
+
+/**
+ * Whether any ability in this game could say it, to spare working the whole battlefield out for what
+ * hardly any game has. Besides the cards that is an effect in force, and a token or copy whose
+ * abilities a player's fix wrote (CR 111.4), which no card need have. true is only "perhaps".
+ */
+export function couldSay(state: GameState, lib: CardLibrary, what: keyof typeof SAYS): boolean {
+  if (libraryFacts(lib)[what]) return true;
+  const says = (x: unknown): boolean => SAYS[what](JSON.stringify(x));
+  const written = (v: CopiableValues | undefined | null): boolean => !!v && ((v.abilities.length > 0 && says(v.abilities)) || (v.lower !== undefined && says(v.lower.abilities)));
+  return once(state, lib, 'couldSay ' + what, () => state.effects.some((e) => says(e.modify))
+    || Object.values(state.objects).some((o) => written(o.copyOf) || written(o.tokenDef?.values)));
 }

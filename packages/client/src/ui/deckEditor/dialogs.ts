@@ -7,19 +7,20 @@ import { isDesktopApp } from '../../net/serverAddress.js';
 import { h, setChildren, setText } from '../dom.js';
 import { deckMatches } from '../lobbyModel.js';
 import { TEXT_FORMATS, bookOf, deckAsCod, deckAsText, matchCards, nameFromFile, readDeckText, type TextFormat, type Unmatched } from './importDeck.js';
+import { chosenDeckFolder } from '../../desktop/deckCopies.js';
 import { cardBox, closePopover, colorPips, menu, plural, select, type EditorCtx } from './kit.js';
 import { entryKey, replaceCard, replaceEntries, removeEntry } from './model.js';
-import { codFileName } from '@proxytable/shared';
+import { codFileName, numberedCodName } from '@proxytable/shared';
 
 export const WHERE_DECKS_LIVE = isDesktopApp()
-  ? 'Your decks are saved in the app, with a copy of each in the Proxy Table Decks folder in your Documents.'
+  ? 'Your decks are saved in the app, on this computer.'
   : 'Your decks are saved in this browser, on this computer. Use Export to put one in your Cockatrice decks folder.';
 
 export interface DialogDeps extends EditorCtx {
   /** The decks of the Cockatrice folder (never My decks). */
   folderDecks: Pick<CardIndex, 'listDecks' | 'loadDeck'>;
   /** Saves a text as a file through the browser's downloads. */
-  download: (fileName: string, text: string) => void;
+  download: (fileName: string, text: string) => Promise<boolean>;
 }
 
 interface Dialog {
@@ -57,7 +58,7 @@ export function dialog(ctx: Pick<EditorCtx, 'layer'>, title: string, body: HTMLE
 }
 
 /** What deleting a deck takes with it. */
-export const DELETED_FROM = isDesktopApp() ? 'from the app, along with the file it wrote for it in your Proxy Table Decks folder (a file you put there yourself stays)' : 'from this browser';
+export const DELETED_FROM = isDesktopApp() ? 'from the app, along with its file (one you put in the folder yourself stays)' : 'from this browser';
 
 /** Asks before something that cannot be undone. Resolves true when the player agrees. */
 export function confirmDialog(ctx: Pick<EditorCtx, 'layer'>, title: string, text: string, yes: string): Promise<boolean> {
@@ -279,7 +280,7 @@ export function openDeckDialog(ctx: DialogDeps): void {
       const title = deck.name === '' ? 'Untitled deck' : deck.name;
       const exportOne = async (): Promise<void> => {
         const full = await state.decks.load(deck.id);
-        if (full) ctx.download(codFileName(full.name), deckAsCod(open ? state.deck : full));
+        if (full) await exportFile(ctx, codFileName(full.name), deckAsCod(open ? state.deck : full));
       };
       const duplicate = async (): Promise<void> => {
         const copy = await state.duplicate(deck.id);
@@ -296,6 +297,7 @@ export function openDeckDialog(ctx: DialogDeps): void {
         { type: 'button', title: 'More for ' + title, 'aria-label': 'More for ' + title, onclick: () => menu(ctx, more, [
           { label: 'Duplicate', run: () => void duplicate() },
           { label: 'Export', run: () => void exportOne() },
+          ...(isDesktopApp() ? [{ label: 'Show file in folder', run: () => showFile(ctx, deck.id) }] : []),
           { label: 'Delete', separator: true, run: () => void remove() },
         ]) },
         '⋯',
@@ -374,10 +376,16 @@ export function openDeckDialog(ctx: DialogDeps): void {
     'div.de-dialog-body',
     null,
     h('p.de-where', null, WHERE_DECKS_LIVE),
+    ...(isDesktopApp() ? [copiesRow(ctx, drawMine)] : []),
     search,
-    h('div.de-dialog-head', null, h('h3', null, 'My decks'), h('button.btn.mini', { type: 'button', title: 'Download every one of My decks as its own .cod file', onclick: () => void exportAll(ctx) }, 'Export all')),
+    h('div.de-dialog-head', null, h('h3', null, 'My decks'), h('button.btn.mini', { type: 'button', title: 'Save every one of My decks as its own .cod file', onclick: () => void exportAll(ctx) }, 'Export all')),
     mine,
-    h('h3', null, 'Decks in your Cockatrice folder'),
+    h(
+      'div.de-dialog-head',
+      null,
+      h('h3', null, 'Decks in your Cockatrice folder'),
+      isDesktopApp() ? h('button.btn.mini', { type: 'button', title: 'Show these files on your computer', onclick: () => showing(ctx, (m) => m.showLibraryDecks()) }, 'Open folder') : null,
+    ),
     h('p.de-dim', null, 'Opening one makes a copy among My decks. The file in the folder is never changed.'),
     folder,
     h('div.de-dialog-actions', null, fileInput, h('button.btn', { type: 'button', onclick: () => fileInput.click() }, 'Import .cod or .txt files…'), h('button.btn', { type: 'button', onclick: () => (d.close(), importDialog(ctx)) }, 'Paste a list…')),
@@ -388,25 +396,85 @@ export function openDeckDialog(ctx: DialogDeps): void {
   void drawFolder();
 }
 
-/** Every one of My decks as its own download, one after another. */
+/** Does something with the app's folder of decks, and says so when it cannot. */
+const showing = (ctx: DialogDeps, job: (m: typeof import('../../desktop/deckFolder.js')) => Promise<unknown>): void =>
+  void import('../../desktop/deckFolder.js').then(job).catch((error: unknown) => ctx.toast('The folder could not be opened: ' + reason(error)));
+
+/** Shows a deck's file, or the folder of them all, in the system's file window. */
+const showFile = (ctx: DialogDeps, id?: string): void => showing(ctx, async (m) => {
+  await ctx.state.saveNow();
+  await m.showDeckFile(ctx.state.store, id);
+});
+
+/** Where the decks' files are: the app's own folder until the player chooses another. */
+function copiesRow(ctx: DialogDeps, changed: () => Promise<void>): HTMLElement {
+  const { store } = ctx.state;
+  const words = h('span');
+  const choose = h('button.btn.mini', { type: 'button' });
+  const show = h('button.btn.mini', { type: 'button', title: 'Show the files on your computer', onclick: () => showFile(ctx) }, 'Open folder');
+  const none = h('button.btn.mini', { type: 'button', title: 'The files already in this one stay where they are' }, 'Use the app’s own folder');
+  const draw = (): void => {
+    const at = chosenDeckFolder();
+    setText(words, at === null ? 'Each is also kept as a .cod file in the app’s own folder. You can pick another folder; decks already in it are added to My decks. ' : 'Each is also kept as a .cod file in ' + at + ' ');
+    setText(choose, at === null ? 'Choose another folder…' : 'Change folder…');
+    none.hidden = at === null;
+  };
+  const run = (job: (m: typeof import('../../desktop/deckFolder.js')) => Promise<unknown>) => (): void =>
+    void import('../../desktop/deckFolder.js').then(async (m) => {
+      await job(m);
+      draw();
+      // The decks found there are among My decks now.
+      await m.folderRead();
+      await changed();
+    }).catch((error: unknown) => ctx.toast(reason(error))).finally(draw);
+  choose.addEventListener('click', run((m) => m.chooseDeckFolder(store)));
+  none.addEventListener('click', run((m) => m.stopDeckCopies(store)));
+  draw();
+  return h('p.de-dim', null, words, show, ' ', choose, ' ', none);
+}
+
+const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** Saves one file where the player chooses, and says how it went. */
+export async function exportFile(ctx: Pick<DialogDeps, 'download' | 'toast'>, name: string, text: string): Promise<void> {
+  try {
+    if (!(await ctx.download(name, text))) return;
+    ctx.toast(isDesktopApp() ? 'Saved “' + name + '”.' : 'Downloaded “' + name + '”.');
+  } catch (error) {
+    ctx.toast('Could not save “' + name + '”: ' + reason(error));
+  }
+}
+
+/** Every one of My decks as a file of its own: into a folder the player picks, or as downloads in a browser. */
 export async function exportAll(ctx: DialogDeps): Promise<void> {
   const { state } = ctx;
   await state.saveNow();
-  const decks = await state.decks.list();
   const used = new Set<string>();
-  let n = 0;
-  for (const info of decks) {
+  const files: { name: string; text: string }[] = [];
+  for (const info of await state.decks.list()) {
     const deck = await state.decks.load(info.id);
     if (!deck) continue;
-    let name = codFileName(deck.name);
-    for (let i = 2; used.has(name.toLowerCase()); i++) name = codFileName(deck.name + ' (' + i + ')');
+    const first = codFileName(deck.name);
+    let name = first;
+    for (let i = 2; used.has(name.toLowerCase()); i++) name = numberedCodName(first, i);
     used.add(name.toLowerCase());
-    ctx.download(name, deckAsCod(deck));
-    n += 1;
-    // Browsers drop downloads started in the same instant.
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    files.push({ name, text: deckAsCod(deck) });
   }
-  ctx.toast(n === 0 ? 'There are no decks to export yet.' : 'Exported ' + plural(n, 'deck') + ' to your downloads. Move them to your Cockatrice decks folder to use them there.');
+  if (files.length === 0) return void ctx.toast('There are no decks to export yet.');
+  try {
+    let where: string | null = 'your downloads';
+    if (isDesktopApp()) where = await (await import('../../desktop/exportDecks.js')).exportToFolder(files);
+    else {
+      for (const { name, text } of files) {
+        await ctx.download(name, text);
+        // Browsers drop downloads started in the same instant.
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+    }
+    if (where !== null) ctx.toast('Exported ' + plural(files.length, 'deck') + ' to ' + where + '.');
+  } catch (error) {
+    ctx.toast('Not every deck could be exported: ' + reason(error));
+  }
 }
 
 const PASTE_HELP = 'One card per line: “1 Card Name”, “3x Card Name”, or “1 Card Name (SET) 123”. Headings on their own line (Commander, Deck, Sideboard, Maybeboard) start a section; without headings, a blank line starts the sideboard, as in Cockatrice.';
@@ -472,7 +540,7 @@ export function copyTextDialog(ctx: DialogDeps, first: TextFormat = 'Annotated')
     }
     said.textContent = ok ? 'Copied.' : 'Selected: press Ctrl+C to copy.';
   } }, 'Copy');
-  const txt = h('button.btn', { type: 'button', onclick: () => ctx.download(codFileName(state.deck.name, 'txt'), area.value) }, 'Download as .txt');
+  const txt = h('button.btn', { type: 'button', onclick: () => void exportFile(ctx, codFileName(state.deck.name, 'txt'), area.value) }, 'Save as .txt');
   fill();
   dialog(
     ctx,

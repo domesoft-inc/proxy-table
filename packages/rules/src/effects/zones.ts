@@ -12,12 +12,12 @@ import type { Answer, Prompt } from '../prompts.js';
 import { clone } from '../clone.js';
 import { defenderFor } from '../combat.js';
 import { emit } from '../events.js';
-import { nextInt } from '../rng.js';
 import type { GameObject, MoveRequest, ObjId, Seat, Target } from '../state.js';
 import { cantBeMadeToSacrifice } from '../playerRules.js';
 import { grantCast } from '../castWays.js';
-import { apnapOrder, findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf } from '../state.js';
+import { apnapOrder, findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf, tally } from '../state.js';
 import { newId } from '../rng.js';
+import { drawAtRandom } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
 import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsAfterCost, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
@@ -29,6 +29,7 @@ import { ordersOf, tuck } from './tuck.js';
 import { hasOtherFace, boundToDay } from '../dayNight.js';
 import { attach, turnUpsideDown } from './permanents.js';
 import { exileLinked } from './linked.js';
+import { loosenShared, readyToChoose, refill, shownOf, withParts } from '../swarm.js';
 import { noteLinks } from '../linked.js';
 import { movedTo, playersOfRef, sourceDerived } from './context.js';
 
@@ -161,17 +162,25 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
     return ofGreatest(all, step.greatest, step.greatestOf ? theirs(step.greatestOf) : all);
   };
   // "A tenth of the creatures they control, rounded up": of all of them, also one that can't be sacrificed (CR 107.1a).
-  const count = (seat: Seat): number => (step.share ? Math[step.share.up ? 'ceil' : 'floor'](fitting(seat).length / step.share.of) : each);
+  const count = (seat: Seat): number => (step.share ? Math[step.share.up ? 'ceil' : 'floor'](tally(fitting(seat)) / step.share.of) : each);
   const options = (seat: Seat): ObjId[] => fitting(seat).map((d) => d.id)
     .filter((id) => !cantBeMadeToSacrifice(state, lib, id));   // CR 101.2: what can't be sacrificed is not among the choices
+  const size = (ids: readonly ObjId[]): number => tally(ids.map((id) => getObject(state, id)));
+  const held = memo.scr as { asked: Seat[]; lots: Record<Seat, ObjId[]>; lotOf?: Record<Seat, number> } | null;
+  /** What goes without being asked about: parts of a swarm (swarm.ts). */
+  const lots: Record<Seat, ObjId[]> = answers ? held?.lots ?? {} : {};
   if (!answers) {
     // CR 701.21a, 101.4: each player chooses, in APNAP order, then all are sacrificed at once.
     const prompts: Prompt[] = [];
     const asked: Seat[] = [];
     for (const seat of seats) {
-      const from = options(seat);
-      const n = count(seat);
-      if (from.length <= n || n === 0) continue;
+      const most = count(seat);
+      if (most === 0 || size(options(seat)) <= most) continue;
+      // One out of a swarm is one creature sacrificed, not all of it (swarm.ts).
+      const lot = lots[seat] = readyToChoose(state, options(seat), most);
+      const n = most - size(lot);
+      const from = options(seat).filter((id) => !lot.includes(id));
+      if (n === 0) continue;
       asked.push(seat);
       prompts.push(makePrompt(state, {
         seat, title: 'choosing what to sacrifice',
@@ -180,21 +189,25 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
       }));
     }
     if (prompts.length > 0) {
-      memo.scr = asked;
+      memo.scr = { asked, lots, lotOf: Object.fromEntries(Object.entries(lots).map(([seat, lot]) => [seat, size(lot)])) };
       return askFor(run, prompts);
     }
   }
-  const asked = Array.isArray(memo.scr) ? (memo.scr as Seat[]) : [];
+  const asked = answers ? held?.asked ?? [] : [];
   const all: ObjId[] = [];
   // "Each opponent who can't loses 3 life": who has too few of them.
-  memo.missed = seats.filter((seat) => options(seat).length < (step.all ? 1 : count(seat)));
+  memo.missed = seats.filter((seat) => size(options(seat)) < (step.all ? 1 : count(seat)));
   for (const seat of seats) {
-    const from = options(seat);
-    const n = count(seat);
+    const most = count(seat);
+    if (size(options(seat)) <= most) { all.push(...options(seat)); continue; }
     const k = asked.indexOf(seat);
-    let chosen = k >= 0 ? [...new Set(chosenOf(answers, k))].filter((id) => from.includes(id)) : [];
-    if (chosen.length < Math.min(n, from.length)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, Math.min(n, from.length));
-    all.push(...chosen.slice(0, n));
+    const lot = refill(state, lots[seat] ?? [], held?.lotOf?.[seat] ?? size((lots[seat] ?? []).filter((id) => options(seat).includes(id))), options(seat), k >= 0 ? chosenOf(answers, k) : []);
+    all.push(...lot);
+    const from = options(seat).filter((id) => !lot.includes(id));
+    const n = most - size(lot);
+    const chosen = k >= 0 ? [...new Set(chosenOf(answers, k))].filter((id) => from.includes(id)).slice(0, n) : [];
+    // What was chosen and is gone by a fix is made up for, out of a swarm with no more than is missing.
+    all.push(...refill(state, chosen, n, from, []));
   }
   const without = step.elseDiscard === undefined ? [] : seats.filter((seat) => options(seat).length === 0);
   // Told before the creature goes, so that one that exploits itself still sees it (CR 702.110b).
@@ -245,14 +258,26 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     // effect resolves (CR 608.2d); with fewer than asked for, as many as there are (CR 609.3).
     const n = whole(quantity(run, step.pick.n));
     if (n === null) return MANUAL('Choose which of them to move (the engine could not work out how many).');
-    const max = Math.min(n, ids.length);
+    const size = (list: readonly ObjId[]): number => tally(list.map((id) => getObject(state, id)));
+    // What was asked about stays what can be chosen: "them" names a swarm by its first part only, and it was divided for the question.
+    const held = answers ? (memo.scr as { from?: ObjId[]; lot?: ObjId[]; lotOf?: number } | null) : null;
+    if (held?.from) ids = held.from.filter((id) => findObject(state, id) !== undefined);
+    // One out of a swarm is one of them (swarm.ts); of very many the rest is not asked about, and is chosen already (lot).
+    let lot: ObjId[] = [];
+    if (!answers && !step.pick.random) {
+      const upTo = step.pick.upTo === true;
+      const all = ids;
+      ids = withParts(state, all, () => { if (upTo) loosenShared(state, [all], shownOf(n)); else lot = readyToChoose(state, all, n); });
+    } else if (held?.lot) lot = refill(state, held.lot, held.lotOf ?? 0, ids, chosenOf(answers, 0));
+    const from = ids;
+    const lotOf = size(lot);
+    ids = ids.filter((id) => !lot.includes(id));
+    const max = Math.min(n - lotOf, step.pick.random || !step.pick.upTo ? size(ids) : ids.length);
     const min = step.pick.upTo ? 0 : max;
     if (step.pick.random) {
-      const left = [...ids];
-      ids = [];
-      while (ids.length < max) ids.push(left.splice(nextInt(state, left.length), 1)[0] as ObjId);
-      for (const id of ids) emit(state, 'public', { k: 'note', text: chars(state, run.lib, id).name + ' is chosen at random.' });
-    } else if (!answers && max > 0 && (min < max || ids.length > max)) {
+      ids = drawAtRandom(run, ids, max);
+    } else if (!answers && max > 0 && (min < max || size(ids) > max)) {
+      memo.scr = { from, lot, lotOf };
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing for an effect',
         body: { k: 'chooseObjects', from: ids, min, max, text: 'Choose ' + (min === max ? (max === 1 ? 'one of these' : max + ' of these') : 'up to ' + max + ' of these') + movedFor(step, max > 1) + '.' },
@@ -261,8 +286,9 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     }
     const all = ids;
     let chosen = step.pick.random ? ids : answers ? [...new Set(chosenOf(answers, 0))].filter((id) => all.includes(id)).slice(0, max) : all.slice(0, max);
-    if (chosen.length < min) chosen = [...chosen, ...all.filter((id) => !chosen.includes(id))].slice(0, min);
-    ids = chosen;
+    // What was chosen and is gone by a fix is made up for, out of a swarm with no more than is missing.
+    if (min > 0 && size(chosen) < min) chosen = refill(state, chosen, min, all, []);
+    ids = [...lot, ...chosen];
   }
   // "Just beneath the top X cards, where X is the result": as many cards above it as the die showed.
   const rolled = run.st.bindings.rolled;

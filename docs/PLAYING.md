@@ -17,7 +17,8 @@ The group plays with the **Windows app**.
 
 You do not need Cockatrice, and you have no folder to look after: each time it starts, the app fetches
 new and changed cards. **Re-scan cards** on the main menu does the same without a restart. When a new
-version is out, the app offers it: press **Update and restart**.
+version is out, the app offers it: press **Update and restart**. Afterwards it shows what changed, once;
+**What's new** on the main menu shows it again.
 
 **Hosting from the app.** If nobody is hosting, press **Host a game** on the main menu. It needs
 Tailscale, a free program, with an account of your own; the app tells you each step. Friends who only
@@ -48,18 +49,23 @@ deck editor. It uses the cards the app downloaded: the normal card database and 
 custom sets.
 
 **Where your decks are kept.** Decks you build here are saved by the app, on this computer, as
-"My decks". They save by themselves a moment after every change. Each is also written as a `.cod` file
-into **Documents\Proxy Table Decks**, and a `.cod` file you put there becomes one of My decks. Nothing
-is ever written into a Cockatrice folder. To move a deck to another computer or into Cockatrice, press
-**Export .cod** ("Open…" has an **Export all** button).
+"My decks". They save by themselves a moment after every change. Nothing is ever written into a
+Cockatrice folder by itself. To move a deck to another computer or into Cockatrice, press **Export .cod**
+and choose where to save it. **Export all**, under "Open…", saves every deck into a folder you pick.
 
-In the desktop app, every deck you save is also written as a `.cod` file into a folder named
-**Proxy Table Decks** in your Documents. It works the other way too: put a `.cod` file in that folder
-and it shows up in My decks when you next come back to the app. Edit a file there and its deck takes
-the change (**Undo** takes it back). If you also changed that deck in the app, the file becomes a second
-deck, so that neither is lost. The app never writes over or removes a file you put there yourself: if
-you change that deck in the app, it writes its own copy beside yours. Deleting a deck removes the
-file the app wrote for it, unless you have edited it since.
+**Your decks as files.** Every deck you save is also written as a `.cod` file, in the app's own folder. Under
+"Open…", **Open folder** shows you the files, and **⋯** beside a deck, then **Show file in folder**, shows
+that one. To have them somewhere else, press **Choose another folder…**. It works the other way too: put
+a `.cod` file in that folder and it shows up in My decks when you next come back to the app. Edit a file
+there and its deck takes the change (**Undo** takes it back). If you also changed that deck in the app, the
+file becomes a second deck, so that neither is lost. The app never writes over or removes a file you put
+there yourself: if you change that deck in the app, it writes its own copy beside yours. Deleting a deck
+removes the file the app wrote for it, unless you have edited it since. **Use the app's own folder** goes
+back, and leaves the files in the other folder where they are.
+
+Older versions kept these copies in **Proxy Table Decks** in your Documents without asking. The app no
+longer uses that folder. Your decks are all still in the app, so you can delete it if you do not want
+the files, or choose it as your folder for copies to go on as before.
 
 **The screen** has three parts, with bars between them that you can drag:
 
@@ -133,7 +139,7 @@ each turn. Combos are kept on this computer, for each deck, and are not part of 
 - **Import…** takes a pasted list (lines like `1 Card Name`, with optional headings Commander, Deck,
   Sideboard) or a `.cod` or `.txt` file. If a name is not in your card database you are shown the
   closest names to pick from.
-- **Export .cod** downloads the deck as a Cockatrice deck file. **Copy as text** gives the list as text
+- **Export .cod** saves the deck as a Cockatrice deck file, where you choose. **Copy as text** gives the list as text
   to paste somewhere else.
 
 **Playing a deck you built.** Nothing more to do: when you join a room, My decks are in the deck list
@@ -743,9 +749,15 @@ nobody hosting.
 
 ## What can I cast?
 
-Under your life total, **Mana** shows how much you can spend now: what your untapped cards can make,
-plus any mana already floating, with the colours beside it. A card that makes either of two colours
-is counted under both. A **+** means some card may make more than the number says.
+Under your life total, **Can make** shows how much mana your untapped cards can still make, with the
+colours beside it. A card that makes either of two colours is counted under both. A **+** means some
+card may make more than the number says.
+
+In a rules game, **Floating** stands above it: the mana you have already made and can spend right now,
+with how much of each colour. The two are never added together: tap a land, and its mana moves from
+**Can make** to **Floating**. Floating mana you do not spend is lost when the step or phase ends, unless
+a card says otherwise. Point at it to see whether some of it is snow mana or can only be spent on
+certain things. An opponent's floating mana shows beside their name while they have any.
 
 Cards in your hand (and your commander) are marked using your **untapped** cards:
 
@@ -842,6 +854,35 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   first two either.
 - **Cancel** appears while you
   are casting something and takes it back. **Undo** is lit while you can take back your last action.
+- **Infinite loop detected** pops up when you have played the same loop three times by hand. The order within
+  a round may differ, as long as you do the same things and each round changes the same. Triggers may be left waiting
+  on the stack: they resolve first, then the loop is repeated. Type how many
+  times to repeat it, and the others are shown the loop and what it does each time. You can go up to
+  9,007,199,254,740,991 for loops that change life, counters or damage. Loops that make tokens go up to
+  the same number of tokens, and loops that make mana up to 1,000 mana. A loop that draws or mills goes up to
+  as many times as the library has cards for, and one that leaves something for later each time ("at the beginning of the next
+  end step") up to about 500 times. Where every round has to be played it can take a while: **Fix…** or **Undo** ends it. You can keep playing with the pop-up open;
+  **Not now** shrinks it to the **Repeat this loop…** button. When everyone
+  chooses **Let it run**, the game plays it that many times. If anyone chooses **Respond now**, nothing is
+  repeated: the loop goes on only until that player can act. They can also type a number and choose
+  **Respond after that**: the loop runs that many times, and then they can act. If several players want to
+  respond, the earliest one decides; those who typed the same number each get their chance. It stops early when a player is out or something comes
+  out differently. **Undo** takes the whole of it back, unless hidden cards were shown or somebody chose **Respond now** or **Respond after that**. The **×** puts the
+  offer away for the turn. Loops with dice, shuffling or extra turns are not offered.
+- **A token with a gold ×2B on it** stands for that many tokens; point at it for the exact number. They attack
+  together. Blocking, tapping, sacrificing or targeting takes just one of them. To attack with only some,
+  right-click it and choose **Take some out of the stack…** first. An ability that should trigger for each
+  of them does, however many there are.
+- **A trigger with a gold ×2B on it** stands for that many triggers. When everyone passes, all of them resolve. A
+  question is asked once and holds for all of them. If it needs a target you can choose several, and they share the
+  triggers evenly. To do something before all of them have resolved, right-click it and choose
+  **Split it, to act on the way…** first: the part you split off resolves first. Countering or copying takes just one. Where each trigger has to be played by
+  itself, for example with a coin flip, the game plays up to 10,000 and then tells you in the log how many are left: pass to
+  go on, or fix the rest by hand.
+- **A loop that never ends** and that nobody can lose to makes the game a draw. Everyone is asked: **Agree to a
+  draw**, or **I can stop it now**. If you can stop it, for example by sacrificing one of its cards, you can also type how
+  often it is repeated first and choose **I stop it after that**. One player who can stop it is enough to play on. They
+  get a chance to act each time it comes round. If the loop is still going after three more rounds, everyone is asked again.
 - **Fix…**, **Stops…** and **More** (dice, coin, Concede) are in the last row. The **?** shows the keys.
 - Cards you can play glow green. Click one to play it: a land, a spell, an ability. A card with several
   choices opens a small menu at the card. Lands on your battlefield glow when they can make mana: click
@@ -852,10 +893,6 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   Press **Pay** to let it tap them. Or click lands yourself: each click taps one and its mana floats; a
   click on the land you tapped last takes that tap back. **Pay from my pool** pays with exactly the mana
   that is floating. **Cancel** takes the spell back.
-- **Choosing from your library** or another pile (a search, a graveyard, a hand you are shown): the
-  question shows the cards as pictures, by type and then name, never in the order they lie. Click the
-  ones you want, or press their number, and type in the box above to find a card. A card you cannot
-  choose is faded.
 - **A card from outside the game** (a "wish", or **learn**): the question lets you search all the cards on
   your computer that the effect allows, in the same way as the deck editor's search box. Click one and press
   the big button. By our house rule it may also be a card outside your commander's colours, or one with the
@@ -917,8 +954,12 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   buttons in the box, such as Draw a card or Create a token…), then press **Done**. The rest of the card
   carries on. If a card resolves and nothing on the table changed, the log says so ("… changes nothing as
   it resolves"): if it should have done something, put it right with **Fix…**.
-- When the game lets you see cards of your library (a search, or a look you asked for), they appear in a
-  panel along the bottom of the table. **Done** hides it; it comes back when the cards change.
+- **Searching your library.** When a card has you search, the question shows the cards you may take as
+  pictures, in alphabetical order. Type in the box to narrow them down, click the ones you want (or press
+  **1** to **9** for the first nine), then press **Confirm**. Tick **Also show the cards you cannot choose** to
+  see the rest of your library. Cards you look at from the top stay in the order they lie in.
+- When you ask to see cards of your library yourself, they appear in a panel along the bottom of the table.
+  **Done** hides it; it comes back when the cards change.
 - The log says which card did it: "Test Murder destroys Test Bear", "Test Bear gets two +1/+1 counters
   from Test Boon", and who crewed a Vehicle with which creatures. A free table has no rules, so there the
   log says only what each player did.
@@ -1020,6 +1061,13 @@ you send the file yourself. The app keeps the newest 200. The free table has no 
   what you can do at instant speed, and cards that reward something beside the cards that supply it.
   Under **Odds**, lands that enter tapped, and your average mana and creature power by turn. These
   are estimates read from card text and sample games.
+- **Evil score:** how annoying a deck is to play against, from 0.00 to 100.00, only for fun. **Deck
+  Analytics**, **Evil score** shows it with the worst offenders, and each card's own score, 0.00 to 10.00, stands
+  under its picture in the deck editor. It is an estimate from the card text; for well-known cards it also
+  counts how much players everywhere mind them. A commander counts more than other cards. You also
+  see it on each deck you can choose in the waiting room. The others see yours only if you tick **Show my
+  deck's evil score to everyone in the waiting room** under **Settings**, **Gameplay**. A computer player's
+  score is always shown to everyone.
 - **Casting odds:** in the deck editor, **Deck Analytics**, **Odds** shows the chance of being able
   to cast your commander by each turn, and the cards you are least likely to cast on time. It
   counts lands only, not mana rocks or creatures.

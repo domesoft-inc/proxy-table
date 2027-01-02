@@ -117,11 +117,11 @@ export type EventBody =
       /** One of the cards that lay under a merged permanent that has just left (MoveRequest.part). */
       part?: true }
   /** A token was created (CR 111.2) or an emblem or copy came to be. */
-  /** with: the event of the first of several tokens that were created at the same time, on those after it (CR 603.6a). */
-  | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true; with?: number }
+  /** with: the event of the first of several tokens that were created at the same time, on those after it (CR 603.6a). many: it stands for so many tokens (swarm.ts); the same with an attack and a block. */
+  | { k: 'created'; obj: ObjId; zone: ZoneName; controller: Seat; copied?: true; with?: number; many?: number }
   /** A spell was cast (CR 601.2i), an ability activated (CR 602.2b) or a trigger put on the stack (CR 603.3). */
   /** x: on a cast, the value announced for the spell's X (CR 601.2b). */
-  | { k: 'cast' | 'activate' | 'trigger'; obj: ObjId; controller: Seat; x?: number }
+  | { k: 'cast' | 'activate' | 'trigger'; obj: ObjId; controller: Seat; x?: number; /** It triggered so many times, as one object on the stack (piles.ts). */ many?: number }
   /** A stack object resolved (CR 608), was countered (CR 701.6), or was removed for having no legal target (CR 608.2b). */
   | { k: 'resolve' | 'countered' | 'fizzled'; obj: ObjId }
   /** The last chapter ability of a Saga has resolved (CR 715.2e). */
@@ -129,11 +129,14 @@ export type EventBody =
   /**
    * Damage dealt (CR 120.3). commander: the card key when it is combat damage from a commander to a player (CR 903.10a).
    * with: on all but the first of what one source deals at the same time (CR 510.2, 608.2f), the seq of that first event.
+   * shares: of a source that stands for many (swarm.ts), what each of them dealt of n, in order.
    */
-  | { k: 'damage'; src: ObjId; to: Target; n: number; combat: boolean; commander: CardKey | null; with?: number }
+  | { k: 'damage'; src: ObjId; to: Target; n: number; combat: boolean; commander: CardKey | null; with?: number; shares?: [n: number, tokens: number][]; /** to is a swarm of so many, and each was dealt n. */ many?: number }
   | { k: 'life'; seat: Seat; delta: number; cause: 'damage' | 'gain' | 'loss' | 'payment' | 'fix';
       /** Paid as this permanent entered: it was not there yet (CR 614.12). */
-      asEnters?: ObjId }
+      asEnters?: ObjId;
+      /** Lost to damage of a source that stands for many: what each of them dealt, as in 'damage'. Each of them made the player lose life once. Also of life gained so many times at once. */
+      shares?: [n: number, tokens: number][] }
   /** A player drew n cards (CR 121); the cards themselves are zone events visible to the drawer. */
   | { k: 'draw'; seat: Seat; n: number }
   /** A player proliferated (CR 701.34), with or without choosing anything. */
@@ -149,7 +152,7 @@ export type EventBody =
   | { k: 'tap' | 'untap'; obj: ObjId; /** Tapped by an effect: whose (CR 701.26a). */ by?: Seat }
   /** A permanent phased out, or in again (CR 702.26): no zone change, and nothing triggers on it. */
   | { k: 'phase'; obj: ObjId; out: boolean }
-  | { k: 'counters'; on: Target; kind: string; delta: number;
+  | { k: 'counters'; on: Target; kind: string; delta: number; /** on is a swarm of so many, and each got or lost them. */ many?: number;
       /** The player who put them on or took them off, when a player did (CR 122.1, 122.6); absent for state-based actions, damage and fixes. */
       by?: Seat }
   | { k: 'mana'; seat: Seat; source: ObjId | null; added: string[];
@@ -159,8 +162,8 @@ export type EventBody =
       activated?: true;
       /** With {T} in the cost of that ability: the permanent was tapped for mana (CR 106.12). */
       tapped?: true }
-  | { k: 'attack'; obj: ObjId; target: Target }
-  | { k: 'block'; obj: ObjId; attacker: ObjId }
+  | { k: 'attack'; obj: ObjId; target: Target; many?: number }
+  | { k: 'block'; obj: ObjId; attacker: ObjId; many?: number }
   /** No creature was declared as a blocker for this attacker (CR 509.3g); said only while an ability on the battlefield asks. */
   | { k: 'unblocked'; obj: ObjId; target: Target }
   /** from: the permanent it was on until now, when it was on one (CR 701.3d). */
@@ -208,7 +211,8 @@ export type EventBody =
   /** How a spell or ability on the stack divides its amount among its targets (CR 601.2d): amounts[i] goes to among[i]. */
   | { k: 'divided'; obj: ObjId; controller: Seat; among: Target[]; amounts: number[] }
   /** A player chose a player for a resolving spell or ability ("choose an opponent", CR 608.2d). */
-  | { k: 'chosen'; seat: Seat; player: Seat }
+  /** chance: the generator chose, not the player (also of a note): a loop with it is not one that repeats (loops.ts). */
+  | { k: 'chosen'; seat: Seat; player: Seat; chance?: true }
   | { k: 'reveal'; to: Seat[] | 'all'; objs: ObjId[] }
   /** A spell or ability on the stack, cast or put there complete, has these targets (CR 115.1, 601.2c, 603.3d). */
   | { k: 'target'; obj: ObjId; controller: Seat; targets: Target[] }
@@ -263,7 +267,7 @@ export type EventBody =
    * whole sentence, written by the engine, that names no card and no player.
    */
   /** level: the Class that has just become that level (CR 717.2b). */
-  | { k: 'note'; text: string; level?: { obj: ObjId; n: number } }
+  | { k: 'note'; text: string; chance?: true; level?: { obj: ObjId; n: number } }
   /**
    * A designation of a player changed (CR 726, 702.131c): seat became the monarch (null: there is
    * no monarch any more), or got the city's blessing (null with from: a fix took it from that seat).

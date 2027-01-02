@@ -9,7 +9,7 @@ import { paidExtra, wasKicked } from './kicker.js';
 import type { CardLibrary } from './library.js';
 import { faceOf } from './library.js';
 import type { Derived, GameObject, GameState, ObjId, Seat } from './state.js';
-import { attackedLastTurn, happened, readTurnLog } from './state.js';
+import { attackedLastTurn, happened, howMany, readTurnLog } from './state.js';
 import { allChars, chars } from './characteristics.js';
 import { castBy, castFromZone, enteredFrom } from './castRecord.js';
 import { chosenFor } from './chosen.js';
@@ -39,7 +39,7 @@ export function hasTrait(state: GameState, t: Trait, d: Derived, you: Seat | und
   if (t.monarchs && monarchOf(state) !== d.controller) return false;
   if (t.blocksYours && !(state.turn.combat?.blockers.find((b) => b.id === d.id)?.blocking ?? []).some((id) => state.objects[id]?.zone === 'battlefield' && you !== undefined && (all?.find((x) => x.id === id)?.controller ?? state.objects[id]?.controller) === you)) return false;
   if (t.attackedYou && !(d.zone === 'battlefield' && you !== undefined && (readTurnLog(state)?.attackedWhom?.[d.id] ?? []).includes(you))) return false;
-  if (t.alone && !(state.turn.combat?.attackers.length === 1 && state.turn.combat.attackers[0]?.id === d.id)) return false;
+  if (t.alone && !(state.turn.combat?.attackers.length === 1 && state.turn.combat.attackers[0]?.id === d.id && howMany(state.objects[d.id]) === 1)) return false;
   if (t.on) {
     const at = state.objects[d.id]?.attachedTo;
     const host = at && 'obj' in at ? (all?.find((x) => x.id === at.obj) ?? (lib && state.objects[at.obj]?.zone === 'battlefield' ? chars(state, lib, at.obj) : undefined)) : undefined;

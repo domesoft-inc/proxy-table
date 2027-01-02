@@ -11,7 +11,8 @@ import type { Answer, Prompt } from '../prompts.js';
 import type { GameState, ObjId, Seat, Target } from '../state.js';
 import { matchesObjectFilter } from '../layers.js';
 import { counterRoom, counterStays, countersForbidden, manaTurnsColorless, rulesInForce } from '../playerRules.js';
-import { countersOn, findObject, getObject, isPlaying } from '../state.js';
+import { countersOn, findObject, getObject, howMany, isPlaying } from '../state.js';
+import { forEach } from '../swarm.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, chosenOf, derivedOf, filterEnv, objectsOf, players, playersMeant, playersOfRef, quantity, speakOf, whole } from './context.js';
 import { began, noteHere, resultLog } from './results.js';
@@ -297,7 +298,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
       const held = getObject(state, id).counters;
       for (const kind of Object.keys(held)) {
         if ((step.kind !== '*' && kind !== step.kind) || counterStays(state, run.lib, id, kind)) continue;
-        resultLog(run).countersRemoved += held[kind] ?? 0;
+        resultLog(run).countersRemoved += forEach(held[kind] ?? 0, getObject(state, id));
         changeCounters(state, { obj: id }, kind, -(held[kind] ?? 0), run.you);
       }
     }
@@ -336,7 +337,7 @@ export function counters(told: Run, asked: StepOf<'counters'>, answers: Answer[]
   }
   // Counters that were not there were not removed (CR 609.3).
   if (step.remove) began(run, 'countersRemoved');
-  if (step.remove) { for (const id of ids) if (!counterStays(state, run.lib, id, step.kind)) resultLog(run).countersRemoved += Math.min(all, countersOn(getObject(state, id), step.kind)); }
+  if (step.remove) { for (const id of ids) if (!counterStays(state, run.lib, id, step.kind)) resultLog(run).countersRemoved += forEach(Math.min(all, countersOn(getObject(state, id), step.kind)), getObject(state, id)); }
   else began(run, 'countersPut', 'gotCounter');
   const on = (id: ObjId): number => findObject(state, id)?.counters[step.kind] ?? 0;
   const had: { id: ObjId; n: number }[] = [];
@@ -378,7 +379,7 @@ export function gotCounters(run: Run, step: StepOf<'_gotCounters'>): Out {
     if (more <= 0) continue;
     noteHere(run, 'gotCounter', id);
     // Only +1/+1 counters are ever asked after ("if you put two or more +1/+1 counters on creatures this way").
-    if (step.kind === '+1/+1' && chars(run.state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + more;
+    if (step.kind === '+1/+1' && chars(run.state, run.lib, id).types.includes('creature')) resultLog(run).countersPut = (resultLog(run).countersPut ?? 0) + forEach(more, findObject(run.state, id));
   }
   return 'next';
 }
@@ -387,6 +388,7 @@ export function gotCounters(run: Run, step: StepOf<'_gotCounters'>): Out {
 export function changeCounters(state: GameState, on: Target, kind: string, delta: number, by?: Seat, source?: ObjId): void {
   if (delta === 0) return;
   let applied = 0;
+  let many = 1;
   if ('player' in on) {
     const p = state.players[on.player];
     if (!p) return;
@@ -403,6 +405,7 @@ export function changeCounters(state: GameState, on: Target, kind: string, delta
   } else {
     const obj = findObject(state, on.obj);
     if (!obj) return;
+    many = howMany(obj);
     const cur = countersOn(obj, kind);
     const next = Math.max(0, cur + delta);
     applied = next - cur;
@@ -416,7 +419,7 @@ export function changeCounters(state: GameState, on: Target, kind: string, delta
     }
   }
   if (applied === 0) return;
-  const event = emit(state, 'public', { k: 'counters', on: clone(on), kind, delta: applied, ...(by === undefined ? {} : { by }) });
+  const event = emit(state, 'public', { k: 'counters', on: clone(on), kind, delta: applied, ...(many > 1 ? { many } : {}), ...(by === undefined ? {} : { by }) });
   if (source !== undefined) event.source = source;
 }
 
@@ -443,7 +446,8 @@ export function proliferate(run: Run, step: StepOf<'proliferate'>, answers: read
     if (from.length > 0) {
       prompts.push(makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'proliferating',
-        body: { k: 'chooseObjects', from, min: 0, max: from.length, text: 'Choose the permanents that get one more of each kind of counter they have.' },
+        // Any number may be chosen, so a swarm is chosen as a whole (swarm.ts).
+        body: { k: 'chooseObjects', from, min: 0, max: from.length, whole: true, text: 'Choose the permanents that get one more of each kind of counter they have.' + (from.some((id) => howMany(getObject(state, id)) > 1) ? ' A stack of tokens is chosen whole.' : '') },
         default: { k: 'chooseObjects', objs: [] },
       }));
     }

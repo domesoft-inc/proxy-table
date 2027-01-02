@@ -311,8 +311,10 @@ export function adaptView(room: PlayerView, view: SeatView, opts: AdaptOptions =
       owedBottom: 0,
     };
   });
-  const looking = view.revealed.filter((o) => o.zone === 'library' && o.owner === viewer);
-  const shown = view.revealed.filter((o) => !looking.includes(o));
+  // The engine lists a library from the bottom up (its last card is the top one); every screen shows the top first.
+  const libraries = view.revealed.filter((o) => o.zone === 'library').reverse();
+  const looking = libraries.filter((o) => o.owner === viewer);
+  const shown = [...view.revealed.filter((o) => o.zone !== 'library'), ...libraries.filter((o) => o.owner !== viewer)];
   const monarch = view.players.findIndex((p) => p.monarch);
   return {
     seat,

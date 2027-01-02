@@ -89,10 +89,9 @@ export async function workshopDisk(): Promise<Disk> {
   return tauriDisk(true, (path) => join('workshop', path), true);
 }
 
-/** Where the player can reach the edited set files: "Proxy Table Decks" in Documents. */
-export const COPIES = 'Proxy Table Decks';
-export async function copiesDisk(): Promise<Disk> {
-  return tauriDisk('Document', (path) => (path === '' ? COPIES : join(COPIES, path)));
+/** A folder the player just picked in the system's window, which is what lets the app use it. */
+export async function pickedDisk(root: string): Promise<Disk> {
+  return tauriDisk(false, (path) => pathIn(root, path), true);
 }
 
 /**
@@ -100,16 +99,15 @@ export async function copiesDisk(): Promise<Disk> {
  * one holds the only copy of something: it says when a folder could not be listed, instead of
  * calling it empty, and writes beside a file before putting the new one in its place.
  */
-async function tauriDisk(local: boolean | 'Document', at: (path: string) => string, careful = false): Promise<Disk> {
+async function tauriDisk(local: boolean, at: (path: string) => string, careful = false): Promise<Disk> {
   const fs = await import('@tauri-apps/plugin-fs');
-  const base = local === 'Document' ? { baseDir: fs.BaseDirectory.Document } : local ? { baseDir: fs.BaseDirectory.AppLocalData } : {};
+  const base = local ? { baseDir: fs.BaseDirectory.AppLocalData } : {};
   return {
     async list(dir) {
       try {
         return (await fs.readDir(at(dir), base)).map((entry) => ({ name: entry.name, dir: entry.isDirectory }));
       } catch (error) {
-        // The copies in Documents too: taken for absent, one would be left holding a discarded edit.
-        if ((careful || local === 'Document') && (await fs.exists(at(dir), base))) throw error;
+        if (careful && (await fs.exists(at(dir), base))) throw error;
         return [];
       }
     },
@@ -118,11 +116,19 @@ async function tauriDisk(local: boolean | 'Document', at: (path: string) => stri
       return { bytes, modified: info.mtime?.getTime() ?? 0 };
     },
     async write(path, bytes) {
-      const parent = at(path).replace(/[\\/][^\\/]*$/, '');
+      // A drive's top folder keeps its separator (see pathIn).
+      const parent = at(path).replace(/[\\/][^\\/]*$/, '').replace(/^([a-z]:)$/i, '$1\\');
       await fs.mkdir(parent, { ...base, recursive: true });
       if (!careful) return fs.writeFile(at(path), bytes, base);
-      await fs.writeFile(at(`${path}.tmp`), bytes, base);
-      await fs.rename(at(`${path}.tmp`), at(path), local ? { oldPathBaseDir: fs.BaseDirectory.AppLocalData, newPathBaseDir: fs.BaseDirectory.AppLocalData } : {});
+      // A name nobody has: a file of the player's own may be called "<name>.tmp".
+      const beside = at(`${path}.${Math.random().toString(36).slice(2, 10)}.tmp`);
+      try {
+        await fs.writeFile(beside, bytes, base);
+        await fs.rename(beside, at(path), local ? { oldPathBaseDir: fs.BaseDirectory.AppLocalData, newPathBaseDir: fs.BaseDirectory.AppLocalData } : {});
+      } catch (error) {
+        await fs.remove(beside, base).catch(() => {});
+        throw error;
+      }
     },
     async remove(path) {
       try {

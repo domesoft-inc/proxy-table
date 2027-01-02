@@ -7,6 +7,7 @@
 // as expensive to compute as the result. (statics.ts remembers which permanents have static
 // abilities, nothing more.) The cost is one pass over the effects per call; use allChars to
 // compute many objects with one pass.
+import { once } from './asking.js';
 import { sortColors } from './layers.js';
 import type { Color } from '@proxytable/shared';
 import { encodedAbilities } from './effects/cipher.js';
@@ -16,7 +17,7 @@ import type { AbilityIR, ObjectFilter, Quantity } from './ir.js';
 import { expandKeywords } from './builtin.js';
 import { cloakAbilities } from './cloak.js';
 import { gainedSuspend } from './suspend.js';
-import { givenAbilities, giftsIn } from './spellKeywords.js';
+import { givenAbilities, giftsIn, readingGifts } from './spellKeywords.js';
 import { applyChosen, chosenFor } from './chosen.js';
 import { saysChosenColor } from './commander.js';
 import { creatureTypesOf } from './creatureTypes.js';
@@ -24,7 +25,7 @@ import { timesPaid } from './kicker.js';
 import { applyLayers, applyLayersAmong, matchesObjectFilter, setCopiable } from './layers.js';
 import type { CardLibrary } from './library.js';
 import { colorsOfCost, frontValue, halfCosts, libraryFacts, manaValueOf, NO_VALUES, printedValues } from './library.js';
-import type { ContinuousEffect, CopiableValues, Derived, GameObject, GameState, ObjId, Seat } from './state.js';
+import type { ContinuousEffect, CopiableValues, Derived, GameObject, GameState, ObjId, Seat, ZoneName } from './state.js';
 import { cardOf, getObject, isCommander, objectsIn } from './state.js';
 import { conditionsNow, quantitiesAsEntering, staticControl } from './statics.js';
 
@@ -59,6 +60,7 @@ function baseDerived(state: GameState, lib: CardLibrary, obj: GameObject): Deriv
     faceDown: obj.status.faceDown,
     counters: { ...obj.counters },
     damage: obj.damage,
+    ...(obj.many === undefined ? {} : { many: obj.many }),
     attachedTo: obj.attachedTo ? { ...obj.attachedTo } : null,
     partial: false,
     ...(obj.mutated === undefined ? {} : { mutated: obj.mutated }),
@@ -193,7 +195,13 @@ function definedSizeElsewhere(state: GameState, id: ObjId, d: Derived, from: Els
   }
 }
 
-export const chars: CharacteristicsModule['chars'] = (state, lib, id) => {
+/** While the rules about cards elsewhere are read, a card has only its own abilities (spellKeywords.ts): that is kept apart from what it is otherwise. */
+const asRead = (key: string): string => (readingGifts() ? 'gifts ' + key : key);
+
+// (Within one question that changes nothing, each is worked out once: asking.ts.)
+export const chars: CharacteristicsModule['chars'] = (state, lib, id) => once(state, lib, asRead('chars ') + id, () => charsNow(state, lib, id));
+
+const charsNow: CharacteristicsModule['chars'] = (state, lib, id) => {
   const d = baseDerived(state, lib, getObject(state, id));
   // The other permanents are worked out too only when the answer depends on them (CR 613.8, layers.ts).
   applyLayersAmong(state, lib, { [id]: d }, () => objectsIn(state, 'battlefield').filter((o) => o.id !== id).map((o) => baseDerived(state, lib, o)));
@@ -239,7 +247,11 @@ export function controlledBy(state: GameState, lib: CardLibrary, seat: Seat): Ga
   return all.filter((o) => chars(state, lib, o.id).controller === seat);
 }
 
-export const allChars: CharacteristicsModule['allChars'] = (state, lib, zone = 'battlefield') => {
+export const allChars: CharacteristicsModule['allChars'] = (state, lib, zone = 'battlefield') =>
+  // The list is the caller's own, what is in it is shared.
+  [...once(state, lib, asRead('allChars ') + zone, () => allCharsNow(state, lib, zone))];
+
+const allCharsNow = (state: GameState, lib: CardLibrary, zone: ZoneName): Derived[] => {
   const objects = objectsIn(state, zone);
   const base: Record<ObjId, Derived> = {};
   const out = objects.map((obj) => (base[obj.id] = baseDerived(state, lib, obj)));

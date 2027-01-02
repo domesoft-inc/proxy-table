@@ -16,7 +16,7 @@ import { matchesObjectFilter } from '../layers.js';
 import { addMana, restrictionWith } from '../mana.js';
 import type { Answer } from '../prompts.js';
 import type { ManaType } from '../state.js';
-import { COLORS, turnLog } from '../state.js';
+import { COLORS, MAX_POOL, turnLog } from '../state.js';
 import type { Out, Run } from './context.js';
 import { MANUAL, askFor, derivedOf, filterEnv, players, quantity, whole } from './context.js';
 
@@ -24,7 +24,9 @@ import { MANUAL, askFor, derivedOf, filterEnv, players, quantity, whole } from '
 
 export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers: Answer[] | null): Out {
   const { state } = run;
-  const n = whole(quantity(run, step.n));
+  const all = whole(quantity(run, step.n));
+  // Each mana is a thing of its own, which every view carries: a pool is only filled so far.
+  const n = all === null ? null : Math.min(all, MAX_POOL);
   if (n === null) return MANUAL('Add the mana (the engine could not work out how much).');
   let options: ManaType[][];
   if (step.choices === 'anyColor') options = COLORS.map((c) => [c]);
@@ -34,7 +36,7 @@ export function mana(run: Run, step: Extract<StepIR, { op: 'addMana' }>, answers
     const color = (step.noted ? from.noted : from.color) as ManaType | undefined;
     options = [...(step.or ?? []).map((c) => [...c] as ManaType[]), ...(color === undefined ? [] : [[color] as ManaType[]])];
   }
-  else if (step.choices === 'devotionColor') options = COLORS.map((c) => Array.from({ length: devotion(state, run.lib, run.you, c) }, (): ManaType => c)).filter((m) => m.length > 0);
+  else if (step.choices === 'devotionColor') options = COLORS.map((c) => Array.from({ length: Math.min(devotion(state, run.lib, run.you, c), MAX_POOL) }, (): ManaType => c)).filter((m) => m.length > 0);
   else if (step.choices === 'commanderIdentity') {
     const colors = new Set<Color>();
     for (const card of Object.values(state.cards)) if (card.commander && card.owner === run.you) for (const c of findDef(run.lib, card.def)?.colorIdentity ?? []) colors.add(c);

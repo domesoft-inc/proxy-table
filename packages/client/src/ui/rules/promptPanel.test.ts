@@ -265,7 +265,7 @@ describe('the question panel', () => {
     const pips = p.root.elements().filter((el) => el.className.includes('pip') && (el.className.includes('owed') || el.className.includes('covered')));
     expect(pips.map((el) => [el.textContent, el.className.includes('covered')])).toEqual([['W', true], ['1', false], ['1', false]]);
     expect(p.root.find('pay window', (el) => el.className.includes('r-pay') && el.dataset.owed !== undefined).dataset.owed).toBe('2');
-    expect(p.root.find('floating', (el) => el.className.includes('r-pay-pool')).textContent).toBe('FloatingW');
+    expect(p.root.find('floating', (el) => el.className.includes('r-pay-pool')).textContent).toBe('FloatingW1');
     expect(p.root.textContent).toContain('taps the card marked Auto');
     expect(p.label()).toBe('Pay');
     p.primary();
@@ -568,6 +568,17 @@ describe('costs and requirements of combat in the prompts (CR 508.1g, 509.1c-d)'
     expect(p.label()).toBe("Don't pay");
     p.primary();
     expect(p.answer()).toEqual({ k: 'pay', plan: null, back: true });
+  });
+});
+
+describe('the question whether to keep the opening hand', () => {
+  it.each<[string, Prompt['body'], string]>([
+    ['the first hand', { k: 'mulligan', handSize: 7, free: true }, 'Keep this hand of 7 cards? This mulligan is free.'],
+    ['after the free one', { k: 'mulligan', handSize: 7, free: false }, 'Keep this hand of 7 cards? After another mulligan you would keep 6.'],
+    ['in a hand a fix made smaller', { k: 'mulligan', handSize: 3, free: false }, 'Keep this hand of 3 cards?'],
+    ['after two more', { k: 'mulligan', handSize: 7, free: false, bottom: 2 }, 'Keep 5 of these 7 cards? You choose 2 to put on the bottom of your library. After another mulligan you would keep 4.'],
+  ])('says how many cards would be kept: %s', (_name, body, text) => {
+    expect(panel(prompt(body, { k: 'mulligan', keep: true })).root.textContent).toContain(text);
   });
 });
 

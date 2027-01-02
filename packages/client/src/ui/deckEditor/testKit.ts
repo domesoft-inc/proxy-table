@@ -106,7 +106,7 @@ export function makeCtx(index: CardIndex = testIndex(), store: KeyValueStore = c
     layer,
     toast: (text: string) => void toasts.push(text),
     folderDecks: index,
-    download: (name: string, text: string) => void downloads.push([name, text]),
+    download: async (name: string, text: string) => downloads.push([name, text]) > 0,
   };
   return { ctx, state, timers, toasts, downloads, store, layer: layer as unknown as FakeElement };
 }
