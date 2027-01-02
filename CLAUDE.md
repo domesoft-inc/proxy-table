@@ -38,7 +38,8 @@ the parts. Open work is in the GitHub issues (`gh issue list`), not in a file.
 - The server never sends a player what they may not see (hands, library order, face-down cards).
   `game/golden.test.ts` and `game/hiddenInfo.test.ts` guard this: keep both passing.
 - Card art stays on the player's machine. In the manual table only card name, set and number go to
-  the server. In rules mode the rules text of a player's own deck is sent too; the server keeps it in
+  the server. For the Bookie Zone a player's app also sends their deck and earlier games in numbers
+  (`shared/progress/scout.ts`), never a card's name; everyone in the room sees those. In rules mode the rules text of a player's own deck is sent too; the server keeps it in
   memory for the room's lifetime and never writes it to disk or logs.
 - The app is for one friend group of about ten people, never public. Prefer simple and correctable
   over hardened.
@@ -92,13 +93,13 @@ the parts. Open work is in the GitHub issues (`gh issue list`), not in a file.
   rooms), `progress/` (XP, items, match MVP). `fixtures/` holds the invented sets and decks.
 - `packages/server/src`: `server.ts` and `rooms.ts` (connections, rooms, watchers), `game.ts` (routes
   messages), `game/` (the free table; `game/view.ts` decides what each seat sees), `game/rules/host.ts`
-  (the rules engine in a room), `bot.ts` (the computer player's seat), `clock.ts` (timers).
+  (the rules engine in a room), `bot.ts` (the computer player's seat), `bookie.ts` (the time for betting before a game), `clock.ts` (timers).
 - `packages/rules/src`: `index.ts` (public API), one file per rules area, `effects/` (one function per
   effect), `text/` (the card-text reader; `text/gaps.ts` lists what it cannot read), `bot/`,
   `testing/`. Read `docs/RULES-ENGINE.md` first.
 - `packages/client/src`: `data/` (card folder, decks), `net/` (connection), `ui/` (screens and table),
   `ui/rules/` (rules games), `ui/deckEditor/`, `workshop/` with `ui/workshop/`, `store/` and
-  `cosmetics/`, `progress/` (profile, results), `audio/`, `offline/` (a game against the computer in
+  `cosmetics/`, `progress/` (profile, results, settling bets), `bookie/` (the Bookie Zone screen), `audio/`, `offline/` (a game against the computer in
   the page), `casino/` (`games.ts` lists the games; a new one also needs a place in `floor/plan.ts` and a
   shape in `floor/machines.ts` or, for the arcade games, `floor/arcade/`; the open
   tables have their rules in `packages/shared/src/tables` and their look in `casino/tables/`), `desktop/` (only the app), `testing/` (fake DOM and file system).

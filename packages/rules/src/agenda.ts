@@ -74,6 +74,8 @@ export function isWaiting(state: GameState): boolean {
  * every unanswered one of a parallel group. seat narrows to one player's.
  */
 export function openPrompts(state: GameState, seat?: Seat): Prompt[] {
+  // A finished game asks nothing more, whatever it was waiting for when it ended.
+  if (state.stage === 'over') return [];
   const group = state.pending;
   if (!group) return [];
   const open: Prompt[] = [];

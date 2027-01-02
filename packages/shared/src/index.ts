@@ -25,6 +25,7 @@ export type {
   PlayerSummary,
   PlayerView,
   PovMsg,
+  BookieMsg,
   Aim,
   AimZone,
   CursorsMsg,

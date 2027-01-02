@@ -17,8 +17,11 @@ const FLAGS: readonly (readonly [Flag, string])[] = [
 
 export interface RoomSettingsPanel {
   element: HTMLElement;
-  /** `enabled` is false while there is no connection to send a change on. */
-  update(settings: GameSettings, enabled: boolean): void;
+  /**
+   * `enabled` is false while there is no connection to send a change on. `betting`: whether the
+   * Bookie Zone is on, which only the host can change; left out by a server that has none.
+   */
+  update(settings: GameSettings, enabled: boolean, betting?: { on: boolean; host: boolean }): void;
 }
 
 /** Choices for a rules room's timers, in seconds; a room holding another value shows that one too. */
@@ -42,7 +45,7 @@ function secondsSelect(choices: number[], off: string, change: (n: number) => vo
   };
 }
 
-export function createRoomSettings(onChange: (change: Partial<GameSettings>) => void): RoomSettingsPanel {
+export function createRoomSettings(onChange: (change: Partial<GameSettings>) => void, onBetting: (on: boolean) => void = () => {}): RoomSettingsPanel {
   const life = h('select.start-life');
   life.addEventListener('change', () => onChange({ startingLife: Number(life.value) }));
   const options = new Map<number, HTMLOptionElement>();
@@ -77,6 +80,15 @@ export function createRoomSettings(onChange: (change: Partial<GameSettings>) => 
     ...rulesRows,
     h('p.ptl-hint', null, 'Then the game gives that player\'s usual answer for them, so nobody is left waiting.'),
   );
+  const bets = h('input.ptl-switch', { type: 'checkbox' });
+  bets.addEventListener('change', () => onBetting(bets.checked));
+  const betting = h(
+    'div.ptl-set-group.ptl-set-betting',
+    { hidden: true },
+    h('h4', null, 'Bookie Zone'),
+    h('label.check', null, bets, 'Open the Bookie Zone before the game'),
+    h('p.ptl-hint', null, 'Two minutes to bet Pizza Rolls once everyone is ready. Only the host can switch it.'),
+  );
   const element = h(
     'section.room-settings.ptl-card.ptl-settings',
     null,
@@ -84,12 +96,16 @@ export function createRoomSettings(onChange: (change: Partial<GameSettings>) => 
     h('div.ptl-set-group', null, h('h4', null, 'Life'), h('label.life-row', null, h('span', null, 'Starting life'), life)),
     h('div.ptl-set-group', null, h('h4', null, 'Opening hand'), mulliganRow),
     h('div.ptl-set-group', null, h('h4', null, 'Each turn'), ...boxes.map((box) => box.row)),
+    betting,
     timers,
   );
 
   return {
     element,
-    update(settings, enabled) {
+    update(settings, enabled, zone) {
+      betting.hidden = zone === undefined;
+      if (zone) bets.checked = zone.on;
+      bets.disabled = !enabled || !zone?.host;
       const values = [...new Set([...STARTING_LIFE, settings.startingLife])].sort((a, b) => a - b);
       setChildren(life, values.map(option));
       // Written only when different, so an update from someone else leaves an open list alone.

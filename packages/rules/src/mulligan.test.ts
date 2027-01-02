@@ -22,6 +22,15 @@ function start(players: number, startingPlayer = 0): Scenario {
   return sc;
 }
 
+it('a game that ends during the mulligans asks the one left nothing more', () => {
+  const sc = start(2);
+  drive(sc);
+  expect(openPrompts(sc.state, 1)).toHaveLength(1);
+  multiplayer.concede(sc.state, sc.lib, 0);
+  expect(sc.state.stage).toBe('over');
+  expect(openPrompts(sc.state)).toEqual([]);
+});
+
 /** Runs mulligan tasks until a prompt waits or the next task is not a mulligan task. */
 function drive(sc: Scenario): void {
   for (let guard = 0; guard < 50; guard++) {

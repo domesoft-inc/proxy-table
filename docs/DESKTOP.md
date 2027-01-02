@@ -131,11 +131,20 @@ A Google Drive folder, shared as "anyone with the link", owned by whoever makes 
     XML's/tokens.xml         the stock token list
     hosts.txt                one game-server address a line; lines starting with # are notes
     bot-lines.txt            optional: more lines for computer players (docs/bot-lines.example.txt)
+    Match Stats/<id>.json    made by the script: the last 300 games of one player
 
 The app cannot list a Drive folder by itself, so the folder's owner deploys
 `tools/drive-manifest/Code.gs` as a Google Apps Script web app (steps in that file). It answers
 with every file's name, id, checksum and size. Its address is `MANIFEST_URL` in
-`packages/client/src/desktop/config.ts`; change it there if the script is deployed again.
+`packages/client/src/desktop/config.ts`; change it there if that address ever changes.
+Update the script by editing its existing deployment: a new deployment has a new address, which apps
+already installed do not know. A script from before the statistics also needs `testStats` run once in
+its editor, or it may not write to the Drive and every upload fails.
+
+The same script keeps match statistics. After a paid rules game the app posts that player's figures
+(`desktop/statsUpload.ts`), which wait in the window's `localStorage` until the script answers that
+they are saved, and are then deleted there. What could not be sent is tried again every five minutes
+and at the next start. Nothing in the app reads them back yet. The script can (`{player, read: true}`).
 
 Files are downloaded by the shell, not the window: Google refuses a download asked for by a page
 of another site. The addresses allowed are in `sync.rs` for the sync, and in

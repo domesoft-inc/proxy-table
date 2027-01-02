@@ -3,12 +3,12 @@
 import type { ServerMsg } from '@proxytable/shared';
 import type { Connection, ConnectionStatus } from '../net/connection.js';
 import { isRulesMessage, type ServerIn } from '../net/rulesTypes.js';
-import type { FromRoom, ToRoom } from './offlineWorker.js';
+import type { FromRoom, ToRoom, WorkerOptions } from './offlineWorker.js';
 
 const NOT_LOADED = 'The game against the computer could not be loaded. Check your connection and try again.';
 
 /** Opens a room of one in a worker of its own and seats `name` as its host. */
-export function connectOffline(name: string, roomName: string): Connection {
+export function connectOffline(name: string, roomName: string, options: WorkerOptions = {}): Connection {
   // The literal `new Worker(new URL(..., import.meta.url), ...)` form is what Vite bundles.
   const worker = new Worker(new URL('./offlineWorker.ts', import.meta.url), { type: 'module' });
   const listeners = new Set<(m: ServerIn) => void>();
@@ -35,7 +35,7 @@ export function connectOffline(name: string, roomName: string): Connection {
   };
   // Once under way an error is one message gone wrong: the browser logs it and the game goes on.
   worker.onerror = () => void (heard || end({ state: 'refused', text: NOT_LOADED }));
-  post({ t: 'open', name, roomName });
+  post({ t: 'open', name, roomName, options });
 
   return {
     room: 'SOLO',

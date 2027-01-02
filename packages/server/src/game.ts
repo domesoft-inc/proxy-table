@@ -37,7 +37,7 @@ export interface GameOptions {
 /** Messages a seat may send in the lobby as well as in the game. */
 type AnytimeMsg = 'chat' | 'die' | 'undo' | 'join' | 'deck' | 'start' | 'settings' | 'shareDeck';
 /** Answered by the transport (server.ts); one that reaches the game is an unknown message. */
-type TransportMsg = 'leave' | 'playmat' | 'back' | 'create' | 'rooms' | 'share' | 'point' | 'mirror' | 'pov' | 'ding' | 'pingCard' | 'piles' | 'bot' | 'ready' | 'whisper' | 'myLevel' | 'matchReceipt';
+type TransportMsg = 'leave' | 'playmat' | 'back' | 'create' | 'rooms' | 'share' | 'point' | 'mirror' | 'pov' | 'ding' | 'pingCard' | 'piles' | 'bot' | 'ready' | 'bookie' | 'whisper' | 'myLevel' | 'matchReceipt';
 /** Rules rooms only; routed to the room's RulesHost. */
 type RulesMsg = 'rulesCards' | 'rulesOverrides' | 'rules' | 'rulesOutside' | 'rulesActFor' | 'rulesWhy';
 type InGameMsg = Exclude<AnyClientMsg['t'], AnytimeMsg | TransportMsg | RulesMsg>;
@@ -73,7 +73,7 @@ const ANYTIME: Record<AnytimeMsg, Handler> = {
 };
 
 /** The manual protocol's server messages (protocol.ts ServerMsg). */
-const MANUAL_MESSAGES: Record<ServerMsg['t'], true> = { state: true, log: true, error: true, seat: true, cue: true, playmat: true, seatBack: true, roomList: true, room: true, gameResult: true, pov: true, cursors: true, mirror: true, sharedDeck: true, botResult: true, tableReceipts: true, whisper: true, clocks: true, piles: true };
+const MANUAL_MESSAGES: Record<ServerMsg['t'], true> = { state: true, log: true, error: true, seat: true, cue: true, playmat: true, seatBack: true, roomList: true, room: true, gameResult: true, pov: true, cursors: true, mirror: true, sharedDeck: true, botResult: true, tableReceipts: true, whisper: true, clocks: true, piles: true, bookie: true, scouts: true };
 
 /** Messages refused until the game has started. */
 const IN_GAME: Record<InGameMsg, Handler> = {
@@ -170,6 +170,11 @@ export class Game {
   /** A rules game's verdict as text, null while it has none (RulesHost.verdict). */
   get verdict(): string | null {
     return this.g.rules?.verdict() ?? null;
+  }
+
+  /** Whether every seat has sent a deck. */
+  get decksIn(): boolean {
+    return this.g.seats.every((_, seat) => !!this.g.table.players[seat]?.deck);
   }
 
   /** A line for everyone's log that comes from the room rather than from a player's action. */
@@ -352,9 +357,9 @@ export class Game {
     return this.g.rules?.isOut(seat) ?? false;
   }
 
-  /** A rules room's game that has a verdict, counted; null otherwise. */
-  count(): GameCount | null {
-    return this.g.rules?.count() ?? null;
+  /** A rules room's game that has a verdict, counted; null otherwise. `computers`: the seats of computer players. */
+  count(computers: readonly number[] = []): GameCount | null {
+    return this.g.rules?.count(computers) ?? null;
   }
 
   /** The room is closing: a rules room drops its card data, library and game. */

@@ -515,8 +515,8 @@ describe('the end of a game with a computer player', () => {
     expect(draws - before).toBeLessThan(100);
     const { rows } = ann.of('tableReceipts').at(-1)!;
     expect(rows).toEqual([
-      { seat: 0, name: 'Ann', level: 0, won: false, stats: expect.any(Object), seconds: expect.any(Number) },
-      { seat: 1, name: BOT_NAME, bot: true, won: true, stats: expect.any(Object), seconds: expect.any(Number) },
+      { seat: 0, name: 'Ann', level: 0, won: false, stats: expect.any(Object), advanced: expect.any(Object), seconds: expect.any(Number), byHand: true },
+      { seat: 1, name: BOT_NAME, bot: true, won: true, stats: expect.any(Object), advanced: expect.any(Object), seconds: expect.any(Number), byHand: true },
     ]);
     expect(rows[1]).not.toHaveProperty('level');
     expect(rows[1]).not.toHaveProperty('receipt');
