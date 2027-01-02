@@ -116,6 +116,22 @@ export type BotMsg =
   | { t: 'bot'; op: 'give'; seat: number; msg: Extract<RulesClientMsg, { t: 'rulesCards' }> | Extract<ClientMsg, { t: 'deck' }> }
   | { t: 'bot'; op: 'remove'; seat: number };
 
+/** The commentary booth (docs/BOOTH.md): rules rooms, seat 0 (the host) only, at any time. */
+export type BoothMsg = { t: 'booth' } & Partial<BoothOptions>;
+
+export interface BoothOptions {
+  on: boolean;
+  /** Without the swearing. */
+  clean: boolean;
+}
+
+/** Who sits in the booth. */
+export type BoothVoice = 'jarvis' | 'veronica';
+export interface BoothLine {
+  who: BoothVoice;
+  text: string;
+}
+
 export interface BotOptions {
   /** Off: every one of them talks like the butler. */
   personalities: boolean;
@@ -156,6 +172,7 @@ export type RulesClientMsg<Action = unknown, Overrides = unknown> =
   /** Give the default answer now for a disconnected seat the game is waiting on. */
   | { t: 'rulesActFor'; seat: number }
   | BotMsg
+  | BoothMsg
   /** Why can't I play this card? Only about your own hand or commander. */
   | { t: 'rulesWhy'; obj: string };
 

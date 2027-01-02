@@ -81,6 +81,9 @@ export function handleSeated(room: Room, peer: Peer & PlaymatPeer, msg: Message,
     case 'bot':
       say(room.commandBot(seat, msg));
       return room.broadcast();
+    case 'booth':
+      say(room.commandBooth(seat, msg));
+      return room.broadcast();
     case 'shareDeck': {
       const refused = room.shareRefusal(msg);
       if (refused !== null) return tell.reply(refused);

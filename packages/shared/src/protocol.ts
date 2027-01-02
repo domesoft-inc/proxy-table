@@ -11,7 +11,7 @@ import type { AdvancedStats } from './progress/advanced.js';
 
 import type { Scout } from './progress/scout.js';
 import type { Playmat } from './playmat.js';
-import type { BotInfo, BotOptions } from './rulesProtocol.js';
+import type { BoothLine, BoothOptions, BotInfo, BotOptions } from './rulesProtocol.js';
 
 export type Zone = 'library' | 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'command';
 export const ZONES: readonly Zone[] = ['library', 'hand', 'battlefield', 'graveyard', 'exile', 'command'];
@@ -475,7 +475,7 @@ export type ServerMsg =
    * player's mouse, when that is another number: players who are out of a running game may too. bots: the computer players, in a
    * rules room (empty: none, but one may be added); an older server leaves it out.
    */
-  | { t: 'room'; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; watching?: number; bots?: BotInfo[]; ready?: number[]; botOptions?: BotOptions; betting?: { on: boolean } }
+  | { t: 'room'; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; watching?: number; bots?: BotInfo[]; ready?: number[]; botOptions?: BotOptions; booth?: BoothOptions; betting?: { on: boolean } }
   /** The Bookie Zone opened, changed or closed (null). ms: how long until bets close. locked, skipped: the seats that are done. */
   | { t: 'bookie'; open: { ms: number; locked: number[]; skipped: number[] } | null }
   /** While the zone is open: each seat's deck in numbers and earlier games, for the odds; null where nothing was told. */
@@ -484,6 +484,11 @@ export type ServerMsg =
   | { t: 'cue'; cue: 'attack'; from: number; to: number; iid?: string }
   /** A library was just shuffled (a rules room says so in its events instead). */
   | { t: 'cue'; cue: 'shuffle'; seat: number }
+  /**
+   * The commentary booth (docs/BOOTH.md) says something, to everyone in the room at once. `lines` are
+   * shown one after the other, as soon as they arrive.
+   */
+  | { t: 'booth'; id: number; lines: BoothLine[] }
   /** To the two it concerns only; it is never in the log. `mine`: the echo to whoever sent it. */
   | { t: 'whisper'; from: string; to: string; text: string; mine?: true }
   /** A player rang another's bell. `why`: only a computer player gives a reason for ringing. */
