@@ -61,10 +61,11 @@ suite('several dice at once', () => {
 suite('"roll that many dice plus one and ignore the lowest roll" (CR 706.6)', () => {
   const guide = (name: string): CardSpec => written(name, 'Creature \u{2014} Faerie', '{1}{U}', 'If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll.', { pt: '1/3' });
   const counting = written('Test Counter', 'Enchantment', '{1}', 'Whenever you roll one or more dice, you gain 1 life.');
+  const [rival, ...mine] = ['Test Rival', 'Test Guide 0', 'Test Guide 1'].map(guide) as [CardSpec, ...CardSpec[]];
   const average = (guides: number): number => {
     let sum = 0;
     for (let seed = 1; seed <= 60; seed++) {
-      const t = playTable({ seed, battlefield: [[roller, counting, ...Array.from({ length: guides }, (_x, i) => guide('Test Guide ' + i))], [guide('Test Rival')]] });
+      const t = playTable({ seed, battlefield: [[roller, counting, ...mine.slice(0, guides)], [rival]] });
       const shown = rolls(t.activate(0, 'Test Lucky Guest', 0));
       // One roll is all that happened, however many dice fell.
       expect([shown.length, t.life(0)]).toStrictEqual([1, 41]);
