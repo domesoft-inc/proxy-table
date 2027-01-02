@@ -1,7 +1,7 @@
 // "... unless they sacrifice ... or discard ...": each player chooses between both, then all pay at once (CR 101.4, 118.12a, 608.2f).
 import { describe, expect, it } from 'vitest';
 import { both, pick, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
-import { basic, creature, type CardSpec } from './testing/scenario.js';
+import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const toll = readCard('Test Toll', 'Sorcery', '{0}', 'Each opponent loses 3 life unless they sacrifice a nonland permanent of their choice or discard a card.');
 const witness = readCard('Test Witness', 'Enchantment', '{1}', 'Whenever one or more players discard one or more cards, you gain 10 life.');
@@ -42,5 +42,30 @@ describe('each opponent, one of two ways', () => {
     let n = 0;
     t.cast(0, 'Test Levy', (p) => (p.body.k === 'x' ? { k: 'x', x } : p.seat === 1 && p.body.k === 'yesNo' ? { k: 'yesNo', yes: ++n === 2 } : undefined));
     expect([n, t.life(1), t.sc.state.players[1]!.pool.length]).toStrictEqual([2, 40, left]);
+  });
+});
+
+describe('counters taken off one permanent, of more than one kind (CR 118.3, 601.2b)', () => {
+  const bell = (text: string) => readCard('Test Bell', 'Artifact', '{1}', '{0}: Each opponent loses 3 life unless they ' + text + '.');
+  /** Everybody takes the counters; the payer of each turn names the kind. Returns the kinds asked about, in order. */
+  const ring = (text: string, counters: Record<string, number>, want: string[], players = 2) => {
+    const t = playTable({ players, battlefield: [[placed(bell(text), { counters })]] });
+    const offered: string[][] = [];
+    t.activate(0, 'Test Bell', 0, (p) => {
+      if (p.body.k === 'yesNo') return { k: 'yesNo', yes: /counter/.test(p.body.text) };
+      if (p.body.k !== 'divide') return undefined;
+      const kind = want[offered.length];
+      offered.push([...p.body.of ?? []]);
+      return { k: 'divide', amounts: (p.body.of ?? []).map((x) => (x === kind + ' counters' ? 1 : 0)) };
+    });
+    return [offered, t.sc.find('Test Bell').counters, t.sc.state.players.slice(1).map((p) => p.life)];
+  };
+  const kinds = ['charge counters', 'time counters'];
+  it.each(['discard a card or remove a counter from ~', 'remove a counter from ~ or discard a card'])('the payer names the kind: %s', (text) => {
+    expect(ring(text, { charge: 1, time: 1 }, ['time'])).toStrictEqual([[kinds], { charge: 1 }, [40]]);
+  });
+  it('each of several payers their own, and where one before took the last of a kind another comes off', () => {
+    expect(ring('discard a card or remove a counter from ~', { charge: 2, time: 1 }, ['time', 'charge'], 3)).toStrictEqual([[kinds, kinds], { charge: 1 }, [40, 40]]);
+    expect(ring('discard a card or remove a counter from ~', { charge: 2, time: 1 }, ['time', 'time'], 3)).toStrictEqual([[kinds, kinds], { charge: 1 }, [40, 40]]);
   });
 });
