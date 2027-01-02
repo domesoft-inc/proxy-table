@@ -84,6 +84,27 @@ describe('a worker with nothing to do', () => {
   });
 });
 
+describe('a builder that is told how long to keep its worker', () => {
+  it('ends it then, and has the next sound made by a new one', async () => {
+    vi.useFakeTimers();
+    try {
+      const workers = fakeWorkers();
+      const build = createBuilder({ onPage: false, idleMs: 1000 });
+      const first = build(DRAW);
+      workers[0]!.onmessage!({ data: { id: 1, made: null } });
+      await first;
+      vi.advanceTimersByTime(999);
+      expect(workers[0]!.terminated).toBe(false);
+      vi.advanceTimersByTime(1);
+      expect(workers[0]!.terminated).toBe(true);
+      void build(DRAW);
+      expect(workers).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('a worker that does not work', () => {
   it('leaves nothing unanswered: the page makes what was asked, and what is asked later', async () => {
     const workers = fakeWorkers();

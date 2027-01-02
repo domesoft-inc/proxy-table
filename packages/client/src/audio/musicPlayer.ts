@@ -67,6 +67,18 @@ function heard(layer: Layer | Single, mood: Mood): number {
   return 1;
 }
 
+/**
+ * Gives a copied channel's memory back at once: left to the browser, the copies of several layers
+ * pile up until it next tidies the page. Older browsers cannot, and do just that.
+ */
+const giveBack = (channel: Float32Array): void => void (channel.buffer as { transfer?(size: number): unknown }).transfer?.(0);
+
+/**
+ * How long the music's worker is kept with nothing to make. It holds a hundred megabytes or more it has
+ * finished with, and starting another takes a few hundredths of a second, next to a second or more for a layer.
+ */
+const WORKER_IDLE_MS = 1000;
+
 export interface MusicDeps {
   context(): AudioContext | null;
   build(track: TrackId): Promise<Loop | null>;
@@ -166,8 +178,10 @@ export function createMusic({ context, build, drop, pick = Math.random }: MusicD
             return null;
           }
           const buffer = ctx.createBuffer(2, loop[0].length, MUSIC_RATE);
-          buffer.getChannelData(0).set(loop[0]);
-          buffer.getChannelData(1).set(loop[1]);
+          loop.forEach((channel, side) => {
+            buffer.getChannelData(side).set(channel);
+            giveBack(channel);
+          });
           return buffer;
         });
       found = mine;
@@ -417,7 +431,7 @@ export function createMusic({ context, build, drop, pick = Math.random }: MusicD
 
 // A worker of its own: a track takes seconds to make, and the table's sounds must not wait for it.
 // Without one it goes without: a song takes many seconds to make, and the page would stand still.
-const buildInWorker = createBuilder({ onPage: false });
+const buildInWorker = createBuilder({ onPage: false, idleMs: WORKER_IDLE_MS });
 const music = createMusic({ context: musicContext, build: (track) => buildInWorker({ kind: 'music', track }), drop: () => buildInWorker.drop() });
 
 export const playMusic = (scene: Scene | null, song?: SongId): void => music.play(scene, song);

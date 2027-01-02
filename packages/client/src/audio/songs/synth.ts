@@ -324,6 +324,7 @@ export function compose(bars: number, units: number, unitSeconds: number, wetnes
       },
     });
   }
+  forget(); // All of it is on the tape: the kept notes and the room need not be there together.
   return tape.finish(wetness, -6);
 }
 
