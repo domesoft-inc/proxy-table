@@ -57,6 +57,28 @@ describe('what the log says of a library', () => {
     expect(said({ t: 'look', n: 3 })).toEqual([UNSHUFFLED, expect.stringContaining('looks at the top 3 cards')]);
   });
 
+  /** A game with a library of so many cards, the rest of it milled. */
+  const small = (size: number) => {
+    const { game, said } = table();
+    const count = (): number => game.viewFor(0).players[0]!.libraryCount;
+    while (count() > size) said({ t: 'mill', n: Math.min(count() - size, 20), to: 'graveyard' });
+    return { game, said, next: () => game.viewFor(0).looking[0]!.iid };
+  };
+
+  it('a search ends, and is said to, when the last card looked at has been moved', () => {
+    const { said, next } = small(2);
+    said({ t: 'look', n: 'all' });
+    expect(said({ t: 'move', iid: next(), to: 'library', index: -1 })).toEqual([REARRANGES]);
+    expect(said({ t: 'move', iid: next(), to: 'library', index: -1 })).toEqual([REARRANGES, UNSHUFFLED]);
+    expect(said({ t: 'closeLook' })).toEqual([]);
+  });
+
+  it('a search that takes the last card of the library leaves nothing to shuffle', () => {
+    const { said, next } = small(1);
+    said({ t: 'look', n: 'all' });
+    expect(said({ t: 'move', iid: next(), to: 'hand' })).not.toContain(UNSHUFFLED);
+  });
+
   it('a card moved from the hand into the library keeps its own line', () => {
     const { game, said } = table();
     expect(said({ t: 'move', iid: game.viewFor(0).hand[0]!.iid, to: 'library' })).toEqual(['Ann moves a card from hand to the top of their library']);
