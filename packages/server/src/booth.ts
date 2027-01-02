@@ -3,13 +3,16 @@
 // at once. Play never waits for it. Free of Node APIs: a game in the page runs it too.
 import type { AnyServerMsg, BoothOptions } from '@proxytable/shared';
 import type { GameEvent, SeatView } from '@proxytable/rules';
-import { Booth, Director, Talker } from '@proxytable/rules/booth';
+import { Booth, Director, Talker, type Said } from '@proxytable/rules/booth';
 import type { TimerId, Timers } from './clock.js';
 
 /** The breath between two things they have to say. */
 const BREATH_MS = 900;
 /** About as long as it stays up, pauses and all. */
 export const sayingMs = (text: string): number => 1_900 + text.length * 60;
+
+/** What they have said in any game since this server started: the next game begins with something else. */
+const SAID: Said = new Map();
 
 export interface BoothRoom {
   timers: Timers;
@@ -85,7 +88,7 @@ export class RoomBooth {
     }
     const moment = this.director.next(this.room.now());
     if (!moment) return;
-    this.talker ??= new Talker({ dice: this.room.dice, names: this.room.names(), clean: this.options.clean });
+    this.talker ??= new Talker({ dice: this.room.dice, names: this.room.names(), clean: this.options.clean, said: SAID });
     const lines = this.talker.lines(moment).map((l) => ({ who: l.voice, text: l.text }));
     if (lines.length > 0) {
       this.freeAt = this.room.now() + lines.reduce((ms, l) => ms + sayingMs(l.text), BREATH_MS);
