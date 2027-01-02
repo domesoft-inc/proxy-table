@@ -38,7 +38,7 @@ import { giftOf, markGifted, markKicked, markPaidExtra, paidExtra, wasKicked } f
 import { copyBecomesToken } from './copies.js';
 import { faceDownMark } from './faceDown.js';
 import { peel } from './piles.js';
-import { SUSPEND_TAG, gainsFrom, ofKindToo, hasteFromSuspend, hasteThisTurn } from './suspend.js';
+import { SUSPEND_TAG, gainsFrom, alsoOfKind, hasteFromSuspend, hasteThisTurn } from './suspend.js';
 import { BESTOWED, isBestowed } from './bestow.js';
 import { askOver, isMutating, mergeSpell, mutatesWith } from './mutate.js';
 import { EVOKE_TAG, IMPENDING_TAG } from './keywordAbilities.js';
@@ -391,7 +391,7 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     // CR 709.5e: it enters with the door of the half that was cast unlocked, which unlocks that door.
     const roomCard = cardOf(state, obj);
     const door = roomCard && !obj.status.faceDown && isRoom(getDef(lib, roomCard.def)) ? (face === 'back' ? 1 : 0) : null;
-    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, ...(door === null ? {} : { door }), attachTo: target, ...(obj.status.faceDown ? { faceDown: true } : {}), ...(isBestowed(obj) ? { bestowed: true as const } : {}), ...(isPrototyped(obj) ? { prototyped: true as const } : {}), ...(then === 'tapped' || sneaked ? { tapped: true } : {}), ...(obj.stack?.enterWith || obj.stack?.way?.enterWith ? { counters: startingWith(obj.stack) } : {}) }));
+    const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'resolve', { controller: obj.controller, ...(kin ? { effect: alsoOfKind(state, obj.controller, kin) } : {}), ...(door === null ? {} : { door }), attachTo: target, ...(obj.status.faceDown ? { faceDown: true } : {}), ...(isBestowed(obj) ? { bestowed: true as const } : {}), ...(isPrototyped(obj) ? { prototyped: true as const } : {}), ...(then === 'tapped' || sneaked ? { tapped: true } : {}), ...(obj.stack?.enterWith || obj.stack?.way?.enterWith ? { counters: startingWith(obj.stack) } : {}) }));
     const now = moved.k === 'moved' && moved.obj !== null ? findObject(state, moved.obj) : undefined;
     // CR 708.4, 702.37d: a spell cast face down becomes a face-down permanent.
     if (now && down !== null) now.designations = [...(now.designations ?? []), down];
@@ -420,7 +420,6 @@ function leaveStackResolved(state: GameState, lib: CardLibrary, obj: GameObject,
     // "If you cast a creature spell this way, it gains haste until end of turn" (CR 400.7a, 611.2c).
     if (now && then === 'haste') hasteThisTurn(state, now);
     if (now && gains) gainsFrom(state, now, gains);
-    if (now && kin) ofKindToo(state, now, kin);
     // CR 702.109a: cast for its dash cost, it has haste and goes back to its owner's hand at the next end step (dash.ts).
     if (now && dashed !== null) dashedEnters(state, now, dashed);
     // "If it was cast from exile", "if it was foretold", asked by the permanent's own abilities (CR 607.2, 702.143c).

@@ -3909,8 +3909,8 @@ export interface TokenSpec {
    * so they are copiable values of the token (CR 707.9a-b), applied in order. Only modifications
    * that need nothing worked out: removeTypes, addTypes, setTypes, setPT with numbers, setColors, addAbilities.
    */
-  /** noManaCost: "except it has no mana cost" (CR 202.1b, 702.129a). */
-  except?: { mods: Modification[]; halve?: true; noManaCost?: true };
+  /** noManaCost: "except it has no mana cost" (CR 202.1b, 702.129a). embalmed: the token embalm makes (CR 702.128a), which a card may ask about. */
+  except?: { mods: Modification[]; halve?: true; noManaCost?: true; embalmed?: true };
 }
 
 /** How long a one-shot effect's continuous part lasts (CR 611.2a); state.EffectDuration is the stored form. */

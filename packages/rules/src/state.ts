@@ -165,6 +165,8 @@ export interface TokenDef {
   /** With back: values are those of its back face, which is up (CR 707.8a). */
   up?: 'back';
   def: DefKey | null;
+  /** Embalm made it (CR 702.128a): no part of what it is, so a copy of it is none. */
+  embalmed?: true;
 }
 
 /** Where a derived ability comes from; the key a player's "yield" and once-per-turn limits use. */
