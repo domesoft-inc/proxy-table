@@ -595,7 +595,7 @@ export function counted(state: GameState, lib: CardLibrary, q: Quantity, control
   if (typeof q === 'number') return q;
   if ('targets' in q) return q.targets === 'all' ? targets : Math.max(0, targets - 1);
   // CR 702.125a-b: the opponents still in the game.
-  if ('players' in q) return q.players === 'opponents' ? opponentsOf(state, controller).length : null;
+  if ('players' in q && q.players === 'opponents') return opponentsOf(state, controller).length;
   const ctx = { controller, source, lib };
   if ('count' in q) {
     const zone = q.count.zone ?? 'battlefield';

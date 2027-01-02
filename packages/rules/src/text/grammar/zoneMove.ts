@@ -2,6 +2,7 @@
 // graveyard, exile or a hand, and onto or under a library. How a permanent arrives is said after
 // "the battlefield", in any order: tapped, transformed, attacking, and under whose control.
 import type { ObjectFilter, PlayerRef, Ref, StepIR } from '../../ir.js';
+import { SAME_AIM } from '../../ir.js';
 import type { P } from './kit.js';
 import { ahead, alt, lazy, lit, many, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -143,10 +144,11 @@ export const zoneMoves: P<Steps> = alt<P<Steps>[]>(
   map(seq(word('exile'), opt(lit('all cards from')), theirGraveyard), ([, , what]): Steps => [{ op: 'exile', what }]),
   // "Exile all cards from target player's hand and graveyard", "... from all hands and graveyards": everything that is there.
   map(seq(word('exile'), opt(lit('all cards from')), whoseHand, word('hand'), opt(lit('and graveyard'))), ([, , who, , both]): Steps => {
-    const aim: Ref = { t: 'target', i: 0, req: { what: 'player', players: who === 'opponent' ? 'opponent' : 'any', min: 1, max: 1, text: 'target ' + who } };
+    const whose: Extract<Ref, { t: 'target' }> = { t: 'target', i: 0, req: { what: 'player', players: who === 'opponent' ? 'opponent' : 'any', min: 1, max: 1, text: 'target ' + who } };
     const all = (zone: 'hand' | 'graveyard', of: Ref): Ref => ({ t: 'each', filter: { zone }, of });
-    const them: Ref = { t: 'bound', name: 'player' };
-    return both ? [{ op: 'aim', what: aim }, { op: 'exile', what: { t: 'several', of: [all('hand', them), all('graveyard', them)] } }] : [{ op: 'exile', what: all('hand', aim) }];
+    // (Both of this very target, whoever else the spell targets or the event was about.)
+    const same: Ref = { ...whose, i: SAME_AIM };
+    return both ? [{ op: 'aim', what: whose }, { op: 'exile', what: { t: 'several', of: [all('hand', same), all('graveyard', same)] } }] : [{ op: 'exile', what: all('hand', whose) }];
   }),
   map(seq(word('exile'), opt(lit('all cards from')), alt(map(lit("all opponents'"), () => true), map(lit("your opponents'"), () => true), map(word('all'), () => false)), word('hands'), opt(lit('and graveyards'))), ([, , theirs, , both]): Steps =>
     // (All of them at once: one event for "whenever one or more cards are put into exile".)

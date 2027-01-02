@@ -15,6 +15,7 @@ import { monarchOf } from './monarch.js';
 import { namedWords, ownWords } from './ownWords.js';
 import { loseStoppedBy } from './playerRules.js';
 import { charsOnBoard } from './rules.js';
+import { combatDamageOf } from './combat.js';
 import { chosenOf, hasChoice } from './chosen.js';
 import { isCopying } from './copyValues.js';
 import { clone } from './clone.js';
@@ -250,6 +251,9 @@ const viewNow: ViewModule['viewFor'] = (state, lib, seat) => {
   const rulesOf = (obj: GameObject): ObjectRulesView | null => {
     if (obj.kind === 'ability' || obj.kind === 'emblem') return null;
     const d = charsOnBoard(state, lib, obj.id);
+    const attacking = attackerTarget(combat, obj.id);
+    // Said only where it is not its power: by its toughness, or none at all.
+    const hits = attacking === null ? null : combatDamageOf(state, lib, d);
     const pair = (p: number | null, t: number | null): [number, number] | null => (p !== null && t !== null ? [p, t] : null);
     return {
       name: d.name,
@@ -265,7 +269,8 @@ const viewNow: ViewModule['viewFor'] = (state, lib, seat) => {
       sick: obj.zone === 'battlefield' && hasType(d, 'creature') && isSummoningSick(state, obj) && !hasKeyword(d, 'haste'),
       commander: d.commander,
       token: obj.kind === 'token',
-      attacking: attackerTarget(combat, obj.id),
+      attacking,
+      ...(hits === null || hits === Math.max(0, d.power ?? 0) ? {} : { assigns: hits }),
       blocking: [...(combat?.blockers.find((b) => b.id === obj.id)?.blocking ?? [])],
       attachedTo: obj.attachedTo ? clone(obj.attachedTo) : null,
       keywords: [...d.keywords],

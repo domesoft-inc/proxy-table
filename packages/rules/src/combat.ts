@@ -1351,6 +1351,12 @@ function mayPassBlockers(state: GameState, b: Board, rb: RuleBoard, combat: Comb
 /** How much combat damage it assigns: its power, or its toughness when a rule says so (CR 510.1a). */
 const assigned = (state: GameState, rb: RuleBoard, d: Derived): number => (damageByToughness(state, rb, d) ? Math.max(0, d.toughness ?? 0) : powerOf(d));
 
+/** How much combat damage a creature assigns as it is now, for the view: none when a rule says so, and never less than 0 (CR 510.1a). Of a swarm, each of them. */
+export function combatDamageOf(state: GameState, lib: CardLibrary, d: Derived): number {
+  const rb = ruleBoard(state, lib);
+  return hasRule(state, rb, 'assignsNone', d) ? 0 : Math.max(0, assigned(state, rb, d));
+}
+
 export const dealCombatDamage: CombatModule['dealCombatDamage'] = (state, lib, task) => {
   const combat = state.turn.combat;
   if (!combat) {

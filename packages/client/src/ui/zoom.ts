@@ -141,9 +141,10 @@ export class ZoomPanel {
     return zone === 'battlefield' ? this.ui().rules?.under(card.iid) ?? [] : [];
   }
 
-  /** In a rules game: a permanent's power and toughness now, when they are not what the card says. */
+  /** In a rules game: a permanent's power and toughness now, when they are not what the card says. In full, where the badge on the table shortens them (100K). */
   private ptNow(card: CardView, zone: Zone): string | undefined {
-    return standingLabels(this.ui(), card, zone).find((b) => b.cls.startsWith('r-pt'))?.text;
+    const ui = this.ui();
+    return standingLabels(ui, card, zone).some((b) => b.cls.startsWith('r-pt')) ? ui.rules?.object(card.iid)?.rules?.pt?.join('/') : undefined;
   }
 
   /** Everything about the card's verdict, to tell when the panel has to be drawn again. */

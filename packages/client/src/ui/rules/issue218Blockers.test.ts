@@ -3,12 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ObjectView } from '@proxytable/rules';
 import { asFake, type FakeElement } from '../../testing/fakeDom.js';
-import { fakeRules, mountRulesView, obj, objRules, prompt, rulesPlayer, rulesUi, seatView } from '../../testing/rulesKit.js';
+import { fakeRules, fakeRulesLink, mountRulesView, obj, objRules, prompt, rulesPlayer, rulesUi, seatView } from '../../testing/rulesKit.js';
 import { cardView, indexCard, lookup, useFakeDom } from '../../testing/tableKit.js';
 import { ImageCache } from '../cardFace.js';
 import { buildPreview } from '../hoverZoom.js';
 import { ZoomPanel } from '../zoom.js';
 import { standingLabels } from './cardRules.js';
+import { RulesController } from './controller.js';
 import { renderPrompt } from './promptPanel.js';
 
 useFakeDom(true);
@@ -44,6 +45,11 @@ describe('the question which creatures block', () => {
     expect(p.total()).toBe('Not blocked: 13 damage to you (12 life)');
   });
 
+  it('counts what an attacker assigns where that is not its power (CR 510.1a)', () => {
+    const p = panel([mine, raider('b1', [1, 4], 0, { assigns: 4 }), raider('b2', [6, 6], 0, { assigns: 0 }), raider('b3', [2, 2])], ['b1']);
+    expect(p.total()).toBe('Not blocked: 6 damage to you (12 life)');
+  });
+
   it('leaves out what attacks another player or a planeswalker', () => {
     const walker = obj('w1', 'Quiet Sage', { rules: objRules('Quiet Sage', { types: ['planeswalker'], pt: null, basePt: null }) });
     expect(panel([mine, walker, raider('b1', [5, 5], 1), raider('b2', [3, 1], 'w1')], ['b2']).total()).toBeUndefined();
@@ -69,7 +75,8 @@ describe('the attackers on the table while blockers are chosen', () => {
 });
 
 describe('the enlarged card of a permanent', () => {
-  const index = lookup([indexCard('Grave Whisperer', 'Creature — Spirit', '{1}{B}', '', { pt: '2/2' })]);
+  const entry = indexCard('Grave Whisperer', 'Creature — Spirit', '{1}{B}', '', { pt: '2/2' });
+  const index = lookup([entry]);
   const size = { width: 300, height: 420 };
   const big = (o: ObjectView, counters: Record<string, number> = {}): FakeElement => {
     const { controller } = fakeRules(seatView({ battlefield: [o] }));
@@ -92,6 +99,29 @@ describe('the enlarged card of a permanent', () => {
     const { controller } = fakeRules(seatView({ battlefield: [raider('b1', [5, 5])] }));
     expect(standingLabels(rulesUi(controller, { index } as never), card, 'graveyard')).toEqual([]);
     expect(standingLabels({ index } as never, card, 'battlefield')).toEqual([]);
+  });
+
+  it('compares with the face that is drawn: a token the database only has another of by that name', () => {
+    const made = { types: ['creature'], subtypes: ['Spirit'], supertypes: [], colors: [], pt: '4/4', text: [] };
+    const token = (pt: [number, number]): ObjectView => raider('t1', pt, 0, { basePt: [4, 4], token: true }, { kind: 'token', def: { key: 'k', name: 'Grave Whisperer', face: 'front', made } } as never);
+    const said = (pt: [number, number]): string[] => {
+      const ui = rulesUi(new RulesController(fakeRulesLink(seatView({ battlefield: [token(pt)] })).link, { card: () => entry }), { index } as never);
+      return standingLabels(ui, cardView('Grave Whisperer', { iid: 't1', token: true }), 'battlefield').map((b) => b.text);
+    };
+    expect([said([2, 2]), said([3, 3]), said([4, 4])]).toEqual([['2/2'], ['3/3'], []]);
+  });
+
+  it('says large numbers in full in the Card tab, and follows a change the badge does not show', () => {
+    const f = fakeRules(seatView({ battlefield: [raider('b1', [100001, 100001])] }));
+    const ui = rulesUi(f.controller, { index, images: { peek: () => null, load: () => Promise.resolve(null), markBroken() {}, markLoaded() {} }, view: { seat: 0, hand: [], players: [] }, casts: new Map() } as never);
+    const panel = new ZoomPanel(() => ui);
+    const card = cardView('Grave Whisperer', { iid: 'b1', owner: 1 });
+    const stats = (): string => asFake(panel.element).find('stats', (e) => e.classList.contains('zoom-stats')).textContent;
+    panel.show(card, 'battlefield');
+    expect(stats()).toBe('100001/100001 now (the card says 2/2)');
+    f.receive({ t: 'rulesView', view: seatView({ battlefield: [raider('b1', [100002, 100002])], v: 6 }), v: 6 });
+    panel.refresh(() => ({ card, zone: 'battlefield' }));
+    expect(stats()).toBe('100002/100002 now (the card says 2/2)');
   });
 
   it('has its power and toughness now in the Card tab too, which follows a change', () => {

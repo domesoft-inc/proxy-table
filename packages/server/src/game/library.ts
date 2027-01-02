@@ -40,6 +40,7 @@ export function drawQuiet(g: GameState, p: PlayerState, n: number): number {
 export function shuffleLibrary(g: GameState, p: PlayerState): void {
   const lib = p.zones.library;
   p.looking = [];
+  p.searching = false;
   p.revealed = p.revealed.filter((id) => p.zones.hand.some((c) => c.iid === id));
   for (let i = lib.length - 1; i > 0; i--) {
     const j = randomInt(g, i + 1);
@@ -49,11 +50,16 @@ export function shuffleLibrary(g: GameState, p: PlayerState): void {
   broadcastCue(g, { t: 'cue', cue: 'shuffle', seat: g.table.players.indexOf(p) });
 }
 
-/** A search that is ending is said to end without a shuffle: one that ended in a shuffle has nothing in `looking` any more. */
+/** A search that is ending is said to end without a shuffle: a shuffle ends it by itself. With no library left there is nothing to shuffle. */
 function endSearch(g: GameState, seat: number): void {
   const p = player(g, seat);
-  if (p.searching && p.looking.length > 0) log(g, `${name(g, seat)} stops searching without shuffling`);
+  if (p.searching && p.zones.library.length > 0) log(g, `${name(g, seat)} stops searching without shuffling`);
   p.searching = false;
+}
+
+/** A search is over once the last card looked at has been moved: the panel closes by itself, and nobody sends closeLook. */
+export function endEmptySearches(g: GameState): void {
+  g.table.players.forEach((p, seat) => { if (p.searching && p.looking.length === 0) endSearch(g, seat); });
 }
 
 export const libraryHandlers = {

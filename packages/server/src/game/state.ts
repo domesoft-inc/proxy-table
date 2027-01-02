@@ -33,7 +33,7 @@ export interface PlayerState {
   owedBottom: number;
   /** iids of library cards the owner is looking at (a set; the view orders them top first). */
   looking: string[];
-  /** What they are looking at is a search of the whole library (only said while there is something in `looking`). */
+  /** What they are looking at is a search of the whole library (until a shuffle, or until nothing is left in `looking`). */
   searching: boolean;
   /** iids of hand or library cards the owner has revealed to everyone. */
   revealed: string[];
