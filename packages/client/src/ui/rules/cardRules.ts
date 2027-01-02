@@ -6,13 +6,14 @@ import { fxMenace, fxRefused } from '../fx/live.js';
 import type { CardView, Zone } from '@proxytable/shared';
 import { chosenWords } from './basics.js';
 import type { Action, ActionHint, ObjectView } from '@proxytable/rules';
-import { pileOf } from '../cards.js';
+import { counterLabel, pileOf } from '../cards.js';
 import { badgeEl, type Badge } from '../badges.js';
 import { counterRow, openMenu, type MenuEntry } from '../menus.js';
 import type { Ui } from '../uiTypes.js';
 import { isCopy, ownName, shownName } from './adapter.js';
 import { COLOR_WORD, type RulesController } from './controller.js';
 import { openFixPanel } from './fixPanel.js';
+import { comesAt } from './incoming.js';
 import { reportEntry } from './reportDialog.js';
 import { objName, seatName, targetName } from './words.js';
 
@@ -41,7 +42,7 @@ export function hintLabel(hint: ActionHint): string {
 const isCreature = (o: ObjectView): boolean => o.rules?.types.includes('creature') === true;
 
 /** The P/T printed on the card, from the viewer's card database ("2/3"), or null. */
-function printedPt(rules: RulesController, obj: ObjectView): string | null {
+export function printedPt(rules: RulesController, obj: ObjectView): string | null {
   // For a copy, the card it copies: that is the card the table shows.
   const name = shownName(obj);
   const data = name ? rules.cardData(name) : undefined;
@@ -132,6 +133,19 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
   return out;
 }
 
+/**
+ * What the enlarged copy of a permanent says over its picture, which shows the card as printed: its
+ * power and toughness now when they differ, the damage on it and its counters. Nothing at the manual table.
+ */
+export function standingLabels(ui: Partial<Pick<Ui, 'rules'>>, card: CardView, zone: Zone): Badge[] {
+  const obj = ui.rules?.object(card.iid);
+  if (!ui.rules || !obj || zone !== 'battlefield') return [];
+  const printed = printedPt(ui.rules, obj);
+  const facts = rulesLabels(ui.rules, card, zone).filter((b) => (b.cls.startsWith('r-pt') && b.text !== printed) || b.cls === 'r-damage');
+  const counters = Object.entries(card.counters).filter(([, n]) => n !== 0).map(([kind, n]) => ({ cls: 'counter', text: counterLabel(kind, n) }));
+  return [...facts, ...counters];
+}
+
 /** What a mark on a card in exile means for the game (view.ts): haunting a creature (CR 702.55) or encoded on one (CR 702.99). */
 function exiledMark(mark: string): string {
   if (mark.startsWith('haunting ')) return ': it triggers when that creature dies.';
@@ -155,6 +169,7 @@ export function rulesClasses(rules: RulesController, card: CardView): Record<str
     'r-candidate': cand?.objs.has(card.iid) === true,
     'r-selected': sel?.objs.has(card.iid) === true,
     'r-flash': rules.flashing(card.iid),
+    'r-incoming': asked?.k === 'blockers' && rules.view !== null && comesAt(rules.view, obj, draft!.prompt.seat),
     'r-attacking': obj?.rules?.attacking != null,
     'r-blocking': (obj?.rules?.blocking.length ?? 0) > 0,
     'r-attached': obj?.rules?.attachedTo != null,
