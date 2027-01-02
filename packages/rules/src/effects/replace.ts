@@ -5,7 +5,8 @@
 import { newId } from '../rng.js';
 import type { Answer } from '../prompts.js';
 import type { Seat } from '../state.js';
-import { isPlaying, lifeAfter } from '../state.js';
+import { findObject, isPlaying, lifeAfter } from '../state.js';
+import { chars } from '../characteristics.js';
 import { drawCards, lifeLocked } from '../playerRules.js';
 import { emit } from '../events.js';
 import type { Applicable } from '../replace.js';
@@ -16,7 +17,9 @@ import { askFor, durationOf, objectsOf, players, sourceDerived } from './context
 export function replace(run: Run, step: StepOf<'replace'>): Out {
   const { state } = run;
   // CR 611.2c: the objects it speaks of are fixed as it begins. One that names objects and finds none does nothing.
-  const objs = step.what ? objectsOf(run, step.what) : undefined;
+  const named = step.what ? objectsOf(run, step.what) : undefined;
+  // (One that has left the battlefield is nothing that could die any more.)
+  const objs = step.creature ? named?.filter((id) => findObject(state, id)?.zone !== 'battlefield' || chars(state, run.lib, id).types.includes('creature')) : named;
   const sources = step.from ? objectsOf(run, step.from) : undefined;
   if ((objs && objs.length === 0) || (sources && sources.length === 0)) return 'next';
   // "That player or a permanent that player controls": this player from now on.

@@ -1065,7 +1065,7 @@ export type StepIR =
    * control would deal damage, it deals that much plus 1 instead". what: the objects the event must
    * be about, fixed as the effect begins (CR 611.2c); from: the same for the source of damage.
    */
-  | { op: 'replace'; rep: ReplacementIR; dur: Duration; what?: Ref; from?: Ref; /** "The next time you would ... this turn": good for one event (replace.ts markUsed). */ once?: true }
+  | { op: 'replace'; rep: ReplacementIR; dur: Duration; what?: Ref; from?: Ref; /** What is called "that creature": nothing for another kind of permanent. */ creature?: true; /** "The next time you would ... this turn": good for one event (replace.ts markUsed). */ once?: true }
   /**
    * "Prevent all (combat) damage that would be dealt this turn" (CR 615.1): to what, by what, or
    * to and by what (side 'both'); to and by everything when what is absent.

@@ -242,6 +242,14 @@ function movedFor(step: StepOf<'move'>, many: boolean): string {
   return step.to === 'exile' ? ' to exile' : step.to === 'library' ? ' to put into a library' : step.to === 'graveyard' ? ' to put into a graveyard' : '';
 }
 
+/** Whether the libraries all these cards go into are shuffled by what comes next, with nothing but more cards put there before it. */
+function shuffledNext(run: Run, ids: readonly ObjId[]): boolean {
+  const after = run.memo.q.slice(1).find((s) => s.op !== 'move' || s.to !== 'library');
+  if (after?.op !== 'shuffle') return false;
+  const seats = players(run, after.who);
+  return ids.every((id) => seats.includes(getObject(run.state, id).owner));
+}
+
 export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
   let ids = toMove(run, step.what);
@@ -357,6 +365,8 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   }
   // Several on top or on the bottom together: their owner says in which order (CR 401.4), unless that was settled as they were chosen.
   const end = step.to === 'library' && !step.random && (step.pos === undefined || step.pos === 'top' || step.pos === 'bottom') ? step.pos ?? 'top' : null;
+  // (Not where those libraries are shuffled right after: the order is lost, and nobody is asked.)
+  if (end !== null && memo.tuck === undefined && shuffledNext(run, ids)) memo.tuck = [...ids].sort();
   if (end !== null && memo.tuck === undefined && ordersOf(run, ids).length > 0) {
     const { pick: _p, from: _f, ...rest } = step;
     memo.them = ids;
