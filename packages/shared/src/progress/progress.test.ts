@@ -4,7 +4,7 @@ import { BOARD_SIZE, boardSize, capFor, TEMPLATES, advance, deal, fits, template
 import { costOf, dividerStep, dividers } from './levels.js';
 import { applyAction, freshProfile, normalizeProfile, type Profile, type ProfileAction } from './profile.js';
 import { CASINO_LEVEL, REFRESH_WINDOW_MS, draft, finishGame, freshProgress, grantXp, hasCasino, hasSportsbook, hasStoreKey, refreshChallenge, refreshesLeft, setDeck, type LevelUp } from './state.js';
-import { baseXpFor, noStats, placementOf, rollsFor, scoreOf, type MatchStats } from './stats.js';
+import { baseXpFor, factorsOf, noStats, placementOf, rollsFor, scoreOf, type MatchStats } from './stats.js';
 
 const DECK: DeckProfile = { name: 'Test', cards: ['Llanowar Elves', 'Shock'], colors: ['R', 'G'], types: { creature: 20, instant: 6 } };
 const huge = (): MatchStats => Object.assign(noStats(), { draws: 999, hits: 999, damage: 999, exiled: 999, graveyard: 999, recurred: 999, spells: 999, lands: 999 });
@@ -19,8 +19,15 @@ describe('payouts', () => {
   const duel = (place: number) => ({ players: 2, place });
   const pod = (place: number) => ({ players: 4, place });
 
-  it('has no ceiling on the match score', () => {
-    expect(scoreOf(huge())).toBeGreaterThan(5000);
+  it('counts only so much of anything towards the match score, more of it against more opponents', () => {
+    expect([2, 4].map((players) => scoreOf(huge(), players))).toEqual([610, 810]);
+    const combo = Object.assign(noStats(), { damage: 2e12, hits: 2e12, draws: 7 });
+    expect(scoreOf(combo, 2)).toBe(107);
+    expect(factorsOf(combo, 3).filter((f) => f.count)).toEqual([
+      { key: 'draws', label: 'Cards drawn', count: 7, points: 7 },
+      { key: 'hits', label: 'Times damage was dealt', count: 2e12, counted: 80, points: 120 },
+      { key: 'damage', label: 'Total damage dealt', count: 2e12, counted: 160, points: 80 },
+    ]);
   });
 
   it('pays a quick duel 100 rolls and 50 XP for the win, 10 and 10 for the loss', () => {
@@ -38,12 +45,13 @@ describe('payouts', () => {
     const long = (turns: number) => Object.assign(noStats(), { turns });
     expect(placementOf(long(20), duel(1))).toMatchObject({ rounds: 10, length: 2, xp: 100, rolls: 200 });
     expect(placementOf(long(40), pod(1))).toMatchObject({ rounds: 10, xp: 200, rolls: 400 });
+    expect([120, 400].map((turns) => placementOf(long(turns), duel(1)))).toMatchObject([{ rounds: 60, length: 7 }, { rounds: 200, length: 7 }]);
   });
 
   it('adds the match score on top', () => {
-    const stats = Object.assign(noStats(), { damage: 400 });
-    expect(rollsFor(stats, duel(1))).toBe(300);
-    expect(baseXpFor(stats, duel(2))).toBe(210);
+    const stats = Object.assign(noStats(), { damage: 60 });
+    expect(rollsFor(stats, duel(1))).toBe(130);
+    expect(baseXpFor(stats, duel(2))).toBe(40);
   });
 });
 
@@ -126,26 +134,35 @@ describe('challenges', () => {
   it('adds up over games, or keeps the best single game', () => {
     const total: Challenge = { key: 'a', template: TEMPLATES.find((t) => t.metric === 'damage' && t.shape === 'total' && t.target > 40)!.id, progress: 0 };
     const stats = Object.assign(noStats(), { damage: 15 });
-    expect(advance(advance(total, stats, false).challenge, stats, false).challenge.progress).toBe(30);
+    expect(advance(advance(total, stats, false, 2).challenge, stats, false, 2).challenge.progress).toBe(30);
     const single: Challenge = { key: 'b', template: TEMPLATES.find((t) => t.metric === 'damage' && t.shape === 'single' && t.target > 30)!.id, progress: 0 };
-    expect(advance(advance(single, stats, false).challenge, stats, false).challenge.progress).toBe(15);
+    expect(advance(advance(single, stats, false, 2).challenge, stats, false, 2).challenge.progress).toBe(15);
   });
 
   it('wants both halves of a two-part challenge in the same game', () => {
     const t = TEMPLATES.find((x) => x.also?.metric === 'draws' && x.metric === 'damage' && x.shape === 'single')!;
     const c: Challenge = { key: 'p', template: t.id, progress: 0 };
-    const half = advance(c, Object.assign(noStats(), { damage: 999 }), false);
+    const half = advance(c, Object.assign(noStats(), { damage: 999 }), false, 2);
     expect(half.done).toBe(false);
-    expect(advance(half.challenge, Object.assign(noStats(), { draws: 999 }), false).done).toBe(false);
-    expect(advance(c, Object.assign(noStats(), { damage: 999, draws: 999 }), false).done).toBe(true);
+    expect(advance(half.challenge, Object.assign(noStats(), { draws: 999 }), false, 2).done).toBe(false);
+    expect(advance(c, Object.assign(noStats(), { damage: 999, draws: 999 }), false, 2).done).toBe(true);
   });
 
   it('adds a two-part haul up over games', () => {
     const t = TEMPLATES.find((x) => x.also?.metric === 'draws' && x.metric === 'damage' && x.shape === 'total')!;
     const c: Challenge = { key: 'h', template: t.id, progress: 0 };
-    const one = advance(c, Object.assign(noStats(), { damage: 999_999 }), false);
+    const one = advance(c, Object.assign(noStats(), { damage: 60 }), false, 2);
     expect(one.done).toBe(false);
-    expect(advance(one.challenge, Object.assign(noStats(), { draws: 999_999 }), false).done).toBe(true);
+    expect(advance(one.challenge, Object.assign(noStats(), { draws: 99 }), false, 2).done).toBe(true);
+  });
+
+  it('moves a challenge over many games on by only so much in one, and one for a single game by all of it', () => {
+    const at = (metric: string, shape: string, least: number): Challenge => ({ key: 'c', template: TEMPLATES.find((t) => t.metric === metric && t.shape === shape && !t.also && t.target >= least)!.id, progress: 0 });
+    const combo = Object.assign(noStats(), { damage: 1e12, turns: 1e6, mana: { ...noStats().mana, G: 1e9 } });
+    const moved = (c: Challenge, players: number): number => advance(c, combo, true, players).challenge.progress;
+    expect([moved(at('damage', 'total', 900), 2), moved(at('damage', 'total', 900), 4)]).toEqual([80, 240]);
+    expect([moved(at('mana-G', 'total', 400), 2), moved(at('turns', 'total', 400), 2)]).toEqual([100, 120]);
+    expect(advance(at('mana', 'single', 101), combo, false, 2).done).toBe(true);
   });
 
   it('keeps rewards within the level\'s cap, and harder as levels climb', () => {

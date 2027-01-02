@@ -95,7 +95,7 @@ export function nameDrafts(p: Progress, make: (at: number) => string = (at) => `
   return ids;
 }
 
-/** The most drafts written out at once: one great win can be worth tens of thousands. The rest are `owed`. */
+/** The most drafts written out at once: a long streak can be worth a great many. The rest are `owed`. */
 const DRAFTS_KEPT = 500;
 /** The most levels told one by one. */
 const LEVELS_TOLD = 1000;
@@ -203,7 +203,7 @@ export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, r
   const players = result.players ?? 2;
   const earnedPlace = placementOf(stats, { players, place: won ? 1 : unearned ? players : (result.place ?? players) });
   const placement = nothing ? { ...earnedPlace, xp: 0, rolls: 0 } : earnedPlace;
-  const score = nothing ? 0 : scoreOf(stats);
+  const score = nothing ? 0 : scoreOf(stats, players);
   const baseXp = placement.xp + score;
   const matchXp = baseXp * multiplier;
   const rolls = placement.rolls + score;
@@ -212,7 +212,7 @@ export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, r
   const done: { text: string; xp: number }[] = [];
   const finished: number[] = [];
   if (!nothing) p.board = p.board.map((c, slot) => {
-    const next = advance(c, stats, won);
+    const next = advance(c, stats, won, players);
     if (next.done) {
       finished.push(slot);
       done.push({ text: textOf(c), xp: templateOf(c)!.xp });
@@ -221,14 +221,14 @@ export function finishGame(p: Progress & { rolls: number }, stats: MatchStats, r
   });
   for (const slot of finished) p.board[slot] = deal(slot, p.board, p.deck, random, p.level);
 
-  const bonuses = result.advanced && !unearned && wasPlayed(stats.turns) && joinedIn(stats) ? bonusesFor(result.advanced, { won }) : [];
+  const bonuses = result.advanced && !unearned && wasPlayed(stats.turns) && joinedIn(stats) ? bonusesFor(result.advanced, { won, rounds: placement.rounds }) : [];
   const earned = matchXp + done.reduce((n, c) => n + c.xp, 0) + bonuses.reduce((n, b) => n + b.xp, 0);
   const welcomeXp = p.level === 0 && !nothing ? Math.max(0, costOf(1) - p.xp - earned) : 0;
   const before = p.level;
   const levels = addXp(p, earned + welcomeXp, random);
   p.rolls += rolls;
   const unlocks = unlock(p);
-  return { ...(unlocks.length ? { unlocks } : {}), won: result.won && !result.draw, draw: !!result.draw, factors: factorsOf(stats), score, rolls, placement, ...(unearned ? { unearned } : {}), baseXp, streak: p.streak, multiplier, matchXp, challenges: done, ...(bonuses.length ? { bonuses } : {}), welcomeXp, totalXp: earned + welcomeXp, levels, ...(p.level - before > levels.length ? { reached: p.level } : {}) };
+  return { ...(unlocks.length ? { unlocks } : {}), won: result.won && !result.draw, draw: !!result.draw, factors: factorsOf(stats, players), score, rolls, placement, ...(unearned ? { unearned } : {}), baseXp, streak: p.streak, multiplier, matchXp, challenges: done, ...(bonuses.length ? { bonuses } : {}), welcomeXp, totalXp: earned + welcomeXp, levels, ...(p.level - before > levels.length ? { reached: p.level } : {}) };
 }
 
 /** Takes draft `index` and keeps one of its chests. */
