@@ -889,7 +889,8 @@ function makeMore(state: GameState, lib: CardLibrary, delta: Record<string, numb
         entered?.push(id);
         if (log?.gotCounters?.includes(like.id)) log.gotCounters.push(id);
         // (Who put them there. How many is added up in growPast.)
-        if (log?.plusPut) log.plusPut.push(...log.plusPut.filter((x) => x.at === like.id).slice(-1).map((x) => ({ ...x, n: 0, at: id })));
+        const put = (log?.plusPut ?? []).filter((x) => x.at === like.id);
+        for (const by of new Set(put.map((x) => x.by))) log?.plusPut?.push({ ...(put.find((x) => x.by === by) as (typeof put)[number]), n: 0, at: id });
         if (asEntered) {
           const was = { ...clone(asEntered), id };
           setMany(was, many);

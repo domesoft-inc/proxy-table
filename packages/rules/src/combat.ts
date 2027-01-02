@@ -469,7 +469,8 @@ function loosenForLimits(state: GameState, lib: CardLibrary): void {
   if (most === 0) return;
   const able = attackOptions(state, lib).map((o) => o.id);
   // (Beside each stack as many of its own as may attack: another creature on its own is no help to who wants one of these.)
-  const alone = (id: ObjId): number => able.filter((x) => howMany(at(b, x)) === 1 && nameOf(b, x) === nameOf(b, id)).length;
+  const look = (id: ObjId): string => { const d = at(b, id); return JSON.stringify([d?.name, d?.power, d?.toughness, d?.keywords, state.objects[id]?.counters]); };
+  const alone = (id: ObjId): number => able.filter((x) => howMany(at(b, x)) === 1 && look(x) === look(id)).length;
   loosen(state, able.filter((id) => howMany(at(b, id)) > 1 && alone(id) < most), most);
 }
 

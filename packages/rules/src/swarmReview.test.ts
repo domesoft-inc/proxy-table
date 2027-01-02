@@ -178,10 +178,16 @@ describe('what the eighth review found', () => {
   });
 
   it('one of a stack can be chosen to attack alone, with another creature beside the stack', () => {
-    const t = table([device('No more than one creature can attack each combat.', 'Gate'), readCard('Ox', 'Creature — Ox', '{1}', '', '2/2')], 3);
+    const t = table([device('No more than one creature can attack each combat.', 'Gate'), readCard('Ox', 'Creature — Ox', '{1}', '', '2/2')], 4);
+    // (And one of the same name, which has grown.)
+    const [frog] = t.tokens();
+    const grown = separate(t.sc.state, frog!.id, 1)!;
+    const big = [frog!.id, grown].find((id) => howMany(t.sc.state.objects[id]) === 1)!;
+    t.sc.state.objects[big]!.counters = { '+1/+1': 1 };
+    stamp(t.sc.state);
     for (let i = 0; i < 20 && t.sc.state.pending?.prompts[0]?.body.k !== 'attackers'; i++) t.d.pass(t.sc.state.turn.priority!);
     const p = t.sc.state.pending!.prompts[0]!;
-    const one = (p.body as Extract<typeof p.body, { k: 'attackers' }>).options.find((o) => t.sc.state.objects[o.id]!.kind === 'token' && howMany(t.sc.state.objects[o.id]) === 1)!;
+    const one = (p.body as Extract<typeof p.body, { k: 'attackers' }>).options.find((o) => t.sc.state.objects[o.id]!.kind === 'token' && howMany(t.sc.state.objects[o.id]) === 1 && o.id !== big)!;
     t.d.act(0, { t: 'answer', prompt: p.id, answer: { k: 'attackers', attacks: [{ id: one.id, target: one.targets[0]! }] } });
     expect(t.sc.state.turn.combat!.attackers.map((a) => a.id)).toEqual([one.id]);
   });
