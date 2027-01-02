@@ -3,7 +3,7 @@
 // artifact" of a commander that went elsewhere, questions whose answer changes nothing, and costs that nobody could pay.
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './engine.js';
-import { aimAt, board, both, countersOf, fight, lives, ox, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, board, both, countersOf, fight, lives, modes, ox, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { asCommander, basic, placed, type CardSpec, type Placement } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
@@ -11,7 +11,6 @@ const spell = (name: string, text: string, cost = '{1}'): CardSpec => readCard(n
 const rock = (name = 'Test Rock', text = ''): CardSpec => readCard(name, 'Artifact', '{1}', text);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 9 }, () => basic('Plains')));
 const asked = (t: PlayTable, k: string): number => t.asked.filter((p) => p.body.k === k).length;
-const modes = (...chosen: number[]): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: chosen } : undefined);
 
 describe('the colour of "that much mana of any one color" is asked with the amount (CR 608.2d, 106.1)', () => {
   const ray = (p: number): CardSpec => readCard('Test Ray', 'Legendary Creature — Hero', '{1}', "Flying\nWhenever Test Ray deals combat damage to a player, add that much mana of any one color. Until end of turn, you don't lose this mana as steps and phases end.", p + '/3');

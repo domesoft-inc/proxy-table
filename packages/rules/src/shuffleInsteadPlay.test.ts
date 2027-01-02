@@ -5,14 +5,13 @@ import { isAutomatic } from './effects.js';
 import { describe as say } from './log.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { playTable, readCard, targetNamed as at, type PlayTable } from './testing/play.js';
 
 const LINE = "If ~ would be put into a graveyard from anywhere, reveal ~ and shuffle it into its owner's library instead.";
 const giant = readCard('Test Giant', 'Creature — Giant', '{G}', LINE.replaceAll('~', 'Test Giant'), '9/9');
 const filler = (n: number): ReturnType<typeof readCard>[] => Array.from({ length: n }, (_, i) => readCard('Test Filler ' + i, 'Artifact', '{1}', ''));
 const kill = readCard('Test Kill', 'Sorcery', '{G}', 'Destroy target creature.');
 const mill = readCard('Test Grind', 'Sorcery', '{G}', 'Mill four cards.');
-const at = (t: PlayTable, name: string): Chooser => (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id(name) }]] } : undefined);
 const shuffles = (t: PlayTable): number => t.sc.state.events.filter((e) => e.e.k === 'shuffle').length;
 
 describe('reading', () => {

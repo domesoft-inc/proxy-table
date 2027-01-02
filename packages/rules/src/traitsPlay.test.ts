@@ -1,11 +1,10 @@
 // The rarer descriptions of an object, read and played (traits.ts): outlaws, face down, kicked, two
 // colours at once, another player's card, an object's own two numbers, coloured symbols in a cost.
 import { describe, expect, it } from 'vitest';
-import { aimAt, countersOf, playTable, readCard, readings, written, type Chooser } from './testing/play.js';
+import { aimAt, countersOf, playTable, readCard, readings, say as kick, written } from './testing/play.js';
 
 const enchantment = (text: string, name = 'Test Witness'): ReturnType<typeof readCard> => readCard(name, 'Enchantment', '{1}', text);
 const creature = (name: string, pt: string, text = '', types = 'Bear', cost = '{G}'): ReturnType<typeof readCard> => readCard(name, 'Creature — ' + types, cost, text, pt);
-const kick = (yes: boolean): Chooser => (prompt) => (prompt.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined);
 
 describe('read whole', () => {
   it.each([

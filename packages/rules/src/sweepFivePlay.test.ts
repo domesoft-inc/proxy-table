@@ -1,11 +1,10 @@
 // What a card says of itself while it is cast, attacks or dies, each in a game: cascade by the graveyard, a graveyard alone to be cast from, what the defending player has, lethal damage by power (CR 113.6, 120.6, 508.1c, 509.1b, 601.3, 614.1a, 704.5g).
 import { describe, expect, it } from 'vitest';
-import { aimAt, plains, playedWhole, readCard, readings, written } from './testing/play.js';
+import { aimAt, plains, playedWhole, readCard, readings, written, yes } from './testing/play.js';
 import { chars } from './characteristics.js';
 import { basic, creature } from './testing/scenario.js';
 
 const thing = (text: string, type = 'Creature — Scout', pt: string | undefined = '2/2', cost = '{0}', name = 'Test Thing') => readCard(name, type, cost, text, pt);
-const yes = (p: { body: { k: string } }) => (p.body.k === 'yesNo' ? { k: 'yesNo' as const, yes: true } : undefined);
 
 describe('read', () => {
   it.each([

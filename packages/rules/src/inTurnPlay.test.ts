@@ -1,13 +1,11 @@
 // What each of several players does by themselves (CR 101.4, StepIR eachDoes), from invented card text.
 import { describe, expect, it } from 'vitest';
-import { aimAt, fight, pick, playTable, readCard, spareForests as deck, type Chooser } from './testing/play.js';
+import { aimAt, fight, pick, playTable, readCard, spareForests as deck, yesFrom as yes, type Chooser } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 
 const spell = (text: string): CardSpec => readCard('Test Order', 'Sorcery', '{R}', text);
 const automatic = (text: string): boolean => compileText(text, { isSpell: true }).every((a) => a.conf === 'understood');
-/** Only these seats say yes; everything else is answered by the default. */
-const yes = (...seats: number[]): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: seats.includes(p.seat) } : undefined);
 /** Each seat picks this card when it is offered cards. */
 const picks = (names: Record<number, string>): Chooser => (p, t) => (p.body.k === 'chooseObjects' && names[p.seat] !== undefined ? pick(names[p.seat] as string)(p, t) : undefined);
 const bear = (name: string, pt = '2/2') => readCard(name, 'Creature — Bear', '{1}{G}', '', pt);

@@ -7,14 +7,13 @@ import { legalActions } from './index.js';
 import { combatRulesOn } from './rules.js';
 import type { ObjId, Seat } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, both, countersOf, fight, now as see, pick, plains as lands, playTable, readCard, say, testOx as ox, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, castWay as way, countersOf, fight, now as see, pick, plains as lands, playTable, readCard, say, testOx as ox, written, type Chooser, type PlayTable } from './testing/play.js';
 import { asCommander, basic, creature, placed, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard('Test ' + name, 'Creature — ' + type, cost, text, pt);
 const thing = (name: string, type: string, text: string, cost = '{1}'): CardSpec => readCard('Test ' + name, type, cost, text);
 const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard('Test ' + name, 'Instant', cost, text);
-const way = (re: RegExp): Chooser => (p) => (p.title === 'choosing how to cast a spell' && p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((x) => re.test(x))] } : undefined);
 
 describe('what dying causes (CR 603.2d, 700.4)', () => {
   const hall = thing('Hall', 'Artifact', 'If a creature dying causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.');

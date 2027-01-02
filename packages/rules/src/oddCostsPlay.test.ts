@@ -2,8 +2,7 @@
 // counter, creatures with total power 10), what makes an ability cheaper by colored mana, protection from opponents, and landwalk lost.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import type { Chooser } from './testing/play.js';
-import { aimAt, both, countersOf, countNamed, pick, playedWhole, readCard, readings, written } from './testing/play.js';
+import { aimAt, both, countersOf, countNamed, pick, playedWhole, readCard, readings, written, xIs as x } from './testing/play.js';
 import { creature } from './testing/scenario.js';
 
 const ant = creature('Test Ant', '{G}', 1, 1);
@@ -11,7 +10,6 @@ const bee = creature('Test Bee', '{G}', 2, 2);
 const giant = creature('Test Giant', '{7}', 9, 9);
 const ring = readCard('Test Ring', 'Artifact', '{1}', '{T}: Add {C}.');
 const relic = (text: string) => readCard('Test Relic', 'Artifact', '{1}', text);
-const x = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
 
 const TEXTS = [
   '{T}, Sacrifice one or more artifacts: Choose a color. Target player adds three mana of the chosen color for each artifact sacrificed this way. (Activate only as an instant.)',

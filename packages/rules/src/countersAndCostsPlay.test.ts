@@ -4,12 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { attackOptions } from './combat.js';
 import { canPay } from './costs.js';
-import { aimAt, both, countersOf, pick, playTable, readCard, readings, written, type Chooser } from './testing/play.js';
+import { aimAt, both, countersOf, pick, playTable, readCard, readings, typeIs as kind, written } from './testing/play.js';
 import { basic, placed } from './testing/scenario.js';
 
 const beast = (name: string, text = '', pt = '3/3') => readCard(name, 'Creature — Beast', '{1}', text, pt);
 const read = (text: string, type = 'Creature — Test') => readings(written('Test Reader', type, '{1}', text, { pt: '1/1' }));
-const kind = (type: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type } : undefined);
 
 describe('a counter or milled cards as the cost', () => {
   it('"Put a -1/-1 counter on this creature:" puts it on as it is paid', () => {

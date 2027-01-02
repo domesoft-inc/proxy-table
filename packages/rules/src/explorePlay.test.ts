@@ -1,10 +1,9 @@
 // Explore (CR 701.44), "it connives" (CR 701.50) and the abilities that watch for them, with invented cards.
 import { describe, expect, it } from 'vitest';
-import { countersOf, pick, both, playTable, readCard, readings, written, type Chooser } from './testing/play.js';
+import { countersOf, pick, both, playTable, readCard, readings, written, say } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
 const beast = (name: string, text = '', type = 'Creature — Beast') => readCard(name, type, '{1}', text, '2/2');
-const say = (yes: boolean): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined);
 const read = (text: string) => readings(written('Test Reader', 'Creature — Test', '{1}', text, { pt: '1/1' }));
 
 describe('explore (CR 701.44)', () => {

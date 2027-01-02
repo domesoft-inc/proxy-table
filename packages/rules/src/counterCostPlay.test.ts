@@ -1,13 +1,11 @@
 // A cost that removes counters "from among" permanents (CR 118.3, 602.2b): the payer spreads it.
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './engine.js';
-import type { Chooser } from './testing/play.js';
-import { countersOf, playTable, readCard, readings, written } from './testing/play.js';
+import { countersOf, divideAs as share, playTable, readCard, readings, written } from './testing/play.js';
 import { creature } from './testing/scenario.js';
 
 const caller = () => readCard('Test Caller', 'Creature — Human', '{1}', '{2}, Remove two +1/+1 counters from among creatures you control: Draw a card.', '1/1');
 const cards = ['a', 'b', 'c'].map((n) => creature('Spare ' + n, '{1}', 1, 1));
-const share = (...amounts: number[]): Chooser => (p) => (p.body.k === 'divide' ? { k: 'divide', amounts } : undefined);
 
 describe('"Remove two +1/+1 counters from among creatures you control"', () => {
   const table = (mine: number, other: number) => {

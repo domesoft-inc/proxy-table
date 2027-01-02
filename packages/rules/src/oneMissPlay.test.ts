@@ -1,6 +1,6 @@
 // What a card costs or does by a rarely printed rule: an ability countered with its source, a spell cast early at a price, creatures of no common type, cards with an Adventure counted (CR 601.3c, 701.4a, 701.6a, 702.138d, 715).
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, countersOf, pick, playedWhole, read, readCard, readings, written } from './testing/play.js';
+import { aimAt, both, countersOf, option as nth, pick, playedWhole, read, readCard, readings, written } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 import { creature } from './testing/scenario.js';
 
@@ -10,7 +10,6 @@ const ANSWER = "Counter target spell or ability an opponent controls that target
 const EARLY = 'You may cast this spell as though it had flash if you behold a Dragon as an additional cost to cast it.\nYou gain 3 life.';
 const WINGS = 'You may cast this spell as though it had flash by tapping three untapped creatures you control with flying in addition to paying its other costs.\nYou gain 3 life.';
 const stone = (text: string, name = 'Test Well') => readCard(name, 'Artifact', '{1}', text);
-const nth = (n: number) => (p: { body: { k: string } }) => (p.body.k === 'modes' ? { k: 'modes' as const, modes: [n] } : undefined);
 
 describe('an ability countered with its source', () => {
   it.each([TRICK, PARRY, ANSWER])('%s', (text) => expect(readings(written('Test Spell', 'Instant', '{1}', text))).toEqual(['understood']));

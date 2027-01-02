@@ -3,14 +3,13 @@
 // struck whoever controls it, a number asked of a card that was never found, permanents that leave together
 // under "exile it instead", and questions that nobody could answer or that had one answer.
 import { describe, expect, it } from 'vitest';
-import { aimAt, board, both, countersOf, exiled, fight, graveyard as yard, lives, ox, pick, plainsEach as lands, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, board, both, countersOf, exiled, fight, graveyard as yard, lives, ox, pick, plainsEach as lands, playTable, readCard, say, xIs, type PlayTable } from './testing/play.js';
 import { placed, type CardSpec } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
 const spell = (name: string, text: string, cost = '{1}'): CardSpec => readCard(name, 'Instant', cost, text);
 const byHand = (t: PlayTable): boolean => t.asked.some((p) => p.body.k === 'resolveByHand');
 const texts = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' || p.body.k === 'yesNo' ? [p.body.text] : []));
-const xIs = (x: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x } : undefined);
 
 describe('"enters with twice X +1/+1 counters on it" (CR 107.3m, 614.1c)', () => {
   const enters = (words: string, x: number): number | null => {

@@ -3,16 +3,14 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, both, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, payPlan as pay, playTable, readCard, typeIs as named, written, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
-const pay: Chooser = (prompt) => (prompt.body.k === 'pay' ? { k: 'pay', plan: prompt.body.plan } : undefined);
 const ox = (name = 'Test Ox') => creature(name, '{1}', 2, 2);
 const sorcery = (text: string) => readCard('Test Raid', 'Sorcery', '{1}', text);
 const count = (t: PlayTable, zone: 'library' | 'hand' | 'graveyard', name: string, seat = 1): number => t.names(t.sc.state.zones[zone][seat] ?? []).filter((n) => n === name).length;
 const exiled = (t: PlayTable): string[] => Object.values(t.sc.state.objects).filter((o) => o.zone === 'exile').map((o) => t.names([o.id])[0] as string).sort();
 const asks = (t: PlayTable) => t.asked.find((p) => p.title === "searching another player's cards");
-const named = (name: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: name } : undefined);
 
 describe('one card out of a library', () => {
   const raid = () => sorcery("Search target opponent's library for a creature card and put that card onto the battlefield under your control. Then that player shuffles.");

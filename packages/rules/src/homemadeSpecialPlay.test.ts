@@ -7,7 +7,7 @@ import { chars } from './characteristics.js';
 import type { AbilityIR } from './ir.js';
 import { compileCard, compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, board as on, both, now as of, playTable, readings, renamed as again, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, board as on, both, now as of, option as mode, playTable, readings, renamed as again, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { quantity } from './triggers.js';
 import { eventsFor, viewFor } from './view.js';
@@ -26,7 +26,6 @@ const relic = card('Test Relic', 'Artifact', '{1}', '');
 const bolt = card('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to target creature.');
 const murder = card('Test Murder', 'Instant', '{B}', 'Destroy target permanent.');
 const filler = Array.from({ length: 10 }, (_, i) => again(bear, 'Filler ' + i));
-const mode = (i: number): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [i] } : undefined);
 const raw = (texts: string, opts: object = {}): string[] => compileText(texts, opts).map((a: AbilityIR) => a.conf);
 
 describe('cloak (CR 701.58)', () => {

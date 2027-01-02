@@ -5,12 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import type { Answer, Prompt } from './prompts.js';
-import { both, playTable, playedWhole, readCard, written, type PlayTable } from './testing/play.js';
+import { both, playTable, playedWhole, readCard, written, targetPlayer as player, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const reads = (text: string, type = 'Instant'): boolean => { const a = written('Test Words', type, '{1}', text).extra; return a.length > 0 && a.every(isAutomatic); };
 const spell = (name: string, text: string) => readCard(name, 'Instant', '{1}', text);
-const player = (p: number) => (q: Prompt): Answer | undefined => (q.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: p }]] } : undefined);
 const life = (t: PlayTable, p: number): number => t.sc.state.players[p]?.life ?? 0;
 const pinger = (cost: string, colorName: string) => readCard(colorName + ' Pinger', 'Creature — Goblin', cost, '{0}: ~ deals 3 damage to any target.', '1/4');
 const source = (t: PlayTable, name: string) => (q: Prompt): Answer | undefined =>

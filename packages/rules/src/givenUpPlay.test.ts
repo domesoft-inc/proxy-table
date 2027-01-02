@@ -4,14 +4,13 @@
 import { describe, expect, it } from 'vitest';
 import { defaultAnswer, waitingOn } from './engine.js';
 import { legalActions } from './index.js';
-import { fight, playTable, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { fight, playTable, readCard, readings, written, yes, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const faun = () => readCard('Test Faun', 'Creature — Satyr', '{3}{G}', 'When Test Faun enters, you may discard one or more land cards. When you do, return up to that many target nonland permanent cards from your graveyard to your hand.', '4/3');
 const razer = () => readCard('Test Razer', 'Creature — Insect', '{2}{R}', "Whenever you sacrifice a nontoken permanent, exile the top card of your library.\nDuring your turn, as long as you've sacrificed a nontoken permanent this turn, you may play cards exiled with Test Razer.\n{T}, Sacrifice a land: Add {R}{R}.", '3/3');
 const waker = () => readCard('Test Waker', 'Creature — Insect', '{3}{B}', 'Whenever Test Waker attacks, you and defending player each discard a card or sacrifice a permanent. You draw a card for each land card put into a graveyard this way.', '4/4');
 const ids = (t: PlayTable, ...names: string[]) => names.map((n) => t.sc.id(n));
-const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
 
 describe('as many as were discarded', () => {
   const table = () => playTable({ hands: [[faun(), basic('Forest'), basic('Swamp'), basic('Plains'), creature('Test Bear', '{1}', 2, 2)], []], graveyards: [[creature('Test Ox', '{1}', 2, 2), creature('Test Elk', '{1}', 2, 2), creature('Test Cat', '{1}', 2, 2)], []] });

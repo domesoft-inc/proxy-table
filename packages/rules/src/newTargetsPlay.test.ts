@@ -3,11 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, both, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, no, playTable, readCard, written, yes, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
-const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
-const no: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: false } : undefined);
 /** Answers a question about targets with this title only. */
 const titled = (title: string, ...to: (string | number)[]): Chooser => (p, t) => (p.title === title ? aimAt([...to] as (string | 0 | 1)[])(p, t) : undefined);
 const NEW = 'choosing new targets';

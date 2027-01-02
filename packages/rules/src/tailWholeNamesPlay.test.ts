@@ -2,8 +2,8 @@
 // cards they reveal: read, and one game for each construct.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countNamed, playedWhole, readCard, readings, say, written, zonesOf as where } from './testing/play.js';
+import type { PlayTable } from './testing/play.js';
+import { aimAt, both, countNamed, playedWhole, readCard, readings, say, want, written, xIs as x, zonesOf as where } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const ant = creature('Test Ant', '{G}', 1, 1);
@@ -16,14 +16,6 @@ const deck = Array.from({ length: 12 }, () => basic('Forest'));
 const spell = (text: string, cost = '{B}') => readCard('Test Spell', 'Sorcery', cost, text);
 const inZone = (t: PlayTable, seat: 0 | 1, zone: 'hand' | 'graveyard' | 'library'): string[] => t.names(t.sc.state.zones[zone][seat] as string[]).sort();
 const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile).sort();
-/** Those of these that are offered, as many as may be chosen. */
-const want = (...names: string[]): Chooser => (p, t) => {
-  if (p.body.k !== 'chooseObjects' || p.body.max === 0) return undefined;
-  const left = [...names];
-  const objs = p.body.from.filter((id) => { const i = left.indexOf(t.names([id])[0] as string); if (i >= 0) left.splice(i, 1); return i >= 0; }).slice(0, p.body.max);
-  return objs.length < p.body.min ? undefined : { k: 'chooseObjects', objs };
-};
-const x = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
 
 describe('read', () => {
   it.each([

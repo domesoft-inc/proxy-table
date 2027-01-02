@@ -4,12 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { playTable, readCard, targetNamed as at } from './testing/play.js';
 
 const read = (text: string, isSpell = false) => compileText(text, isSpell ? { isSpell: true } : undefined);
 const auto = (text: string, isSpell = false): boolean => read(text, isSpell).every((a) => a.conf === 'understood' && isAutomatic(a));
 const said = (text: string, isSpell = false): string => read(text, isSpell).map((a) => explainAbility(a)).join(' ');
-const at = (t: PlayTable, name: string): Chooser => (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id(name) }]] } : undefined);
 
 describe('reading', () => {
   it.each([

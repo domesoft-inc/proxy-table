@@ -7,13 +7,12 @@
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './index.js';
 import { chars } from './characteristics.js';
-import { aimAt, both, countNamed, countersOf, fight, pick, playTable, readCard, readings, say, written, zoneOf, plains as lands, type Chooser } from './testing/play.js';
+import { aimAt, both, countNamed, countersOf, fight, pick, playTable, readCard, readings, say, written, zoneOf, plains as lands, xIs as ofX } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 const being = (name: string, text = '', pt = '2/2', type = 'Creature — Soldier', cost = '{1}'): CardSpec => written(name, type, cost, text, { pt });
 const spell = (name: string, text: string, cost = '{1}', type = 'Sorcery'): CardSpec => readCard(name, type, cost, text);
 const gem = (name: string, cost = '{1}'): CardSpec => readCard(name, 'Artifact', cost, '');
-const ofX = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
 
 describe('discarding and drawing', () => {
   const rummage = spell('Test Rummage', 'Discard any number of cards, then draw that many cards plus one.');

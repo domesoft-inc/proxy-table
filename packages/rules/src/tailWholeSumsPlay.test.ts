@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { Chooser } from './testing/play.js';
-import { aimAt, both, countNamed, playedWhole, readCard, readings, written } from './testing/play.js';
+import { aimAt, both, countNamed, playedWhole, readCard, readings, written, xIs as x } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const ant = creature('Test Ant', '{G}', 1, 1);
@@ -15,7 +15,6 @@ const mana = Array.from({ length: 10 }, () => basic('Mountain'));
 const deck = Array.from({ length: 12 }, () => basic('Forest'));
 const spell = (text: string, cost = '{R}', type = 'Sorcery') => readCard('Test Spell', type, cost, text);
 const thing = (name: string, type: string, text: string) => readCard(name, type, '', text);
-const x = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
 
 const TEXTS = [
   'Choose target creature you control and target creature an opponent controls. Each of those creatures deals damage equal to its toughness to the other.',

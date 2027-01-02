@@ -3,14 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, countNamed, playTable, readCard, spareForests as deck, type Chooser } from './testing/play.js';
+import { aimAt, countNamed, option as mode, playTable, readCard, spareForests as deck } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 
 const spell = (name: string, text: string, cost = '{R}'): CardSpec => readCard(name, 'Sorcery', cost, text);
 const bear = (name: string, type = 'Bear', pt = '2/2') => readCard(name, 'Creature — ' + type, '{G}', '', pt);
 const automatic = (text: string, isSpell = true): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood');
-const mode = (n: number): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [n] } : undefined);
 const purge = spell('Purge', 'Destroy target creature.');
 
 describe('what died or entered this turn (CR 700.4, 608.2h)', () => {

@@ -2,10 +2,9 @@
 // for whoever taps a land (CR 605.1b), one card of either description found (CR 701.23a), and an "if"
 // behind the instruction that asks about its target (CR 608.2c).
 import { describe, expect, it } from 'vitest';
-import { aimAt, fight, pick, playTable, read, readCard, readings, written, type Chooser } from './testing/play.js';
+import { aimAt, fight, pick, playTable, read, readCard, readings, written, yes } from './testing/play.js';
 import { basic, placed } from './testing/scenario.js';
 
-const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
 const man = (name: string, pt: string, text = ''): ReturnType<typeof readCard> => readCard(name, 'Creature — Human', '{1}', text, pt);
 const seat = (text: string): ReturnType<typeof readCard> => readCard('Test Seat', 'Enchantment', '{1}', text);
 

@@ -7,13 +7,11 @@ import { defaultAnswer, legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import type { Seat } from './state.js';
-import { aimAt, blockChoices, both, fight, playTable, written, type Chooser, type PlayTable, readCard, kinds, openPrompt as prompt0 } from './testing/play.js';
+import { aimAt, blockChoices, both, fight, playTable, written, type Chooser, type PlayTable, readCard, kinds, openPrompt as prompt0, payPlan as pay } from './testing/play.js';
 import { basic, placed } from './testing/scenario.js';
 
 const plain = (name: string, pt: string, type = 'Creature — Soldier', text = '') => written(name, type, '{1}', text, { pt });
 const forests = (n: number, tag = 'Forest') => Array.from({ length: n }, (_, i) => basic('Forest', tag + ' ' + (i + 1)));
-/** Pays what a declaration costs with the plan the engine proposes. */
-const pay: Chooser = (prompt) => (prompt.body.k === 'pay' ? { k: 'pay', plan: prompt.body.plan } : undefined);
 const answer = (t: PlayTable, a: Parameters<PlayTable['d']['act']>[1] extends infer A ? (A extends { t: 'answer'; answer: infer X } ? X : never) : never) =>
   t.d.act(prompt0(t).seat, { t: 'answer', prompt: prompt0(t).id, answer: a });
 const refuse = (t: PlayTable, a: Parameters<typeof answer>[1]): string => t.d.refuse(prompt0(t).seat, { t: 'answer', prompt: prompt0(t).id, answer: a });

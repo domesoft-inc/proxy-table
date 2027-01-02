@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { written, playTable, type Chooser } from './testing/play.js';
+import { written, playTable, targetPlayer as atPlayer } from './testing/play.js';
 
 const bear = written('Bear', 'Creature — Bear', '{G}', '', { pt: '2/2' });
 const blot = written('Blot', 'Sorcery', '{B}', 'Each opponent gets a poison counter. Then each creature your opponents control gets -1/-1 until end of turn for each poison counter its controller has.');
-const atPlayer = (seat: number): Chooser => (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: seat }]] } : undefined);
 
 describe('poison counters (CR 122.1f)', () => {
   it('shrinks each creature by its own controller\'s poison', () => {

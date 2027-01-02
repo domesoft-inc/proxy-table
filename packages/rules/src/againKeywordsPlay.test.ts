@@ -5,10 +5,9 @@ import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import type { GameState, Seat } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, countersOf, fight, mayCast as offered, playTable, readCard, spareForests as deck, zoneOf as zone, type Chooser } from './testing/play.js';
+import { aimAt, countersOf, fight, mayCast as offered, playTable, readCard, spareForests as deck, yes, zoneOf as zone } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 
-const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
 const upkeepOf = (seat: Seat, after: number) => (s: GameState): boolean => s.turn.active === seat && s.turn.number > after && s.turn.step === 'draw';
 
 describe('rebound', () => {

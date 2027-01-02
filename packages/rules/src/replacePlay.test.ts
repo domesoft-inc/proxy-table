@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects.js';
 import type { Prompt } from './prompts.js';
-import { aimAt, both, fight, playTable, written, type Chooser, readCard, countersOf, kinds, zoneOf } from './testing/play.js';
+import { aimAt, both, fight, playTable, written, type Chooser, readCard, countersOf, kinds, zoneOf, payPlan } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
@@ -13,7 +13,6 @@ import { withoutSpans } from './text/testing.js';
 
 /** An invented card every line of which the reader understands and the engine carries out itself. */
 const plain = (name: string, pt: string, type = 'Creature — Soldier') => written(name, type, '{1}', '', { pt });
-const payPlan: Chooser = (prompt) => (prompt.body.k === 'pay' ? { k: 'pay', plan: prompt.body.plan } : undefined);
 const isOrder = (p: Prompt): boolean => p.body.k === 'replacement';
 /** Answers the question about the order with the option that has these words. */
 const first = (words: RegExp): Chooser => (prompt) => {

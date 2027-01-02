@@ -5,13 +5,12 @@ import { decide, newMemory } from './bot/index.js';
 import { viewFor } from './view.js';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, countersOf, countNamed, fight, pick, playTable, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, countNamed, fight, option as mode, pick, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
 const C = 'Creature — Beast';
 const beast = (name: string, text = '', pt = '2/2', type = C) => readCard(name, type, '{1}', text, pt);
 const reading = (text: string, type = 'Creature — Test') => readings(written('Test Reader', type, '{1}', text, { pt: '1/1' }));
-const mode = (n: number): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [n] } : undefined);
 const texts = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'modes' ? p.body.texts : []));
 
 describe('choosing again what a creature attacks (CR 508.7)', () => {

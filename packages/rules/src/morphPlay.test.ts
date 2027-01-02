@@ -7,11 +7,10 @@ import type { GameEvent } from './events.js';
 import { legalActions } from './index.js';
 import { describe as logLine } from './log.js';
 import type { GameState, Seat } from './state.js';
-import { aimAt, countersOf, playTable, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, castWay as way, countersOf, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
-const way = (re: RegExp): Chooser => (p) => (p.title === 'choosing how to cast a spell' && p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((x) => re.test(x))] } : undefined);
 const down = way(/face down/);
 const up = way(/mana cost/);
 const lurker = readCard('Test Lurker', 'Creature — Beast', '{4}{G}', 'Trample\nMorph {1}{G}\nWhen Test Lurker is turned face up, draw a card.', '5/4');

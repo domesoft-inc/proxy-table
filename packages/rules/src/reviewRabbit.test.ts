@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { written, playTable, readings } from './testing/play.js';
+import { written, playTable, readings, yes } from './testing/play.js';
 import { chars } from './characteristics.js';
 import { defaultAnswer } from './engine.js';
 import { mostForced } from './combat.js';
 import { waterbendReduce } from './convoke.js';
 
 const page = written('Page', 'Sorcery', '{G}', 'You gain 1 life.');
-const yes = (p: { body: { k: string } }) => (p.body.k === 'yesNo' ? { k: 'yesNo' as const, yes: true } : undefined);
 
 describe('review findings', () => {
   it('asks each player how many to draw (CR 121.1)', () => {

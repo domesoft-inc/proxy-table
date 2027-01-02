@@ -4,7 +4,7 @@ import type { Card } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import type { Seat } from './state.js';
 import { compileCard } from './text/compile.js';
-import { aimAt, both, pick, playTable, readings, say, written, type Chooser, readCard, now } from './testing/play.js';
+import { aimAt, both, pick, playTable, readings, say, written, type Chooser, readCard, now, payPlan } from './testing/play.js';
 import { basic, defInput, type CardSpec } from './testing/scenario.js';
 import { extendLibrary, makeDef } from './library.js';
 
@@ -20,7 +20,6 @@ const tokenCard = (c: CardSpec): CardSpec => ({ ...c, card: { ...c.card, isToken
 const pool = (t: ReturnType<typeof playTable>, seat: Seat): number => (t.sc.state.players[seat]?.pool ?? []).length;
 const handSize = (t: ReturnType<typeof playTable>, seat: Seat): number => t.hand(seat).length;
 const bySeat = (answers: Partial<Record<Seat, boolean>>): Chooser => (prompt) => (prompt.body.k === 'yesNo' ? { k: 'yesNo', yes: answers[prompt.seat] === true } : undefined);
-const payPlan: Chooser = (prompt) => (prompt.body.k === 'pay' ? { k: 'pay', plan: prompt.body.plan } : undefined);
 /** Puts a token card into seat 0's card pool, as their deck's token entries are. */
 const know = (t: ReturnType<typeof playTable>, card: CardSpec): void => { t.sc.lib = extendLibrary(t.sc.lib, [makeDef(defInput(0, card))]); };
 const cards = (n: number, tag: string) => Array.from({ length: n }, (_, i) => basic('Forest', tag + ' ' + (i + 1)));

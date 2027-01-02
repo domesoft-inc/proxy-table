@@ -1,14 +1,12 @@
 // Casting a card from a graveyard or the hand while an effect resolves (CR 608.2g, 118.9), and
 // "if that spell would be put into a graveyard, exile it instead" (CR 614.1a), with invented cards.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, playTable, readCard, readings, written, zoneOf, type Chooser } from './testing/play.js';
+import { aimAt, both, no, playTable, readCard, readings, written, yes, zoneOf, type Chooser } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
 const spell = (name: string, cost: string, text = 'You gain 3 life.', type = 'Instant') => readCard(name, type, cost, text);
 const scholar = (from: string, words = 'instant or sorcery card') => readCard('Test Scholar', 'Creature — Wizard', '{2}{U}',
   'When this creature enters, you may cast target ' + words + ' from ' + from + ' graveyard without paying its mana cost. If that spell would be put into ' + from + ' graveyard, exile it instead.', '2/2');
-const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
-const no: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: false } : undefined);
 const read = (text: string, type = 'Creature — Test') => readings(written('Test Reader', type, '{1}', text, { pt: '1/1' }));
 
 describe('casting from a graveyard while an effect resolves', () => {

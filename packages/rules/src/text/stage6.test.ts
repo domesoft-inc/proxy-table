@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from '../characteristics.js';
 import { defaultAnswer, waitingOn } from '../engine.js';
 import type { Step } from '../state.js';
-import { aimAt, both, fight, playTable, readings, say, written, type Chooser, type PlayTable, countersOf, firstActivated as abilityOf, sizeOf as stats, renamed as again } from '../testing/play.js';
+import { aimAt, both, fight, playTable, readings, say, written, type Chooser, type PlayTable, countersOf, firstActivated as abilityOf, sizeOf as stats, renamed as again, modes } from '../testing/play.js';
 import { basic, type CardSpec } from '../testing/scenario.js';
 import type { Card } from '@proxytable/shared';
 import { compileCards, compileText } from './compile.js';
@@ -57,7 +57,6 @@ const passTo = (t: PlayTable, step: Step, active: number, choose: Chooser = () =
   }
   throw new Error('passTo: ' + step + ' never came');
 };
-const modes = (...chosen: number[]): Chooser => (prompt) => (prompt.body.k === 'modes' ? { k: 'modes', modes: chosen } : undefined);
 
 describe('a card that misspells or lengthens its own name is still itself (CR 201.5)', () => {
   it('a slip of one letter in a long name word', () => {

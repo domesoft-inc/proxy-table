@@ -1,7 +1,7 @@
 // Cards looked at and exiled face down (CR 406.3): who may know them, and who may play them for how long,
 // played from invented card text.
 import { describe as suite, expect, it } from 'vitest';
-import { exiled as inExile, fight, pick, playTable, readings, woodOf as deck, written, type Chooser, type PlayTable } from './testing/play.js';
+import { exiled as inExile, fight, pick, playTable, readings, say, woodOf as deck, written, type PlayTable } from './testing/play.js';
 import { basic, creature, sorcery, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 import type { GameEvent } from './events.js';
@@ -11,7 +11,6 @@ const seer = written('Test Card Seer', 'Creature \u{2014} Human', '{2}', '{0}: L
 const thief = written('Test Tape Thief', 'Creature \u{2014} Human', '{2}', "Whenever Test Tape Thief deals combat damage to a player, look at the top card of that player's library, then exile it face down. You may play it for as long as it remains exiled. Mana of any type can be spent to cast a spell this way.", { pt: '1/1' });
 const extract = written('Test Power Drain', 'Sorcery', '{3}', "Look at the top card of each player's library, then exile those cards face down. You may play them without paying their mana costs for as long as they remain exiled.");
 const spell = (name: string, cost = '{2}{U}'): CardSpec => written(name, 'Sorcery', cost, 'You gain 3 life.');
-const say = (yes: boolean): Chooser => (prompt) => (prompt.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined);
 
 /** Whether what a seat is sent of the events names the card anywhere: in the card, in what it was before it moved, in a note. */
 const named = (events: readonly GameEvent[], name: string): boolean => JSON.stringify(events).includes(JSON.stringify(name).slice(1, -1));

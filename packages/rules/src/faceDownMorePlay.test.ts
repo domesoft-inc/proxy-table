@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { aimOf } from './bot/words.js';
 import { explainAbility } from './text/explain.js';
-import { countNamed, fight, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { countNamed, fight, playTable, readCard, readings, targetNamed as aim, written, type PlayTable } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import type { Seat } from './state.js';
 import { viewFor } from './view.js';
@@ -13,7 +13,6 @@ const turnDown = readCard('Test Veil', 'Instant', '{0}', 'Turn target creature f
 const turnUp = readCard('Test Unveil', 'Instant', '{0}', 'Turn target face-down creature face up.');
 const down = (t: PlayTable, ...names: string[]): void => { for (const n of names) t.sc.find(n).status.faceDown = true; };
 const seen = (t: PlayTable, seat: Seat, name: string) => { const o = viewFor(t.sc.state, t.sc.lib, seat).battlefield.find((x) => x.id === t.sc.id(name)); return [o?.def?.name ?? null, ...(o?.rules?.pt ?? [])]; };
-const aim = (t: PlayTable, name: string) => (p: { body: { k: string } }) => (p.body.k === 'targets' ? { k: 'targets' as const, chosen: [[{ obj: t.sc.id(name) }]] } : undefined);
 
 describe('reading of face-down permanents', () => {
   it.each([

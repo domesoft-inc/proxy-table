@@ -1,6 +1,6 @@
 // Costs one or two cards print: any number of things, a life given, a card whose mana value is X (CR 107.3, 118.8, 118.9, 119.7, 601.2b).
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, playedWhole, readCard } from './testing/play.js';
+import { aimAt, both, playedWhole, readCard, xIs as x } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { creature } from './testing/scenario.js';
@@ -10,7 +10,6 @@ const spell = (text: string, cost = '{0}', name = 'Test Word') => readCard(name,
 const ADD = 'As an additional cost to cast this spell, ';
 const RATHER = " rather than pay this spell's mana cost.\nDraw a card.";
 const filler = Array.from({ length: 6 }, () => creature('Filler', '{1}', 1, 1));
-const x = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
 const named = (...names: string[]): Chooser => (p, t) => {
   if (p.body.k !== 'chooseObjects') return undefined;
   const from = [...p.body.from];

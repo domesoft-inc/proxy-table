@@ -1,13 +1,11 @@
 // "Whenever the chosen player casts a spell": the player chosen as the source entered (CR 607.2d, 614.12).
 import { describe, expect, it } from 'vitest';
-import type { Chooser } from './testing/play.js';
-import { countersOf, playTable, readCard, readings, written } from './testing/play.js';
+import { countersOf, playerIs as choose, playTable, readCard, readings, written } from './testing/play.js';
 import { explainAbility } from './text/explain.js';
 
 const EACH = 'Whenever the chosen player casts a spell, put a charge counter on Test Watcher.';
 const watcher = readCard('Test Watcher', 'Artifact', '{1}', 'As Test Watcher enters, choose a player.\n' + EACH);
 const gain = (name: string): ReturnType<typeof readCard> => readCard(name, 'Instant', '{W}', 'You gain 1 life.');
-const choose = (seat: number): Chooser => (p) => (p.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat } : undefined);
 
 describe('the chosen player of an event', () => {
   it('is said, and is nobody on a card that chooses none', () => {

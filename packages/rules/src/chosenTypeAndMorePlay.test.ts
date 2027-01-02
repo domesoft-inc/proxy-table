@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
 import type { GameState } from './state.js';
 import { advance } from './testing/advance.js';
-import { countersOf, countNamed, now as derived, playTable, readCard, spareForests as deck, zonesOf as zone, type Chooser, type PlayTable } from './testing/play.js';
+import { countersOf, countNamed, now as derived, playTable, readCard, spareForests as deck, typeIs as type, zonesOf as zone, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
@@ -15,7 +15,6 @@ import { explainAbility } from './text/explain.js';
 const beast = (name: string, type: string, pt = '2/2', text = ''): CardSpec => readCard(name, 'Creature — ' + type, '{1}', text, pt);
 const relic = (text: string, name = 'Test Relic'): CardSpec => readCard(name, 'Artifact', '{2}', text);
 const sorcery = (text: string, name = 'Test Edict'): CardSpec => readCard(name, 'Sorcery', '{1}', text);
-const type = (t: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: t } : undefined);
 const read = (text: string, isSpell = false): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood');
 
 describe('reading', () => {

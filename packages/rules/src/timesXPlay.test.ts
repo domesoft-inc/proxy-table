@@ -2,10 +2,8 @@
 // commanders you control" among the targets (CR 601.2f).
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, playedWhole, readCard, readings, written } from './testing/play.js';
-import type { Chooser } from './testing/play.js';
+import { aimAt, both, playedWhole, readCard, readings, written, xIs } from './testing/play.js';
 
-const xIs = (x: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x } : undefined);
 const pool = (t: PlayTable, seat = 0): number => t.sc.state.players[seat]!.pool.length;
 
 describe('N times X', () => {

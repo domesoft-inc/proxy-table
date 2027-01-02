@@ -3,23 +3,15 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects.js';
-import type { Prompt } from './prompts.js';
 import type { GameState } from './state.js';
 import { advance } from './testing/advance.js';
-import { aimAt, playTable, spareForests as deck, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, castWayOrThrow as way, playTable, spareForests as deck, written, type PlayTable } from './testing/play.js';
 import { type CardSpec } from './testing/scenario.js';
 
 const raider = (): CardSpec => {
   const card = written('Test Raider', 'Legendary Creature — Dragon', '{3}{B}{R}', 'Flying\nDash {2}{R} (You may cast this spell for its dash cost. If you do, it gains haste, and it\'s returned from the battlefield to its owner\'s hand at the beginning of the next end step.)', { pt: '4/5' });
   expect(card.extra.map((a) => [a.conf, isAutomatic(a)])).toStrictEqual(card.extra.map(() => ['understood', true]));
   return card;
-};
-const wayQuestion = (p: Prompt): boolean => p.title === 'choosing how to cast a spell';
-const way = (re: RegExp): Chooser => (p) => {
-  if (!wayQuestion(p) || p.body.k !== 'modes') return undefined;
-  const at = p.body.texts.findIndex((o) => re.test(o));
-  if (at < 0) throw new Error('no such way: ' + p.body.texts.join(' | '));
-  return { k: 'modes', modes: [at] };
 };
 const paid = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'pay' ? p.body.changes ?? [] : []));
 const cleanup = (turn: number) => (s: GameState): boolean => s.turn.number > turn && !s.pending;

@@ -3,10 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
 import { explainAbility } from './text/explain.js';
-import { playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { playTable, readCard, written, yes, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
-const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
 const plains = (n: number) => Array.from({ length: n }, () => placed(basic('Plains'), {}));
 
 describe('"Counter target spell unless its controller pays {X}, where X is ..." (CR 118.12)', () => {

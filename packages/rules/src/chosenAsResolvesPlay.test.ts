@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import type { Answer, Prompt } from './prompts.js';
-import { both, playTable, readCard, written, type PlayTable } from './testing/play.js';
+import { both, playTable, readCard, typeIs as typed, written, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const reads = (text: string, type = 'Instant'): boolean => { const a = written('Test Words', type, '{1}', text).extra; return a.length > 0 && a.every(isAutomatic); };
@@ -13,7 +13,6 @@ const elf = readCard('Test Elf', 'Creature — Elf', '{G}', '', '1/1');
 const ogre = readCard('Test Ogre', 'Creature — Ogre', '{R}', '', '3/3');
 const page = (i: number) => written('Test Page ' + i, 'Sorcery', '{9}', '');
 const names = (t: PlayTable, zone: 'hand' | 'graveyard' | 'library', seat = 0): string[] => (t.sc.state.zones[zone][seat] ?? []).map((id) => chars(t.sc.state, t.sc.lib, id).name).sort();
-const typed = (type: string) => (p: Prompt): Answer | undefined => (p.body.k === 'chooseType' ? { k: 'chooseType', type } : undefined);
 const at1 = (p: Prompt): Answer | undefined => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: 1 }]] } : undefined);
 const color = (c: 'R' | 'G') => (p: Prompt): Answer | undefined => (p.body.k === 'chooseColor' ? { k: 'chooseColor', color: c } : undefined);
 

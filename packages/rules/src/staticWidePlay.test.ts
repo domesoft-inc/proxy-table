@@ -2,13 +2,12 @@
 // may hold, read from invented card text and played.
 import { describe, expect, it } from 'vitest';
 import { maxHandSize } from './rules.js';
-import { aimAt, fight, now as see, pick, playTable, readCard, readings, refused, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, fight, now as see, pick, playTable, readCard, readings, refused, typeIs as typing, written, type PlayTable } from './testing/play.js';
 import { basic, creature, instant, land, placed } from './testing/scenario.js';
 
 const conf = (text: string, type = 'Enchantment'): string[] => readings(written('Test Decree', type, '{2}', text));
 const decree = (text: string, type = 'Enchantment', pt?: string) => readCard('Test Decree', type, '{0}', text, pt);
 const bear = (name = 'Test Bear', sub = 'Bear') => creature(name, '{G}', 2, 2, { subtypes: [sub] });
-const typing = (type: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type } : undefined);
 const tapped = (t: PlayTable, name: string): number => t.sc.all(name).filter((o) => o.status.tapped).length;
 /** Passes until seat 0's own next turn has reached its main phase; answers prompts by choose. */
 const nextOwnTurn = (t: PlayTable, choose?: Parameters<PlayTable['settle']>[0]) => {

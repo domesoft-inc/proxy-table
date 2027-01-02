@@ -1,7 +1,7 @@
 // "That many" of things that moved at one time, "unless they ..." of one player or of each, players as
 // several targets, and who "it" and "they" are, read and played (CR 603.2c, 118.12, 101.4, 115.1, 608.2c).
 import { describe, expect, it } from 'vitest';
-import { both, countersOf, onBoard as there, pick, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { both, countersOf, onBoard as there, pick, playTable, readCard, readings, say, written, yesFrom as yes, type PlayTable } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
 const creature = (name: string, text = '', pt = '2/2', types = 'Bear'): ReturnType<typeof readCard> => readCard(name, 'Creature — ' + types, '{G}', text, pt);
@@ -10,7 +10,6 @@ const land = basic('Forest');
 const isle = basic('Island');
 const bear = creature('Test Bear');
 const LIBS = [[land, land, land, land], [land, land, land, land]];
-const yes = (...seats: number[]): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: seats.includes(p.seat) } : undefined);
 
 describe('read whole', () => {
   it.each([

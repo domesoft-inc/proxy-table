@@ -3,8 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
-import type { Answer, Prompt } from './prompts.js';
-import { aimAt, both, playTable, readCard, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, playTable, readCard, typeIs as typed, written, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const reads = (text: string, type = 'Instant'): boolean => { const a = written('Test Words', type, '{1}', text).extra; return a.length > 0 && a.every(isAutomatic); };
@@ -14,7 +13,6 @@ const beast = creature('Test Beast', '{3}', 2, 2);
 const page = (i: number) => written('Test Page ' + i, 'Sorcery', '{9}', '');
 const names = (t: PlayTable, zone: 'hand' | 'graveyard' | 'library', seat = 0): string[] => (t.sc.state.zones[zone][seat] ?? []).map((id) => chars(t.sc.state, t.sc.lib, id).name).filter((n) => n !== 'Test Dig').sort();
 const exiled = (t: PlayTable): string[] => t.sc.state.zones.exile.map((id) => chars(t.sc.state, t.sc.lib, id).name).sort();
-const typed = (type: string) => (p: Prompt): Answer | undefined => (p.body.k === 'chooseType' ? { k: 'chooseType', type } : undefined);
 
 describe('until one turns up', () => {
   it('a named card into the hand, the first six and all the others exiled (CR 201.4)', () => {

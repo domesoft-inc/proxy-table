@@ -4,10 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
 import { explainAbility } from './text/explain.js';
-import { boardSorted as field, both, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { boardSorted as field, both, payPlan as pay, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
-const pay: Chooser = (p) => (p.body.k === 'pay' ? { k: 'pay', plan: p.body.plan } : undefined);
 /** The names a search last offered. */
 let seen: string[] = [];
 /** Finds one card of each of these names; put one by one where a search asks for a place. */

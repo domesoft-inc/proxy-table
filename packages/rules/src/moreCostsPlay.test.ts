@@ -2,10 +2,9 @@
 // random or by its name, a card put on top of the library, any number of counters taken off.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, both, countersOf, ox, playTable, poolSize as pool, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, ox, payPlan, playTable, poolSize as pool, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
-const payPlan: Chooser = (prompt) => (prompt.body.k === 'pay' ? { k: 'pay', plan: prompt.body.plan } : undefined);
 const x = (n: number): Chooser => (prompt) => (prompt.body.k === 'x' ? { k: 'x', x: n } : prompt.body.k === 'chooseNumber' ? { k: 'chooseNumber', n } : undefined);
 const yard = (t: PlayTable) => t.names(t.sc.state.zones.graveyard[0] ?? []);
 const refused = (t: PlayTable, name: string, ability = 0): boolean => { try { t.activate(0, name, ability, payPlan); return false; } catch { return true; } };

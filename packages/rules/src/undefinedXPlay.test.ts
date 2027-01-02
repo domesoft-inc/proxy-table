@@ -1,16 +1,14 @@
 // An X that nothing defines is chosen by nobody (CR 107.3): the ability is left to the players, where it ran with 0 before. One
 // that a cost, the spell's own cost, a linked ability or "where X is" defines is read as ever, and is the number chosen.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, playedWhole, readCard, written } from './testing/play.js';
+import { aimAt, both, playedWhole, readCard, written, xIs as x } from './testing/play.js';
 import { isAutomatic } from './effects/automatic.js';
 import { compileCard } from './text/compile.js';
-import type { Chooser } from './testing/play.js';
 
 const automatic = (type: string, cost: string, text: string): boolean => {
   const card = written('Test Glyph', type, cost, text, type.includes('Creature') ? { pt: '2/2' } : type.includes('Planeswalker') ? { loyalty: '4' } : {});
   return [...card.extra, ...(card.extraBack ?? [])].every((a) => isAutomatic(a));
 };
-const x = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
 
 describe('an X that nothing defines is left by hand', () => {
   it.each([

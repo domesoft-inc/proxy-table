@@ -9,7 +9,7 @@ import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import type { GameState, Seat } from './state.js';
-import { aimAt, both, pick, playTable, say, written, type Chooser, type PlayTable, readCard, kinds } from './testing/play.js';
+import { aimAt, both, pick, playTable, say, written, type PlayTable, readCard, kinds, castWayOrThrow as way } from './testing/play.js';
 import { asCommander, basic, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
@@ -35,13 +35,6 @@ const payment = (t: PlayTable) => {
   return { cost: words(p.body.cost.mana), changes: p.body.changes ?? [] };
 };
 const wayQuestion = (p: Prompt): boolean => p.title === 'choosing how to cast a spell';
-/** Chooses the way whose text matches. */
-const way = (re: RegExp): Chooser => (p) => {
-  if (!wayQuestion(p) || p.body.k !== 'modes') return undefined;
-  const i = p.body.texts.findIndex((x) => re.test(x));
-  if (i < 0) throw new Error('no such way: ' + p.body.texts.join(' | '));
-  return { k: 'modes', modes: [i] };
-};
 const ways = (t: PlayTable): string[] => {
   const p = t.asked.find(wayQuestion);
   return p && p.body.k === 'modes' ? p.body.texts : [];

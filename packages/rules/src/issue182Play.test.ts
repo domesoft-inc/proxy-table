@@ -1,12 +1,11 @@
 // Findings of old scripted games (issue 182), each played again with the words that went wrong then.
 import { describe, expect, it } from 'vitest';
 import { describe as say } from './log.js';
-import { aimAt, countNamed, playedWhole, playTable, readCard, written, type Chooser } from './testing/play.js';
+import { aimAt, countNamed, playedWhole, playTable, readCard, say as yesNo, written, type Chooser } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const lib = () => Array.from({ length: 5 }, () => basic('Forest'));
 const deny = readCard('Test Deny', 'Instant', '{U}', 'Counter target spell.');
-const yesNo = (yes: boolean): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined);
 
 describe('a spell that can\'t be countered under a condition (CR 101.2, 113.6)', () => {
   it.each([

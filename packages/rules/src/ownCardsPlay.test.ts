@@ -2,14 +2,12 @@
 // cards (CR 401.4, 701.24), a permanent untapped or exiled, a card back from the graveyard; damage unless its
 // target gives something up (CR 118.12); and the amounts and conditions that come with them.
 import { describe, expect, it } from 'vitest';
-import { both, countNamed, countersOf, fight, pick, playTable, readCard, readings, say, written } from './testing/play.js';
+import { both, countNamed, countersOf, fight, pick, playTable, readCard, readings, say, written, targetPlayer as at } from './testing/play.js';
 import { basic } from './testing/scenario.js';
-import type { Chooser } from './testing/play.js';
 
 const bear = (name: string, text = '', pt = '2/2'): ReturnType<typeof readCard> => readCard(name, 'Creature — Bear', '{G}', text, pt);
 const witness = (text: string, name = 'Test Witness'): ReturnType<typeof readCard> => readCard(name, 'Enchantment', '{1}', text);
 const spell = (text: string, name = 'Test Spell'): ReturnType<typeof readCard> => readCard(name, 'Sorcery', '{R}', text);
-const at = (seat: number): Chooser => (p) => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ player: seat }]] } : undefined);
 const named = (t: ReturnType<typeof playTable>, zone: 'library' | 'graveyard', seat: number): string[] => t.names([...(t.sc.state.zones[zone][seat] ?? [])].reverse());
 const upkeep = (t: ReturnType<typeof playTable>, seat: number): void => { t.d.run((s) => s.turn.active === seat && s.turn.step === 'draw'); };
 

@@ -8,7 +8,7 @@ import { isAutomatic } from './effects.js';
 import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import { isSummoningSick } from './state.js';
-import { aimAt, both, fight, playTable, say, written, type Chooser, type PlayTable, readCard, notes, renamed as named, woodOf as deck } from './testing/play.js';
+import { aimAt, both, fight, playTable, say, written, type PlayTable, readCard, notes, renamed as named, woodOf as deck, playerIs as choosePlayer } from './testing/play.js';
 import { asCommander, basic, placed, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
@@ -22,7 +22,6 @@ const mayAttack = (t: PlayTable, seat: number, name: string): boolean => {
   const prompt = t.sc.state.pending?.prompts.find((p) => p.seat === seat && p.body.k === 'attackers');
   return prompt !== undefined && prompt.body.k === 'attackers' && prompt.body.options.some((o) => o.id === t.sc.id(name));
 };
-const choosePlayer = (seat: number): Chooser => (prompt) => (prompt.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat } : undefined);
 /** Everybody takes their default until done. */
 const runTo = (t: PlayTable, done: (t: PlayTable) => boolean): GameEvent[] => t.d.run(() => done(t), 3000);
 

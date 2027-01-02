@@ -4,7 +4,7 @@ import { chars } from './characteristics.js';
 import type { Seat } from './state.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, both, countersOf, countNamed, fight, keywordsOf as KEY, pick, playedWhole, readCard, say, sizeOf as size, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, countNamed, fight, keywordsOf as KEY, pick, playedWhole, readCard, say, sizeOf as size, xIs as chosenX, type Chooser, type PlayTable } from './testing/play.js';
 
 const being = (name: string, pt = '2/2', text = '', type = 'Creature — Bear', cost = '{1}{G}') => readCard(name, type, cost, text, pt);
 const spell = (text: string, cost = '{1}{G}', name = 'Test Spell', type = 'Sorcery') => readCard(name, type, cost, text);
@@ -13,7 +13,6 @@ const zone = (t: PlayTable, z: 'graveyard' | 'hand' | 'library' | 'exile', seat:
 const deck = (n = 9, of = 'Card ') => Array.from({ length: n }, (_x, i) => being(of + i));
 const understood = (text: string, isSpell = true) => compileText(text, { isSpell }).every((a) => a.conf === 'understood');
 const explained = (text: string, isSpell = true) => compileText(text, { isSpell }).map((a) => explainAbility(a)).join(' ');
-const chosenX = (x: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x } : undefined);
 const inTurn = (...names: string[][]): Chooser => { let k = 0; return (p, t) => (p.body.k === 'chooseObjects' ? pick(...(names[k++] ?? []))(p, t) : undefined); };
 
 describe('libraries', () => {

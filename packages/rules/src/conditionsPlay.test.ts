@@ -2,8 +2,7 @@
 // text/conditionWordings.test.ts, played: invented cards written as text, compiled, and carried
 // out by engine.apply (CR 603.4, 608.2c, 611.3a, 700.2).
 import { describe, expect, it } from 'vitest';
-import type { Prompt } from './prompts.js';
-import { aimAt, fight, playTable, say, type PlayTable, readCard, countNamed, keywordsOf as keywords, powerOf as power, renamed as again } from './testing/play.js';
+import { aimAt, fight, playTable, say, type PlayTable, readCard, countNamed, keywordsOf as keywords, powerOf as power, renamed as again, modes as choose } from './testing/play.js';
 import { basic, placed } from './testing/scenario.js';
 
 const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
@@ -18,7 +17,6 @@ const endTurn = (t: PlayTable, pick?: Parameters<PlayTable['settle']>[0]): void 
     else t.d.pass(t.sc.state.turn.priority ?? 0);
   }
 };
-const choose = (...modes: number[]) => (p: Prompt) => (p.body.k === 'modes' ? { k: 'modes' as const, modes } : undefined);
 
 describe('modes without bullets are one choice (CR 700.2)', () => {
   const fork = readCard('Test Fork', 'Sorcery', '{1}{G}', 'Choose one —\nYou gain 4 life.\nEach opponent loses 3 life.');

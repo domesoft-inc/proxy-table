@@ -6,13 +6,12 @@ import type { Seat } from './state.js';
 import { chars } from './characteristics.js';
 import { attackOptions } from './combat.js';
 import { attackersLastTurn, countTurn } from './state.js';
-import { aimAt, both, countNamed, countersOf, fight, pick, playTable, readCard, readings, say, written, powerOf as power, zoneNames as zone, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countNamed, countersOf, fight, pick, playTable, readCard, readings, say, written, powerOf as power, zoneNames as zone, typeIs as type, type Chooser, type PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { artifact, basic, commander, creature, sorcery } from './testing/scenario.js';
 
 const bear = (name: string, cost = '{1}{G}'): CardSpec => creature(name, cost, 2, 2);
 const unread = (text: string, type = 'Sorcery'): void => { expect(readings(written('Test Odd', type, '{1}', text)).every((c) => c === 'understood')).toBe(false); };
-const type = (name: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: name } : undefined);
 
 describe('a creature type chosen as the permanent entered (CR 614.12)', () => {
   const mimic = (): CardSpec => readCard('Test Mime', 'Creature — Shapeshifter', '{2}', 'As this creature enters, choose a creature type.\nThis creature is the chosen type in addition to its other types.\nEach other creature you control of the chosen type enters with an additional +1/+1 counter on it.', '2/1');

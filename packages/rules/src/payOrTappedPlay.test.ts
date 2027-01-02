@@ -2,10 +2,9 @@
 // invented card text to what happens at the table.
 import { describe, expect, it } from 'vitest';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { playTable, readings, written } from './testing/play.js';
+import { playTable, readings, say as pay, written } from './testing/play.js';
 
 const shrine = () => written('Toll Shrine', 'Land', '', 'As this land enters, you may pay 2 life. If you don\'t, it enters tapped.\n{T}: Add {W}.');
-const pay = (yes: boolean): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined);
 const play = (t: PlayTable, choose: Chooser) => {
   t.d.act(0, { t: 'playLand', obj: t.sc.id('Toll Shrine') } as never);
   t.settle(choose);

@@ -3,13 +3,11 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { hasSubtype } from './state.js';
-import type { Answer, Prompt } from './prompts.js';
-import { playTable, readCard, type PlayTable } from './testing/play.js';
+import { playTable, readCard, targetNamed as at, type PlayTable } from './testing/play.js';
 import { basic, placed } from './testing/scenario.js';
 
 const elf = readCard('Test Elf', 'Creature — Elf Warrior', '{G}', '', '1/1');
 const shape = readCard('Test Shape', 'Creature — Shapeshifter', '{G}', 'Changeling', '1/1');
-const at = (t: PlayTable, name: string) => (p: Prompt): Answer | undefined => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id(name) }]] } : undefined);
 const is = (t: PlayTable, name: string, kind: string): boolean => hasSubtype(chars(t.sc.state, t.sc.lib, t.sc.id(name)), kind);
 const stone = (text: string) => readCard('Test Stone', 'Artifact', '{1}', '{0}: ' + text);
 

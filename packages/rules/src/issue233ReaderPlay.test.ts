@@ -1,11 +1,9 @@
 // Small faults of the card-text reader (issue 233), each played through the engine: what the words say happens, and the wordings beside them stay as they were.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, countersOf, fight, pick, playedWhole, readCard, say, type Chooser } from './testing/play.js';
+import { aimAt, both, countersOf, fight, pick, playedWhole, readCard, say, typeIs as typed } from './testing/play.js';
 import { beast, charm, gained, instant, now, ox, sorcery, tableOf, wood } from './testing/wordingTable.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic, creature } from './testing/scenario.js';
-
-const typed = (type: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type } : undefined);
 
 describe('"enters from anywhere other than your hand" (CR 109.5)', () => {
   const watch = charm('Test Watch', 'Whenever a creature you control enters from anywhere other than your hand, you gain 1 life.');

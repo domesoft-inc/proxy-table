@@ -3,8 +3,7 @@
 // 402.3, 608.2d). Who gets to see what is hiddenLooks.test.ts.
 import { describe, expect, it } from 'vitest';
 import type { Prompt } from './prompts.js';
-import type { Seat } from './state.js';
-import { aimAt, boardOf as field, both, exiled, libraryDown as library, pick, playTable, readings, say, spellOf, written, zoneNames as zone, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, boardOf as field, both, exiled, libraryDown as library, pick, playerIs as choosePlayer, playTable, readings, say, spellOf, written, zoneNames as zone, type Chooser, type PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { artifact, basic, creature, placed, sorcery } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
@@ -15,7 +14,6 @@ const asked = (t: PlayTable, k: Prompt['body']['k']): Prompt[] => t.asked.filter
 const bear = (name: string): CardSpec => creature(name, '{1}{G}', 2, 2);
 const trinket = (name: string): CardSpec => artifact(name, '{1}');
 const spell = (name: string): CardSpec => sorcery(name, '{R}');
-const choosePlayer = (seat: Seat): Chooser => (p) => (p.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat } : undefined);
 const understood = (card: CardSpec): CardSpec => {
   expect(readings(card)).toStrictEqual(card.extra.map(() => 'understood'));
   return card;

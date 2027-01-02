@@ -4,12 +4,11 @@
 import { describe, expect, it } from 'vitest';
 import type { KeywordId } from './ir.js';
 import { hasKeyword } from './state.js';
-import { aimAt, both, countersOf, now, pick, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, now, pick, playTable, readCard, readings, say, written, xIs as ofX, type PlayTable } from './testing/play.js';
 import { basic, placed } from './testing/scenario.js';
 
 const being = (name: string, text = '', pt = '2/2', type = 'Creature — Soldier') => written(name, type, '{1}', text, { pt });
 const can = (t: PlayTable, name: string, kw: KeywordId): boolean => hasKeyword(now(t, name), kw);
-const ofX = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
 const veil = readCard('Test Veil', 'Enchantment — Aura', '{1}', 'Enchant creature\nEnchanted creature gets +1/+1 for each Aura you control that\'s attached to a creature.');
 const ribbon = readCard('Test Ribbon', 'Enchantment — Aura', '{1}', 'Enchant creature');
 const sash = readCard('Test Sash', 'Enchantment — Aura', '{1}', 'Enchant creature');

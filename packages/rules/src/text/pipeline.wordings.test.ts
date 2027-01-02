@@ -3,9 +3,9 @@
 // game state. Nothing is given to the engine as data.
 import { describe, expect, it } from 'vitest';
 import { chars } from '../characteristics.js';
-import type { Answer, Prompt } from '../prompts.js';
+import type { Prompt } from '../prompts.js';
 import type { ObjId } from '../state.js';
-import { aimAt, both, fight, pick, playTable, say, type Chooser, type PlayTable, readCard, sizeOf as stats, zoneOf, renamed as again } from '../testing/play.js';
+import { aimAt, both, fight, pick, playTable, say, type Chooser, type PlayTable, readCard, sizeOf as stats, zoneOf, renamed as again, option as mode } from '../testing/play.js';
 import { basic, placed, type CardSpec } from '../testing/scenario.js';
 
 const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
@@ -20,8 +20,6 @@ const offered = (into: string[][]): Chooser => (prompt: Prompt, t: PlayTable): u
   if (prompt.body.k === 'chooseObjects') into.push(t.names(prompt.body.from).sort());
   return undefined;
 };
-/** Answers a "which of these" question by its position. */
-const mode = (i: number): Chooser => (prompt: Prompt): Answer | undefined => (prompt.body.k === 'modes' ? { k: 'modes', modes: [i] } : undefined);
 
 describe('cards moved onto the battlefield (CR 110.2, 400.7, 508.4)', () => {
   it('"put target creature card from a graveyard onto the battlefield under its owner\'s control": its owner gets it', () => {

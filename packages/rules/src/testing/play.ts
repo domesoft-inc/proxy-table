@@ -19,6 +19,7 @@ import type { CardSpec, Scenario, ScenarioOptions } from './scenario.js';
 import { scenario } from './scenario.js';
 
 export * from './cards.js';
+export * from './choosers.js';
 export * from './look.js';
 
 /**

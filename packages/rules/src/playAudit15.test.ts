@@ -4,13 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { describe as logLine } from './log.js';
 import type { Prompt } from './prompts.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, countersOf, fight, lives, pick, plains as lands, playTable, readCard, zoneOf, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, lives, no, pick, plains as lands, playTable, readCard, yes, zoneOf, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, commander, creature, placed, token, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
 const ox = (name: string): CardSpec => creature('Test ' + name, '{1}', 2, 2);
-const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
-const no: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: false } : undefined);
 const questions = (t: PlayTable): [number, string][] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [[p.seat, p.body.text] as [number, string]] : []));
 /** Plays on until that step of the turn, with nothing on the stack. */
 const until = (t: PlayTable, step: string, choose?: Chooser): void => {

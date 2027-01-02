@@ -3,10 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { lives, playedWhole, readCard, readings, sizeOf as size, written } from './testing/play.js';
+import { lives, playedWhole, readCard, readings, say as yes, sizeOf as size, written } from './testing/play.js';
 
 const set = (t: PlayTable, ...to: number[]): PlayTable => { to.forEach((n, i) => { t.sc.state.players[i]!.life = n; }); return t; };
-const yes = (y: boolean): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: y } : undefined);
 const meadow = readCard('Test Meadow', 'Land', '', '{T}: Add {G}.');
 
 describe('life totals', () => {

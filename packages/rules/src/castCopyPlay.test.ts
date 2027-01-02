@@ -3,7 +3,7 @@
 import { describe as suite, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { GameEvent } from './events.js';
-import { aimAt, both, fight, playTable, readings, woodOf as deck, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, fight, playTable, readings, say, woodOf as deck, written, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 const echo = written('Test Echo Ox', 'Creature \u{2014} Ox', '{2}', 'Whenever Test Echo Ox attacks, exile up to one target instant or sorcery card from your graveyard and copy it. You may cast the copy without paying its mana cost.', { pt: '3/3' });
@@ -12,7 +12,6 @@ const guest = written('Test Odd Guest', 'Creature \u{2014} Human Rogue', '{2}', 
 const surge = written('Test Last Push', 'Sorcery', '{2}', "Exile target instant or sorcery card from your graveyard. Creatures you control get +X/+0 until end of turn, where X is that card's mana value. Whenever a creature you control deals combat damage to a player this turn, copy the exiled card. You may cast the copy without paying its mana cost.");
 const gain = (name: string, n: number, cost = '{2}{U}'): CardSpec => written(name, 'Sorcery', cost, 'You gain ' + n + ' life.');
 const watcher = written('Test Spell Counter', 'Creature \u{2014} Bird', '{1}', 'Whenever you cast a sorcery spell, put a +1/+1 counter on Test Spell Counter.', { pt: '1/1' });
-const say = (yes: boolean): Chooser => (prompt) => (prompt.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined);
 const where = (t: PlayTable, zone: 'exile' | 'stack'): string[] => t.names(t.sc.state.zones[zone]);
 const casts = (events: readonly GameEvent[]): number => events.filter((e) => e.e.k === 'cast').length;
 

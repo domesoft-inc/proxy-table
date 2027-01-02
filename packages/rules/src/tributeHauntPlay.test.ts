@@ -1,9 +1,9 @@
 // Tribute (CR 702.104) and haunt (CR 702.55) from card text to the table.
 import { describe, expect, it } from 'vitest';
 import { decide, newMemory } from './bot/index.js';
-import type { Answer, Prompt } from './prompts.js';
+import type { Answer } from './prompts.js';
 import { TRIBUTE_TITLE } from './promptTitles.js';
-import { countNamed, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { countNamed, playTable, readCard, readings, targetNamed as at, written, type PlayTable } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
@@ -11,7 +11,6 @@ const woods = Array.from({ length: 20 }, (_x, i) => basic('Forest', 'Spare Wood 
 const libraries = [woods, woods];
 const kill = readCard('Test Strike', 'Instant', '{0}', 'Destroy target creature.');
 const sees = (t: PlayTable, name: string) => [...viewFor(t.sc.state, t.sc.lib, 1).battlefield, ...viewFor(t.sc.state, t.sc.lib, 1).exile].find((o) => o.rules?.name === name)?.rules;
-const at = (t: PlayTable, name: string) => (p: Prompt): Answer | undefined => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id(name) }]] } : undefined);
 
 describe('tribute (CR 702.104)', () => {
   const snake = readCard('Test Snake', 'Creature — Snake', '{0}', "Tribute 2 (As this creature enters, an opponent of your choice may put two +1/+1 counters on it.)\nWhen this creature enters, if tribute wasn't paid, create two 1/1 white Bird creature tokens with flying.", '1/1');

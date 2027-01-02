@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { counted } from './playerRules.js';
-import { aimAt, both, countersOf, fight, lives, pick, plains as lands, playTable, read, readCard, say, testOx as ox, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, lives, pick, plains as lands, playTable, read, readCard, say, testOx as ox, written, yesFrom as only, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec, type Placement } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text = ''): CardSpec => readCard('Test ' + name, 'Creature — ' + type, '{1}', text, pt);
@@ -118,8 +118,6 @@ const order = (words: string, more: { players?: number; hands?: CardSpec[][]; ba
   t.cast(0, 'Test Order', choose);
   return t;
 };
-/** Yes to the question of these seats, no to the others. */
-const only = (...seats: number[]): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: seats.includes(p.seat) } : undefined);
 
 describe('F34: "return one of them" of cards put into your graveyard from anywhere', () => {
   it('offers those of one moment, whichever zone they came from (CR 603.2c)', () => {

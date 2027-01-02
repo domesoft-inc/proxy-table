@@ -2,12 +2,10 @@
 // and target land to their owners' hands": both at once (CR 608.2f).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, playTable, readCard, readings, written } from './testing/play.js';
-import type { Chooser } from './testing/play.js';
+import { aimAt, option as choose, playTable, readCard, readings, written } from './testing/play.js';
 
 const being = (name: string, cost = '{1}', text = '') => readCard('Test ' + name, 'Creature — Beast', cost, text, '2/2');
 const soil = written('Test Soil', 'Land', '', '');
-const choose = (n: number): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [n] } : undefined);
 
 describe('all of one kind or all of another', () => {
   const spell = readCard('Test Doom', 'Sorcery', '{B}', "Destroy all lands or all creatures. Creatures destroyed this way can't be regenerated.");

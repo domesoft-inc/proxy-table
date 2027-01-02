@@ -4,10 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { SOURCE_TITLE } from './promptTitles.js';
 import { compileCard } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, both, playTable, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, payPlan, playTable, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
 import { creature, placed } from './testing/scenario.js';
 
-const payPlan: Chooser = (prompt) => (prompt.body.k === 'pay' ? { k: 'pay', plan: prompt.body.plan } : undefined);
 /** Names the source when asked for it. */
 const against = (name: string): Chooser => (prompt, t) => (prompt.title === SOURCE_TITLE ? { k: 'chooseObjects', objs: [t.sc.id(name)] } : undefined);
 const circle = (text: string) => placed(readCard('Test Circle', 'Enchantment', '{1}{W}', text), {});

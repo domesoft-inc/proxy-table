@@ -5,10 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
 import type { GameState } from './state.js';
 import { advance } from './testing/advance.js';
-import { aimAt, countNamed, fight, now as derived, playTable, readCard, spareForests as deck, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, castWay as way, countNamed, fight, now as derived, playTable, readCard, spareForests as deck, type PlayTable } from './testing/play.js';
 import { asCommander, basic } from './testing/scenario.js';
 
-const way = (re: RegExp): Chooser => (p) => (p.title === 'choosing how to cast a spell' && p.body.k === 'modes' ? { k: 'modes', modes: [p.body.texts.findIndex((o) => re.test(o))] } : undefined);
 const canCast = (t: PlayTable, seat: number, name: string): boolean => playableActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === 'cast' && h.action.obj === t.sc.id(name));
 const endOf = (turn: number) => (s: GameState): boolean => s.turn.number > turn && !s.pending;
 const ability = (t: PlayTable, name: string): number => derived(t, name).abilities.findIndex((a) => a.ir.kind === 'activated');

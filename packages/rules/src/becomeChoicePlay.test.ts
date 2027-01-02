@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, both, now as is, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, now as is, playTable, readCard, typeIs as type, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 type Read = { extra: Parameters<typeof isAutomatic>[0][] };
@@ -10,7 +10,6 @@ const read = (text: string): Read => written('Test Words', 'Artifact', '{1}', te
 const reads = (text: string): boolean => read(text).extra.every(isAutomatic);
 const said = (text: string): string => read(text).extra.map((a) => explainAbility(a)).join(' ');
 const color = (c: 'W' | 'U' | 'B' | 'R' | 'G'): Chooser => (p) => (p.body.k === 'chooseColor' ? { k: 'chooseColor', color: c } : undefined);
-const type = (name: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: name } : undefined);
 const cave = readCard('Test Cave', 'Land — Gate', '', '{T}: You gain 1 life.');
 const table = (text: string): PlayTable => playTable({ battlefield: [
   [placed(readCard('Test Lens', 'Artifact', '{1}', '{0}: ' + text), {}), placed(creature('Test Ox', '{1}{G}', 2, 2), {}), placed(cave, {}), placed(basic('Forest', 'Test Grove'), {})], []] });

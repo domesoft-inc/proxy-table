@@ -3,13 +3,12 @@
 // the rest of the effect. Cards written as text, compiled, and played through engine.apply.
 import { describe, expect, it } from 'vitest';
 import type { Prompt } from './prompts.js';
-import { aimAt, both, pick, playTable, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, pick, playerIs as choose, playTable, readings, written, type PlayTable } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 import { withoutSpans } from './text/testing.js';
 
-const choose = (seat: number): Chooser => (p) => (p.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat } : undefined);
 const asked = (t: PlayTable, k: Prompt['body']['k']): Prompt[] => t.asked.filter((p) => p.body.k === k);
 
 describe('choosing a player as an effect resolves', () => {

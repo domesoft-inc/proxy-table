@@ -5,7 +5,7 @@ import { chars } from './characteristics.js';
 import { waitingOn } from './engine.js';
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, playedWhole, readings, wood, written } from './testing/play.js';
+import { aimAt, both, option as nth, playedWhole, readings, wood, written } from './testing/play.js';
 import { creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
@@ -15,7 +15,6 @@ const table = (mine: CardSpec[], more: Parameters<typeof playedWhole>[0] = {}): 
   for (const c of mine) expect(readings(c).every((r) => r === 'understood')).toBe(true);
   return playedWhole({ battlefield: [mine, []], libraries: [wood('A'), wood('B')], turn: { active: 1, step: 'end', priority: 0 }, ...more });
 };
-const nth = (i: number): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: [i] } : undefined);
 const upkeep = (t: PlayTable, choose: Chooser): void => { advance(t, (g) => g.turn.active === 0 && g.turn.step === 'draw', choose); };
 const options = (t: PlayTable): string[] | undefined => t.asked.map((p) => p.body).find((b) => b.k === 'modes')?.texts;
 const tokens = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).filter((n) => ['Food', 'Treasure', 'Clue'].includes(n));

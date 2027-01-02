@@ -6,13 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
 import { validateAnswer } from './answers.js';
 import { chars } from './characteristics.js';
-import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, blockChoices, both, countersOf, fight, now as words, pick, playTable, readCard, readings, written } from './testing/play.js';
+import type { PlayTable } from './testing/play.js';
+import { aimAt, blockChoices, both, countersOf, fight, now as words, pick, playTable, readCard, readings, say, written } from './testing/play.js';
 import type { ScenarioOptions } from './testing/scenario.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 const table = (opts: ScenarioOptions): PlayTable => playTable({ libraries: Array.from({ length: 2 }, () => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i))), ...opts });
-const say = (yes: boolean): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes } : undefined);
 const ox = creature('Test Ox', '{W}', 2, 2);
 const mouse = creature('Test Mouse', '{W}', 1, 1);
 

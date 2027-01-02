@@ -1,13 +1,11 @@
 // "Landwalk of the chosen type" (CR 702.14a): of a land type chosen as something entered, or by the ability that gives it.
 import { describe, expect, it } from 'vitest';
-import type { Chooser } from './testing/play.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, blockChoices, both, playedWhole, readCard, readings, written } from './testing/play.js';
+import { aimAt, blockChoices, both, playedWhole, readCard, readings, typeIs as type, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const ogre = creature('Test Ogre', '{R}', 2, 2);
 const wall = creature('Test Wall', '{W}', 0, 4);
-const type = (t: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: t } : undefined);
 const CLOAK = 'Enchant creature\nAs this Aura enters, choose a land type.\nEnchanted creature has landwalk of the chosen type.';
 
 describe('landwalk of the chosen type', () => {

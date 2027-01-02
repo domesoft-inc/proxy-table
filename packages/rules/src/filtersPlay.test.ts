@@ -4,7 +4,7 @@
 // (CR 122.1, 120.3, 105.2, 301.5, 506.2, 509.1g, 608.2h, 613.8).
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
-import { aimAt, both, fight, pick, playTable, readings, say, written, type PlayTable, readCard, byHand, now as d, zoneOf as zone, renamed as again } from './testing/play.js';
+import { aimAt, both, fight, pick, playTable, readings, say, written, type PlayTable, readCard, byHand, now as d, zoneOf as zone, renamed as again, countNamed as count } from './testing/play.js';
 import { basic, placed } from './testing/scenario.js';
 
 const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
@@ -16,7 +16,6 @@ const relic = readCard('Test Relic', 'Artifact', '{3}', '');
 const blade = readCard('Test Blade', 'Artifact — Equipment', '{1}', 'Equip {1}');
 const charm = readCard('Test Charm', 'Enchantment — Aura', '{W}', 'Enchant creature');
 const bolt = readCard('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.');
-const count = (t: PlayTable, name: string): number => t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === name).length;
 
 describe('what is attached: "that are equipped", "that are enchanted" (CR 301.5, 303.4)', () => {
   it('only the creature with an Equipment on it has the ability; an Aura is not an Equipment', () => {

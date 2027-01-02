@@ -4,11 +4,10 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Prompt } from './prompts.js';
-import { aimAt, both, fight, playTable, written, type Chooser, readCard, kinds } from './testing/play.js';
+import { aimAt, both, fight, playTable, written, type Chooser, readCard, kinds, payPlan } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
 const plain = (name: string, pt: string, text = '') => written(name, 'Creature — Soldier', '{1}', text, { pt });
-const payPlan: Chooser = (prompt) => (prompt.body.k === 'pay' ? { k: 'pay', plan: prompt.body.plan } : undefined);
 const shieldsLeft = (t: ReturnType<typeof playTable>): number[] => (t.sc.state.shields ?? []).filter((s) => s.left !== undefined).map((s) => s.left as number);
 const isShieldPrompt = (p: Prompt): boolean => p.title === 'choosing which damage to prevent';
 /** Picks the option of a shield prompt whose text has these words. */

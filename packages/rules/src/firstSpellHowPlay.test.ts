@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 import type { PlayTable } from './testing/play.js';
-import { countersOf, playedWhole, readCard, readings, written } from './testing/play.js';
+import { countersOf, playedWhole, readCard, readings, written, yes } from './testing/play.js';
 
 const giver = (what: string): CardSpec => readCard('Test Giver', 'Enchantment', '{1}', what);
 const gain = (name: string, n: number, more = ''): CardSpec => readCard('Test ' + name, 'Sorcery', '{1}', 'You gain ' + n + ' life.' + more);
@@ -13,7 +13,6 @@ const deck = (): CardSpec[] => [readCard('Test Free', 'Sorcery', '{0}', 'You gai
 const treasure = readCard('Test Hoard', 'Artifact — Treasure', '', '{T}, Sacrifice ~: Add one mana of any color.');
 const crack = (t: PlayTable): void => { t.d.act(0, { t: 'manaAbility', obj: t.sc.state.zones.battlefield.find((id) => t.names([id])[0] === 'Test Hoard')!, ability: 0, choice: 3 }); };
 const life = (t: PlayTable): number => t.sc.state.players[0]!.life - 40;
-const yes = (p: { body: { k: string } }) => (p.body.k === 'yesNo' ? { k: 'yesNo' as const, yes: true } : undefined);
 const back = '\nFlashback {1}';
 
 describe('from elsewhere', () => {

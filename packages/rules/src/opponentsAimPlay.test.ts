@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Chooser } from './testing/play.js';
-import { aimAt, both, countNamed, fight, pick, playedWhole, readCard, readings, written } from './testing/play.js';
+import { aimAt, both, countNamed, fight, pick, playedWhole, playerIs as seatNamed, readCard, readings, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const ant = creature('Test Ant', '{G}', 1, 1);
@@ -14,7 +14,6 @@ const deck = Array.from({ length: 12 }, () => basic('Forest'));
 const spell = (text: string) => readCard('Test Spell', 'Sorcery', '{R}', text);
 /** Answers the questions of this seat only. */
 const by = (seat: number, c: Chooser): Chooser => (p, t) => (p.seat === seat ? c(p, t) : undefined);
-const seatNamed = (seat: number): Chooser => (p) => (p.body.k === 'choosePlayer' ? { k: 'choosePlayer', seat } : undefined);
 
 const SPELLS = [
   "Tap target creature you control and target creature of an opponent's choice they control. Those creatures fight each other.",

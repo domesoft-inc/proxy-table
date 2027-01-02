@@ -2,7 +2,7 @@
 // targets, offered by "you may", and among creatures that are no targets (CR 608.2d).
 import { describe, expect, it } from 'vitest';
 import type { Chooser } from './testing/play.js';
-import { aimAt, both, countersOf, fight, playTable, readCard, readings, say, written } from './testing/play.js';
+import { aimAt, both, countersOf, divideAs as split, fight, playTable, readCard, readings, say, written } from './testing/play.js';
 import { placed } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
@@ -13,7 +13,6 @@ const words = (text: string): string[] => {
 const bear = (name: string, pt = '2/2'): ReturnType<typeof readCard> => readCard(name, 'Creature — Bear', '{1}', '', pt);
 const doom = (name: string): ReturnType<typeof readCard> => readCard(name, 'Instant', '{B}', 'Destroy target creature.');
 const kill = doom('Test Doom');
-const split = (...amounts: number[]): Chooser => (p) => (p.body.k === 'divide' ? { k: 'divide', amounts } : undefined);
 
 /** The targets of the first question, then those of the second. */
 const inTurn = (...names: string[][]): Chooser => { let k = 0; return (p, t) => (p.body.k === 'targets' ? aimAt(names[k++] ?? [])(p, t) : undefined); };

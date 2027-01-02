@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { legalActions } from './index.js';
-import { aimAt, both, countersOf, fight, countNamed, pick, playedWhole, readCard, written, now as of, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, countNamed, pick, playedWhole, readCard, written, now as of, yes, type Chooser, type PlayTable } from './testing/play.js';
 import { placed } from './testing/scenario.js';
 import { findObject, type GameState } from './state.js';
 import { compileText } from './text/compile.js';
@@ -20,8 +20,6 @@ const until = (t: PlayTable, at: (s: GameState) => boolean, choose: Chooser = ()
   }
 };
 const deck = (n: number, tag: string) => Array.from({ length: n }, (_, i) => being(tag + i));
-
-const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
 
 it('counters taken off several permanents as it enters, and twice as many on it (CR 614.1c, 122.1)', () => {
   const text = 'As ~ enters, remove all counters from any number of artifacts, creatures, and enchantments. ~ enters with X +1/+1 counters on it, where X is twice the number of counters removed this way.';

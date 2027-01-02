@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, both, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, no, payPlan as pay, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
 import { creature, placed } from './testing/scenario.js';
 
 const energy = (t: PlayTable, seat = 0): number => t.sc.state.players[seat]?.counters.energy ?? 0;
@@ -15,9 +15,7 @@ const table = (card: ReturnType<typeof cell>, n = 0): PlayTable => {
   if (n > 0) give(t, n);
   return t;
 };
-const pay: Chooser = (p) => (p.body.k === 'pay' ? { k: 'pay', plan: p.body.plan } : undefined);
 const yes = (n?: number): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'chooseNumber' && n !== undefined ? { k: 'chooseNumber', n } : undefined);
-const no: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: false } : undefined);
 
 describe('getting and paying it', () => {
   it('is got and is spent on abilities, never more than there is', () => {
