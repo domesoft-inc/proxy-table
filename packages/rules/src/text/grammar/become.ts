@@ -408,7 +408,11 @@ const theyreAlso: P<Steps> = map(seq(lit("they're"), (t, i, c) => { const r = su
   [become({ t: 'it' }, [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: [], subtypes: [s.subtype] } }], undefined)]);
 
 /** "and it's goaded" (CR 701.15), after what was said of the same permanent. */
-const itsGoaded: P<Steps> = map(seq(alt(lit("it's"), lit('it is'), lit('the token is'), lit('that token is'), lit('the tokens are'), lit('those tokens are')), word('goaded'), opt(lit('for the rest of the game'))), ([, , ever]): Steps => [{ op: 'goad', what: { t: 'it' }, ...(ever ? { dur: 'permanent' as const } : {}) }]);
+const itsGoaded: P<Steps> = map(seq(alt(lit("it's"), lit('it is'), lit('the token is'), lit('that token is'), lit('the tokens are'), lit('those tokens are'), lit("they're"), lit('they are')), word('goaded'), opt(lit('for the rest of the game'))), ([, , ever]): Steps => [{ op: 'goad', what: { t: 'it' }, ...(ever ? { dur: 'permanent' as const } : {}) }]);
+
+/** "For each of those permanents, choose a different opponent. Each opponent gains control of the permanent for which they were chosen" (CR 608.2d). */
+export const handsOut: P<Steps> = map(seq(lit('for each of those'), word('permanents', 'creatures'), punct(','), lit('choose a different opponent'), punct('.'),
+  lit('each opponent gains control of the'), word('permanent', 'creature'), lit('for which they were chosen')), (): Steps => [{ op: 'handOut', what: { t: 'it' } }]);
 
 /**
  * "Until end of turn, target creature gets +1/+0 and becomes an artifact in addition to its other

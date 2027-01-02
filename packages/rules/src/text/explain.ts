@@ -1103,6 +1103,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.until === 'endOfYourNextTurn') return one(refText(s.what) + " phases out. Until the end of your next turn, they can't phase in");
       if (s.until) return one(refText(s.what) + (s.what.t === 'each' ? ' phase out' : ' phases out') + ' until ~ leaves the battlefield' + (s.untapped ? '' : ', tapped as it phases in'));
       return one(refText(s.what) + (/^(?:~|it|each|target|another target|enchanted|equipped)\b/.test(refText(s.what)) && !(s.what.t === 'target' && s.what.req.max > 1) ? ' phases out' : ' phase out'));
+    case 'handOut': return one('for each of those permanents, choose a different opponent. Each opponent gains control of the permanent for which they were chosen');
     case 'aim':
       // The creature just chosen, not another target (CR 115.1).
       if (next?.op === 'redirect' && JSON.stringify(next.to) === JSON.stringify(s.what)) return { text: 'choose ' + refText(s.what) + '. ' + cap(stepWords({ ...next, to: { t: 'it', noun: 'creature' } }).text), used: 2 };
@@ -1110,6 +1111,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'destroy': case 'exile': case 'tap': case 'untap': case 'counter': case 'goad':
       if (s.op === 'counter' && s.source) return one('counter ' + refText(s.what) + ". If a permanent's ability is countered this way, " + (s.source === 'destroy' ? 'destroy that permanent' : "activated abilities of that permanent can't be activated this turn"));
       if (s.op === 'counter' && s.ifTopMatches) return one('reveal the top card of your library to counter ' + refText(s.what) + ' if their mana values match');
+      if (s.op === 'goad' && s.dur === 'permanent' && s.what.t === 'it') return one("it's goaded for the rest of the game");
       if (s.op === 'exile' && s.castFor) return one('airbend ' + refText(s.what) + ' (exile it; while it stays exiled, its owner may cast it for ' + costText({ mana: s.castFor, parts: [] }) + ' rather than its mana cost)');
       if (s.op === 'exile' && s.thenDraw) return one(PLAYER_WORDS[s.thenDraw].toLowerCase() + ' exiles that card, then draws a card');
       if (s.op === 'destroy' && s.spareThem) return one('destroy all other creatures');
@@ -1785,7 +1787,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (s.total !== undefined) return one('you may cast up to ' + s.max + ' ' + (s.only ? filterText(s.only, false) + ' ' : '') + 'spells with total mana value ' + s.total + ' or less from your graveyard and/or hand without paying their mana costs' + (s.exile ? '. If those spells would be put into your graveyard, exile them instead' : ''));
       if (s.any && s.what.t === 'each' && s.what.filter.zone === 'hand' && s.free) return one('you may cast any number of ' + (s.only ? filterText(s.only, false) + ' ' : '') + 'spells from your hand without paying their mana costs');
       if (s.any && s.what.t === 'each' && s.free) return one('you may cast ' + (s.max === undefined ? 'any number of ' : 'up to ' + s.max + ' ') + (s.only ? filterText(s.only, false) + ' ' : '') + (s.what.filter.zone === 'exile' ? 'spells from among face-up cards your opponents own from exile' : 'spells from your graveyard') + ' without paying their mana costs');
-      if (s.whose) return one('you may cast ' + (s.only ? article(filterText(s.only)).replace(/( cards?)?$/, ' card') : 'a card') + ' that player milled this way' + (s.free ? ' without paying its mana cost' : ''));
+      if (s.whose) return one('you may cast ' + (s.only ? article(filterText(s.only)).replace(/( cards?)?$/, ' card') : 'a card') + ' that player ' + (s.what.t === 'result' && s.what.of === 'exiled' ? 'exiled' : 'milled') + ' this way' + (s.free ? ' without paying its mana cost' : ''));
       if (s.copy && s.any) return one('copy the exiled cards. ' + (s.optional ? 'You may cast any number of the copies' : 'Cast the copies if able') + ' without paying their mana costs');
       if (s.copy) return one((s.random ? 'choose one of the exiled cards at random and copy it' : s.what.t === 'it' ? 'copy that card' : 'copy the exiled card') + '. You may cast the copy ' + (s.instead ? 'by paying ' + costText(s.instead) + ' rather than paying its mana cost' : s.free ? 'without paying its mana cost' : 'for its mana cost' + (s.less ? ', ' + costText({ mana: s.less, parts: [] }) + ' less' : '')));
       if (s.optional && next?.op === 'putRest' && next.hits && next.to === 'hand') { const said = stepWords(s).text; return { text: said + ". If you don't, put it into your hand", used: 2 }; }
@@ -1847,7 +1849,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       if (r.k === 'spellsHave' && s.who !== 'you') return one(ruleText(r).replace(' you cast', ' ' + PLAYER_WORDS[s.who] + ' casts'));
       if (r.k === 'costChange') return one((s.dur === 'untilEOT' ? costChangeText(r, true) : costChangeText(r, false) + durText(s.dur)).replace(/^[A-Z]/, (ch) => ch.toLowerCase()));
       if (s.dur === 'theirNextTurn') return one("each opponent can't cast instant or sorcery spells during that player's next turn");
-      const when = s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilTheirNextTurn' ? " until that player's next turn" : durText(s.dur);
+      const when = s.dur === 'untilEOT' ? ' this turn' : s.dur === 'untilTheirNextTurn' ? (s.who === 'thatPlayer' ? " until that player's next turn" : ' until their next turn') : durText(s.dur);
       if (r.k === 'lifeCantChange' && s.who !== 'you' && GROUP_WORDS[s.who] === undefined) return one(PLAYER_WORDS[s.who] + "'s life total can't change" + when);
       if (s.whoRef?.t === 'target' && s.whoRef.req.hitBySelf) return one(s.whoRef.req.text + ' ' + ruleText(r).replace(/^.*?can't/, "can't") + when);
       if (r.k === 'maxHandSize') return one((r.by === undefined ? 'you have no maximum hand size' : 'your maximum hand size is ' + (r.by < 0 ? 'reduced' : 'increased') + ' by ' + Math.abs(r.by)) + when);

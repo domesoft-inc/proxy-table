@@ -16,7 +16,7 @@ The app shows these to players after an update. Add a note with one command, not
 
 - **Casino skill games:** A round now costs what Bronze pays: 30 Pizza Rolls, or 60 for a race. After a Platinum chest, that game gives no other for 6 hours.
 - **Library in the log:** At the free table the log says when a library is rearranged, and when a search ends without a shuffle. It never names a card.
-- **More deck cards play themselves:** Ten more cards work in rules games. "Activate only if" on planeswalkers now waits for its condition.
+- **More deck cards play themselves:** Fourteen more cards work in rules games. "Activate only if" on planeswalkers now waits for its condition.
 
 ### Fixed
 
@@ -25,7 +25,7 @@ The app shows these to players after an update. Add a note with one command, not
 - **Uncounterable spells:** A spell that can't be countered only under a condition is now read, and the game follows it.
 - **Face-down cards and Undo:** You can't undo an action that let somebody look at a hidden card, such as taking a face-down creature.
 - **Order of damage effects:** When damage is both redirected and doubled, the affected player now chooses which happens first.
-- **Rare card wordings:** About sixty rare wordings and rulings now play as the card says, such as melee, secret votes and copies as they enter.
+- **Rare card wordings:** About sixty rare wordings and rulings now play as the card says, such as melee, secret votes, and giving each opponent a different creature.
 
 ## 0.1.26
 

@@ -475,7 +475,7 @@ export function settleThisWay<T extends Body>(given: T, tools: SettleTools): T {
   if (!words.includes('"result"') && !words.includes('"dealtThisWay"') && !words.includes('"t":"dealt"') && !words.includes('"bound":"amount"')) return body;
   const cost: CostIR | undefined = body.kind === 'activated' ? body.cost : undefined;
   // "The mana value of the exiled card" in a trigger that exiles nothing itself: of what another ability of the card exiled (CR 607.2a; text/links.ts keeps it to cards where one does).
-  const linked = body.kind === 'triggered' && !/exile/i.test(words.replace(/"of":"exiled"|"ownersOfExiled"/g, '')) && !/exile/i.test(JSON.stringify(body.when ?? {}));
+  const linked = body.kind === 'triggered' && !/exile|"op":"impulse"/i.test(words.replace(/"of":"exiled"|"ownersOfExiled"/g, '')) && !/exile/i.test(JSON.stringify(body.when ?? {}));
   const gainTrigger = body.kind === 'triggered' && body.when?.ev === 'gainsLife';
   /** For each kind: the instructions that did it so far, and how many of them since "this way" was last said of it. */
   type Seen = Map<Kind, { steps: StepIR[]; since: number }>;
