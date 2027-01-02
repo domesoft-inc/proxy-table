@@ -121,6 +121,38 @@ function reduceBy(cost: { generic: number; rest: Repeated[] }, { s: delta, times
 /** Whether a symbol that is not of one color alone can be paid with that color, so that a reduction of it may take the symbol off. */
 const takes = (s: CostSymbol | undefined, c: Color | undefined): boolean => s !== undefined && ((s.kind === 'hybrid' && c !== undefined && s.options.includes(c)) || (s.kind === 'phyrexian' && s.c === c));
 
+/**
+ * Things handed out one at a time, each to one that wants it, where earlier ones change over to make room (Kuhn's matching,
+ * by augmenting paths). from: what each sort of wanter can use. add: one more wanter of a sort, whether there is a
+ * thing for it. held: who has what, by the order they were added in. Each is offered the first thing of its list that was not
+ * tried yet for this newcomer. Wanters of a sort share their list and a place in it, so that hundreds of one sort
+ * do not each look at it from the start.
+ */
+function pairing<T>(from: readonly (readonly T[])[]): { held: Map<T, number>; add: (sort: number) => boolean; sorts: number[] } {
+  const held = new Map<T, number>();
+  const sorts: number[] = [];
+  const add = (sort: number): boolean => {
+    const tried = new Set<T>();
+    const at = from.map(() => 0);
+    const place = (who: number): boolean => {
+      const mine = sorts[who] as number;
+      const list = from[mine] ?? [];
+      // (at only moves on: what is before it was tried, by this one or by another.)
+      for (let i = at[mine] as number; i < list.length; i = at[mine] as number) {
+        at[mine] = i + 1;
+        const thing = list[i] as T;
+        if (tried.has(thing)) continue;
+        tried.add(thing);
+        const now = held.get(thing);
+        if (now === undefined || place(now)) { held.set(thing, who); return true; }
+      }
+      return false;
+    };
+    return place(sorts.push(sort) - 1);
+  };
+  return { held, add, sorts };
+}
+
 /** The most ways of taking a colored-only reduction off hybrid symbols that are told apart (reduceColored). */
 const MAX_REDUCED_WAYS = 16;
 
@@ -143,25 +175,16 @@ function reduceColored(cost: { rest: CostSymbol[] }, left: Color[]): CostSymbol[
   const rest = cost.rest;
   // How many symbols go is worked out first and on its own, by augmenting paths: a maximum
   // matching, whatever the search for the other outcomes below gets to see.
-  const takenBy: number[] = rest.map(() => -1);
-  const augment = (k: number, tried: Set<number>): boolean => {
-    for (let at = 0; at < rest.length; at++) {
-      if (tried.has(at) || !takes(rest[at], left[k])) continue;
-      tried.add(at);
-      const other = takenBy[at] as number;
-      if (other < 0 || augment(other, tried)) { takenBy[at] = k; return true; }
-    }
-    return false;
-  };
+  const colors = [...new Set(left)];
+  const paired = pairing(colors.map((c) => rest.flatMap((s, at) => (takes(s, c) ? [at] : []))));
   let most = 0;
-  for (let k = 0; k < left.length; k++) if (augment(k, new Set())) most += 1;
-  const sure = new Set<number>(takenBy.flatMap((k, at) => (k >= 0 ? [at] : [])));
+  for (const c of left) if (paired.add(colors.indexOf(c))) most += 1;
+  const sure = new Set<number>([...paired.held.keys()].sort((a, b) => a - b));
   // Then the outcomes that take as many off, for the payer to have the choice. The search is
   // bounded; what it does not reach is a choice not offered, never a symbol less taken off.
   // Colors that are the same are kept together and take symbols in their printed order, so that
   // the same outcome is not walked once for each order of the same colors.
-  const order = [...new Set(left)];
-  left.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  left.sort((a, b) => colors.indexOf(a) - colors.indexOf(b));
   const found: Set<number>[] = [];
   const seenSets = new Set<string>();
   let budget = 4096;
@@ -684,23 +707,14 @@ const apiece = (state: GameState, ids: readonly ObjId[], n: number): ObjId[] => 
 /** How many permanents or cards these are (swarm.ts). */
 const sized = (state: GameState, ids: readonly ObjId[]): number => tally(ids.map((id) => findObject(state, id) ?? {}));
 
-/** Different objects for every part that has to be chosen for, or null when there are not enough of them: one permanent never pays for two parts (CR 118.3). Kuhn's matching, over a handful of candidates. */
+/** Different objects for every part that has to be chosen for, or null when there are not enough of them: one permanent never pays for two parts (CR 118.3). */
 export function apart(wants: readonly { from: readonly ObjId[]; n: number }[]): ObjId[][] | null {
   // (A stack of tokens may ask for billions.)
   if (wants.some((w) => w.n > w.from.length)) return null;
-  const slots = wants.flatMap((w, k) => Array.from({ length: w.n }, () => k));
-  const held = new Map<ObjId, number>();
-  const place = (slot: number, seen: Set<ObjId>): boolean => (wants[slots[slot] as number]?.from ?? []).some((id) => {
-    if (seen.has(id)) return false;
-    seen.add(id);
-    const now = held.get(id);
-    if (now !== undefined && !place(now, seen)) return false;
-    held.set(id, slot);
-    return true;
-  });
-  if (!slots.every((_k, slot) => place(slot, new Set()))) return null;
+  const { held, add, sorts } = pairing(wants.map((w) => w.from));
+  for (const [k, w] of wants.entries()) for (let i = 0; i < Math.floor(w.n); i++) if (!add(k)) return null;
   const out: ObjId[][] = wants.map(() => []);
-  for (const [id, slot] of held) out[slots[slot] as number]?.push(id);
+  for (const [id, who] of held) out[sorts[who] as number]?.push(id);
   return out;
 }
 

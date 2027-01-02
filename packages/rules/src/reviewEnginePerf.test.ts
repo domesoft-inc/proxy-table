@@ -13,6 +13,7 @@ import type { EffectIR } from './ir.js';
 import type { Action } from './actions.js';
 import { beforeAction } from './loops.js';
 import { activateForbidden } from './playerRules.js';
+import { apart } from './costs.js';
 import { exiledInstead } from './enterInstead.js';
 import { entersAsCopy } from './enterCopy.js';
 import { learnedHidden } from './learned.js';
@@ -299,5 +300,17 @@ describe('many that leave or are made one after another', () => {
     const [none, speed, battle] = [lookups(idle()), lookups(racer), lookups(ram)];
     expect(none).toBeLessThan(speed);
     expect(none).toBeLessThan(battle);
+  });
+});
+
+describe('hundreds of things for one cost', () => {
+  it('each is not looked for from the start of the list again', () => {
+    let read = 0;
+    const ids = new Proxy(Array.from({ length: 200 }, (_, i) => 'o' + i), { get: (t, k, r) => { read++; return Reflect.get(t, k, r) as unknown; } });
+    const given = apart([{ from: ids, n: 150 }, { from: ids, n: 50 }]);
+    expect(given?.map((g) => g.length)).toStrictEqual([150, 50]);
+    expect(new Set(given?.flat()).size).toBe(200);
+    // Before, over a million times.
+    expect(read).toBeLessThan(200 * 200 * 4);
   });
 });
