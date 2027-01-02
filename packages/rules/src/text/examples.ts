@@ -101,4 +101,11 @@ export const EXAMPLES: readonly Example[] = [
   { text: 'When ~ enters, exile target creature an opponent controls until ~ leaves the battlefield.', read: one('triggered') },
   { text: 'When ~ enters, exile all creatures until ~ leaves the battlefield.', read: one('triggered', 'none') },
   { text: 'The lanterns hum softly.', read: one('unread', 'none') },
+  // One permanent for each opponent, and "that many" in one of several modes (handOutPlay, modesThatManyPlay)
+  { text: "When ~ enters, create two 1/1 green Saproling creature tokens. They're goaded for the rest of the game. For each of those permanents, choose a different opponent. Each opponent gains control of the permanent for which they were chosen.", read: one('triggered') },
+  { text: 'Choose one —\n• Draw a card.\n• Remove all -1/-1 counters from target creature. Put that many +1/+1 counters on that creature.', spell: true, read: one('spell') },
+  // What is done to other players, their turns and their cards (opponentsCombatPlay, untilTheirTurnPlay, othersExiledPlay)
+  { text: "At the beginning of combat on each player's turn, that player draws a card.", read: one('triggered') },
+  { text: 'Target opponent gains protection from everything until their next turn.', spell: true, read: one('spell') },
+  { text: "Exile the top two cards of each player's library. For each player, you may cast a spell that player exiled this way without paying its mana cost.", spell: true, read: one('spell') },
 ];

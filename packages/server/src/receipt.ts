@@ -13,7 +13,7 @@ export function isReceipt(r: unknown): r is Receipt {
     (r.bonuses === undefined || list(r.bonuses, (b) => text(b, 'text') && numbers(b, ['xp']) && isObject(b) && (b.count === undefined || Number.isFinite(b.count)))) &&
     (r.unearned === undefined || ['byHand', 'idle', 'short'].includes(r.unearned as string)) &&
     numbers(r.placement, ['players', 'place', 'rounds', 'table', 'length', 'xp', 'rolls']) &&
-    list(r.factors, (f) => text(f, 'label') && numbers(f, ['count', 'points'])) &&
+    list(r.factors, (f) => text(f, 'label') && numbers(f, ['count', 'points']) && isObject(f) && (f.counted === undefined || Number.isFinite(f.counted))) &&
     list(r.challenges, (c) => text(c, 'text') && numbers(c, ['xp'])) &&
     list(r.levels, (l) => numbers(l, ['level']) && isObject(l) && (l.draft === undefined || list(l.draft, (d) => typeof d === 'string'))) &&
     (r.reached === undefined || Number.isFinite(r.reached)) &&

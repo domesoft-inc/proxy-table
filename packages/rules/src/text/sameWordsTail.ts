@@ -9,6 +9,8 @@ function eachOfList(line: string, who: string, list: string): string {
 }
 
 export const SAME_TAIL: readonly Pair[] = [
+  // Nothing but creatures deals combat damage (CR 510.1), and it is all dealt at once (CR 510.2).
+  [/\b([Ww]hen)(?:ever)? one or more (?:of your )?opponents are dealt combat damage\b/g, '$1ever one or more creatures deal combat damage to one or more of your opponents'],
   [/^(~|This creature|Equipped creature|[A-Z][a-z]+) ((?:has|gets) [^\n.]* (?:as long as|if) you control [^\n.]*, [^\n.]* (?:as long as|if) you control [^\n.]*)\.$/gm, eachOfList],
   // "Creatures you control gain protection from white if you control a Plains, from blue if you control an Island, ..." (CR 702.16g).
   [/\b(?:Until end of turn, )creatures you control gain (protection from [a-z]+ if you control an? [A-Z][a-z]+(?:,(?: and)? from [a-z]+ if you control an? [A-Z][a-z]+)+)\./g, (_all: string, list: string) =>

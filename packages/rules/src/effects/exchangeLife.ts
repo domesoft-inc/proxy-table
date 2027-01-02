@@ -7,6 +7,7 @@ import { lifeGainPlan, markUsed, orderPrompt } from '../replace.js';
 import type { Answer } from '../prompts.js';
 import { findObject, isPlaying, type Seat, type Task, lifeAfter } from '../state.js';
 import { drawsLater } from '../replaceTasks.js';
+import { began, resultLog } from './results.js';
 import { pushTasks } from '../agenda.js';
 import { addEffect, askFor, derivedOf, players, type Out, type Run, type StepOf } from './context.js';
 
@@ -17,6 +18,7 @@ import { addEffect, askFor, derivedOf, players, type Out, type Run, type StepOf 
  */
 export function exchangeLife(run: Run, step: StepOf<'exchangeLife'>, answers: Answer[] | null): Out {
   const { state, lib } = run;
+  if (!answers) began(run, 'lifeLost');
   const nothing = (why: string): Out => { emit(state, 'public', { k: 'note', text: 'Nothing is exchanged: ' + why + '.' }); return 'next'; };
   const one = players(run, step.who, step.whoRef).filter((s) => isPlaying(state, s));
   const a = one[0];
@@ -63,6 +65,8 @@ export function exchangeLife(run: Run, step: StepOf<'exchangeLife'>, answers: An
     const p = state.players[seat];
     if (!p || by === 0) continue;
     p.life = lifeAfter(p.life, by);
+    // "If you lost life this way": what the one told to exchange lost, and not what the other did.
+    if (!both && seat === a && by < 0) resultLog(run).lifeLost -= by;
     emit(state, 'public', { k: 'life', seat, delta: by, cause: by > 0 ? 'gain' : 'loss' });
   }
   set?.();

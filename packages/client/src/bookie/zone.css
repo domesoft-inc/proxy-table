@@ -56,6 +56,7 @@ body .ptl.bz {
 .bz-badge { margin-top: 4px; padding: 1px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #332c55; color: #d9d2f8; }
 .bz-badge.locked { background: #17553b; color: #b8ffd6; }
 .bz-badge.skipped { background: #4b5871; color: #f0f6ff; }
+.bz-badge.streak { background: #5c3210; color: #ffd09a; }
 .bz-badge.away { background: #5a2430; color: #ffc9d0; }
 .bz-podds { display: grid; grid-template-columns: 1fr auto; gap: 4px; font-size: 12px; color: var(--bz-dim); }
 .bz-podds b { font-size: 15px; color: #fff; }

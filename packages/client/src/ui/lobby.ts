@@ -625,7 +625,7 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       room: room.room,
       mine: room.spectator ? -1 : view.seat,
       bots: info.bots?.map((b) => b.seat) ?? [],
-      seats: seatRows(view).map((row) => ({ commanders: row.commanderRefs, away: row.offline })),
+      seats: seatRows(view).map((row) => ({ commanders: row.commanderRefs, away: row.offline, streak: info.streaks?.find(([seat]) => seat === row.seat)?.[1] ?? 0 })),
       zone: room.zone,
       scouts: room.scouts,
       log: view.log,

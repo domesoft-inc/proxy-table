@@ -71,6 +71,9 @@ export function handleSeated(room: Room, peer: Peer & PlaymatPeer, msg: Message,
     case 'myEvil':
       if (room.setEvil(seat, msg.score)) room.broadcast();
       return;
+    case 'myStreak':
+      if (room.setStreak(seat, msg.wins)) room.broadcast();
+      return;
     // Start is a vote too: the game begins when every seat has given one.
     case 'start':
       say(room.pressStart(seat));

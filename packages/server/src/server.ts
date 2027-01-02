@@ -171,6 +171,7 @@ const CLIENT_TYPES: Record<AnyClientMsg['t'], true> = {
   bookie: true,
   myLevel: true,
   myEvil: true,
+  myStreak: true,
   matchReceipt: true,
   rulesCards: true,
   rulesOverrides: true,
