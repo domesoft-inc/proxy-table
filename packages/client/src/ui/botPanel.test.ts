@@ -190,6 +190,19 @@ describe('the computer player box', () => {
     expect(b.sent).toEqual([]);
   });
 
+  it('says so when what looks for his deck could not be loaded, and can look again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const deck = await selectDeck(index, 'Soldiers.cod');
+    const own = vi.fn<() => Promise<OwnDeck | null>>().mockRejectedValueOnce(new Error('not fetched')).mockResolvedValue({ selection: deck, about: 'Soldiers', key: 'Soldiers' });
+    const { p, root, sent } = panel(null, own);
+    p.update(view(['Ann', BOT_NAME]), [bot(1)], true);
+    await vi.waitFor(() => expect(root.textContent).toContain('could not be loaded. Choose one for him.'), 5000);
+    expect(given(sent)).toEqual([]);
+    byClass(root, 'ptl-bot-own').click();
+    await vi.waitFor(() => expect(root.textContent).toContain('Playing Soldiers'), 5000);
+    vi.restoreAllMocks();
+  });
+
   it('gives a deck he already had up for another of his own, a copy or a chosen one, and leaves his mat', async () => {
     const deck = await selectDeck(index, 'Soldiers.cod');
     const seated = makeView({ seat: 0, started: false, turn: null, settings: DEFAULT_SETTINGS, players: [playerSummary(0, {}, { name: 'Ann' }), playerSummary(1, {}, { name: BOT_NAME, hasDeck: true })] });

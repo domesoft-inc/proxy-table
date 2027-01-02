@@ -1,5 +1,5 @@
 // Tokens made by hand in a rules game: their text is read by the card-text compiler, which is fetched
-// when the game is joined. Each test starts with it not fetched yet.
+// when the first one is made. Each test starts with it not fetched yet.
 import type { Card, ClientMsg } from '@proxytable/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush, seatView } from '../../testing/rulesKit.js';
@@ -32,6 +32,21 @@ async function join() {
 const abilities = (m: ClientOut | undefined): unknown[] => (m as unknown as { action: { op: { def: { values: { abilities: unknown[] } } } } }).action.op.def.values.abilities;
 
 describe('a token made by hand', () => {
+  it('is what the compiler is fetched for: joining a game and playing it does not', async () => {
+    const fetched = vi.fn();
+    vi.doMock('./tokenReader.js', () => (fetched(), { compileCard: () => ({ faces: [] }) }));
+    const { controller, sent, receive } = await join();
+    receive(4);
+    controller.sendManual({ t: 'draw', n: 1 } as ClientMsg);
+    controller.undo();
+    await flush();
+    expect(sent).toHaveLength(2);
+    expect(fetched).not.toHaveBeenCalled();
+    controller.sendManual(token);
+    await vi.waitFor(() => expect(sent).toHaveLength(3));
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+
   it('waits for its text to be readable; nothing else does', async () => {
     const { controller, sent, loaded } = await join();
     expect(controller.sendManual(token)).toBe(true);

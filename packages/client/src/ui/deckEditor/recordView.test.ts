@@ -6,7 +6,8 @@ import { useFakeDom } from '../../testing/tableKit.js';
 import { profile, resetLocal } from '../../progress/profile.js';
 import { MAIN, setName } from './model.js';
 import { RecordView, deckRecord } from './recordView.js';
-import { cardNamed, makeCtx } from './testKit.js';
+import { makeCtx } from './ctxKit.js';
+import { cardNamed } from './testKit.js';
 
 useFakeDom();
 

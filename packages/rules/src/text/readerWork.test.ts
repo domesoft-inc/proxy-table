@@ -39,13 +39,13 @@ describe('the work of reading cards', () => {
     const pool = cards();
     const keywords = learnKeywords(pool, {});
     const names = learnNames(pool);
-    const read = (): { tried: number; made: number } => {
+    const read = (cards = pool): { tried: number; made: number } => {
       const before = { ...work };
-      for (const c of pool) compileCard(c, null, { owner: 0, keywords, names });
+      for (const c of cards) compileCard(c, null, { owner: 0, keywords, names });
       return { tried: (work.tried - before.tried) / pool.length, made: (work.made - before.made) / pool.length };
     };
-    // Once before counting: a choice sorts its alternatives after a few uses, so what ran earlier in this worker would show.
-    read();
+    // Some before counting, each frame with each deed: a choice sorts its alternatives after a few uses, so what ran earlier in this worker would show.
+    read(pool.filter((_c, i) => i % KINDS.length === 0));
     const each = read();
     // About 1,460 tried and 440 made; 17,000 tried without the look at the first word, 8,800
     // tried and 1,750 made without remembered phrases, 3,430 tried before "an object an instruction acts on"

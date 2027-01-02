@@ -46,7 +46,7 @@ import * as v from '../../validate.js';
 import { libraryOf } from '../lobby.js';
 import type { GameCount, RulesHost, RulesWaiting } from '../rulesApi.js';
 import { appendLog, log, name, send } from '../seats.js';
-import { player, Refused, type GameState } from '../state.js';
+import { player, Refused, type Deck, type GameState } from '../state.js';
 import { cardBytes, deckReport, nameKey, readSeat, rulesCard, type SeatRead } from './cards.js';
 
 /** One seat's card data before the start, and the reading of it. */
@@ -113,7 +113,7 @@ export function tokenPrint(chosen: readonly CardRef[], def: { name: string; entr
 }
 
 /** The best card of a game with the printing its player brought it as. A token is no card of the deck. */
-export function printedMvp(mvp: Mvp | null, deck: { cards: CardRef[]; commanders: CardRef[] } | null | undefined): Mvp | null {
+export function printedMvp(mvp: Mvp | null, deck: Pick<Deck, 'cards' | 'commanders'> | null | undefined): Mvp | null {
   if (!mvp || mvp.token || !deck) return mvp;
   const print = [...deck.commanders, ...deck.cards].find((c) => c.name === mvp.name);
   return print ? { ...mvp, set: print.set, num: print.num } : mvp;

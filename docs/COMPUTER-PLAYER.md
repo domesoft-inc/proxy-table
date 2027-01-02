@@ -28,8 +28,8 @@ More of them at one table are his colleagues: Veronica, E.D.I.T.H. and F.R.I.D.A
 | `packages/client/src/ui/botLines.ts` | Fetches a random part of the group's own `bot-lines.txt`; `packages/shared/src/botLines.ts` reads the format. |
 
 It is imported as `@proxytable/rules/bot`, apart from the engine, so the client's bundle does not
-carry it. The deck builder is `@proxytable/rules/bot/decks`, which the client loads when a host first
-seats him.
+carry it. The deck builder is `@proxytable/rules/bot/decks`, which brings the engine with it, so the
+client loads it only when he builds a deck: a precon or one of his own files needs neither.
 
 ## What he may know
 

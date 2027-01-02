@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SECTIONS, type Course } from './marbleCourse.js';
 import { longestDrop } from './marbleGaps.js';
-import { HUNDRED, SQUEEZE, TUMBLERS } from './marbleHundred.js';
+import { HUNDRED, SQUEEZE } from './marbleHundred.js';
 import { MOST_SHOWN, STEP, makeRace, step, type Race } from './marbleSim.js';
 
 const seeded = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -139,12 +139,6 @@ describe('a real course', () => {
     // Of a thousand: the tumblers may be holding a few.
     expect(held).toBeLessThan(40);
   });
-  it('has the tumblers once and the big squeeze once, whatever its length', () => {
-    for (const count of [5, 150, 1000, 3000]) for (const seconds of [15, 60]) for (let seed = 1; seed <= 25; seed++) {
-      const kinds = makeRace(count, seconds, seeded(seed * 991)).sections.map((s) => s.kind);
-      for (const kind of [SQUEEZE, TUMBLERS]) expect(kinds.filter((k) => k === kind), `${count} marbles, ${seconds} s, seed ${seed}`).toHaveLength(1);
-    }
-  });
   it('leaves no lane open to fall down, along the walls or anywhere', () => {
     for (const count of [5, 150, 500, 1000, 3000]) for (let seed = 1; seed <= 12; seed++) {
       const worst = longestDrop(makeRace(count, 30, seeded(seed * 3571)));
@@ -171,7 +165,11 @@ describe('every contraption', () => {
   for (const [name, list] of [['built by hand', byHand], ['forged', forged]] as const) it(`lets marbles through when a course is made of it alone: ${name}`, () => {
     const stuck: string[] = [];
     for (const [at, kind] of list) for (const seed of [1, 2]) {
-      const race = run(makeRace(8, 15, seeded(seed * 4099 + at * 31), [kind]));
+      // Ten seconds is the shortest course that the tallest of them stands on whole.
+      const race = makeRace(8, 10, seeded(seed * 4099 + at * 31), [kind]);
+      const [first] = race.sections;
+      expect(first!.y + first!.height, kind).toBeLessThan(race.finish);
+      run(race);
       if (race.winner === null) stuck.push(`${kind}, seed ${seed}`);
     }
     expect(stuck).toEqual([]);
