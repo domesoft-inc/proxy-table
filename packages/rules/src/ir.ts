@@ -1025,7 +1025,9 @@ export type StepIR =
       /** "Target opponent gains control of ...", "that player gains control of it": who gains control; you, when absent. whoRef as for draw. */
       who?: PlayerRef; whoRef?: Ref;
       /** "Each player gains control of all creatures they own" (CR 108.3): each goes to its owner; who is not said. */
-      toOwner?: true }
+      toOwner?: true;
+      /** "For each of those permanents, choose a different opponent. Each opponent gains control of the permanent for which they were chosen": you say whose each is (CR 608.2d); who is not said. */
+      oneEach?: true }
   /**
    * "Exchange control of A and B" (CR 701.12): both change controller or neither does. Without b,
    * a names exactly two permanents ("two target creatures").
@@ -1490,7 +1492,9 @@ export type StepIR =
       /** "Exile cards from the top of your library until you exile ...": they are exiled face up, not revealed. */
       exiles?: true;
       /** aside: the cards stay where they are, set aside for the instructions that follow (Ref aside, StepIR putRest). */
-      to: 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'aside'; tapped?: true; /** CR 508.4. */ attacking?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'exile' | 'shuffle' | 'aside' }
+      to: 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'aside'; tapped?: true; /** CR 508.4. */ attacking?: true;
+      /** "Put those cards onto the battlefield, one under each opponent's control" (CR 110.2a): you say whose each is; one too many goes where the rest go. */
+      oneEach?: true; rest: 'bottom' | 'bottomRandom' | 'graveyard' | 'exile' | 'shuffle' | 'aside' }
   /** whenYouDo: a reflexive triggered ability (CR 603.12), put on the stack when the player did it. */
   | { op: 'may'; who: PlayerRef; whoRef?: Ref; /** The answer, given before anybody did anything: each of several players decided first (CR 101.4; effects/inTurn.ts). Never in a text. */ said?: boolean; /** "Do this only once each turn": once done, not offered again that turn (CR 603.2h). */ once?: true; /** No choice: the body is done, and a "when you do" follows it. */ must?: true; /** "Do A or B": one of the two, asked as a choice between them (CR 608.2d); body is the first and ifYouDont the second, which may offer a third the same way. */ either?: true; /** "If you do, repeat this process": offered again once ifYouDo is done, while the player's graveyard holds this many cards. */ again?: number; body: EffectIR; ifYouDo?: EffectIR; whenYouDo?: EffectIR; ifYouDont?: EffectIR;
       /** "That many" in whenYouDo is how many of these the body did (CR 603.12, 608.2c); tallyOf: of this description only. */

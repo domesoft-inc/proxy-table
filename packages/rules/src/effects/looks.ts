@@ -24,6 +24,7 @@ import { findObject, getObject, zoneList } from '../state.js';
 import { chooseAttacked, enterAttacking } from './attackWhat.js';
 import * as zones from '../zones.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
+import { oneForEach, sharedSoFar, type Shared } from './control.js';
 import { ableToEnter, thenEnchant } from './aside.js';
 import { asksAbout } from './flow.js';
 import { began, moveNoted, noteHere, setAside } from './results.js';
@@ -208,7 +209,7 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
   const revealed = (said ?? (Array.isArray(memo.scr) ? (memo.scr as ObjId[]) : [])).filter((id) => top.includes(id));
   const found = revealed.filter((id) => fits.has(id)).slice(0, memo.want ?? 1);
   // An Aura with nothing to enchant can't be put onto the battlefield (CR 303.4g): it goes where the rest go.
-  const hit = step.to === 'battlefield' ? ableToEnter(run, found, seat) : found;
+  let hit = step.to === 'battlefield' ? ableToEnter(run, found, seat) : found;
   let rest = revealed.filter((id) => !hit.includes(id));
   // CR 401.4: the player whose library it is puts them there in the order they like. Asked before anything moves.
   if (step.rest === 'bottom' && step.to !== 'aside' && !step.exiles && rest.length > 1) {
@@ -222,6 +223,15 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
     }
     const order = [...new Set(chosenOf(answers, 0))].filter((id) => rest.includes(id));
     rest = [...order, ...rest.filter((id) => !order.includes(id))];
+  }
+  let whose: Shared | null = null;
+  if (step.oneEach) {
+    const { of, ask } = oneForEach(run, hit, sharedSoFar(memo.scr), answers);
+    // (In the order the rest will lie: it was asked for before this.)
+    if (ask !== undefined) { memo.scr = { under: [...hit, ...rest], share: of }; return ask; }
+    whose = of;
+    rest = [...hit.filter((id) => of[id] === undefined), ...rest];
+    hit = hit.filter((id) => of[id] !== undefined);
   }
   if (step.exiles || step.to === 'aside') {
     // Set aside for what follows: exiled face up, or left on the library as shown (Ref aside).
@@ -240,7 +250,7 @@ export function revealUntil(run: Run, step: StepOf<'revealUntil'>, answers: Answ
     memo.them = found;
     return 'next';
   }
-  const moved = step.to === 'exile' ? moveNoted(run, 'exiled', hit, 'exile', 'effect') : moveAll(run, hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {});
+  const moved = step.to === 'exile' ? moveNoted(run, 'exiled', hit, 'exile', 'effect') : moveAll(run, hit, step.to, 'effect', step.to === 'battlefield' ? { controller: seat, tapped: step.tapped === true } : {}, (id) => (whose?.[id] === undefined ? {} : { controller: whose[id] }));
   if (step.attacking) { enterAttacking(run, moved); chooseAttacked(run, moved); }
   if (step.rest === 'graveyard') moveAll(run, rest, 'graveyard', 'effect');
   else if (step.rest === 'exile') moveNoted(run, 'exiled', rest, 'exile', 'effect');

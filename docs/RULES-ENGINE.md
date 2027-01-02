@@ -160,7 +160,7 @@ an entry. The executors live in `effects/`, one file per group of ops:
 | `cards.ts` | draw, discard, mill, scry, surveil, search (also by several players at once), shuffle, dig, impulse |
 | `zones.ts` | destroy, exile, sacrifice, playerSacrifices, returnToHand, move |
 | `permanents.ts` | tap, untap, pump, grant, shareKeywords, goad, rule, transform, attach |
-| `control.ts` | control, exchangeControl |
+| `control.ts` | control, exchangeControl; and `oneForEach`, which asks whose each of several permanents or revealed cards is, a different opponent for each (`oneEach` of control and revealUntil) |
 | `become.ts` | become: "becomes a 3/3 Elk creature", "loses all abilities", base power and toughness, switching them: one continuous effect per layer it changes (CR 613.1d-f, 613.4b, 613.4d) |
 | `counters.ts` | counters, proliferate |
 | `behold.ts` | behold (CR 701.4) |

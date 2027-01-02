@@ -1225,6 +1225,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       return one(refText(s.what) + ' ' + (false ? 'gain' : 'gains') + ' ' + grantedText(s.abilities) + durText(s.dur));
     case 'control':
       if (s.toOwner) return one('each player gains control of all ' + (s.what.t === 'each' ? filterText(s.what.filter, true) : refText(s.what)) + ' they own');
+      if (s.oneEach) return one('for each of those permanents, choose a different opponent. Each opponent gains control of the permanent for which they were chosen');
       return one((s.who === undefined || s.who === 'you' ? 'gain control of ' : PLAYER_WORDS[s.who] + ' gains control of ') + refText(s.what) + (s.dur === 'permanent' ? '' : durText(s.dur)));
     case 'edgeCard': return one('return the top ' + filterText(s.filter, false).replace(/ card$/, '') + ' card of your graveyard to ' + (s.to === 'hand' ? 'your hand' : 'the battlefield'));
     case 'windUp': return one('put up to ' + countText(s.n) + ' ' + s.kind + ' counters on ~, to no more than ' + s.total + ' in all');

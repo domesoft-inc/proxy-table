@@ -68,6 +68,10 @@ const backToOwners: P<Steps> = map(seq(lit('each player gains control of all'), 
 const someoneGains: P<Steps> = map(seq(lit('an opponent'), opt(lit('of your choice')), lit('gains control of'), objectRef), ([, , , what]) =>
   [{ op: 'choosePlayer', from: 'opponent' }, { op: 'control', what, dur: 'permanent', who: 'thatPlayer' }]);
 
+/** "For each of those permanents, choose a different opponent. Each opponent gains control of the permanent for which they were chosen" (CR 608.2d): of what was just put there. */
+export const oneToEach: P<Steps> = map(seq(lit('for each of those'), word('permanents', 'creatures'), punct(','), lit('choose a different opponent'), punct('.'), lit('each opponent gains control of the'), word('permanent', 'creature'), lit('for which they were chosen')), (): Steps =>
+  [{ op: 'control', what: { t: 'it' }, dur: 'permanent', oneEach: true }]);
+
 export const controlClauses: P<Steps>[] = [someoneGains, backToOwners, theyGain, exchange, exchangeLives, lifeBecomes, lifeDoubled];
 
 
