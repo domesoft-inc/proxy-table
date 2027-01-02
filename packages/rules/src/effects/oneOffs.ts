@@ -1,5 +1,6 @@
 // Instructions that are one sentence long each but ask several players in turn, so each is a step of
 // its own: what was answered so far is kept in the step's memo between questions.
+import type { Color } from '@proxytable/shared';
 import { tuck } from './tuck.js';
 import { leftAs } from './context.js';
 import { keepsTheirHand, lifeLocked } from '../playerRules.js';
@@ -17,7 +18,7 @@ import type { StepIR, TokenSpec } from '../ir.js';
 import { changeCounters } from './counters.js';
 import { putCounters } from '../replaceTasks.js';
 import type { ObjId, Seat } from '../state.js';
-import { COLORS, hasType, zoneList } from '../state.js';
+import { COLOR_NAMES, COLORS, hasType, zoneList } from '../state.js';
 import * as zones from '../zones.js';
 import { noteSearch } from './acted.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
@@ -39,8 +40,6 @@ const pick = (run: Run, seat: Seat, from: ObjId[], min: number, max: number, tex
     body: { k: 'chooseObjects', from, min, max, text },
     default: { k: 'chooseObjects', objs: answersDefault },
   }));
-
-const COLOR_WORD: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 
 export function vault(run: Run, _step: StepOf<'vault'>, answers: Answer[] | null): Out {
   const { state, lib } = run;
@@ -263,11 +262,11 @@ export function keepOnePerColor(run: Run, _step: StepOf<'keepOnePerColor'>, answ
   for (; memo.at < order.length; memo.at += 1, memo.color = 0) {
     const seat = order[memo.at] as Seat;
     for (; memo.color < COLORS.length; memo.color += 1) {
-      const color = COLORS[memo.color] as string;
+      const color = COLORS[memo.color] as Color;
       const of = zoneList(state, 'hand', seat).filter((id) => (chars(state, lib, id).colors as readonly string[]).includes(color));
       if (of.length === 0) continue;
       if (of.length === 1) { memo.kept.push(of[0] as ObjId); continue; }
-      return pick(run, seat, of, 1, 1, 'Choose a ' + COLOR_WORD[color] + ' card to keep.', of.slice(0, 1));
+      return pick(run, seat, of, 1, 1, 'Choose a ' + COLOR_NAMES[color] + ' card to keep.', of.slice(0, 1));
     }
   }
   const gone = order.flatMap((s) => (keepsTheirHand(state, lib, s, run.you) ? [] : zoneList(state, 'hand', s)).filter((id) => !memo.kept.includes(id) && !hasType(chars(state, lib, id), 'land')));

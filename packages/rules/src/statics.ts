@@ -16,9 +16,9 @@
 //  - Who "you" is for a static ability is its permanent's base controller, corrected for
 //    stored control effects that name the permanent (CR 613.1b).
 import type { Color } from '@proxytable/shared';
-import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Trait, Quantity, StaticIR } from './ir.js';
+import type { AbilityIR, ConditionIR, ObjectFilter, Trait, Quantity, StaticIR } from './ir.js';
 import { askedTypes, creatureTypesOf, howManyDevoured, isOfSubtype } from './creatureTypes.js';
-import { keywordsOfKind, worksIn } from './ir.js';
+import { compare as cmp, keywordsOfKind, worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
 import { faceOf, findDef, isRoom, manaValueOf, NO_VALUES, printedValues } from './library.js';
 import { chosenFor, chosenOf, landsNamed, ofChosenLand, wordHolds } from './chosen.js';
@@ -39,9 +39,6 @@ import { hasCompleted, initiativeOf } from './dungeons.js';
 import { attackingPlayer, monarchOf, playerIs } from './monarch.js';
 import { castHow } from './foretell.js';
 import { hasAdventure } from './traits.js';
-
-const cmp = (a: number, c: Comparison, b: number): boolean =>
-  c === '<' ? a < b : c === '<=' ? a <= b : c === '=' ? a === b : c === '>=' ? a >= b : c === '>' ? a > b : a !== b;
 
 /** The controller of a permanent after stored control effects that are locked to it (CR 613.1b). */
 export function quickController(state: GameState, obj: GameObject): Seat {

@@ -5,7 +5,6 @@
 //
 // Hidden information (CR 402.3): when any deck of the game has such a card, every player is asked, each in
 // private, whatever the hands hold: that a question comes or not says nothing of anybody's hand.
-import type { Color } from '@proxytable/shared';
 import { ask, makePrompt, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { choosesColor, dealHands } from './commander.js';
@@ -17,11 +16,10 @@ import { findDef } from './library.js';
 import type { AnswerOf } from './prompts.js';
 import { newId } from './rng.js';
 import type { GameState, ObjId, Seat, TaskOf } from './state.js';
-import { apnapOrder, findObject, makeMoveRequest, zoneList } from './state.js';
+import { apnapOrder, COLOR_NAMES, findObject, makeMoveRequest, zoneList } from './state.js';
 import * as zones from './zones.js';
 
 export type OpeningRule = Extract<RuleModIR, { k: 'openingHand' }>;
-const COLOR_WORDS: Readonly<Record<Color, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 type BeginTask = TaskOf<'beginGame'>;
 
 /**
@@ -37,7 +35,7 @@ export function commanderColors(state: GameState, lib: CardLibrary, t: TaskOf<'c
     const color = (answers[0] as AnswerOf<'chooseColor'> | undefined)?.color;
     if (card && color !== undefined) {
       card.color = color;
-      emit(state, 'public', { k: 'choice', seat: card.owner, text: COLOR_WORDS[color] + ' for ' + (card.obj === null ? 'their commander' : chars(state, lib, card.obj).name) });
+      emit(state, 'public', { k: 'choice', seat: card.owner, text: COLOR_NAMES[color] + ' for ' + (card.obj === null ? 'their commander' : chars(state, lib, card.obj).name) });
     }
   }
   for (const seat of apnapOrder(state, state.turn.startingPlayer)) {

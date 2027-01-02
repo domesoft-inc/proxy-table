@@ -20,13 +20,13 @@ import type { Answer } from '../prompts.js';
 import { newId } from '../rng.js';
 import type { EffectDuration, GameState, Seat } from '../state.js';
 import { isPlaying, stamp } from '../state.js';
+import { seatWord } from '../turnOrder.js';
 import { refuseState } from '../stateTriggers.js';
 import { syncTurnLog } from '../triggers.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, askFor, describe, durationOf, players, quantity, sourceDerived } from './context.js';
 
-const seatName = (seat: Seat): string => 'Seat ' + (seat + 1);
-const list = (seats: readonly Seat[]): string => seats.map(seatName).join(' and ');
+const list = (seats: readonly Seat[]): string => seats.map(seatWord).join(' and ');
 
 /** Makes a player win (CR 104.2b): the game is over and they are its winner. */
 export function winByEffect(state: GameState, winners: readonly Seat[]): void {

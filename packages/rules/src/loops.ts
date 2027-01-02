@@ -27,7 +27,7 @@ import type { GameEvent } from './events.js';
 import { emit, eventsSince } from './events.js';
 import type { CardLibrary } from './library.js';
 import { printedName } from './library.js';
-import { describe } from './log.js';
+import { COLOR_WORDS, describe } from './log.js';
 import { amounts, fold, MAX_APPLIED, MAX_PILED, piled, shapeOf } from './folding.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { Derived, GameObject, GameState, Json, LoopEntry, LoopRun, LoopTrack, ManaUnit, ObjId, Seat, TaskOf } from './state.js';
@@ -246,8 +246,6 @@ export function deltaOf(a: Board, b: Board): Record<string, number> | null {
 const sameDelta = (a: Record<string, number>, b: Record<string, number> | null): boolean =>
   b !== null && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => a[k] === b[k]);
 
-const MANA: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colorless' };
-
 function words(delta: Record<string, number>): string[] {
   const out: string[] = [];
   for (const [key, d] of Object.entries(delta)) {
@@ -258,7 +256,7 @@ function words(delta: Record<string, number>): string[] {
     if (what === 'life') out.push(who + (d > 0 ? ' gains ' : ' loses ') + many + ' life');
     else if (what === 'poison') out.push(who + ' gets ' + many + ' poison counter' + s);
     else if (what === 'pcounter') out.push(who + ' gets ' + many + ' ' + a + ' counter' + s);
-    else if (what === 'mana') out.push(who + ' adds ' + many + ' ' + (MANA[a ?? ''] ?? a) + ' mana');
+    else if (what === 'mana') out.push(who + ' adds ' + many + ' ' + (COLOR_WORDS[a ?? ''] ?? a) + ' mana');
     else if (what === 'hand') out.push(who + ' has ' + many + ' more card' + s + ' in hand');
     else if (what === 'library') out.push(who + "'s library is " + many + ' card' + s + ' smaller');
     else if (what === 'token') out.push(who + ' gets ' + many + ' ' + a + ' token' + s);

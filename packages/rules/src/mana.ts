@@ -35,6 +35,7 @@ import { exert } from './exert.js';
 import { ENERGY, NO_ENERGY, energyOf, payEnergy } from './energy.js';
 import { emit } from './events.js';
 import type { AbilityOf, AbilitySort, AmongMana, EachColorMana, LandsMana, MadeOnly, ManaSpentIR, ObjectFilter, Quantity, SpendRestrictionIR, StepIR } from './ir.js';
+import { compare } from './ir.js';
 import type { CardLibrary } from './library.js';
 import type { Derived, GameObject, GameState, ManaType, ManaUnit, ObjId, Seat, Task, ZoneName, TaskOf } from './state.js';
 import type { Json } from './state.js';
@@ -374,9 +375,6 @@ function addTapBonuses(state: GameState, lib: CardLibrary, d: Derived, info: Man
 // Filters and spending restrictions (CR 106.6)
 // ---------------------------------------------------------------------------------------------
 
-const compare = (cmp: string, a: number, b: number): boolean =>
-  cmp === '<' ? a < b : cmp === '<=' ? a <= b : cmp === '=' ? a === b : cmp === '>=' ? a >= b : cmp === '>' ? a > b : a !== b;
-
 /**
  * Whether d fits the description. A deliberately small matcher for Stage 1 (types, subtypes,
  * supertypes, colors, numbers, name, keyword, token, commander); the fields that need the
@@ -414,9 +412,9 @@ export function matchesFilter(f: ObjectFilter, d: Derived, ctx: { controller?: S
   if (f.xCost && !d.manaCost.some((s) => s.kind === 'x')) return false;
   if (f.keyword && !hasKeyword(d, f.keyword)) return false;
   if (f.plain && d.abilities.length > 0) return false;
-  if (f.power && (d.power === null || !compare(f.power[0], d.power, f.power[1]))) return false;
-  if (f.toughness && (d.toughness === null || !compare(f.toughness[0], d.toughness, f.toughness[1]))) return false;
-  if (f.manaValue && !compare(f.manaValue[0], d.manaValue, f.manaValue[1])) return false;
+  if (f.power && (d.power === null || !compare(d.power, f.power[0], f.power[1]))) return false;
+  if (f.toughness && (d.toughness === null || !compare(d.toughness, f.toughness[0], f.toughness[1]))) return false;
+  if (f.manaValue && !compare(d.manaValue, f.manaValue[0], f.manaValue[1])) return false;
   if (f.nameIsSelf && ctx.source !== undefined && ctx.source !== null && d.id !== ctx.source) return false;
   // A chosen name is the same name however it was typed (as chosen.chosenFits and the other name filters have it).
   if (f.name !== undefined && d.name.toLowerCase() !== f.name.toLowerCase()) return false;
@@ -751,7 +749,8 @@ function runTo(state: GameState, t: TaskOfCustom): void {
 // ---------------------------------------------------------------------------------------------
 
 const X_TASK = 'xMana';
-const sym = (o: readonly ManaType[]): string => o.map((t) => '{' + t + '}').join('');
+/** "{G}{G}". */
+export const sym = (o: readonly ManaType[]): string => o.map((t) => '{' + t + '}').join('');
 
 /**
  * The task of an X mana ability: asks for X (from 0 to what the cost allows), then for what the

@@ -123,7 +123,7 @@ function zoneName(state: GameState, lib: CardLibrary, e: EventOf<'zone'>): strin
   return e.lki.faceDown ? 'a face-down card' : 'a card';
 }
 
-const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colorless' };
+export const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colorless' };
 
 /** Longest stretch of rules text a line repeats. */
 const TEXT_MAX = 240;
@@ -373,7 +373,7 @@ export const describe: LogModule['describe'] = (state, lib, event, names) => {
   }
 };
 
-function capital(text: string): string {
+export function capital(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

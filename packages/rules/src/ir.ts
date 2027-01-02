@@ -1804,6 +1804,8 @@ export type PlayerRef = 'you' | 'eachOpponent' | 'eachPlayer' | 'targetPlayer' |
   | 'thosePlayers';
 
 export type Comparison = '<' | '<=' | '=' | '>=' | '>' | '!=';
+export const compare = (a: number, cmp: Comparison, b: number): boolean =>
+  cmp === '<' ? a < b : cmp === '<=' ? a <= b : cmp === '=' ? a === b : cmp === '>=' ? a >= b : cmp === '>' ? a > b : a !== b;
 
 /**
  * A description of objects ("nontoken creature an opponent controls"). Every field given must
@@ -3050,7 +3052,7 @@ export type RuleModIR =
    * A cost to attack or to block (CR 508.1g-h, 509.1d-e): the affected creatures can't unless their
    * controller pays cost for each of them. defender 'you': only for attacking the controller of the
    * source ("Creatures can't attack you unless their controller pays {1} for each of those creatures").
-   * The engine pays mana, life, and permanents sacrificed, returned or tapped (rules.ts payableByEngine);
+   * The engine pays mana, life, and permanents sacrificed, returned or tapped (effects/automatic.ts payableByEngine);
    * a cost with other parts is left to the players.
    */
   | { k: 'attackCost' | 'blockCost'; affected: { filter: ObjectFilter } | Ref; cost: CostIR;

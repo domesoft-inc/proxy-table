@@ -4,6 +4,7 @@
 import { makePrompt } from '../agenda.js';
 import { allChars } from '../characteristics.js';
 import type { StepIR } from '../ir.js';
+import { PERMANENT_TYPES } from '../kinds.js';
 import { cantBeMadeToSacrifice } from '../playerRules.js';
 import type { Answer } from '../prompts.js';
 import type { ObjId, Seat } from '../state.js';
@@ -11,9 +12,6 @@ import { apnapOrder, opponentsOf } from '../state.js';
 import type { Out, Run } from './context.js';
 import { askFor, chosenOf } from './context.js';
 import { moveNoted } from './results.js';
-
-/** CR 110.4: the permanent types. */
-const PERMANENT_TYPES = ['artifact', 'battle', 'creature', 'enchantment', 'land', 'planeswalker'] as const;
 
 export function keepOnly(run: Run, step: Extract<StepIR, { op: 'keepOnly' }>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;

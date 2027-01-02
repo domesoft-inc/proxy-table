@@ -10,7 +10,7 @@ import { readingGifts } from './spellKeywords.js';
 import { allChars, chars } from './characteristics.js';
 import { clone } from './clone.js';
 import type { Comparison, ConditionIR, CostIR, KeywordId, ObjectFilter, Quantity, RuleModIR } from './ir.js';
-import { worksIn } from './ir.js';
+import { compare, worksIn } from './ir.js';
 import { evasionAllows, minBlockers } from './keywords.js';
 import { matchBody, matchesObjectFilter } from './layers.js';
 import type { CardLibrary } from './library.js';
@@ -20,6 +20,7 @@ import { condition, quantity } from './triggers.js';
 import { chosenFor } from './chosen.js';
 import { blockersAllowed } from './playerRules.js';
 import { emblemChars } from './emblems.js';
+import { payableByEngine } from './effects/automatic.js';
 
 type ObjectRule = RuleEffect['rule'];
 
@@ -230,7 +231,8 @@ export function maxHandSize(state: GameState, lib: CardLibrary, seat: Seat): num
   return size;
 }
 
-function playerMatches(who: string, controller: Seat, seat: Seat): boolean {
+/** Whether a rule for these players ("you", "each opponent", "each player") is for this seat. */
+export function playerMatches(who: string, controller: Seat, seat: Seat): boolean {
   if (who === 'you') return controller === seat;
   if (who === 'eachOpponent') return controller !== seat;
   return who === 'eachPlayer';
@@ -333,15 +335,12 @@ export function mayBlock(state: GameState, rb: RuleBoard, attacker: Derived, blo
   return true;
 }
 
-const cmp = (a: number, c: Comparison, b: number): boolean =>
-  c === '<' ? a < b : c === '<=' ? a <= b : c === '=' ? a === b : c === '>=' ? a >= b : c === '>' ? a > b : a !== b;
-
 /** Whether one "can't be blocked by" rule keeps this blocker from this attacker (CR 509.1b); you and source are the rule's. */
 function keptOut(
   state: GameState, rule: { by: ObjectFilter; unlessBy?: ObjectFilter[]; byPower?: Comparison; ofSource?: true }, attacker: Derived, blocker: Derived, you: Seat, source: ObjId | null, all: Derived[], sourcePower: () => number = () => 0,
 ): boolean {
   if (!matchesObjectFilter(state, rule.by, blocker, you, source, { all, ...(source === null ? {} : { amount: onBoard(state, all, you, source) }) })) return false;
-  if (rule.byPower && !cmp(blocker.power ?? 0, rule.byPower, rule.ofSource ? sourcePower() : attacker.power ?? 0)) return false;
+  if (rule.byPower && !compare(blocker.power ?? 0, rule.byPower, rule.ofSource ? sourcePower() : attacker.power ?? 0)) return false;
   return !(rule.unlessBy ?? []).some((f) => matchesObjectFilter(state, f, blocker, you, source));
 }
 
@@ -468,14 +467,6 @@ export const toldToAttack = (state: GameState, rb: RuleBoard, d: Derived): numbe
 export function damageByToughness(state: GameState, rb: RuleBoard, d: Derived): boolean {
   return staticRulesOn(state, rb, 'damageByToughness', d).length > 0 || combatRulesOn(state, 'damageByToughness', d.id).length > 0;
 }
-
-/**
- * A combat cost the engine pays itself (CR 508.1g, 509.1d): mana without {X}, a stated amount of life,
- * and a stated number of permanents sacrificed, returned to hand or tapped.
- */
-export const payableByEngine = (cost: CostIR): boolean => cost.parts.every((p) => (p.k === 'life' && typeof p.n === 'number')
-  || ((p.k === 'sacrifice' || p.k === 'returnToHand' || p.k === 'tapOther') && p.what.t === 'choose' && typeof p.n === 'number' && p.totalPower === undefined))
-  && !cost.tap && !cost.untap && !(cost.mana ?? []).some((s) => s.kind === 'x');
 
 /** Several costs as one (CR 508.1g, 509.1d): generic mana added up, every other symbol kept; life added up, and so are permanents of one description. null: nothing to pay. */
 export function totalOf(costs: readonly CostIR[]): CostIR | null {

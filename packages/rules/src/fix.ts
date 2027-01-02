@@ -26,7 +26,7 @@ import { clone, findNonJson } from './clone.js';
 import { defenderFor, removeFromCombat } from './combat.js';
 import { noteController } from './control.js';
 import { dropExtraPhases, dropExtraTurns, phaseWords, seatWord } from './turnOrder.js';
-import type { FixModule, Outcome, Refusal } from './contracts.js';
+import type { FixModule, Outcome } from './contracts.js';
 import { emit } from './events.js';
 import type { KeywordId } from './ir.js';
 import { HAND_MARKS, KEYWORD_IDS, keywordAbility } from './ir.js';
@@ -35,9 +35,11 @@ import { isFlipCard } from './halves.js';
 import type { CardLibrary } from './library.js';
 import { showHidden } from './linked.js';
 import { findDef, hasBack } from './library.js';
+import { capital } from './log.js';
+import { refuse as no } from './mana.js';
 import { newId } from './rng.js';
 import { removeFromStack } from './stack.js';
-import { endThisCombat, offsetTableTurn } from './turn.js';
+import { endThisCombat, offsetTableTurn, STEP_TASKS } from './turn.js';
 import { phaseIn } from './phasing.js';
 import { givePriority } from './priority.js';
 import type {
@@ -54,7 +56,6 @@ import { MAX_SPEED, setSpeed } from './speed.js';
 const MAX_N = 100;
 const MAX_TEXT = 2000;
 
-const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 const OK: Outcome = { ok: true };
 const CANNOT_SEE = 'You cannot see that card.';
 
@@ -376,9 +377,6 @@ function addBlocker(state: GameState, op: FixOf<'addBlocker'>): void {
   emit(state, 'public', { k: 'block', obj: op.obj, attacker: op.blocking });
 }
 
-/** The tasks that are the work of one step (turn.ts, combat.ts): they go when a fix leaves the step. */
-const STEP_TASKS: readonly string[] = ['turnBasedAction', 'declareAttackers', 'declareBlockers', 'combatDamage', 'cleanup', 'endStep'];
-
 /** The steps whose beginning does something once a turn: untap (CR 502.3), draw (CR 504.1), a Saga's lore counter (CR 715.3c). */
 const ONCE_A_TURN: readonly Step[] = ['untap', 'draw', 'main1'];
 
@@ -537,8 +535,6 @@ function setStep(state: GameState, lib: CardLibrary, seat: Seat, op: FixOf<'setS
   emit(state, 'public', { k: 'step', step: op.step, turn: turn.number, active: turn.active });
   for (const text of notes) emit(state, 'public', { k: 'note', text });
 }
-
-const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Carries out a fix already checked. */
 function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): void {

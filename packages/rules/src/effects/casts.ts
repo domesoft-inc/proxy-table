@@ -20,9 +20,8 @@ import type { Memo, Out, Run, StepOf } from './context.js';
 import { durationOf, sourceOver, tiedDur, MANUAL, THOSE, askFor, filterEnv, objectsAfterCost, objectsOf, players, quantity } from './context.js';
 import { costText } from '../text/explain.js';
 import { emit } from '../events.js';
+import { capital } from '../log.js';
 import { nextInt } from '../rng.js';
-
-const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The cards a reference names that are the controller's own: a permission is given for those only (the rest is said by hand). */
 function ownCards(run: Run, ids: readonly ObjId[]): { mine: ObjId[]; others: boolean } {
@@ -216,7 +215,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
     if (cands.length > 1 || (secret && named.mine.length > 1) || step.what.t === 'each' || step.what.t === 'aside' || step.total !== undefined) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing a card to ' + verb, private: secret,
-        body: { k: 'chooseObjects', from: cands, min: step.optional ? 0 : 1, max: 1, text: (step.optional ? 'You may ' + verb + ' ' : cap(verb) + ' ') + (step.copy ? 'a copy of ' : '') + 'one of these' + how + '.' },
+        body: { k: 'chooseObjects', from: cands, min: step.optional ? 0 : 1, max: 1, text: (step.optional ? 'You may ' + verb + ' ' : capital(verb) + ' ') + (step.copy ? 'a copy of ' : '') + 'one of these' + how + '.' },
         default: { k: 'chooseObjects', objs: step.optional ? [] : cands.slice(0, 1) },
       }));
     }
@@ -224,7 +223,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
       const name = nameOf(cands[0] as ObjId);
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'deciding whether to ' + verb + ' a card', private: secret,
-        body: { k: 'yesNo', text: cap(verb) + ' ' + (secret ? 'that card' : (step.copy ? 'a copy of ' : '') + name) + how + '?', ...(free ? { pick: true as const } : {}) }, default: { k: 'yesNo', yes: unsaid },
+        body: { k: 'yesNo', text: capital(verb) + ' ' + (secret ? 'that card' : (step.copy ? 'a copy of ' : '') + name) + how + '?', ...(free ? { pick: true as const } : {}) }, default: { k: 'yesNo', yes: unsaid },
       }));
     }
     chosen = cands[0];

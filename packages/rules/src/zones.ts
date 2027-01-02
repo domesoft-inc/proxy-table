@@ -13,7 +13,7 @@ import { ARRANGE, runArrange } from './bottom.js';
 import { PILE_ORDER, orderPile, runPileOrder } from './pileOrder.js';
 import { partAlone } from './library.js';
 import { BESTOWED, unattach, isBestowed } from './bestow.js';
-import { ask, makePrompt, takeAnswer, takeAnswers } from './agenda.js';
+import { ask, makePrompt, queueTask, takeAnswer, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { copiableValuesOf, isCopying, otherFace } from './copyValues.js';
@@ -602,9 +602,7 @@ const startingCounter = (types: readonly string[]): 'loyalty' | 'defense' | null
  */
 export function askLoyalty(state: GameState, id: ObjId, suggest: number): void {
   const t: Task = { k: 'custom', module: 'zones', name: 'loyalty', stage: 0, memo: { obj: id, suggest } };
-  // Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top.
-  if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
-  else state.agenda.push(t);
+  queueTask(state, t);
 }
 
 /** After a permanent turned over (CR 701.27): a planeswalker face with no loyalty counters is asked about. */
@@ -1044,9 +1042,7 @@ export const SHUFFLE = 'shuffle';
 function shuffleLater(state: GameState, seat: Seat): void {
   if (state.agenda.some((t) => t.k === 'custom' && t.module === 'zones' && t.name === SHUFFLE && t.memo.seat === seat)) return;
   const t: Task = { k: 'custom', module: 'zones', name: SHUFFLE, stage: 0, memo: { seat } };
-  // Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top.
-  if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
-  else state.agenda.push(t);
+  queueTask(state, t);
 }
 
 export const shuffleLibrary: ZonesModule['shuffleLibrary'] = (state, _lib, seat) => {

@@ -13,7 +13,7 @@ import type { BecomeMod } from '../ir.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { Color } from '@proxytable/shared';
 import type { Modification } from '../state.js';
-import { COLORS, getObject } from '../state.js';
+import { COLOR_NAMES, COLORS, getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, addEffect, askFor, objectsOf, quantity } from './context.js';
 import { began, noteHere } from './results.js';
@@ -70,9 +70,6 @@ export function become(run: Run, step: StepOf<'become'>, answers: Answer[] | nul
   memo.them = ids;
   return 'next';
 }
-
-/** Said in the log. */
-const COLOR_NAMES: Readonly<Record<Color, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 
 /** The question "which color / creature type / basic land type?" (CR 105.4, 205.3m, 305.6), and what is taken when nobody answers. */
 function askWhich(run: Run, choice: NonNullable<BecomeMod['choice']>): { fallback: string; prompt: Prompt } {

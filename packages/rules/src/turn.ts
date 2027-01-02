@@ -15,6 +15,7 @@ import { settleControl } from './control.js';
 import { emit } from './events.js';
 import { libraryFacts, type CardLibrary } from './library.js';
 import { noteBegan } from './turnFacts.js';
+import { capital } from './log.js';
 import { emptyPools } from './mana.js';
 import { drawCards, objectCant } from './playerRules.js';
 import { givePriority } from './priority.js';
@@ -26,7 +27,7 @@ import type { SkipWhat } from './ir.js';
 import { newId } from './rng.js';
 import { addSkip, dropExtraPhases, phaseWords, seatWord, SKIP_WORDS, takeExtraTurn, takeSkip } from './turnOrder.js';
 import { laterEnds } from './later.js';
-import { affects, maxHandSize, ruleBoard } from './rules.js';
+import { affects, maxHandSize, playerMatches, ruleBoard } from './rules.js';
 import { collect } from './triggers.js';
 import { phasingStep } from './phasing.js';
 import { runUntap, UNTAP, untapStep } from './untapStep.js';
@@ -225,8 +226,6 @@ function leavePhase(state: GameState, lib: CardLibrary, normalNext: Step, skippe
   goTo(state, lib, extra.phase === 'combat' ? 'beginCombat' : extra.phase === 'beginning' ? 'untap' : extra.phase === 'upkeep' ? 'upkeep' : 'main2', extra.begins);
 }
 
-const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
-
 /** What skipping is asked about as a step would begin; the combat phase only as it begins (CR 614.10: once begun it is not skipped). */
 const SKIPPED_AT: Partial<Record<Step, Exclude<SkipWhat, 'turn'>>> = { untap: 'untap', upkeep: 'upkeep', draw: 'draw', beginCombat: 'combat' };
 
@@ -240,8 +239,7 @@ function skipping(state: GameState, lib: CardLibrary, seat: Seat, what: SkipWhat
   if (what === 'turn') return null;
   for (const m of ruleBoard(state, lib).mods) {
     if (m.rule.k !== 'skip' || m.rule.what !== what) continue;
-    const who = m.rule.who;
-    if (who === 'eachPlayer' || (who === 'you' && m.src.controller === seat) || (who === 'eachOpponent' && m.src.controller !== seat)) return m.src.name;
+    if (playerMatches(m.rule.who, m.src.controller, seat)) return m.src.name;
   }
   return null;
 }
@@ -396,15 +394,15 @@ function startTurn(state: GameState, lib: CardLibrary, seat: Seat, n: number, ex
   goTo(state, lib, 'untap');
 }
 
-/** The tasks that are the work of one step: gone when the step is cut short. */
-const STEP_WORK: readonly string[] = ['turnBasedAction', 'declareAttackers', 'declareBlockers', 'combatDamage', 'cleanup', 'endStep'];
+/** The tasks that are the work of one step: gone when the step is cut short, and when a fix leaves it (fix.ts). */
+export const STEP_TASKS: readonly string[] = ['turnBasedAction', 'declareAttackers', 'declareBlockers', 'combatDamage', 'cleanup', 'endStep'];
 
 /** CR 725.1b-c, 725.2b-c: every object on the stack is exiled, then state-based actions are checked; nobody gets priority. */
 function exileStack(state: GameState, lib: CardLibrary): void {
   const ids = [...zoneList(state, 'stack')];
   if (ids.length > 0) zones.moveObjects(state, lib, ids.map((id) => makeMoveRequest(id, 'exile', 'effect')));
   for (let i = 0; i < 40 && performSBAs(state, lib); i++);
-  state.agenda = state.agenda.filter((x) => !STEP_WORK.includes(x.k));
+  state.agenda = state.agenda.filter((x) => !STEP_TASKS.includes(x.k));
 }
 
 /** As a combat phase ends: whom the active player's creatures attacked in it ("during your last combat"). */

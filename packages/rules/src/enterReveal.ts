@@ -8,7 +8,7 @@
 // the permanent in between. Until it is answered the permanent is tapped, which is how it stays
 // when no card is revealed. The question is asked whenever its controller has a card in hand,
 // whether or not one fits: being asked says nothing about the hand.
-import { ask, makePrompt, takeAnswers } from './agenda.js';
+import { ask, makePrompt, queueTask, takeAnswers } from './agenda.js';
 import { chars, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
 import { canPayLife, payLife } from './costs.js';
@@ -32,12 +32,6 @@ export type EnterAsk = ObjectFilter | { /** "Put n +1/+1 counters on it for each
 const lifeAsked = (asks: readonly EnterAsk[]): number | null => { for (const a of asks) if ('payLife' in a) return a.payLife; return null; };
 const cardsAsked = (asks: readonly EnterAsk[]): ObjectFilter[] => asks.filter((a): a is ObjectFilter => !('payLife' in a) && !('counter' in a) && !('choice' in a) && !('shown' in a) && !('untapped' in a));
 
-/** Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top. */
-function queue(state: GameState, t: Task): void {
-  if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
-  else state.agenda.push(t);
-}
-
 /** The cards in a seat's hand that fit one of the descriptions. */
 function fitting(state: GameState, lib: CardLibrary, seat: Seat, filters: readonly ObjectFilter[]): ObjId[] {
   return (state.zones.hand[seat] ?? []).filter((id) => { const d = chars(state, lib, id); return filters.some((f) => matchesFilter(f, d)); });
@@ -50,11 +44,11 @@ function fitting(state: GameState, lib: CardLibrary, seat: Seat, filters: readon
  */
 export function revealAfterEntering(state: GameState, lib: CardLibrary, id: ObjId, asks: readonly EnterAsk[]): void {
   const obj = findObject(state, id);
-  for (const a of asks) if ('counter' in a && obj?.zone === 'battlefield') queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), counter: a.counter, n: a.n } });
-  for (const a of asks) if ('choice' in a && obj?.zone === 'battlefield') queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), choice: [...a.choice], n: a.n } });
-  for (const a of asks) if ('untapped' in a && obj?.zone === 'battlefield') queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), others: clone(a.others) as unknown as Json } });
+  for (const a of asks) if ('counter' in a && obj?.zone === 'battlefield') queueTask(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), counter: a.counter, n: a.n } });
+  for (const a of asks) if ('choice' in a && obj?.zone === 'battlefield') queueTask(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), choice: [...a.choice], n: a.n } });
+  for (const a of asks) if ('untapped' in a && obj?.zone === 'battlefield') queueTask(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), others: clone(a.others) as unknown as Json } });
   // Asked whenever there is a hand to look at, so that being asked says nothing about it.
-  for (const a of asks) if ('shown' in a && obj?.zone === 'battlefield' && (state.zones.hand[controllerOf(state, lib, obj)] ?? []).length > 0) queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), shown: clone(a.shown) as unknown as Json, kind: a.kind, n: a.n } });
+  for (const a of asks) if ('shown' in a && obj?.zone === 'battlefield' && (state.zones.hand[controllerOf(state, lib, obj)] ?? []).length > 0) queueTask(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat: controllerOf(state, lib, obj), shown: clone(a.shown) as unknown as Json, kind: a.kind, n: a.n } });
   const filters = asks.filter((a) => !('counter' in a) && !('choice' in a) && !('shown' in a) && !('untapped' in a));
   if (!obj || obj.zone !== 'battlefield' || filters.length === 0 || obj.status.tapped) return;
   obj.status.tapped = true;
@@ -62,7 +56,7 @@ export function revealAfterEntering(state: GameState, lib: CardLibrary, id: ObjI
   const life = lifeAsked(filters);
   // CR 119.4: only a player with that much life can pay it.
   if (life !== null ? !canPayLife(state, lib, seat, life) : (state.zones.hand[seat] ?? []).length === 0) return;
-  queue(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat, filters: clone(filters) as unknown as Json } });
+  queueTask(state, { k: 'custom', module: 'zones', name: ENTER_REVEAL, stage: 0, memo: { obj: id, seat, filters: clone(filters) as unknown as Json } });
 }
 
 /** "You may have ~ enter with a +1/+1 counter on it": stage 0 asks, stage 1 puts it (a counter it enters with is put on it, CR 122.6). */
@@ -161,7 +155,7 @@ export function runEnterReveal(state: GameState, lib: CardLibrary, t: Task): voi
       if (paid?.k === 'life') paid.asEnters = id;
       const rest = asks.filter((_a, i) => i !== asks.findIndex((a) => 'payLife' in a));
       if (rest.length === 0) obj.status.tapped = false;
-      else queue(state, { ...t, stage: 0, memo: { ...t.memo, filters: clone(rest) as unknown as Json } });
+      else queueTask(state, { ...t, stage: 0, memo: { ...t.memo, filters: clone(rest) as unknown as Json } });
       return;
     }
     if (!there || !obj || !answer || answer.k !== 'chooseObjects') return;

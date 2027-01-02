@@ -9,7 +9,7 @@
 // before any trigger is put on the stack, so nothing sees the permanent between entering and the
 // answer, and nobody can respond in between. A permanent a fix places is not asked: the fix tool
 // sets its choice (fix.ts 'choice').
-import { ask, makePrompt, takeAnswers } from './agenda.js';
+import { ask, makePrompt, queueTask, takeAnswers } from './agenda.js';
 import { allChars, chars } from './characteristics.js';
 import { isCreatureType } from './creatureTypes.js';
 import { chosenOf, chosenWords, typeWord, writeChosen } from './chosen.js';
@@ -43,12 +43,6 @@ export function enterChoices(d: Pick<Derived, 'abilities'>): Choice[] {
   return out;
 }
 
-/** Beneath the task that waits for the open prompts (agenda.ts): that one must stay on top. */
-function queue(state: GameState, t: Task): void {
-  if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
-  else state.agenda.push(t);
-}
-
 /** CR 614.12: queues the choices of a permanent that has just entered; group: what entered in the same moment. Its abilities are read as it is on the battlefield (a copy has those of what it copies, CR 707.2). */
 export function chooseAfterEntering(state: GameState, lib: CardLibrary, id: ObjId, group: readonly ObjId[]): void {
   const obj = findObject(state, id);
@@ -62,7 +56,7 @@ export function chooseAfterEntering(state: GameState, lib: CardLibrary, id: ObjI
     if (!beside.includes(t.memo.obj)) beside.push(t.memo.obj);
     t.memo.beside = [...besideOf(t), id];
   }
-  queue(state, { k: 'custom', module: 'zones', name: 'enterChoice', stage: 0, memo: { obj: id, at: 0, beside } });
+  queueTask(state, { k: 'custom', module: 'zones', name: 'enterChoice', stage: 0, memo: { obj: id, at: 0, beside } });
 }
 
 const besideOf = (t: Task): ObjId[] => (Array.isArray(t.memo.beside) ? t.memo.beside.filter((x): x is ObjId => typeof x === 'string') : []);
@@ -197,7 +191,7 @@ export function runEnterChoice(state: GameState, lib: CardLibrary, t: Task): voi
         }
       }
     }
-    queue(state, { k: 'custom', module: 'zones', name: 'enterChoice', stage: 0, memo: { obj: id, at: at + 1, beside: besideOf(t) } });
+    queueTask(state, { k: 'custom', module: 'zones', name: 'enterChoice', stage: 0, memo: { obj: id, at: at + 1, beside: besideOf(t) } });
     return;
   }
   if (!obj || obj.zone !== 'battlefield') return;

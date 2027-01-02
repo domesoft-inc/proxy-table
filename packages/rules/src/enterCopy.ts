@@ -8,7 +8,7 @@
 // question is the next thing the agenda runs: before state-based actions and before any trigger is
 // put on the stack. Only once it is answered zones.ts applies everything about how it enters, to
 // what the permanent has become. A permanent a fix places is not asked.
-import { ask, makePrompt, takeAnswers } from './agenda.js';
+import { ask, makePrompt, queueTask, takeAnswers } from './agenda.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
 import { dataSpan } from './ir.js';
 import { clone } from './clone.js';
@@ -151,8 +151,7 @@ export function entersAsCopy(state: GameState, lib: CardLibrary, obj: GameObject
  */
 export function askEnterCopy(state: GameState, id: ObjId, stack: StackData | null, batch: number | null): void {
   const t: Task = { k: 'custom', module: 'zones', name: 'enterCopy', stage: 0, memo: { obj: id, batch, stack: stack === null ? null : JSON.parse(JSON.stringify(stack)) } };
-  if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
-  else state.agenda.push(t);
+  queueTask(state, t);
 }
 
 /** Tokens one instruction made enter together, in however many lots: those that have yet to settle what they are a copy of, or what they devour, are told of the others. */

@@ -22,7 +22,7 @@ import { newId } from '../rng.js';
 import { protectedFrom } from '../rules.js';
 import { attachesOnly, mayEnchant } from '../sba.js';
 import type { EffectDuration, GameState, ObjId, RuleEffect, Seat } from '../state.js';
-import { findObject, getObject, hasType, MADE_AT, stamp, tally, untapOrUnstun } from '../state.js';
+import { COLOR_NAMES, findObject, getObject, hasType, MADE_AT, stamp, tally, untapOrUnstun } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { MANUAL, addEffect, addRule, askFor, chosenOf, durationOf, filterEnv, handedOn, objectsOf, playersMeant, playersOfRef, quantity, spokenOf, tiedDur } from './context.js';
 import { auraMayGoOnPlayer } from './aside.js';
@@ -56,8 +56,6 @@ export function tapOrUntap(run: Run, step: StepOf<'tap' | 'untap'>, answers: Ans
   memo.them = ids;
   return 'next';
 }
-
-const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 
 export function tapByControl(run: Run, step: StepOf<'tapByControl'>): Out {
   const { state } = run;
@@ -130,7 +128,7 @@ export function grant(run: Run, step: StepOf<'grant'>, answers: Answer[] | null)
   let abilities = step.abilities;
   if (step.oneOf && abilities.length > 1) {
     // "Gains your choice of flying, vigilance, or lifelink" (CR 608.2d): chosen now, in front of everyone.
-    const names = abilities.map((a) => (a.kind === 'keyword' ? (a.kw === 'protection' && a.filter?.colors?.length === 1 ? 'protection from ' + COLOR_WORDS[a.filter.colors[0] ?? 'W'] : a.kw === 'protection' && a.filter?.colorless ? 'protection from colorless' : a.kw === 'protection' && a.filter?.types?.join() === 'artifact' ? 'protection from artifacts' : KEYWORDS[a.kw].name.toLowerCase()) : a.span.text));
+    const names = abilities.map((a) => (a.kind === 'keyword' ? (a.kw === 'protection' && a.filter?.colors?.length === 1 ? 'protection from ' + COLOR_NAMES[a.filter.colors[0] ?? 'W'] : a.kw === 'protection' && a.filter?.colorless ? 'protection from colorless' : a.kw === 'protection' && a.filter?.types?.join() === 'artifact' ? 'protection from artifacts' : KEYWORDS[a.kw].name.toLowerCase()) : a.span.text));
     const chooser = step.chooser && ids[0] !== undefined ? controllerOf(state, run.lib, getObject(state, ids[0])) : run.you;
     if (!answers && ids.length > 0) {
       return askFor(run, makePrompt(state, {

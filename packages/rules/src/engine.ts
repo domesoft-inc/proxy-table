@@ -9,7 +9,7 @@ import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import * as commander from './commander.js';
 import { refreshPayPrompt } from './costs.js';
-import type { EngineModule, Outcome, Refusal } from './contracts.js';
+import type { EngineModule, Outcome } from './contracts.js';
 import type { Action } from './actions.js';
 import type { GameEvent } from './events.js';
 import { eventsSince } from './events.js';
@@ -18,7 +18,7 @@ import type { CardLibrary } from './library.js';
 import { learnedHidden } from './learned.js';
 import * as loops from './loops.js';
 import * as piles from './piles.js';
-import { activateManaAbility } from './mana.js';
+import { activateManaAbility, refuse as no } from './mana.js';
 import * as multiplayer from './multiplayer.js';
 import { acknowledge, begin as beginPassing, glimpse } from './passing.js';
 import type { Glimpse } from './passing.js';
@@ -28,7 +28,6 @@ import type { GameState, ObjId, Seat, StopPrefs } from './state.js';
 import { defaultSettings, findObject, isPlaying, makeState, STEPS, task } from './state.js';
 import { CROWD, gather, topUp, single, singleAll } from './swarm.js';
 
-const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 
 // ---------------------------------------------------------------------------------------------
 // New game (CR 103)

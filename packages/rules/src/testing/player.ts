@@ -9,7 +9,7 @@ import type { Answer, Prompt } from '../prompts.js';
 import { nextInt, seedFrom } from '../rng.js';
 import type { RngState } from '../rng.js';
 import type { ManaType, ObjId, Seat, Target, ZoneName } from '../state.js';
-import { STEPS, ZONE_NAMES } from '../state.js';
+import { MANA_TYPES, STEPS, ZONE_NAMES } from '../state.js';
 import { viewFor } from '../view.js';
 import type { Table } from './harness.js';
 import { apartProblem } from '../targetChoice.js';
@@ -107,7 +107,6 @@ export function randomAnswer(p: Prompt, dice: Dice, brawl = false): Answer {
   }
 }
 
-const MANA: ManaType[] = ['W', 'U', 'B', 'R', 'G', 'C'];
 const SPRITE = tokenDefOf(token('Sprite', 1, 1, { keywords: ['flying'] }));
 
 /** A random fix a seat might type, built from what its view shows. Often refused; never malformed. */
@@ -141,7 +140,7 @@ export function randomFix(view: SeatView, seat: Seat, dice: Dice): FixOp {
     () => ({ op: 'life', seat: anySeat(), set: dice.chance(0.1) ? 0 : 1 + dice.int(45) }),
     () => ({ op: 'commanderDamage', seat: anySeat(), card: dice.one(view.command.map((o) => o.card).filter((c): c is string => c !== null)) ?? 'none', set: dice.int(25) }),
     () => ({ op: 'commanderCasts', card: dice.one(view.command.map((o) => o.card).filter((c): c is string => c !== null)) ?? 'none', set: dice.int(3) }),
-    () => ({ op: 'addMana', seat: anySeat(), mana: Array.from({ length: 1 + dice.int(3) }, () => dice.one(MANA) as ManaType) }),
+    () => ({ op: 'addMana', seat: anySeat(), mana: Array.from({ length: 1 + dice.int(3) }, () => dice.one(MANA_TYPES) as ManaType) }),
     () => ({ op: 'draw', seat: anySeat(), n: 1 + dice.int(2) }),
     () => ({ op: 'mill', seat: anySeat(), n: 1 + dice.int(2) }),
     () => ({ op: 'shuffle', seat: anySeat() }),

@@ -14,7 +14,7 @@ import { wholeHand } from '../ir.js';
 import { withSharedType } from '../landTypes.js';
 import { matchBody } from '../layers.js';
 import type { Answer, Prompt } from '../prompts.js';
-import type { MoveRequest, ObjId, Seat, ZoneName } from '../state.js';
+import type { MoveRequest, ObjId, PlayerZone, Seat, ZoneName } from '../state.js';
 import { emit, eventsSince } from '../events.js';
 import { noteLinks } from '../linked.js';
 import { nextInt } from '../rng.js';
@@ -418,9 +418,6 @@ function scryEach(run: Run, surveil: boolean, said: number, seats: readonly Seat
 
 // --- search, dig -----------------------------------------------------------------------------
 
-/** Where a search looks (StepIR search zones); the library alone when the text names no zone. */
-type SearchZone = 'library' | 'hand' | 'graveyard';
-
 /** What becomes of the cards found, for the question which (CR 701.23a, 608.2d); nothing where the searcher is asked that next. */
 function foundFor(s: Extract<StepIR, { op: 'search' }>): string {
   if (s.split || s.mayEnter) return '';
@@ -462,7 +459,8 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
   const n = step.anyNumber ? Number.MAX_SAFE_INTEGER : whole(quantity(run, step.n));
   if (seat === undefined) return 'next';
   if (n === null) return MANUAL('Search the library (the engine could not work out for how many cards).');
-  const where: SearchZone[] = step.zones ?? ['library'];
+  // Where the search looks; the library alone when the text names no zone.
+  const where: PlayerZone[] = step.zones ?? ['library'];
   const other = where.filter((z) => z !== 'library');
   // The parts of this instruction, in memo.scr: whether the library is searched ("and/or": the
   // player says), then what was found, then where the cards found go when they go to two places.
@@ -507,7 +505,7 @@ function searchBy(run: Run, step: Extract<StepIR, { op: 'search' }>, seat: Seat 
       }));
     }
   }
-  const searched: SearchZone[] = [...other, ...(scr.lib ? ['library' as const] : [])];
+  const searched: PlayerZone[] = [...other, ...(scr.lib ? ['library' as const] : [])];
   // "cards named ~": the name the source has, or last had (CR 201.2, 608.2h).
   const ownName = step.filter.name === '~' ? sourceDerived(run)?.name : undefined;
   if (step.filter.name === '~' && ownName === undefined) return MANUAL('Search for the cards with the same name as this one (the engine no longer knows that name).');

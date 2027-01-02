@@ -5,7 +5,9 @@
 // anyone; state refers to it by DefKey. Every engine function takes (state, lib, ...).
 import { once } from './asking.js';
 import { withExceptions } from './exceptions.js';
+import { deepFreeze } from './clone.js';
 import { dataSpan, NONBASIC_LAND_TYPES } from './ir.js';
+import { COLORS } from './state.js';
 import { parseManaCost } from '@proxytable/shared';
 import type { Card, Color, CostSymbol } from '@proxytable/shared';
 import type { AbilityIR, CompiledCard } from './ir.js';
@@ -110,12 +112,10 @@ export interface DefInput {
   extraBack?: AbilityIR[];
 }
 
-const COLOR_ORDER: readonly Color[] = ['W', 'U', 'B', 'R', 'G'];
-
 function sortColors(found: Iterable<string>): Color[] {
   const set = new Set<string>();
   for (const c of found) set.add(c.toUpperCase());
-  return COLOR_ORDER.filter((c) => set.has(c));
+  return COLORS.filter((c) => set.has(c));
 }
 
 /** The mana value of a cost (CR 202.3): a hybrid symbol counts its largest part, X counts 0 (202.3e-f). */
@@ -263,14 +263,6 @@ export function makeDef(input: DefInput): CardDef {
     ...(two ? { two: two.kind } : {}),
     ...(two?.kind === 'split' || two?.kind === 'room' ? { whole: bothHalves(input.card, faces as [FaceDef, FaceDef]) } : {}),
   };
-}
-
-function deepFreeze<T>(value: T): T {
-  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const key of Object.keys(value)) deepFreeze((value as Record<string, unknown>)[key]);
-  }
-  return value;
 }
 
 /**

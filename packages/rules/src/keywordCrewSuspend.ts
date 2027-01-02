@@ -2,15 +2,8 @@
 // of keywordAbilities.ts, which hands them out. Only data is built here: paying crew's cost is
 // crew.ts and costs.ts, the special action and the cast of suspend are suspend.ts.
 import type { AbilityIR, AbilityOf, CostPart } from './ir.js';
+import { deepFreeze } from './clone.js';
 import { dataSpan } from './ir.js';
-
-function freeze<T>(value: T): T {
-  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const key of Object.keys(value)) freeze((value as Record<string, unknown>)[key]);
-  }
-  return value;
-}
 
 const ME = { t: 'self' as const };
 const NONE: readonly AbilityIR[] = [];
@@ -41,7 +34,7 @@ export function crewAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   if (!made) {
     const n = a.n;
     const text = 'Crew ' + n;
-    made = freeze<AbilityIR[]>([{
+    made = deepFreeze<AbilityIR[]>([{
       kind: 'activated', conf: 'understood', span: dataSpan(text), cost: { parts: [crewCost(n)] }, mana: false, timing: 'instant', ...(a.limit ? { limit: a.limit } : {}),
       effect: { steps: [{ op: 'become', what: ME, mods: [{ layer: '4', modify: { k: 'addTypes', supertypes: [], types: ['artifact', 'creature'], subtypes: [] } }], dur: 'untilEOT', crew: true }] },
     }]);
@@ -57,7 +50,7 @@ export function saddleAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
   let made = known.get(key);
   if (!made) {
     const cost: CostPart = { k: 'tapOther', what: { t: 'choose', filter: { types: ['creature'], tapped: false, other: true } }, n: 0, totalPower: a.n, saddle: true };
-    made = freeze<AbilityIR[]>([{ kind: 'activated', conf: 'understood', span: dataSpan('Saddle ' + a.n), cost: { parts: [cost] }, mana: false, timing: 'sorcery', effect: { steps: [{ op: 'designate', what: ME, as: 'saddled' }] } }]);
+    made = deepFreeze<AbilityIR[]>([{ kind: 'activated', conf: 'understood', span: dataSpan('Saddle ' + a.n), cost: { parts: [cost] }, mana: false, timing: 'sorcery', effect: { steps: [{ op: 'designate', what: ME, as: 'saddled' }] } }]);
     known.set(key, made);
   }
   return made;
@@ -67,7 +60,7 @@ export function saddleAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] {
  * CR 702.62a, second and third ability: they work while the card is suspended, that is in exile
  * with a time counter on it (CR 702.62b). "Your upkeep" is its owner's.
  */
-export const SUSPENDED: readonly AbilityIR[] = freeze<AbilityIR[]>([
+export const SUSPENDED: readonly AbilityIR[] = deepFreeze<AbilityIR[]>([
   {
     kind: 'triggered', conf: 'understood', span: dataSpan('Suspend (a time counter comes off at your upkeep)'),
     zone: 'exile', when: { ev: 'step', step: 'upkeep', whose: 'your' }, optional: false,
@@ -95,7 +88,7 @@ export function suspendAbilities(a: AbilityOf<'keyword'>): readonly AbilityIR[] 
   if (!made) {
     const n = byX ? 'x' as const : a.n as number;
     const text = byX ? 'Suspend X (exile it from your hand with X time counters)' : 'Suspend ' + n + ' (exile it from your hand with ' + n + ' time counter' + (n === 1 ? '' : 's') + ')';
-    made = freeze<AbilityIR[]>([
+    made = deepFreeze<AbilityIR[]>([
       { kind: 'activated', conf: 'understood', span: dataSpan(text), cost: JSON.parse(JSON.stringify(a.cost)) as typeof a.cost, effect: { steps: [] }, mana: false, timing: 'instant', zone: 'hand', special: { k: 'suspend', n }, ...(byX ? { xMin: 1 } : {}) },
       ...SUSPENDED,
     ]);

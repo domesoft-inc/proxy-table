@@ -24,6 +24,12 @@ export function pushTasks(state: GameState, inOrder: readonly Task[]): void {
   for (let i = inOrder.length - 1; i >= 0; i--) state.agenda.push(inOrder[i] as Task);
 }
 
+/** Queues a task to run next, or beneath the task that waits for the open prompts: that one must stay on top. */
+export function queueTask(state: GameState, t: Task): void {
+  if (state.pending) state.agenda.splice(Math.max(0, state.agenda.length - 1), 0, t);
+  else state.agenda.push(t);
+}
+
 /** A prompt with a fresh random id. title must be safe for everyone to read. */
 export function makePrompt(
   state: GameState,

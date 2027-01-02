@@ -41,7 +41,7 @@ import { faceOf, getDef } from './library.js';
 import { linkedIds } from './linked.js';
 import { newId } from './rng.js';
 import { castThisTurn, nextSpellGets } from './playerRules.js';
-import { ruleBoard } from './rules.js';
+import { playerMatches, ruleBoard } from './rules.js';
 import type { CardType, CastWay, Derived, GameObject, GameState, ObjId, PlayerRuleEffect, RuleEffect, Seat, Task, TurnLog, ZoneName } from './state.js';
 import { cameThisTurn, cardOf, findObject, isCommander, isSummoningSick, livingSeats, objectsIn, opponentsOf, readTurnLog, turnLog, zoneList } from './state.js';
 import { costText } from './text/explain.js';
@@ -55,12 +55,6 @@ type CastFrom = Extract<RuleModIR, { k: 'castFrom' }>;
 /** A permission for this card now; as: the permanent type it uses up (RuleModIR castFrom eachType). */
 interface Allowed { rule: CastFrom; src: ObjId; key: string; as?: string }
 const PERMANENT_TYPES: readonly CardType[] = ['artifact', 'battle', 'creature', 'enchantment', 'planeswalker'];
-
-function playerMatches(who: string, controller: Seat, seat: Seat): boolean {
-  if (who === 'you') return controller === seat;
-  if (who === 'eachOpponent') return controller !== seat;
-  return who === 'eachPlayer';
-}
 
 /** Whether a card fits the description of a permission, wherever the card is ("creature spells", "lands"). */
 function fits(state: GameState, f: ObjectFilter, d: Derived, controller: Seat, source: ObjId, lib?: CardLibrary): boolean {
