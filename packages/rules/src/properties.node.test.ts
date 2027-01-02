@@ -5,13 +5,13 @@
 // The default run is small, to keep `npm test` quick: RULES_PROPERTY_RUNS=300 npm test plays
 // that many games of each kind (see also hiddenGames.node.test.ts).
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { GameEvent } from './events.js';
 import type { GameState } from './state.js';
-import { play, playDefaults, replay } from './testing/games.js';
+import { HASH_EVERY, play, playDefaults, replay } from './testing/games.js';
 import type { Game, Property } from './testing/games.js';
 import type { Table } from './testing/harness.js';
 import { BRAWLER, CALM, MEDDLING } from './testing/player.js';
 import { combatDecks, newTable, TEXT_CARDS } from './testing/table.js';
-import { apply } from './engine.js';
 import { describe as describeEvent } from './log.js';
 
 /** Cards of TEXT_CARDS whose text has nothing to do on most boards (no -1/-1 counters to remove, no counters to proliferate, no combat phase to end: CR 725.2g). */
@@ -41,6 +41,35 @@ const games = lazily((): Game[] => [
 ]);
 const failures = (p: Property): string[] => games().flatMap((g) => g.broken[p]);
 const fresh = (g: Game): Table => newTable(g.decks, g.seed);
+
+/** A resolution of a card of TEXT_CARDS, by the card's name, and whether it left the game as it was. */
+interface Resolved { card: string; nothing: boolean }
+interface Again { game: Game; hashes: string[]; resolved: Resolved[]; /** The state in the middle, and how many actions were accepted until then. */ half: { at: number; state: GameState; accepted: number } }
+/** Every game played again from its seed, once: what the tests below read off the second time. */
+const again = lazily((): Again[] => games().map((g) => {
+  const table = fresh(g);
+  const names = Array.from({ length: g.players }, (_, i) => 'P' + i);
+  const resolved: Resolved[] = [];
+  // (The object is gone from the stack once it has resolved: it is named as it was before.)
+  const note = (before: GameState, events: readonly GameEvent[]): void => {
+    for (const e of events) {
+      if (e.e.k !== 'resolve' && e.e.k !== 'noEffect') continue;
+      const card = cardOf(describeEvent(e.e.k === 'resolve' ? before : table.state, table.lib, e, names) ?? '');
+      if (card !== null) resolved.push({ card, nothing: e.e.k === 'noEffect' });
+    }
+  };
+  const at = Math.floor(g.steps.length / 2);
+  const first = replay(table, g.steps, 0, at, 0, note);
+  // (An action never changes the state it is given, so this one stays as it is.)
+  const half = { at, state: table.state, accepted: first.accepted };
+  const second = replay(table, g.steps, at, g.steps.length, first.accepted, note);
+  return { game: g, hashes: [...first.hashes, ...second.hashes], resolved, half };
+}));
+/** "Jade Bolt 1 resolves.": the colour word, the card of TEXT_CARDS, the seat. */
+function cardOf(line: string): string | null {
+  const m = /^(?:P\d+'s |(?:The|An) ability of )?\w+ (\w+) \d+(?: ability)? ?(resolves|changes nothing)/.exec(line);
+  return m && TEXT_CARDS.some(([name]) => name === m[1]) ? (m[1] as string) : null;
+}
 
 /** Room for a long run: a game and its two replays take well under a second. */
 // Generous on purpose: these games take seconds alone and several times that on a busy machine.
@@ -84,30 +113,11 @@ describe('random games through the public API: ' + RUNS * 2 + ' games of up to '
     // TEXT_CARDS), by card: how often it resolved, and how often it left the game as it was
     // (events.ts 'noEffect'). Read from the log lines, where the object is still named.
     const seen = new Map<string, { resolved: number; nothing: number }>();
-    const cardOf = (line: string): string | null => {
-      // "Jade Bolt 1 resolves.": the colour word, the card of TEXT_CARDS, the seat.
-      const m = /^(?:P\d+'s |(?:The|An) ability of )?\w+ (\w+) \d+(?: ability)? ?(resolves|changes nothing)/.exec(line);
-      return m && TEXT_CARDS.some(([name]) => name === m[1]) ? (m[1] as string) : null;
-    };
-    for (const g of games()) {
-      const table = fresh(g);
-      const names = Array.from({ length: g.players }, (_, i) => 'P' + i);
-      for (const step of g.steps) {
-        const r = apply(table.state, table.lib, step.seat, step.action, table.state.v);
-        if (!r.ok) continue;
-        const before = table.state;
-        table.state = r.state;
-        for (const e of r.events) {
-          if (e.e.k !== 'resolve' && e.e.k !== 'noEffect') continue;
-          // The object is gone from the stack once it has resolved: it is named as it was before.
-          const card = cardOf(describeEvent(e.e.k === 'resolve' ? before : r.state, table.lib, e, names) ?? '');
-          if (card === null) continue;
-          const n = seen.get(card) ?? { resolved: 0, nothing: 0 };
-          if (e.e.k === 'resolve') n.resolved += 1;
-          else n.nothing += 1;
-          seen.set(card, n);
-        }
-      }
+    for (const { card, nothing } of again().flatMap((x) => x.resolved)) {
+      const n = seen.get(card) ?? { resolved: 0, nothing: 0 };
+      if (nothing) n.nothing += 1;
+      else n.resolved += 1;
+      seen.set(card, n);
     }
     const report = [...seen].map(([card, n]) => card + ' ' + (n.resolved - n.nothing) + '/' + n.resolved).join(', ');
     // The check is real: many different cards resolved, and most of them did something.
@@ -142,22 +152,20 @@ describe('random games through the public API: ' + RUNS * 2 + ' games of up to '
   });
 
   it('the same seed and the same actions give the same state, hash for hash', () => {
-    for (const g of games()) {
-      const again = replay(fresh(g), g.steps).hashes;
-      expect(again.findIndex((h, i) => h !== g.hashes[i]), 'seed ' + g.seed + ': the first checkpoint where the replay differs').toBe(-1);
-      expect(again.length, 'seed ' + g.seed).toBe(g.hashes.length);
+    for (const { game: g, hashes } of again()) {
+      expect(hashes.findIndex((h, i) => h !== g.hashes[i]), 'seed ' + g.seed + ': the first checkpoint where the replay differs').toBe(-1);
+      expect(hashes.length, 'seed ' + g.seed).toBe(g.hashes.length);
     }
   }, TIMEOUT);
 
   it('a JSON round trip in the middle of a game changes nothing that follows', () => {
-    for (const g of games()) {
-      const half = Math.floor(g.steps.length / 2);
-      const table = fresh(g);
-      const first = replay(table, g.steps, 0, half);
-      table.state = JSON.parse(JSON.stringify(table.state)) as GameState;
-      const all = [...first.hashes, ...replay(table, g.steps, half, g.steps.length, first.accepted).hashes];
-      expect(all.findIndex((h, i) => h !== g.hashes[i]), 'seed ' + g.seed + ': the first checkpoint that differs after a round trip at step ' + half).toBe(-1);
-      expect(all.length, 'seed ' + g.seed).toBe(g.hashes.length);
+    for (const { game: g, half } of again()) {
+      const table: Table = { state: JSON.parse(JSON.stringify(half.state)) as GameState, lib: fresh(g).lib };
+      const { hashes } = replay(table, g.steps, half.at, g.steps.length, half.accepted);
+      // The games' own hashes of the second half: all those after the first half's.
+      const want = g.hashes.slice(g.hashes.length - hashes.length);
+      expect(hashes.findIndex((h, i) => h !== want[i]), 'seed ' + g.seed + ': the first checkpoint that differs after a round trip at step ' + half.at).toBe(-1);
+      expect(hashes.length, 'seed ' + g.seed).toBe(g.hashes.length - Math.floor(half.accepted / HASH_EVERY));
     }
   }, TIMEOUT);
 

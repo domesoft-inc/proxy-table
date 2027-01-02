@@ -1,12 +1,7 @@
 // Invented cards and a small index for the deck editor's tests.
 import type { CardRef, DeckList } from '@proxytable/shared';
 import type { CardIndex, IndexCard } from '../../data/cardIndex.js';
-import { createMemoryStore, type KeyValueStore } from '../../data/kvStore.js';
-import type { FakeElement } from '../../testing/fakeDom.js';
 import { indexCard } from '../../testing/tableKit.js';
-import { ImageCache } from '../cardFace.js';
-import { RulesReader } from './rulesRead.js';
-import { EditorState } from './state.js';
 
 /** Every invented card gets its own collector number, from 101 up, unless it names its printings. */
 let nextNumber = 100;
@@ -90,25 +85,6 @@ export function manualTimers(start = 1000) {
       return pending.size;
     },
   };
-}
-
-/** What a panel is handed, on the fake DOM: a memory store, no pictures, toasts kept in a list. */
-export function makeCtx(index: CardIndex = testIndex(), store: KeyValueStore = createMemoryStore()) {
-  const timers = manualTimers();
-  const state = new EditorState(index, store, timers);
-  const toasts: string[] = [];
-  const downloads: [string, string][] = [];
-  const layer = document.createElement('div');
-  const ctx = {
-    state,
-    images: new ImageCache(async () => null),
-    reader: new RulesReader(index),
-    layer,
-    toast: (text: string) => void toasts.push(text),
-    folderDecks: index,
-    download: async (name: string, text: string) => downloads.push([name, text]) > 0,
-  };
-  return { ctx, state, timers, toasts, downloads, store, layer: layer as unknown as FakeElement };
 }
 
 export const flush = async (): Promise<void> => {

@@ -131,7 +131,9 @@ function createLayout(parts: TableParts): TableFeature {
 
   /** Each battlefield draws its cards as large as its lanes allow, up to the card size setting. */
   const fitCards = (): void => {
-    for (const bf of Array.from(root.querySelectorAll<HTMLElement>('.bf'))) {
+    // Every size is read before anything is written: a write between two reads makes the browser lay
+    // the whole table out again for the second. One battlefield's cards never change another's size.
+    const fits = Array.from(root.querySelectorAll<HTMLElement>('.bf'), (bf) => {
       const small = bf.classList.contains('small');
       const need = (lane: string): LaneNeed => {
         const el = Array.from(bf.children).find((child): child is HTMLElement => (child as HTMLElement).dataset?.lane === lane);
@@ -139,7 +141,9 @@ function createLayout(parts: TableParts): TableFeature {
       };
       const box = { width: bf.clientWidth - BF_PAD * 2, height: bf.clientHeight - BF_PAD * 2 };
       const lanes = { creatures: need('creatures'), others: need('others'), lands: need('lands') };
-      const { width, arrangement, face } = fitBattlefield(lanes, box, small ? layout.oppCard : layout.ownCard, small ? MIN_OPP_CARD : MIN_OWN_CARD, CARD_GAP);
+      return { bf, fit: fitBattlefield(lanes, box, small ? layout.oppCard : layout.ownCard, small ? MIN_OPP_CARD : MIN_OWN_CARD, CARD_GAP) };
+    });
+    for (const { bf, fit: { width, arrangement, face } } of fits) {
       if (bf.dataset.arrangement !== arrangement) bf.dataset.arrangement = arrangement;
       if (bf.dataset.face !== face) bf.dataset.face = face;
       const value = `${width}px`;

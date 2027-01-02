@@ -66,17 +66,19 @@ function table() {
 }
 
 describe('a long rules game', () => {
-  it('keeps no more after forty turns than after twenty, and shows every seat the same working-out', () => {
+  it('keeps no more after twenty-five turns than after fifteen, and shows every seat the same working-out', () => {
     const { room, clock, playTo } = table();
-    playTo(20);
+    playTo(15);
     const early = { state: JSON.stringify(kept(room).rules.game.state).length, objects: Object.keys(kept(room).rules.game.state.objects).length };
-    playTo(40);
+    // By now the events kept are as many as ever will be, so from here on nothing may grow.
+    expect(kept(room).rules.game.state.events).toHaveLength(EVENT_RING);
+    playTo(25);
     const { rules, outbox, logLines } = kept(room);
     expect(rules.game.state.events.length).toBeLessThanOrEqual(EVENT_RING);
-    expect(logLines.length).toBeLessThanOrEqual(500);
+    expect(logLines).toHaveLength(500);
     // The same cards, wherever they are now.
-    expect(Object.keys(rules.game.state.objects).length).toBeLessThanOrEqual(early.objects + 10);
-    expect(JSON.stringify(rules.game.state).length).toBeLessThan(early.state * 1.5);
+    expect(Object.keys(rules.game.state.objects).length).toBeLessThanOrEqual(early.objects + 5);
+    expect(JSON.stringify(rules.game.state).length).toBeLessThan(early.state * 1.25);
     // Nothing waits for somebody who will never fetch it: not for a watcher when there is none, nor for a seat.
     expect(rules.spectatorOut).toEqual([]);
     expect([...outbox.values()].flat()).toEqual([]);

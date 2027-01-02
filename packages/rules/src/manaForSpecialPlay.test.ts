@@ -26,10 +26,20 @@ function pays(words: string, card: CardSpec, ability: RegExp | 'cast', over: { d
   const id = where === 'field' ? t.sc.state.zones.battlefield[1]! : t.sc.id(name);
   t.d.act(0, { t: 'manaAbility', obj: t.sc.id('Test Rock'), ability: 0, choice: null });
   const left = (): number => t.sc.state.players[0]?.pool.length ?? 0;
+  // What cannot be paid is asked for again: once is enough to know.
+  let asked = '';
+  const once: Chooser = (p, at) => {
+    if (p.body.k === 'pay') {
+      const now = JSON.stringify([p.body, at.sc.state.players[0]?.pool]);
+      if (now === asked) throw new Error('asked to pay the same again');
+      asked = now;
+    }
+    return pay(p, at);
+  };
   try {
     if (ability === 'cast') t.d.act(0, { t: 'cast', obj: id, face: over.face ?? 'front' });
     else t.d.act(0, { t: 'activate', obj: id, ability: chars(t.sc.state, t.sc.lib, id).abilities.findIndex((a) => a.ir.kind === 'activated' && ability.test(a.ir.span.text)) });
-    t.settle(pay);
+    t.settle(once);
   } catch { return false; }
   return left() < 2;
 }

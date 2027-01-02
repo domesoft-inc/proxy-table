@@ -184,8 +184,18 @@ export const TEXT_CARDS: readonly (readonly [name: string, type: string, cost: s
   ['Sleeper', 'Creature — Beast', '{3}{P}', '3/3', 'Suspend 2—{P}'],
 ];
 
-/** The text cards of a seat, compiled; names carry the colour word and the seat as the stock deck's do. */
+const compiled = new Map<Seat, readonly CardSpec[]>();
+/**
+ * The text cards of a seat, compiled; names carry the colour word and the seat as the stock deck's do.
+ * Reading them takes a good part of a second and every random game needs them, so each seat's are read once and
+ * frozen: all games share them.
+ */
 export function textCards(seat: Seat): CardSpec[] {
+  let cards = compiled.get(seat);
+  if (!cards) compiled.set(seat, cards = deepFreeze(readTextCards(seat)));
+  return [...cards];
+}
+function readTextCards(seat: Seat): CardSpec[] {
   const c = COLORS[seat % COLORS.length] as (typeof COLORS)[number];
   return TEXT_CARDS.map(([name, type, cost, pt, text]) => {
     const full = c.word + ' ' + name + ' ' + seat;

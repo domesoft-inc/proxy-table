@@ -3,7 +3,8 @@
 // of the game (never as a malformed action).
 import type { FixKind, FixOp } from '@proxytable/rules';
 import { describe, expect, it } from 'vitest';
-import { flush, rulesWorld } from '../../testing/rulesKit.js';
+import { flush } from '../../testing/rulesKit.js';
+import { rulesWorld } from '../../testing/rulesRoomKit.js';
 import { useFakeDom } from '../../testing/tableKit.js';
 import type { ClientMsg } from '@proxytable/shared';
 import { STEPS } from '@proxytable/rules';

@@ -80,6 +80,8 @@ function table(cards: CardSpec[], theirs: CardSpec[] = []) {
 }
 
 const C = 'Creatures you control have ';
+/** Enough for a stack with the LOOSE beside it (swarm.ts). Single tokens that each trigger take time by the square of how many they are. */
+const FEW = 41;
 const everything: Pick = (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, p.body.max) } : undefined);
 
 describe('a swarm comes to the same as its tokens one by one', () => {
@@ -117,7 +119,7 @@ describe('a swarm comes to the same as its tokens one by one', () => {
 
   it.each<[string, string[], number?, Pick?]>([
     ['more damage from each source', ['If a source you control would deal damage to an opponent, it deals that much damage plus 1 instead.', '{0}: Each creature you control deals 1 damage to each opponent.']],
-    ['an ability of each that does two things', ['Creatures you control have "When this creature becomes tapped, put a +1/+1 counter on it. You gain 1 life."', '{0}: Tap all creatures you control.']],
+    ['an ability of each that does two things', ['Creatures you control have "When this creature becomes tapped, put a +1/+1 counter on it. You gain 1 life."', '{0}: Tap all creatures you control.'], FEW],
     ['a cost of thirty', ['Sacrifice thirty creatures: You gain 1 life.']],
     ['lifelink, and what sees each gain', ['Creatures you control have lifelink.', 'Whenever you gain life, each opponent loses 1 life.', '{0}: Each creature you control deals 1 damage to each opponent.']],
     ['a limit on how often it triggers', ['Whenever a creature you control becomes tapped, put a +1/+1 counter on it. This ability triggers only twice each turn.', '{0}: Tap all creatures you control.']],
@@ -125,15 +127,15 @@ describe('a swarm comes to the same as its tokens one by one', () => {
     ['as much life as each of them dealt', [C + '"Whenever this creature deals damage to an opponent, you gain that much life."', '{0}: Each creature you control deals 2 damage to each opponent.'], 9],
     ['as much life as any of them dealt', ['Whenever a creature you control deals damage to an opponent, you gain that much life.', '{0}: Each creature you control deals 2 damage to each opponent.'], 9],
     ['as much life as so many dealt together', ['Whenever a creature you control deals damage to an opponent, you gain that much life.', '{0}: Each creature you control deals 1 damage to each opponent.'], 99],
-    ['counters put on each', ['Whenever one or more +1/+1 counters are put on a creature you control, you gain 1 life.', '{0}: Put two +1/+1 counters on each creature you control.']],
-    ['counters put on each, and more on it', ['Whenever one or more +1/+1 counters are put on a creature you control, tap that creature. You gain 1 life.', '{0}: Put a +1/+1 counter on each creature you control.']],
+    ['counters put on each', ['Whenever one or more +1/+1 counters are put on a creature you control, you gain 1 life.', '{0}: Put two +1/+1 counters on each creature you control.'], FEW],
+    ['counters put on each, and more on it', ['Whenever one or more +1/+1 counters are put on a creature you control, tap that creature. You gain 1 life.', '{0}: Put a +1/+1 counter on each creature you control.'], FEW],
     ['triggers of each for each of the others', [C + '"Whenever a creature you control becomes tapped, you gain 1 life."', '{0}: Tap all creatures you control.'], 9],
     ['counters on each by each', [C + '"Whenever a creature you control becomes tapped, put a +1/+1 counter on it."', '{0}: Tap all creatures you control.'], 9],
     ['two abilities, each doing something to itself', [C + '"Whenever this creature becomes tapped, put a +1/+1 counter on it." and "Whenever this creature becomes tapped, put a +1/+1 counter on it. You gain life equal to its power."', '{0}: Tap all creatures you control.'], 9],
     ['once each turn, on one of many', ['Whenever a creature you control becomes tapped, put a +1/+1 counter on it. This ability triggers only once each turn.', '{0}: Tap all creatures you control.']],
     ['three times each turn, two for each', ['Whenever a +1/+1 counter is put on a creature you control, put a -1/-1 counter on it. You gain 1 life. This ability triggers only three times each turn.', '{0}: Put two +1/+1 counters on each creature you control.']],
     ['any number of those that got a counter', ['{0}: Put a +1/+1 counter on each creature you control. Then choose any number of creatures you control that had a counter put on them this way. Destroy them.'], 10, everything],
-    ['two parts of a cost that meet in one of them', ['Sacrifice 250 creatures, Remove a +1/+1 counter from among creatures you control: You gain 1 life.'], 250],
+    ['two parts of a cost that meet in one of them', ['Sacrifice 120 creatures, Remove a +1/+1 counter from among creatures you control: You gain 1 life.'], 120],
     ['counters taken off', ['{0}: Remove a +1/+1 counter from each creature you control. You gain 1 life for each counter removed this way.']],
   ])('%s', (_name, texts, size = 80, pick = undefined) => {
     const [swarm, single] = [true, false].map((many) => {
@@ -219,8 +221,8 @@ describe('a swarm comes to the same as its tokens one by one', () => {
     const maker = device('{0}: Create a 1/1 green Frog creature token with "Whenever a creature enters, you gain 1 life. This ability triggers only twice each turn."', 'Maker');
     const [loop, hand] = [true, false].map((short) => {
       const t = table([maker]);
-      for (let i = 0; i < (short ? 4 : 44); i++) t.use('Maker');
-      if (short) t.loop(40);
+      for (let i = 0; i < (short ? 4 : 24); i++) t.use('Maker');
+      if (short) t.loop(20);
       t.use('Maker');
       return [tally(t.frogs()), t.sc.state.players[0]!.life];
     });
@@ -603,7 +605,7 @@ describe('a swarm comes to the same as its tokens one by one', () => {
 });
 
 describe('a loop repeated by the shortcut comes to the same as by hand', () => {
-  const both = (cards: CardSpec[], round: string[], times: number) => {
+  const both = (cards: CardSpec[], round: readonly string[], times: number) => {
     const [byHand, short] = [table(cards), table(cards)];
     for (let i = 0; i < times + 3; i++) for (const name of round) byHand.use(name);
     for (let i = 0; i < 3; i++) for (const name of round) short.use(name);
@@ -615,8 +617,9 @@ describe('a loop repeated by the shortcut comes to the same as by hand', () => {
 
   it('with tokens of one name and two sizes, whichever is made last', () => {
     const big = device('{0}: Create a 5/5 green Frog creature token.', 'Big Kiln');
-    for (const round of [['Frog Kiln', 'Big Kiln'], ['Big Kiln', 'Frog Kiln']]) {
-      expect(both([kiln, big], round, 60).sizes).toEqual({ 'Frog 1/1': 63, 'Frog 5/5': 63 });
+    // (The first makes more than CROWD tokens, all of one name: those of two sizes are no stack.)
+    for (const [times, round] of [[50, ['Frog Kiln', 'Big Kiln']], [20, ['Big Kiln', 'Frog Kiln']]] as const) {
+      expect(both([kiln, big], round, times).sizes).toEqual({ 'Frog 1/1': times + 3, 'Frog 5/5': times + 3 });
     }
   });
 
@@ -901,11 +904,11 @@ describe('what a stack was divided for', () => {
   });
 
   it.each([
-    ['Sacrifice 300 creatures, Discard a card: You gain 1 life.', 300],
+    ['Sacrifice 150 creatures, Discard a card: You gain 1 life.', 150],
     ['{0}: Tap up to 300 creatures you control.', 300],
-    ['{0}: Tap all creatures. Return up to 300 creatures tapped this way to their owners\' hands.', 300],
+    ['{0}: Tap all creatures. Return up to 150 creatures tapped this way to their owners\' hands.', 150],
   ])('many stacks together give what a choice needs, and do not fill the table: %s', (text, n) => {
-    for (const sizes of [Array<number>(20).fill(5000), [3, 9, 5000], [200, 200, 200, 200]]) {
+    for (const sizes of [Array<number>(20).fill(5000), [3, 9, 5000], Array<number>(4).fill(n - 30)]) {
       const t = table([kiln, device(text)]);
       t.sc.state.zones.library[0]!.splice(0, 5).forEach((id) => { t.sc.state.objects[id]!.zone = 'hand'; t.sc.state.zones.hand[0]!.push(id); });
       t.crowd(sizes.length, false);

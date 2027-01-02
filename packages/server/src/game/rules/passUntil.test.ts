@@ -37,11 +37,14 @@ function table(seed: number) {
   };
   const go = (): void => say({ t: 'rules', action: defaultMove(view())!, v: view().v });
   const press = (until: Until, v = view().v): void => say({ t: 'rules', action: { t: 'setStops', stops: { ...me().stops!, passUntil: until } }, v });
-  /** Ann's main phase of a turn when everybody has something on the table. */
+  /** Ann's main phase of the first of her turns after turn `after`: from 4 on every computer player has something on the table (she only ever passes). */
   const toMyMain = (after: number): void => {
     for (let i = 0; i < 5000; i++) {
       const { turn } = view();
-      if (mine() && turn.active === 0 && turn.number > after && turn.step === 'main1' && !view().myPrompt) return;
+      if (mine() && turn.active === 0 && turn.number > after && turn.step === 'main1' && !view().myPrompt) {
+        if (after >= 4) expect(new Set(view().battlefield.map((o) => o.controller)).size).toBe(3);
+        return;
+      }
       if (mine()) go();
       else clock.advance(100);
     }
@@ -53,7 +56,7 @@ function table(seed: number) {
 describe('"pass until" against three computer players', () => {
   it.each([1, 2, 3])('until your turn: every halt is for something, and it lasts until the turn comes (seed %i)', (seed) => {
     const t = table(seed);
-    t.toMyMain(8);
+    t.toMyMain(4);
     const from = t.view().turn.number;
     t.press({ k: 'myTurn', turn: from });
     const reasons: string[] = [];
@@ -74,7 +77,7 @@ describe('"pass until" against three computer players', () => {
 
   it('until something happens: stops at a spell, an attack, a question or her turn, never at lands, draws and steps', () => {
     const t = table(1);
-    t.toMyMain(8);
+    t.toMyMain(4);
     const reasons = new Set<string>();
     for (let i = 0; i < 20; i++) {
       t.press({ k: 'change', sinceSeq: 0 });
@@ -114,7 +117,7 @@ describe('"pass until" against three computer players', () => {
 
   it('a late press passes the spell it was pressed at; one from a table long gone is refused', () => {
     const t = table(1);
-    t.toMyMain(8);
+    t.toMyMain(4);
     t.press({ k: 'myTurn', turn: t.view().turn.number });
     // Bounded: the manual clock never lets a test time out by itself.
     for (let i = 0; i < 4000 && t.me().passStop?.k !== 'spell'; i++) {

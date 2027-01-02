@@ -1,7 +1,8 @@
 // The opponents' hands on the real table, drawn from the real game state on the fake DOM.
 import type { PlayerView } from '@proxytable/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { byClass, mountTable, useFakeDom } from '../testing/tableKit.js';
+import { mountTable } from '../testing/mountKit.js';
+import { byClass, useFakeDom } from '../testing/tableKit.js';
 import { setMotionLevel } from './motion.js';
 import { holdHandAnimation } from './opponentHand.js';
 import { opponentsOf } from './viewModel.js';
