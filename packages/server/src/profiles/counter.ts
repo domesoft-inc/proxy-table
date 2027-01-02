@@ -139,7 +139,7 @@ export function countEvents(count: Count, seat: number, events: readonly GameEve
         else stats.lifeLost -= e.delta;
         break;
       case 'counters':
-        if (e.by === seat && e.delta > 0) stats.counters += e.delta;
+        if (e.by === seat && e.delta > 0) stats.counters += e.delta * (e.many ?? 1);
         break;
       case 'attack':
         if (things[e.obj]?.controller === seat) stats.attacks += e.many ?? 1;

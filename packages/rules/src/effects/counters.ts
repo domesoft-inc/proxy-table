@@ -388,6 +388,7 @@ export function gotCounters(run: Run, step: StepOf<'_gotCounters'>): Out {
 export function changeCounters(state: GameState, on: Target, kind: string, delta: number, by?: Seat, source?: ObjId): void {
   if (delta === 0) return;
   let applied = 0;
+  let many = 1;
   if ('player' in on) {
     const p = state.players[on.player];
     if (!p) return;
@@ -404,6 +405,7 @@ export function changeCounters(state: GameState, on: Target, kind: string, delta
   } else {
     const obj = findObject(state, on.obj);
     if (!obj) return;
+    many = howMany(obj);
     const cur = countersOn(obj, kind);
     const next = Math.max(0, cur + delta);
     applied = next - cur;
@@ -417,7 +419,7 @@ export function changeCounters(state: GameState, on: Target, kind: string, delta
     }
   }
   if (applied === 0) return;
-  const event = emit(state, 'public', { k: 'counters', on: clone(on), kind, delta: applied, ...(by === undefined ? {} : { by }) });
+  const event = emit(state, 'public', { k: 'counters', on: clone(on), kind, delta: applied, ...(many > 1 ? { many } : {}), ...(by === undefined ? {} : { by }) });
   if (source !== undefined) event.source = source;
 }
 

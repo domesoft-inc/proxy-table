@@ -152,7 +152,7 @@ export type EventBody =
   | { k: 'tap' | 'untap'; obj: ObjId; /** Tapped by an effect: whose (CR 701.26a). */ by?: Seat }
   /** A permanent phased out, or in again (CR 702.26): no zone change, and nothing triggers on it. */
   | { k: 'phase'; obj: ObjId; out: boolean }
-  | { k: 'counters'; on: Target; kind: string; delta: number;
+  | { k: 'counters'; on: Target; kind: string; delta: number; /** on is a swarm of so many, and each got or lost them. */ many?: number;
       /** The player who put them on or took them off, when a player did (CR 122.1, 122.6); absent for state-based actions, damage and fixes. */
       by?: Seat }
   | { k: 'mana'; seat: Seat; source: ObjId | null; added: string[];

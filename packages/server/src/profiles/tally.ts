@@ -82,7 +82,8 @@ interface Seat {
   behind: number;
   types: string[];
   manaColors: string[];
-  attackers: string[];
+  /** Those that attacked, and how many each stood for. */
+  attackers: Record<string, number>;
   /** Combat damage by each commander to each player: "card>seat". */
   commanders: Record<string, number>;
   firstLost: string;
@@ -93,7 +94,7 @@ const newSeat = (seats: number): Seat => ({
   n: {}, named: {}, cards: {}, turn: newTurn(), versus: Array.from({ length: seats }, noVersus),
   spells: 0, hits: 0, dealt: 0, draws: 0, mana: 0, gained: 0, tokens: 0, creaturesLost: 0, combatTaken: 0, ownTurns: 0, landRun: 0,
   attacksMade: 0, attacksHit: 0, attackedOn: 0, rolls: 0, rolled: 0, hands: 0, turnTime: 0, turnsTimed: 0, behind: 0,
-  types: [], manaColors: [], attackers: [], commanders: {}, firstLost: '',
+  types: [], manaColors: [], attackers: {}, commanders: {}, firstLost: '',
 });
 
 interface Combat {
@@ -644,7 +645,7 @@ export function tallyEvents(t: Tally, events: readonly GameEvent[], byHand = fal
         if (e.delta <= 0) break;
         if ('player' in e.on) {
           if (e.kind === 'poison') add(t.seats[e.on.player]!.n, 'poisonTaken', e.delta);
-        } else if (e.by !== undefined) add(t.seats[e.by]!.n, e.kind === '+1/+1' ? 'plusCounters' : e.kind === 'loyalty' ? 'loyaltyCounters' : 'otherCounters', e.delta);
+        } else if (e.by !== undefined) add(t.seats[e.by]!.n, e.kind === '+1/+1' ? 'plusCounters' : e.kind === 'loyalty' ? 'loyaltyCounters' : 'otherCounters', e.delta * manyOf(e));
         break;
       case 'attach': {
         const o = t.seen[e.obj];
@@ -663,7 +664,7 @@ export function tallyEvents(t: Tally, events: readonly GameEvent[], byHand = fal
         t.combat.attackers[e.obj] = { seat: o.seat, target, blockers: 0, hit: false, ...(e.many === undefined ? {} : { many: e.many }) };
         const many = manyOf(e);
         s.attacksMade += many;
-        note(s.attackers, e.obj);
+        s.attackers[e.obj] = Math.max(s.attackers[e.obj] ?? 0, many);
         s.n.firstAttack ??= round;
         add(s.n, 'powerSent', Math.max(0, o.power) * many);
         named(s, 'strongestAttacker', o.name, o.power);
@@ -931,7 +932,7 @@ export function finalTally(tally: Tally, names: readonly string[], winners: read
       prevented: c('prevented'), untouchedTurns: c('untouchedTurns'), biggestGain: c('biggestGain'), timesGained: c('timesGained'), lifePaid: c('lifePaid'), lifeDrained: c('lifeDrained'),
       highestLife: first('highestLife'), lowestLife: first('lowestLife'), finalLife: life[seat]!, biggestSwing: c('biggestSwing'), poisonTaken: c('poisonTaken'),
 
-      attackTurns: c('attackTurns'), mostAttackers: c('mostAttackers'), differentAttackers: s.attackers.length, unblocked: c('unblocked'), blocked: c('blocked'),
+      attackTurns: c('attackTurns'), mostAttackers: c('mostAttackers'), differentAttackers: Object.values(s.attackers).reduce((a, b) => a + b, 0), unblocked: c('unblocked'), blocked: c('blocked'),
       attackersLost: c('attackersLost'), blockersLost: c('blockersLost'), mostBlockersOnOne: c('mostBlockersOnOne'), timesAttacked: c('timesAttacked'), mostFaced: c('mostFaced'),
       walkerAttacks: c('walkerAttacks'), favoriteTarget: name(favorite), strongestAttacker: top('strongestAttacker'), powerSent: c('powerSent'), firstAttack: first('firstAttack'),
       cleanCombats: c('cleanCombats'), attackSuccess: share(s.attacksHit, s.attacksMade), vehiclesCrewed: c('vehiclesCrewed'),

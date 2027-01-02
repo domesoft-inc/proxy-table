@@ -136,12 +136,13 @@ describe('advanced statistics of a game told by hand', () => {
       t.step('combatDamage').does(...ids.map((src) => ({ k: 'damage', src, to: { player: 1 }, n: stacked ? 4 : 1, combat: true, commander: null, ...(stacked ? { shares: [[1, 4]] } : {}) })));
       t.does(...(stacked ? [{ k: 'life', seat: 0, delta: 4, cause: 'gain', shares: [[1, 4]] }] : ids.map(() => ({ k: 'life', seat: 0, delta: 1, cause: 'gain' }))));
       t.does(...(stacked ? [{ k: 'trigger', obj: 'a', controller: 0, many: 4 }] : ids.map((id) => ({ k: 'trigger', obj: 'a' + id, controller: 0 }))));
+      t.does(...ids.map((obj) => ({ k: 'counters', on: { obj }, kind: '+1/+1', delta: 1, by: 0, ...many })));
       t.next(1);
       const s = t.t.seats[0]!;
-      return { n: s.n, tokens: s.tokens, hits: s.hits, dealt: s.dealt, made: s.attacksMade, hit: s.attacksHit, cards: s.cards, named: s.named, versus: s.versus, taken: t.t.seats[1]!.n };
+      return { n: s.n, tokens: s.tokens, hits: s.hits, dealt: s.dealt, made: s.attacksMade, different: Object.values(s.attackers).reduce((a, b) => a + b, 0), hit: s.attacksHit, cards: s.cards, named: s.named, versus: s.versus, taken: t.t.seats[1]!.n };
     };
     expect(play(true)).toEqual(play(false));
-    expect(play(true)).toMatchObject({ tokens: 4, hits: 4, dealt: 4, made: 4, hit: 4, n: { mostTokens: 4, mostAttackers: 4, triggers: 4, timesGained: 4, biggestGain: 1, unblocked: 4 }, taken: { biggestHitTaken: 1, timesAttacked: 4 } });
+    expect(play(true)).toMatchObject({ tokens: 4, hits: 4, dealt: 4, made: 4, different: 4, hit: 4, n: { mostTokens: 4, mostAttackers: 4, triggers: 4, timesGained: 4, biggestGain: 1, plusCounters: 4, unblocked: 4 }, taken: { biggestHitTaken: 1, timesAttacked: 4 } });
   });
 
   it('counts an attack turn once, each turn', () => {
