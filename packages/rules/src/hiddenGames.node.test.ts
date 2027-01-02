@@ -7,7 +7,7 @@
 // Proven able to fail: with view.ts changed to show every hand, this test names the seed, the
 // action and the card (docs/RULES-ENGINE.md, testing). RULES_PROPERTY_RUNS=300 for a long run.
 import { describe, expect, it } from 'vitest';
-import { play } from './testing/games.js';
+import { play, type Game } from './testing/games.js';
 import { written } from './testing/play.js';
 import { MEDDLING } from './testing/player.js';
 import type { CardSpec } from './testing/scenario.js';
@@ -16,13 +16,16 @@ import { secretDeck } from './testing/table.js';
 const RUNS = Math.max(1, Number(process.env.RULES_PROPERTY_RUNS ?? '') || 2);
 const ACTIONS = 160;
 
+/** The games, played once and read by the first two tests below. */
+let played: Game[] | null = null;
+const games = (): Game[] => (played ??= Array.from({ length: RUNS }, (_, i) => play({ seed: 2000 + i, actions: ACTIONS, player: MEDDLING, secret: true, rawEvents: true })));
+
 describe('no seat is ever shown a card hidden from it', () => {
   it('holds over ' + RUNS + ' random games of up to ' + ACTIONS + ' actions with fixes mixed in', () => {
     const failures: string[] = [];
     let fixes = 0;
     let steps = 0;
-    for (let i = 0; i < RUNS; i++) {
-      const g = play({ seed: 2000 + i, actions: ACTIONS, player: MEDDLING, secret: true });
+    for (const g of games()) {
       failures.push(...g.broken.hidden);
       fixes += (g.kinds.fix ?? 0) - (g.kinds.fixRefused ?? 0);
       steps += g.steps.length;
@@ -37,10 +40,10 @@ describe('no seat is ever shown a card hidden from it', () => {
   // card that is hidden by the time it is sent (returned to a hand, named by a fix). So the scan
   // can fail, and view.eventsFor is what makes it pass above.
   it('the raw events of apply would give hidden ids away; eventsFor is what a seat is sent', () => {
-    const failures: string[] = [];
-    for (let i = 0; i < RUNS; i++) failures.push(...play({ seed: 2000 + i, actions: ACTIONS, player: MEDDLING, secret: true, rawEvents: true }).broken.hidden);
-    expect(failures.length).toBeGreaterThan(0);
-    expect(failures.every((f) => f.includes('is sent an event holding the id of a hidden card'))).toBe(true);
+    const given = games().flatMap((g) => g.raw);
+    expect(given.length).toBeGreaterThan(0);
+    // By an id only: a name in any event a seat may see is a failure of the games themselves (testing/games.ts).
+    expect(games().flatMap((g) => g.broken.hidden)).toStrictEqual([]);
   }, 120_000 + RUNS * 15_000);
 
   // The looks, reveals and searches of effects/looks.ts and effects/cards.ts, cast again and again
