@@ -98,7 +98,8 @@ function settleOwn(steps: readonly unknown[], seen: { exiled: boolean }): unknow
     // ("It" is all of them only right after they were exiled: said later, the line is left by hand below.)
     const far = seen.exiled && !exiles(steps[i - 1]) && OTHERS.test(JSON.stringify(s));
     const out = far ? s : seen.exiled ? ownExile(s) : i > 0 && isRec(steps[i - 1]) && isRec((steps[i - 1] as Record<string, unknown>).pick) ? theOthers(s) : s;
-    if (exiles(s)) seen.exiled = true;
+    // ("Exile the top card of that player's library", face up, is an exile of its own: StepIR impulse.)
+    if (exiles(s) || (isRec(s) && s.op === 'impulse' && !s.faceDown)) seen.exiled = true;
     return out;
   });
 }
