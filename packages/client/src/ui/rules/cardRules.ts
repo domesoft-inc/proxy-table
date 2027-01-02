@@ -248,6 +248,7 @@ export function rulesCardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
   for (const hint of rules.hintsFor(id)) entries.push({ label: hintLabel(hint), action: () => void rules.act(hint.action) });
   const report = reportEntry(ui, id, card);
   if (rules.spectator) return [...entries, ...report, { header: 'Spectators can only watch.' }];
+  if (zone === 'battlefield') entries.push({ label: 'Ping this card', action: () => void ui.send({ t: 'pingCard', iid: id }) });
   entries.push(...report, { separator: true }, { header: 'Fix (everyone sees it in the log)' });
   if (zone === 'battlefield') entries.push({ label: card.tapped ? 'Untap' : 'Tap', action: () => void fix({ op: 'tap', obj: id, tapped: !card.tapped }) });
   const move = (to: 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'command' | 'library', pos: 'top' | 'bottom' = 'top') =>

@@ -1,0 +1,2 @@
+.plate-clock { flex: none; font-size: var(--pt-fs-xs); font-variant-numeric: tabular-nums; opacity: 0.6; white-space: nowrap; }
+.plate-clock.running { opacity: 1; color: var(--pt-gold); font-weight: 700; }

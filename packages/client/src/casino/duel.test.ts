@@ -11,6 +11,7 @@ vi.mock('../progress/profile.js', async (original) => ({
 vi.mock('../net/serverAddress.js', () => ({ findServer: async () => 'ws://table/ws' }));
 vi.mock('./sound.js');
 
+import { randomFleet, shipCells } from '@proxytable/shared';
 import { openBattleship } from './battleship.js';
 import { openDuel } from './duel.js';
 import { useFakeDom } from '../testing/tableKit.js';
@@ -103,3 +104,24 @@ describe('a lost game of Battleship against a friend', () => {
   });
 });
 
+describe('the enemy fleet of a finished friend game', () => {
+  it('lists as sunk only the ships that were sunk', async () => {
+    held.profile = { ...freshProfile(), rolls: 100 };
+    let socket!: { onopen: () => void; onmessage: (event: { data: string }) => void };
+    vi.stubGlobal('WebSocket', class { constructor() { socket = this as never; } send(): void {} close(): void {} });
+    const root = document.createElement('div');
+    document.body.append(root);
+    openBattleship(root, () => {});
+    const page = root as unknown as FakeElement;
+    page.button('Play a friend').click();
+    await settle();
+    socket.onopen();
+    const player = { ready: true, here: true };
+    const theirs = randomFleet(Math.random);
+    const outgoing = shipCells(theirs[0]!).map((cell) => ({ cell, hit: true }));
+    const sea = { turn: 1, mine: randomFleet(Math.random), incoming: [], outgoing, theirs };
+    socket.onmessage({ data: JSON.stringify({ t: 'duelTable', id: 'b4-xyz', seat: 0, match: 1, phase: 'over', wager: 0, winner: 1, players: [{ name: 'Ann', ...player }, { name: 'Bo', ...player }], sea }) });
+    expect(page.textContent.match(/Sunk!/g)).toHaveLength(1);
+    vi.unstubAllGlobals();
+  });
+});

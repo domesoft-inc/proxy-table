@@ -74,6 +74,8 @@ export type ResultState = Settlement['k'];
 /** How long a player waits between two rings of the bell. */
 export const DING_COOLDOWN_MS = 5_000;
 
+const PING_COOLDOWN_MS = 1000;
+
 export class Room {
   /** When each seat last rang somebody's bell. */
   private readonly rungAt = new Map<number, number>();
@@ -108,6 +110,13 @@ export class Room {
   /** Betting before the game. */
   readonly bookie: RoomBookie;
   private readonly now: () => number;
+  private readonly pingedAt = new Map<number, number>();
+  /** The time each seat has taken: banked up to `since`, running for the seats in `on`. */
+  private clock = { ms: [] as number[], on: [] as number[], since: 0, version: 0 };
+  private readonly clockSent = new WeakMap<Peer, number>();
+  private readonly pilesOf = new Map<number, { fanned: string[]; stacked: string[] }>();
+  private pilesVersion = 0;
+  private readonly pilesSent = new WeakMap<Peer, number>();
   /** When the room was created, for the room list. */
   readonly createdAt: number;
   /** The name its host gave it; null: it is called after whoever is host now. */
@@ -662,6 +671,8 @@ export class Room {
     if (zone && !this.bookie.isOpen) this.readied.clear();
     this.grace.sync(this.game.seatStatus(), this.game.started);
     if (this.game.started) this.startedAt ??= this.now();
+    this.syncPlayerClocks();
+    this.prunePiles();
     const info = this.info();
     for (const [seat, peer] of this.peers) {
       if (peer === skip) continue;
@@ -807,6 +818,64 @@ export class Room {
     for (const peer of [...this.peers.values(), ...this.spectators]) peer.send(msg);
   }
 
+  /** A player points at a card on the battlefield: everyone sees which, at most once a second each. */
+  pingCard(from: number, iid: unknown): void {
+    if (typeof iid !== 'string') return;
+    const name = this.game.boardName(iid);
+    const now = this.now();
+    if (name === null || now - (this.pingedAt.get(from) ?? -Infinity) < PING_COOLDOWN_MS) return;
+    this.pingedAt.set(from, now);
+    this.game.note(`${this.seatName(from)} pings ${name}`);
+    const msg: AnyServerMsg = { t: 'cue', cue: 'ping', from, iid };
+    for (const peer of [...this.peers.values(), ...this.spectators]) peer.send(msg);
+    this.broadcast();
+  }
+
+  /** How a player arranged the piles of their battlefield. Ids only: what a card is stays in the views. */
+  piles(seat: number, fanned: unknown, stacked: unknown): void {
+    const ids = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 500 && v.every((id) => typeof id === 'string' && id.length <= 64);
+    if (!ids(fanned) || !ids(stacked)) return;
+    this.pilesOf.set(seat, { fanned: [...fanned], stacked: [...stacked] });
+    this.pilesVersion += 1;
+    this.broadcast();
+  }
+
+  /** Cards that have left the battlefield leave the arrangements, or whoever comes later is sent them. */
+  private prunePiles(): void {
+    const here = (id: string) => this.game.boardName(id) !== null;
+    for (const [seat, { fanned, stacked }] of this.pilesOf) {
+      const kept = { fanned: fanned.filter(here), stacked: stacked.filter(here) };
+      if (kept.fanned.length === fanned.length && kept.stacked.length === stacked.length) continue;
+      this.pilesOf.set(seat, kept);
+      this.pilesVersion += 1;
+    }
+  }
+
+  private sendPiles(peer: Peer): void {
+    if (this.pilesVersion === 0 || this.pilesSent.get(peer) === this.pilesVersion) return;
+    this.pilesSent.set(peer, this.pilesVersion);
+    peer.send({ t: 'piles', seats: [...this.pilesOf].map(([seat, p]) => ({ seat, ...p })) });
+  }
+
+  /** Each seat's time as it stands, what is still running included. */
+  private clockTimes(): number[] {
+    const run = this.now() - this.clock.since;
+    return this.game.seatStatus().map((_, seat) => (this.clock.ms[seat] ?? 0) + (this.clock.on.includes(seat) ? run : 0));
+  }
+
+  /** Banks what has run when the seats being waited on change. Nobody's time runs while nobody is connected. */
+  private syncPlayerClocks(): void {
+    const on = this.connected > 0 ? this.game.onClock() : [];
+    if (on.join() === this.clock.on.join()) return;
+    this.clock = { ms: this.clockTimes(), on, since: this.now(), version: this.clock.version + 1 };
+  }
+
+  private sendClocks(peer: Peer): void {
+    if (this.clock.version === 0 || this.clockSent.get(peer) === this.clock.version) return;
+    this.clockSent.set(peer, this.clock.version);
+    peer.send({ t: 'clocks', ms: this.clockTimes(), running: [...this.clock.on] });
+  }
+
   /** Tells the seat's connection what that seat, and no other, did in the finished game. */
   sendResult(seat: number, peer: Peer): void {
     const settlement = this.settlement;
@@ -830,11 +899,16 @@ export class Room {
    * message costs nobody a full update: the sender gets its error, everyone else nothing.
    */
   sendState(seat: number | null, peer: Peer, info = this.info()): void {
+    // Before they are sent: the one who just arrived may be who starts them running again.
+    this.syncPlayerClocks();
     this.sendIfChanged(peer, info.msg, info.json);
     const scouting = this.bookie.scouting();
     if (scouting) this.sendIfChanged(peer, scouting);
+    this.sendClocks(peer);
     this.sendIfChanged(peer, { t: 'state', view: seat === null ? this.game.spectatorView() : this.game.viewFor(seat) });
     for (const msg of this.game.standing(seat)) this.sendIfChanged(peer, msg);
+    // After the view above: it arranges its cards.
+    this.sendPiles(peer);
     // After the state: bets come back when the zone closes, but not when it closed for the game to start.
     this.bookie.tell(peer);
   }

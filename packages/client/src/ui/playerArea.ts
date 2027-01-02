@@ -8,6 +8,7 @@ import { LIMITS } from '@proxytable/shared';
 import { dropZone, setPile, setStack } from './cards.js';
 import { h, setChildren, setText } from './dom.js';
 import { groupsCards } from './grouping.js';
+import { sharedPilesOf, type SharedPiles } from './sharedPiles.js';
 import { LifePanel } from './lifePanel.js';
 import { numberField, openMenu, type MenuEntry } from './menus.js';
 import { rulesClasses, rulesLabels } from './rules/cardRules.js';
@@ -76,6 +77,9 @@ export class Battlefield {
   private readonly fanned = new Set<string>();
   /** The cards the player stacked by hand. */
   private readonly stacked = new Set<string>();
+  /** Whose battlefield this is, and the arrangement of theirs that was last taken over. */
+  private seat = -1;
+  private taken: SharedPiles | undefined;
   /** Pile, fan and attachment wrappers by unit key: kept across renders so a click on them is never lost. */
   private readonly wrappers = new Map<string, Wrapper>();
 
@@ -106,11 +110,31 @@ export class Battlefield {
       this.stacked.add(iid);
       this.fanned.delete(iid);
     }
-    this.ui().rerender();
+    this.arranged();
   }
 
-  render(cards: readonly CardView[]): void {
+  /** The player arranged their piles: everyone else is shown the same. Another's board stays one's own look. */
+  private arranged(): void {
     const ui = this.ui();
+    ui.rerender();
+    const watching = ui.spectating === true || ui.rules?.spectator === true || ui.pov !== undefined;
+    if (this.mine && !watching) void ui.send({ t: 'piles', fanned: [...this.fanned], stacked: [...this.stacked] });
+  }
+
+  render(cards: readonly CardView[], seat: number): void {
+    const ui = this.ui();
+    const shared = sharedPilesOf(seat);
+    // Theirs replaces what is here when they change it, or when this board becomes another player's.
+    if (shared !== this.taken || seat !== this.seat) {
+      this.seat = seat;
+      this.taken = shared;
+      if (shared) {
+        this.fanned.clear();
+        this.stacked.clear();
+        for (const iid of shared.fanned) this.fanned.add(iid);
+        for (const iid of shared.stacked) this.stacked.add(iid);
+      }
+    }
     const slot: Slot = this.mine ? 'main' : 'opp';
     const facts = factsOf(ui);
     const lanes = arrangeBattlefield(cards, ui.index, facts, this.fanned, groupsCards(), this.stacked);
@@ -138,6 +162,7 @@ export class Battlefield {
     const card = (c: CardView): HTMLElement => {
       const el = ui.card(slot, c, 'battlefield', small);
       setPile(el, null);
+      delete el.dataset.pile;
       this.offerStack(el, c, 1);
       return el;
     };
@@ -163,6 +188,8 @@ export class Battlefield {
     const w = this.wrapper(`pile:${unit.key}`, 'div.bf-pile', live, () => h('button.pile-badge', { type: 'button', onclick: () => this.fan(this.wrappers.get(`pile:${unit.key}`)?.cards ?? [], true) }));
     w.cards = unit.cards;
     const top = card(first);
+    // For whatever looks for a card that is not drawn of its own: a ping.
+    top.dataset.pile = unit.cards.map((c) => c.iid).join(' ');
     setPile(top, { cards: unit.cards, fanOut: () => this.fan(unit.cards, true) });
     this.offerStack(top, first, count);
     w.el.dataset.count = String(count);
@@ -203,7 +230,7 @@ export class Battlefield {
       if (out) this.fanned.add(iid);
       else this.fanned.delete(iid);
     }
-    this.ui().rerender();
+    this.arranged();
   }
 
   /**
@@ -316,7 +343,7 @@ export class OwnArea {
     if (me) this.element.dataset.seat = String(me.seat);
     this.element.classList.toggle('active', me !== undefined && ui.view.turn?.activeSeat === me.seat);
     if (!me) return this.panel.render(me);
-    this.field.render(me.zones.battlefield);
+    this.field.render(me.zones.battlefield, me.seat);
 
     this.piles.library.show(me.libraryCount, []);
     for (const zone of ['graveyard', 'exile'] as const) {
@@ -440,7 +467,7 @@ export class OpponentArea {
     }
     this.counters.replaceChildren(...stats);
 
-    this.field.render(p.zones.battlefield);
+    this.field.render(p.zones.battlefield, p.seat);
 
     this.seat = p.seat;
     for (const { zone, label, button, count } of this.pileButtons) {

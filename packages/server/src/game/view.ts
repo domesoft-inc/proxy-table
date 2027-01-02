@@ -33,6 +33,7 @@ export function viewFor(g: GameState, seat: number): PlayerView {
   const own = g.table.players[seat];
   return {
     seat,
+    ...(g.table.monarch === undefined ? {} : { monarch: g.table.monarch }),
     started: g.table.started,
     turn: g.table.turn ? { ...g.table.turn } : null,
     players,

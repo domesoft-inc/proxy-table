@@ -37,7 +37,7 @@ import { showHidden } from './linked.js';
 import { findDef, hasBack } from './library.js';
 import { newId } from './rng.js';
 import { removeFromStack } from './stack.js';
-import { endThisCombat } from './turn.js';
+import { endThisCombat, offsetTableTurn } from './turn.js';
 import { phaseIn } from './phasing.js';
 import { givePriority } from './priority.js';
 import type {
@@ -491,6 +491,7 @@ function setStep(state: GameState, lib: CardLibrary, seat: Seat, op: FixOf<'setS
     // Extra turns (CR 500.7) were made "after this one", the turn the players are now leaving:
     // the turn stops being an extra one, the turns still waiting are dropped, and the turn order
     // goes on from the player the turn is given to.
+    const before = turn.extra?.after ?? turn.active;
     if (turn.extra) {
       delete turn.extra;
       notes.push('This was an extra turn of ' + seatWord(turn.active) + '; the turn order now goes on from ' + seatWord(op.active) + '.');
@@ -500,6 +501,11 @@ function setStep(state: GameState, lib: CardLibrary, seat: Seat, op: FixOf<'setS
       notes.push('Dropped: the extra ' + (waitingTurns.length === 1 ? 'turn' : 'turns') + ' waiting for ' + waitingTurns.map(seatWord).join(', ')
         + '. To have one played after all, go to that player\'s turn by hand when it should come.');
     }
+    // The count of table turns goes along: to that player's place in this round, or in the next one
+    // when that is the shorter way (from the last player on to the first).
+    const place = (seat: Seat): number => (seat - turn.startingPlayer + state.seats) % state.seats;
+    const moved = place(op.active) - place(before);
+    offsetTableTurn(state, moved < 0 && moved + state.seats < -moved ? moved + state.seats : moved);
     turn.active = op.active;
     // CR 302.6: this is that player's turn now, so what they already control can attack and tap.
     if (state.players[op.active]) countTurn(state, op.active, turn.number);

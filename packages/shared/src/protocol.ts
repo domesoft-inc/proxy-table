@@ -138,6 +138,12 @@ export type ClientMsg =
   | { t: 'die'; sides: number }
   /** Ring another player's bell, to get their attention. */
   | { t: 'ding'; seat: number }
+  /** Point a card on the battlefield out to the table: it flashes on every screen and the log says which. */
+  | { t: 'pingCard'; iid: string }
+  /** How the sender arranged the piles of their own battlefield, for everyone else to see alike. */
+  | { t: 'piles'; fanned: string[]; stacked: string[] }
+  /** The free table's monarch: who wears the crown, or null for nobody. A rules game has its own. */
+  | { t: 'monarch'; seat: number | null }
   /** Announce an attack on another player (active player only). Changes no game state. */
   /**
    * `iid`: the card of yours that is attacking them (free table): it says so until the turn passes,
@@ -295,6 +301,8 @@ export interface TurnInfo {
 }
 
 export interface PlayerView {
+  /** The free table's monarch; left out while there is none. */
+  monarch?: number;
   /** The viewer's seat. */
   seat: number;
   started: boolean;
@@ -480,6 +488,18 @@ export type ServerMsg =
   | { t: 'whisper'; from: string; to: string; text: string; mine?: true }
   /** A player rang another's bell. `why`: only a computer player gives a reason for ringing. */
   | { t: 'cue'; cue: 'ding'; from: number; to: number; why?: 'slow' | 'insult' }
+  /** A player pinged a card on the battlefield. */
+  | { t: 'cue'; cue: 'ping'; from: number; iid: string }
+  /**
+   * The time each seat has had the game waiting on it, in milliseconds, as of when this was sent; the
+   * seats in `running` are still counting. Sent when that changes and to whoever has just come.
+   */
+  | { t: 'clocks'; ms: number[]; running: number[] }
+  /**
+   * The cards each player split out of their piles (`fanned`) or stacked by hand, by iid. Sent when
+   * one changes and to whoever has just come.
+   */
+  | { t: 'piles'; seats: { seat: number; fanned: string[]; stacked: string[] }[] }
   /** A seat's card back. `removed`: the seat was freed before the start, so later seats move down one. */
   | { t: 'seatBack'; seat: number; id: string | null; removed?: true }
   /**

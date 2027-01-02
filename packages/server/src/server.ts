@@ -119,7 +119,7 @@ export const CLOSE_JOIN_TIMEOUT = 4000;
 /** ws drops a socket that sends a frame beyond this many times maxMessageBytes (close code 1009). */
 const HARD_LIMIT_FACTOR = 16;
 /** A client that lets this much pile up unread is dropped instead of buffered forever. */
-const MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
+const MAX_BUFFERED_BYTES = 8 * 1024 * 1024 + LIMITS.maxPlayers * PLAYMAT_LIMITS.maxMessageBytes; // room for a table of moving mats
 const MAX_SEAT_KEY_LENGTH = 100;
 /** The messages that may exceed maxMessageBytes, each up to a limit of its own: one carries a picture, one the data of several cards. */
 const LARGE = ([['playmat', PLAYMAT_LIMITS.maxMessageBytes], ['rulesOutside', RULES_LIMITS.maxOutsideBytes]] as const satisfies readonly (readonly [AnyClientMsg['t'], number])[])
@@ -134,6 +134,9 @@ const CLIENT_TYPES: Record<AnyClientMsg['t'], true> = {
   point: true,
   mirror: true,
   ding: true,
+  pingCard: true,
+  piles: true,
+  monarch: true,
   pov: true,
   rooms: true,
   deck: true,
@@ -219,6 +222,9 @@ class Conn implements Peer {
   /** Asked for the room list (`rooms`): it is sent every change of it while in no room. */
   listening = false;
 
+  /** Bytes still waiting to go out at the last heartbeat. */
+  unsent = 0;
+
   constructor(
     readonly ws: WebSocket,
     readonly bucket: TokenBucket,
@@ -286,7 +292,7 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
       ? createAssetHandler(opts.staticAssets)
       : notFound;
   const httpServer = http.createServer(webClient);
-  const wss = new WebSocketServer({ server: httpServer, maxPayload: Math.max(maxMessageBytes * HARD_LIMIT_FACTOR, ...LARGE.map((l) => l.max)) });
+  const wss = new WebSocketServer({ server: httpServer, maxPayload: Math.max(maxMessageBytes * HARD_LIMIT_FACTOR, ...LARGE.map((l) => l.max + maxMessageBytes)) });
   wss.on('error', () => {}); // listen failures reach the caller through httpServer below
   const conns = new Set<Conn>();
   const pool = new PoolHall<TimerId>(timers);
@@ -679,6 +685,10 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     ws.on('pong', () => {
       conn.alive = true;
     });
+    // So can the answer: bytes of a large message still arriving count too.
+    req.socket.on('data', () => {
+      conn.alive = true;
+    });
     ws.on('message', (data, isBinary) => {
       try {
         onMessage(conn, data, isBinary);
@@ -707,7 +717,11 @@ export async function startServer(opts: ServerOptions): Promise<RunningServer> {
     pingIntervalMs > 0
       ? timers.setInterval(() => {
           for (const conn of conns) {
-            if (!conn.alive) {
+            // A ping can wait behind a large playmat: a line still taking it is not a dead one.
+            const unsent = conn.ws.bufferedAmount;
+            const draining = unsent < conn.unsent;
+            conn.unsent = unsent;
+            if (!conn.alive && !draining) {
               conn.ws.terminate();
               continue;
             }

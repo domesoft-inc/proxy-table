@@ -629,6 +629,9 @@ nobody hosting.
 - **Start:** 7 cards each, a random first player, and the starting life chosen in the waiting room.
 - **Mulligan:** the button above your hand. You draw 7 new cards, then drag as many cards as you have
   mulligans onto your library to put them on the bottom.
+- **Turn number:** the bar at the bottom right counts turns of the whole table: **Turn 2** begins when
+  everyone has had one turn. Hold the mouse over it to see the number of turns for everybody, which is
+  what the log counts.
 - **Turns:** the active player clicks the phase names or **Next**, and **Pass turn** to finish. The next
   player's cards untap and they draw, unless that was turned off in the settings.
 - **Play a card:** drag it from your hand to the battlefield, or double-click it.
@@ -679,7 +682,7 @@ nobody hosting.
 - Battlefields are sorted into rows: creatures in front, other permanents, lands at the back. Identical
   cards share one **pile** with a number (**×3**); click the number to spread them out, Shift-click the
   pile to tap or untap all of them, or right-click for **Tap all**. Hold the pointer over the number for a
-  reminder. To break one pile up, right-click it and choose **Split into single cards**. Copies with
+  reminder. To break one pile up, right-click it and choose **Split into single cards**. How you split or stack your own cards is what the other players and watchers see too. Copies with
   the same counters that are tapped alike can be stacked by hand: right-click one and choose **Stack all
   identical copies**. Tokens of one name share a pile whatever their art. To never have piles, untick **Stack identical cards into one pile** under **Settings**, **Gameplay**.
 - **Several cards at once:** hold **Ctrl** and click each card (a click on a pile takes all of it). Then
@@ -714,7 +717,10 @@ nobody hosting.
 - There is quiet music on the home screen and in the deck editor, and a lighter tune while you wait
   in a room for the game to start. In a game it plays one of eight songs,
   and everyone in the room hears the same one, watchers too (a game against the computer picks its own
-  at random). It starts calm and grows more dramatic when there are attacks, big hits or lots of cards heading to graveyards and exile, then settles again. A heartbeat
+  at random). It starts calm and grows more dramatic as cards hit the table and there are attacks,
+  hits and cards heading to graveyards and exile, then settles again over about one round of the table.
+  It stays tense once a player is down to half the starting life or the game reaches its seventh turn,
+  and stays in battle once a player is down to a quarter. A heartbeat
   joins at 5 life or less (or when poison or commander damage is nearly fatal), and at 0 or less, while
   you are still in the game, the music turns heavenly. If you are watching, you hear what the player you
   are watching hears. It may start only after your first click. **Music** in **Settings** > **Display and Sound** has its own volume and
@@ -1023,7 +1029,11 @@ The gear button (**Settings**) has three tabs:
     tapping, untapping and highlights move) or **Off**. If your computer is set to reduce motion, it
     starts at Off. The app remembers your choice.
   - **Layout:** fold the side panel away, and **Reset layout**.
-  - **Playmat:** pick a built-in mat or use your own picture.
+  - **Playmat:** pick a built-in mat or use your own picture. It can be a moving one: a GIF or an
+    animated WebP of up to 4 MB, no more than 1080 pixels wide or tall. A still picture can be any
+    size up to 20 MB, because it is shrunk for you; a moving one is sent to the others as it is, so it
+    may take a few seconds to show up for them. With **Motion** set to **Minimal** or **Off** you see
+    one still frame.
 - **Display and Sound:** **Fill the screen** (press Esc to come back), the volumes, and your own sound
   files. The sounds include **Your turn starts** and, in a rules game, a softer chime for **The table
   needs you on another turn** (when the game waits on you during someone else's turn).
@@ -1031,6 +1041,15 @@ The gear button (**Settings**) has three tabs:
 - **Ring a bell:** the 🔔 on another player's name plate chimes for them and flashes their plate, to get
   their attention. A message says who rang. You can ring once every five seconds. Watchers cannot ring.
   A rude, mean or evil computer player rings yours over and over, and the notice says which one and why (you are slow, or you insulted it). Ring a computer player's bell and it answers in the chat; turning **Bot chat** off stops it.
+- **Ping a card:** right-click any card on the battlefield, yours or anyone's, and choose **Ping this
+  card**. It chimes and flashes on everyone's screen for a few seconds and the log says which card it was.
+- **Time taken:** beside each name, ⏱ counts how long the game has been waiting on that player: at the
+  free table during their turn, in a rules game whenever they have something to decide. It stops while
+  nobody is connected.
+- **The monarch (free table):** the small crown beside a name makes that player the monarch, and takes
+  the crown from whoever had it. Click the lit crown to take it off. Each takes two
+  clicks, so that a stray one does nothing: the first asks **Sure?**. Everyone sees the crowning, and a
+  stolen crown flies to its new owner. The free table does not draw the monarch's card for you.
 - **Big plays:** when someone else puts a card onto the battlefield (or, in a rules game, casts a
   spell), it is shown large for a moment. Lands, tokens and face-down cards are left out. Turn it off
   under **Settings, Display and Sound, Big plays**.
@@ -1050,7 +1069,7 @@ Drag the borders between panels to resize them. Opponents' hands show as card ba
 **Attack** tells an opponent you are attacking them.
 Command Tower and similar cards count your commander's colours. A token you send to exile plays the exile
 sound. Your playmat picture is held by the host only while someone in the room is connected: your app
-sends it again each time you join. Each room may hold about 1.4 MB of playmat pictures.
+sends it again each time you join. Each room may hold about 22 MB of playmat pictures.
 
 ## Known issues
 
@@ -1107,7 +1126,7 @@ says so if that folder has no `index.html`. Files whose names start with a dot, 
 that folder, are not served.
 
 Two limits have no setting here yet: the 5 minutes for a one-player game, and how much of the 64 MB
-allowance for playmat pictures one room may use (about 1.4 MB).
+allowance for playmat pictures one room may use (about 22 MB).
 
 An unexpected error is written in the window and the program keeps running, so games are not lost. If a
 game then misbehaves, close the window and start again.
