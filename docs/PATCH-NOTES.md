@@ -16,6 +16,7 @@ The app shows these to players after an update. Add a note with one command, not
 
 - **Casino skill games:** A round now costs what Bronze pays: 30 Pizza Rolls, or 60 for a race. After a Platinum chest, that game gives no other for 6 hours.
 - **Library in the log:** At the free table the log says when a library is rearranged, and when a search ends without a shuffle. It never names a card.
+- **Crowds of tokens:** Making or losing hundreds of tokens at once takes the game much less time to work out.
 
 ### Fixed
 
