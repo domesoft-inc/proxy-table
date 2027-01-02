@@ -65,6 +65,16 @@ describe('what it notices', () => {
   });
 });
 
+describe('a stack of tokens', () => {
+  it('is as many as it stands for, made or swept away', () => {
+    const view = { battlefield: [], players: [0, 1].map((seat) => ({ seat, life: 20, status: 'playing' })) } as unknown as SeatView;
+    const lost = (controller: Seat, many?: number) => ({ e: { k: 'zone', old: 'o' + controller, new: null, from: 'battlefield', to: 'graveyard', cause: 'destroy', seat: controller, card: null, lki: { name: 'Frog', controller, types: ['creature'], manaValue: 0, commander: false, kind: 'token', many } } });
+    const told = (events: object[]) => new Booth(2).feed(events as unknown as GameEvent[], view).map((m) => [m.kind, m.a, m.n]);
+    expect(told([{ e: { k: 'created', obj: 'x', zone: 'battlefield', controller: 1, many: 1000 } }])).toEqual([['tokens', 1, 1000]]);
+    expect(told([lost(0, 1000), lost(1)])).toEqual([['wipe', undefined, 1001]]);
+  });
+});
+
 describe('who did it', () => {
   // Hand-made tables, with only what the booth looks at.
   const thing = (id: string, controller: Seat) => ({ id, controller, kind: 'card', def: { name: id + ' Ox' }, rules: { types: ['Creature'], commander: false, token: false, pt: [2, 2] } });

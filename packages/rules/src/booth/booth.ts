@@ -7,7 +7,7 @@
 // say them: play never waits for the booth.
 import type { SeatView } from '../contracts.js';
 import type { GameEvent } from '../events.js';
-import type { CardKey, ObjId, Seat } from '../state.js';
+import { howMany, type CardKey, type ObjId, type Seat } from '../state.js';
 import { CALLS, ROASTS, type Voice } from './lines.js';
 
 export type Kind =
@@ -27,7 +27,7 @@ export interface BoothOptions { dice(): number; names: readonly string[]; clean?
 
 interface Thing { name: string; controller: Seat; types: readonly string[]; mv: number; commander: boolean; token: boolean; card?: CardKey | null }
 /** Something that left the table. `fought`: in combat, so nobody's doing in particular. */
-interface Gone { thing: Thing; by: Thing | null; fought: boolean }
+interface Gone { thing: Thing; by: Thing | null; fought: boolean; /** How many: a stack of tokens is as many as it stands for (swarm.ts). */ many: number }
 const HOW_MANY = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'];
 const ORDINAL = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 
@@ -94,7 +94,7 @@ export class Booth {
           if (e.from === 'battlefield' && e.to !== 'battlefield' && e.cause !== 'sacrifice' && e.cause !== 'fix' && view.players[l.controller]?.status === 'playing') {
             // What dies of damage dies by the rules, with no source of its own: the damage has one.
             const wound = ev.source === undefined ? hurt.get(e.old) : undefined;
-            gone.push({ thing, by: ev.source ? this.things.get(ev.source) ?? null : wound && !wound.combat ? wound.by : null, fought: wound?.combat === true });
+            gone.push({ thing, by: ev.source ? this.things.get(ev.source) ?? null : wound && !wound.combat ? wound.by : null, fought: wound?.combat === true, many: howMany(l) });
           }
           break;
         }
@@ -129,7 +129,7 @@ export class Booth {
           if (t?.name) say({ kind: 'countered', heat: 6 + Math.min(2, t.mv / 4), v: t.controller, c: spoken(t.name, t.commander), key: e.obj });
           break;
         }
-        case 'created': made.set(e.controller, (made.get(e.controller) ?? 0) + 1); break;
+        case 'created': made.set(e.controller, (made.get(e.controller) ?? 0) + howMany(e)); break;
         case 'draw': if (e.n >= 3) say({ kind: 'draw', heat: Math.min(6, e.n), a: e.seat, n: e.n }); break;
         case 'life':
           if (e.delta < 0 && e.cause !== 'damage') this.blame(this.lastKiller, e.seat, e.cause === 'loss' && ev.source ? this.things.get(ev.source)?.controller : undefined);
@@ -194,10 +194,11 @@ export class Booth {
   private graves(gone: Gone[], say: (m: Omit<Moment, 'turn'>) => void): void {
     const real = gone.filter((g) => g.thing.name && !g.thing.token);
     const by = gone.find((g) => g.by)?.by ?? null;
-    if (gone.length >= 4 && new Set(gone.map((g) => g.thing.controller)).size >= 2) {
+    const many = gone.reduce((n, g) => n + g.many, 0);
+    if (many >= 4 && new Set(gone.map((g) => g.thing.controller)).size >= 2) {
       // A big fight is no board wipe.
       if (by || !gone.some((g) => g.fought)) {
-        say({ kind: 'wipe', heat: 10, n: gone.length, ...(by?.name ? { a: by.controller, k: spoken(by.name, by.commander) } : {}) });
+        say({ kind: 'wipe', heat: 10, n: many, ...(by?.name ? { a: by.controller, k: spoken(by.name, by.commander) } : {}) });
         return;
       }
     }
