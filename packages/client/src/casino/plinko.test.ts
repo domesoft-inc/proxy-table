@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { freshProfile, type Profile, type ProfileAction } from '@proxytable/shared';
 
-const held = vi.hoisted(() => ({ profile: undefined as unknown as Profile, pays: 0, drops: 0 }));
+const held = vi.hoisted(() => ({ profile: undefined as unknown as Profile, pays: 0, drops: 0, asked: 0 }));
 vi.mock('../progress/profile.js', async (original) => ({
   ...await original(),
   profile: () => held.profile,
   act: async (action: ProfileAction) => {
     const bet = action.k === 'plinko' ? action.bet : 0;
+    held.asked += 1;
     if (held.profile.rolls < bet) return { ok: false, reason: 'Not enough Pizza Rolls for that bet.' };
     held.drops += 1;
     held.profile.rolls += held.pays - bet;
@@ -29,6 +30,7 @@ function open(rolls: number, pays: number) {
   held.profile = { ...freshProfile(), rolls };
   held.pays = pays;
   held.drops = 0;
+  held.asked = 0;
   const root = document.createElement('div');
   document.body.append(root);
   openPlinko(root, () => {});
@@ -48,6 +50,15 @@ describe('plinko', () => {
     await t.press('cs-drop');
     expect(held.drops).toBe(1);
     expect(t.page.textContent).toContain('Not enough Pizza Rolls');
+    t.root.replaceChildren();
+    setMotionLevel(null);
+  });
+
+  it('leaves it to the saved profile whether an empty purse is really empty', async () => {
+    setMotionLevel('full');
+    const t = open(0, 35);
+    await t.press('cs-drop');
+    expect(held.asked).toBe(1);
     t.root.replaceChildren();
     setMotionLevel(null);
   });

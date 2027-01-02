@@ -1,5 +1,6 @@
 // Pinging a card, the monarch of a free table, and the time each player has taken.
 import { describe, expect, it } from 'vitest';
+import { RulesRoom } from './game/rules/host.js';
 import { lastView, rulesCards, rulesDeck, rulesRegistry } from './game/rules/testkit.js';
 import type { Room } from './rooms.js';
 import { handleSeated } from './seated.js';
@@ -130,6 +131,19 @@ describe('pinging a card in a rules game', () => {
     say(room, bob, { t: 'pingCard', iid: onField.id });
     for (const p of seats) expect(all(p, 'cue').filter((m) => m.cue === 'ping')).toEqual([{ t: 'cue', cue: 'ping', from: 1, iid: onField.id }]);
     expect(JSON.stringify(ann.got.slice(-4))).toContain(`Bob pings ${card.def!.name}`);
+  });
+});
+
+describe('the name a pinged card goes by in a rules game', () => {
+  it('is that of what a copy copies, and is not told of a face-down card', () => {
+    const battlefield = [
+      { id: 'a', faceDown: false, def: { name: 'Test Shifter' }, rules: { name: 'Test Bear', copy: true } },
+      { id: 'b', faceDown: false, def: { name: 'Test One // Test Two' }, rules: { name: 'Test One' } },
+      { id: 'c', faceDown: true, def: null, rules: { name: '', copy: true } },
+    ];
+    const room = { game: {}, viewMsg: () => ({ view: { battlefield } }) };
+    const named = (id: string) => RulesRoom.prototype.boardName.call(room as never, id);
+    expect(['a', 'b', 'c', 'd'].map(named)).toEqual(['Test Bear', 'Test One // Test Two', 'a face-down card', null]);
   });
 });
 

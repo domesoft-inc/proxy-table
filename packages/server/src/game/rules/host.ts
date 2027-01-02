@@ -645,7 +645,10 @@ export class RulesRoom implements RulesHost {
   boardName(id: string): string | null {
     if (!this.game) return null;
     const card = this.viewMsg(null).view.battlefield.find((o) => o.id === id);
-    return card ? (card.def?.name ?? 'a face-down card') : null;
+    if (!card) return null;
+    // A copy goes by the name of what it copies, as on the table (CR 707.2).
+    if (card.def && !card.faceDown && card.rules?.copy && card.rules.name) return card.rules.name;
+    return card.def?.name ?? 'a face-down card';
   }
 
   /** The seat's chosen deck as the challenge board sees it; null without one. */

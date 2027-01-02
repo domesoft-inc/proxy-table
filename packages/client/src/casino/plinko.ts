@@ -143,8 +143,10 @@ export function openPlinko(root: HTMLElement, onClose: () => void, machine?: Mac
 
   async function release(bet: number): Promise<void> {
     // The profile has already paid for the balls still falling, which the player has not seen yet.
+    // Too little even with those: act looks at the saved profile first, which another window may have added to.
+    const { rolls } = profile();
     const unseen = balls.reduce((sum, b) => sum + b.result.win, 0);
-    const came = profile().rolls - unseen < bet ? { reason: 'Not enough Pizza Rolls for that bet.' } : await act({ k: 'plinko', bet });
+    const came = rolls >= bet && rolls - unseen < bet ? { reason: 'Not enough Pizza Rolls for that bet.' } : await act({ k: 'plinko', bet });
     waiting -= 1;
     if (room.closed) return;
     const result = 'drop' in came ? came.drop : undefined;
