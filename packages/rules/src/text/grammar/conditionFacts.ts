@@ -82,6 +82,8 @@ export const factConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "an opponent was dealt combat damage by a legendary creature this turn" (CR 510.2): of any one of them; what dealt it as it was then.
   map(seq(alt(lit('an opponent was dealt combat damage'), lit('an opponent has been dealt combat damage')), opt(seq(lit('by'), word('a', 'an'), things)), thisTurn), ([, by]): ConditionIR | null =>
     (by?.[2].plural ? null : { c: 'forPlayer', who: 'anOpponent', cond: { c: 'turnFact', fact: { k: 'wasDealtBy', by: [by?.[2].f ?? {}], combat: true } } })),
+  // "An opponent has been dealt noncombat damage this turn" (CR 120.2b).
+  map(seq(alt(lit('an opponent was dealt noncombat damage'), lit('an opponent has been dealt noncombat damage')), thisTurn), (): ConditionIR => compare({ happened: 'noncombatTaken', who: 'opponents' }, '>=', 1)),
   // "~ or another artifact entered the battlefield under your control this turn" (CR 400.7, 603.6a).
   map(seq(lit('~ or another'), things, word('entered'), opt(lit('the battlefield')), lit('under your control'), thisTurn), ([, f]): ConditionIR | null =>
     (f.plural ? null : { c: 'any', conds: [compare({ turned: 'entered', filter: { nameIsSelf: true }, who: 'you' }, '>=', 1), compare({ turned: 'entered', filter: sortFilter({ ...f.f, other: true }), who: 'you' }, '>=', 1)] })),

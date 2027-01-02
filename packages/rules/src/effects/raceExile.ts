@@ -3,23 +3,28 @@
 // each player of which an opponent takes one out (CR 608.2d-e, 701.20a).
 import { makePrompt } from '../agenda.js';
 import { allChars, chars } from '../characteristics.js';
-import type { StepIR } from '../ir.js';
 import { matchBody } from '../layers.js';
 import type { Answer } from '../prompts.js';
-import type { ObjId } from '../state.js';
-import { apnapOrder, findObject, getObject, zoneList } from '../state.js';
+import type { ObjId, Seat } from '../state.js';
+import { apnapOrder, findObject, getObject, isPlaying, zoneList } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
 import { askFor, chosenOf, filterEnv, players, showTo, topOf } from './context.js';
 import { moveNoted, setAside } from './results.js';
 
+/** One of the two: whose card, which one (none in an empty library), and its mana value as it was revealed. */
+type Shown = { seat: Seat; id: ObjId | null; mv: number };
+
 export function revealSwap(run: Run, step: StepOf<'revealSwap'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
-  const other = players(run, step.who, step.whoRef)[0];
-  if (other === undefined) return 'next';
   if (!answers) {
-    const tops = [run.you, other].map((seat) => topOf(state, seat, 1)[0] ?? null);
-    const shown = tops.filter((id): id is ObjId => id !== null);
-    memo.scr = tops;
+    const named = players(run, step.who, step.whoRef);
+    const [first, other] = step.both ? named : [run.you, named[0]];
+    // (One of two targets may be illegal by now: the other still reveals a card, CR 608.2b.)
+    if (first === undefined || (other === undefined && !step.both)) return 'next';
+    // Whose card is whose is kept with them: one of the two may leave the game while everyone looks.
+    const both = [first, other].flatMap((seat): Shown[] => { const id = seat === undefined ? undefined : topOf(state, seat, 1)[0]; return seat === undefined ? [] : [{ seat, id: id ?? null, mv: id === undefined ? 0 : chars(state, lib, id).manaValue }]; });
+    const shown = both.flatMap((x) => (x.id === null ? [] : [x.id]));
+    memo.scr = { both } as unknown as typeof memo.scr;
     if (shown.length === 0) return 'next';
     showTo(state, shown, 'all');
     return askFor(run, makePrompt(state, {
@@ -29,11 +34,14 @@ export function revealSwap(run: Run, step: StepOf<'revealSwap'>, answers: Answer
     }));
   }
   // A card a correction took off the library meanwhile is no longer one of the two.
-  const [mine, theirs] = (Array.isArray(memo.scr) ? memo.scr as (ObjId | null)[] : []).map((id) => (id !== null && findObject(state, id)?.zone === 'library' ? id : null));
-  const value = (id: ObjId | null | undefined): number => (id ? chars(state, lib, id).manaValue : 0);
-  const loses = (n: number, of: Pick<StepOf<'revealSwap'>, 'who' | 'whoRef'>): StepIR[] => (n > 0 ? [{ op: 'loseLife', ...of, n }] : []);
-  memo.them = [mine, theirs].filter((id): id is ObjId => !!id);
-  return [...loses(value(theirs), { who: 'you' }), ...loses(value(mine), { who: step.who, ...(step.whoRef ? { whoRef: step.whoRef } : {}) }), { op: 'move', what: { t: 'it' }, to: 'hand' }];
+  const both = (memo.scr as unknown as { both?: Shown[] } | null)?.both ?? [];
+  const there = (x: Shown): ObjId[] => (x.id !== null && findObject(state, x.id)?.zone === 'library' ? [x.id] : []);
+  // The card of a player who has left the game went with them: what it was worth is still known (CR 608.2h).
+  const value = (x: Shown | undefined): number => (x === undefined ? 0 : !isPlaying(state, x.seat) ? x.mv : there(x).reduce((n, id) => n + chars(state, lib, id).manaValue, 0));
+  memo.them = both.flatMap(there);
+  // (Both lose it at the same time, CR 608.2f.)
+  const of = both.map((x, i) => ({ seat: x.seat, n: value(both[1 - i]) })).filter((x) => x.n > 0 && isPlaying(state, x.seat));
+  return [...(of.length > 0 ? [{ op: '_lives' as const, up: false, of }] : []), { op: 'move', what: { t: 'it' }, to: 'hand' }];
 }
 
 export function exileEach(run: Run, step: StepOf<'exileEach'>, answers: Answer[] | null): Out {

@@ -276,7 +276,9 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^(Whenever an? [^,.\n]*\ban opponent controls (?:enters(?: untapped)?|dies), )they may\b/gm, '$1its controller may'],
   [/^(At the beginning of (?:combat on )?each opponent's (?:turn|upkeep|end step), (?:if you're the monarch, )?)(?:they|that opponent) may\b/gm, '$1that player may'],
   [/^(At the beginning of combat on each opponent's turn, [^\n]*\bmay pay \{X\}, where X is the number of cards in )their hand\b/gm, "$1that player's hand"],
-  [/^(At the beginning of combat on each opponent's turn, (?:if you're the monarch, )?that player may [^.\n]*\. If )(?:the player doesn't|they don't), (?:they|creatures they control) (can't attack (?:you|[A-Z][a-z]+ you control) this (?:turn|combat)\.)$/gm, "$1that player doesn't, creatures that player controls $2"],
+  [/^(At the beginning of combat on each opponent's turn, (?:if you're the monarch, )?that player may [^.\n]*\. If )(?:the player doesn't|they don't), (?:they|creatures they control) (can't attack (?:you|(?:you or )?planeswalkers you control|[A-Z][a-z]+ you control) this (?:turn|combat)\.)$/gm, "$1that player doesn't, creatures that player controls $2"],
+  // The same said outright, or after what that player did.
+  [/^(At the beginning of (?:combat on )?each (?:opponent|player)'s (?:turn|upkeep|end step), (?:that player [^.\n]*\. )?[Cc]reatures )they control (?=can't attack )/gm, '$1that player controls '],
   [/\breturn that card under your control (with an? [a-z]+ counter on it)(?=\.)/g, 'return that card to the battlefield under your control $1'],
   // Of the spell the trigger is about and the card just revealed (grammar/aside.ts ifCheap).
   [/^(Whenever (?:you|an opponent|a player) casts? [^\n]*\bYou may cast it without paying its mana cost if )it's a spell with lesser mana value(?=\.)/gm, '$1its mana value is less than that of the spell just cast'],

@@ -14,7 +14,8 @@ import { forThisTurn } from './duration.js';
 type Impulse = Extract<StepIR, { op: 'impulse' }>;
 
 const those = alt(lit('those exiled cards'),  lit('the exiled (card|cards)'), lit('those cards'), lit('that card'), lit('(the|those) cards exiled this way'), lit('cards exiled this way'), word('it', 'them'));
-const dur: P<Impulse['dur']> = alt<P<Impulse['dur']>[]>(
+/** How long what was exiled may be played. */
+export const exiledFor: P<Impulse['dur']> = alt<P<Impulse['dur']>[]>(
   forThisTurn,
   map(lit('until the end of your next turn'), () => 'untilEndOfYourNextTurn' as const),
   map(lit('until your next turn'), () => 'untilYourNextTurn' as const),
@@ -50,8 +51,8 @@ const attackTurns: P<NonNullable<Impulse['attackTurns']>> = map(seq(lit('during 
   map(seq(amount, lit('or more'), filterPhrase), ([n, , f]) => (typeof n === 'number' ? { with: f.f, n } : null)),
 )), ([, k]) => k);
 const leave: P<Pick<Impulse, 'nextTurn' | 'attackTurns' | 'dur' | 'castOnly' | 'anyMana' | 'only' | 'uses' | 'free'>> = map(seq(alt(
-  map(seq(dur, opt(punct(',')), lit('you may'), verb), ([d, , , v]) => ({ dur: d, ...v })),
-  map(seq(lit('you may'), verb, dur), ([, v, d]) => ({ dur: d, ...v })),
+  map(seq(exiledFor, opt(punct(',')), lit('you may'), verb), ([d, , , v]) => ({ dur: d, ...v })),
+  map(seq(lit('you may'), verb, exiledFor), ([, v, d]) => ({ dur: d, ...v })),
   map(seq(lit('during your next turn'), punct(','), lit('you may'), verb), ([, , , v]) => ({ dur: 'untilEndOfYourNextTurn' as const, nextTurn: true as const, ...v })),
   map(seq(attackTurns, punct(','), lit('you may'), verb), ([k, , , v]) => ({ dur: 'permanent' as const, attackTurns: k, ...v })),
 ), opt(lit('without paying (their|its) mana (costs|cost)')), opt(anyMana)), ([said, free, any]) =>

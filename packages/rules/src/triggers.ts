@@ -25,7 +25,7 @@ import { castHow } from './foretell.js';
 import { ask, makePrompt, pushTask, takeAnswer, takeAnswers } from './agenda.js';
 import { nextAim, opponentAims, takeAim } from './aims.js';
 import type { FilterEnv } from './filterMore.js';
-import { countersOf, hasMore, matchesMore, mostOfOpponent, statFor } from './filterMore.js';
+import { countersAmong, countersOf, hasMore, matchesMore, mostOfOpponent, statFor } from './filterMore.js';
 import { announceTargets, effectSteps, enoughModes, markDeadModes, modalMax, modeTexts, namedReqs, spokenPlayer, suggestedModes, targetCandidates } from './casting.js';
 import * as characteristics from './characteristics.js';
 import { namedWords } from './ownWords.js';
@@ -279,6 +279,7 @@ export function quantity(state: GameState, lib: CardLibrary, q: Quantity, ctx: C
   if ('xFrom' in q) return ctx.x === undefined ? null : quantity(state, lib, ctx.x >= q.xFrom ? q.then : q.otherwise, ctx);
   if ('count' in q && q.sameName) return mostOfAName(characteristics.countedChars(state, lib, q.count.zone ?? 'battlefield').filter((d) => matchesFilter(state, q.count, d, ctx, lib)));
   if ('count' in q) return zoneMatching(state, lib, q.count, ctx);
+  if ('countersAmong' in q) return countersAmong(characteristics.allChars(state, lib, 'battlefield').filter((d) => matchesFilter(state, q.countersAmong, d, ctx, lib)), q.kind);
   if ('turned' in q) return turnedCount(state, lib, q, ctx, ctx.it?.id);
   if ('poison' in q) return q.poison === 'you' ? playerOf(state, ctx.controller).poison : q.poison === 'thatPlayer' && ctx.that !== undefined ? playerOf(state, ctx.that).poison : null;
   if ('unspentMana' in q) return playerOf(state, ctx.controller).pool.length;

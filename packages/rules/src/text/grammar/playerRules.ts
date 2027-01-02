@@ -521,6 +521,30 @@ const shielded: P<StepIR[]>[] = [
   map(seq(duration, punct(','), lit("your life total can't change")), ([dur]) => (dur === 'permanent' ? null : [ruleStep('you', LIFE_FIXED, dur)])),
 ];
 
+/** "Target opponent gains protection from everything until their next turn", with "their life total can't change" before or after it: until that player's own next turn begins (CR 611.2a-b). */
+const theirShield: P<StepIR[]> = (() => {
+  const until = lit('until their next turn');
+  const one: P<PlayerRef> = map(player, (who) => (who === 'targetOpponent' || who === 'targetPlayer' || who === 'thatPlayer' ? who : null));
+  const ones = alt<P<PlayerRef>[]>(map(lit("target opponent's"), () => 'targetOpponent' as const), map(lit("target player's"), () => 'targetPlayer' as const), map(alt(lit("that player's"), lit("that opponent's"), word('their')), () => 'thatPlayer' as const));
+  const they = alt(word('they'), lit('that player'), lit('that opponent'));
+  const safe = seq(word('gain', 'gains'), lit('protection from everything'));
+  const fixed = seq(alt(word('their'), lit("that player's"), lit("that opponent's")), lit("life total can't change"));
+  const safeThey = seq(opt(they), safe);
+  const shield = (who: PlayerRef): StepIR => ruleStep(who, PROTECTED, 'untilTheirNextTurn');
+  const life = (who: PlayerRef): StepIR => ruleStep(who, LIFE_FIXED, 'untilTheirNextTurn');
+  // (Both of the same player: "that player" may be someone the event named, when a player was targeted.)
+  return alt<P<StepIR[]>[]>(
+    map(seq(one, safe, opt(until), word('and'), fixed, until), ([who]) => [shield(who), life(who)]),
+    map(seq(one, safe, until), ([who]) => [shield(who)]),
+    map(seq(ones, lit("life total can't change"), opt(until), word('and'), safeThey, until), ([who]) => [life(who), shield(who)]),
+    map(seq(ones, lit("life total can't change"), until), ([who]) => [life(who)]),
+    map(seq(until, punct(','), one, safe, opt(seq(word('and'), fixed))), ([, , who, , more]) => [shield(who), ...(more ? [life(who)] : [])]),
+    map(seq(until, punct(','), ones, lit("life total can't change"), opt(seq(word('and'), safeThey))), ([, , who, , more]) => [life(who), ...(more ? [shield(who)] : [])]),
+    map(seq(word('until'), ones, lit('next turn'), punct(','), safeThey, opt(seq(word('and'), fixed))), ([, who, , , , more]) => [shield(who), ...(more ? [life(who)] : [])]),
+    map(seq(word('until'), ones, lit('next turn'), punct(','), fixed, opt(seq(word('and'), safeThey))), ([, who, , , , more]) => [life(who), ...(more ? [shield(who)] : [])]),
+  );
+})();
+
 /** One instruction: "that player loses the game", "players can't gain life this turn", "spells you cast this turn cost {1} less to cast". */
 export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(player, word('lose', 'loses'), lit('the game')), ([who]) => [{ op: 'loseGame' as const, who }]),
@@ -534,6 +558,7 @@ export const playerSteps: P<StepIR[]> = alt<P<StepIR[]>[]>(
   map(seq(lit('until your next turn'), punct(','), lit("your life total can't change and you gain protection from everything")), () => [
     ruleStep('you', { k: 'lifeCantChange', who: 'you' }, 'untilYourNextTurn'), ruleStep('you', { k: 'playerCant', who: 'you', what: 'protected' }, 'untilYourNextTurn')]),
   ...shielded,
+  theirShield,
   map(seq(forThisTurn, punct(','), hexproofSeen), ([, , r]) => [ruleStep(r.who, r, 'untilEOT')]),
   map(seq(cantSentence(anyone), duration), ([s, dur]) => cantSteps(s, dur)),
   // "That player can't gain life for the rest of the game" (CR 611.2a).

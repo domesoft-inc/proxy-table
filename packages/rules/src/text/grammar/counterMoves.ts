@@ -2,10 +2,11 @@
 // permanents the instruction before put counters on.
 import type { Quantity, Ref } from '../../ir.js';
 import type { P, Steps } from './kit.js';
-import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase } from './filter.js';
 import { itRef, objectRef, target } from './target.js';
+import { removeFromYours } from './paidInCards.js';
 
 /**
  * "Put its counters on target creature", "put those counters on ...": as many of each kind as the
@@ -63,4 +64,4 @@ export const chosenKindMore: P<Steps> = map(seq(lit('choose a counter on'), targ
   map(seq(word('put'), alt(word('another'), lit('an additional')), lit('counter of that kind on'), sameHolder), ([, , , h]) => h))), ([, on, , h]) =>
   (oneHolder(on) && on.req.what === h ? [{ op: 'anotherCounter', on }] : null));
 
-export const counterMoves: P<Steps> = alt(putThose, moveAny, chooseAmong, takeSome, moreOrLess, moreOfEach);
+export const counterMoves: P<Steps> = alt(putThose, moveAny, chooseAmong, takeSome, lazy(() => removeFromYours), moreOrLess, moreOfEach);

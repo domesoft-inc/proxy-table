@@ -315,6 +315,9 @@ const ofGroup = (events: P<TriggerIR>): P<TriggerIR> => (t, i, c) => {
     if (tk.w === 'that' && says(k + 1, 'many', 'much') && countsMoved(r.v) && !r.v.or) return false;
     // "Whenever you discard one or more cards, target creature gets ... Whenever that creature deals combat damage": the target; cards discarded or milled are none.
     if ((r.v.ev === 'discards' || r.v.ev === 'mills') && !r.v.or && tk.w === 'that' && says(k + 1, 'creature') && rest.slice(0, k).some((_, j) => says(j, 'target') && says(j + 1, 'creature'))) return false;
+    // "Shuffle ~ into its owner's library": the source's owner. "If your library has no cards in it": in the library.
+    if (tk.w === 'its' && lit("~ into its owner's library")(rest, k - 2, c) !== null) return false;
+    if (tk.w === 'it' && lit('your library has no cards in it')(rest, k - 6, c) !== null) return false;
     // "Return ~ ... with a +1/+1 counter on it": what enters.
     if (tk.w === 'it' && says(k - 1, 'on') && says(k - 2, 'counter', 'counters') && rest.slice(Math.max(0, k - 6), k - 2).some((x) => x.k === 'word' && x.w === 'with')) return false;
     // "One or more opponents lose life, you may cast target ... card ...; if that spell ..., exile it": players are no "it"; it is the target.
