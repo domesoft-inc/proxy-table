@@ -34,6 +34,6 @@ describe('each opponent, one of two ways', () => {
     const t = playTable({ players: 3, hands: [[toll], [basic('Forest', 'Card 1')], []], battlefield: [[], [], []] });
     const log: string[] = [];
     t.cast(0, 'Test Toll', both(plan(t, { 1: 'second' }, log), pick('Card 1')));
-    expect([log.filter((x) => x.endsWith('discard 0')), t.life(1), t.life(2)]).toStrictEqual([['1 discard 0'], 40, 37]);
+    expect([log, t.life(1), t.life(2)]).toStrictEqual([['1 discard 0'], 40, 37]);
   });
 });
