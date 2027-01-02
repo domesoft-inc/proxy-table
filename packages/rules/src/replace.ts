@@ -27,7 +27,7 @@ import { applyFaceDown, matchBody } from './layers.js';
 import { countersOf, type FilterEnv } from './filterMore.js';
 import { enchantedPlayer } from './enchantPlayer.js';
 import type { CardLibrary } from './library.js';
-import { libraryFacts } from './library.js';
+import { libraryFacts, mayReplace } from './library.js';
 import type { Derived, GameObject, GameState, Modification, MoveRequest, ObjId, Seat, StatValue, Target, TokenDef } from './state.js';
 import { findObject, howMany, partOf, tally, zoneList } from './state.js';
 import { removeFromCombat } from './combat.js';
@@ -173,8 +173,10 @@ const withOthers = (all: readonly Applicable[], ids: { what?: ObjId | undefined;
  * permanents (CR 614.1, 113.6) and the effects resolved spells and abilities made (CR 611.2).
  * Whether one applies to a given event is the caller's to say. evenExcused: also those whose condition does not hold now.
  */
-export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEvent, board: readonly Derived[] = allChars(state, lib, 'battlefield'), evenExcused = false): Applicable[] {
+export function effectsOn(state: GameState, lib: CardLibrary, event: ReplacedEvent, given?: readonly Derived[], evenExcused = false): Applicable[] {
   const out: Applicable[] = [];
+  // (Asked for each of many that leave or enter one after another: the battlefield is only worked out when a permanent may have such an ability, or to find what made an effect.)
+  const board = given ?? (mayReplace(state, lib, event) || state.replacements.some((e) => e.event === event) ? allChars(state, lib, 'battlefield') : []);
   // (And of emblems, whose abilities work from the command zone, CR 114.4.)
   for (const src of [...board, ...emblemChars(state, lib)]) {
     src.abilities.forEach((entry, i) => {

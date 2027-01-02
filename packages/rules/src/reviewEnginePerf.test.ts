@@ -13,7 +13,11 @@ import type { EffectIR } from './ir.js';
 import type { Action } from './actions.js';
 import { beforeAction } from './loops.js';
 import { activateForbidden } from './playerRules.js';
+import { exiledInstead } from './enterInstead.js';
+import { entersAsCopy } from './enterCopy.js';
 import { learnedHidden } from './learned.js';
+import { makeMoveRequest } from './state.js';
+import { effectsOn, replaceLeaving } from './replace.js';
 import { clone } from './clone.js';
 import { playTable, written } from './testing/play.js';
 import { token, tokenDefOf } from './testing/scenario.js';
@@ -238,5 +242,48 @@ describe('what was learned from an action', () => {
     };
     // Twice the players took 1.9 times the lookups.
     expect(lookups(4)).toBeLessThan(lookups(2) * 1.3);
+  });
+});
+
+describe('many that leave or are made one after another', () => {
+  const guards = (n: number) => Array.from({ length: n }, (_, i) => written('Test Guard ' + i, 'Creature — Soldier', '{1}', '', { pt: '2/2' }));
+  const idle = () => written('Test Idle', 'Enchantment', '{1}', '');
+  const ashes = () => written('Test Ashes', 'Enchantment', '{1}', 'If a creature would die, exile it instead.');
+  const wall = () => written('Test Wall', 'Enchantment', '{1}', "If a nontoken creature would enter and it wasn't cast, exile it instead.");
+  /** What is asked of each of them, and how often a permanent was looked at for it. */
+  const ask = <T>(extra: ReturnType<typeof written>, about: (state: GameState, lib: CardLibrary, id: string) => T): { said: T; lookups: number } => {
+    const { sc } = playTable({ battlefield: [[extra, ...guards(40)], []] });
+    const counted = countingLookups(sc.state);
+    return { said: about(counted.state, sc.lib, sc.id('Test Guard 0')), lookups: counted.lookups() };
+  };
+  const leaving = (state: GameState, lib: CardLibrary, id: string) => { const to = replaceLeaving(state, lib, state.objects[id]!, makeMoveRequest(id, 'graveyard', 'destroy')); return 'req' in to ? to.req.to : 'asked'; };
+  it('the battlefield is not worked out for each where nothing says that it goes elsewhere', () => {
+    const [free, sent] = [ask(idle(), leaving), ask(ashes(), leaving)];
+    expect([free.said, sent.said]).toStrictEqual(['graveyard', 'exile']);
+    // Each permanent is looked at once, to see what its card and it say.
+    expect(free.lookups).toBeLessThan(50);
+    expect(sent.lookups).toBeGreaterThan(100);
+  });
+  it('nor for each that enters', () => {
+    const entering = (state: GameState, lib: CardLibrary, id: string) => [exiledInstead(state, lib, { ...state.objects[id]!, zone: 'graveyard' }, 0), entersAsCopy(state, lib, state.objects[id]!, 0)];
+    const [free, kept] = [ask(idle(), entering), ask(wall(), entering)];
+    expect([free.said, kept.said]).toStrictEqual([[null, false], ['Test Wall', false]]);
+    expect(free.lookups).toBeLessThan(200);
+    expect(kept.lookups).toBeGreaterThan(free.lookups);
+  });
+  it('what a fix wrote on a token is found, also where it gives it to others, and what an effect gives', () => {
+    const t = playTable({ battlefield: [[...guards(2)], []] });
+    const found = () => effectsOn(t.sc.state, t.sc.lib, 'zoneChange').map((c) => c.name);
+    expect(found()).toStrictEqual([]);
+    const def = tokenDefOf(token('Test Imp', 1, 1));
+    const lends = [{ kind: 'static' as const, mods: [{ layer: '6' as const, affected: { filter: { types: ['creature' as const] } }, modify: { k: 'addAbilities' as const, abilities: [...ashes().extra] } }], conf: 'understood' as const, span: { line: 0, from: 0, to: 0, text: '' } }];
+    const made = (abilities: typeof def.values.abilities) => t.d.act(0, { t: 'fix', op: { op: 'token', def: { ...def, values: { ...def.values, abilities } }, controller: 0, n: 1, tapped: false } });
+    made([...ashes().extra]);
+    expect(found()).toStrictEqual(['Test Imp']);
+    made(lends);
+    expect(found()).toHaveLength(5);
+    const u = playTable({ battlefield: [[...guards(2)], []] });
+    u.sc.state.effects.push({ id: 'e1', source: null, controller: 0, timestamp: 1, layer: '6', affected: { locked: [u.sc.id('Test Guard 1')] }, modify: { k: 'addAbilities', abilities: [...ashes().extra] }, cda: false, duration: 'permanent', createdTurn: 1, origin: 'resolved' });
+    expect(effectsOn(u.sc.state, u.sc.lib, 'zoneChange').map((c) => c.name)).toStrictEqual(['Test Guard 1']);
   });
 });
