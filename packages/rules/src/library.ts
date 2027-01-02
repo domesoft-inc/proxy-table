@@ -489,7 +489,7 @@ export function printedName(state: GameState, lib: CardLibrary, obj: GameObject)
 interface LibraryFacts {
   /** A card asks whether it is the first spell its caster has cast this game. */
   cantActivate: boolean; activatesHasty: boolean; tapBonus: boolean; tapMade: boolean; daybound: boolean; storied: boolean; elsewhere: boolean; /** An ability about how others enter that works from the graveyard. */ inYard: boolean; /** "drawn this turn", said of a card. */ drawnCards: boolean; /** Whether mana was spent on what entered, and damage to a player prevented by whatever: asked by some card. */ unpaid: boolean; heedsPrevented: boolean; /** "red sources you controlled dealt ... this turn". */ colorDealt: boolean; began: boolean; since: boolean; hitInCombat: boolean;
-  ascend: boolean; playerCantActivate: boolean }
+  ascend: boolean; playerCantActivate: boolean; startEngines: boolean; battle: boolean }
 const facts = new WeakMap<CardLibrary, LibraryFacts>();
 
 /** How abilities written as JSON show that they may say a thing. Finding too much only costs time. */
@@ -497,17 +497,22 @@ const SAYS = {
   ascend: (words: string): boolean => words.includes('"ascend"'),
   storied: (words: string): boolean => words.includes('"storied"'),
   playerCantActivate: (words: string): boolean => words.includes('"playerCant"') && words.includes('"what":"activate"'),
+  startEngines: (words: string): boolean => words.includes('"startEngines"'),
+  /** A permanent type, or an ability that gives it. */
+  battle: (words: string): boolean => words.includes('"battle"'),
 };
 
 export function libraryFacts(lib: CardLibrary): LibraryFacts {
   let found = facts.get(lib);
   if (found === undefined) {
-    found = { cantActivate: false, activatesHasty: false, tapBonus: false, tapMade: false, daybound: false, storied: false, elsewhere: false, inYard: false, drawnCards: false, unpaid: false, heedsPrevented: false, colorDealt: false, began: false, since: false, hitInCombat: false, ascend: false, playerCantActivate: false };
+    found = { cantActivate: false, activatesHasty: false, tapBonus: false, tapMade: false, daybound: false, storied: false, elsewhere: false, inYard: false, drawnCards: false, unpaid: false, heedsPrevented: false, colorDealt: false, began: false, since: false, hitInCombat: false, ascend: false, playerCantActivate: false, startEngines: false, battle: false };
     for (const def of Object.values(lib.defs)) {
       const words = JSON.stringify(def);
       if (words.includes('"k":"cantActivate"')) found.cantActivate = true;
       if (SAYS.ascend(words)) found.ascend = true;
       if (SAYS.playerCantActivate(words)) found.playerCantActivate = true;
+      if (SAYS.startEngines(words)) found.startEngines = true;
+      if (SAYS.battle(words)) found.battle = true;
       if (words.includes('"k":"activatesHasty"')) found.activatesHasty = true;
       if (words.includes('"kw":"daybound"') || words.includes('"kw":"nightbound"')) found.daybound = true;
       if (SAYS.storied(words)) found.storied = true;
@@ -552,6 +557,10 @@ function carries(o: GameObject | MergedPart, says: (words: string) => boolean): 
   }
   return 'pile' in o && o.pile !== undefined && o.pile.some((part) => carries(part, says));
 }
+
+/** Whether a permanent could have this (SAYS): a card of the game, an effect in force or a token says it. true is only "perhaps". */
+export const couldBeThere = (state: GameState, lib: CardLibrary, what: 'startEngines' | 'battle'): boolean => libraryFacts(lib)[what]
+  || state.effects.some((e) => SAYS[what](JSON.stringify(e.modify))) || Object.values(state.objects).some((o) => carries(o, SAYS[what]));
 
 /** What a replacement ability is asked about: an event it watches, or one sort of those about entering. */
 export type Replacing = ReplacedEvent | 'enters exiled' | 'enters as a copy of it';

@@ -7,7 +7,7 @@ import type { GameEvent } from './events.js';
 import { emit } from './events.js';
 import type { AbilityOf, StepIR } from './ir.js';
 import { dataSpan } from './ir.js';
-import type { CardLibrary } from './library.js';
+import { couldBeThere, type CardLibrary } from './library.js';
 import type { GameState, PendingTrigger, Seat } from './state.js';
 import { hasKeyword, isPlaying, playerOf } from './state.js';
 
@@ -29,7 +29,7 @@ export function setSpeed(state: GameState, seat: Seat, n: number): void {
 
 /** CR 702.179a: whoever controls a permanent with "start your engines!" and has no speed has speed 1. */
 export function checkEngines(state: GameState, lib: CardLibrary): void {
-  if (state.zones.battlefield.length === 0 || state.players.every((p) => p.status !== 'playing' || p.speed !== undefined)) return;
+  if (state.zones.battlefield.length === 0 || state.players.every((p) => p.status !== 'playing' || p.speed !== undefined) || !couldBeThere(state, lib, 'startEngines')) return;
   for (const d of allChars(state, lib, 'battlefield')) if (hasKeyword(d, 'startEngines') && isPlaying(state, d.controller) && speedOf(state, d.controller) === 0) setSpeed(state, d.controller, 1);
 }
 

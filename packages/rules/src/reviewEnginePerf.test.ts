@@ -18,6 +18,7 @@ import { entersAsCopy } from './enterCopy.js';
 import { learnedHidden } from './learned.js';
 import { makeMoveRequest } from './state.js';
 import { effectsOn, replaceLeaving } from './replace.js';
+import { performSBAs } from './sba.js';
 import { clone } from './clone.js';
 import { playTable, written } from './testing/play.js';
 import { token, tokenDefOf } from './testing/scenario.js';
@@ -285,5 +286,18 @@ describe('many that leave or are made one after another', () => {
     const u = playTable({ battlefield: [[...guards(2)], []] });
     u.sc.state.effects.push({ id: 'e1', source: null, controller: 0, timestamp: 1, layer: '6', affected: { locked: [u.sc.id('Test Guard 1')] }, modify: { k: 'addAbilities', abilities: [...ashes().extra] }, cda: false, duration: 'permanent', createdTurn: 1, origin: 'resolved' });
     expect(effectsOn(u.sc.state, u.sc.lib, 'zoneChange').map((c) => c.name)).toStrictEqual(['Test Guard 1']);
+  });
+  it('a check of state-based actions does not work it out again for battles and for speed where no card of the game has to do with them', () => {
+    const lookups = (...hand: ReturnType<typeof written>[]): number => {
+      const { sc } = playTable({ hands: [hand, []], battlefield: [guards(40), []] });
+      const counted = countingLookups(sc.state);
+      expect(performSBAs(counted.state, sc.lib)).toBe(false);
+      return counted.lookups();
+    };
+    const racer = written('Test Racer', 'Creature — Goblin', '{1}', 'Start your engines!', { pt: '1/1' });
+    const ram = written('Test Ram', 'Instant', '{1}', 'Destroy target battle.');
+    const [none, speed, battle] = [lookups(idle()), lookups(racer), lookups(ram)];
+    expect(none).toBeLessThan(speed);
+    expect(none).toBeLessThan(battle);
   });
 });
