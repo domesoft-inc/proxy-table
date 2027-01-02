@@ -20,7 +20,8 @@ import { setDragged } from './kit.js';
 import { MAIN, MAYBE, SIDE, addCard, commandersOf, entryKey, zoneCount } from './model.js';
 import { oddsRows } from './sampleHand.js';
 import { AUTOSAVE_MS } from './state.js';
-import { cardNamed, flush, makeCtx, manualTimers, testIndex } from './testKit.js';
+import { makeCtx } from './ctxKit.js';
+import { cardNamed, flush, manualTimers, testIndex } from './testKit.js';
 
 useFakeDom();
 // The card panel explains keywords once their dictionary is there; not after a test's page is gone.

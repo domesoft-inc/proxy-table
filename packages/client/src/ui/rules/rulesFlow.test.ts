@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { createRoomClient } from '../../net/roomClient.js';
 import { deckCardData } from '../../net/rulesCards.js';
 import type { FakeElement } from '../../testing/fakeDom.js';
-import { fixtureDeck, flush, mountRulesTable, recordSends, rulesWorld } from '../../testing/rulesKit.js';
+import { flush, recordSends } from '../../testing/rulesKit.js';
+import { fixtureDeck, mountRulesTable, rulesWorld } from '../../testing/rulesRoomKit.js';
 import { useFakeDom } from '../../testing/tableKit.js';
 import { RulesController } from './controller.js';
 
