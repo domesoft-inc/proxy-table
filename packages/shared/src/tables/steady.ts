@@ -173,55 +173,124 @@ export const ICEBREAK: TableGame<IceState> = {
 
 // ---- Operation -----------------------------------------------------------------------------------
 
-/** What is to be taken out of the patient: where it lies on the table, how tight it sits, and what it pays. */
-export const AILMENTS: readonly { name: string; x: number; y: number; w: number; h: number; pays: number; hard: number }[] = [
-  { name: 'Brain Freeze', x: 0, y: -0.78, w: 0.16, h: 0.1, pays: 600, hard: 0.55 }, { name: 'Adam’s Apple', x: 0, y: -0.5, w: 0.08, h: 0.08, pays: 100, hard: 0.35 },
-  { name: 'Broken Heart', x: 0.1, y: -0.27, w: 0.13, h: 0.12, pays: 100, hard: 0.3 }, { name: 'Butterflies in the Stomach', x: 0, y: 0.03, w: 0.15, h: 0.11, pays: 100, hard: 0.3 },
-  { name: 'Spare Ribs', x: -0.14, y: -0.1, w: 0.14, h: 0.09, pays: 150, hard: 0.4 }, { name: 'Writer’s Cramp', x: -0.5, y: 0.04, w: 0.08, h: 0.18, pays: 200, hard: 0.5 },
-  { name: 'Funny Bone', x: 0.4, y: -0.12, w: 0.07, h: 0.16, pays: 200, hard: 0.55 }, { name: 'Wish Bone', x: 0.13, y: -0.05, w: 0.09, h: 0.13, pays: 300, hard: 0.6 },
-  { name: 'Bread Basket', x: 0, y: 0.19, w: 0.16, h: 0.09, pays: 1000, hard: 0.75 }, { name: 'Water on the Knee', x: -0.17, y: 0.62, w: 0.1, h: 0.1, pays: 150, hard: 0.4 },
-  { name: 'Wrenched Ankle', x: 0.18, y: 0.85, w: 0.07, h: 0.13, pays: 500, hard: 0.65 }, { name: 'Charley Horse', x: 0.17, y: 0.4, w: 0.1, h: 0.14, pays: 200, hard: 0.45 },
+/** What makes an operation hard: the walls beat, something flies about, the lamp is out, and so on. */
+export type Trick = 'none' | 'shiver' | 'beat' | 'flutter' | 'cramp' | 'dark' | 'slip' | 'kick';
+/** What is to be taken out of the patient: where it lies on him, how tight the way out is, what it pays, and its trick. */
+export const AILMENTS: readonly { name: string; x: number; y: number; pays: number; hard: number; trick: Trick }[] = [
+  { name: 'Brain Freeze', x: 0, y: -0.82, pays: 600, hard: 0.55, trick: 'shiver' }, { name: 'Adam’s Apple', x: 0, y: -0.47, pays: 100, hard: 0.2, trick: 'none' },
+  { name: 'Broken Heart', x: 0.11, y: -0.27, pays: 250, hard: 0.35, trick: 'beat' }, { name: 'Butterflies in the Stomach', x: 0, y: 0.02, pays: 300, hard: 0.3, trick: 'flutter' },
+  { name: 'Spare Ribs', x: -0.15, y: -0.14, pays: 150, hard: 0.35, trick: 'none' }, { name: 'Writer’s Cramp', x: -0.47, y: 0.06, pays: 250, hard: 0.4, trick: 'cramp' },
+  { name: 'Funny Bone', x: 0.43, y: -0.08, pays: 450, hard: 0.4, trick: 'dark' }, { name: 'Wish Bone', x: 0.15, y: -0.06, pays: 300, hard: 0.6, trick: 'none' },
+  { name: 'Bread Basket', x: 0, y: 0.18, pays: 1000, hard: 0.65, trick: 'beat' }, { name: 'Water on the Knee', x: -0.17, y: 0.6, pays: 300, hard: 0.25, trick: 'slip' },
+  { name: 'Wrenched Ankle', x: 0.18, y: 0.83, pays: 500, hard: 0.65, trick: 'shiver' }, { name: 'Charley Horse', x: 0.17, y: 0.42, pays: 350, hard: 0.35, trick: 'kick' },
 ];
-export interface OperationState { left: number[]; cash: number[]; turn: number; /** The card drawn: which one to take out. */ card: number | null; last: { by: number; what: number; buzz: boolean } | null; count: number; players: number; said: string; level: number }
+/** Touches of the side that end an operation. */
+export const TOUCHES = 2;
+export interface OperationState {
+  left: number[];
+  cash: number[];
+  turn: number;
+  /** What the doctor may choose from. */
+  offer: number[];
+  /** What is being taken out. */
+  card: number | null;
+  /** How far out it is, 0 to 1, and how often the side was touched. */
+  part: number;
+  touched: number;
+  /** What the doctor before botched: it pays double. */
+  double: number | null;
+  /** How many more botched operations the patient will stand. */
+  calm: number;
+  last: { by: number; what: number; out: boolean; paid: number } | null;
+  /** Operations so far. */
+  count: number;
+  players: number;
+  said: string;
+  level: number;
+}
+/** One easy, one middling and one hard, and what pays double. */
+function offers(s: OperationState, random: Random): number[] {
+  const by = [...s.left].sort((a, b) => AILMENTS[a]!.hard - AILMENTS[b]!.hard);
+  if (by.length <= 3) return by;
+  const third = by.length / 3;
+  const out = range(3).map((k) => pick(by.slice(Math.floor(k * third), Math.floor((k + 1) * third)), random));
+  if (s.double !== null && !out.includes(s.double)) out[Math.min(2, Math.floor(by.indexOf(s.double) / third))] = s.double;
+  return out;
+}
+export const feeOf = (s: Pick<OperationState, 'double'>, what: number): number => AILMENTS[what]!.pays * (s.double === what ? 2 : 1);
 export const OPERATION: TableGame<OperationState> = {
   kind: 'operation',
   name: 'Operation',
   seats: [1, 2, 3, 4, 5, 6],
   options: [LEVEL],
-  deal: (players, o, random) => ({ left: range(AILMENTS.length), cash: range(players).map(() => 0), turn: int(random, players), card: null, last: null, count: 0, players, said: '', level: Number(o.level) }),
+  deal(players, o, random) {
+    const s: OperationState = { left: range(AILMENTS.length), cash: range(players).map(() => 0), turn: int(random, players), offer: [], card: null, part: 0, touched: 0, double: null, calm: 1 + players * 2, last: null, count: 0, players, said: '', level: Number(o.level) };
+    s.offer = offers(s, random);
+    return s;
+  },
   turn: (s) => [s.turn],
   play(s, seat, m, random) {
     if (s.turn !== seat) return 'It is not your turn.';
-    if (m?.do === 'draw') {
-      if (s.card !== null) return 'You have a card already.';
-      s.card = pick(s.left, random);
-      s.said = `${who(seat)}: take out the ${AILMENTS[s.card]!.name} for $${AILMENTS[s.card]!.pays}`;
+    if (m?.do === 'pick') {
+      if (s.card !== null) return 'One operation at a time.';
+      if (!s.offer.includes(m.what)) return 'Choose one of those on the charts.';
+      s.card = m.what as number;
+      s.part = s.touched = 0;
+      s.said = `${who(seat)} operates: ${AILMENTS[s.card]!.name}, for $${feeOf(s, s.card)}`;
       return;
     }
-    if (s.card === null) return 'Draw a card first.';
-    if (m?.do !== 'out' && m?.do !== 'buzz') return 'That is not a move.';
+    if (s.card === null) return 'Choose an operation first.';
     const what = s.card;
-    const it = AILMENTS[what]!;
-    const buzz = m.do === 'buzz';
-    s.last = { by: seat, what, buzz };
+    const { name } = AILMENTS[what]!;
+    if (m?.do === 'at') {
+      if (typeof m.part !== 'number' || !(m.part > 0 && m.part < 1)) return 'That is not a move.';
+      s.part = m.part;
+      return;
+    }
+    if (m?.do === 'touch' && s.touched + 1 < TOUCHES) {
+      s.touched += 1;
+      s.said = `BZZZT! ${who(seat)} touched the side. Once more and it is over`;
+      return;
+    }
+    if (m?.do !== 'out' && m?.do !== 'touch' && m?.do !== 'late') return 'That is not a move.';
+    const out = m.do === 'out';
+    let paid = 0;
+    if (out) {
+      const fast = m.fast === true && !s.touched;
+      paid = feeOf(s, what) * (s.touched ? 0.5 : fast ? 1.5 : 1);
+      s.cash[seat]! += paid;
+      s.left = s.left.filter((i) => i !== what);
+      s.double = null;
+      s.said = `${who(seat)} takes out the ${name}: $${paid}${s.touched ? ', half for a touch' : fast ? ', with a bonus for fast hands' : ''}`;
+    } else {
+      s.calm -= 1;
+      s.double = what;
+      s.said = !s.calm ? 'The patient has had enough. He gets up and walks out!' : `${m.do === 'late' ? `${who(seat)} ran out of time` : `BZZZT! ${who(seat)} botched it`}. The ${name} pays double now`;
+    }
+    s.last = { by: seat, what, out, paid };
     s.count += 1;
     s.card = null;
-    if (buzz) s.said = `BZZZT! ${who(seat)} touched the side`;
-    else {
-      s.cash[seat]! += it.pays;
-      s.left = s.left.filter((i) => i !== what);
-      s.said = `${who(seat)} takes out the ${it.name}: $${it.pays}`;
-    }
+    s.part = s.touched = 0;
     s.turn = (seat + 1) % s.players;
+    s.offer = offers(s, random);
   },
   bot(s, _, random) {
-    if (s.card === null) return { do: 'draw' };
-    return { do: random() < AILMENTS[s.card]!.hard * [1.15, 0.85, 0.5][s.level - 1]! ? 'buzz' : 'out' };
+    const risk = (what: number): number => AILMENTS[what]!.hard * [1, 0.7, 0.4][s.level - 1]!;
+    if (s.card === null) return { do: 'pick', what: best(s.offer, (i) => feeOf(s, i) * (1 - risk(i)) * (0.5 + random()), random) };
+    if (random() < risk(s.card) * 0.55) return { do: 'touch' };
+    if (s.part < 0.9) return { do: 'at', part: Math.min(0.94, s.part + 0.32) };
+    return { do: 'out', fast: random() < 0.3 * s.level };
   },
+  late: (s) => (s.card === null ? null : { do: 'late' }),
   see: ({ level: _, ...s }) => s,
-  over: (s) => (s.left.length ? null : range(s.players).filter((i) => s.cash[i] === Math.max(...s.cash))),
-  pace: 2300,
-  clock: 60,
+  over(s) {
+    if (s.left.length && s.calm > 0) return null;
+    // Alone you lose if he walks out.
+    if (s.left.length && s.players === 1) return [];
+    return range(s.players).filter((i) => s.cash[i] === Math.max(...s.cash));
+  },
+  pace: 1300,
+  clock: 50,
 };
 
 // ---- Hungry Hungry Hippos ------------------------------------------------------------------------

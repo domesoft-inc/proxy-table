@@ -1,28 +1,18 @@
-// The Quizzard's Tower: a winding stair round a tower in the middle of the table, wizards on its steps,
-// and the question on a scroll before you.
+// The Quizzard's Tower: wizards fly up it on their carpets, and the questions hang in the air before
+// whoever is asked. The tower itself is in towerShape.ts.
 import * as THREE from 'three';
-import { BELL, DOOR, SUBJECTS, doorAt, isBell, type TowerView } from '@proxytable/shared/tables';
-import { GOLD, WOOD, glow, paint, type Kit } from '../floor/kit.js';
+import { BELL, DOOR, SUBJECTS, doorAt, type TowerView } from '@proxytable/shared/tables';
+import { GOLD, WOOD, glow, paint } from '../floor/kit.js';
 import { fitText } from '../floor/paint.js';
 import { bell, deny, flip, plop, register, rise } from '../sound.js';
 import { lines, paper, parchment } from './paper.js';
 import type { Thing, V3 } from './pieces.js';
-import { COLOURS, around, boxFrom, fromAbove, fromSeat, ring, tag, type Seen, type TableSet } from './set.js';
+import { COLOURS, around, boxFrom, fromSeat, ring, tag, type Seen, type TableSet } from './set.js';
+import { LANE, floorAt, tower } from './towerShape.js';
 import { TOP, group3, roundTable } from './wares.js';
 
 const R = 1.12;
 const place = around(1.62);
-const PER_TURN = 13;
-const FOOT = 0.6;
-const PEAK = 0.17;
-/** Where a step is: round and round, inwards and up. */
-function stepAt(step: number, top: number): { x: number; y: number; z: number; r: number; a: number } {
-  const part = step / (top + 1);
-  const r = FOOT - (FOOT - PEAK) * part;
-  const a = (step / PER_TURN) * Math.PI * 2 + 0.25;
-  return { x: Math.sin(a) * r, y: TOP + 0.15 + part * 0.56, z: Math.cos(a) * r, r, a };
-}
-const STONE = ['#8d8494', '#81788a', '#9a90a0'];
 type G = CanvasRenderingContext2D;
 /** A small sign for each subject, in a circle of `r`. */
 function sign(g: G, subject: string, x: number, y: number, r: number): void {
@@ -36,6 +26,10 @@ function sign(g: G, subject: string, x: number, y: number, r: number): void {
     g.beginPath();
     g.arc(...at(px, py), pr * r, 0, Math.PI * 2);
   };
+  const star = (px: number, py: number, pr: number): [number, number][] => Array.from({ length: 10 }, (_, i) => {
+    const far = pr * (i % 2 ? 0.42 : 1);
+    return [px + Math.sin((i * Math.PI) / 5) * far, py - Math.cos((i * Math.PI) / 5) * far];
+  });
   g.save();
   g.fillStyle = SUBJECTS[subject]!.colour;
   disc(0, 0, 1);
@@ -43,52 +37,57 @@ function sign(g: G, subject: string, x: number, y: number, r: number): void {
   g.strokeStyle = g.fillStyle = '#1d1024';
   g.lineWidth = r * 0.1;
   g.lineJoin = g.lineCap = 'round';
-  if (subject === 'world') {
-    disc(0, 0, 0.62);
+  if (subject === 'america') {
+    for (const dy of [-0.05, 0.25, 0.55]) path([[-0.62 + Math.abs(dy) * 0.25, dy], [0.62 - Math.abs(dy) * 0.25, dy]], false), g.stroke();
+    path(star(0, -0.42, 0.34));
+    g.fill();
+  } else if (subject === 'eighties') {
+    // A cassette.
+    g.beginPath();
+    g.roundRect(...at(-0.66, -0.42), 1.32 * r, 0.86 * r, r * 0.1);
     g.stroke();
-    for (const w of [0.26, 0.62]) {
-      g.beginPath();
-      g.ellipse(x, y, w * r, 0.62 * r, 0, 0, Math.PI * 2);
+    for (const dx of [-0.28, 0.28]) {
+      disc(dx, -0.06, 0.15);
       g.stroke();
     }
-    path([[-0.6, 0], [0.6, 0]], false);
+    path([[-0.36, 0.42], [-0.26, 0.22], [0.26, 0.22], [0.36, 0.42]]);
+    g.fill();
+  } else if (subject === 'nineties') {
+    // A pad with a cross and two buttons.
+    g.beginPath();
+    g.roundRect(...at(-0.7, -0.34), 1.4 * r, 0.72 * r, r * 0.34);
+    g.fill();
+    g.strokeStyle = g.fillStyle = SUBJECTS[subject]!.colour;
+    path([[-0.54, 0.02], [-0.14, 0.02]], false);
     g.stroke();
-  } else if (subject === 'screen') {
-    for (const dx of [-0.32, 0.36]) {
-      disc(dx, 0.42, 0.18);
+    path([[-0.34, -0.18], [-0.34, 0.22]], false);
+    g.stroke();
+    for (const [dx, dy] of [[0.2, 0.12], [0.46, -0.08]] as const) {
+      disc(dx, dy, 0.11);
       g.fill();
     }
-    path([[-0.16, 0.42], [-0.16, -0.5], [0.52, -0.62], [0.52, 0.4]], false);
-    g.stroke();
-  } else if (subject === 'history') {
-    path([[-0.42, -0.6], [0.42, -0.6], [0.04, 0], [0.42, 0.6], [-0.42, 0.6], [-0.04, 0]]);
-    g.stroke();
-    path([[-0.28, 0.54], [0.28, 0.54], [0, 0.2]]);
-    g.fill();
-  } else if (subject === 'words') {
-    path([[-0.5, 0.62], [-0.28, 0.1], [0.5, -0.66], [0.42, -0.2], [0, 0.3]]);
-    g.fill();
-  } else if (subject === 'nature') {
+  } else if (subject === 'noughties') {
+    // A music player with a wheel.
     g.beginPath();
-    g.moveTo(...at(-0.52, 0.56));
-    g.bezierCurveTo(...at(-0.7, -0.5), ...at(0.2, -0.66), ...at(0.6, -0.56));
-    g.bezierCurveTo(...at(0.66, 0.2), ...at(0.2, 0.62), ...at(-0.52, 0.56));
-    g.fill();
-    g.strokeStyle = SUBJECTS[subject]!.colour;
-    path([[-0.52, 0.56], [0.3, -0.28]], false);
+    g.roundRect(...at(-0.42, -0.7), 0.84 * r, 1.4 * r, r * 0.12);
     g.stroke();
-  } else if (subject === 'play') {
+    g.fillRect(...at(-0.28, -0.56), 0.56 * r, 0.42 * r);
+    disc(0, 0.3, 0.25);
+    g.stroke();
+  } else if (subject === 'tens') {
+    // A phone with a heart on it.
     g.beginPath();
-    g.roundRect(...at(-0.5, -0.5), r, r, r * 0.18);
+    g.roundRect(...at(-0.38, -0.72), 0.76 * r, 1.44 * r, r * 0.14);
     g.stroke();
-    for (const [dx, dy] of [[-0.22, -0.22], [0.22, 0.22], [0, 0], [0.22, -0.22], [-0.22, 0.22]] as const) {
-      disc(dx, dy, 0.09);
-      g.fill();
-    }
+    path([[0, 0.24], [-0.24, -0.04], [-0.2, -0.2], [-0.06, -0.22], [0, -0.1], [0.06, -0.22], [0.2, -0.2], [0.24, -0.04]]);
+    g.fill();
+  } else if (subject === 'internet') {
+    path([[-0.34, -0.66], [-0.34, 0.42], [-0.08, 0.18], [0.1, 0.6], [0.28, 0.52], [0.1, 0.12], [0.44, 0.1]]);
+    g.fill();
   } else if (subject === 'magic') {
-    path(Array.from({ length: 10 }, (_, i) => [Math.sin((i * Math.PI) / 5) * (i % 2 ? 0.28 : 0.68), -Math.cos((i * Math.PI) / 5) * (i % 2 ? 0.28 : 0.68)] as const));
+    path(star(0, 0, 0.68));
     g.fill();
-  } else if (subject === 'north') {
+  } else if (subject === 'scrolls') {
     path([[-0.72, 0.46], [-0.2, -0.5], [0.06, -0.06], [0.24, -0.3], [0.72, 0.46]]);
     g.fill();
   } else if (subject === 'hoops') {
@@ -103,56 +102,8 @@ function sign(g: G, subject: string, x: number, y: number, r: number): void {
       g.arc(...at(side * 0.86, 0), 0.6 * r, side < 0 ? -0.9 : Math.PI - 0.9, side < 0 ? 0.9 : Math.PI + 0.9);
       g.stroke();
     }
-  } else {
-    path([[-0.58, -0.46], [0.58, -0.46], [0, 0.68]]);
-    g.fill();
-    g.fillStyle = SUBJECTS[subject]!.colour;
-    for (const [dx, dy] of [[-0.2, -0.22], [0.2, -0.18], [0, 0.14]] as const) {
-      disc(dx, dy, 0.11);
-      g.fill();
-    }
   }
   g.restore();
-}
-function tower(kit: Kit, top: number, doors: readonly string[]): void {
-  // The hill of stone the stair winds round: each step a wedge that reaches down to the one a turn below.
-  for (let step = 0; step <= top; step++) {
-    const { x, y, z, a } = stepAt(step, top);
-    const lower = Math.max(TOP, stepAt(Math.max(0, step - PER_TURN), top).y - 0.02);
-    const wide = ((FOOT - PEAK) / (top + 1)) * PER_TURN + 0.05;
-    const long = (stepAt(step, top).r * Math.PI * 2) / PER_TURN + 0.02;
-    const colour = step === 0 ? '#c9b27a' : isBell(step, top) ? '#d8a83a' : STONE[step % 3]!;
-    const slab = kit.box(long, y - lower, wide, paint(colour, 0.9, 0), x, (y + lower) / 2, z);
-    slab.rotation.y = a;
-    if (step && step % DOOR === 0) {
-      // A door across the stair, in the colour of what it asks about.
-      const hue = SUBJECTS[doors[step / DOOR - 1] ?? 'world']!.colour;
-      const arch = group3((k) => {
-        for (const side of [-1, 1]) k.box(0.026, 0.13, 0.03, paint('#5a5266', 0.9, 0), 0, 0.065, side * (wide / 2 - 0.02));
-        const bow = k.mesh(new THREE.TorusGeometry(wide / 2 - 0.02, 0.015, 8, 20, Math.PI), paint(hue, 0.6, 0), 0, 0.13, 0);
-        bow.rotation.y = Math.PI / 2;
-        k.ball(0.019, glow(hue, 0.9), 0, 0.13 + wide / 2, 0);
-      });
-      // Between this step and the one below it.
-      const b = a - Math.PI / PER_TURN;
-      const { r } = stepAt(step - 0.5, top);
-      arch.position.set(Math.sin(b) * r, y - 0.004, Math.cos(b) * r);
-      arch.rotation.y = b;
-      kit.to.add(arch);
-    }
-    if (isBell(step, top)) {
-      const k = kit.mesh(new THREE.LatheGeometry([[0.001, 0.04], [0.012, 0.037], [0.017, 0.012], [0.027, 0], [0.022, 0]].map(([px, py]) => new THREE.Vector2(px, py)), 18), GOLD, Math.sin(a) * (stepAt(step, top).r - wide * 0.33), y + 0.02, Math.cos(a) * (stepAt(step, top).r - wide * 0.33));
-      k.castShadow = false;
-    }
-  }
-  // The keep at the top: walls, a cone of slate and a light that never goes out.
-  const y = stepAt(top, top).y;
-  kit.cylinder(0.115, 0.13, y - TOP + 0.13, paint('#6d6478', 0.9, 0), 0, (y + 0.13 + TOP) / 2, 0, 20);
-  for (let i = 0; i < 8; i++) kit.box(0.036, 0.034, 0.03, paint('#857b90', 0.9, 0), Math.sin(i * 0.785) * 0.108, y + 0.145, Math.cos(i * 0.785) * 0.108).rotation.y = i * 0.785;
-  kit.cylinder(0.07, 0.075, 0.12, paint('#7d7388', 0.9, 0), 0, y + 0.19, 0, 16);
-  for (let i = 0; i < 4; i++) kit.box(0.024, 0.05, 0.01, glow('#ffcf5a', 1), Math.sin(i * 1.57) * 0.073, y + 0.2, Math.cos(i * 1.57) * 0.073).rotation.y = i * 1.57;
-  kit.mesh(new THREE.ConeGeometry(0.105, 0.17, 20), paint('#3a2a78', 0.7, 0), 0, y + 0.335, 0);
-  kit.ball(0.02, glow('#ffe58a', 1.4), 0, y + 0.43, 0);
 }
 function wizard(colour: string): THREE.Object3D {
   return group3((kit) => {
@@ -167,6 +118,14 @@ function wizard(colour: string): THREE.Object3D {
     kit.ball(0.005, GOLD, 0.006, 0.142, 0);
     kit.cylinder(0.0028, 0.0028, 0.09, WOOD, 0.034, 0.045, 0.008, 8);
     kit.ball(0.0075, glow('#9fe8ff', 1), 0.034, 0.094, 0.008);
+    // The carpet under it, a little wavy, with a fringe.
+    const rug = new THREE.BoxGeometry(0.096, 0.004, 0.13, 1, 1, 8);
+    const at = rug.getAttribute('position');
+    for (let i = 0; i < at.count; i++) at.setY(i, at.getY(i) + Math.sin(at.getZ(i) * 62) * 0.0035);
+    rug.computeVertexNormals();
+    kit.mesh(rug, paint('#7a1f4a', 0.8, 0), 0, -0.004, 0);
+    kit.box(0.066, 0.0056, 0.094, paint(colour, 0.7, 0), 0, -0.0035, 0);
+    for (const side of [-1, 1]) for (let i = -3; i <= 3; i++) kit.box(0.004, 0.003, 0.014, GOLD, i * 0.014, -0.005, side * 0.07);
   });
 }
 
@@ -176,28 +135,38 @@ const before = (yaw: number, r: number, side: number, up: number): V3 => {
   const { x, z } = ring(yaw, r, side);
   return [x, TOP + up, z];
 };
-const LEAN = 0.82;
+/** The papers hang in the air, nearly upright, and go up with the one who is asked. */
+const LEAN = 1.12;
+/** Whose climb is watched. */
+const climber = (s: Seen<TowerView>): number => (s.v.phase === 'bell' && s.seat !== null ? s.seat : s.v.turn);
+/** How high the papers hang: they wait where they were while an answer is read. */
+const liftOf = (s: Seen<TowerView>): number => {
+  const { v } = s;
+  const who = climber(s);
+  return Math.max(0, floorAt(v.phase === 'show' || v.phase === 'over' ? v.was[who]! : v.at[who]!, v.top).y - floorAt(0, v.top).y);
+};
 function ask(s: Seen<TowerView>, yaw: number): Thing[] {
   const { v } = s;
   const out: Thing[] = [];
   const turn: V3 = [LEAN, yaw, 0];
+  const up = liftOf(s);
   if (v.phase === 'pick') {
     const mine = s.mine;
     v.offer.forEach((subject, k) => {
       const side = (k - (v.offer.length - 1) / 2) * 0.43;
-      out.push({ id: `offer${v.n}-${k}`, shape: `~offer:${subject}`, at: before(yaw, 0.84, side, 0.2), turn });
-      if (mine) for (let level = 1; level <= 3; level++) out.push({ id: `dare${v.n}-${k}-${level}`, shape: `~dare:${level}:${SUBJECTS[subject]!.colour}`, at: before(yaw, 0.99, side + (level - 2) * 0.128, 0.08), turn, press: () => s.play({ subject, level }) });
+      out.push({ id: `offer${v.n}-${k}`, shape: `~offer:${subject}`, at: before(yaw, 0.8, side, up + 0.27), turn });
+      if (mine) for (let level = 1; level <= 3; level++) out.push({ id: `dare${v.n}-${k}-${level}`, shape: `~dare:${level}:${SUBJECTS[subject]!.colour}`, at: before(yaw, 0.86, side + (level - 2) * 0.128, up + 0.13), turn, press: () => s.play({ subject, level }) });
     });
     return out;
   }
   if (!v.q) return out;
   const { q } = v;
-  out.push({ id: `q${q.n}`, shape: `~ask:${JSON.stringify([q.subject, q.level, q.ask, v.phase === 'show' && !v.told.some((a) => a >= 0) ? 0 : v.phase === 'bell' ? 1 : 0])}`, at: before(yaw, 0.74, 0, 0.285), turn });
+  out.push({ id: `q${q.n}`, shape: `~ask:${JSON.stringify([q.subject, q.level, q.ask, v.phase === 'show' && !v.told.some((a) => a >= 0) ? 0 : v.phase === 'bell' ? 1 : 0])}`, at: before(yaw, 0.76, 0, up + 0.305), turn });
   const told = v.phase === 'bell' && s.seat !== null ? v.told[s.seat]! : v.answer ?? -1;
   q.choices.forEach((words, i) => {
     const look = q.right === i ? 'right' : told === i ? (q.right < 0 ? 'mine' : 'wrong') : '';
     out.push({
-      id: `a${q.n}-${i}`, shape: `~answer:${JSON.stringify(['ABCD'[i], words, look])}`, at: before(yaw, i < 2 ? 0.93 : 1.0, i % 2 ? 0.315 : -0.315, i < 2 ? 0.135 : 0.055), turn,
+      id: `a${q.n}-${i}`, shape: `~answer:${JSON.stringify(['ABCD'[i], words, look])}`, at: before(yaw, i < 2 ? 0.83 : 0.87, i % 2 ? 0.315 : -0.315, up + (i < 2 ? 0.145 : 0.05)), turn,
       ...(s.mine && (v.phase === 'ask' || v.phase === 'bell') ? { press: () => s.play({ answer: i }) } : {}),
     });
   });
@@ -214,8 +183,8 @@ export const TOWER_SET: TableSet<TowerView> = {
     const cut = shape.indexOf(':');
     const [what, rest] = [shape.slice(0, cut), shape.slice(cut + 1)];
     if (what === 'tower') {
-      const [top = '27', doors = ''] = rest.split(':');
-      return group3((kit) => tower(kit, Number(top), doors.split(',')));
+      const [top = '100', doors = ''] = rest.split(':');
+      return tower(Number(top), doors.split(',').map((d) => SUBJECTS[d]?.colour ?? '#ffd23f'));
     }
     if (what === 'wizard') return wizard(COLOURS[Number(rest)]!);
     if (what === '~offer') return paper(0.4, 0.2, 560, (g, W, H) => {
@@ -240,13 +209,13 @@ export const TOWER_SET: TableSet<TowerView> = {
     });
     if (what === '~ask') {
       const [subject, level, text, all] = JSON.parse(rest) as [string, number, string, number];
-      return paper(1.24, 0.32, 1488, (g, W, H) => {
+      return paper(1.24, 0.25, 1488, (g, W, H) => {
         parchment(g, W, H, 40);
-        sign(g, subject, 118, H / 2 - 22, 76);
+        sign(g, subject, 118, H / 2 - 26, 68);
         g.fillStyle = '#7a4a1c';
-        fitText(g, all ? 'Everyone!' : DARES[level]!, 118, H - 62, 180, 44);
+        fitText(g, all ? 'Everyone!' : DARES[level]!, 118, H - 56, 180, 44);
         g.fillStyle = '#2b1a10';
-        lines(g, text, W / 2 + 96, H / 2, W - 330, 86, 3, 'Georgia, serif', 700);
+        lines(g, text, W / 2 + 96, H / 2, W - 330, 80, 2, 'Georgia, serif', 700);
       });
     }
     const [letter, words, look] = JSON.parse(rest) as [string, string, string];
@@ -266,24 +235,23 @@ export const TOWER_SET: TableSet<TowerView> = {
   },
   things(s) {
     const v = s?.v ?? null;
-    const top = v?.top ?? 27;
-    const out: Thing[] = [{ id: 'tower', shape: `tower:${top}:${(v?.doors ?? ['world', 'history', 'nature', 'play']).join(',')}`, at: [0, 0, 0] }];
-    const at = v?.at ?? [0, 0];
-    const yaw = place(s?.seat ?? 0, s?.n || 2).yaw;
-    at.forEach((step, i) => {
-      const here = at.map((a, k) => (a === step ? k : -1)).filter((k) => k >= 0);
-      const k = here.indexOf(i) - (here.length - 1) / 2;
-      const spread = Math.min(0.055, 0.2 / here.length);
-      const { x, y, z, a } = stepAt(step, top);
-      out.push({ id: `w${i}`, shape: `wizard:${i}`, at: [x + Math.cos(a) * k * spread, y, z - Math.sin(a) * k * spread], turn: [0, yaw, 0], hop: 0.12, slow: 1.1, size: step === top ? 1.1 : 1 });
-      if (!s || i === s.seat) return;
-      // Whoever sits behind the tower is named beside it.
-      const facing = Math.cos(place(i, s.n).yaw - yaw);
-      const p = facing < -0.9 ? ring(yaw, -0.9, 0.7) : ring(place(i, s.n).yaw, R + 0.04);
-      const now = s.turn.includes(i) && v!.phase !== 'bell';
-      out.push({ id: `n${i}`, shape: `tag:${s.name(i)}|step ${step}|${now ? '#ffd23f' : COLOURS[i]}|0.32${now ? '|now' : ''}`, at: [p.x, TOP + 0.28, p.z] });
+    // With nobody there the highest of them stands on the table.
+    const top = v?.top ?? 100;
+    const out: Thing[] = [{ id: 'tower', shape: `tower:${top}:${(v?.doors ?? Object.keys(SUBJECTS)).join(',')}`, at: [0, 0, 0] }];
+    const at = v?.at ?? [0, 0, 0];
+    const mine = s?.seat ?? null;
+    const many = at.length;
+    at.forEach((floor, i) => {
+      // Whoever plays sees everyone on their own side of the tower, themselves in the middle.
+      const beside = mine === null ? 0 : ((i - mine + many + Math.floor((many - 1) / 2)) % many) - Math.floor((many - 1) / 2);
+      const yaw = mine === null ? place(i, many).yaw : place(mine, s!.n).yaw + beside * 0.5;
+      const { r, y } = floorAt(floor, top);
+      const { x, z } = ring(yaw, r + LANE);
+      const now = !!s && !!v && v.phase !== 'bell' && s.turn.includes(i);
+      out.push({ id: `w${i}`, shape: `wizard:${i}`, at: [x, y, z], turn: [0, yaw, 0], hop: 0.02, slow: 1.5, size: now ? 1.25 : 1.05 });
+      if (s && v && i !== mine) out.push({ id: `n${i}`, shape: `tag:${s.name(i)}|floor ${floor}|${now ? '#ffd23f' : COLOURS[i]}|0.17`, at: [ring(yaw, r + LANE + 0.03).x, y + 0.205, ring(yaw, r + LANE + 0.03).z], slow: 1.5 });
     });
-    if (s && v && s.phase === 'playing') out.push(...ask(s, yaw));
+    if (s && v && s.phase === 'playing') out.push(...ask(s, place(mine ?? 0, s.n || 2).yaw));
     return out;
   },
   score: (s, i) => `${s.v.at[i]} of ${s.v.top}`,
@@ -293,22 +261,25 @@ export const TOWER_SET: TableSet<TowerView> = {
     if (v.phase === 'show') return '';
     if (!s.mine) return v.phase === 'pick' ? `${s.name(v.turn)} picks a subject` : `${s.name(v.turn)} is thinking`;
     if (v.phase === 'ask') return 'Pick your answer';
-    if (v.at[s.seat!] === v.top) return 'The last door: what you know least. Get it right and you win';
+    if (v.at[s.seat!] === v.top - 1) return 'The last door: what you know least. Get it right and you win';
     return doorAt(v, s.seat!) === null ? 'Pick a subject, and how much you dare' : 'A door: it only opens to a right answer';
   },
   view(s) {
     const yaw = place(s.seat ?? 0, s.n || 1).yaw;
-    const points = [...boxFrom(yaw, -0.6, 0.6, TOP, TOP + 0.5, -0.45, 0.2), ...boxFrom(yaw, -0.15, 0.15, TOP + 1.02, TOP + 1.02, 0, 0), ...boxFrom(yaw, -0.62, 0.62, TOP, TOP + 0.3, 0.7, 1.04)];
-    return s.angle === 'top' ? fromAbove(yaw, points, 0.62) : fromSeat(yaw, 1.75, points, 2);
+    const { top } = s.v;
+    if (s.angle === 'far') return { points: boxFrom(yaw, -0.45, 0.45, TOP, floorAt(top, top).y + 0.42, -0.45, 0.45), way: new THREE.Vector3(Math.sin(yaw), 0.16, Math.cos(yaw)) };
+    const up = s.phase === 'playing' ? liftOf(s) : 0;
+    const points = [...boxFrom(yaw, -0.62, 0.62, TOP + up, TOP + up + 0.3, 0.8, 0.9), ...boxFrom(yaw, -0.25, 0.25, TOP + up + 0.35, TOP + up + 1, 0.3, 0.3)];
+    return fromSeat(yaw, 2, points, TOP + up + 0.72);
   },
-  angles: ['seat', 'top'],
+  angles: ['seat', 'far'],
   place,
   rules: [
-    `Climb the tower by answering questions. On your turn pick one of three subjects and how hard the question may be: one, two or three steps up if you are right. If you are wrong you slip back one step less than that, so an easy one costs nothing.`,
-    `Every ${DOOR}th step is behind a door, in the colour of its subject. You stop before it, and it opens only to a right answer. Once through, you never fall back behind it.`,
-    `On the golden steps, the ${BELL}th after each door, a bell rings: everyone answers the same question, and each who knows climbs a step.`,
-    'At the top waits one last question, from the subject you have done worst in. Get it right and the tower is yours.',
-    'Question packs: Magic, Skyrim, the NBA and food, one of them or all.',
+    `Fly up the tower by answering questions. On your turn pick one of three subjects and how hard the question may be: the harder, the more floors you climb if you are right. If you are wrong you sink back, except after an easy one. In a tower of 50 or 100 floors every answer counts for more.`,
+    `Every ${DOOR}th floor has a door that asks about one subject, the colour of its lamps. You stop before it, and it opens only to a right answer. Once through, you never fall back below it.`,
+    `Pass the ${BELL}th floor after a door and a bell rings: everyone answers the same question, and each who knows climbs.`,
+    'Before the top floor waits one last question, from the subject you have done worst in. Get it right and the tower is yours.',
+    'The tower has 20, 30, 50 or 100 floors. Question packs: Magic, The Elder Scrolls, the NBA, America, the 80s, the 90s, the 2000s, the 2010s and the internet of the early 2010s. Play with all, some or one of them.',
   ],
   sound(was, now) {
     const { v } = now;

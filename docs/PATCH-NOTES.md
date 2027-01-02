@@ -21,6 +21,7 @@ The app shows these to players after an update. Add a note with one command, not
 - **Casino skill games:** A round now costs what Bronze pays: 30 Pizza Rolls, or 60 for a race. After a Platinum chest, that game gives no other for 6 hours.
 - **Library in the log:** At the free table the log says when a library is rearranged, and when a search ends without a shuffle. It never names a card.
 - **Seats in the casino:** Players no longer sit inside each other. Without a chair of your own you stand beside the table.
+- **More to do in the casino:** Two of the table games were rebuilt with a new look and new ways to play, and a word game knows far more words.
 
 ### Fixed
 

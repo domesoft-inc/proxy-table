@@ -552,8 +552,11 @@ Hippos**, **I Spy**, **Mancala**, **Cornerstones**, **Mystery Guest**, **The Giz
 - While others wait for you there is a clock on your turn; when it runs out, a move is made for you.
 - **Monopoly** is the full game for 2 to 8: streets, stations, auctions, houses and hotels, mortgages, jail, both decks of cards and
   trading. Click a property on the board to read its deed.
-- **Jenga** and **Operation** want a steady hand: hold the left mouse button and move slowly. At Jenga, hold the right
-  button to look all the way round the tower, and use the wheel to come closer.
+- **Jenga** wants a steady hand: hold the left mouse button and move slowly. Hold the right button to look all the way
+  round the tower, and use the wheel to come closer.
+- **Operation:** choose one of three charts, then hold the mouse button on the part and draw it out through the cut
+  without touching the sides. One touch halves the pay, two botch it, and the next player can do it for double. Most
+  ailments have a trick of their own. Botch too many and the patient walks out.
 - **I Spy** has five books of ten pages: Toy Chest, Wizard's Study, Night Market, Under the Sea and Haunted Attic.
   Everyone at the table searches the same picture.
 - **Mancala** has three sets of rules to choose from: Kalah, Oware and Avalanche.
@@ -563,8 +566,11 @@ Hippos**, **I Spy**, **Mancala**, **Cornerstones**, **Mystery Guest**, **The Giz
   list or type your own. There are three guest lists: a masked ball, lagoon monsters and robots.
 - **Spellwright:** lay crossing words. Click the square where your word starts, click it again to go down instead of across,
   then click your tiles. The button says what the word is worth. With the spells add-on everyone has three spells, each once.
-- **The Quizzard’s Tower:** answer questions to climb. Pick a subject and how hard it may be: a harder question takes you
-  further up, or further down if you are wrong. There are packs on Magic, Skyrim, the NBA and food.
+- **The Quizzard’s Tower:** answer questions to fly up the tower. Pick a subject and how hard it may be: a harder question
+  takes you further up, or further down if you are wrong. The tower has 30 floors, or 20, 50 or 100 if you choose so. There
+  are packs on Magic, The Elder Scrolls, the NBA, America, the 80s, the 90s, the 2000s, the 2010s and the early 2010s
+  internet. Play with all of them, some or just one: each
+  has 120 questions, and none comes twice before all of them were asked. **V** shows the whole tower.
 - **Hearth & Harbour:** settle the isles with houses, cities and roads, and trade for what you lack. Pick what to build below
   the board, then click one of the lights. Your cards lie on the right, and the sheet on the left says what everything costs.
   There are four maps, three of them with ships, and up to six can play. **Cities and raiders** adds guards, progress cards

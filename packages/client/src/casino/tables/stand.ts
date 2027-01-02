@@ -30,7 +30,7 @@ const CLEAR = 1.75;
 /** How far behind a chair one waits. */
 const BEHIND = 1.15;
 /** What the button to another view says. */
-const VIEWS: Record<Angle, string> = { seat: 'View: from your chair', top: 'View: from above', near: 'View: up close' };
+const VIEWS: Record<Angle, string> = { seat: 'View: from your chair', top: 'View: from above', near: 'View: up close', far: 'View: all of it' };
 const BUYS = [100, 250, 500, 1000, 2500, 5000];
 
 interface Look { table: string; v: object | null; chairs: TableState['chairs']; phase: TableState['phase']; turn: readonly number[]; winners: readonly number[] | null }

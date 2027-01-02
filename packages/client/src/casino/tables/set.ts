@@ -33,8 +33,8 @@ export interface Seen<V = any> {
   tell(words: string): void;
 }
 export type Part = HTMLElement | string;
-/** From the chair, from over the table, or near what the game is about. */
-export type Angle = 'seat' | 'top' | 'near';
+/** From the chair, from over the table, near what the game is about, or all of it. */
+export type Angle = 'seat' | 'top' | 'near' | 'far';
 /** All that should be in the picture, and either the side it is seen from or where the eyes are. */
 export type Sight = { points: THREE.Vector3[] } & ({ way: THREE.Vector3 } | { eye: THREE.Vector3 });
 /** How high above the floor the eyes of who sits at a table are, leaning over it a little. */
