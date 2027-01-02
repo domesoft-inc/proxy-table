@@ -512,7 +512,8 @@ function attackersProblem(state: GameState, lib: CardLibrary, body: PromptBodyOf
     return nameOf(b, missing?.id ?? '') + ' attacks this combat if able.';
   }
   // "If a creature an opponent controls attacks, all creatures that opponent controls attack if able": one requirement more on each, once one attacks (CR 508.1d).
-  if (seen.size > 0 && solo0(state, b, rb, seen) === undefined && attacksTogether(state, rb)) {
+  // (Beside one that attacks alone that requirement is counted above already, with those that need a companion.)
+  if (!best.alone && seen.size > 0 && solo0(state, b, rb, seen) === undefined && attacksTogether(state, rb)) {
     const all = eachMustAttack(state, b, rb, now, true).filter((id) => solo0(state, b, rb, [id]) === undefined);
     const more = (id: ObjId): number => 1 + requirementsOn(state, b, rb, now.find((o) => o.id === id));
     const sum = (attacks: readonly { id: ObjId }[]): number => attacks.reduce((n, a) => n + (all.includes(a.id) ? more(a.id) : 0), 0);

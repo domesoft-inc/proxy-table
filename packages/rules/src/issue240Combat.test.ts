@@ -55,4 +55,15 @@ describe('creatures that cannot attack alone beside one that can only attack alo
   it('where no creature attacks alone they are still left to the players', () => {
     expect(ask([shy('A'), shy('B')]).act()).not.toThrow();
   });
+  describe('where no more than two creatures can attack each combat', () => {
+    const two = readCard('Test Gate', 'Enchantment', '{1}', 'No more than two creatures can attack each combat.');
+    it('beside a rule that all attack if one does, the pair that obeys the most is a legal attack', () => {
+      const all = readCard('Test Law', 'Enchantment', '{1}', 'If a creature an opponent controls attacks, all creatures that opponent controls attack if able.');
+      const board = [lone, shy('A'), shy('B'), ox];
+      expect(ask(board, [two, all]).suggested).toStrictEqual(['Test Shy A', 'Test Shy B']);
+      expect(ask(board, [two, all]).act('Test Shy A', 'Test Shy B')).not.toThrow();
+      expect(ask(board, [two, all]).act('Test Shy A', 'Test Ox')).toThrow('attacks this combat if able');
+      expect(ask(board, [two, all]).act('Test Loner')).toThrow('attacks this combat if able');
+    });
+  });
 });
