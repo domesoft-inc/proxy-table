@@ -9,23 +9,25 @@
 // Covered: CR 704.5a-d, f-j, m, n, p, q and 704.6c-d. Not covered: 704.5e (spell copies; zones
 // makes them cease to exist as they leave the stack), k (world rule), r-aa.
 import { isBestowed, unattach } from './bestow.js';
-import { ask, makePrompt, pushTasks, takeAnswers } from './agenda.js';
-import { checkAscend } from './blessing.js';
-import { useRegeneration } from './replace.js';
+import { ask, makePrompt, pushTask, pushTasks, takeAnswers } from './agenda.js';
+import { checkAscend, checkStoried } from './blessing.js';
+import { settleDestruction } from './destruction.js';
+import type { OrderAsk } from './replace.js';
+import { orderPrompt } from './replace.js';
 import { chooseProtector, protectorOptions } from './battles.js';
 import * as characteristics from './characteristics.js';
 import { leaveCombatUnlessCreature } from './combat.js';
 import type { AnswerChecker, SbaModule } from './contracts.js';
 import { emit, eventsSince } from './events.js';
 import { partnerOf } from './filterMore.js';
-import type { ObjectFilter } from './ir.js';
+import { matchBody } from './layers.js';
 import type { CardLibrary } from './library.js';
 import type { Leaving } from './multiplayer.js';
 import { eliminatePlayers } from './multiplayer.js';
-import { cantLose, cantLoseToLife, cantWin, conditionHolds, heldOn, isProtected, protectedByStatic } from './playerRules.js';
+import { cantLose, cantLoseToLife, cantWin, conditionHolds, heldOn, isProtected, objectCant, protectedByStatic } from './playerRules.js';
 import type { Answer, AnswerOf, Prompt } from './prompts.js';
 import type { RuleBoard } from './rules.js';
-import { hasRuleOfOwn, protectedFrom, ruleBoard } from './rules.js';
+import { hasRuleOfOwn, lethalSize, protectedFrom, ruleBoard } from './rules.js';
 import type { Derived, GameObject, GameState, MoveCause, MoveRequest, ObjId, Seat, Task, TaskOf, ZoneName } from './state.js';
 import {
   apnapOrder, findObject, hasKeyword, hasSubtype, hasSupertype, hasType, isCommander, isPlaying, makeMoveRequest,
@@ -33,6 +35,9 @@ import {
 } from './state.js';
 import { collect, compare, syncTurnLog } from './triggers.js';
 import * as zones from './zones.js';
+import { settleDayNight } from './dayNight.js';
+import { checkDungeons, dungeonsEnding } from './dungeons.js';
+import { checkEngines } from './speed.js';
 
 /** The state-based actions this module performs, by rule number. */
 export type SbaRule =
@@ -79,7 +84,7 @@ function attachmentLegal(state: GameState, lib: CardLibrary, d: Derived, byId: R
     const enchant = found && found.kind === 'keyword' ? found : null;
     const arg = (enchant?.arg ?? '').toLowerCase();
     if ('player' in to) {
-      if (!isPlaying(state, to.player) || isProtected(state, to.player) || protectedByStatic([...byId.values()], to.player, d, conditionHolds(state, lib))) return verdict(false);
+      if (!isPlaying(state, to.player) || isProtected(state, to.player, d) || protectedByStatic([...byId.values()], to.player, d, conditionHolds(state, lib))) return verdict(false);
       if (!enchant) return verdict(true);
       if (arg.includes('opponent')) return verdict(to.player !== d.controller);
       return verdict(arg.includes('player'));
@@ -98,7 +103,7 @@ function attachmentLegal(state: GameState, lib: CardLibrary, d: Derived, byId: R
     if (!enchant) return verdict(true);
     // CR 702.16c: a permanent with protection from the Aura's quality can't be enchanted by it.
     if (protectedFrom(state, host, d, true)) return verdict(false);
-    return verdict(mayEnchant(d, host));
+    return verdict(mayEnchant(state, lib, d, host));
   }
   if (to === null) return null;
   const equipment = hasSubtype(d, 'Equipment');
@@ -111,36 +116,26 @@ function attachmentLegal(state: GameState, lib: CardLibrary, d: Derived, byId: R
     const host = byId.get(to.obj);
     if (!host || host.id === d.id) return verdict(false);
     // CR 702.16d: nor equipped by an Equipment it has protection from.
-    if (equipment) return verdict(!hasType(d, 'creature') && hasType(host, 'creature') && !protectedFrom(state, host, d));
+    if (equipment) return verdict(!hasType(d, 'creature') && hasType(host, 'creature') && !protectedFrom(state, host, d, true) && attachesOnly(state, lib, d, host));
     return verdict(hasType(host, 'land'));
   }
   // CR 704.5p: anything else attached becomes unattached.
   return { legal: false, rule: '704.5p', leaves: false };
 }
 
-/** Whether the enchant ability of an Aura allows this permanent (CR 303.4a, 702.5a); without one that was read everything is allowed. */
-export function mayEnchant(aura: Derived, host: Derived): boolean {
+/** Whether the enchant ability of an Aura allows this permanent, by all it says ("Enchant tapped creature": CR 303.4a, 702.5a); without one that was read everything is allowed. */
+export function mayEnchant(state: GameState, lib: CardLibrary, aura: Derived, host: Derived): boolean {
+  if (host.zone === 'battlefield' && objectCant(state, lib, host.id, 'beEnchanted', aura.id)) return false;
   const enchant = aura.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'enchant' ? [a.ir] : []))[0];
   if (!enchant) return true;
-  if (enchant.filter) return matchesSimple(enchant.filter, host, aura);
+  if (enchant.filter) return matchBody(state, enchant.filter, host, aura.controller, aura.id, { lib });
   return !/player|opponent/i.test(enchant.arg ?? '');
 }
 
-/** The few filter fields an enchant ability uses ("Enchant creature", "Enchant land you control"). */
-function matchesSimple(f: ObjectFilter, d: Derived, aura: Derived): boolean {
-  if (f.types && !f.types.some((t) => hasType(d, t))) return false;
-  if (f.subtypes && !f.subtypes.some((s) => hasSubtype(d, s))) return false;
-  if (f.supertypes && !f.supertypes.some((s) => hasSupertype(d, s))) return false;
-  if (f.controller === 'you' && d.controller !== aura.controller) return false;
-  if (f.controller === 'opponent' && d.controller === aura.controller) return false;
-  if (f.token !== undefined && (d.kind === 'token') !== f.token) return false;
-  for (const k of ['power', 'toughness'] as const) {
-    const want = f[k];
-    const have = d[k];
-    if (want && (have === undefined || have === null || !compare(have, want[0], want[1]))) return false;
-  }
-  if (f.not && matchesSimple(f.not, d, aura)) return false;
-  return true;
+/** "~ can be attached only to a legendary creature" (CR 301.5c, 701.3a): what such an Equipment may be attached to. */
+export function attachesOnly(state: GameState, lib: CardLibrary, d: Derived, host: Derived): boolean {
+  if (d.subtypes.includes('Equipment') && objectCant(state, lib, host.id, 'beEquipped')) return false;
+  return d.abilities.every((a) => a.ir.kind !== 'static' || a.ir.mods.every((m) => !('rule' in m) || m.rule.k !== 'attachOnly' || matchBody(state, m.rule.to, host, d.controller, d.id, { lib })));
 }
 
 /** CR 704.3: everything that applies right now. Pure: state is not changed. */
@@ -161,7 +156,7 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
     if (p.life <= 0 && !cantLoseToLife(state, lib, p.seat)) lose('life', '704.5a');
     else if (p.wonByDraw && !cantWin(state, lib, p.seat)) {
       // They win, so the others lose (CR 104.2b): "can't lose" does not stop a win, "can't win" does.
-      for (const o of opponentsOf(state, p.seat)) found.losers.push({ seat: o, why: 'effect', rule: '704.5b' });
+      for (const o of opponentsOf(state, p.seat)) found.losers.push({ seat: o, why: 'effect', won: true, rule: '704.5b' });
     } else if (p.drewFromEmpty) lose('drewFromEmpty', '704.5b');
     else if (p.poison >= 10) lose('poison', '704.5c');
     else if (Object.values(p.commanderDamage).some((n) => n >= state.settings.commanderDamageLoss)) lose('commanderDamage', '704.6c');
@@ -176,6 +171,7 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
 
   const derived = characteristics.allChars(state, lib, 'battlefield');
   const byId = new Map<ObjId, Derived>(derived.map((d) => [d.id, d]));
+  let board: RuleBoard | undefined;
   for (const d of derived) {
     const obj = findObject(state, d.id);
     if (!obj) continue;
@@ -185,7 +181,7 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
       if (toughness <= 0) {
         // CR 704.5f: not destruction, so indestructible does not help.
         move(d.id, 'graveyard', 'sba', '704.5f');
-      } else if (d.damage > 0 && d.damage >= toughness) {
+      } else if (d.damage > 0 && d.damage >= lethalSize(state, board ??= ruleBoard(state, lib, derived), d)) {
         // CR 704.5g, 702.12b.
         if (!indestructible) move(d.id, 'graveyard', 'destroy', '704.5g');
       } else if (obj.deathtouched) {
@@ -194,7 +190,7 @@ export function findSBAs(state: GameState, lib: CardLibrary): SbaFindings {
       }
     }
     // CR 704.5i, 306.9: Derived.loyalty is the loyalty counters on the battlefield.
-    if (hasType(d, 'planeswalker') && (d.loyalty ?? 0) <= 0) move(d.id, 'graveyard', 'sba', '704.5i');
+    if (hasType(d, 'planeswalker') && (d.loyalty ?? 0) <= 0 && !hasRuleOfOwn(state, ruleBoard(state, lib), 'noLoyaltyRule', d)) move(d.id, 'graveyard', 'sba', '704.5i');
 
     const attach = attachmentLegal(state, lib, d, byId, isBestowed(obj));
     if (attach && !attach.legal) {
@@ -300,6 +296,13 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   leaveCombatUnlessCreature(state, lib);
   // Nor is this one (CR 702.131b): the city's blessing, for a player with ascend and ten permanents.
   checkAscend(state, lib);
+  checkStoried(state, lib);   // CR 702.195a
+  // CR 702.179a.
+  checkEngines(state, lib);
+  // CR 704.5t: the ability of a dungeon's last room must be seen as waiting first.
+  if (dungeonsEnding(state)) { collect(state, lib); checkDungeons(state); }
+  // Nor these (CR 702.145c-g): day and night, and the permanents that turn over with them.
+  settleDayNight(state, lib);
   // A battle that just lost its last counter triggers before it is looked at (CR 310.7, 603.2).
   // (Asked of all at once: one by one each would be worked out with everything that applies to it.)
   if (characteristics.allChars(state, lib).some((d) => d.types.includes('battle') && (findObject(state, d.id)?.counters.defense ?? 0) <= 0)) collect(state, lib);
@@ -311,10 +314,31 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   const pairs = state.zones.battlefield.flatMap((id) => { const o = findObject(state, id); return o?.paired ? [o] : []; });
   const ended = pairs.filter((o) => { const d = characteristics.chars(state, lib, o.id); return d.controller !== o.paired?.seat || !d.types.includes('creature') || partnerOf(state, o.id) === null; });
   for (const o of ended) { const mate = findObject(state, o.paired?.with ?? ''); if (mate?.paired?.with === o.id) delete mate.paired; delete o.paired; }
-  const found = findSBAs(state, lib);
-  // CR 701.19a: a regeneration shield stands in for destruction by damage; one that is used keeps the pass going.
-  const regenerated = found.moves.filter((m) => (m.rule === '704.5g' || m.rule === '704.5h') && useRegeneration(state, m.obj));
-  if (regenerated.length > 0) found.moves = found.moves.filter((m) => !regenerated.includes(m));
+  let found = findSBAs(state, lib);
+  // Nor does a creature die whose size counts what has just entered ("+X/+X, where X is the number of creatures that entered this turn").
+  if (found.moves.some((m) => m.rule === '704.5f' || m.rule === '704.5g') && eventsSince(state, state.triggerCursor).some((e) => e.e.k === 'zone' && e.e.to === 'battlefield')
+    && characteristics.allChars(state, lib, 'battlefield').some((d) => d.abilities.some((x) => x.ir.kind === 'static' && JSON.stringify(x.ir.mods).includes('"turned":')))) {
+    syncTurnLog(state, lib);
+    found = findSBAs(state, lib);
+  }
+  // What stands in for destruction by damage: a regeneration shield, an Aura with umbra armor (CR 701.19a, 702.89a).
+  const destroyed = found.moves.filter((m) => m.rule === '704.5g' || m.rule === '704.5h');
+  let saved = false;
+  if (destroyed.length > 0) {
+    const settled = settleDestruction(state, lib, destroyed.map((m) => m.obj), { byDamage: true }, state.saves ?? {});
+    if ('ask' in settled) {
+      // Of several its controller says which (CR 616.1) before anything of this check happens; then it is made again.
+      if (state.agenda.some((t) => t.k === 'sbaChoice' && t.what === 'destroy')) return false;
+      pushTask(state, { ...task({ k: 'sbaChoice', what: 'destroy', objs: [settled.about] }), memo: { options: settled.options, ask: settled.ask as never } });
+      return true;
+    }
+    const { goes } = settled;
+    const others = found.moves.filter((m) => !destroyed.includes(m));
+    const auras = goes.filter((id) => !destroyed.some((m) => m.obj === id) && !others.some((m) => m.obj === id));
+    saved = settled.saved.length > 0;   // One that was used keeps the check going.
+    found.moves = [...others, ...destroyed.filter((m) => goes.includes(m.obj)), ...auras.map((obj) => ({ obj, to: 'graveyard' as const, cause: 'destroy' as const, rule: '704.5g' as const }))];
+  }
+  delete state.saves;
 
   // The flags are consumed by this check whether or not anything happens (CR 704.5b, 704.5h).
   const clearFlags = (): void => {
@@ -326,14 +350,16 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
   };
   if (!anything(found)) {
     clearFlags();
-    return regenerated.length > 0;
+    return saved;
   }
 
   // Everything below happens at the same moment (CR 704.3): what changes in place first, then
   // every move together, then the losses.
+  // What leaves in this check is remembered as it was before any of it happened, with its counters of both kinds (CR 704.8).
+  const leaving = new Set(found.moves.map((m) => m.obj));
   for (const { obj: id, n } of found.cancel) {
     const obj = findObject(state, id);
-    if (!obj) continue;
+    if (!obj || leaving.has(id)) continue;
     for (const kind of ['+1/+1', '-1/-1']) {
       const left = (obj.counters[kind] ?? 0) - n;
       if (left > 0) obj.counters[kind] = left;
@@ -349,13 +375,15 @@ export const performSBAs: SbaModule['performSBAs'] = (state, lib) => {
     emit(state, 'public', { k: 'attach', obj: id, to: null, ...(from !== undefined ? { from } : {}) });
   }
   clearFlags();
+  // What stands in for losing may be on a permanent that leaves in this very check (CR 704.3, 614.1).
+  const before = found.losers.length > 0 && found.moves.length > 0 ? characteristics.allChars(state, lib, 'battlefield') : undefined;
   for (const id of found.protect) chooseProtector(state, lib, id);
   if (found.moves.length > 0) {
     const requests: MoveRequest[] = found.moves.map((m) =>
       makeMoveRequest(m.obj, m.to, m.cause, { commanderChoiceMade: m.to === 'command' }));
     zones.moveObjects(state, lib, requests);
   }
-  if (found.losers.length > 0) eliminatePlayers(state, lib, found.losers);
+  if (found.losers.length > 0) eliminatePlayers(state, lib, found.losers, before);
 
   if (state.result === null) {
     const choices: Task[] = found.legend
@@ -393,6 +421,7 @@ function commandersStill(state: GameState, objs: readonly ObjId[]): GameObject[]
 /** Runs an 'sbaChoice' task: stage 0 asks, stage 1 carries out the answers. */
 export const runTask: SbaModule['runTask'] = (state, lib, t) => {
   if (t.what === 'legend') runLegend(state, lib, t);
+  else if (t.what === 'destroy') runDestroy(state, t);
   else runCommander(state, lib, t);
 };
 
@@ -419,6 +448,20 @@ function runLegend(state: GameState, lib: CardLibrary, t: TaskOf<'sbaChoice'>): 
   if (!answer || answer.k !== 'legend') throw new Error('sba: expected a legend answer');
   const rest = t.objs.filter((id) => id !== answer.keep && findObject(state, id)?.zone === 'battlefield');
   if (rest.length > 0) zones.moveObjects(state, lib, rest.map((id) => makeMoveRequest(id, 'graveyard', 'sba')));
+}
+
+/** Which of several effects stands in for the destruction of a permanent (CR 616.1): kept for the check that is made again after it. */
+function runDestroy(state: GameState, t: TaskOf<'sbaChoice'>): void {
+  const id = t.objs[0] ?? '';
+  const options = Array.isArray(t.memo.options) ? t.memo.options as string[] : [];
+  if (t.stage > 0) {
+    const answer = takeAnswers(state).answers[0];
+    if (answer?.k === 'replacement') state.saves = { ...state.saves, [id]: options[answer.choice] ?? '' };
+    return;
+  }
+  // The game may have been fixed since: then there is nothing left to choose, and the check says what happens.
+  const q = t.memo.ask as unknown as OrderAsk | undefined;
+  if (q && findObject(state, id)?.zone === 'battlefield') ask(state, orderPrompt(state, q, id), { ...t, stage: 1 });
 }
 
 function runCommander(state: GameState, lib: CardLibrary, t: TaskOf<'sbaChoice'>): void {

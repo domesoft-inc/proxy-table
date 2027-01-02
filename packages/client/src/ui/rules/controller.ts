@@ -6,6 +6,7 @@ import type { Card, ClientMsg, PlayerView, Print } from '@proxytable/shared';
 import type { Action, ActionHint, Answer, FixOp, GameEvent, ObjectView, Prompt, SeatView, StopPrefs, Target } from '@proxytable/rules';
 import type { ClientOut, RulesIn } from '../../net/rulesTypes.js';
 import type { RulesRoomState } from '../../net/roomClient.js';
+import { outsideCards } from '../../net/rulesCards.js';
 import { commanderSeatsOf, objectsById } from './adapter.js';
 import { PromptDraft } from './draft.js';
 import { STEP, STEP_WORDS } from './logLines.js';
@@ -58,6 +59,8 @@ export function primaryLabel(names: Names, prompt: Prompt, answer: Answer, own: 
       return a.apply ? 'Apply this reading' : 'Resolve by hand';
     case 'chooseColor':
       return COLOR_WORD[a.color] ?? a.color;
+    case 'outside':
+      return answerText(names, a);
     case 'attackers':
       return a.attacks.length === 0 ? 'No attacks' : 'Attack with ' + a.attacks.length;
     case 'blockers':
@@ -280,6 +283,16 @@ export class RulesController {
     return this.whys.get(obj)?.reasons ?? [];
   }
 
+  /**
+   * The cards under a merged permanent (CR 731), the upper ones first: the name, null for one that lies face
+   * down and is not this player's to know, and whether it gives the permanent its abilities (nothing face
+   * down does, CR 708.2a).
+   */
+  under(obj: string): { name: string | null; gives: boolean }[] {
+    const whole = this.object(obj);
+    return whole?.under?.map((u) => ({ name: u?.name ?? null, gives: u !== null && !u.faceDown && !whole.faceDown })) ?? [];
+  }
+
   /** The printing of the card a stack item is of, when the server says and this player's database knows it. */
   printOf(id: string, name: string): Print {
     const print = this.link.rules.prints?.[id];
@@ -370,10 +383,12 @@ export class RulesController {
     this.refusal = null;
     this.notice = null;
     this.follow = null;
+    const picked = this.outsidePick(action, view.v);
+    if (picked === 'tooLarge') return this.say('The cards you chose have too much text to send at once. Choose fewer of them.');
     // Noted before the send: the answer may come back at once, with the card already moved.
     const fix = action.t === 'fix' ? this.noteFix(action.op) : null;
     if (fix) this.sentFixes.push(fix);
-    const sent = this.link.send({ t: 'rules', action, v: view.v });
+    const sent = this.link.send(picked ?? { t: 'rules', action, v: view.v });
     if (!sent && fix) {
       this.fixes = this.fixes.filter((f) => f !== fix);
       this.sentFixes = this.sentFixes.filter((f) => f !== fix);
@@ -386,6 +401,15 @@ export class RulesController {
     }
     this.changed();
     return sent;
+  }
+
+  /** The message for an answer that brings in cards from outside the game: the room needs their data with it. */
+  private outsidePick(action: Action, v: number): ClientOut | 'tooLarge' | null {
+    if (action.t !== 'answer' || action.answer.k !== 'outside' || action.answer.defs.length === 0) return null;
+    const brought = this.draft?.brought ?? [];
+    const message = { t: 'rulesOutside' as const, prompt: action.prompt, picks: brought.map((b) => b.ref), v };
+    const cards = outsideCards(brought.map((b) => b.cards), message);
+    return cards === null ? 'tooLarge' : { ...message, cards };
   }
 
   /**

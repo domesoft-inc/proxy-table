@@ -58,6 +58,8 @@ export interface RulesHost {
   start(): void;
   /** `rules`: one engine action. A refusal is a rulesRefused for the sender; never throws. */
   act(seat: number, m: Record<string, unknown>): void;
+  /** `rulesOutside`: the player's pick of cards from outside the game, with their data. Refusals as for act. */
+  outside(seat: number, m: Record<string, unknown>): void;
   /** `undo` in a rules room. */
   undo(seat: number): void;
   /** `rulesWhy`: the reasons a card of the sender's cannot be played, to the sender alone. */

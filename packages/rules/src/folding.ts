@@ -2,7 +2,7 @@
 // round leaves the same again, and everything that is read goes through all of them. Those that are the same are
 // made one here: amounts are added up, and of what says no more the second time the newest is kept.
 import type { KeywordId } from './ir.js';
-import type { ContinuousEffect, GameState, PlayerRuleEffect, PreventionShield, RuleEffect } from './state.js';
+import type { ContinuousEffect, GameObject, GameState, PlayerRuleEffect, PlayerState, PreventionShield, RuleEffect } from './state.js';
 import { ONCE_IS_ENOUGH } from './swarm.js';
 
 /** The most that may pile up of what cannot be made one: each round goes through all of it. */
@@ -34,9 +34,9 @@ const ruleKey = (r: RuleEffect): string | null => (SAID_ONCE.has(r.rule) || (r.r
 const RULES_ONCE: ReadonlySet<PlayerRuleEffect['rule']['k']> = new Set(['playerCant', 'objectCant', 'lifeCantChange', 'damageAsInfect', 'damageAsWither', 'damageUnpreventable', 'flashFor']);
 const playerKey = (r: PlayerRuleEffect): string | null => (r.rule.k === 'extraLandDrops' ? like(r, { rule: { ...r.rule, n: null } }) : RULES_ONCE.has(r.rule.k) ? like(r, {}) : null);
 
-/** A shield that something waits on by its name stays what it is. */
+/** A shield that something waits on by its name stays what it is, and so does one for the next time only: two of them are for two times. */
 const shieldKey = (state: GameState) => (s: PreventionShield): string | null =>
-  (s.id !== undefined && state.delayed.some((d) => JSON.stringify(d).includes('"' + s.id + '"')) ? null : like(s, { left: s.left === undefined ? null : 0 }));
+  (s.nextTime || (s.id !== undefined && state.delayed.some((d) => JSON.stringify(d).includes('"' + s.id + '"'))) ? null : like(s, { left: s.left === undefined ? null : 0 }));
 
 /** Keeps the newest of those with one key, with what add puts into it of each older one. */
 function foldList<T>(list: readonly T[], key: (x: T) => string | null, add: (kept: T, older: T) => void): T[] {
@@ -87,10 +87,20 @@ export function amounts(s: GameState): Map<string, { on: Record<string, unknown>
   return out;
 }
 
+/** What of the game and of a player is counted elsewhere (loops.ts), or is no part of what the table looks like. All else, also what is added to the state later, has to stay as it is. */
+const COUNTED: ReadonlySet<string> = new Set<keyof GameState>(['v', 'rng', 'players', 'cards', 'objects', 'zones', 'turn', 'effects', 'replacements', 'usedReplacements', 'ruleEffects', 'shields', 'redirects', 'playerRules', 'loops', 'untilMonarch', 'combatRules',
+  'leftLinks', 'leftValues', 'leftSpells', 'saves', 'delayed', 'pendingTriggers', 'agenda', 'pending', 'casting', 'events', 'eventSeq', 'triggerCursor', 'nextTimestamp']);
+const OF_PLAYER: ReadonlySet<string> = new Set<keyof PlayerState>(['life', 'poison', 'counters', 'pool', 'castNames', 'stops', 'yields', 'passing', 'passStop']);
+const others = (v: object, but: ReadonlySet<string>): unknown[] => Object.entries(v).filter(([k, x]) => !but.has(k) && x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1));
+/** What stays with a permanent besides counters and damage: a door unlocked, a mode used up. (Of tokens the counts tell which are alike.) */
+const marksOf = (o: GameObject): unknown[] => [o.face, o.status, o.designations, o.modesChosen, o.exhausted, o.unlocked, o.adaptsFresh, o.chosen, o.pile?.length, o.paired !== undefined];
+
 /** What is left behind without those amounts: a round that changes more than them cannot be counted. effects: with the continuous effects. */
 export const shapeOf = (s: GameState, effects: boolean): string => JSON.stringify([
   effects ? s.effects.map((e) => effectKey(e) ?? JSON.stringify(e)) : null,
   s.ruleEffects.map((r) => ruleKey(r) ?? JSON.stringify(r)), (s.playerRules ?? []).map((r) => playerKey(r) ?? JSON.stringify(r)),
   (s.shields ?? []).map((x) => shieldKey(s)(x) ?? JSON.stringify(x)), s.redirects, s.replacements, s.usedReplacements, s.combatRules, s.untilMonarch,
   s.zones.battlefield.flatMap((id) => { const r = s.objects[id]?.regeneration; return r ? [[id, r.turn]] : []; }),
+  others(s, COUNTED), s.players.map((p) => others(p, OF_PLAYER)),
+  s.zones.battlefield.flatMap((id) => { const o = s.objects[id]; return o && o.kind !== 'token' ? [JSON.stringify([o.card, marksOf(o)])] : []; }).sort(),
 ]);

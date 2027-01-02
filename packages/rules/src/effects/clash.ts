@@ -7,7 +7,7 @@ import type { ObjId, Seat } from '../state.js';
 import { apnapOrder, findObject } from '../state.js';
 import { CLASH_WON } from '../text/grammar/chanceWords.js';
 import type { Out, Run, StepOf } from './context.js';
-import { MANUAL, askFor, chosenOf, moveAll, players, showTo, topOf } from './context.js';
+import { MANUAL, askFor, chosenOf, moveAll, players, quantity, showTo, topOf, whole } from './context.js';
 
 /** The most times one resolution repeats its process: a guard, no rule (docs/RULES-ENGINE.md section 2.1). */
 const MAX_REPEATS = 100;
@@ -40,13 +40,29 @@ export function clash(run: Run, step: StepOf<'clash'>, answers: Answer[] | null)
 }
 
 export function process(run: Run, step: StepOf<'process'>): Out {
-  run.memo.process = { body: step.body, times: 0 };
+  if (step.times !== undefined) {
+    // "Repeat the following process X times" (CR 608.2c): X is worked out once, before it begins.
+    const n = whole(quantity(run, step.times)) ?? 0;
+    if (n <= 0) return [];
+    run.memo.process = { body: step.body, times: 0, left: n - 1 };
+    return n === 1 ? step.body.steps : [...step.body.steps, { op: 'again' }];
+  }
+  run.memo.process = { body: step.body, times: 0, them: [...run.memo.them] };
   return step.body.steps;
 }
 
-export function again(run: Run): Out {
+export function again(run: Run, step: StepOf<'again'>): Out {
   const p = run.memo.process;
   if (!p) return 'next';
   p.times += 1;
-  return p.times > MAX_REPEATS ? MANUAL('Repeat the process (the engine stopped after ' + MAX_REPEATS + ' times).') : p.body.steps;
+  if (p.left !== undefined && p.times <= MAX_REPEATS) {
+    p.left -= 1;
+    return p.left <= 0 ? p.body.steps : [...p.body.steps, { op: 'again' }];
+  }
+  // "It" is again what it was as the process began.
+  if (p.them) run.memo.them = [...p.them];
+  // The process is what comes before the instruction this one stands in, and that one too unless it is done "once"; what is said after it is done when the rounds are over.
+  const at = p.body.steps.findIndex((s) => JSON.stringify(s).includes('"op":"again"'));
+  const round = at < 0 ? p.body.steps : p.body.steps.slice(0, step.once ? at : at + 1);
+  return p.times > MAX_REPEATS ? MANUAL('Repeat the process (the engine stopped after ' + MAX_REPEATS + ' times).') : round;
 }

@@ -9,9 +9,9 @@ describe("what a seat plate says of a player's designations", () => {
   });
 
   it("the monarch, the city's blessing and each emblem's words", () => {
-    const tags = designationTags(rulesPlayer(1, { monarch: true, blessing: true, emblems: [{ id: 'e1', text: ['Creatures you control get +1/+1.'] }, { id: 'e2', text: ['Whenever you cast a spell, you gain 1 life.'] }] }));
-    expect(tags.map((t) => [t.kind, t.text])).toStrictEqual([['monarch', '♛ monarch'], ['blessing', "city's blessing"], ['emblem', '2 emblems']]);
-    expect(tags[2]?.title).toBe('Emblem: Creatures you control get +1/+1.\nEmblem: Whenever you cast a spell, you gain 1 life.');
+    const tags = designationTags(rulesPlayer(1, { monarch: true, blessing: true, story: true, emblems: [{ id: 'e1', text: ['Creatures you control get +1/+1.'] }, { id: 'e2', text: ['Whenever you cast a spell, you gain 1 life.'] }] }));
+    expect(tags.map((t) => [t.kind, t.text])).toStrictEqual([['monarch', '♛ monarch'], ['blessing', "city's blessing"], ['story', 'enduring story'], ['emblem', '2 emblems']]);
+    expect(tags[3]?.title).toBe('Emblem: Creatures you control get +1/+1.\nEmblem: Whenever you cast a spell, you gain 1 life.');
     expect(designationTags(rulesPlayer(0, { emblems: [{ id: 'e1', text: ['You have no maximum hand size.'] }] })).map((t) => t.text)).toStrictEqual(['emblem']);
   });
 });

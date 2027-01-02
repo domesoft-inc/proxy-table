@@ -13,6 +13,7 @@ import type { P } from './kit.js';
 import { alt, number, lit, map, opt, punct, seq, word } from './kit.js';
 import { cost } from './cost.js';
 import { clause } from './effect.js';
+import { deed } from './offers.js';
 
 type Pay = Extract<StepIR, { op: 'pay' }>;
 type Group = 'eachOpponent' | 'eachPlayer';
@@ -25,26 +26,44 @@ const group: P<Group> = alt<P<Group>[]>(
 /** "each opponent may pay {2}", "any player may pay {1}": the sentence after says what a payment, or none, brings. */
 const groupMayPay: P<Pay> = map(seq(group, lit('may pay'), cost), ([who, , c]): Pay => ({ op: 'pay', who, cost: c }));
 
+/**
+ * "Any player may pay 5 life", "any player may sacrifice a land of their choice": what is paid is not mana. Only
+ * where one of them decides it; "each opponent may discard a card" is an instruction of its own (otherMay.ts).
+ */
+const anyMayDo: P<Pay> = map(seq(alt(map(lit('any opponent'), () => 'eachOpponent' as const), map(lit('any player'), () => 'eachPlayer' as const)), word('may'), deed), ([who, , c]): Pay => ({ op: 'pay', who, cost: c }));
+
 /** "each opponent may have you draw a card": a choice with nothing to pay, each for themselves; what they allow is the then. */
 const groupMayHave: P<Pay> = (t, i, c) => {
   const head = seq(group, lit('may have'))(t, i, c);
   if (!head) return null;
   // "have you draw a card" is "draw a card", done by you; "have ~ deal 2 damage to them" reads as it stands.
   const you = word('you')(t, head.i, c);
-  const body = clause(t, you ? you.i : head.i, c);
+  const said = clause(t, you ? you.i : head.i, c);
+  // "Any player may have ~ deal 5 damage to them": to the player who says yes.
+  const body = said && { ...said, v: said.v.map((s): StepIR => (!you && s.op === 'damage' && s.to.t === 'it' ? { ...s, to: { t: 'player', p: 'thatPlayer' } } : s)) };
   if (!body || body.v.length === 0 || body.v.some((s) => s.op === 'manual')) return null;
   return { v: { op: 'pay', who: head.v[0], cost: { parts: [] }, each: true, then: { steps: body.v } }, i: body.i };
 };
 
 /** "Target opponent may have you draw three cards": that player's choice, with nothing to pay; "If the player doesn't, ..." follows. */
 const oneMayHave: P<Pay> = (t, i, c) => {
-  const head = lit('target opponent may have you')(t, i, c);
+  const head = alt(map(lit('target opponent may have you'), () => 'targetOpponent' as const), map(lit('defending player may have you'), () => 'defendingPlayer' as const))(t, i, c);
   const body = head ? clause(t, head.i, c) : null;
-  return !body || body.v.length === 0 || /"op":"manual"|"t":"target"|targetPlayer|targetOpponent/.test(JSON.stringify(body.v)) ? null : { v: { op: 'pay', who: 'targetOpponent', cost: { parts: [] }, then: { steps: body.v } }, i: body.i };
+  return !body || body.v.length === 0 || /"op":"manual"|"t":"target"|targetPlayer|targetOpponent/.test(JSON.stringify(body.v)) ? null : { v: { op: 'pay', who: (head as { v: PlayerRef }).v, cost: { parts: [] }, then: { steps: body.v } }, i: body.i };
 };
 
+/** "~ deal 4 damage to them", after "has" or "have": to the player who agrees to it (pay, named). */
+const dealThem: P<StepIR> = alt(map(seq(lit('~ deal'), number, lit('damage to them')), ([, n]): StepIR => ({ op: 'damage', n, to: { t: 'player', p: 'thatPlayer' } })),
+  map(lit("~ deal damage to them equal to ~ 's power"), (): StepIR => ({ op: 'damage', n: { stat: 'power', of: { t: 'self' } }, to: { t: 'player', p: 'thatPlayer' } })));
+/** "Target opponent may have ~ deal 4 damage to them": "If that player doesn't, ..." follows. */
+const oneMayBurn: P<Pay> = map(seq(alt(map(lit('target opponent'), () => 'targetOpponent' as const), map(lit('that player'), () => 'thatPlayer' as const)), lit('may have'), dealThem), ([who, , hurt]): Pay => ({ op: 'pay', who, cost: { parts: [] }, named: true, then: { steps: [hurt] } }));
+/** "... unless its controller has ~ deal 6 damage to them" (CR 118.12a, 120.1): not a payment, so it can be chosen at any life total. */
+export const unlessBurned: P<{ who: PlayerRef; hurt: StepIR }> = map(seq(word('unless'), alt<P<PlayerRef>[]>(
+  map(alt(lit('its controller'), lit("that creature's controller"), lit("that spell's controller"), lit("that land's controller")), () => 'controllerOfIt' as const),
+  map(lit('that player'), () => 'thatPlayer' as const), map(lit('target opponent'), () => 'targetOpponent' as const)), word('has'), dealThem), ([, who, , hurt]) => ({ who, hurt }));
+
 /** A sentence that offers a payment or a choice to each of several players, or a choice to one opponent. */
-export const groupOffer: P<Pay> = alt(groupMayPay, groupMayHave, oneMayHave);
+export const groupOffer: P<Pay> = alt(groupMayPay, anyMayDo, groupMayHave, oneMayHave, oneMayBurn);
 
 const someone = alt(lit('each opponent'), lit('each player'), lit('each of them'), lit('each one'));
 /** "For each opponent who doesn't, ...": what follows is done once for each such player (pay each, otherwise). */
@@ -64,6 +83,11 @@ export const unlessTogether: P<{ who: PlayerRef; cost: CostIR; together: true }>
     ([, , , c]) => ({ who: 'eachPlayer' as const, cost: c, together: true as const })),
 );
 
+/** "Any opponent may have you put that card into your graveyard": one card, which can be put there only once, so the first who accepts ends it. */
+export const happensOnce = (l: Pay): boolean => l.each === true && isFree(l.cost) && !l.otherwise && l.then?.steps.length === 1 && l.then.steps.every((x) => x.op === 'move' && x.what.t === 'it' && (x.to === 'graveyard' || x.to === 'hand'));
+/** Asked one after the other until somebody accepts, and not each for themselves (CR 101.4, 608.2d). */
+export function firstDecides(l: Pay): Pay { const { each: _e, ...rest } = l; return rest; }
+
 /** What a sentence that follows a group's payment makes of it; null when the sentence is none of these or the payment has that part already. */
 export function afterGroupPay(last: Pay, which: 'eachNot' | 'eachDoes' | 'none' | 'any', body: { steps: StepIR[] }): Pay | null {
   if (last.who !== 'eachOpponent' && last.who !== 'eachPlayer') return null;
@@ -73,7 +97,7 @@ export function afterGroupPay(last: Pay, which: 'eachNot' | 'eachDoes' | 'none' 
     case 'eachDoes': return last.then && !(last.each && isFree(last.cost)) ? null : last.then ? null : { ...last, each: true, then: body };
     // One payment decides it: only while nothing has said that each decides alone.
     case 'none': return last.each || last.otherwise ? null : { ...last, otherwise: body };
-    case 'any': return last.each || last.then ? null : { ...last, then: body };
+    case 'any': return last.each ? null : !last.then ? { ...last, then: body } : happensOnce({ ...last, each: true }) ? { ...last, then: { steps: [...last.then.steps, ...body.steps] } } : null;
   }
 }
 const isFree = (c: CostIR): boolean => (c.mana ?? []).length === 0 && c.parts.length === 0 && !c.tap && !c.untap;
@@ -91,6 +115,9 @@ export function mendOffer(text: string): string {
   // "Choose up to four target cards ... . Return them to the battlefield": the same targets, returned in one sentence.
   const chosen = /^Choose ((?:up to \w+ )?target [^.]+)\. Return them (to [^.]+)\.$/.exec(text);
   if (chosen) return 'Return ' + chosen[1] + ' ' + chosen[2] + '.';
+  // "Then if there are three or more bore counters on it, remove those counters and ...": which counters, said once (CR 608.2c).
+  text = text.replace(/\bif (?:there are|(it|~) has) (\w+) or more (\S+) counters on (it|~), (you may )?remove (?:those counters|them all|all of them|them|all those counters)(?: from (?:it|~))?(?= and |, |\.)/i,
+    (_m, _who: string | undefined, n: string, kind: string, on: string, may: string | undefined) => 'if ' + on + ' has ' + n + ' or more ' + kind + ' counters on it, ' + (may ?? '') + 'remove all ' + kind + ' counters from ' + on);
   return text.replace(/(\bmay (?:have|pay) [^.'"]*?)' (?=For each (?:opponent|player) who)/, (_m, a: string) => a + '. ');
 }
 

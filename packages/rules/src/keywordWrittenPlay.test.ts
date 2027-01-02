@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { playTable, readings, written } from './testing/play.js';
+import { aimAt, playTable, readings, written } from './testing/play.js';
 
 const echoer = written('Loud Ghost', 'Creature — Spirit', '{W}', 'Echo {1}{W}', { pt: '2/2' });
 const upkeeper = written('Hungry Fog', 'Enchantment', '{U}', 'Cumulative upkeep {1}');
@@ -80,5 +80,51 @@ describe('keywords written out', () => {
     t.cast(0, 'Small Growth', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined));
     expect(t.life(0)).toBe(42);
     expect(t.hand(0).length).toBe(1);
+  });
+});
+
+describe('cumulative upkeep of something other than mana (CR 702.24a)', () => {
+  const woods = Array.from({ length: 6 }, (_x, i) => written('Deep Wood ' + i, 'Basic Land — Forest', '', ''));
+  const kept = (text: string) => written('Hungry Fog', 'Creature — Spirit', '{0}', text, { pt: '5/5' });
+  const upkeeps = (t: Table, yes: boolean, times: number): void => {
+    const until = t.sc.state.turn.number + 2 * times;
+    for (let i = 0; i < 400 && !(t.sc.state.turn.number === until && t.sc.state.turn.step === 'main1'); i++) {
+      t.settle((p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes } : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.filter((id) => id !== t.sc.id('Hungry Fog')).slice(0, p.body.min) } : undefined));
+      if (t.sc.state.turn.priority !== null) t.d.pass(t.sc.state.turn.priority);
+    }
+  };
+  it('is read, and what is not known is not', () => {
+    for (const cost of ['Sacrifice a land', 'Discard a card', 'Draw a card', 'Add {R}', 'Pay {B} and 1 life', 'Put a -1/-1 counter on this creature', 'Pay 2 life']) expect(readings(kept('Cumulative upkeep—' + cost + '.'))).toEqual(['understood']);
+    for (const cost of ['Return a creature you control to its owner\'s hand']) expect(readings(kept('Cumulative upkeep—' + cost + '.'))).not.toEqual(['understood']);
+  });
+  it('sacrifices one land, then two', () => {
+    const t = playTable({ hands: [[kept('Cumulative upkeep—Sacrifice a land.')], []], battlefield: [woods, []], libraries });
+    t.cast(0, 'Hungry Fog');
+    upkeeps(t, true, 2);
+    expect([t.sc.find('Hungry Fog').counters.age, names(t, 'graveyard').length]).toEqual([2, 3]);
+  });
+  it('draws as many cards as there are age counters, or goes', () => {
+    const t = playTable({ hands: [[kept('Cumulative upkeep—Draw a card.')], []], libraries });
+    t.cast(0, 'Hungry Fog');
+    upkeeps(t, true, 1);
+    // The upkeep's one and the draw step's.
+    expect([t.sc.find('Hungry Fog').counters.age, t.hand(0).length]).toEqual([1, 2]);
+    const no = playTable({ hands: [[kept('Cumulative upkeep—Draw a card.')], []], libraries });
+    no.cast(0, 'Hungry Fog');
+    upkeeps(no, false, 1);
+    expect([names(no, 'graveyard'), no.hand(0).length]).toEqual([['Hungry Fog'], 1]);
+  });
+});
+
+describe('reinforce (CR 702.77)', () => {
+  const guard = written('Small Guard', 'Creature — Soldier', '{W}', 'First strike\nReinforce 2—{1}{W} ({1}{W}, Discard this card: Put two +1/+1 counters on target creature.)', { pt: '1/1' });
+  const growing = written('Large Hope', 'Instant', '{W}', 'You gain 1 life.\nReinforce X—{X}{W}');
+  it('is read', () => {
+    expect([...readings(guard), ...readings(growing)]).toEqual(['understood', 'understood', 'understood', 'understood']);
+  });
+  it('discards the card and puts the counters on', () => {
+    const t = playTable({ hands: [[guard], []], battlefield: [[], [riser]] });
+    t.activate(0, 'Small Guard', 1, aimAt(['Old Bones']));
+    expect([t.sc.find('Old Bones').counters['+1/+1'], names(t, 'graveyard')]).toEqual([2, ['Small Guard']]);
   });
 });

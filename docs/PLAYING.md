@@ -110,9 +110,10 @@ in this app but is not played. "Group by" and "Sort" change how the list is arra
 **Deck Analytics** shows the mana curve, how many coloured mana symbols your cards ask for against how
 many lands make each colour, card types, average mana value and land count. The **Commander deck check**
 tells you in plain words about a deck that is not 100 cards, has two copies of a card, or has cards
-outside your commander's colours. It is advice only: you can save and play any deck. The box above the
-keywords narrows them to one card type. "In a rules
-game" counts how many of your cards the rules table plays for you, partly, or leaves to you.
+outside your commander's colours. It also says when a card of the deck can bring in a card from outside the
+game, and what our house rule allows then. It is advice only: you can save and play any deck. The box above
+the keywords narrows them to one card type. "In a rules game" counts how many of your cards the rules table
+plays for you, partly, or leaves to you.
 
 **Tokens** (in the tokens tab) lists what your deck can make. Pick the art you want, or **Random** for a
 different art on each token you make.
@@ -836,12 +837,13 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   repeated: the loop goes on only until that player can act. They can also type a number and choose
   **Respond after that**: the loop runs that many times, and then they can act. If several players want to
   respond, the earliest one decides; those who typed the same number each get their chance. It stops early when a player is out or something comes
-  out differently. **Undo** takes the whole of it back, unless hidden cards were shown. The **×** puts the
+  out differently. **Undo** takes the whole of it back, unless hidden cards were shown or somebody chose **Respond now** or **Respond after that**. The **×** puts the
   offer away for the turn. Loops with dice, shuffling or extra turns are not offered.
 - **A token with a gold ×2B on it** stands for that many tokens; point at it for the exact number. They attack
   together. Blocking, tapping, sacrificing or targeting takes just one of them. To attack with only some,
   right-click it and choose **Take some out of the stack…** first. An ability that should trigger for each
-  of them triggers at most 100 times; the log tells you when that happens, so you can fix the rest by hand.
+  of them does, for up to 1000 tokens. Of a bigger stack it triggers 100 times, and the last one counts for all the
+  others if it only makes players gain or lose a set amount of life; otherwise fix the rest by hand. The log tells you.
 - **A loop that never ends** and that nobody can lose to makes the game a draw. Everyone is asked: **Agree to a
   draw**, or **I can stop it now**. If you can stop it, for example by sacrificing one of its cards, you can also type how
   often it is repeated first and choose **I stop it after that**. One player who can stop it is enough to play on. They
@@ -856,6 +858,11 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   Press **Pay** to let it tap them. Or click lands yourself: each click taps one and its mana floats; a
   click on the land you tapped last takes that tap back. **Pay from my pool** pays with exactly the mana
   that is floating. **Cancel** takes the spell back.
+- **A card from outside the game** (a "wish", or **learn**): the question lets you search all the cards on
+  your computer that the effect allows, in the same way as the deck editor's search box. Click one and press
+  the big button. By our house rule it may also be a card outside your commander's colours, or one with the
+  same name as a card in your deck. Cards outside your commander's colours are left out until you tick the
+  box under the pictures. To take nothing, press **Choose none**.
 - **Questions** (keeping your hand, targets, attackers, blockers, paying, choices) appear in a box in
   the middle of the board. Drag its title to move it off cards you want to click. To see more of the
   table through it, lower **Pop-up opacity** under **Settings**, **Board**, **Pop-ups**. Point at a card's
@@ -932,7 +939,21 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   red note over the top of your hand says why. **Do it anyway** (when it is offered) does it anyway
   (everyone sees that in the log); **Fix by hand…** opens the fix window. The note goes away by itself
   after your next action that works, or with **Esc**.
-- **The monarch, the city's blessing and emblems** show next to a player's name; hold the pointer over
+- **Speed** ("Start your engines!") shows next to a player's name and goes up by itself. To set it by
+  hand, use *Set a player's speed* in the fix panel.
+- **Day and night**: once a card makes it day or night, the word stands next to the turn number, and the
+  game changes it by itself: after a turn in which its player cast no spell it becomes night, after one
+  with two spells or more it becomes day. Werewolves turn over with it. To set it by hand, use *Make it
+  day or night* in the fix panel.
+- **Mutate:** cast the card and choose its mutate cost, then the creature it joins; as it resolves you are
+  asked whether it goes on top. The two are one creature from then on. A label on it names the cards
+  underneath, and the enlarged card shows their text too. When it dies or goes to your library you
+  say in which order the cards lie there. To put it right, right-click the creature:
+  *Merge with…* or *Take the merged cards apart*.
+- **Dungeons and the initiative** show next to a player's name: the room they are in (hold the pointer over
+  it to read what it did and where it leads), the dungeons they have completed, and who has the initiative.
+  Where a dungeon parts, you are asked which way to go. To put any of it right, right-click the player.
+- **The monarch, the city's blessing, an enduring story and emblems** show next to a player's name; hold the pointer over
   one to read what it does. The game keeps track of them by itself: the monarch draws a card at the end
   of their turn, and a creature that deals combat damage to the monarch makes its controller the
   monarch. To give or take one by hand, right-click the player.

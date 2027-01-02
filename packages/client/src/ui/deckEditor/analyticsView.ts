@@ -618,8 +618,19 @@ export class AnalyticsView {
     if (reading.missing.length > 0) lines.push(plural(reading.missing.length, 'card is', 'cards are') + ' not in your card database: ' + reading.missing.join(', ') + '.');
     const heading = h('h3', null, 'Commander deck check');
     if (state.deck.entries.length === 0) return h('section.de-check', null, heading, h('p.de-dim', null, 'Add cards and the check appears here.'));
-    if (lines.length === 0) return h('section.de-check.ok', null, heading, h('p', null, 'No problems found for Commander.'));
-    return h('section.de-check.warn', null, heading, h('p.de-dim', null, plural(lines.length, 'thing') + ' to look at. This is only advice: the deck is saved and can be played as it is.'), h('ul', null, ...lines.map((line) => h('li', null, line))));
+    const note = this.outsideNote(reading.outside);
+    if (lines.length === 0) return h('section.de-check.ok', null, heading, h('p', null, 'No problems found for Commander.'), note);
+    return h('section.de-check.warn', null, heading, h('p.de-dim', null, plural(lines.length, 'thing') + ' to look at. This is only advice: the deck is saved and can be played as it is.'), h('ul', null, ...lines.map((line) => h('li', null, line))), note);
+  }
+
+  /** The group's house rule (issue #213), told where a deck has a card it is about. Not a problem, so it is not counted as one. */
+  private outsideNote(names: readonly string[]): HTMLElement | null {
+    if (names.length === 0) return null;
+    return h(
+      'p.de-dim.de-outside',
+      null,
+      names.join(', ') + ': ' + (names.length === 1 ? 'this card lets' : 'these cards let') + ' you bring in a card from outside the game. By our house rule that can be any card in your card files during a rules game, even one outside your commander’s colors or one already in this deck. The card you bring in must be in the card files on this computer.',
+    );
   }
 
   private coverage(reading: DeckReading): HTMLElement {

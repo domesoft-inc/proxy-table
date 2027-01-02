@@ -22,6 +22,8 @@ export const LOOSE = 20;
 export const CROWD = 100;
 /** How often one ability triggers for a swarm at most: each time is an object on the stack. The log says so when it is fewer than it should be. */
 export const MAX_SWARM_TRIGGERS = 100;
+/** An army no greater than this is no more than a table of single tokens may hold (MAX_BATTLEFIELD): what happens for each of it happens as often as it would for those. */
+export const oneByOne = (many: number): number => (many <= MAX_BATTLEFIELD ? many : Math.min(many, MAX_SWARM_TRIGGERS));
 
 /** A token that was just made stands for so many: what was said of its making says so too, for whoever counts tokens. */
 export function madeMany(state: GameState, obj: GameObject, n: number): void {
@@ -48,7 +50,7 @@ export function setMany(obj: { many?: number }, n: number): void {
 export const ONCE_IS_ENOUGH: ReadonlySet<string> = new Set(['flying', 'reach', 'firstStrike', 'doubleStrike', 'vigilance', 'trample', 'haste', 'lifelink', 'deathtouch', 'menace', 'hexproof', 'shroud', 'indestructible', 'defender', 'flash', 'fear', 'intimidate', 'skulk', 'shadow', 'horsemanship', 'infect', 'wither', 'protection', 'changeling']);
 
 /** Keywords whose ability speaks of the others beside the one that has it (keywordAbilities.ts; swarmEqual.test.ts looks for any that is missing). */
-export const FOR_OTHERS: ReadonlySet<string> = new Set(['battleCry', 'evolve', 'soulbond', 'station']);
+export const FOR_OTHERS: ReadonlySet<string> = new Set(['battleCry', 'evolve', 'soulbond', 'station', 'saddle']);
 
 /**
  * Whether an ability tells the permanent that has it from the others ("whenever another creature dies"), or changes a rule or an

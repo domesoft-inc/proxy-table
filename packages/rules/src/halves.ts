@@ -23,21 +23,24 @@ const inTwo = (s: string): [string, string] | null => {
  * The two parts of such a card, each as a card of its own, or null for any other card. Each keeps
  * the lines of the other empty, so that a line has the number it has on the card (the override file
  * and the notes speak of lines by it). A split card with fuse is read as one spell with two modes
- * instead (compile.ts, CR 702.102), and a card with aftermath is not read here. A Room's halves are the
+ * instead (compile.ts, CR 702.102). A Room's halves are the
  * doors of a permanent (CR 709.5).
  */
 export function halvesOf<C extends Printed>(card: C): { kind: TwoPart; halves: [C, C] } | null {
   const lines = card.text.split(/\r?\n/);
   const at = lines.findIndex((l) => RULE.test(l));
-  if (at < 0 || lines.some((l, i) => i > at && RULE.test(l)) || /^\s*(?:fuse|aftermath)\b/im.test(card.text)) return null;
-  const types = inTwo(card.typeLine) ?? [card.typeLine, card.typeLine];
+  if (lines.some((l, i) => i > at && at >= 0 && RULE.test(l)) || /^\s*fuse\b/im.test(card.text)) return null;
+  const written = inTwo(card.typeLine);
+  const types = written ?? [card.typeLine, card.typeLine];
   // The second part of all of them but a Room is an instant or sorcery; so is the first of a split card.
   const room = card.mainType === 'Enchantment' && ROOM.test(types[0]) && ROOM.test(types[1]);
   if (!room && !SPELL.test(types[1])) return null;
   const layout = card.layout.trim().toLowerCase();
   const kind: TwoPart | null = room ? 'room' : /\badventure\b/i.test(types[1]) ? 'adventure' : /\bomen\b/i.test(types[1]) ? 'omen'
-    : layout === 'prepare' ? 'prepare' : SPELL.test(types[0]) && layout === 'split' ? 'split' : null;
+    : layout === 'prepare' ? 'prepare' : SPELL.test(types[0]) && (layout === 'split' || layout === 'aftermath') ? 'split' : null;
   if (kind === null) return null;
+  // No line between them: a creature with no abilities of its own, and all the text is the spell's (CR 716.2; at is -1, so every line comes after it).
+  if (at < 0 && (written === null || inTwo(card.name) === null || (kind !== 'adventure' && kind !== 'omen') || card.text.trim() === '')) return null;
   // Two parts of one cost have it written once in the database, on a card whose layout says it is such a card.
   const costs = inTwo(card.manaCost) ?? (layout !== 'normal' && layout !== '' && card.manaCost.trim() !== '' ? [card.manaCost, card.manaCost] : null);
   if (!costs) return null;
@@ -58,3 +61,6 @@ export function halvesOf<C extends Printed>(card: C): { kind: TwoPart; halves: [
   };
   return { kind, halves: [part(0), part(1)] };
 }
+
+/** CR 710.1: a flip card has both its halves on one side. The card database links the lower half as it does a back face. */
+export const isFlipCard = (card: { layout?: string }): boolean => (card.layout ?? '').trim().toLowerCase() === 'flip';

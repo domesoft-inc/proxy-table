@@ -153,6 +153,7 @@ export const MODULE_ITEM: Readonly<Record<ModuleName, 'A' | 'B' | 'C' | 'D' | 'E
  */
 export const TASK_OWNER: Readonly<Record<Exclude<TaskKind, 'custom'>, ModuleName>> = {
   mulligan: 'mulligan',
+  commanderColor: 'turn',
   beginGame: 'turn',
   turnBasedAction: 'turn',
   cleanup: 'turn',
@@ -233,7 +234,7 @@ export interface ZonesModule {
    * 800.4a): every lki is computed before any object moves, then all move. Results are in
    * request order.
    */
-  moveObjects(state: GameState, lib: CardLibrary, requests: readonly MoveRequest[]): MoveResult[];
+  moveObjects(state: GameState, lib: CardLibrary, requests: readonly MoveRequest[], /** The batch number of the moves these are made together with (events.ts); their own without it. */ moment?: number): MoveResult[];
   /**
    * Creates n tokens on the battlefield under controller (CR 111.1-111.4), each a new object
    * with def cloned into tokenDef; emits 'created' events. Refuses nothing: the caller checks
@@ -287,6 +288,8 @@ export interface SeatView {
     held?: Seat;
     /** The turn is an extra one (CR 500.7), the phase being played is an extra one (CR 500.8); absent when neither. */
     extra?: { turn?: true; phase?: true } };
+  /** Day or night (CR 732), for everyone to see; absent while it is neither. */
+  dayNight?: 'day' | 'night';
   players: PlayerView[];
   /** Public zones in full, in zone order. A face-down object the viewer may not look at has def null. */
   battlefield: ObjectView[];
@@ -343,8 +346,18 @@ export interface PlayerView {
   keptAliveBy?: string;
   /** This player is the monarch (CR 726.1). Public. Absent when not. */
   monarch?: true;
+  /** They have the initiative (CR 727.1). Public. Absent when not. */
+  initiative?: true;
+  /** The dungeon they are in, the room their venture marker is on and what it did, and the rooms it leads to (CR 309). Public. Absent when they are in none. */
+  dungeon?: { name: string; room: string; text: string; next: { name: string; text: string }[] };
+  /** The dungeons they have completed (CR 309.7). Public. Absent when none. */
+  dungeonsDone?: string[];
+  /** Their speed (CR 702.179), 1 to 4. Public. Absent when they have none. */
+  speed?: number;
   /** This player has the city's blessing (CR 702.131c). Public. Absent when not. */
   blessing?: true;
+  /** This player has an enduring story (CR 702.195). Public. Absent when not. */
+  story?: true;
   /** The emblems this player has (CR 114), oldest first, each with the words of its abilities. Public. Absent when none. */
   emblems?: { id: ObjId; text: string[] }[];
   /** The viewer's own stops; null for other seats. */
@@ -385,6 +398,12 @@ export interface ObjectView {
    * permanent does not (CR 406.3). Absent for every other object.
    */
   exiledWith?: ObjId;
+  /**
+   * A merged permanent (CR 731, mutate): the cards and tokens under the one def names, the upper ones
+   * first. Public like the permanent; null for one that lies face down, to those who may not know it, and
+   * faceDown for one to those who may: it gives the permanent no abilities (CR 708.2a).
+   */
+  under?: ({ key: DefKey; name: string; face: 'front' | 'back'; faceDown?: true } | null)[];
   /** A battle on the battlefield: the seat that protects it (CR 310.9). */
   protector?: Seat;
 }
@@ -403,6 +422,8 @@ export interface TokenPrint {
 
 export interface ObjectRulesView {
   name: string;
+  /** Designations it has: solved, monstrous, renowned and the like (CR 720.3b, 701.37, 702.112). Public. Absent when it has none. */
+  marks?: string[];
   types: string[];
   subtypes: string[];
   supertypes: string[];
@@ -596,7 +617,7 @@ export interface TurnModule {
    */
   nextStep(state: GameState, lib: CardLibrary): void;
   /** Runs beginGame (turn 1, CR 103.8), turnBasedAction, cleanup (CR 514) and endStep tasks. */
-  runTask: TaskRunner<'beginGame' | 'turnBasedAction' | 'cleanup' | 'endStep'>;
+  runTask: TaskRunner<'commanderColor' | 'beginGame' | 'turnBasedAction' | 'cleanup' | 'endStep'>;
 }
 
 export interface StackModule {
@@ -614,7 +635,7 @@ export interface StackModule {
    * the graveyard), fizzled (CR 608.2b), or removed by a fix (to the given zone). Emits the
    * matching event.
    */
-  removeFromStack(state: GameState, lib: CardLibrary, obj: ObjId, how: 'countered' | 'fizzled' | 'fix', to: ZoneName): void;
+  removeFromStack(state: GameState, lib: CardLibrary, obj: ObjId, how: 'countered' | 'fizzled' | 'fix', to: ZoneName, more?: Partial<Pick<MoveRequest, 'pos' | 'controller' | 'by'>>): void;
 }
 
 export interface CastingModule {
@@ -691,6 +712,10 @@ export interface PaymentChoices {
   x: number | null;
   /** chosen[i] are the objects for cost.parts[i] (what to sacrifice, discard, ...); [] where the part needs none. */
   chosen: ObjId[][];
+  /** Paid because an effect of this player's asked for it ("unless you discard a card"): who caused the discard (MoveRequest.by). */
+  by?: Seat;
+  /** What is given belongs to one moment with what others give for the same instruction (CR 608.2f): its batch number (events.ts). */
+  moment?: number;
 }
 
 export interface CostsModule {

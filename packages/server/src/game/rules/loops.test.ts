@@ -58,6 +58,16 @@ describe('a loop repeated in a room', () => {
     expect(t.view(t.me).loop).toBeDefined();
   });
 
+  it('cannot be taken back once somebody said they can respond', () => {
+    const t = looping();
+    t.does(t.me, { t: 'loop', id: t.view(t.me).loop!.id, times: 200 });
+    t.agree(t.others[0]!, false);
+    const before = t.view(t.me).v;
+    act(t.room, t.people[t.me]!, { t: 'undo' });
+    expect(t.view(t.me).v).toBe(before);
+    expect(t.life()).toBe(43);
+  });
+
   it('can be taken back while it is played, which ends it', () => {
     const t = looping();
     t.does(t.me, { t: 'loop', id: t.view(t.me).loop!.id, times: 400 });

@@ -8,14 +8,18 @@
 // them; characteristic changes become ContinuousEffects with origin 'fix'. Every fix is logged
 // with one public 'fix' event, emitted before its effects so the log reads in order.
 import { unattach } from './bestow.js';
-import { copiableValuesOf, isCopying } from './copyValues.js';
+import { copiableValuesOf, isCopying, otherFace } from './copyValues.js';
 import type { Action, FixOp, FixOf } from './actions.js';
 import { dropPending, pushTask } from './agenda.js';
 import { endCast } from './casting.js';
 import { chars, controllerOf } from './characteristics.js';
-import { setBlessing } from './blessing.js';
+import { ENDURING_STORY, setBlessing } from './blessing.js';
 import { chosenProblem, writeChosen } from './chosen.js';
 import { createEmblem, removeEmblem } from './emblems.js';
+import { hasOtherFace, setDayNightByFix, showOtherFace } from './dayNight.js';
+import { partTurns, partsOf, splitByHand } from './merged.js';
+import { mergeWith } from './mutate.js';
+import { DUNGEONS, DUNGEON_NAMES, setCompletedByFix, setDungeonByFix, setInitiativeByFix } from './dungeons.js';
 import { setMonarchByFix } from './monarch.js';
 import { compileText } from './text/compile.js';
 import { clone, findNonJson } from './clone.js';
@@ -25,8 +29,9 @@ import { dropExtraPhases, dropExtraTurns, phaseWords, seatWord } from './turnOrd
 import type { FixModule, Outcome, Refusal } from './contracts.js';
 import { emit } from './events.js';
 import type { KeywordId } from './ir.js';
-import { KEYWORD_IDS, keywordAbility } from './ir.js';
+import { HAND_MARKS, KEYWORD_IDS, keywordAbility } from './ir.js';
 import { tapsToAttack } from './keywords.js';
+import { isFlipCard } from './halves.js';
 import type { CardLibrary } from './library.js';
 import { showHidden } from './linked.js';
 import { findDef, hasBack } from './library.js';
@@ -43,6 +48,7 @@ import { canSee } from './view.js';
 import { completeTokenDef } from './tokenDefs.js';
 import { createStackAbility, createToken, draw, loyaltyAfterTransform, moveObject, moveObjects, shuffleLibrary } from './zones.js';
 import { separate } from './swarm.js';
+import { MAX_SPEED, setSpeed } from './speed.js';
 
 /** Bounds on numbers a fix may carry, so a hostile message cannot make the state absurd. */
 const MAX_N = 100;
@@ -153,6 +159,9 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       return c.target(op.on);
     case 'damage': return c.onBattlefield(op.obj) ?? (inRange(op.set, 0, 1000) ? null : 'That is not an amount of damage.');
     case 'choice': return c.onBattlefield(op.obj) ?? chosenProblem(op.chosen, state.seats);
+    case 'encode': return c.obj(op.obj) ?? (findObject(state, op.obj)?.zone !== 'exile' ? 'Only a card in exile can be encoded on a creature.' : op.on === null ? null : c.onBattlefield(op.on));
+    case 'haunt': return c.obj(op.obj) ?? (findObject(state, op.obj)?.zone !== 'exile' ? 'Only a card in exile can haunt a creature.' : op.on === null ? null : c.onBattlefield(op.on));
+    case 'mark': return c.onBattlefield(op.obj) ?? ((HAND_MARKS as readonly string[]).includes(op.as) ? null : 'There is no such mark.');
     case 'pt':
       return c.obj(op.obj) ?? (inRange(op.power, -1000, 1000) && inRange(op.toughness, -1000, 1000) ? null : 'That is not a power and toughness.');
     case 'keyword': return c.obj(op.obj) ?? ((KEYWORD_IDS as readonly string[]).includes(op.kw) ? null : 'There is no such keyword.');
@@ -181,13 +190,27 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
       if (many < 2) return 'That is one card, not a stack of tokens.';
       return inRange(op.n, 1, many - 1) ? null : 'Take out 1 to ' + (many - 1) + ' of them.';
     }
+    case 'merge': {
+      const where = c.obj(op.obj) ?? c.onBattlefield(op.onto);
+      if (where) return where;
+      const [part, host] = [findObject(state, op.obj) as GameObject, findObject(state, op.onto) as GameObject];
+      if (typeof op.over !== 'boolean') return 'Say whether it goes on top or underneath.';
+      if (part.id === host.id) return 'A permanent cannot merge with itself.';
+      if (part.kind !== 'card' && part.kind !== 'token') return 'Only a card or a token can merge with a permanent.';
+      if (part.zone === 'stack') return 'Take the spell off the stack first.';
+      if (part.zone === 'phased') return 'That permanent is phased out.';
+      return part.owner === host.owner ? null : 'Only cards with the same owner can be one permanent.';
+    }
+    case 'split': return c.onBattlefield(op.obj) ?? (findObject(state, op.obj)?.pile ? null : 'Nothing lies under that permanent.');
     case 'transform': {
       const where = c.obj(op.obj);
       if (where) return where;
       const obj = findObject(state, op.obj) as GameObject;
       const card = obj.card === null ? undefined : state.cards[obj.card];
       const def = card ? findDef(lib, card.def) : undefined;
-      return def && hasBack(def) ? null : 'That card has only one face.';
+      if (obj.pile?.some((p) => partTurns(state, lib, p))) return null;
+      if (obj.tokenDef) return hasOtherFace(state, lib, obj) ? null : 'That token has only one face.';
+      return def && (hasBack(def) || isFlipCard(def)) ? null : 'That card has only one face.';
     }
     case 'removeFromCombat': return c.onBattlefield(op.obj);
     case 'addAttacker':
@@ -239,8 +262,18 @@ function problem(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): str
     case 'setPriority':
       if (op.seat === null) return null;
       return c.seat(op.seat) ?? (isPlaying(state, op.seat) ? null : 'That player is out of the game.');
+    case 'initiative': return op.seat === null ? null : c.seat(op.seat);
+    case 'dungeonDone': return c.seat(op.seat) ?? (DUNGEON_NAMES.includes(op.name) ? null : 'There is no such dungeon.');
+    case 'dungeon': {
+      if (op.name === null) return c.seat(op.seat);
+      if (!DUNGEON_NAMES.includes(op.name)) return 'There is no such dungeon.';
+      const rooms = DUNGEONS[op.name].length;
+      return c.seat(op.seat) ?? (Number.isInteger(op.room) && op.room >= 1 && op.room <= rooms ? null : op.name + ' has rooms 1 to ' + rooms + '.');
+    }
+    case 'speed': return c.seat(op.seat) ?? (Number.isInteger(op.set) && op.set >= 0 && op.set <= MAX_SPEED ? null : 'Speed is a number from 0 to 4.');
+    case 'dayNight': return op.is === null || op.is === 'day' || op.is === 'night' ? null : 'Say day, night or neither.';
     case 'monarch': return op.seat === null ? null : c.seat(op.seat);
-    case 'blessing': return c.seat(op.seat) ?? (typeof op.has === 'boolean' ? null : 'Say whether they have it.');
+    case 'blessing': case 'story': return c.seat(op.seat) ?? (typeof op.has === 'boolean' ? null : 'Say whether they have it.');
     case 'emblem': return c.seat(op.seat) ?? (typeof op.text === 'string' && op.text.trim() !== '' && op.text.length <= MAX_TEXT ? null : 'Type what the emblem says.');
     case 'removeEmblem': return typeof op.obj === 'string' && state.objects[op.obj]?.kind === 'emblem' ? null : 'That is not an emblem.';
     case 'reaskPrompt': return state.pending ? null : 'No question is waiting.';
@@ -543,6 +576,27 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     case 'damage': (findObject(state, op.obj) as GameObject).damage = op.set; return;
     // The choice made as it entered (CR 614.12): what its other abilities read from then on.
     case 'choice': writeChosen(findObject(state, op.obj) as GameObject, op.chosen); return;
+    case 'encode': {
+      for (const id of state.zones.battlefield) {
+        const o = findObject(state, id) as GameObject;
+        const rest = (o.encoded ?? []).filter((x) => x !== op.obj);
+        if (id === op.on) o.encoded = [...rest, op.obj]; else if (rest.length > 0) o.encoded = rest; else delete o.encoded;
+      }
+      stamp(state);
+      return;
+    }
+    case 'haunt': {
+      const card = findObject(state, op.obj) as GameObject;
+      if (op.on === null) delete card.haunting; else card.haunting = op.on;
+      return;
+    }
+    case 'mark': {
+      const o = findObject(state, op.obj) as GameObject;
+      const others = (o.designations ?? []).filter((x) => x !== op.as);
+      if (op.on || others.length > 0) o.designations = op.on ? [...others, op.as] : others; else delete o.designations;
+      stamp(state);
+      return;
+    }
     case 'pt':
       // CR 613.4b (set, layer 7b) and 613.4c (add, layer 7c).
       if (op.mode === 'add') addEffect(state, seat, op.obj, '7c', { k: 'addPT', power: op.power, toughness: op.toughness }, op.until);
@@ -582,17 +636,37 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
       const obj = findObject(state, op.obj) as GameObject;
       const values = copiableValuesOf(state, lib, obj);
       // CR 707.2: a token that became a copy of something is copied as that; its own entry then no longer names it.
-      if (values) createToken(state, lib, { values: clone(values), def: isCopying(state, obj) ? null : obj.tokenDef?.def ?? null }, controllerOf(state, lib, obj), { n: 1, tapped: false, attacking: null });
+      if (values) createToken(state, lib, { values: clone(values), def: isCopying(state, obj) ? null : obj.tokenDef?.def ?? null, ...otherFace(state, lib, obj) }, controllerOf(state, lib, obj), { n: 1, tapped: false, attacking: null });
       return;
     }
     case 'separate': separate(state, op.obj, op.n); return;
     case 'transform': {
       // CR 701.27: a permanent that transforms stays the same object; only the face up changes.
       const obj = findObject(state, op.obj) as GameObject;
+      // CR 731.2i; a token's faces are kept with it (CR 111.10i).
+      if (obj.pile || obj.tokenDef) { showOtherFace(state, lib, obj.id); return; }
+      const card = obj.card === null ? undefined : state.cards[obj.card];
+      const def = card ? findDef(lib, card.def) : undefined;
+      // A flip card: flipped by hand, or put right again.
+      if (def && isFlipCard(def)) { if (obj.status.flipped) delete obj.status.flipped; else obj.status.flipped = true; return; }
       obj.face = obj.face === 'front' ? 'back' : 'front';
       loyaltyAfterTransform(state, lib, obj.id);
       return;
     }
+    case 'merge': {
+      const [part, host] = [findObject(state, op.obj) as GameObject, findObject(state, op.onto) as GameObject];
+      if (part.zone === 'battlefield') {
+        removeFromCombat(state, part.id);
+        for (const o of Object.values(state.objects)) if (o.attachedTo && 'obj' in o.attachedTo && o.attachedTo.obj === part.id) unattach(o);
+      }
+      const list = zoneList(state, part.zone, part.owner);
+      const at = list.indexOf(part.id);
+      if (at >= 0) list.splice(at, 1);
+      delete state.objects[part.id];
+      mergeWith(state, lib, host, partsOf(part), op.over);
+      return;
+    }
+    case 'split': splitByHand(state, findObject(state, op.obj) as GameObject); return;
     case 'removeFromCombat': removeFromCombat(state, op.obj); return;
     case 'addAttacker': addAttacker(state, lib, op); return;
     case 'addBlocker': addBlocker(state, op); return;
@@ -641,6 +715,9 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
     case 'reveal': {
       for (const id of op.objs) {
         const obj = findObject(state, id) as GameObject;
+        // Shown by hand it stays shown, whatever an effect showed it for.
+        if (obj.shownFor !== undefined && op.to !== 'all') obj.shownBefore = [...new Set([...(obj.shownBefore ?? []), ...op.to])].sort((a, b) => a - b);
+        if (op.to === 'all') { delete obj.shownFor; delete obj.shownBefore; }
         if (op.to === 'all' || obj.revealedTo === 'all') obj.revealedTo = 'all';
         else obj.revealedTo = [...new Set([...obj.revealedTo, ...op.to])].sort((a, b) => a - b);
       }
@@ -670,8 +747,14 @@ function carryOut(state: GameState, lib: CardLibrary, seat: Seat, op: FixOp): vo
       return;
     }
     // The designations of players and emblems (CR 726, 702.131, 114): as the table says, no rule asked.
+    case 'initiative': setInitiativeByFix(state, op.seat); return;
+    case 'dungeon': setDungeonByFix(state, op.seat, op.name, op.room - 1); return;
+    case 'dungeonDone': setCompletedByFix(state, op.seat, op.name, op.done); return;
+    case 'speed': setSpeed(state, op.seat, op.set); return;
+    case 'dayNight': setDayNightByFix(state, lib, op.is); return;
     case 'monarch': setMonarchByFix(state, op.seat); return;
     case 'blessing': setBlessing(state, op.seat, op.has); return;
+    case 'story': setBlessing(state, op.seat, op.has, ENDURING_STORY); return;
     case 'emblem': createEmblem(state, op.seat, compileText(op.text, {})); return;
     case 'removeEmblem': removeEmblem(state, op.obj); return;
     case 'undoVerdict': undoVerdict(state); return;

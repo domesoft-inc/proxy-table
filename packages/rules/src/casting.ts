@@ -9,14 +9,16 @@
 // can be started meanwhile because the agenda is not empty.
 import { noteBend } from './bends.js';
 import { linkedIds } from './linked.js';
-import { amountPlan, counterEffects } from './replace.js';
+import { putCounters } from './replaceTasks.js';
 import type { CostSymbol } from '@proxytable/shared';
 import { askedTypes, isOfSubtype } from './creatureTypes.js';
 import type { FilterEnv } from './filterMore.js';
 import { hasMore, matchesMore, kindOnStack } from './filterMore.js';
-import { ask, dropPending, makePrompt, openPrompts, pushTask, pushTasks, takeAnswer } from './agenda.js';
+import { ask, dropPending, makePrompt, openPrompts, pushTask, pushTasks, takeAnswer, takeAnswers } from './agenda.js';
+import { nextAim, opponentAims, takeAim } from './aims.js';
 import { chars, controlledBy, controllerOf } from './characteristics.js';
 import { clone } from './clone.js';
+import { showInHand } from './hidden.js';
 import { tax as commanderTax } from './commander.js';
 import type { ActionHint, CastingModule, Outcome, Refusal } from './contracts.js';
 import * as costs from './costs.js';
@@ -26,40 +28,48 @@ import { emit } from './events.js';
 import { randomModes } from './random.js';
 import type { Modal, ModeLists } from './modes.js';
 import { chosenSteps, modalsOf, modeLists, modesFor, nextList, onlyModes, settleModes } from './modes.js';
-import type { AbilityIR, AbilityOf, Comparison, Confidence, CostIR, CostPart, KeywordId, ObjectFilter, StepIR, TargetReq } from './ir.js';
+import type { AbilityIR, AbilityOf, Comparison, Confidence, CostIR, CostPart, KeywordId, ObjectFilter, Quantity, RuleModIR, StepIR, TargetReq } from './ir.js';
 import { minConfidence, namesObjects } from './ir.js';
 import type { CardLibrary } from './library.js';
 import { choosesFace, faceOf, getDef, halfCosts, manaValueOf, printedValues } from './library.js';
 import type { TwoPart } from './halves.js';
 import { copiableValuesOf } from './copyValues.js';
-import { manaSources, manaSourcesDetailed, paidManaSources, slowMana, xManaSources } from './mana.js';
+import { isEquip, manaSources, manaSourcesDetailed, paidManaSources, sickForTap, slowMana, xManaSources } from './mana.js';
 import { addsMana } from './text/grammar/addsMana.js';
-import { activateForbidden, castForbidden, enterForbidden, ignoresHexproof, landDropsFromEffects, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
+import { lifeBarred, activateForbidden, castForbidden, xAllowed, enterForbidden, ignoresHexproof, objectCant, landDropsFromEffects, nextSpellGets, playLandForbidden, reductionAims, reductionTargets, rulesInForce, targetForbidden } from './playerRules.js';
 import { givePriority } from './priority.js';
 import { NO_TARGET_NOTE } from './promptTitles.js';
-import { activationLimitProblem, castOnlyProblem, mayActivate } from './restrictions.js';
+import { activationLimitProblem, asksHowOften, castOnlyProblem, mayActivate } from './restrictions.js';
 import { manaSpentTriggers } from './spentRiders.js';
-import { extraLandDrops, untargetable, withOneBoard } from './rules.js';
-import type { CardType, CastStage, CastWay, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task } from './state.js';
+import { extraLandDrops, ruleBoard, untargetable, withOneBoard } from './rules.js';
+import type { CardType, CastStage, CastWay, CopiableValues, Derived, GameObject, GameState, InsetSpell, ObjId, Seat, StackData, Target, Task, ZoneName } from './state.js';
 import {
   cardOf, castTaskOf, findObject, getObject, isCommander, isPlaying, isSummoningSick, livingSeats, makeMoveRequest, makeStackData, objectsIn,
-  permanentsOf, playerOf, sameTarget, tally, task,
+  permanentsOf, playerOf, sameTarget, readTurnLog, tally, task, turnLog,
 } from './state.js';
 import { ownWords } from './ownWords.js';
 import { costText, effectText } from './text/explain.js';
-import { collect, condition, itOf, quantity as amountOf } from './triggers.js';
-import { chosenModes, noModeLeft, noteModes } from './turnFacts.js';
+import { syncTurnLog, collect, condition, itOf, quantity as amountOf } from './triggers.js';
+import { chosenModes, noModeLeft, noteActivated, noteModes } from './turnFacts.js';
 import type { Prompt } from './prompts.js';
 import * as zones from './zones.js';
 import { firstTargets } from './targetChoice.js';
+import { assistPayers, assistTask, runAssist } from './assist.js';
 import { convokeTask, convokeWays, helped, helpers, helpWords, runConvoke, runWaterbend, waterbendReduce, waterbendTask } from './convoke.js';
-import { eitherTask, runEither, giftTask, runGift, kickerTask, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
+import { eitherOf, eitherTask, runEither, giftOf, giftTask, runGift, kickerTask, leastKickedX, leastSpellX, runKicker, runTimes, timesTask, settleKicked, withKicker } from './kicker.js';
+import { lifeTask, runLife } from './lifeForLess.js';
 import type { WayOption } from './castWays.js';
 import { finishSpecial, gainsFrom, suspendProblem } from './suspend.js';
+import { MUTATE_TARGET, isMutating, mutateCosts, mutateWay, MUTATE_TAG } from './mutate.js';
 import { BESTOW_TAG, asBestowed, bestowWay, bestowWays } from './bestow.js';
 import { FACE_DOWN_TAG, asFaceDown, faceDownKeywords, faceDownWays } from './faceDown.js';
+import { plotProblem } from './plot.js';
 import { foretellProblem, isForetold, noteAsCast, settleCastInMain } from './foretell.js';
-import { OVERLOAD_TAG, castWays, castableElsewhere, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, zonePermits } from './castWays.js';
+import { SNEAK_TAG } from './dash.js';
+import { OVERLOAD_TAG, sneakTime, castWays, disturbCost, turnedCost, castableElsewhere, extraForFlash, extraTask, flashPermitted, freeWay, mayBeCastBy, landPermission, mayPlayLandFrom, payableWith, runExtra, runWay, timelyAnyway, usePermission, wayCost, wayTask, yardOnly, zonePermits } from './castWays.js';
+import { alsoPrototype, prototypeCosts, prototypeWay, prototypeWays } from './castPrototyped.js';
+import { asPrototyped, byPrototype } from './prototype.js';
+import { runSplice, spliceTask, withSpliced } from './splice.js';
 import { loosenTargets, single } from './swarm.js';
 
 const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
@@ -72,6 +82,12 @@ const no = (reason: string): Refusal => ({ ok: false, reason, fix: null });
 function castInMain(state: GameState, lib: CardLibrary, spell: GameObject): boolean {
   if (state.turn.active !== spell.controller || (state.turn.step !== 'main1' && state.turn.step !== 'main2')) return false;
   return JSON.stringify(chars(state, lib, spell.id).abilities).includes('"yourMain"');
+}
+
+/** Whether it is cast at a time a sorcery couldn't have been (CR 307.1), for a card that asks. The spell itself is on the stack by now. */
+function castLate(state: GameState, lib: CardLibrary, spell: GameObject): boolean {
+  if (state.turn.active === spell.controller && (state.turn.step === 'main1' || state.turn.step === 'main2') && state.zones.stack.every((id) => id === spell.id)) return false;
+  return chars(state, lib, spell.id).abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'flashIf' && m.rule.ifLate !== undefined));
 }
 
 /** Why the seat cannot start anything that needs priority right now, or null. */
@@ -155,7 +171,7 @@ function faceProblem(state: GameState, lib: CardLibrary, obj: GameObject, face: 
   const def = getDef(lib, card.def);
   if (def.isToken) return def.name + ' is a token, not a card: it can be neither cast nor played.';
   if (def.two === 'prepare' && face === 'back') return 'The spell of ' + def.name + ' is cast only while a permanent with it is prepared.';   // CR 723.3
-  if (face === 'back' && def.faces.length > 1 && !choosesFace(def)) {
+  if (face === 'back' && def.faces.length > 1 && !choosesFace(def) && turnedCost(state, lib, obj) === null) {
     return def.name + ' is cast and played front face up only: its other face comes up when it transforms.';
   }
   return null;
@@ -179,7 +195,7 @@ export function castProblem(state: GameState, lib: CardLibrary, seat: Seat, id: 
   const up = castUpProblem(state, lib, seat, id, face);
   if (up === null || priorityProblem(state, seat) !== null) return up;
   const obj = findObject(state, id);
-  return obj && face === 'front' && (downWays(state, lib, seat, obj).length > 0 || auraWays(state, lib, seat, obj).length > 0) ? null : up;
+  return obj && face === 'front' && (ownTimedWays(state, lib, seat, obj).length > 0 || downWays(state, lib, seat, obj).length > 0 || auraWays(state, lib, seat, obj).length > 0 || insetWays(state, lib, seat, obj).length > 0) ? null : up;
 }
 
 /**
@@ -200,6 +216,21 @@ function downWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   return faceDownWays(state, lib, seat, obj, abilities, down);
 }
 
+/** Whether a card of these abilities has a way to be cast that may be used at times its other ways may not. */
+const ownTimed = (state: GameState, seat: Seat, abilities: readonly AbilityIR[]): boolean => abilities.some((a) => (a.kind === 'keyword' ? a.kw === 'sneak' && sneakTime(state, seat)
+  : a.kind === 'static' && a.mods.some((m) => 'rule' in m && (m.rule.k === 'offering' || (m.rule.k === 'altCost' && m.rule.quick === true)))));
+
+/** The ways seat could cast this card at a time when it could not be cast otherwise: for its sneak cost (CR 702.190a), by an offering (CR 702.48a), or by a cost that gives it flash. What else forbids it still does. */
+function ownTimedWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
+  if (obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
+  const info = faceInfo(state, lib, obj, 'front');
+  if (info === null) return [];
+  const { d, abilities } = faceChars(state, lib, obj, 'front', info);
+  if (!ownTimed(state, seat, abilities)) return [];
+  if (castForbidden(state, lib, seat, d, obj.zone) !== null || castOnlyProblem(state, lib, seat, obj, d.name, abilities) !== null) return [];
+  return castWays(state, lib, seat, obj, d, abilities, info.manaCost, info.noManaCost).filter((w) => w.way?.tag === SNEAK_TAG || w.way?.quick === true);
+}
+
 /** The ways seat could cast this card bestowed now (CR 702.103): what forbids it, when and at what is asked of the Aura spell it would be (CR 702.103d). */
 function auraWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
   if (obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
@@ -213,9 +244,24 @@ function auraWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObjec
   return ways.length > 0 && couldEnchant(state, lib, seat, obj) ? ways : [];
 }
 
-/** CR 601.2c, 702.103b: with nothing it could enchant a card cannot be cast bestowed. */
-function couldEnchant(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): boolean {
-  const asSpell: GameObject = { ...obj, zone: 'stack', controller: seat, stack: { ...makeStackData({ kind: 'spell', text: '', confidence: 'understood', castFrom: obj.zone }), way: { cost: 'alt', tag: BESTOW_TAG, label: '' } } };
+/** CR 702.140a: whether there is a creature the card could be cast mutating onto (castWays.ts). */
+export const couldMutate = (state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): boolean => couldEnchant(state, lib, seat, obj, MUTATE_TAG);
+
+/** The ways seat could cast this card prototyped now: what forbids it and when is asked of the spell it would be (CR 719.3a). */
+function insetWays(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): WayOption[] {
+  if (obj.kind !== 'card' || obj.face !== 'front' || !mayBeCastBy(state, seat, obj, lib) || !zonePermits(state, lib, seat, obj)) return [];
+  const d = chars(state, lib, obj.id);
+  const abilities = d.abilities.map((a) => a.ir);
+  if (prototypeCosts(abilities).length === 0) return [];
+  const spell = asPrototyped(d);
+  if (castForbidden(state, lib, seat, spell, obj.zone) !== null || castOnlyProblem(state, lib, seat, obj, d.name, abilities) !== null) return [];
+  if (!spell.keywords.includes('flash') && !flashPermitted(state, lib, seat, spell) && sorcerySpeedProblem(state, seat, 'cast this') !== null) return [];
+  return prototypeWays(state, lib, seat, obj, abilities, spell);
+}
+
+/** CR 601.2c, 702.103b, 702.140a: with nothing it could enchant a card cannot be cast bestowed, nor mutating with nothing to merge with. */
+function couldEnchant(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, tag = BESTOW_TAG): boolean {
+  const asSpell: GameObject = { ...obj, zone: 'stack', controller: seat, stack: { ...makeStackData({ kind: 'spell', text: '', confidence: 'understood', castFrom: obj.zone }), way: { cost: 'alt', tag, label: '' } } };
   return targetsThere({ ...state, objects: { ...state.objects, [obj.id]: asSpell } }, lib, seat, asSpell);
 }
 
@@ -238,6 +284,7 @@ function castUpProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   // CR 305.9: a land is played, never cast.
   if (info.types.includes('land')) return 'A land is played, not cast.';
   const { d, abilities } = faceChars(state, lib, obj, face, info);
+  if (obj.zone !== 'graveyard' && yardOnly(abilities)) return info.name + ' can be cast only from a graveyard.';   // CR 702.127a
   // CR 601.2a-b, 118.9: with what it may be cast from there. No mana cost is a cost nobody can
   // pay, not a cost of nothing (CR 118.6, 202.1b; {0} is CR 118.5): only another cost a rule
   // gives the spell lets it be cast then (flashback, "without paying its mana cost").
@@ -328,7 +375,7 @@ function preparedHints(state: GameState, lib: CardLibrary, seat: Seat): ActionHi
 }
 
 /** "You may cast this spell as though it had flash if you pay more" (CR 601.3c). */
-const paysForFlash = (abilities: readonly AbilityIR[]): boolean => abilities.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && ((m.rule.k === 'additionalCost' && m.rule.forFlash === true) || m.rule.k === 'flashIfTargets')));
+const paysForFlash = (abilities: readonly AbilityIR[]): boolean => abilities.some((a) => a.kind === 'static' && a.mods.some((m) => 'rule' in m && ((m.rule.k === 'additionalCost' && m.rule.forFlash === true) || m.rule.k === 'flashIfTargets'))) || extraForFlash(abilities);
 
 /** The values and abilities of the face a card would be cast as: as it is when that face is up, else as printed. */
 function faceChars(state: GameState, lib: CardLibrary, obj: GameObject, face: 'front' | 'back', info: FaceInfo): { d: Derived; abilities: AbilityIR[] } {
@@ -355,8 +402,11 @@ function waysOf(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject,
   const up = (): WayOption[] => castWays(state, lib, seat, obj, d, abilities, info.manaCost, info.noManaCost);
   const down = face === 'front' ? downWays(state, lib, seat, obj) : [];
   const aura = face === 'front' ? auraWays(state, lib, seat, obj) : [];
-  if (down.length + aura.length === 0) return up();
-  return [...(castUpProblem(state, lib, seat, obj.id, face) === null ? up() : []), ...down, ...aura];
+  const inset = face === 'front' ? insetWays(state, lib, seat, obj) : [];
+  const sneaking = face === 'front' ? ownTimedWays(state, lib, seat, obj) : [];
+  if (down.length + aura.length + inset.length + sneaking.length === 0) return up();
+  // (Among the ways of the card face up these are there already.)
+  return [...(castUpProblem(state, lib, seat, obj.id, face) === null ? up() : sneaking), ...down, ...aura, ...inset];
 }
 
 /** Why the seat cannot play the land now, or null (CR 116.2a, 305.1-305.3). */
@@ -375,17 +425,17 @@ export function playLandProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (!mayPlayLandFrom(state, lib, seat, obj, faceChars(state, lib, obj, face, info).d)) return 'You can play a land only from your hand.';
   const timing = sorcerySpeedProblem(state, seat, 'play a land');
   if (timing !== null) return timing;
-  return landDropProblem(state, lib, seat, obj, info.name);
+  return landDropProblem(state, lib, seat, obj, info.name, faceChars(state, lib, obj, face, info).d);
 }
 
 /** What keeps a land from being played whenever it is tried: the count for this turn, and effects that forbid it. */
-function landDropProblem(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, name: string): string | null {
+function landDropProblem(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, name: string, land?: Derived): string | null {
   const player = state.players[seat];
   // CR 305.2: compare the lands played this turn with the number allowed.
   if (!player || player.landsPlayed >= player.landDrops + extraLandDrops(state, lib, seat) + landDropsFromEffects(state, seat)) return 'You have already played a land this turn.';
   // CR 614.17a: what can't enter from there can't be played from there.
   if (enterForbidden(state, lib, obj, seat)) return name + " can't enter the battlefield from there now.";
-  return playLandForbidden(state, lib, seat, obj.zone);
+  return playLandForbidden(state, lib, seat, obj.zone, land);
 }
 
 /**
@@ -401,18 +451,44 @@ export function playLandNowProblem(state: GameState, lib: CardLibrary, seat: Sea
   const info = faceInfo(state, lib, obj, face);
   if (info === null || !info.types.includes('land')) return 'That is not a land.';
   if (state.turn.active !== seat) return 'You can play a land only during your own turn.';
-  return landDropProblem(state, lib, seat, obj, info.name);
+  return landDropProblem(state, lib, seat, obj, info.name, faceChars(state, lib, obj, face, info).d);
 }
 
 /** The land put onto the battlefield as a land played (CR 305.1); used by playLand and by effects that let one be played as they resolve. */
-export function putPlayedLand(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back'): ObjId {
-  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'play', { controller: seat }));
-  if (moved.k !== 'moved' || moved.obj === null) throw new Error('playLand: ' + id + ' did not move to the battlefield');
-  getObject(state, moved.obj).face = face;
+export function putPlayedLand(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, face: 'front' | 'back'): ObjId | null {
+  const moved = zones.moveObject(state, lib, makeMoveRequest(id, 'battlefield', 'play', { controller: seat, ...(face === 'back' ? { face } : {}) }));
   const player = state.players[seat];
+  // It was played all the same, whatever is settled first (enterInstead.ts); zones.ts says so once it is where it goes.
+  if (moved.k === 'deferred') { if (player) player.landsPlayed += 1; return null; }
+  if (moved.k !== 'moved' || moved.obj === null) throw new Error('playLand: ' + id + ' did not move to the battlefield');
+  if (moved.to === 'battlefield') getObject(state, moved.obj).face = face;
   if (player) player.landsPlayed += 1;
   emit(state, 'public', { k: 'landPlayed', obj: moved.obj, seat });
   return moved.obj;
+}
+
+/** What is in force about the loyalty abilities of every planeswalker its controller has (CR 606.3). */
+const loyaltyRules = (state: GameState, lib: CardLibrary, d: Derived): RuleModIR[] => (!d.types.includes('planeswalker') ? []
+  : rulesInForce(state, lib).filter((f) => f.controller === d.controller && !(f.rule.k === 'loyaltyTwice' && f.rule.self && f.source !== d.id)).map((f) => f.rule).filter((r) => r.k === 'loyaltyTwice' || r.k === 'loyaltyAgain' || (r.k === 'loyaltyAnyTime' && r.yours === true)));
+/** How many times loyalty abilities of a permanent may be activated in a turn: once, or twice, and once more for each effect that says so (CR 606.3). */
+const loyaltyTimes = (state: GameState, lib: CardLibrary, d: Derived): number => {
+  const rules = loyaltyRules(state, lib, d);
+  return (rules.some((r) => r.k === 'loyaltyTwice') ? 2 : 1) + rules.filter((r) => r.k === 'loyaltyAgain').length;
+};
+
+/** Whether an ability that may be activated once has no use left (CR 702.177a, 702.193): each rule that gives one more counts. */
+function usedUp(state: GameState, lib: CardLibrary, seat: Seat, ability: AbilityOf<'activated'>, times: number): boolean {
+  if (times === 0) return false;
+  const sort = ability.exhaust ? 'exhaust' : ability.powerUp ? 'powerUp' : null;
+  const more = sort === null ? [] : ruleBoard(state, lib).mods.flatMap((m) => (m.rule.k === 'onceMore' && m.rule.sort === sort && m.src.controller === seat ? [m.rule] : []));
+  if (sort === 'exhaust' && more.some((r) => r.fresh) && (readTurnLog(state)?.sorts?.exhaust?.[seat] ?? 0) === 0) return false;
+  return times > more.filter((r) => !r.fresh).length;
+}
+
+/** Whether the permanent says its loyalty abilities may be activated any time its controller could cast an instant, and what that asks holds (CR 606.3). */
+function loyaltyAnyTime(state: GameState, lib: CardLibrary, d: Derived): boolean {
+  return loyaltyRules(state, lib, d).some((r) => r.k === 'loyaltyAnyTime') || d.abilities.some((a) => a.ir.kind === 'static' && a.ir.mods.some((m) => 'rule' in m && m.rule.k === 'loyaltyAnyTime')
+    && (a.ir.cond === undefined || condition(state, lib, a.ir.cond, { controller: d.controller, source: d.id }) === true));
 }
 
 /** Why the seat cannot begin activating the ability now, or null (CR 602.1-602.5, 606.3, 302.6). */
@@ -427,7 +503,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   const hidden = ability?.kind === 'activated' && ability.special?.k === 'turnUp' && controllerOf(state, lib, obj) !== seat;
   if (!ability || ability.kind !== 'activated' || hidden) return 'That is not an ability you can activate.';
   if (ability.mana && !slowMana(state, lib, d, index)) return 'A mana ability does not use the stack: activate it as a mana ability.';
-  if (obj.zone !== (ability.zone ?? 'battlefield')) return 'That ability cannot be activated from there.';
+  if (obj.zone !== (ability.zone ?? 'battlefield') && !(ability.yardToo && obj.zone === 'graveyard')) return 'That ability cannot be activated from there.';
   // CR 602.2: the controller of the source, or its owner where it has no controller.
   // Or whoever the ability says may activate it ("any player may activate this ability").
   const who = mayActivate(ability, seat, obj.zone === 'battlefield' ? controllerOf(state, lib, obj) : obj.owner);
@@ -436,19 +512,20 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   // CR 116.2b: turning a permanent face up, any time its controller has priority.
   // CR 709.5e: a door is unlocked any time its controller could cast a sorcery.
   if (ability.special?.k === 'unlock') return sorcerySpeedProblem(state, seat, 'unlock a door');
-  if (ability.special) return ability.special.k === 'turnUp' ? null : ability.special.k === 'foretell' ? foretellProblem(state, seat) : suspendProblem(state, lib, seat, obj, d);
+  if (ability.special) return ability.special.k === 'turnUp' ? (objectCant(state, lib, id, 'beTurnedUp') ? 'It cannot be turned face up now.' : null) : ability.special.k === 'foretell' ? foretellProblem(state, seat, costs.atAnyTime(state, lib, seat, ability)) : ability.special.k === 'plot' ? plotProblem(state, seat) : suspendProblem(state, lib, seat, obj, d);
   if (ability.cond && condition(state, lib, ability.cond, { controller: seat, source: id }) === false) return 'That ability cannot be activated now: its condition does not hold.';
   // CR 602.5, 101.2: a rule in force that says this player can't activate it.
-  const banned = activateForbidden(state, lib, seat, d, ability.mana, ability.loyalty !== undefined);
+  const banned = activateForbidden(state, lib, seat, d, ability.mana, ability.loyalty !== undefined, ability);
   if (banned !== null) return banned;
-  if (ability.timing === 'sorcery' || ability.loyalty !== undefined) {
+  if (ability.loyalty !== undefined ? !loyaltyAnyTime(state, lib, d) : ability.timing === 'sorcery' && !costs.atAnyTime(state, lib, seat, ability)) {
     // CR 602.5d, 606.3.
     const timing = sorcerySpeedProblem(state, seat, 'activate that');
     if (timing !== null) return timing;
   }
   if (ability.loyalty !== undefined) {
     // CR 606.3: one loyalty ability of a permanent each turn.
-    if (obj.usedAbilities.some((i) => { const used = d.abilities[i]?.ir; return used?.kind === 'activated' && used.loyalty !== undefined; })) {
+    const used = obj.usedAbilities.filter((i) => { const was = d.abilities[i]?.ir; return was?.kind === 'activated' && was.loyalty !== undefined; }).length;
+    if (used > 0 && used >= loyaltyTimes(state, lib, d)) {
       return 'A loyalty ability of ' + d.name + ' was already activated this turn.';
     }
     // CR 606.6: a minus ability needs that many loyalty counters.
@@ -457,7 +534,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   } else if (ability.limit === 'oncePerTurn' && obj.usedAbilities.includes(index)) {
     return 'That ability can be activated only once each turn.';
   }
-  if (ability.exhaust && obj.exhausted?.includes(index)) return 'That exhaust ability has already been activated.';
+  if ((ability.exhaust || ability.powerUp || ability.onlyOnce) && usedUp(state, lib, seat, ability, (obj.exhausted ?? []).filter((i) => i === index).length)) return ability.exhaust ? 'That exhaust ability has already been activated.' : 'That ability can be activated only once.';
   // CR 602.5b: "Activate only during combat", "only twice each turn".
   const limit = activationLimitProblem(state, ability, index, obj.usedAbilities);
   if (limit !== null) return limit;
@@ -465,7 +542,7 @@ export function activateProblem(state: GameState, lib: CardLibrary, seat: Seat, 
   if (noModeLeft(state, id, index, ability)) return 'Every mode of that ability has already been chosen' + (JSON.stringify(ability).includes('"unchosenEver":true') ? '.' : ' this turn.');
   if (ability.cost.tap || ability.cost.untap) {
     // CR 302.6, 602.5a.
-    if (d.types.includes('creature') && isSummoningSick(state, obj) && !d.keywords.includes('haste')) {
+    if (sickForTap(state, obj, d, lib)) {
       return d.name + ' has summoning sickness: it came under your control this turn.';
     }
     if (ability.cost.tap && obj.status.tapped) return d.name + ' is already tapped.';
@@ -519,6 +596,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
   spell.stack = makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: from });
   if (foretold) spell.stack.foretold = true;
   if (castInMain(state, lib, spell)) spell.stack.castInMain = true;
+  if (castLate(state, lib, spell)) spell.stack.castLate = true;
   // One way only: that is how it is cast. Several: the caster says which first (CR 601.2b, 118.9a).
   const only = ways.length === 1 ? ways[0]?.way : null;
   if (only) spell.stack.way = clone(only);
@@ -539,7 +617,7 @@ export const startCast: CastingModule['startCast'] = (state, lib, seat, id, face
  * paid (CR 118.8, 702.33a), then the sub-steps from the modes on, which follow from those answers.
  */
 function queueCast(state: GameState, lib: CardLibrary, spell: ObjId, ways: readonly WayOption[], best = 0, always = false): void {
-  const first = [wayTask(spell, ways, best, always), extraTask(state, lib, spell), kickerTask(state, lib, spell), giftTask(state, lib, spell), eitherTask(state, lib, spell), timesTask(state, lib, spell)].filter((t): t is Task => t !== null);
+  const first = [wayTask(spell, ways, best, always), extraTask(state, lib, spell), kickerTask(state, lib, spell), giftTask(state, lib, spell), eitherTask(state, lib, spell), timesTask(state, lib, spell), spliceTask(state, lib, spell), lifeTask(state, lib, spell)].filter((t): t is Task => t !== null);
   pushTasks(state, [...first, task({ k: 'cast', obj: spell, sub: 'modes' })]);
 }
 
@@ -548,7 +626,7 @@ function queueCast(state: GameState, lib: CardLibrary, spell: ObjId, ways: reado
  * by card type does not matter then, everything else does. free: without paying its mana cost,
  * so a card with no mana cost can be cast too (CR 118.9; a cost of nothing in its place).
  */
-export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; face?: 'front' | 'back'; transformed?: boolean } = {}): string | null {
+export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; face?: 'front' | 'back'; transformed?: boolean; /** What the effect asks of the spell. */ fits?: (spell: Derived) => boolean } = {}): string | null {
   const face = opts.face ?? 'front';
   if (state.casting !== null) return 'Another spell is in the middle of being cast.';
   const obj = findObject(state, id);
@@ -561,18 +639,29 @@ export function castNowProblem(state: GameState, lib: CardLibrary, seat: Seat, i
   if (info.types.length === 0) return noCardType(info.name);
   if (info.types.includes('land')) return 'A land is played, not cast.';
   const { d, abilities } = faceChars(state, lib, obj, face, info);
+  if (obj.zone !== 'graveyard' && yardOnly(abilities)) return info.name + ' can be cast only from a graveyard.';   // CR 702.127a
+  // CR 719.3a: a card with prototype is asked about as the prototyped spell too.
   const banned = castForbidden(state, lib, seat, d, obj.zone);
-  if (banned !== null) return banned;
+  if (banned !== null && !(face === 'front' && mayBePrototyped(state, lib, seat, d, obj.zone, opts.fits))) return banned;
   const only = castOnlyProblem(state, lib, seat, obj, info.name, abilities);
   if (only !== null) return only;
   if (!opts.free && info.noManaCost) return info.name + ' has no mana cost, so it cannot be cast by paying for it.';
   // CR 118.9d, 601.2h: what the card itself or a rule adds is paid also when its mana cost is not.
   const unpayable = costs.partsProblem(state, lib, seat, { parts: [...ownAdditional(d).parts, ...costs.changedParts(state, lib, seat, d)] }, face === obj.face ? obj.id : null);
   if (unpayable !== null) return unpayable;
+  const barred = eitherBarred(state, lib, seat, d);
+  if (barred !== null) return barred;
   // CR 601.2c: what it would need to target must be there.
   const asSpell: GameObject = { ...obj, face, controller: seat, stack: makeStackData({ kind: 'spell', text: info.text, confidence: info.confidence, castFrom: obj.zone }) };
   if ((face === obj.face || castAsPart(state, lib, obj)) && !targetsThere(turnedTo(state, lib, obj, face), lib, seat, asSpell)) return 'There is no legal target for ' + info.name + '.';
   return null;
+}
+
+/** Whether the card could be cast prototyped now: no rule forbids that spell, and it is one the effect speaks of (CR 719.3a). */
+function mayBePrototyped(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, from: ZoneName, fits?: (spell: Derived) => boolean): boolean {
+  if (prototypeCosts(d.abilities.map((a) => a.ir)).length === 0) return false;
+  const small = asPrototyped(d);
+  return castForbidden(state, lib, seat, small, from) === null && (fits?.(small) ?? true);
 }
 
 /**
@@ -622,7 +711,7 @@ export function partPrompt(state: GameState, lib: CardLibrary, seat: Seat, id: O
  * the caller has asked.
  */
 export function castDuringResolution(
-  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; anyMana?: boolean; exile?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean; fits?: (spell: Derived) => boolean; /** A copy of the card is cast, not the card (CR 707.12). */ copy?: boolean; /** Paid in place of its mana cost (CR 118.9). */ instead?: CostIR },
+  state: GameState, lib: CardLibrary, seat: Seat, id: ObjId, opts: { free?: boolean; anyMana?: boolean; exile?: boolean; via?: ObjId | null; face?: 'front' | 'back'; transformed?: boolean; fits?: (spell: Derived) => boolean; /** A copy of the card is cast, not the card (CR 707.12). */ copy?: boolean; /** Paid in place of its mana cost (CR 118.9); as: the keyword it is the cost of, or that lets it be cast for nothing. */ instead?: CostIR; as?: string; /** What its mana cost is less (CR 601.2f). */ less?: CostSymbol[] },
   resume: (spell: ObjId) => Task, declined: Task,
 ): Refusal | { ok: true; spell: ObjId } {
   const problem = castNowProblem(state, lib, seat, id, { ...opts, free: opts.free === true || opts.instead !== undefined });
@@ -636,6 +725,11 @@ export function castDuringResolution(
   const aura = asBestowed(printed);
   const bestowed = opts.free || opts.instead || opts.copy || face !== 'front' || castForbidden(state, lib, seat, aura, from) !== null || !(opts.fits?.(aura) ?? true) || !couldEnchant(state, lib, seat, card) ? []
     : printed.abilities.flatMap((a) => (a.ir.kind === 'keyword' && a.ir.kw === 'bestow' && a.ir.cost ? [a.ir.cost] : []));
+  // For its mutate cost likewise (CR 702.140a).
+  const merging = opts.free || opts.instead || opts.copy || face !== 'front' || !couldMutate(state, lib, seat, card) ? [] : mutateCosts(printed.abilities.map((a) => a.ir));
+  // Prototyped too, when what the effect asks for is true of that spell (CR 719.3a).
+  const inset = face !== 'front' || !mayBePrototyped(state, lib, seat, printed, from, opts.fits) ? [] : prototypeCosts(printed.abilities.map((a) => a.ir));
+  const asItIs = (opts.fits?.(printed) ?? true) && castForbidden(state, lib, seat, printed, from) === null;
   // What has happened in this resolution so far is looked at for triggers now (CR 603.2): taking
   // the cast back skips the trigger cursor past the undone events (endCast), and must not skip these.
   collect(state, lib);
@@ -663,14 +757,19 @@ export function castDuringResolution(
   if (foretold && !opts.copy) said.foretold = true;
   if (castInMain(state, lib, spell)) said.castInMain = true;
   const via = opts.via ?? undefined;
-  if (opts.instead) said.way = { cost: 'alt', alt: clone(opts.instead), tag: 'alternative', label: 'for ' + costText(opts.instead) + ' rather than its mana cost', ...(via !== undefined ? { via } : {}) };
-  else if (opts.free) said.way = { cost: 'free', label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
+  if (opts.instead) said.way = { cost: 'alt', alt: clone(opts.instead), tag: opts.as ?? 'alternative', label: 'for ' + costText(opts.instead) + ' rather than its mana cost', ...(via !== undefined ? { via } : {}) };
+  else if (opts.free) said.way = { cost: 'free', ...(opts.as ? { tag: opts.as } : {}), label: 'without paying its mana cost', ...(via !== undefined ? { via } : {}) };
   else if (via !== undefined || opts.exile || opts.anyMana) said.way = { cost: 'normal', label: opts.anyMana ? 'mana of any type can be spent' : '', ...(via !== undefined ? { via } : {}), ...(opts.anyMana ? { anyMana: true as const } : {}) };
+  if (opts.less) said.way = { ...(said.way ?? { cost: 'normal', label: '' }), less: clone(opts.less) };
   if (opts.exile && said.way) said.way.exile = true;
   state.casting = { obj: spell.id, seat, checkpoint, nested: true };
   pushTask(state, resume(spell.id));
   const usual = said.way ?? null;
-  queueCast(state, lib, spell.id, bestowed.length === 0 ? [] : [{ way: usual, text: 'Cast it for its mana cost ' + info.manaCost }, ...bestowed.map((cost) => bestowWay(usual, cost))]);
+  // Too much as the card is, or forbidden, and allowed as the prototyped spell (CR 719.3a): that is the only way.
+  const elsewise = opts.free === true || opts.instead !== undefined;
+  const only = inset[0] && !asItIs ? (elsewise && usual ? alsoPrototype(usual, inset[0]) : prototypeWay(usual, inset[0])) : null;
+  if (only) { said.way = only.way as CastWay; queueCast(state, lib, spell.id, []); return { ok: true, spell: spell.id }; }
+  queueCast(state, lib, spell.id, bestowed.length + inset.length + merging.length === 0 ? [] : [{ way: usual, text: opts.free ? 'Cast it without paying its mana cost' : opts.instead ? 'Cast it ' + (usual?.label ?? '') : 'Cast it for its mana cost ' + info.manaCost }, ...bestowed.map((cost) => bestowWay(usual, cost)), ...inset.map((c) => (elsewise && usual ? alsoPrototype(usual, c) : prototypeWay(usual, c))), ...merging.map((c) => mutateWay(usual, c))]);
   return { ok: true, spell: spell.id };
 }
 
@@ -680,17 +779,22 @@ export const startActivate: CastingModule['startActivate'] = (state, lib, seat, 
   const source = chars(state, lib, id);
   const ability = source.abilities[index]?.ir as AbilityOf<'activated'>;
   // CR 602.2b, 601.2h: a sacrifice, a discard or the like that cannot be made is known before anything is asked.
-  const unpayable = costs.partsProblem(state, lib, seat, ability.cost, id);
+  // Or {0} is paid in its place (CR 118.9), when a rule in force lets them.
+  const nothing = costs.nothingInstead(state, lib, seat, ability);
+  const unpayable = costs.partsProblem(state, lib, seat, ability.special ? costs.freed((nothing ?? ability).cost) : (nothing ?? ability).cost, id);
   if (unpayable !== null) return no(unpayable);
+  // {0} is better than an amount of mana whatever they want; with an {X} or something that is no mana in the cost they are asked.
+  const asks = nothing !== null && !nothing.must && ((ability.cost.mana ?? []).some((s) => s.kind === 'x') || ability.cost.parts.length > nothing.cost.parts.length);
 
   const checkpoint = clone(state);
   // CR 602.2a: the ability is created on the stack, independent of its source (CR 113.7a).
   const made = zones.createStackAbility(state, lib, {
-    kind: 'activated', controller: seat, source: id, ability: clone(ability), abilityIndex: index,
+    kind: 'activated', controller: seat, source: id, ability: clone(nothing && !asks ? { ...ability, cost: nothing.cost } : ability), abilityIndex: index,
     text: ability.span.text, confidence: ability.conf, bindings: {}, sourceLki: null,
   });
   state.casting = { obj: made, seat, checkpoint };
   pushTask(state, task({ k: 'cast', obj: made, sub: 'modes' }));
+  if (asks) pushTask(state, { k: 'custom', module: 'casting', name: 'nothing', stage: 0, memo: { obj: made } });
   return { ok: true };
 };
 
@@ -703,7 +807,7 @@ export const playLand: CastingModule['playLand'] = (state, lib, seat, id, face) 
   const by = info === null ? null : landPermission(state, lib, seat, from, faceChars(state, lib, from, face, info).d);
   const land = putPlayedLand(state, lib, seat, id, face);
   // "Once during each of your turns, you may play a land from your graveyard. If you do, it gains ..." (castWays.ts).
-  if (by) { usePermission(state, by); if (by.gains) gainsFrom(state, getObject(state, land), by.gains); }
+  if (by) { usePermission(state, by); if (by.gains && land !== null) gainsFrom(state, getObject(state, land), by.gains); }
   // CR 117.3c: the player has priority after a special action; nobody has passed since.
   givePriority(state, seat);
   return { ok: true };
@@ -716,6 +820,20 @@ export const playLand: CastingModule['playLand'] = (state, lib, seat, id, face) 
 /** The questions asked as a spell is cast that are custom tasks of this module, by the name they are queued with. */
 const CAST_QUESTIONS: Readonly<Record<string, (state: GameState, lib: CardLibrary, t: Task) => void>> = {
   waterbend: runWaterbend,
+  // "You may pay {0} rather than pay the equip cost ...", of a cost they might rather pay (CR 118.9, 601.2b).
+  nothing: (state, lib, t) => {
+    const ability = findObject(state, String(t.memo.obj))?.stack?.ability;
+    const nothing = ability?.kind === 'activated' && state.casting ? costs.nothingInstead(state, lib, state.casting.seat, ability) : null;
+    if (t.stage === 0) {
+      if (ability?.kind !== 'activated' || !nothing || !state.casting) return;
+      ask(state, makePrompt(state, {
+        seat: state.casting.seat, for: String(t.memo.obj), title: 'choosing what to pay',
+        body: { k: 'yesNo', text: 'Pay {0} rather than ' + costText({ ...ability.cost, parts: ability.cost.parts.filter((p) => p.k !== 'discard' || !p.cycling) }) + '?' }, default: { k: 'yesNo', yes: true },
+      }), { ...t, stage: 1 });
+      return;
+    }
+    if (takeAnswer(state, 'yesNo').yes && ability?.kind === 'activated' && nothing) ability.cost = nothing.cost;
+  },
   way: runWay,         // castWays.ts: which way it is cast
   // A card that could have been cast face down: what it is on the stack is settled, so the rest is asked of that (faceDown.ts).
   turned: (state, lib, t) => {
@@ -733,7 +851,10 @@ const CAST_QUESTIONS: Readonly<Record<string, (state: GameState, lib: CardLibrar
   kicker: runKicker,   // kicker.ts
   times: runTimes,
   gift: runGift,
+  splice: runSplice,   // splice.ts
   either: runEither,
+  lifeForLess: runLife,
+  assist: runAssist,
   convoke: (state, lib, t) => {
     const spell = findObject(state, String(t.memo.obj));
     const cost = spell?.stack ? wholeCost(state, lib, spell, effectSteps(state, lib, spell)) : { parts: [] };
@@ -795,10 +916,10 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
             settleModes(steps, st, list, randomModes(state, lib, obj, steps, modal));
             continue;
           }
-          const min = Math.min(modal.min, modal.modes.length);
+          const min = modalMin(state, lib, obj, modal);
           const prompt = makePrompt(state, {
             seat, for: obj.id, title: 'choosing modes',
-            body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), texts: markDeadModes(state, lib, obj, steps, modal, min, modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i) + (modal.max > 1 ? escalateNote(state, lib, obj) : ''))) },
+            body: { k: 'modes', min, max: modalMax(state, lib, obj, modal), ...(modal.worth ? { worth: [...modal.worth] } : {}), texts: markDeadModes(state, lib, obj, steps, modal, min, modeTexts(state, lib, obj, modal).map((text, i) => text + modeCostNote(state, lib, obj, modal, i) + (modal.max > 1 ? escalateNote(state, lib, obj) : '') + (modal.entwine ? ' (with every other mode, additional cost: ' + costText(modal.entwine) + ')' : ''))) },
             // A mode whose only targets would cost more than can be paid is not the one suggested (dearTargets).
             default: { k: 'modes', modes: suggestedModes(state, lib, obj, steps, modal, st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : []) },
           });
@@ -811,7 +932,13 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       if (stage === 2 && steps.some((s) => s.op === 'xOfExiled')) {
         const card = linkedIds(state, st.source, 'exiled')[0];
         st.x = card === undefined ? 0 : chars(state, lib, card).manaValue;
+      } else if (stage === 2 && st.ability?.kind === 'activated' && st.source !== null && st.ability.cost.parts.some((p) => p.k === 'removeCounters' && p.all)) {
+        // "Remove all charge counters from ~": X is how many there are (CR 118.3).
+        const part = st.ability.cost.parts.find((p) => p.k === 'removeCounters' && p.all) as { kind: string };
+        st.x = findObject(state, st.source)?.counters[part.kind] ?? 0;
       } else if (stage === 2) {
+        // Cast without paying its mana cost X is 0 (CR 107.3b): one whose X can't be 0 can't be cast so.
+        if (!hasX(state, lib, obj) && (leastSpellX(state, lib, obj) ?? 0) > 0) { endCast(state, 'cancelled'); return; }
         if (hasX(state, lib, obj)) {
           // CR 107.3a, 601.2h: X is bounded by what the player could pay as things stand, so that
           // any X that may be announced can be paid (mana made by hand first counts: it is in the pool).
@@ -819,10 +946,20 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
           const source = st.source === null ? undefined : findObject(state, st.source);
           const could = st.ability?.kind === 'activated' && st.ability.loyaltyX === '-' ? source?.counters.loyalty ?? 0
             : st.ability?.kind === 'activated' && st.ability.loyaltyX === '+' ? MAX_PLUS_X : maxX(state, lib, seat, obj, steps);
-          const max = Math.min(could, ...mostXs(state, lib, seat, obj));
+          // "Discard a card with mana value X": X is one of the mana values there are to give, and nothing in between.
+          const asked = st.ability?.kind === 'activated' ? st.ability.cost : st.kind === 'spell' ? wholeCost(state, lib, obj, steps) : undefined;
+          const valued = asked && costs.asksValueX(asked) ? valuedXs(state, lib, seat, obj, steps, asked) : undefined;
+          // "Can't cast spells with even mana values": only the X that make it another one (CR 601.3a, 202.3e).
+          const top = Math.min(valued ? Math.max(0, ...valued) : could, ...mostXs(state, lib, seat, obj));
+          const left = st.kind === 'spell' ? xAllowed(state, lib, seat, chars(state, lib, obj.id), st.castFrom ?? 'hand', top) : null;
           // "X can't be 0", and nothing more can be paid: it can't be activated (CR 602.2b, 601.2b).
-          if (st.ability?.kind === 'activated' && (st.ability.xMin ?? 0) > max) { endCast(state, 'cancelled'); return; }
-          const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', body: { k: 'x', max, ...(st.ability?.kind === 'activated' && st.ability.xMin !== undefined ? { min: st.ability.xMin } : {}) }, default: { k: 'x', x: st.ability?.kind === 'activated' ? st.ability.xMin ?? 0 : 0 } });
+          const least = st.ability?.kind === 'activated' ? st.ability.xMin : leastSpellX(state, lib, obj) ?? leastKickedX(state, lib, obj);
+          // Every bound holds of each value offered, also where only some values are.
+          const only = (valued ?? left)?.filter((x) => x >= (least ?? 0) && x <= top && (left?.includes(x) ?? true));
+          if (only?.length === 0) { endCast(state, 'cancelled'); return; }
+          const max = only ? Math.max(...only) : top;
+          if ((least ?? 0) > max) { endCast(state, 'cancelled'); return; }
+          const prompt = makePrompt(state, { seat, for: obj.id, title: 'choosing a value for X', ...(valued ? { private: true as const } : {}), body: { k: 'x', max, ...(only ? { min: only[0] as number, only } : least !== undefined ? { min: least } : {}) }, default: { k: 'x', x: only ? only[0] as number : least ?? 0 } });
           ask(state, prompt, { ...t, stage: 3 });
           return;
         }
@@ -833,20 +970,30 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
     }
     case 'targets': {
       // CR 601.2c.
-      if (t.stage > 0) {
+      let reqs = announcedReqs(state, lib, obj);
+      const shared = opponentAims(reqs);
+      if (t.stage > 0 && !shared) {
         st.targets = takeAnswer(state, 'targets').chosen;
         return next('divide');
       }
-      let reqs = announcedReqs(state, lib, obj);
+      if (t.stage > 0) takeAim(obj, reqs, takeAnswers(state).answers[0]);
       if (reqs.length === 0) return next('divide');
       if (loosenTargets(state, reqs, reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, obj, req))))) reqs = announcedReqs(state, lib, obj);
       // CR 601.2f-h: what would make the spell cost more than its caster could pay is not offered (dearTargets).
       const dear = st.kind === 'spell' ? dearTargets(state, lib, seat, obj, steps) : [];
-      const legal = reqs.map((req) => (req.max === 0 ? [] : targetCandidates(state, lib, obj, req)).filter((c) => !('obj' in c && dear.includes(c.obj))));
+      const legal = reqs.map((req) => (req.max === 0 ? [] : castTargets(state, lib, obj, req)).filter((c) => !('obj' in c && dear.includes(c.obj))));
       const first = firstTargets(reqs, legal);
       if (first === null) {
         // CR 601.2c, 601.2e: a target it requires cannot be chosen, so it cannot be cast: back to before (CR 734.1).
         endCast(state, 'cancelled');
+        return;
+      }
+      if (shared) {
+        // "... of an opponent's choice": one question after the other (aims.ts).
+        const asked = nextAim(state, lib, obj, namedReqs(state, lib, obj, reqs), legal, first);
+        if (asked === null) return next('divide');
+        if (asked === 'none') endCast(state, 'cancelled');
+        else ask(state, asked, { ...t, stage: 1 });
         return;
       }
       const prompt = makePrompt(state, {
@@ -882,6 +1029,12 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
         return;
       }
       const cost = wholeCost(state, lib, obj, steps);
+      // CR 702.132a: another player may be asked to pay some of it, then this stage runs again.
+      const assist = assistTask(state, lib, obj.id, cost.mana ?? []);
+      if (assist) {
+        pushTasks(state, [assist, task({ k: 'cast', obj: obj.id, sub: 'totalCost' })]);
+        return;
+      }
       // CR 701.67a: what is tapped to waterbend is asked for first, then this stage runs again.
       const bend = waterbendTask(state, lib, obj.id, cost);
       if (bend) {
@@ -900,37 +1053,55 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
       if (finishSpecial(state, lib, obj)) return;
       // CR 601.2i: the spell becomes cast, the ability activated.
       st.complete = true;
+      // CR 611.2a: what lasted until this card was cast from exile is over (zones.ts).
+      if (state.effects.some((e) => e.untilCast === obj.id)) state.effects = state.effects.filter((e) => e.untilCast !== obj.id);
       announceTargets(state, obj);
       if (st.kind === 'spell') {
         noteAsCast(state, lib, obj);
         const card = cardOf(state, obj);
         // CR 903.8: each cast from the command zone raises the tax of that commander.
         if (card && card.commander && st.castFrom === 'command') card.castsFromCommand += 1;
+        if ((state.playerRules ?? []).some((e) => e.rule.k === 'nextSpell')) {
+          syncTurnLog(state, lib);
+          if (nextSpellGets(state, seat, chars(state, lib, obj.id), 'uncounterable')) st.uncounterable = true;
+        }
         const cast = emit(state, 'public', { k: 'cast', obj: obj.id, controller: seat, ...(typeof st.x === 'number' ? { x: st.x } : {}) });
         // "When that mana is spent to cast ...": what the mana that paid for it carries (spentRiders.ts).
         manaSpentTriggers(state, lib, obj, seat, cast.seq);
         // "Once during each of your turns, you may cast ...": that permission is used up (castWays.ts).
         usePermission(state, st.way);
       } else {
+        const sort = st.ability?.kind === 'activated' ? costs.countedSort(st.ability) : null;
+        if (sort !== null) costs.noteSort(state, seat, sort);
+        costs.noteSource(state, seat, st.sourceLki);
         const source = st.source === null ? undefined : findObject(state, st.source);
         const limited = st.ability?.kind === 'activated' && (st.ability.limit === 'oncePerTurn' || st.ability.loyalty !== undefined);
         // CR 606.4: the cost of a loyalty ability with a plus is to put that many loyalty counters on its source.
         const plus = st.ability?.kind === 'activated' && st.ability.loyalty !== undefined ? (st.ability.loyaltyX === '+' ? st.x ?? 0 : st.ability.loyaltyX === '-' ? 0 : st.ability.loyalty) : 0;
         if (source && source.zone === 'battlefield' && plus > 0) {
-          // "If you would put counters": a cost puts them too (CR 606.4, 614.1a).
-          const put = mostOf(counterEffects(state, lib, chars(state, lib, source.id), 'loyalty', undefined, seat).filter((c) => c.rep.match.by !== undefined), plus);
-          source.counters.loyalty = (source.counters.loyalty ?? 0) + put;
-          emit(state, 'public', { k: 'counters', on: { obj: source.id }, kind: 'loyalty', delta: put, by: seat });
+          // "If you would put counters", "if counters would be put": a cost puts them too, but it is no effect (CR 606.4, 614.1a).
+          putCounters(state, lib, source.id, 'loyalty', plus, seat, 0, undefined, true);
         }
         // CR 602.5b, 606.3: remember once-per-turn abilities on the source.
         // An ability with a number of times a turn is noted every time (restrictions.ts counts them).
-        const counted = st.ability?.kind === 'activated' && st.ability.perTurn !== undefined;
+        if (st.ability) noteActivated(state, st);
+        const counted = st.ability?.kind === 'activated' && (st.ability.perTurn !== undefined || st.ability.loyalty !== undefined || asksHowOften(st.ability));
         if (source && st.abilityIndex !== null && (counted || (limited && !source.usedAbilities.includes(st.abilityIndex)))) source.usedAbilities.push(st.abilityIndex);
-        if (source && st.abilityIndex !== null && st.ability?.kind === 'activated' && st.ability.exhaust) source.exhausted = [...(source.exhausted ?? []), st.abilityIndex];
+        // "If you didn't activate a loyalty ability of a planeswalker this turn."
+        if (source && st.ability?.kind === 'activated' && st.ability.loyalty !== undefined && chars(state, lib, source.id).types.includes('planeswalker')) {
+          const by = (turnLog(state).loyaltyActivated ??= state.players.map(() => 0));
+          by[seat] = (by[seat] ?? 0) + 1;
+        }
+        if (source && st.abilityIndex !== null && st.ability?.kind === 'activated' && (st.ability.exhaust || st.ability.powerUp || st.ability.onlyOnce)) source.exhausted = [...(source.exhausted ?? []), st.abilityIndex];
         noteModes(state, st);
         // CR 702.49a: the card is revealed from the hand to activate its ability, so everyone learns which it is.
-        if (source && source.zone === 'hand' && st.ability?.kind === 'activated' && st.ability.shown) emit(state, 'public', { k: 'reveal', to: 'all', objs: [source.id] });
-        emit(state, 'public', { k: 'activate', obj: obj.id, controller: seat });
+        if (source && source.zone === 'hand' && st.ability?.kind === 'activated' && st.ability.shown) {
+          emit(state, 'public', { k: 'reveal', to: 'all', objs: [source.id] });
+          // CR 702.57b: a forecast card lies open until a step that is no upkeep begins.
+          if (st.ability.during?.join() === 'upkeep') showInHand(state, source.id, 'all', 'upkeep');
+        }
+        const activated = emit(state, 'public', { k: 'activate', obj: obj.id, controller: seat });
+        manaSpentTriggers(state, lib, obj, seat, activated.seq);
       }
       const nested = state.casting?.obj === obj.id && state.casting.nested === true;
       if (state.casting?.obj === obj.id) endCast(state, 'finished');
@@ -946,18 +1117,6 @@ export const continueCast: CastingModule['continueCast'] = (state, lib, t) => {
     }
   }
 };
-
-/**
- * An amount after the effects that change it, in the order that leaves the most of it: the one the player
- * who puts loyalty counters on their own planeswalker would choose (CR 616.1), so nobody is asked.
- */
-function mostOf(cands: Parameters<typeof amountPlan>[0], n: number, picks: number[] = []): number {
-  const plan = amountPlan(cands, n, { picks, used: 0 });
-  if (!plan.ask) return plan.n;
-  // (Past four such choices the first is taken: no table has that many effects at odds.)
-  const options = picks.length < 4 ? plan.ask.map((_text, i) => i) : [0];
-  return Math.max(...options.map((i) => mostOf(cands, n, [...picks, i])));
-}
 
 /**
  * Each mode of a modal effect in words, for the prompt that asks which (CR 700.2): the words of
@@ -1023,6 +1182,12 @@ function modeCostsWaived(state: GameState, lib: CardLibrary, obj: GameObject, mo
 
 /** The total cost with what the modes and the kickers chosen add (CR 601.2f), as mana of any type pays it when that is allowed (CR 609.4b). */
 function wholeCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[]): ReturnType<typeof costs.totalCost> {
+  const cost = summedCost(state, lib, obj, steps);
+  // A special action is no ability being activated (CR 116.2).
+  return obj.stack?.ability?.kind === 'activated' && obj.stack.ability.special ? costs.freed(cost) : cost;
+}
+
+function summedCost(state: GameState, lib: CardLibrary, obj: GameObject, steps: readonly StepIR[]): ReturnType<typeof costs.totalCost> {
   const total = costs.totalCost(state, lib, obj.id, (base) => withKicker(state, lib, obj, withModeCosts(state, lib, obj, steps, base)));
   // CR 701.67a: what was tapped to waterbend is no longer paid with mana.
   const cost = obj.stack?.waterbent ? waterbendReduce(total, obj.stack.waterbent.length, obj.stack.x ?? 0).cost : total;
@@ -1062,7 +1227,7 @@ function extraModeCosts(state: GameState, lib: CardLibrary, obj: GameObject, st:
     const chosen = lists[k] ?? [];
     const own = modal.costs === undefined || modeCostsWaived(state, lib, obj, modal) ? [] : chosen.flatMap((i) => modal.costs?.[i] ?? []);
     const again = chosen.length > 1 && st.kind === 'spell' ? escalations(state, lib, obj).map((c) => timesCost(c, chosen.length - 1)) : [];
-    return [...own, ...again];
+    return [...own, ...again, ...(modal.entwine && chosen.length === modal.modes.length ? [modal.entwine] : [])];
   });
 }
 
@@ -1141,7 +1306,10 @@ const MAX_PLUS_X = 99;
 /** What the spell itself says its X can't be greater than (CR 107.3a, 601.2b); an amount the engine cannot work out bounds nothing. */
 function mostXs(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject): number[] {
   if (obj.stack?.kind !== 'spell') return [];
-  return chars(state, lib, obj.id).abilities.flatMap(({ ir }) => (ir.kind !== 'static' ? [] : ir.mods.flatMap((m) => {
+  const d = chars(state, lib, obj.id);
+  return d.abilities.flatMap(({ ir }) => (ir.kind !== 'static' ? [] : ir.mods.flatMap((m) => {
+    // "As though it had flash if X is 3 or less": cast at a time when only that allows it (CR 601.3b).
+    if ('rule' in m && m.rule.k === 'flashIf' && m.rule.xMost !== undefined) return timelyAnyway(state, lib, seat, { ...d, abilities: d.abilities.filter((a) => a.ir !== ir) }) ? [] : [m.rule.xMost];
     const n = 'rule' in m && m.rule.k === 'mostX' ? amountOf(state, lib, m.rule.n, { controller: seat, source: obj.id, lki: null, lib }) : null;
     return n === null ? [] : [Math.max(0, n)];
   })));
@@ -1178,7 +1346,8 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
     st.x = x;
     const cost = wholeCost(state, lib, obj, steps);
     // CR 702.51a: untapped creatures may pay part of it, X included.
-    const help = helpers(state, lib, seat, helpWords(state, lib, seat, chars(state, lib, obj.id)), obj.id, st.way?.tag);
+    const spell = chars(state, lib, obj.id);
+    const help = [...helpers(state, lib, seat, helpWords(state, lib, seat, spell), obj.id, st.way?.tag), ...assistPayers(state, lib, seat, spell, x)];
     const manas = cost.mana && help.length > 0 ? convokeWays(cost.mana, help).map((w) => w.mana) : [cost.mana];
     return manas.some((mana) => costs.couldPayFor(state, lib, seat, mana ? { ...cost, mana } : cost, obj.id, x));
   };
@@ -1215,16 +1384,32 @@ function maxX(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, s
 }
 
 /** The mana cost being paid has {X} in it (CR 107.3). */
+/** The values X may have where it is the mana value of what is given ("sacrifice an artifact with mana value X"), those that can be paid (CR 107.3a). */
+function valuedXs(state: GameState, lib: CardLibrary, seat: Seat, obj: GameObject, steps: readonly StepIR[], cost: CostIR): number[] {
+  const st = obj.stack;
+  if (!st) return [];
+  const was = st.x;
+  try {
+    return costs.valuesForX(state, lib, seat, cost, st.source).filter((x) => { st.x = x; return costs.couldPayFor(state, lib, seat, wholeCost(state, lib, obj, steps), obj.id, x); });
+  } finally {
+    st.x = was;
+  }
+}
+
 function hasX(state: GameState, lib: CardLibrary, obj: GameObject): boolean {
   const st = obj.stack;
   if (!st) return false;
   // CR 107.3b: a spell cast without paying its mana cost, or for another cost without X, has an X of 0 and nobody is asked.
   const d = st.kind === 'spell' ? chars(state, lib, obj.id) : null;
   const ofModes = extraModeCosts(state, lib, obj, st, effectSteps(state, lib, obj)).flatMap((extra) => extra.mana ?? []);
-  const mana = d ? [...(wayCost(st.way, halfCosts(d.abilities.map((a) => a.ir)) ? [] : d.manaCost).mana ?? []), ...ofModes] : st.ability?.kind === 'activated' ? st.ability.cost.mana ?? [] : [];
+  // "Kicker {X}": asked for when it was kicked, for whatever the spell itself is cast (CR 107.3a, 601.2b).
+  const kicked = d ? withKicker<CostIR>(state, lib, obj, { mana: [], parts: [] }).mana ?? [] : [];
+  // "As an additional cost to cast this spell, waterbend {X}": paid whatever the spell itself is cast for (CR 118.8, 601.2b).
+  const mana = d ? [...kicked, ...ownAdditional(d).mana, ...(wayCost(st.way, halfCosts(d.abilities.map((a) => a.ir)) ? [] : d.manaCost).mana ?? []), ...ofModes] : st.ability?.kind === 'activated' ? st.ability.cost.mana ?? [] : [];
   // CR 107.3: X in a mana cost, a loyalty cost of X counters, or X of anything else in a cost ("sacrifice X creatures").
-  return mana.some((sym) => sym.kind === 'x') || (st.ability?.kind === 'activated' && st.ability.loyaltyX !== undefined)
-    || wholeCost(state, lib, obj, []).parts.some((p) => 'n' in p && typeof p.n === 'object' && p.n !== null && 'x' in p.n);
+  return mana.some((sym) => sym.kind === 'x') || (st.ability?.kind === 'activated' && (st.ability.loyaltyX !== undefined || costs.asksValueX(st.ability.cost)))
+    || (st.kind === 'spell' && costs.asksValueX(wholeCost(state, lib, obj, [])))
+    || wholeCost(state, lib, obj, []).parts.some((p) => ('n' in p && typeof p.n === 'object' && p.n !== null && 'x' in p.n) || (p.k === 'counterOn' && typeof p.counter?.n === 'object'));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1297,6 +1482,7 @@ export function effectSteps(state: GameState, lib: CardLibrary, obj: GameObject)
     if (isPermanentSpell(d)) {
       // CR 303.4a, 702.5a: an Aura spell targets what its enchant ability names; it enters
       // attached to that (stack.ts, CR 608.3b).
+      if (isMutating(obj)) return [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: MUTATE_TARGET } }];   // CR 702.140a
       if (!d.subtypes.includes('Aura')) return [];
       return [{ op: 'attach', what: { t: 'self' }, to: { t: 'target', i: 0, req: auraTarget(d) } }];
     }
@@ -1304,11 +1490,14 @@ export function effectSteps(state: GameState, lib: CardLibrary, obj: GameObject)
     // Cleave: the spell's text is another when cast for that cost (CR 702.148a).
     // CR 702.96a: with its overload cost paid the text says "each" for "target", so it has no targets (CR 702.96b).
     const overloaded = st.way?.tag === OVERLOAD_TAG;
-    return settleCastInMain(obj, settleKicked(obj, d.abilities.flatMap((a) => (a.ir.kind === 'spell' && a.ir.way === (st.way?.tag === 'cleave' || st.way?.tag === 'awaken' ? st.way.tag : undefined) ? ((overloaded && a.ir.overload) || a.ir.effect).steps : []))));
+    return withSpliced(st, settleCastInMain(obj, settleKicked(obj, d.abilities.flatMap((a) => (a.ir.kind === 'spell' && a.ir.way === (st.way?.tag === 'cleave' || st.way?.tag === 'awaken' ? st.way.tag : undefined) ? ((overloaded && a.ir.overload) || a.ir.effect).steps : [])), giftOf(d.abilities.map((a) => a.ir)).steps)));
   }
   const ability = st.ability;
   return ability && (ability.kind === 'activated' || ability.kind === 'triggered') ? ability.effect.steps : [];
 }
+
+/** The targets of instructions with nothing chosen from any list of modes yet. */
+export const spellTargetSlots = (steps: readonly StepIR[]): TargetReq[] => targetReqs(steps, []);
 
 /**
  * The target requirements of an effect, in order of their index (CR 601.2c); of a modal
@@ -1341,6 +1530,8 @@ export function targetSlots(steps: readonly StepIR[], lists: ModeLists): { i: nu
       for (const [key, part] of Object.entries(rec)) if (!LATER_ABILITIES[rec.op]?.includes(key)) walk(part);
       return;
     }
+    // What a permanent, a player's emblem or a token is given is an ability of its own, which is aimed when it is used (CR 115.1, 603.3d).
+    if (typeof rec.kind === 'string' && ABILITY_KINDS.has(rec.kind)) return;
     // A token's own abilities (TokenSpec.abilities).
     if (Array.isArray(rec.abilities) && Array.isArray(rec.types) && Array.isArray(rec.subtypes)) {
       for (const [key, part] of Object.entries(rec)) if (key !== 'abilities') walk(part);
@@ -1362,10 +1553,19 @@ export function targetSlots(steps: readonly StepIR[], lists: ModeLists): { i: nu
  * condition the engine cannot tell leaves the printed number.
  */
 export function modalMax(state: GameState, lib: CardLibrary, obj: GameObject, modal: Extract<StepIR, { op: 'modal' }>): number {
+  // CR 702.42a: for the entwine cost, all of them.
+  if (modal.entwine) return modal.modes.length;
   const more = modal.maxIf !== undefined && condition(state, lib, modal.maxIf.cond, { controller: obj.controller, source: obj.id }) === true;
   // CR 702.102a: both halves only from the hand.
   if (modal.halves && obj.stack?.castFrom !== 'hand') return 1;
-  return Math.min(more && modal.maxIf ? Math.max(modal.max, modal.maxIf.max) : modal.max, modal.modes.length);
+  return Math.min(more && modal.maxIf ? Math.max(modal.max, modal.maxIf.max) : modal.max, modal.modes.length, modal.upToX ? obj.stack?.x ?? 0 : modal.modes.length);
+}
+
+/** The fewest: as printed, or all of "choose both instead" while its condition holds. */
+export function modalMin(state: GameState, lib: CardLibrary, obj: GameObject, modal: Extract<StepIR, { op: 'modal' }>): number {
+  const all = modal.maxIf?.min;
+  const min = all !== undefined && modalMax(state, lib, obj, modal) >= all && condition(state, lib, (modal.maxIf as NonNullable<typeof modal.maxIf>).cond, { controller: obj.controller, source: obj.id }) === true ? all : modal.min;
+  return Math.min(min, modal.modes.length);
 }
 
 /**
@@ -1376,7 +1576,7 @@ export function modalMax(state: GameState, lib: CardLibrary, obj: GameObject, mo
  */
 export function targetsFor(state: GameState, lib: CardLibrary, as: GameObject, req: TargetReq, without: readonly ObjId[] = []): boolean {
   if (req.min === 0) return true;
-  const legal = targetCandidates(state, lib, as, req);
+  const legal = castTargets(state, lib, as, req);
   const open = legal.filter((c) => !('obj' in c && without.includes(c.obj)));
   // Each token of a stack is one to choose: they are taken out of it once the question is asked (swarm.ts loosenTargets).
   if (!req.onePer) return tally(open.map((c) => ('obj' in c ? findObject(state, c.obj) ?? {} : {}))) >= req.min;
@@ -1389,14 +1589,21 @@ export function targetsFor(state: GameState, lib: CardLibrary, as: GameObject, r
  * the default answer can be carried through whenever any choice can; else simply the first.
  */
 export function suggestedModes(state: GameState, lib: CardLibrary, as: GameObject, steps: readonly StepIR[], modal: Extract<StepIR, { op: 'modal' }>, without: readonly ObjId[] = []): number[] {
-  const min = Math.min(modal.min, modal.modes.length);
+  const min = modalMin(state, lib, as, modal);
   const there = (mode: number): boolean => targetReqs(steps, onlyModes(steps, modal, [mode])).every((req) => targetsFor(state, lib, as, req, without));
   const spent = modal.unchosenThisTurn ? chosenModes(state, as.stack?.source ?? null, as.stack?.abilityIndex ?? null, as.stack?.ability) : [];
   const able = modal.modes.map((_, i) => i).filter((i) => !spent.includes(i)).filter(there);
+  // CR 700.2i: the last mode written that can be carried out, and what still fits beside it.
+  if (modal.worth) {
+    let left = modal.max;
+    return [...able].reverse().filter((i) => { const fits = (modal.worth?.[i] ?? 0) <= left; if (fits) left -= modal.worth?.[i] ?? 0; return fits; }).sort((a, b) => a - b);
+  }
   if (able.length >= min) return able.slice(0, min);
   const open = modal.modes.map((_, i) => i).filter((i) => !spent.includes(i));
   return (open.length >= min ? open : modal.modes.map((_, i) => i)).slice(0, min);
 }
+
+const ABILITY_KINDS: ReadonlySet<string> = new Set<AbilityIR['kind']>(['triggered', 'activated', 'static', 'replacement', 'spell', 'keyword']);
 
 /** The parts of an instruction that are abilities of another object, now or later: see targetReqs. */
 const LATER_ABILITIES: Readonly<Record<string, readonly string[]>> = {
@@ -1423,8 +1630,9 @@ export function sourceDerivedOf(state: GameState, lib: CardLibrary, obj: GameObj
 }
 
 /** Says what a complete spell or ability targets (the 'target' event): "becomes the target" triggers and ward read it. */
-export function announceTargets(state: GameState, obj: GameObject): void {
-  const targets = (obj.stack?.targets ?? []).flat();
+export function announceTargets(state: GameState, obj: GameObject, except: readonly Target[] = []): void {
+  const had = new Set(except.map((t) => JSON.stringify(t)));
+  const targets = (obj.stack?.targets ?? []).flat().filter((t) => !had.has(JSON.stringify(t)));
   // A target is one permanent: one out of a swarm (swarm.ts).
   for (const t of targets) if ('obj' in t) single(state, t.obj);
   if (targets.length > 0) emit(state, 'public', { k: 'target', obj: obj.id, controller: obj.controller, targets: clone(targets) });
@@ -1455,7 +1663,7 @@ export function matchesFilter(state: GameState, d: Derived, f: ObjectFilter, you
   if (f.colorless && d.colors.length > 0) return false;
   if (f.not && matchesFilter(state, d, { ...f.not, zone: f.not.zone ?? d.zone }, you, source, env)) return false;
   // Counters, damage, attachments, combat and comparisons with another object (filterMore.ts).
-  if (hasMore(f) && !matchesMore(state, f, d, source, env, (g) => matchesFilter(state, d, { ...g, zone: g.zone ?? d.zone }, you, source, env), you)) return false;
+  if (hasMore(f) && !matchesMore(state, f, d, source, env, (g, o = d) => matchesFilter(state, o, { ...g, zone: g.zone ?? o.zone }, you, source, env), you)) return false;
   if (f.controller === 'you' && d.controller !== you) return false;
   if (f.controller === 'opponent' && d.controller === you) return false;
   if (f.controller === 'defendingPlayer' || f.controller === 'thatPlayer' || f.controller === 'controllerOfIt') return false;
@@ -1466,6 +1674,7 @@ export function matchesFilter(state: GameState, d: Derived, f: ObjectFilter, you
   if (f.blocked !== undefined && state.turn.combat?.attackers.find((a) => a.id === d.id)?.blocked !== f.blocked) return false;   // CR 509.1h
   if (f.blocking !== undefined && (state.turn.combat?.blockers.some((b) => b.id === d.id) ?? false) !== f.blocking) return false;
   if (f.commander !== undefined && d.commander !== f.commander) return false;
+  if (f.owner === 'thatPlayer') return false;
   if (f.owner === 'you' && (state.objects[d.id]?.owner ?? you) !== you) return false;
   if (f.keyword && !d.keywords.includes(f.keyword)) return false;
   if (f.power && !compare(d.power, f.power)) return false;
@@ -1494,6 +1703,8 @@ export function spokenPlayer(state: GameState, obj: GameObject, who: 'defendingP
 function targetEnv(state: GameState, lib: CardLibrary, obj: GameObject): FilterEnv {
   return {
     lib,
+    // "target creature that's attacking that player": the player the event was about.
+    that: () => spokenPlayer(state, obj, 'thatPlayer') ?? spokenPlayer(state, obj, 'defendingPlayer') ?? undefined,
     // "target Dragon card with mana value X or less": X is announced before targets are chosen (CR 601.2b-c).
     ...(typeof obj.stack?.x === 'number' ? { x: obj.stack.x } : {}),
     // "with mana value less than or equal to ~'s power", "... to that damage": as things stand, with what the ability was put on the stack with.
@@ -1509,8 +1720,11 @@ function targetEnv(state: GameState, lib: CardLibrary, obj: GameObject): FilterE
         const to = sourceDerivedOf(state, lib, obj)?.attachedTo ?? null;
         return to && 'obj' in to && findObject(state, to.obj) ? chars(state, lib, to.obj) : null;
       }
-      const it = ref.t === 'it' ? obj.stack?.bindings.it : undefined;
-      return it && 'obj' in it && findObject(state, it.obj) ? chars(state, lib, it.obj) : null;
+      if (ref.t !== 'it' || !obj.stack) return null;
+      // What died is compared as it last was on the battlefield (CR 608.2h); "other than it" is about the card it is now.
+      const it = itOf(state, lib, obj.stack.bindings) ?? null;
+      const now = obj.stack.bindings.it;
+      return it && now && 'obj' in now && findObject(state, now.obj) ? { ...it, id: now.obj } : it;
     },
   };
 }
@@ -1518,6 +1732,13 @@ function targetEnv(state: GameState, lib: CardLibrary, obj: GameObject): FilterE
 /** The source an ability on the stack speaks of as "this": the spell itself, or the ability's source. */
 function sourceOf(obj: GameObject): ObjId | null {
   return obj.stack && obj.stack.kind !== 'spell' ? obj.stack.source : obj.id;
+}
+
+/** What a description of a spell or ability says of its own targets, asked of an ability: "if that target is you", "that targets only ~" (CR 115.7, 115.9). The rest of it is said of spells. */
+function aimedAsSaid(state: GameState, lib: CardLibrary, obj: GameObject, req: TargetReq, ability: ObjId): boolean {
+  const { targets, targetsYou } = req.filter ?? {};
+  if (targets === undefined && targetsYou === undefined) return true;
+  return matchesFilter(state, chars(state, lib, ability), { zone: 'stack', onStack: ['activated', 'triggered'], ...(targets ? { targets } : {}), ...(targetsYou ? { targetsYou } : {}) }, obj.controller, sourceOf(obj), targetEnv(state, lib, obj));
 }
 
 /**
@@ -1534,6 +1755,16 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
     if (targetForbidden(state, lib, target, obj)) return false;   // CR 702.11d, 702.18: a player with hexproof or shroud
     if (req.what === 'object') return false;
     if (req.onTurn && target.player !== state.turn.active) return false;
+    if (req.beside) {
+      const by = spokenPlayer(state, obj, 'thatPlayer');
+      if (by === null || by === target.player) return false;
+      const of = (seat: Seat): number | null => amountOf(state, lib, (req.beside as { of: Quantity }).of, { controller: you, source: sourceOf(obj), lki: obj.stack?.sourceLki ?? null, lib, that: seat });
+      const [theirs, own] = [of(target.player), of(by)];
+      if (theirs === null || own === null || (req.beside.cmp === '>' ? theirs <= own : theirs >= own)) return false;
+    }
+    if (req.notOfEvent) { const about = obj.stack?.bindings.player; if (about && 'player' in about && about.player === target.player) return false; }
+    if (req.hitBySelf) { syncTurnLog(state, lib); if (!turnLog(state).combatDamagedPlayers?.[sourceOf(obj) ?? '']?.includes(target.player)) return false; }
+    if (req.who && condition(state, lib, req.who, { controller: you, source: obj.stack?.source ?? obj.id, that: target.player }) !== true) return false;
     const who = req.players ?? 'any';
     return who === 'any' || (who === 'you') === (target.player === you);
   }
@@ -1543,22 +1774,24 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
   if (req === null) return true;
   if (req.what === 'player') return false;
   // A spell is a spell whatever it is made of; an ability on the stack is none (CR 112.1).
-  if (req.orAbility && it.zone === 'stack' && it.kind === 'ability') return (!req.singleTargetSpell || it.stack?.targets.flat().length === 1) && !targetForbidden(state, lib, target, obj);
+  if (req.orAbility && it.zone === 'stack' && it.kind === 'ability') return aimedAsSaid(state, lib, obj, req, it.id) && (!req.singleTargetSpell || it.stack?.targets.flat().length === 1) && (!req.withTargets || (it.stack?.targets.flat().length ?? 0) > 0) && !targetForbidden(state, lib, target, obj);
   // "target spell or creature": whichever filter is about the zone it is in (CR 115.2).
   if (req.or) {
     const { or, orToo, ...plain } = req;
     return isLegalTarget(state, lib, obj, plain, target) || (orToo !== undefined && isLegalTarget(state, lib, obj, { ...plain, filter: orToo }, target)) || isLegalTarget(state, lib, obj, { ...plain, filter: or }, target);
   }
+  if (req.sameOwner && it.owner !== obj.owner) return false;
   const filter = req.filter ?? {};
   // Targets are chosen among public objects only (CR 115.1).
   if (it.zone === 'hand' || it.zone === 'library') return false;
   const d = chars(state, lib, it.id);
+  if (req.ofPicker && obj.stack?.picker !== undefined && d.controller !== obj.stack.picker) return false;
   if (req.ofItsController) {
     const about = itOf(state, lib, obj.stack?.bindings ?? {});
     if (!about || d.controller === about.controller || !d.types.some((type) => about.types.includes(type))) return false;
   }
   // CR 115.4: "any target" is a creature, a planeswalker, a battle or a player.
-  if (req.what === 'any' && !d.types.some((type) => type === 'creature' || type === 'planeswalker' || type === 'battle')) return false;
+  if (req.what === 'any' && !req.permanent && !d.types.some((type) => type === 'creature' || type === 'planeswalker' || type === 'battle')) return false;
   if (filter.controller === 'defendingPlayer' || filter.controller === 'thatPlayer') {
     // "target creature defending player controls", "... that player controls": the player the ability speaks of.
     const seat = spokenPlayer(state, obj, filter.controller);
@@ -1568,7 +1801,8 @@ export function isLegalTarget(state: GameState, lib: CardLibrary, obj: GameObjec
   } else if (!matchesFilter(state, d, filter, you, sourceOf(obj), targetEnv(state, lib, obj))) return false;
   // CR 702.11b hexproof, 702.18a shroud, 702.16b protection from the spell or the ability's source.
   if (req.singleTargetSpell && findObject(state, d.id)?.stack?.targets.flat().length !== 1) return false;
-  const seen = d.keywords.includes('hexproof') && d.controller !== you && ignoresHexproof(state, lib, you) ? { ...d, keywords: d.keywords.filter((k) => k !== 'hexproof') } : d;
+  if (req.withTargets && (findObject(state, d.id)?.stack?.targets.flat().length ?? 0) === 0) return false;
+  const seen = d.keywords.includes('hexproof') && d.controller !== you && ignoresHexproof(state, lib, you, d) ? { ...d, keywords: d.keywords.filter((k) => k !== 'hexproof') } : d;
   return untargetable(state, seen, you, sourceDerivedOf(state, lib, obj)) === null && !targetForbidden(state, lib, target, obj);
 }
 
@@ -1597,6 +1831,13 @@ function candidatesNow(state: GameState, lib: CardLibrary, obj: GameObject, req:
   return out;
 }
 
+/** The same as the spell is cast: "you can't choose an untapped creature as ~'s target as you cast it" takes some away, then only (CR 601.2c). */
+function castTargets(state: GameState, lib: CardLibrary, obj: GameObject, req: TargetReq): Target[] {
+  const all = targetCandidates(state, lib, obj, req);
+  const never = obj.stack?.kind === 'spell' && all.some((c) => 'obj' in c) ? chars(state, lib, obj.id).abilities.flatMap(({ ir }) => (ir.kind === 'static' && ir.conf === 'understood' ? ir.mods.flatMap((m) => ('rule' in m && m.rule.k === 'neverAimed' ? [m.rule.filter] : [])) : [])) : [];
+  return never.length === 0 ? all : all.filter((c) => !('obj' in c) || !never.some((f) => matchesFilter(state, chars(state, lib, c.obj), f, obj.controller, obj.id, targetEnv(state, lib, obj))));
+}
+
 /**
  * What a card itself adds to any way it is cast ("As an additional cost to cast this spell, ...",
  * CR 601.2b, 118.8), for the question whether it could be paid before it is cast: the mana, and
@@ -1608,15 +1849,16 @@ function ownAdditional(d: Derived, early = false): { mana: CostSymbol[]; parts: 
   const mana: CostSymbol[] = [];
   const parts: CostPart[] = [];
   const waterbend: CostSymbol[] = [];
+  const owed = early && extraForFlash(d.abilities.map((a) => a.ir));
   for (const a of d.abilities) {
     if (a.ir.kind !== 'static') continue;
     for (const m of a.ir.mods) {
-      if (!('rule' in m) || m.rule.k !== 'additionalCost' || m.rule.optional || m.rule.or) continue;
+      if (!('rule' in m) || m.rule.k !== 'additionalCost' || (m.rule.optional && !owed) || m.rule.or) continue;
       if (m.rule.forFlash && !early) continue;
       mana.push(...clone(m.rule.cost.mana ?? []));
       waterbend.push(...clone(m.rule.cost.waterbend ?? []));
       for (const part of m.rule.cost.parts) {
-        if (part.k === 'unread' || part.k === 'removeCounters' || part.k === 'putCounters' || part.k === 'mill' || typeof part.n !== 'number') continue;
+        if (part.k === 'unread' || part.k === 'removeCounters' || part.k === 'putCounters' || part.k === 'mill' || part.k === 'exert' || part.k === 'energy' || part.k === 'givesLife' || typeof part.n !== 'number') continue;
         if (namesObjects(part) && part.what.t === 'self') continue;
         parts.push(clone(part));
       }
@@ -1636,16 +1878,16 @@ function targetsThere(state: GameState, lib: CardLibrary, seat: Seat, as: GameOb
   const lists = modalsOf(steps).map((modal) => suggestedModes(state, lib, caster, steps, modal, without));
   const reqs = targetReqs(steps, lists);
   if (!reqs.every((req) => targetsFor(state, lib, caster, req, without))) return false;
-  if (!reqs.some((req) => req.apart || req.share)) return true;
+  if (!reqs.some((req) => req.apart || req.share || (req.equal && req.min > 1))) return true;
   // CR 601.2c, 115.3: with "another target", there must be different ones to choose; with "that share a creature type", ones that do.
   const candidates = (req: TargetReq): Target[] => {
-    const all = targetCandidates(state, lib, caster, req);
+    const all = castTargets(state, lib, caster, req);
     return without.length === 0 ? all : all.filter((c) => !('obj' in c && without.includes(c.obj)));
   };
   // "For each opponent, ... another target ...": as many as there are opponents with a legal one (division.ts).
   // What the targets share is told by announcedReqs too.
-  const announced = reqs.some((req) => req.onePer || req.share) && caster.stack ? announcedReqs(state, lib, { ...caster, stack: { ...caster.stack, modes: lists[0] ?? [], ...(lists.length > 1 ? { moreModes: lists.slice(1) } : {}) } }) : reqs;
-  const needed = reqs.map((req, i) => (req.onePer || req.share ? announced[i] ?? req : req));
+  const announced = reqs.some((req) => req.onePer || req.share || req.equal) && caster.stack ? announcedReqs(state, lib, { ...caster, stack: { ...caster.stack, modes: lists[0] ?? [], ...(lists.length > 1 ? { moreModes: lists.slice(1) } : {}) } }) : reqs;
+  const needed = reqs.map((req, i) => (req.onePer || req.share || req.equal ? announced[i] ?? req : req));
   return firstTargets(needed, needed.map((req) => (req.min === 0 ? [] : candidates(req)))) !== null;
 }
 
@@ -1655,6 +1897,9 @@ const rewordedWays = (state: GameState, lib: CardLibrary, seat: Seat, card: Game
 /** The spell as it would be on the stack, cast this way. */
 const castFor = (spell: GameObject, way: CastWay): GameObject => (spell.stack ? { ...spell, stack: { ...spell.stack, way } } : spell);
 
+/** The spell the card is when cast this way: an Aura bestowed (CR 702.103b), with other numbers prototyped (CR 719.3a). */
+const spellBy = (up: Derived, way: WayOption['way']): Derived => (way?.tag === BESTOW_TAG ? asBestowed(up) : byPrototype(way) ? asPrototyped(up) : up);
+
 /** What a way of casting this card has its caster pay besides mana: its own cost, what the card adds and what the rules in force add (CR 601.2f, 118.8). */
 const partsOfWay = (at: GameState, lib: CardLibrary, seat: Seat, way: WayOption['way'], info: FaceInfo, asCast: Derived): CostPart[] =>
   [...wayCost(way, info.manaCost).parts, ...ownAdditional(asCast, !timelyAnyway(at, lib, seat, asCast)).parts, ...costs.changedParts(at, lib, seat, asCast)];
@@ -1662,7 +1907,7 @@ const partsOfWay = (at: GameState, lib: CardLibrary, seat: Seat, way: WayOption[
 /** The card as that way of casting it makes it. */
 function castAs(state: GameState, lib: CardLibrary, card: GameObject, face: 'front' | 'back', way: WayOption['way']): Derived {
   const up = chars(turnedTo(state, lib, card, face), lib, card.id);
-  return turnedDown(way) ? asFaceDown(up) : way?.tag === BESTOW_TAG ? asBestowed(up) : up;
+  return turnedDown(way) ? asFaceDown(up) : spellBy(up, way);
 }
 
 /** What this way of casting the card asks for besides mana, of the spell it would be. */
@@ -1670,9 +1915,16 @@ function partsNow(state: GameState, lib: CardLibrary, seat: Seat, card: GameObje
   return partsOfWay(state, lib, seat, way, info, castAs(state, lib, card, face, way));
 }
 
+/** "Sacrifice a creature or pay 3 life", and a rule in force bars every one of them (CR 101.2, 601.2h): why, or null. */
+function eitherBarred(state: GameState, lib: CardLibrary, seat: Seat, d: Derived): string | null {
+  const ways = eitherOf(d);
+  return ways?.every((way) => costs.costBarred(state, lib, seat, way, null)) ? costs.partsProblem(state, lib, seat, ways[0] as CostIR, null) : null;
+}
+
 /** Why this way of casting the card could not be paid for whatever mana there is, or null (costs.partsProblem). */
 const wayProblem = (state: GameState, lib: CardLibrary, seat: Seat, card: GameObject, face: 'front' | 'back', info: FaceInfo, way: WayOption['way']): string | null =>
   costs.partsProblem(state, lib, seat, { parts: partsNow(state, lib, seat, card, face, info, way) }, face === card.face ? card.id : null)
+  ?? (turnedDown(way) ? null : eitherBarred(state, lib, seat, chars(turnedTo(state, lib, card, face), lib, card.id)))
   ?? (tooDear(state, lib, seat, castAs(state, lib, card, face, way), info, way) ? TOO_MUCH : null);
 /** Whether it costs too many symbols to be worked out (costs.TOO_MANY), with what the card itself adds; of two halves, each of them. */
 function tooDear(state: GameState, lib: CardLibrary, seat: Seat, d: Derived, info: FaceInfo, way: WayOption['way']): boolean {
@@ -1699,7 +1951,8 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     if (!only(way)) return false;
     const isDown = turnedDown(way);
     // CR 708.4: cast face down it is a spell with none of the card's own words.
-    const asCast = isDown ? asFaceDown(faceUp) : way?.tag === BESTOW_TAG ? asBestowed(faceUp) : faceUp;
+    const asCast = isDown ? asFaceDown(faceUp) : spellBy(faceUp, way);
+    if (eitherBarred(state, lib, seat, asCast) !== null) return false;
     // CR 601.2b, 118.8: what the card itself adds to any way it is cast.
     const own = ownAdditional(asCast, !timelyAnyway(state, lib, seat, asCast));
     const base = wayCost(way, info.manaCost);
@@ -1711,8 +1964,10 @@ function couldPayToCast(state: GameState, lib: CardLibrary, seat: Seat, card: Ga
     // Life and the like that a rule in force adds to every such spell count too.
     const parts = partsOfWay(at, lib, seat, way, info, asCast);
     // CR 702.51a: untapped creatures may pay part of a spell with convoke.
-    const help = helpers(at, lib, seat, helpWords(at, lib, seat, asCast), card.id, way?.tag);
-    return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts, ...(own.waterbend.length > 0 ? { waterbend: own.waterbend } : {}) }, card.id, face === card.face ? card.id : null, null));
+    const help = [...helpers(at, lib, seat, helpWords(at, lib, seat, asCast), card.id, way?.tag), ...assistPayers(state, lib, seat, asCast, 0)];
+    return manas.flatMap((mana) => (help.length > 0 ? convokeWays(mana, help).map((w) => w.mana) : [mana])).some((mana) => costs.canPayFor(state, lib, seat, { mana: payableWith(way, mana), parts, ...(own.waterbend.length > 0 ? { waterbend: own.waterbend } : {}) }, card.id, face === card.face ? card.id : null, null,
+      // The other face is paid for as the spell it would be (CR 712.8c).
+      face === card.face ? undefined : { kind: 'spell', d: asCast, from: card.zone, disturb: card.zone === 'graveyard' && disturbCost(at, lib, card) !== null }));
   });
 }
 
@@ -1751,7 +2006,7 @@ export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, an
   if (prompt.body.k !== 'targets' || answer.k !== 'targets') return null;
   const obj = prompt.for === null ? undefined : findObject(state, prompt.for);
   if (!obj) return 'The spell or ability is no longer on the stack.';
-  const { reqs, legal } = prompt.body;
+  const { reqs, legal, now } = prompt.body;
   for (let i = 0; i < reqs.length; i++) {
     const req = reqs[i] as TargetReq;
     const chosen = answer.chosen[i] ?? [];
@@ -1763,6 +2018,7 @@ export const checkAnswer: CastingModule['checkAnswer'] = (state, lib, prompt, an
       const target = chosen[a] as Target;
       // CR 115.3: the same target only once for one instance of the word "target".
       if (chosen.slice(0, a).some((other) => sameTarget(other, target))) return 'The same target cannot be chosen twice for "' + req.text + '".';
+      if ((now?.[i] ?? []).some((kept) => sameTarget(kept, target))) continue;   // One that stays as it is (CR 115.7d).
       if (!(legal[i] ?? []).some((offered) => sameTarget(offered, target)) || !isLegalTarget(state, lib, obj, req, target)) {
         return 'That is not a legal target for ' + req.text + '.';
       }
@@ -1802,7 +2058,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
       const def = cardOf(state, card);
       // CR 712.8b, 712.9: only a modal double-faced card offers its back face.
       // CR 709.3, 716.3, 721.3: so do a split card its other half, and an adventurer or omen card its inset spell.
-      const faces: ('front' | 'back')[] = def && choosesFace(getDef(lib, def.def)) ? ['front', 'back'] : ['front'];
+      const faces: ('front' | 'back')[] = def && choosesFace(getDef(lib, def.def)) || turnedCost(state, lib, card) !== null ? ['front', 'back'] : ['front'];
       for (const face of faces) {
         if (playLandProblem(state, lib, seat, card.id, face) === null) {
           hints.push({ action: { t: 'playLand', obj: card.id, face }, obj: card.id, label: 'Play' });
@@ -1824,7 +2080,7 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
           // What it would cost more to target than its caster could pay is not counted among its targets.
           // Face down it needs no target.
           const aimable = (as: GameObject): boolean => targetsThere(turned, lib, seat, as, dearBefore(turned, lib, seat, card, face, info, asCast, tax, as));
-          if (couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, turnedDown) || payable && ((face === 'back' && !part) || aimable(asSpell))
+          if (couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, turnedDown) || payable && ((face === 'back' && !part && card.zone !== 'graveyard') || aimable(asSpell))
             // Cast for a cost that changes its text it has other targets, or none.
             || asCast.abilities.some(({ ir }) => ir.kind === 'keyword' && (ir.kw === 'cleave' || ir.kw === 'overload')) && rewordedWays(state, lib, seat, card, face, info).some((way) => couldPayToCast(state, lib, seat, card, face, info, asCast, tax, state, (w) => w?.tag === way.tag) && aimable(castFor(asSpell, way)))) {
             // The parts of a card are told apart by their names.
@@ -1838,12 +2094,12 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
     // Also of cards in the seat's graveyard that work from there (CR 113.6), and of other players'
     // permanents that say any player, or any opponent, may activate them (CR 602.2): activateProblem tells.
     const others = objectsIn(state, 'battlefield').filter((o) => controllerOf(state, lib, o) !== seat);
-    for (const perm of [...controlledBy(state, lib, seat), ...objectsIn(state, 'hand', seat), ...objectsIn(state, 'graveyard', seat), ...others]) {
+    for (const perm of [...controlledBy(state, lib, seat), ...objectsIn(state, 'hand', seat), ...objectsIn(state, 'graveyard', seat), ...objectsIn(state, 'exile', seat), ...objectsIn(state, 'command', seat), ...others]) {
       const d = chars(state, lib, perm.id);
       d.abilities.forEach((a, i) => {
         if (a.ir.kind !== 'activated' || (a.ir.mana && !slowMana(state, lib, d, i))) return;
         if (activateProblem(state, lib, seat, perm.id, i) !== null) return;
-        if (!costs.canPayAbility(state, lib, seat, reducedActivation(state, lib, seat, perm.id, a.ir), d)) return;
+        if (!costs.canPayAbility(state, lib, seat, a.ir.special ? costs.freed(withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin)) : withLeastX(reducedActivation(state, lib, seat, perm.id, a.ir), a.ir.xMin), d, a.ir)) return;
         // The ability as it would be on the stack: an object of its own, whose source is the permanent (CR 113.7a).
         const asAbility: GameObject = {
           ...perm, id: '', controller: seat,
@@ -1882,6 +2138,10 @@ function offered(state: GameState, lib: CardLibrary, seat: Seat): ActionHint[] {
 // ---------------------------------------------------------------------------------------------
 // Why not (the players' checklist)
 // ---------------------------------------------------------------------------------------------
+
+/** "X can't be 0" (CR 107.3a): what it costs with the least X there may be, to know whether it can be paid at all. */
+const withLeastX = (cost: CostIR, least: number | undefined): CostIR => (least === undefined || !cost.mana ? cost
+  : { ...cost, mana: cost.mana.map((s) => (s.kind === 'x' ? { kind: 'generic' as const, n: least } : s)) });
 
 /**
  * Every reason the card cannot be played now, not just the first one found: whose priority and
@@ -1930,6 +2190,7 @@ export function whyNot(state: GameState, lib: CardLibrary, seat: Seat, id: ObjId
   const life = first ? first.parts.reduce((sum, part) => sum + (part.k === 'life' && typeof part.n === 'number' ? part.n : 0), 0) : 0;
   const short = life > 0 && life > playerOf(state, seat).life;
   if (short) add('Not enough life: it costs ' + life + ' life and you have ' + playerOf(state, seat).life + '.');
+  else if (life > 0 && lifeBarred(state, lib)) add(costs.LIFE_BARRED);
   // Each other part likewise (a sacrifice, a discard, CR 601.2h): the one that cannot be paid is named.
   const unpayable = first ? first.parts.filter((part) => part.k !== 'life' && !costs.canPay(state, lib, seat, { parts: [part] }, id)) : [];
   for (const part of unpayable) add('You cannot pay its other cost: ' + costText({ parts: [part] }) + '.');

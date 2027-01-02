@@ -168,13 +168,13 @@ describe('a swarm of tokens', () => {
     expect(tally(u.frogs())).toBe(BIG - 1);
   });
 
-  it('dies as one, triggers a hundred times and says that it should be more', () => {
-    const t = table([mourner, sweep], BIG);
+  it.each([1, 150, 1001, BIG])('%s that die as one trigger for each of them', (many) => {
+    const t = table([mourner, sweep], many);
+    for (const p of t.sc.state.players) p.life = 2 * BIG;
     t.use('Dry Season');
     expect(t.frogs()).toHaveLength(0);
-    expect(t.sc.state.turn.log!.creaturesDied[0]).toBe(BIG);
-    expect(t.life(1)).toBeLessThanOrEqual(0);
-    expect(t.sc.state.events.some((e) => e.e.k === 'note' && e.e.text.includes('Pond Mourner triggers 100 times'))).toBe(true);
+    expect(t.sc.state.turn.log!.creaturesDied[0]).toBe(many);
+    expect(2 * BIG - t.life(1)).toBe(many);
   });
 
   it('attacks as one for the power of all, and a blocker stops one of them', () => {

@@ -221,7 +221,8 @@ function boardOf(state: GameState, lib: CardLibrary, exact = false): string {
   add('+exile', state.zones.exile.length);
   add('+effects', state.effects.length + state.delayed.length);
   const fixed = [t.number, t.step, t.priority, state.stage, state.players.map((p) => [p.status, p.landsPlayed, p.landDrops]), state.zones.command.length,
-    openPrompts(state).map((p) => questionOf(state, p)), t.combat?.attackers.length ?? null, state.monarch ?? null,
+    openPrompts(state).map((p) => questionOf(state, p)), t.combat?.attackers.length ?? null, state.monarch ?? null, state.dayNight ?? null, state.initiative ?? null,
+    state.players.map((p) => [p.dungeon ?? null, p.dungeonRuns ?? 0, p.speed ?? null, p.ring ?? 0, p.designations ?? []]),
     // Turns and phases still to come: a round that adds one is no round that can be counted.
     ...(t.extraTurns.length > 0 || t.extraPhases?.length || t.skips?.length ? [t.extraTurns, t.extraPhases ?? [], t.skips ?? []] : [])];
   return JSON.stringify({ fixed: JSON.stringify(fixed), stack: stackRoles(state), n } satisfies Board);
@@ -932,6 +933,7 @@ function climbsOf(a: GameState, b: GameState, c: GameState, on: GameState): Clim
     if (z.life !== y.life && z.life - y.life === y.life - x.life) out.push({ on: p as unknown as Record<string, unknown>, key: 'life', from: z.life, by: z.life - y.life, life: true });
     climbs({ poison: x.poison }, { poison: y.poison }, { poison: z.poison }, p, out);
     climbs(x.counters, y.counters, z.counters, p.counters, out);
+    climbs(x.castNames, y.castNames, z.castNames, p.castNames, out);
   }
   for (const id of on.zones.battlefield) {
     const [x, y, z, o] = [a.objects[id], b.objects[id], c.objects[id], on.objects[id]];
@@ -952,12 +954,18 @@ function climbsOf(a: GameState, b: GameState, c: GameState, on: GameState): Clim
 }
 
 /** What the turn remembers of each thing that died, entered or was cast, as it then was (turnFacts.ts). */
-const HISTORY = ['asDied', 'asEntered', 'asCast'] as const;
+const HISTORY = ['asDied', 'asEntered', 'asCast', 'asAttacked'] as const;
+/** And what it remembers with an amount to each. */
+const SUMS = ['plusPut', 'noncombatBy'] as const;
+const sumIn = (s: GameState, key: (typeof SUMS)[number]): number => (s.turn.log?.[key] ?? []).reduce((n, x) => n + x.n, 0);
+const goneIn = (s: GameState): Derived[] => (s.turn.log?.asGone ?? []).map((x) => x.d);
 /** How much longer each of those lists got from b to c, and how long it is. */
-const pastOf = (b: GameState, c: GameState): { from: number; by: number }[] => HISTORY.flatMap((key) => {
-  const [was, is] = [tally(b.turn.log?.[key] ?? []), tally(c.turn.log?.[key] ?? [])];
-  return is > was ? [{ from: is, by: is - was }] : [];
-});
+const pastOf = (b: GameState, c: GameState): { from: number; by: number }[] => [
+  ...HISTORY.map((key) => [tally(b.turn.log?.[key] ?? []), tally(c.turn.log?.[key] ?? [])]),
+  [tally(goneIn(b)), tally(goneIn(c))], ...SUMS.map((key) => [sumIn(b, key), sumIn(c, key)]),
+].flatMap(([was = 0, is = 0]) => (is > was ? [{ from: is, by: is - was }] : []));
+/** Of a list that is only asked whether there is one, or how many cards: so many of each round are remembered. */
+const KEPT = 1000;
 
 /** Has far remember so many rounds more, each like the one from b to c: what that round added stands for as many. false: which of them to count is not known. */
 function growPast(b: GameState, c: GameState, far: GameState, rounds: number): boolean {
@@ -980,6 +988,17 @@ function growPast(b: GameState, c: GameState, far: GameState, rounds: number): b
     else if (last && added.every((x) => look(x) === look(last))) more(last, short);
     else return false;
   }
+  const [was, is, on] = [b.turn.log, c.turn.log, far.turn.log];
+  if (!is || !on) return true;
+  for (const { to, d } of (is.asGone ?? []).slice(was?.asGone?.length ?? 0)) {
+    const many = { ...clone(d), id: freshId(far) };
+    setMany(many, howMany(d) * rounds);
+    on.asGone?.push({ to, d: many });
+  }
+  on.plusPut?.push(...(is.plusPut ?? []).slice(was?.plusPut?.length ?? 0).map((x) => ({ ...x, n: x.n * rounds })));
+  on.noncombatBy?.push(...(is.noncombatBy ?? []).slice(was?.noncombatBy?.length ?? 0).map((x) => ({ ...clone(x), n: x.n * rounds })));
+  const buried = (is.intoGraveyard ?? []).slice(was?.intoGraveyard?.length ?? 0).filter((x) => !x.token);
+  for (let i = 0; i < Math.min(rounds, KEPT); i++) on.intoGraveyard?.push(...clone(buried));
   return true;
 }
 

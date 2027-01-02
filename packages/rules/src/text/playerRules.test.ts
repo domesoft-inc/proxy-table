@@ -144,7 +144,7 @@ describe('what stays unread (a wrong reading is worse than "by hand")', () => {
     // Words left over after a rule this reader knows.
     "As long as ~ is untapped, all players can't cast spells during their main phase except for creature spells and can't activate abilities of noncreature permanents.",
     "Players can't gain life unless they pay {2}.",
-    "Players can't cast more than one noncreature artifact spell each turn.",
+    "Players can't cast more than one spell of the chosen type each turn.",
     // A win condition that is a state of the game, not an event.
     'If a player has no cards in their hand, they win the game.',
     // X without what it is; a count the engine cannot make as a cost is worked out.
@@ -153,7 +153,7 @@ describe('what stays unread (a wrong reading is worse than "by hand")', () => {
     // Costs of abilities.
     'Its Adapt and Monstrosity abilities cost {2} less to activate.',
     // "You cast" is part of the subject: the second half is not said of all such spells.
-    "Spells with flash you cast cost {1} less to cast and can't be countered.",
+    "Spells with flash you cast cost {1} less to cast and can't be copied.",
   ])('%s', (text) => {
     for (const a of compileText(text)) expect([a.conf, isAutomatic(a)], text).not.toStrictEqual(['understood', true]);
   });

@@ -1,7 +1,7 @@
 // Moving permanents and cards: destroy, exile, sacrifice, return to hand, put somewhere (CR 701.8,
 // 701.21, 400).
-import { chooseAttacked } from './attackWhat.js';
-import { randomizeBottom } from './looks.js';
+import { chooseAttacked, enterAttacking } from './attackWhat.js';
+import { UNDER_IN_ORDER, randomizeBottom } from './looks.js';
 import { noteBend } from '../bends.js';
 import { makePrompt } from '../agenda.js';
 import type { Derived } from '../state.js';
@@ -12,22 +12,28 @@ import type { Answer, Prompt } from '../prompts.js';
 import { clone } from '../clone.js';
 import { defenderFor } from '../combat.js';
 import { emit } from '../events.js';
-import type { MoveRequest, ObjId, Seat, Target } from '../state.js';
-import { cantBeSacrificed } from '../playerRules.js';
+import type { GameObject, MoveRequest, ObjId, Seat, Target } from '../state.js';
+import { cantBeMadeToSacrifice } from '../playerRules.js';
 import { grantCast } from '../castWays.js';
-import { findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf, tally } from '../state.js';
+import { apnapOrder, findObject, getObject, hasKeyword, hasType, isPlaying, isToken, opponentsOf, tally } from '../state.js';
+import { newId } from '../rng.js';
 import { drawAtRandom } from './choices.js';
 import type { Out, Run, StepOf } from './context.js';
 import { noteActed } from './acted.js';
-import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
-import { asEntering, useRegeneration, useShieldCounter } from '../replace.js';
+import { MANUAL, askFor, chosenOf, filterEnv, moveAll, objectsAfterCost, objectsOf, onBattlefield, players, quantity, whole, withoutObject } from './context.js';
+import { asEntering, orderPrompt } from '../replace.js';
+import { settleDestruction, type Saves } from '../destruction.js';
 import { moveNoted, resultLog, vanished } from './results.js';
-import { ableToEnter, auraHosts, auraMayGoOn, thenEnchant } from './aside.js';
-import { attach, turnOver } from './permanents.js';
+import { ableToEnter, asMade, asTurned, auraHosts, auraMayGoOn, auraMayGoOnPlayer, thenEnchant } from './aside.js';
+import { ordersOf, tuck } from './tuck.js';
+import { hasOtherFace, boundToDay } from '../dayNight.js';
+import { attach, turnUpsideDown } from './permanents.js';
 import { exileLinked } from './linked.js';
 import { loosenShared, readyToChoose, refill, shownOf, withParts } from '../swarm.js';
+import { noteLinks } from '../linked.js';
+import { movedTo, playersOfRef, sourceDerived } from './context.js';
 
-export function destroy(run: Run, step: StepOf<'destroy'>): Out {
+export function destroy(run: Run, step: StepOf<'destroy'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   // CR 701.8, 702.12b.
   const all = objectsOf(run, step.what);
@@ -39,9 +45,20 @@ export function destroy(run: Run, step: StepOf<'destroy'>): Out {
   const ids = all.filter((id) => {
     if (step.spareThem && memo.them.includes(id)) return false;
     const o = getObject(state, id);
-    return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible') && (step.noRegenerate || !useRegeneration(state, id)) && !useShieldCounter(state, id);
+    return o.zone === 'battlefield' && !hasKeyword(chars(state, lib, id), 'indestructible');
   });
-  const destroyed = moveNoted(run, 'destroyed', ids, 'graveyard', 'destroy');
+  // What stands in for it, and which of several (CR 616.1): asked before anything is destroyed.
+  const asked = memo.scr as { saves: Saves; about: ObjId; options: string[] } | null;
+  const saves: Saves = { ...asked?.saves };
+  if (asked && answers?.[0]?.k === 'replacement') saves[asked.about] = asked.options[answers[0].choice] ?? '';
+  const never = step.noRegenerate;
+  const settled = settleDestruction(state, lib, ids, { noRegenerate: (id) => never === true || (never !== undefined && matchesObjectFilter(state, never, chars(state, lib, id), run.you, run.self, filterEnv(run))) }, saves);
+  if ('ask' in settled) {
+    memo.scr = { saves, about: settled.about, options: settled.options } as never;
+    return askFor(run, orderPrompt(state, settled.ask, settled.about));
+  }
+  memo.scr = null;
+  const destroyed = moveNoted(run, 'destroyed', settled.goes, 'graveyard', 'destroy');
   // What was not destroyed (indestructible, regenerated, replaced) is still what the text
   // goes on about: "Destroy target permanent. Its controller creates ..." (CR 608.2c).
   memo.them = [...destroyed, ...all.filter((id) => findObject(state, id)?.zone === 'battlefield'), ...vanished(run)];
@@ -52,9 +69,16 @@ export function destroy(run: Run, step: StepOf<'destroy'>): Out {
 export function regenerate(run: Run, step: StepOf<'regenerate'>): Out {
   const { state, memo } = run;
   const ids = objectsOf(run, step.what).filter((id) => findObject(state, id)?.zone === 'battlefield');
+  // "When it regenerates this way" (CR 603.7c): the shield has a name the trigger after it waits for.
+  const told = step.told && ids.length === 1 ? newId(state, 'rg', () => false) : null;
+  if (step.told) memo.shield = told;
+  // Two of the same words of the same player come to the same: nobody is asked which is used (destruction.ts).
+  const next = JSON.stringify(memo.q[1] ?? null);
+  const mark = told === null ? [] : [{ id: told, how: JSON.stringify([run.you, next, next.includes('"self"') ? run.self : null]), by: sourceDerived(run)?.name ?? '' }];
   for (const id of ids) {
     const o = getObject(state, id);
-    o.regeneration = { turn: state.turn.number, n: (o.regeneration?.turn === state.turn.number ? o.regeneration.n : 0) + 1 };
+    const now = o.regeneration?.turn === state.turn.number ? o.regeneration : undefined;
+    o.regeneration = { turn: state.turn.number, n: (now?.n ?? 0) + (step.cant ? 0 : 1), ...(step.cant || now?.cant ? { cant: true as const } : {}), ...(told || now?.told ? { told: [...(now?.told ?? []), ...mark] } : {}) };
   }
   memo.them = ids;
   return 'next';
@@ -90,7 +114,7 @@ export function sacrifice(run: Run, step: StepOf<'sacrifice'>): Out {
   // CR 701.21a: only its controller can sacrifice a permanent.
   const ids = objectsOf(run, step.what).filter((id) => {
     const o = getObject(state, id);
-    return o.zone === 'battlefield' && (step.byController === true || controllerOf(state, lib, o) === run.you) && !cantBeSacrificed(state, lib, id);   // CR 101.2
+    return o.zone === 'battlefield' && (step.byController === true || controllerOf(state, lib, o) === run.you) && !cantBeMadeToSacrifice(state, lib, id);   // CR 101.2
   });
   memo.them = moveNoted(run, 'sacrificed', ids, 'graveyard', 'sacrifice');
   memo.them.push(...vanished(run));
@@ -131,7 +155,8 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   if (each === null) return MANUAL('Each of those players sacrifices (the engine could not work out how many).');
   const seats = among ?? players(run, step.who, step.whoRef);
   const fitting = (seat: Seat) => {
-    const theirs = (f: ObjectFilter): Derived[] => allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...f, controller: 'any' }, d, seat, run.self, filterEnv(run)));
+    // ("That dealt damage to you" is said of the controller of this ability, whoever sacrifices.)
+    const theirs = (f: ObjectFilter): Derived[] => allChars(state, lib, 'battlefield').filter((d) => d.controller === seat && matchesObjectFilter(state, { ...f, controller: 'any' }, d, f.hasDealtDamage?.to === 'you' ? run.you : seat, run.self, filterEnv(run)));
     const all = theirs(step.filter);
     if (step.rest) return all.filter((d) => !memo.them.includes(d.id));
     return ofGreatest(all, step.greatest, step.greatestOf ? theirs(step.greatestOf) : all);
@@ -139,7 +164,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   // "A tenth of the creatures they control, rounded up": of all of them, also one that can't be sacrificed (CR 107.1a).
   const count = (seat: Seat): number => (step.share ? Math[step.share.up ? 'ceil' : 'floor'](tally(fitting(seat)) / step.share.of) : each);
   const options = (seat: Seat): ObjId[] => fitting(seat).map((d) => d.id)
-    .filter((id) => !cantBeSacrificed(state, lib, id));   // CR 101.2: what can't be sacrificed is not among the choices
+    .filter((id) => !cantBeMadeToSacrifice(state, lib, id));   // CR 101.2: what can't be sacrificed is not among the choices
   const size = (ids: readonly ObjId[]): number => tally(ids.map((id) => getObject(state, id)));
   const held = memo.scr as { asked: Seat[]; lots: Record<Seat, ObjId[]>; lotOf?: Record<Seat, number> } | null;
   /** What goes without being asked about: parts of a swarm (swarm.ts). */
@@ -170,6 +195,8 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   }
   const asked = answers ? held?.asked ?? [] : [];
   const all: ObjId[] = [];
+  // "Each opponent who can't loses 3 life": who has too few of them.
+  memo.missed = seats.filter((seat) => options(seat).length < (step.all ? 1 : count(seat)));
   for (const seat of seats) {
     const most = count(seat);
     if (size(options(seat)) <= most) { all.push(...options(seat)); continue; }
@@ -184,7 +211,7 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   }
   const without = step.elseDiscard === undefined ? [] : seats.filter((seat) => options(seat).length === 0);
   // Told before the creature goes, so that one that exploits itself still sees it (CR 702.110b).
-  if (step.exploits && all.length > 0 && run.self !== null && findObject(state, run.self)?.zone === 'battlefield') noteActed(state, run.self, 'exploits');
+  if (step.exploits && all.length > 0 && run.self !== null && findObject(state, run.self)?.zone === 'battlefield') noteActed(state, run.self, 'exploits', { given: all[0] as ObjId });
   const gone = moveNoted(run, 'sacrificed', all, 'graveyard', 'sacrifice');
   if (!step.rest) memo.them = [...gone, ...vanished(run)];
   if (without.length === 0) return 'next';
@@ -194,32 +221,14 @@ export function playerSacrifices(run: Run, step: Extract<StepIR, { op: 'playerSa
   });
 }
 
-/**
- * CR 508.4: a creature put onto the battlefield attacking, in its controller's combat, attacks
- * what the source attacks, else what the first attacker attacks, else the first opponent, until its controller has chosen (attackWhat.ts). It was
- * never declared as an attacker, so there is no 'attack' event. Outside that combat it just enters.
- */
-function enterAttacking(run: Run, ids: readonly ObjId[], asked?: Target): void {
-  const { state, lib } = run;
-  const combat = state.turn.combat;
-  if (!combat) return;
-  for (const id of ids) {
-    const d = findObject(state, id)?.zone === 'battlefield' ? chars(state, lib, id) : null;
-    if (!d || d.controller !== state.turn.active || !hasType(d, 'creature') || combat.attackers.some((a) => a.id === id)) continue;
-    const src = combat.attackers.find((a) => a.id === (run.self ?? run.st.source)) ?? combat.attackers[0];
-    const first = opponentsOf(state, d.controller)[0];
-    const target: Target | null = asked ?? src?.target ?? (first !== undefined ? { player: first } : null);
-    const defender = target === null ? null : defenderFor(state, lib, target);
-    if (target !== null && defender !== null) combat.attackers.push({ id, target: clone(target), defender, blockedBy: [], blocked: false });
-  }
-}
-
 /** What an instruction about where things go moves. The spell or ability that is resolving goes where it does in the end (CR 608.2n), unless it is told to go by itself: "return ~ to its owner's hand". */
 const movable = (run: Run, id: ObjId, what: Ref): boolean => id !== run.obj.id || (what.t === 'self' && run.st.kind === 'spell');
 
+const toMove = (run: Run, what: Ref): ObjId[] => objectsAfterCost(run, what).filter((id) => movable(run, id, what) || id === run.st.paid.source);
+
 export function returnToHand(run: Run, step: StepOf<'returnToHand'>): Out {
   const { state, memo } = run;
-  const ids = objectsOf(run, step.what).filter((id) => movable(run, id, step.what));
+  const ids = toMove(run, step.what);
   const there = onBattlefield(state, ids);
   memo.them = moveNoted(run, 'returned', ids, 'hand', 'effect');
   memo.them.push(...withoutObject(state, there));
@@ -235,7 +244,7 @@ function movedFor(step: StepOf<'move'>, many: boolean): string {
 
 export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): Out {
   const { state, memo } = run;
-  let ids = objectsOf(run, step.what).filter((id) => movable(run, id, step.what));
+  let ids = toMove(run, step.what);
   // "Return ~ from your graveyard": a card that is no longer there stays where it is (CR 400.7).
   if (step.from !== undefined) ids = ids.filter((id) => getObject(state, id).zone === step.from);
   // An Aura with nothing to enchant can't be the one that is put there (CR 303.4g).
@@ -285,8 +294,12 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
   const rolled = run.st.bindings.rolled;
   const over: Partial<MoveRequest> = { pos: step.pos === 'rolled' ? (rolled && 'n' in rolled ? rolled.n : 0) : step.pos ?? 'top', tapped: step.tapped === true };
   if (step.markSource && run.self !== null) over.putBy = run.self;
+  // The counters each of them enters with, where that is not the same for all.
+  const extra: Record<ObjId, Record<string, number>> = {};
+  const made = { source: run.self, controller: run.you, cda: false, duration: 'permanent' as const, createdTurn: state.turn.number, origin: 'resolved' as const };
   if (step.to === 'battlefield') {
-    if (step.onlyTypes) over.effect = { layer: '4', source: run.self, controller: run.you, modify: { k: 'setTypes', supertypes: null, types: [...step.onlyTypes], subtypes: null }, cda: false, duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved' };
+    if (step.onlyTypes) over.effect = { layer: '4', ...made, modify: { k: 'setTypes', supertypes: null, types: [...step.onlyTypes], subtypes: step.asAura ? ['Aura'] : null } };
+    if (step.asAura) over.alsoEffects = [...(step.keeps ? [] : [{ layer: '6' as const, ...made, modify: { k: 'removeAbilities' as const, which: 'all' as const } }]), { layer: '6', ...made, modify: { k: 'addAbilities', abilities: step.asAura } }];
     if (step.under === 'you') over.controller = run.you;
     if (step.under === 'thatPlayer') {
       // "under that player's control": the player the effect speaks of; nobody told, nothing guessed.
@@ -297,43 +310,80 @@ export function move(run: Run, step: StepOf<'move'>, answers: Answer[] | null): 
     const only = step.countersIf;
     const first = ids[0];
     // What it will be there, with what the battlefield makes of it (CR 614.12), and not what it is in the graveyard.
-    const will = first !== undefined && (only !== undefined || step.entersWith?.some((x) => x.if)) ? asEntering(state, run.lib, getObject(state, first), over.controller ?? getObject(state, first).owner) : null;
+    const entrant = (id: ObjId): GameObject => { const o = getObject(state, id); return !step.faceDown ? o : { ...o, status: { ...o.status, faceDown: true }, ...(step.faceDown === true ? {} : { downAs: step.faceDown }) }; };
+    const will = first !== undefined && only !== undefined ? asEntering(state, run.lib, entrant(first), over.controller ?? getObject(state, first).owner) : null;
     const fits = only === undefined || (will !== null && matchBody(state, { ...only, controller: 'any' }, will, run.you, run.self, filterEnv(run)));
     if (step.counters && fits) over.counters = { [step.counters.kind]: step.counters.n };
     for (const x of step.entersWith ?? []) {
       const n = whole(quantity(run, x.n));
       if (n === null) return MANUAL('Put it onto the battlefield (the engine could not work out with how many counters).');
-      if (n <= 0 || first === undefined || (x.if && (will === null || !matchBody(state, { ...x.if, controller: 'any' }, will, run.you, run.self, filterEnv(run))))) continue;
-      over.counters = { ...over.counters, [x.kind]: (over.counters?.[x.kind] ?? 0) + n };
+      if (n <= 0) continue;
+      const fit = x.if;
+      const ones = fit === undefined ? ids : ids.filter((id) => matchBody(state, { ...fit, controller: 'any' }, asEntering(state, run.lib, entrant(id), over.controller ?? getObject(state, id).owner), run.you, run.self, filterEnv(run)));
+      for (const id of ones) extra[id] = { ...(extra[id] ?? over.counters), [x.kind]: (extra[id] ?? over.counters)?.[x.kind] === undefined ? n : ((extra[id] ?? over.counters)?.[x.kind] as number) + n };
+    }
+    if (step.faceDown) {
+      // Nothing of the card itself counts as it enters, so an Aura needs nothing to enchant (CR 708.3); the counters it is to enter with it has.
+      memo.them = moveNoted(run, 'entered', ids, 'battlefield', 'effect', { ...over, faceDown: true, ...(step.faceDown === true ? {} : { downAs: step.faceDown }) }, (id) => (extra[id] ? { counters: extra[id] } : {}));
+      return 'next';
     }
   }
+  // CR 712.14a: a card without another face to enter with stays where it is.
+  if (step.transformed) ids = ids.filter((id) => hasOtherFace(state, run.lib, getObject(state, id)));
   // CR 303.4f-g: an Aura that is not told what it goes on enchants what its controller chooses, or stays where it is.
   const next = memo.q[1];
   let hosts: Map<ObjId, Target | null> | null = null;
   if (step.attachTo) {
     // CR 303.4i: an Aura that can't enchant what it would be attached to stays where it is; with nothing there, so does any Aura.
     const host = objectsOf(run, step.attachTo).find((id) => getObject(state, id).zone === 'battlefield');
-    const seatOf = (id: ObjId): Seat => over.controller ?? getObject(state, id).owner;
-    hosts = new Map(ids.map((id): [ObjId, Target | null] => (host !== undefined && auraMayGoOn(run, id, seatOf(id), host) ? [id, { obj: host }] : [id, null])));
-    ids = ids.filter((id) => hosts?.get(id) !== null || !chars(state, run.lib, id).subtypes.includes('Aura'));
+    // "... attached to target opponent" (CR 303.4, 702.5d).
+    const player = host === undefined ? playersOfRef(run, step.attachTo)[0] : undefined;
+    // Judged as what it will be there: with its other face up, or what this instruction makes of it.
+    const as = (id: ObjId): Run => {
+      const seat = over.controller ?? getObject(state, id).owner;
+      return step.transformed ? asTurned(run, id, seat) : step.asAura ? asMade(run, id, seat, [over.effect, ...(over.alsoEffects ?? [])]) : run;
+    };
+    const goesOn = (id: ObjId): Target | null => {
+      const seat = over.controller ?? getObject(state, id).owner;
+      if (host !== undefined) return auraMayGoOn(as(id), id, seat, host) ? { obj: host } : null;
+      return player !== undefined && auraMayGoOnPlayer(as(id), id, seat, player) ? { player } : null;
+    };
+    hosts = new Map(ids.map((id): [ObjId, Target | null] => [id, goesOn(id)]));
+    ids = ids.filter((id) => hosts?.get(id) !== null || !chars(as(id).state, run.lib, id).subtypes.includes('Aura'));
   } else if (step.to === 'battlefield' && step.pick === undefined && next?.op !== 'attach' && next?.op !== 'delayed') {
-    const said = auraHosts(run, ids, (id) => over.controller ?? getObject(state, id).owner, answers, [], step.creatureHostsOnly);
+    const said = auraHosts(run, ids, (id) => over.controller ?? getObject(state, id).owner, answers, [], step.creatureHostsOnly, step.transformed ? (id, seat) => asTurned(run, id, seat) : step.asAura ? (id, seat) => asMade(run, id, seat, [over.effect, ...(over.alsoEffects ?? [])]) : undefined);
     if (said === 'asked') return said;
     if (said.size > 0) { hosts = said; ids = ids.filter((id) => said.get(id) !== null); }
   }
+  // Several on top or on the bottom together: their owner says in which order (CR 401.4), unless that was settled as they were chosen.
+  const end = step.to === 'library' && !step.random && (step.pos === undefined || step.pos === 'top' || step.pos === 'bottom') ? step.pos ?? 'top' : null;
+  if (end !== null && memo.tuck === undefined && ordersOf(run, ids).length > 0) {
+    const { pick: _p, from: _f, ...rest } = step;
+    memo.them = ids;
+    return [{ op: '_order', ids, pos: end }, { ...rest, what: { t: 'it' } }];
+  }
+  const tucked = memo.tuck;
+  delete memo.tuck;
   const onto = new Map([...hosts ?? []].flatMap(([id, to]): [string, Target][] => (to === null ? [] : [[getObject(state, id).card ?? id, to]])));
   // Put into a hand is "returned to your hand this way" for what follows (CR 608.2c).
   const there = onBattlefield(state, ids);
-  const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : moveAll(run, ids, step.to, 'effect', over);
+  const moved = step.to === 'hand' ? moveNoted(run, 'returned', ids, 'hand', 'effect') : step.to === 'battlefield' ? moveNoted(run, 'entered', ids, 'battlefield', 'effect', over, (id) => ({ ...(extra[id] ? { counters: extra[id] } : {}), ...(step.transformed && !boundToDay(state, run.lib, id) ? { face: 'back' as const } : {}) })) : end !== null && tucked && ids.length > 1 ? tuck(run, [...tucked.filter((id) => ids.includes(id)), ...ids.filter((id) => !tucked.includes(id))], end, step.tally ? 'tucked' : undefined) : step.tally && step.to === 'library' ? moveNoted(run, 'tucked', ids, 'library', 'effect', over) : step.to === 'graveyard' ? moveNoted(run, 'buried', ids, 'graveyard', 'effect', over) : moveAll(run, ids, step.to, 'effect', over);
   for (const id of onto.size === 0 ? [] : moved) {
     const to = onto.get(getObject(state, id).card ?? id);
     if (to && 'obj' in to) attach(state, run.lib, id, to.obj);
     else if (to) getObject(state, id).attachedTo = { ...to };
   }
   if (step.to === 'library' && step.random) for (const seat of new Set(moved.map((id) => getObject(state, id).owner))) randomizeBottom(state, seat, moved.filter((id) => getObject(state, id).owner === seat));
-  if (step.to === 'battlefield' && step.attacking && !(step.asReturned && !run.st.paid.attacked)) enterAttacking(run, moved, step.asReturned ? run.st.paid.attacked : undefined);
-  if (step.to === 'battlefield' && step.attacking && !step.asReturned) chooseAttacked(run, moved);
-  if (step.transformed) for (const id of moved) turnOver(run, id);
+  // "tapped and attacking that opponent": nothing to choose (CR 508.4).
+  const who = step.attackingWho === undefined ? undefined : players(run, step.attackingWho)[0];
+  const whom = who === undefined ? undefined : { player: who };
+  if (step.to === 'battlefield' && step.attacking && !(step.asReturned && !run.st.paid.attacked)) enterAttacking(run, moved, step.asReturned ? run.st.paid.attacked : whom);
+  if (step.to === 'battlefield' && step.attacking && !step.asReturned && (!whom || step.orTheirs)) chooseAttacked(run, moved, whom?.player);
+  if (step.flipped) for (const id of moved) turnUpsideDown(run, id);
+  // CR 702.167c: what was exiled to pay for the craft ability is what it was crafted with.
+  if (step.transformed && step.what.t === 'self' && moved[0] !== undefined) {
+    noteLinks(state, moved[0], 'crafted', run.st.paid.exiled.filter((id) => id !== run.st.source).flatMap((id) => movedTo(run, id) ?? []).flatMap((o) => (o.zone === 'exile' ? [o.id] : [])));
+  }
   memo.them = [...moved, ...withoutObject(state, there)];
   return step.pick && step.to === 'battlefield' && !step.attachTo ? thenEnchant(run, moved) : 'next';
 }

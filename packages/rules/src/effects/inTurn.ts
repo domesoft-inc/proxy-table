@@ -7,7 +7,7 @@
 // for a later eachDoes. What all of them did together is one "this way" afterwards (results.ts).
 import { makePrompt } from '../agenda.js';
 import { chars } from '../characteristics.js';
-import type { EffectIR, StepIR } from '../ir.js';
+import type { EffectIR, Quantity, StepIR } from '../ir.js';
 import type { Answer } from '../prompts.js';
 import { emit } from '../events.js';
 import type { ObjId, Seat } from '../state.js';
@@ -20,8 +20,11 @@ import { discardedTogether, searchedTogether } from './cards.js';
 import { sacrificedTogether } from './zones.js';
 import { actOf } from '../text/settleInTurn.js';
 import { doesNothing } from './idle.js';
-import { askFor, leftAs, objectsOf, players } from './context.js';
+import { askFor, leftAs, objectsOf, players, quantity, speakingOf } from './context.js';
 import { doneAs, resultLog } from './results.js';
+import { holdsNow } from './flow.js';
+import { heldBack } from './loop.js';
+import { clone } from '../clone.js';
 
 const DID: QStep = { op: '_inTurn', at: 'did' };
 /** The instructions with a note, once they are done, that this player did it. */
@@ -33,37 +36,47 @@ function noted(steps: readonly StepIR[]): QStep[] {
   return [first, ...(of === undefined ? [DID] : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: [DID as unknown as StepIR] } }]), ...rest];
 }
 
-/** What f finds while "that player" is this one. */
-function speakingOf<T>(run: Run, seat: Seat, f: () => T): T {
-  const { bindings } = run.st;
-  const had = bindings.player;
-  bindings.player = { player: seat };
-  const out = f();
-  if (had === undefined) delete bindings.player; else bindings.player = had;
-  return out;
-}
-
 /**
  * "Each player may ..." (CR 101.4): all of them decide first, in turn order, each knowing what was
  * decided before them and nobody having done anything yet; then it is done. What is searched for,
  * discarded or sacrificed is chosen by all of them before any of it happens, and happens at once; other
  * things, and what comes after ("discard a card, then draw a card"), one player after the other.
  */
+const inOrder = (run: Run, step: StepOf<'eachDoes'>, seats: Seat[]): Seat[] => {
+  if (!step.order) return seats;
+  // Turn order from this player on, or from the next one on (CR 101.4, 103.1).
+  const all = run.state.players.length;
+  const place = (s: Seat): number => (s - run.you - (step.order === 'youLast' ? 1 : 0) + 2 * all) % all;
+  return [...seats].sort((a, b) => place(a) - place(b));
+};
+/** The instructions with their amounts as they are for this player now (StepIR eachDoes fixed). One the engine cannot tell is left to the instruction, which says so. */
+function withAmounts(run: Run, seat: Seat, steps: readonly QStep[], only?: readonly number[]): QStep[] {
+  return steps.map((s, i) => {
+    if (only?.includes(i) === false || !('n' in s) || typeof s.n !== 'object' || s.n === null) return s;
+    const blind = run.blind;
+    const n = speakingOf(run, seat, () => quantity(run, s.n as Quantity));
+    run.blind = blind;
+    return n === null ? s : { ...s, n } as QStep;
+  });
+}
 export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const { cond, did } = step;
   if (cond) syncTurnLog(state, lib);
   const doers = (step.act ? memo.doersOf?.[step.act] : memo.doers) ?? [];
-  const seats = players(run, step.who).filter((s) => (did === undefined || doers.includes(s) === did)
-    && (!cond || condition(state, lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, that: s, player: s }) === true));
+  // What each chose in secret, or the votes for each, only this effect knows (Quantity said).
+  const spoken = cond !== undefined && /"said":|"result":|"dealtThisWay"/.test(JSON.stringify(cond));
+  const seats = inOrder(run, step, players(run, step.who, step.whoRef)).filter((s) => (did === undefined || doers.includes(s) === did)
+    && (!cond || (spoken ? speakingOf(run, s, () => holdsNow(run, cond)) === true : condition(state, lib, cond, { controller: run.you, source: run.self, lki: run.st.sourceLki, that: s, player: s }) === true)));
+
   const before = run.st.bindings.player ?? null;
   const offer = step.body.steps[0];
   const said: boolean[] = Array.isArray(memo.scr) ? (memo.scr as boolean[]).slice() : [];
-  const first = offer?.op === 'may' && offer.who === 'thatPlayer' && !offer.must && !offer.once && offer.again === undefined ? offer : null;
+  const first = offer?.op === 'may' && offer.who === 'thatPlayer' && !offer.must && !offer.either && !offer.once && offer.again === undefined ? offer : null;
   if (first) {
     if (answers) said.push(answers[0]?.k === 'yesNo' && answers[0].yes);
     // Who could only do nothing (no card to discard, no creature to sacrifice) cannot choose it and is not asked (CR 608.2d, 609.3).
-    for (let s = seats[said.length]; s !== undefined && speakingOf(run, s, () => doesNothing(run, first.body)); s = seats[said.length]) said.push(false);
+    for (let s = seats[said.length]; s !== undefined && speakingOf(run, s, () => doesNothing(run, first.body, (first.ifYouDo ?? first.whenYouDo) !== undefined)); s = seats[said.length]) said.push(false);
     const seat = seats[said.length];
     if (seat !== undefined) {
       memo.scr = said;
@@ -77,6 +90,7 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
     }
     memo.scr = null;
   }
+  const amounts = (seat: Seat, steps: readonly QStep[]): QStep[] => (step.fixed ? withAmounts(run, seat, steps, step.fixed === true ? undefined : step.fixed.map((i) => i - (step.body.steps.length - steps.length))) : [...steps]);
   // "Each player who doesn't ... Each player who does ...": both speak of the same offer, so the first leaves word of it as it was.
   const start: QStep = { op: '_inTurn', at: 'start', ...(did !== undefined && !first ? { retold: true as const } : {}) };
   const act = actOf(step);
@@ -94,12 +108,22 @@ export function eachDoes(run: Run, step: StepOf<'eachDoes'>, answers: Answer[] |
     const those = first ? seats.filter((_s, i) => said[i]) : seats;
     return [
       start, lead.op === 'playerSacrifices' ? { op: '_sacrificeTogether', seats: those, step: lead } : { op: '_discardTogether', seats: those, step: lead },
-      ...(rest.length === 0 ? [] : [...those.flatMap((seat): QStep[] => [{ op: '_player', binding: { player: seat } }, ...rest, { op: '_inTurn', at: 'done' }]), { op: '_player' as const, binding: before }]),
+      ...(rest.length === 0 ? [] : [...those.flatMap((seat): QStep[] => [{ op: '_player', binding: { player: seat } }, ...amounts(seat, rest), { op: '_inTurn', at: 'done' }]), { op: '_player' as const, binding: before }]),
       end,
     ];
   }
-  const out: QStep[] = [start];
-  seats.forEach((seat, i) => out.push({ op: '_player', binding: { player: seat } }, ...noted(first ? [{ ...first, said: said[i] === true }, ...step.body.steps.slice(1)] : step.body.steps), { op: '_inTurn', at: 'done' }));
+  // "Starting with you" is one after the other; else what they do is done by all of them at the same time (CR 101.4, 608.2e-f).
+  const together = step.order === undefined && !ONE_BY_ONE.test(JSON.stringify(step.body));
+  // (Whether a player who may put a card onto the battlefield did it is seen from the card, which then cannot wait for the others: it is
+  // of one moment with theirs all the same.)
+  const puts = first !== null && first.body.steps.length === 2 && first.body.steps[0]?.op === 'chooses' && first.body.steps[1]?.op === 'move';
+  const held = together && !puts && (first !== null || doneAs(step.body.steps[0]) === undefined) ? heldBack(step.body.steps) : null;
+  const body = held ?? step.body.steps;
+  const lead0 = body[0];
+  const out: QStep[] = [start, ...(together ? [{ op: '_loop' as const, at: 'start' as const }] : [])];
+  seats.forEach((seat, i) => out.push({ op: '_player', binding: { player: seat } }, ...noted(first && lead0?.op === 'may' ? [{ ...lead0, said: said[i] === true }, ...body.slice(1)] : step.fixed ? amounts(seat, body) as StepIR[] : body), { op: '_inTurn', at: 'done' }));
+  if (held) out.push({ op: '_atOnce', bindings: clone(run.st.bindings) });
+  if (together) out.push({ op: '_loop', at: 'end' });
   out.push({ op: '_player', binding: before }, end);
   return out;
 }
@@ -140,25 +164,33 @@ function oneByOne(run: Run, ids: readonly ObjId[]): ObjId[] {
   });
 }
 
+/** What is done one after the other even where several do it: explore, connive (CR 701.44d, 701.50c), casting (CR 608.2g). */
+const ONE_BY_ONE = /"op":"(?:explore|castNow|discard|draw|scry|surveil|dig|look)"/;
+
 /** "Each creature that convoked this spell connives": the body once for each of them, which is "it" meanwhile. */
 export function eachOne(run: Run, step: StepOf<'eachOne'>): Out {
   const before = run.st.bindings.it ?? null;
   // CR 701.50b: a creature that convoked the spell and has left since connives as it last was.
   const each = step.what.t === 'convoked' ? (run.obj.stack?.convoked ?? []).filter((id) => findObject(run.state, id)?.zone !== 'phased') : oneByOne(run, objectsOf(run, step.what));
   const player = run.st.bindings.player ?? null;
-  return [...each.flatMap((id): QStep[] => {
+  const together = !ONE_BY_ONE.test(JSON.stringify(step.body));
+  const held = together ? heldBack(step.body.steps) : null;
+  const body = held ?? step.body.steps;
+  return [...(together ? [{ op: '_loop' as const, at: 'start' as const }] : []), ...each.flatMap((id): QStep[] => {
     const one: QStep = { op: '_it', binding: { obj: id } };
     // CR 701.50a: the one who controls the creature, or last did, draws and discards; another player may have taken it since it convoked the spell.
     const seat = (findObject(run.state, id) ? chars(run.state, run.lib, id) : leftAs(run.state, id))?.controller ?? run.you;
-    if (seat === run.you) return [one, ...step.body.steps];
-    const theirs = step.body.steps.map((s): StepIR => ((s.op === 'draw' || s.op === 'discard') && s.who === 'you' ? { ...s, who: 'thatPlayer' } : s));
+    // (Only there: "choose a player. For each creature, that player gains life" still means the player chosen, CR 608.2c.)
+    if (seat === run.you || !body.some((s) => (s.op === 'draw' || s.op === 'discard') && s.who === 'you')) return [one, ...body];
+    const theirs = body.map((s): StepIR => ((s.op === 'draw' || s.op === 'discard') && s.who === 'you' ? { ...s, who: 'thatPlayer' } : s));
     return [one, { op: '_player', binding: { player: seat } }, ...theirs, { op: '_player', binding: player }];
-  }), { op: '_it', binding: before }];
+  }), ...(held ? [{ op: '_atOnce' as const, bindings: clone(run.st.bindings) }] : []), ...(together ? [{ op: '_loop' as const, at: 'end' as const }] : []), { op: '_it', binding: before, ...(step.what.t === 'target' ? { them: each } : {}) }];
 }
 
 export function setIt(run: Run, step: StepOf<'_it'>): Out {
   if (step.binding === null) delete run.st.bindings.it;
   else run.st.bindings.it = step.binding;
-  run.memo.them = step.binding && 'obj' in step.binding ? [step.binding.obj] : [];
+  // "Target creature connives. It gains flying": that creature.
+  run.memo.them = step.them ? [...step.them] : step.binding && 'obj' in step.binding ? [step.binding.obj] : [];
   return 'next';
 }

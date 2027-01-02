@@ -1,6 +1,7 @@
 // A prompt being answered: what the player has picked so far, for the prompt panel and for clicks
 // on the table (targets, cards to put on the bottom, attackers, blockers). Pure. It starts from the
 // prompt's default answer, so the suggestion is what the player sees first and OK sends it.
+import type { CardRef, RulesCard } from '@proxytable/shared';
 import type { Answer, Prompt, Target } from '@proxytable/rules';
 import { sameTarget } from './words.js';
 
@@ -23,6 +24,12 @@ function marksOf(targets: readonly Target[]): Marks {
 }
 
 const STAT_WORDS = { power: 'power', toughness: 'toughness', manaValue: 'mana value' } as const;
+
+/** What requirement i can have: what is legal for it, and a present target that may stay although it no longer is (CR 115.7d). */
+export function targetsOffered(b: Extract<Prompt['body'], { k: 'targets' }>, i: number): Target[] {
+  const legal = b.legal[i] ?? [];
+  return [...legal, ...(b.now?.[i] ?? []).filter((t) => !legal.some((x) => sameTarget(x, t)))];
+}
 
 export class PromptDraft {
   readonly id: string;
@@ -49,6 +56,8 @@ export class PromptDraft {
   activeBlocker: string | null = null;
   order: string[] = [];
   text = '';
+  /** outside: the cards picked from the player's own card files, with the data the room needs of them. */
+  brought: { ref: CardRef; cards: RulesCard[] }[] = [];
 
   /** power: the power of a creature on the table, for a cost paid with total power (crew, CR 702.122a); null when the caller cannot say. */
   constructor(readonly prompt: Prompt, readonly power: ((id: string) => number) | null = null) {
@@ -106,7 +115,7 @@ export class PromptDraft {
     const b = this.prompt.body;
     switch (b.k) {
       case 'targets':
-        return marksOf(b.legal[this.activeReq]?.filter((t) => !this.barred(this.activeReq, t)) ?? b.legal.flat());
+        return marksOf(b.legal[this.activeReq] ? targetsOffered(b, this.activeReq).filter((t) => !this.barred(this.activeReq, t)) : b.legal.flat());
       case 'bottom':
         return { objs: new Set(b.from), players: new Set() };
       case 'chooseObjects':
@@ -218,6 +227,21 @@ export class PromptDraft {
     return false;
   }
 
+  /** A card from outside the game: picked or put back; past the limit it takes the place of the last one. */
+  toggleBrought(card: PromptDraft['brought'][number], max: number): boolean {
+    const had = this.brought.some((b) => b.ref.name === card.ref.name);
+    this.brought = had ? this.brought.filter((b) => b.ref.name !== card.ref.name) : [...this.brought.slice(0, max - 1), card];
+    if (this.brought.length + this.objs.length > max) this.objs = [];
+    return this.bump();
+  }
+
+  /** The other half of such a question: a card in exile, in the place of one from outside. */
+  toggleExiled(id: string): boolean {
+    this.objs = this.objs.includes(id) ? [] : [id];
+    this.brought = [];
+    return this.bump();
+  }
+
   toggleObj(id: string, max: number): boolean {
     if (this.objs.includes(id)) this.objs = this.objs.filter((x) => x !== id);
     else {
@@ -236,7 +260,7 @@ export class PromptDraft {
   /** targets: takes t for requirement i, or gives it back; one target may be chosen for two of them unless the later says "another". */
   toggleFor(i: number, t: Target): boolean {
     const b = this.prompt.body;
-    if (b.k !== 'targets' || this.barred(i, t) || !(b.legal[i] ?? []).some((x) => sameTarget(x, t))) return false;
+    if (b.k !== 'targets' || this.barred(i, t) || !targetsOffered(b, i).some((x) => sameTarget(x, t))) return false;
     const without = (list: readonly Target[]): Target[] => list.filter((x) => !sameTarget(x, t));
     const now = this.chosen[i] ?? [];
     this.activeReq = i;
@@ -254,7 +278,7 @@ export class PromptDraft {
     const b = this.prompt.body;
     if (b.k !== 'targets') return false;
     const has = (i: number): boolean => (this.chosen[i] ?? []).some((x) => sameTarget(x, t));
-    const offers = (i: number): boolean => (b.legal[i] ?? []).some((x) => sameTarget(x, t));
+    const offers = (i: number): boolean => targetsOffered(b, i).some((x) => sameTarget(x, t));
     const order = [this.activeReq, ...b.reqs.map((_, i) => i).filter((i) => i !== this.activeReq)];
     const already = order.find((i) => has(i));
     if (already !== undefined) {
@@ -321,9 +345,17 @@ export class PromptDraft {
     else {
       this.modes.push(i);
       if (this.modes.length > max) this.modes.shift();
+      // Modes that are worth something (CR 700.2i): the first picked make room for the new one.
+      while (this.modes.length > 1 && this.worth() > max) this.modes.shift();
     }
     this.modes.sort((a, c) => a - c);
     this.bump();
+  }
+
+  /** What the picked modes are worth together; 0 when modes have no worth. */
+  worth(): number {
+    const b = this.prompt.body;
+    return b.k === 'modes' && b.worth ? this.modes.reduce((n, m) => n + (b.worth?.[m] ?? 0), 0) : 0;
   }
 
   /** The total power of the picked creatures, or null when it is not known here. */
@@ -348,7 +380,9 @@ export class PromptDraft {
       if (total > most.n) return 'Total ' + STAT_WORDS[most.stat] + ' ' + total + ': no more than ' + most.n + ' for "' + req!.text + '".';
     }
     const values = req?.equal?.values;
-    return values && new Set(ids.map((id) => values[id])).size > 1 ? 'Those do not have equal ' + STAT_WORDS[req!.equal!.stat] + '.' : null;
+    if (!req?.equal || !values || new Set(ids.map((id) => values[id])).size < 2) return null;
+    if (req.equal.stat === 'controller') return 'Those are not all controlled by one player.';
+    return req.equal.stat === 'graveyard' ? 'Those are not all in one graveyard.' : 'Those do not have equal ' + STAT_WORDS[req.equal.stat] + '.';
   }
 
   /** Why the draft cannot be sent yet, or null when it can. The engine still has the last word. */
@@ -364,7 +398,9 @@ export class PromptDraft {
         return this.objs.length === b.n ? null : 'Choose ' + b.n + ' card' + (b.n === 1 ? '' : 's') + '.';
       case 'chooseObjects': {
         if (this.objs.length < b.min || this.objs.length > b.max) return 'Choose ' + rangeText(b.min, b.max) + '.';
+        if (b.allOrNone && this.objs.length > 0 && this.objs.length < b.max) return 'Choose ' + b.max + ', or none.';
         if (b.atMost && this.picked(b.atMost) > b.atMost.n) return 'Total ' + STAT_WORDS[b.atMost.stat] + ' ' + this.picked(b.atMost) + ': no more than ' + b.atMost.n + '.';
+        if (b.atLeast && this.picked(b.atLeast) < b.atLeast.n) return 'Total ' + STAT_WORDS[b.atLeast.stat] + ' ' + this.picked(b.atLeast) + ': ' + b.atLeast.n + ' or more is needed.';
         const total = this.totalPower();
         return b.totalPower === undefined || total === null || total >= b.totalPower ? null : 'Total power ' + total + ': ' + b.totalPower + ' or more is needed.';
       }
@@ -377,7 +413,7 @@ export class PromptDraft {
         return this.n >= b.min && this.n <= b.max ? null : 'Choose a number from ' + b.min + ' to ' + b.max + '.';
       case 'divide': {
         const sum = this.amounts.reduce((a, c) => a + c, 0);
-        if (sum !== b.total) return 'Divide exactly ' + b.total + ' (now ' + sum + ').';
+        if (b.upTo ? sum > b.total : sum !== b.total) return b.upTo ? 'Divide ' + b.total + ' at most (now ' + sum + ').' : 'Divide exactly ' + b.total + ' (now ' + sum + ').';
         if (this.amounts.some((a, i) => a > (b.most?.[i] ?? a))) return 'One of them does not have that many.';
         return this.amounts.some((a) => a < b.min) ? 'Each gets at least ' + b.min + '.' : null;
       }
@@ -402,6 +438,9 @@ export class PromptDraft {
         return { k: 'bottom', objs: [...this.objs] };
       case 'chooseObjects':
         return { k: 'chooseObjects', objs: [...this.objs] };
+      case 'outside':
+        // By name only: the controller sends the cards themselves (rulesOutside).
+        return { k: 'outside', defs: this.brought.map((b) => b.ref.name), objs: [...this.objs] };
       case 'modes':
         return { k: 'modes', modes: [...this.modes] };
       case 'x':

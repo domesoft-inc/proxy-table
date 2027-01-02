@@ -184,11 +184,27 @@ describe('each player chooses from their own hand (CR 101.4a)', () => {
     t.cast(0, 'Test Spell', (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined));
     expect([t.asked.filter((p) => p.body.k === 'chooseObjects').map((p) => p.seat).sort(), on(t)]).toStrictEqual([[0, 1], ['Test Bear']]);
   });
-  it('must choose where the text says so; two at once or "another" is not read', () => {
+  it('must choose where the text says so; "another" is not read', () => {
     const t = playTable({ hands: [[spell('Each opponent exiles a card from their hand.'), bear], [ogre, elk]] });
     t.cast(0, 'Test Spell', pick('Test Elk'));
     expect([zone(t, 'hand', 0), zone(t, 'hand', 1)]).toStrictEqual([['Test Bear'], ['Test Ogre']]);
-    unread('Each player may put two creature cards from their hand onto the battlefield.');
+  });
+  it('may put two is two or none, and one alone for whoever has only one (CR 609.3)', () => {
+    const t = playTable({ players: 3, hands: [[spell('Each player may put two creature cards from their hand onto the battlefield.'), bear, elk], [ogre], [basic('Island')]] });
+    const offers: unknown[] = [];
+    t.cast(0, 'Test Spell', (p) => {
+      if (p.body.k !== 'chooseObjects') return undefined;
+      offers[p.seat] = [p.body.from.length, p.body.max, p.body.allOrNone ?? false];
+      if (p.body.max === 2) expect(() => t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: { k: 'chooseObjects', objs: p.body.k === 'chooseObjects' ? p.body.from.slice(0, 1) : [] } })).toThrow('none');
+      return { k: 'chooseObjects', objs: p.body.from };
+    });
+    expect(offers).toStrictEqual([[2, 2, true], [1, 1, false], [0, 0, false]]);
+    expect([on(t, 0), on(t, 1), on(t, 2)]).toStrictEqual([['Test Bear', 'Test Elk'], ['Test Ogre'], []]);
+    const mine = playTable({ hands: [[spell('You may put two creature cards from your hand onto the battlefield.'), bear], []] });
+    mine.cast(0, 'Test Spell', (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined));
+    expect(on(mine, 0)).toStrictEqual(['Test Bear']);
+  });
+  it('another is not read', () => {
     unread('Each player may put another creature card from their hand onto the battlefield.');
   });
 });

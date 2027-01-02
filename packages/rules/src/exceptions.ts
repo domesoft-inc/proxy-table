@@ -2,7 +2,7 @@
 // to a copied Room, and copies.ts depends on far more than that.
 import { clone } from './clone.js';
 import type { AbilityIR } from './ir.js';
-import { OTHER_SUBTYPES } from './ir.js';
+import { OTHER_SUBTYPES, subtypeStays } from './ir.js';
 import type { CopiableValues, Modification } from './state.js';
 
 /** A static ability that defines its own object's power and toughness (CR 604.3), which a copy given other numbers does not get (CR 707.9d). */
@@ -35,6 +35,7 @@ export function withExceptions(values: CopiableValues, mods: readonly Modificati
         if (m.types !== null) v.types = [...m.types];
         // CR 205.1a: a creature type takes the place of the creature types only.
         if (m.subtypes !== null) v.subtypes = m.creatureTypes ? [...v.subtypes.filter((s) => OTHER_SUBTYPES.has(s.toLowerCase())), ...m.subtypes] : [...m.subtypes];
+        else if (m.types !== null) v.subtypes = v.subtypes.filter((s) => subtypeStays(s.toLowerCase(), v.types));
         break;
       case 'setPT':
         if ((m.power !== null && typeof m.power !== 'number') || (m.toughness !== null && typeof m.toughness !== 'number')) return null;
@@ -43,13 +44,14 @@ export function withExceptions(values: CopiableValues, mods: readonly Modificati
         v.abilities = v.abilities.filter((a) => !definesPT(a));
         break;
       case 'setColors': v.colors = [...m.colors]; break;
-      case 'noManaCost': v.manaCost = []; break;
+      case 'noManaCost': v.manaCost = []; delete v.zeroCost; break;
       case 'addColors': v.colors = add(v.colors, m.colors); break;
-      case 'addAbilities': v.abilities = [...v.abilities, ...(clone(m.abilities) as AbilityIR[])]; break;
+      case 'addAbilities': if (m.ifType && !v.types.includes(m.ifType)) break; if (m.unlessHas && v.abilities.some((a) => a.kind === 'keyword' && a.kw === m.unlessHas)) break; v.abilities = [...v.abilities, ...(clone(m.abilities) as AbilityIR[])]; break;
       default: return null;
     }
   }
   // A Room's doors are read again when they open: what was excepted is kept to be applied then (CR 707.9).
-  if (v.room !== undefined && mods.length > 0) v.except = [...(v.except ?? []), ...(clone(mods) as Modification[])];
+  // So is what was excepted of a flip card, for when it flips (CR 710.2).
+  if ((v.room !== undefined || v.lower) && mods.length > 0) v.except = [...(v.except ?? []), ...(clone(mods) as Modification[])];
   return v;
 }

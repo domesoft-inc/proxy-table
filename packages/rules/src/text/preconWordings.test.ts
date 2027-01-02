@@ -48,8 +48,8 @@ describe('facts of this turn', () => {
   it('the opponents you attacked, as an amount', () => {
     expect(sound('Whenever ~ attacks, you gain X life, where X is the number of opponents you attacked this turn.')).toMatchObject({ effect: { steps: [{ n: { happened: 'playersAttacked', who: 'you' } }] } });
   });
-  it('a kind of card, or a creature of your own, is another fact', () => {
-    expect(one('At the beginning of your end step, if a creature card left your graveyard this turn, draw a card.').conf).toBe('none');
+  it('a creature card that left your graveyard is one; a counter removed is not kept', () => {
+    expect(one('At the beginning of your end step, if a creature card left your graveyard this turn, draw a card.').conf).toBe('understood');
     expect(one('At the beginning of your end step, if a counter was removed from ~ this turn, draw a card.').conf).toBe('none');
   });
 });
@@ -69,7 +69,7 @@ describe('another cost, and flash on a condition', () => {
   });
   it('mana for one kind of spell and the abilities of its sources', () => {
     expect(sound('{T}: Add one mana of any color. Spend this mana only to cast an Elf spell or to activate an ability of an Elf source.')).toMatchObject({ effect: { steps: [{ restriction: { k: 'spellsOrAbilities', filter: { subtypes: ['Elf'] } } }] } });
-    expect(one('{T}: Add one mana of any color. Spend this mana only to cast an Elf spell or to activate an ability of a Goblin source.').conf).toBe('none');
+    expect(one('{T}: Add one mana of any color. Spend this mana only to cast an Elf spell or to activate an ability of a Goblin source.')).toMatchObject({ conf: 'understood', effect: { steps: [{ restriction: { k: 'oneOf', of: [{ k: 'spells', filter: { subtypes: ['Elf'] } }, { k: 'abilities', filter: { subtypes: ['Goblin'] } }] } }] } });
   });
 });
 

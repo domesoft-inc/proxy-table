@@ -5,7 +5,7 @@ import { matchBody } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { getObject } from '../state.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, chosenOf, filterEnv, showTo } from './context.js';
+import { askFor, chosenOf, filterEnv, objectsOf, showTo } from './context.js';
 import { began, noteHere } from './results.js';
 import { holdsSecret } from '../hidden.js';
 
@@ -27,6 +27,17 @@ export function behold(run: Run, step: StepOf<'behold'>, answers: Answer[] | nul
   if (picked === undefined) return 'next';
   if (getObject(state, picked).zone === 'hand') showTo(state, [picked], 'all');
   noteHere(run, 'beheld', picked);
-  run.memo.them = [picked];
+  if (!step.keepIt) run.memo.them = [picked];
+  return 'next';
+}
+
+/** "Reveal any number of green cards in your hand" (CR 701.20a): those chosen are shown to everyone, and counted as "revealed this way". */
+export function revealCards(run: Run, step: StepOf<'revealCards'>): Out {
+  const ids = objectsOf(run, step.what).filter((id) => getObject(run.state, id).zone === (step.up ? 'exile' : 'hand'));
+  if (step.up) for (const id of ids) { const card = getObject(run.state, id); card.status.faceDown = false; delete card.onlyFor; }
+  began(run, 'revealed');
+  showTo(run.state, ids, 'all');
+  for (const id of ids) noteHere(run, 'revealed', id);
+  run.memo.them = ids;
   return 'next';
 }

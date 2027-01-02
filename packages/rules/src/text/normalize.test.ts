@@ -29,6 +29,11 @@ describe('normalizeLine: self-references become ~ (CR 201.5)', () => {
     expect(norm('Sacrifice Whelp: Draw a card.', 'Whelp Tender')).toBe('Sacrifice ~: Draw a card.');
   });
 
+  it('knows a first name with an accent as the card itself, also a short one (CR 201.5)', () => {
+    expect(replaceSelf('Whenever Áld attacks, Áld gets +1/+0.', selfNames('Áld the Old'))).toBe('Whenever ~ attacks, ~ gets +1/+0.');
+    expect(replaceSelf('Whenever Dérin or another Dwarf you control enters, draw a card.', selfNames('Dérin the Pathfinder'))).toBe('Whenever ~ or another Dwarf you control enters, draw a card.');
+    expect(replaceSelf('Bear attacks if able, Elm.', selfNames('Elm the Old'))).toBe('Bear attacks if able, Elm.');
+  });
   it('the word before a short name is found without reading the whole text again each time', () => {
     // As long as a card's text may be; before, each of the 300 names cost a pass over the 2000 letters, many times over.
     const text = 'x'.repeat(2000) + ':Whelp'.repeat(300);

@@ -9,9 +9,10 @@ import { manaCounts, poolCounts, poolTitle } from '../manaPool.js';
 import type { Ui } from '../uiTypes.js';
 import { hidePeek, peekCards } from './cardPeek.js';
 import type { RulesController } from './controller.js';
-import { rangeText, type PromptDraft } from './draft.js';
+import { rangeText, targetsOffered, type PromptDraft } from './draft.js';
 import { openFixPanel } from './fixPanel.js';
 import { loopQuestion } from './loopOffer.js';
+import { outsideChoices } from './outsideCards.js';
 import { costPips } from './pay.js';
 import { cardPictures, forgetPicture } from './pickCards.js';
 import { reportable } from './report.js';
@@ -259,9 +260,9 @@ function body(c: Ctx): (HTMLElement | null)[] {
             h(
               'div.r-chips',
               null,
-              ...(b.legal[i] ?? []).map((t) => {
+              ...targetsOffered(b, i).map((t) => {
                 const on = (draft.chosen[i] ?? []).some((x) => sameTarget(x, t));
-                const el = chip(targetName(names, t), on, () => (draft.toggleFor(i, t), c.redraw()));
+                const el = chip(targetName(names, t) + ((b.legal[i] ?? []).some((x) => sameTarget(x, t)) ? '' : ' (no longer legal, may stay)'), on, () => (draft.toggleFor(i, t), c.redraw()));
                 if (draft.barred(i, t)) {
                   el.disabled = true;
                   el.title = 'Chosen already, and this one must be another target';
@@ -269,7 +270,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
                 }
                 return i === draft.activeReq ? numbered(c, el) : el;
               }),
-              (b.legal[i] ?? []).length === 0 ? h('span.muted', null, 'Nothing can be chosen.') : null,
+              targetsOffered(b, i).length === 0 ? h('span.muted', null, 'Nothing can be chosen.') : null,
             ),
           ),
         ),
@@ -277,18 +278,18 @@ function body(c: Ctx): (HTMLElement | null)[] {
       ];
     case 'modes':
       return [
-        h('p', null, 'Choose ' + rangeText(b.min, b.max) + (b.orNone ? ', or none' : '') + ':'),
-        h('div.r-list.r-modes', null, ...modeTexts(b.texts, c.rules.view?.stack ?? []).map((text, i) => numbered(c, chip(text, draft.modes.includes(i), () => (draft.toggleMode(i), c.redraw()))))),
+        h('p', null, b.worth ? 'Choose modes worth up to ' + b.max + ' together (' + draft.worth() + ' so far):' : 'Choose ' + rangeText(b.min, b.max) + (b.orNone ? ', or none' : '') + ':'),
+        h('div.r-list.r-modes', null, ...modeTexts(b.texts, c.rules.view?.stack ?? []).map((text, i) => numbered(c, chip((b.worth ? b.worth[i] + ': ' : '') + text, draft.modes.includes(i), () => (draft.toggleMode(i), c.redraw()))))),
         foot(c),
       ];
     case 'x':
-      return [h('label.r-field', null, 'X = ', stepper(c, draft.n, b.min ?? 0, b.max, (n) => (draft.n = n)), b.max === null ? null : h('span.muted', null, ' (at most ' + b.max + ')')), foot(c)];
+      return [h('label.r-field', null, 'X = ', stepper(c, draft.n, b.min ?? 0, b.max, (n) => (draft.n = n)), b.only ? h('span.muted', null, ' (' + b.only.join(', ').replace(/, (\d+)$/, ' or $1') + ')') : b.max === null ? null : h('span.muted', null, ' (at most ' + b.max + ')')), foot(c)];
     case 'divide': {
       const left = b.total - draft.amounts.reduce((a, n) => a + n, 0);
       return [
-        h('p', null, 'Divide ' + b.total + ' among them' + (b.min > 0 ? ' (at least ' + b.min + ' each).' : '.')),
+        h('p', null, 'Divide ' + (b.upTo ? 'up to ' : '') + b.total + ' among them' + (b.min > 0 ? ' (at least ' + b.min + ' each).' : '.')),
         ...b.among.map((t, i) => h('label.r-field.r-amount', null, h('span.r-amount-name', null, targetName(names, t) + (b.of?.[i] ? ' (' + b.of[i] + ')' : '')), stepper(c, draft.amounts[i] ?? 0, b.min, Math.min(b.total, b.most?.[i] ?? b.total), (n) => (draft.amounts[i] = n)))),
-        left === 0 ? null : h('p.r-left', null, left > 0 ? left + ' left to give out' : -left + ' too many'),
+        left === 0 || (b.upTo && left > 0) ? null : h('p.r-left', null, left > 0 ? left + ' left to give out' : -left + ' too many'),
         foot(c),
       ];
     }
@@ -296,7 +297,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
       return payWindow(c, b);
     case 'orderTriggers':
       return [
-        h('p', null, 'Order your triggered abilities. The first goes on the stack first, so it resolves last.'),
+        h('p', null, (c.prompt.title === 'ordering the copies' ? 'Order the copies.' : 'Order your triggered abilities.') + ' The first goes on the stack first, so it resolves last.'),
         h(
           'ol.r-order',
           null,
@@ -319,7 +320,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
       const all = btn('Attack with everything', () => (draft.attackAll(), c.redraw()), 'small', 'Every creature that can attack does (B)');
       all.dataset.key = 'B';
       return [
-        h('p', null, 'Click the creatures that attack.' + (aiming ? ' They attack the player marked ⚔ (Aimed at, below): click another seat or name to aim the next ones there.' : '') + (b.must.length > 0 ? ' Some must attack if able.' : '')),
+        h('p', null, 'Click the creatures that attack.' + (aiming ? ' They attack the player marked ⚔ (Aimed at, below): click another seat or name to aim the next ones there.' : '') + (b.together ? ' When one attacks, all that can must.' : b.must.length > 0 ? ' Some must attack if able.' : '')),
         aiming
           ? h(
               'div.r-chips.r-aim',
@@ -416,14 +417,23 @@ function body(c: Ctx): (HTMLElement | null)[] {
         ];
       }
       return [
-        h('p', null, b.text + ' (' + rangeText(b.min, b.max) + ')'),
+        h('p', null, b.text + (b.atLeast ? '' : ' (' + (b.allOrNone ? b.max + ' or none' : rangeText(b.min, b.max)) + ')')),
         h('p.muted', null, 'Click the glowing cards, or the names here.'),
-        h('div.r-chips', null, ...b.from.map((id) => numbered(c, chip(objName(names, id) + (b.atMost ? ' (' + (b.atMost.values[id] ?? 0) + ')' : ''), draft.objs.includes(id), () => (draft.toggleObj(id, b.max), c.redraw()))))),
+        h('div.r-chips', null, ...b.from.map((id) => numbered(c, chip(objName(names, id) + (b.atMost || b.atLeast ? ' (' + ((b.atMost ?? b.atLeast)?.values[id] ?? 0) + ')' : ''), draft.objs.includes(id), () => (draft.toggleObj(id, b.max), c.redraw()))))),
         // A limit on the total ("with total mana value 4 or less"): each with what it counts for, and the total so far.
         b.atMost ? h('p.r-left', null, 'Total ' + draft.picked(b.atMost) + ' of at most ' + b.atMost.n) : null,
+        b.atLeast ? h('p.r-left', null, 'Total ' + draft.picked(b.atLeast) + ' of at least ' + b.atLeast.n) : null,
         foot(c),
       ];
     }
+    case 'outside':
+      return [
+        h('p', null, b.text),
+        ...outsideChoices({ ui: c.ui, prompt: prompt.id, question: b, draft, redraw: () => c.redraw() }),
+        b.exile && b.exile.length > 0 ? h('p', null, 'Or a card you own in exile:') : null,
+        b.exile && b.exile.length > 0 ? h('div.r-chips', null, ...b.exile.map((id) => chip(objName(names, id), draft.objs.includes(id), () => (draft.toggleExiled(id), c.redraw())))) : null,
+        foot(c),
+      ];
     case 'choosePlayer':
       return [h('p', null, b.text), h('div.r-prompt-actions', null, ...b.options.map((s) => option(c, seatName(names, s), { k: 'choosePlayer', seat: s })))];
     case 'chooseColor':
