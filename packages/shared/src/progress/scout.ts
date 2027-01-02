@@ -1,5 +1,6 @@
 // What the Bookie Zone shows of each player: what their deck is made of, in numbers and never by
 // card, and how their earlier games went. Each player's own app makes it; the odds lean on it. Pure.
+import { LIMITS } from '../protocol.js';
 import type { AdvancedStats } from './advanced.js';
 import { MARKETS, TRAITS, WAGER_STATS, figureOf, rangesFor, type Trait, type WagerStat } from './markets.js';
 
@@ -162,7 +163,10 @@ export function scoutForm(games: readonly PlayedGame[]): FormScout {
       const ranges = rangesFor(kind, 40, game.players);
       const at = ranges.findIndex((r) => r.holds(value));
       if (at < 0) continue;
-      (form.seen[kind] ??= ranges.map(() => 0))[at]! += weight;
+      // A bigger table has more ranges, after those of a smaller one.
+      const seen = (form.seen[kind] ??= []);
+      while (seen.length < ranges.length) seen.push(0);
+      seen[at]! += weight;
       if (!Number.isFinite(value)) continue;
       const sum = (form.sums[kind] ??= [0, 0]);
       sum[0] += weight;
@@ -179,6 +183,8 @@ const record = (v: unknown): Record<string, unknown> => (typeof v === 'object' &
 const MOST = 1e9;
 const real = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-MOST, Math.min(MOST, v)) : 0);
 const count = (v: unknown): number => Math.max(0, Math.floor(real(v)));
+/** Whether there is one count for each range of this bet, at a table of some size. */
+const fits = (kind: string, n: number): boolean => n >= rangesFor(kind, 40, 2).length && n <= rangesFor(kind, 40, LIMITS.maxPlayers).length;
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 /** A report as another player's app sent it: anything out of shape is left out. */
@@ -190,7 +196,7 @@ export function normalizeScout(raw: unknown): Scout {
   const deckGames = Math.min(games, count(f.deckGames));
   const seen: FormScout['seen'] = {};
   for (const [kind, counts] of Object.entries(record(f.seen))) {
-    if (MARKETS.has(kind) && Array.isArray(counts) && counts.length === rangesFor(kind, 40, 4).length) seen[kind] = counts.map(count);
+    if (MARKETS.has(kind) && Array.isArray(counts) && fits(kind, counts.length)) seen[kind] = counts.map(count);
   }
   const sums: FormScout['sums'] = {};
   for (const [kind, sum] of Object.entries(record(f.sums))) if (MARKETS.has(kind) && Array.isArray(sum) && count(sum[0]) > 0) sums[kind] = [count(sum[0]), real(sum[1])];
