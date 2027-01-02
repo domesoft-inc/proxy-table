@@ -41,7 +41,7 @@ function plainChoices(a: AbilityIR, identity: readonly Color[]): ManaChoice[] | 
  * When a change makes any of them compile differently this fails: raise COMPILER_VERSION
  * (compile.ts) and write the new number and the new hash here, in the same commit.
  */
-const READINGS = { version: 70, hash: '1321bb317e923d1a' };
+const READINGS = { version: 71, hash: '1321bb317e923d1a' };
 
 describe('COMPILER_VERSION is raised when readings change', () => {
   it('the fixtures and the example lines compile as they did at this version', () => {

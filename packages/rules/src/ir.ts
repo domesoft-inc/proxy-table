@@ -1006,7 +1006,7 @@ export type StepIR =
       /** With oneOf: "of its controller's choice": whoever controls the one object chooses. */
       chooser?: 'itsController' }
   /** "You and target opponent each reveal the top card of your library": each loses life equal to the mana value of the other's card, then each puts their own into their hand (CR 701.20a, 202.3). */
-  | { op: 'revealSwap'; who: PlayerRef; whoRef?: Ref }
+  | { op: 'revealSwap'; who: PlayerRef; whoRef?: Ref; /** "Two target players each reveal ...": the two that whoRef names, and not you and another. */ both?: true }
   /** "Clash with an opponent" (CR 701.30): that one and the controller; whether the controller won is the 'clashWon' binding (1 or 0) for the condition after it. */
   | { op: 'clash'; who: PlayerRef }
   /** An effect that says "repeat this process" (CR 608.2c): body is the process, and 'again' in it carries it out once more. */
@@ -1459,7 +1459,7 @@ export type StepIR =
       plus?: true;
       /** With a filter in the hand: "from your hand or graveyard", their own graveyard as well. With among: the graveyard of the player whose hand was shown. */
       orYard?: true | /** Any card of it, whatever filter says of the others. */ 'any';
-      /** With a filter in the hand: "a card from their hand or a permanent they control", what they control as well. */
+      /** With a filter in the hand: "a card from their hand or a permanent they control", what they control as well; with orYard, out of all three places. */
       orBoard?: true;
       /** "with total mana value 4 or less": what those chosen have between them (CR 608.2d). */
       atMost?: { stat: TotalStat; n: Quantity };

@@ -14,10 +14,12 @@ import { moveNoted, setAside } from './results.js';
 
 export function revealSwap(run: Run, step: StepOf<'revealSwap'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
-  const other = players(run, step.who, step.whoRef)[0];
-  if (other === undefined) return 'next';
+  const named = players(run, step.who, step.whoRef);
+  const [first, other] = step.both ? named : [run.you, named[0]];
+  // (One of two targets may be illegal by now: the other still reveals a card, CR 608.2b.)
+  if (first === undefined || (other === undefined && !step.both)) return 'next';
   if (!answers) {
-    const tops = [run.you, other].map((seat) => topOf(state, seat, 1)[0] ?? null);
+    const tops = [first, other].map((seat) => (seat === undefined ? undefined : topOf(state, seat, 1)[0]) ?? null);
     const shown = tops.filter((id): id is ObjId => id !== null);
     memo.scr = tops;
     if (shown.length === 0) return 'next';
@@ -31,9 +33,10 @@ export function revealSwap(run: Run, step: StepOf<'revealSwap'>, answers: Answer
   // A card a correction took off the library meanwhile is no longer one of the two.
   const [mine, theirs] = (Array.isArray(memo.scr) ? memo.scr as (ObjId | null)[] : []).map((id) => (id !== null && findObject(state, id)?.zone === 'library' ? id : null));
   const value = (id: ObjId | null | undefined): number => (id ? chars(state, lib, id).manaValue : 0);
-  const loses = (n: number, of: Pick<StepOf<'revealSwap'>, 'who' | 'whoRef'>): StepIR[] => (n > 0 ? [{ op: 'loseLife', ...of, n }] : []);
   memo.them = [mine, theirs].filter((id): id is ObjId => !!id);
-  return [...loses(value(theirs), { who: 'you' }), ...loses(value(mine), { who: step.who, ...(step.whoRef ? { whoRef: step.whoRef } : {}) }), { op: 'move', what: { t: 'it' }, to: 'hand' }];
+  // (Both lose it at the same time, CR 608.2f.)
+  const of = [{ seat: first, n: value(theirs) }, ...(other === undefined ? [] : [{ seat: other, n: value(mine) }])].filter((x) => x.n > 0);
+  return [...(of.length > 0 ? [{ op: '_lives' as const, up: false, of }] : []), { op: 'move', what: { t: 'it' }, to: 'hand' }];
 }
 
 export function exileEach(run: Run, step: StepOf<'exileEach'>, answers: Answer[] | null): Out {

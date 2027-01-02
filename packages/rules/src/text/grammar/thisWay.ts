@@ -361,6 +361,7 @@ function leaves(s: StepIR): Kind[] {
     case 'revealUntil': return [...(s.exiles ? [] : ['revealed' as const]), ...(s.exiles || s.to === 'exile' || s.rest === 'exile' ? ['exiled' as const] : [])];
     case 'gainLife': return ['lifeGained'];
     case 'loseLife': return ['lifeLost'];
+    case 'exchangeLife': return s.who === 'you' ? ['lifeLost'] : [];
     case 'takeCounters': return ['countersRemoved'];
     case 'counters': return s.remove ? ['countersRemoved'] : s.divide ? [] : ['countersPut', 'gotCounter'];
     case 'become': return s.mods.some((m) => (m.modify.k === 'addTypes' || m.modify.k === 'setTypes') && m.modify.types?.includes('creature')) ? ['becameCreature'] : [];

@@ -1207,7 +1207,8 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       }
       return one(refText(s.what) + ' ' + verb + ' ' + sizesText(s.p, s.t) + durText(s.dur) + (s.perPoison ? ' for each poison counter its controller has' : ''));
     }
-    case 'revealSwap': return one('you and ' + PLAYER_WORDS[s.who] + " each reveal the top card of your library, each lose life equal to the mana value of the other player's card, and each put the card you revealed into your hand");
+    case 'revealSwap': if (s.both) return one("two target players each reveal the top card of their library. They each lose life equal to the mana value of the card revealed by the other player. They each put the card they revealed into their hand");
+      return one('you and ' + PLAYER_WORDS[s.who] + " each reveal the top card of your library, each lose life equal to the mana value of the other player's card, and each put the card you revealed into your hand");
     case 'clash': return one('clash with ' + PLAYER_WORDS[s.who]);
     case 'process': if (typeof s.times === 'object' && 'said' in s.times) return one('for each ' + (s.times.option ?? '') + ' vote ' + (s.times.said === 'you' ? 'you' : 'that player') + ' cast, ' + chainText(s.body.steps));
       if (typeof s.times === 'object' && 'countersOn' in s.times) return one('for each ' + quantityText(s.times).replace(/^the number of /, '').replace(/ counters on /, ' counter on ') + ', ' + chainText(s.body.steps));
@@ -1481,6 +1482,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
     case 'extraTurn': case 'extraPhase': case 'endTurn': case 'endCombat': case 'skip': case 'removeFromCombat':
       return one(turnStepText(s, { ref: refText, filter: (f) => filterText(f, true), amount: countText, player: (p) => PLAYER_WORDS[p], chain: (e) => chainText(e.steps) }));
     case 'chooses': {
+      if (s.among && s.by === 'you' && (s.who === 'eachOpponent' || s.who === 'eachPlayer')) return one('for each ' + (s.who === 'eachOpponent' ? 'opponent' : 'player') + ', choose ' + aFilter({ ...s.filter, zone: 'exile' }) + ' that player owns exiled this way');
       if (s.least && next?.op === 'counters' && next.on.t === 'it') return { text: 'bolster ' + counted(next.n), used: 2 };
       const taken = s.aside ? takeAsideText(s, next, filterText, article) : null;
       if (taken !== null) return { text: taken, used: 2 };
@@ -1547,6 +1549,7 @@ function stepWords(s: StepIR, next?: StepIR): { text: string; used: number } {
       const wide = put ? null : wideChoiceText(s, { filterText, amountText: timesText, article });
       if (wide !== null) return one(wide);
       // "put a land card from your hand onto the battlefield": the step after says where it goes.
+      if (s.orBoard && s.who === 'you' && s.orYard) return one('choose ' + (s.n === 1 ? 'a permanent you control or a card' : timesText(s.n) + ' things out of the permanents you control and the cards') + ' in your hand or graveyard');
       if (s.orBoard) return one(PLAYER_WORDS[s.who] + ' chooses a card from their hand or a permanent they control');
       if (s.filter.zone === 'hand') {
         const { zone: _z, ...f } = s.filter;
@@ -3325,6 +3328,8 @@ function abilityText(a: AbilityIR): string {
       if (a.zone === 'command' && a.alsoIn?.includes('battlefield')) return 'As long as ~ is in the command zone or on the battlefield, ' + body.charAt(0).toLowerCase() + body.slice(1) + whileText(a) + '.';
       // A condition after two sentences would seem to be of the second alone.
       if (a.cond && /\. If (you cast )?a spell /.test(body)) return whileText(a).trim().replace(/^./, (ch) => ch.toUpperCase()) + ', ' + body.charAt(0).toLowerCase() + body.slice(1) + '.';
+      const both = a.cond ? /^You have hexproof\. ([^.]+ have hexproof)$/.exec(body)?.[1] : undefined;
+      if (a.cond && both !== undefined) return 'As long as ' + conditionText(a.cond) + ', you and ' + both.charAt(0).toLowerCase() + both.slice(1) + '.';
       return body + whileText(a) + '.';
     }
     case 'replacement': { const does = replacementText(a.rep) + '.'; return a.inYard ? 'As long as ~ is in your graveyard, ' + does.replace(/^(?:Each|Other|Another|Creatures|Permanents|Artifacts)\b/, (w) => w.toLowerCase()) : does; }
