@@ -166,7 +166,7 @@ export function scoutForm(games: readonly PlayedGame[]): FormScout {
       if (!Number.isFinite(value)) continue;
       const sum = (form.sums[kind] ??= [0, 0]);
       sum[0] += weight;
-      sum[1] = Math.round((sum[1] + value * weight) * 10) / 10;
+      sum[1] = Math.round((sum[1] + Math.min(value, market.most ?? Infinity) * weight) * 10) / 10;
     }
   }
   form.last = form.last.slice(-5);
@@ -193,7 +193,11 @@ export function normalizeScout(raw: unknown): Scout {
     if (MARKETS.has(kind) && Array.isArray(counts) && counts.length === rangesFor(kind, 40, 4).length) seen[kind] = counts.map(count);
   }
   const sums: FormScout['sums'] = {};
-  for (const [kind, sum] of Object.entries(record(f.sums))) if (MARKETS.has(kind) && Array.isArray(sum) && count(sum[0]) > 0) sums[kind] = [count(sum[0]), real(sum[1])];
+  for (const [kind, sum] of Object.entries(record(f.sums))) {
+    const market = MARKETS.get(kind);
+    // An app from before one game had a limit may say more.
+    if (market && Array.isArray(sum) && count(sum[0]) > 0) sums[kind] = [count(sum[0]), Math.min(real(sum[1]), count(sum[0]) * (market.most ?? Infinity))];
+  }
   return {
     deck: typeof d.name !== 'string' ? null : {
       name: d.name.slice(0, 80), cards: count(d.cards), lands: count(d.lands), creatures: count(d.creatures), average: Math.max(0, real(d.average)),

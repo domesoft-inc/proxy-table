@@ -819,8 +819,8 @@ function runLayers(
  * abilities each has ('Creatures you control have "Other creatures get +1/+1"'): one whose
  * every part works in layer 7 becomes effects there, with the timestamp of CR 613.7a. What
  * the permanent so gives itself ("During your turn, this creature has first strike") or the one
- * it is attached to ("Equipped creature has flying") is given here, at the end of layer 6: that effect depends on the one that gave the ability (CR 613.8a).
- * One that would change types, colours or other permanents' abilities is not applied (its layer is
+ * it is attached to ("Equipped creature has flying") or others ("Other commanders you control have lifelink") is given here, at the end of layer 6: that effect depends on the one that gave the ability (CR 613.8a).
+ * One that would change types or colours, or give others more than keywords, is not applied (its layer is
  * past, and the order among such abilities is a dependency of its own): the permanent says "check this".
  */
 function applyGranted(state: GameState, lib: CardLibrary, bf: Derived[], plan: Plan): Prepared[] {
@@ -843,15 +843,27 @@ function applyGranted(state: GameState, lib: CardLibrary, bf: Derived[], plan: P
       }
     }
   }
-  for (const e of given) {
-    if (e.modify.k !== 'addAbilities' || !('locked' in e.affected)) continue;
+  /** The effects of layer 6 whose reach depends on what permanents are like: a keyword given here may bring one within it. */
+  const readers = given.length === 0 ? [] : (plan.lists[LAYER_6] ?? []).filter((p) => p.reads !== 0).map((p) => p.e);
+  const giveTo = (e: ContinuousEffect, d: Derived): void => {
+    if (e.modify.k !== 'addAbilities') return;
     const kws = keywordsOf(e.modify.abilities.map((ir) => ({ ir, origin: { k: 'effect', effect: e.id } })));
-    for (const d of bf) {
-      if (!e.affected.locked.includes(d.id)) continue;
-      // An effect that takes such a keyword away, or everything from the creature it is attached to: which of the two came last is not worked out here.
-      if ((plan.lists[LAYER_6] ?? []).some((p) => p.e.modify.k === 'removeAbilities' && (p.e.modify.which === 'all' ? d.id !== e.source : p.e.modify.which.some((k) => kws.includes(k))) && isAbout(p.e, d))) { d.partial = true; continue; }
-      applyMod(e, d, new Set());
-    }
+    // An effect that takes such a keyword away, or everything from the creature it is attached to: which of the two came last is not worked out here.
+    if ((plan.lists[LAYER_6] ?? []).some((p) => p.e.modify.k === 'removeAbilities' && (p.e.modify.which === 'all' ? d.id !== e.source : p.e.modify.which.some((k) => kws.includes(k))) && isAbout(p.e, d))) { d.partial = true; return; }
+    const before = readers.map((r) => isAbout(r, d));
+    applyMod(e, d, new Set());
+    const after = readers.map((r) => isAbout(r, d));
+    readers.forEach((r, i) => {
+      const now = after[i];
+      if (now === before[i]) return;
+      // "Creatures you control with lifelink have deathtouch" comes after what gave the lifelink (CR 613.8a-b); anything but plain keywords is left to be checked.
+      if (now && r.modify.k === 'addAbilities' && !asksQuality(r.modify) && r.modify.abilities.every((a) => a.kind === 'keyword')) giveTo(r, d);
+      else d.partial = true;
+    });
+  };
+  for (const e of given) {
+    for (const d of bf) if (isAbout(e, d)) giveTo(e, d);
+    if (readsAffected(e.affected) !== 0) readers.push(e);
   }
   return out;
 }

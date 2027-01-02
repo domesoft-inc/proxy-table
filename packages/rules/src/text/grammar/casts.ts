@@ -385,6 +385,9 @@ const anyMana = seq(opt(punct(',')), alt(lit('and mana of any type can be spent 
 const exiledThisWay: P<Ref> = map(seq(opt(lit('spells from among')), alt(lit('cards exiled this way'), lit('the cards exiled this way')), opt(alt(lit('that other players own'), lit("that you don't own"), lit('that your opponents own')))),
   ([, , whose]): Ref => ({ t: 'result', of: 'exiled', ...(whose ? { yours: 'not' as const } : {}) }));
 
+/** Only right after "if you do,": straight after the exile itself, "the exiled card" is said as "that card" (compile.ts, sameWords.ts). */
+const afterIfYouDo: P<true> = (t, i) => (t[i - 1]?.k === 'punct' && ['if', 'you', 'do'].every((w, n) => { const x = t[i - 4 + n]; return x?.k === 'word' && x.w === w; }) ? { v: true, i } : null);
+
 /**
  * "You may cast that card this turn", "until end of turn, you may play it" (a permission, CR
  * 611.2), and "you may cast it without paying its mana cost" (cast now, while this resolves, CR
@@ -417,6 +420,9 @@ export const castPermission: P<Steps> = alt<P<Steps>[]>(
     const only: ObjectFilter = { ...said, ...(own !== undefined ? { owner: 'you' as const } : {}) };
     return f.plural || (zone !== undefined && zone !== 'stack') || only.controller !== undefined ? null : [{ op: 'castNow', what: { t: 'linked', key: 'exiled', all: true }, optional: true, ...(free !== undefined ? { free: true as const } : {}), ...(Object.keys(only).length > 0 ? { only } : {}) }];
   }),
+  // "If you do, you may play the exiled card this turn, and mana of any type can be spent to cast it": what an instruction before exiled, whatever was done in between (CR 608.2c, 609.4b; thisWay.ts asks for that instruction).
+  map(seq(afterIfYouDo, lit('you may'), word('cast', 'play'), lit('the exiled card'), dur, opt(lazy(() => spendAny))), ([, , verb, , d, any]) => mayCast({ t: 'result', of: 'exiled' }, d, { play: verb === 'play', anyMana: any })),
+  map(seq(afterIfYouDo, dur, punct(','), lit('you may'), word('cast', 'play'), lit('the exiled card'), opt(lazy(() => spendAny))), ([, d, , , verb, , any]) => mayCast({ t: 'result', of: 'exiled' }, d, { play: verb === 'play', anyMana: any })),
   lazy(() => castFromZone),
   lazy(() => castMilled),
   lazy(() => castEachMilled),

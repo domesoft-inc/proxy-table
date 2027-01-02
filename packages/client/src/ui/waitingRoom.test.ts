@@ -93,6 +93,12 @@ describe('the room, by name', () => {
     expect(visible(root)).toContain('"On your network" address');
   });
 
+  it('shows who has won their last games, by seat', () => {
+    const { w, root } = room();
+    w.update(view([['Ann', true], ['Bob', true]]), true, undefined, { ...INFO, streaks: [[1, 3]] });
+    expect(visible(root).match(/Win streak: \d+/g)).toEqual(['Win streak: 3']);
+  });
+
   it('gives someone watching no deck, no Start and no settings to change', () => {
     const { w, root } = room({ spectator: true, entering: 'Opening Friday pod…' });
     w.update(null, false);
