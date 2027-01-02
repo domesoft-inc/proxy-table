@@ -538,13 +538,12 @@ function payEach(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, s
   const last = second ?? step;
   const now = (): CostIR => ways[said.length % ways.length] as CostIR;
   const asked = (): Seat | undefined => seats[Math.floor(said.length / ways.length)];
-  const free = isFree(cost);
   /** An answer; who pays the one way is not asked about the other. */
   const say = (how: boolean | ObjId[]): void => { const more = how !== false && ways.length - 1 > said.length % ways.length; said.push(how); if (more) said.push(false); };
   if (answers) {
     const a = answers[0];
     const payer = asked();
-    const which = !free && payer !== undefined && a?.k === 'yesNo' && a.yes ? toPick(run, payer, now(), run.self) : null;
+    const which = payer !== undefined && !isFree(now()) && a?.k === 'yesNo' && a.yes ? toPick(run, payer, now(), run.self) : null;
     if (which && payer !== undefined) return askFor(run, pickPrompt(run, payer, now(), which));
     say(a?.k === 'chooseObjects' ? a.objs.length > 0 && [...a.objs] : a?.k === 'yesNo' && a.yes);
   }
@@ -553,6 +552,8 @@ function payEach(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, s
     if (seat === undefined) break;
     memo.scr = said;
     const price = now();
+    // (Each way by itself: with an X of 0 one may be a plain choice and the other still a payment.)
+    const free = isFree(price);
     const then = second && price === second.cost ? second : step;
     if (!free && !canPayNow(run, seat, price, run.self)) {
       const short = cannotPay(run, seat, price, run.self, run.obj.id);
@@ -570,7 +571,7 @@ function payEach(run: Run, step: Extract<StepIR, { op: 'pay' }>, cost: CostIR, s
   // Everyone has chosen: the payments, then what follows for each player in the same order.
   // (Cards discarded and permanents sacrificed for it all go at the same time, CR 608.2f.)
   memo.batches = {};
-  const paid = seats.map((seat, k) => ways.some((price, w) => { const how = said[k * ways.length + w] ?? false; return how !== false && (free || payNow(run, seat, price, run.self, how === true ? undefined : how)); }));
+  const paid = seats.map((seat, k) => ways.some((price, w) => { const how = said[k * ways.length + w] ?? false; return how !== false && (isFree(price) || payNow(run, seat, price, run.self, how === true ? undefined : how)); }));
   delete memo.batches;
   memo.accepted = seats.filter((_s, k) => paid[k]);
   const before = run.st.bindings.player ?? null;

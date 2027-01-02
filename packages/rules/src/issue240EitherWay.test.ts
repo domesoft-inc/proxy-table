@@ -36,4 +36,11 @@ describe('each opponent, one of two ways', () => {
     t.cast(0, 'Test Toll', both(plan(t, { 1: 'second' }, log), pick('Card 1')));
     expect([log, t.life(1), t.life(2)]).toStrictEqual([['1 discard 0'], 40, 37]);
   });
+  it.each([[0, 2], [1, 2]])('with X = %i the other way still costs what it says', (x, left) => {
+    const levy = readCard('Test Levy', 'Sorcery', '{X}', 'Each opponent loses 3 life unless they pay {X} or {1}.');
+    const t = playTable({ hands: [[levy], []], pools: ['CCC', 'CCC'] });
+    let n = 0;
+    t.cast(0, 'Test Levy', (p) => (p.body.k === 'x' ? { k: 'x', x } : p.seat === 1 && p.body.k === 'yesNo' ? { k: 'yesNo', yes: ++n === 2 } : undefined));
+    expect([n, t.life(1), t.sc.state.players[1]!.pool.length]).toStrictEqual([2, 40, left]);
+  });
 });
