@@ -15,12 +15,17 @@ import { isCreatureType } from './creatureTypes.js';
 import { chosenOf, chosenWords, typeWord, writeChosen } from './chosen.js';
 import type { Chosen } from './chosen.js';
 import { emit } from './events.js';
-import type { ReplacementOutcome } from './ir.js';
+import type { Color } from '@proxytable/shared';
+import type { ObjectFilter, ReplacementOutcome } from './ir.js';
+import { matchBody } from './layers.js';
+import { nextInt } from './rng.js';
+import { nameKindText } from './text/grammar/searchTheirs.js';
 import type { CardLibrary } from './library.js';
 import type { Prompt } from './prompts.js';
 import type { Derived, GameState, ObjId, Seat, Task } from './state.js';
 import { COLORS, apnapOrder, findObject, opponentsOf } from './state.js';
 import { enteringAfterChoice } from './replace.js';
+import { deedAfterEntering } from './enterDeed.js';
 import { putCounters } from './replaceTasks.js';
 
 type Choice = Extract<ReplacementOutcome, { k: 'chooseAsEnters' }>;
@@ -32,7 +37,7 @@ export function enterChoices(d: Pick<Derived, 'abilities'>): Choice[] {
     const ir = a.ir;
     if (ir.kind !== 'replacement' || ir.conf !== 'understood' || ir.rep.event !== 'enter' || ir.rep.apply.k !== 'chooseAsEnters') continue;
     if (ir.rep.match.what !== undefined && ir.rep.match.what !== 'self') continue;
-    const times = ir.rep.apply.of === 'creatureType' ? Math.max(1, Math.min(5, Math.floor(ir.rep.apply.n ?? 1))) : 1;
+    const times = ir.rep.apply.of === 'creatureType' ? Math.max(1, Math.min(5, Math.floor(ir.rep.apply.n ?? 1))) : ir.rep.apply.of === 'player' && ir.rep.apply.n === 2 ? 2 : 1;
     for (let i = 0; i < times; i++) out.push(ir.rep.apply);
   }
   return out;
@@ -48,6 +53,7 @@ function queue(state: GameState, t: Task): void {
 export function chooseAfterEntering(state: GameState, lib: CardLibrary, id: ObjId, group: readonly ObjId[]): void {
   const obj = findObject(state, id);
   if (!obj || obj.zone !== 'battlefield' || obj.status.faceDown) return;
+  deedAfterEntering(state, lib, id);
   if (enterChoices(chars(state, lib, id)).length === 0) return;
   // What waits for its own choice entered together with this one: neither's effects are there for the other (CR 614.12).
   const beside: ObjId[] = group.filter((x) => x !== id);
@@ -62,13 +68,13 @@ export function chooseAfterEntering(state: GameState, lib: CardLibrary, id: ObjI
 const besideOf = (t: Task): ObjId[] => (Array.isArray(t.memo.beside) ? t.memo.beside.filter((x): x is ObjId => typeof x === 'string') : []);
 
 /** Remembers a choice, and has what only now applies to the permanent as it enters apply: "each other creature you control of the chosen type enters with an additional +1/+1 counter on it" (CR 616.1f). */
-function settle(state: GameState, lib: CardLibrary, d: Derived, more: Chosen, beside: readonly ObjId[]): void {
-  remember(state, d, more);
+function settle(state: GameState, lib: CardLibrary, d: Derived, more: Chosen, beside: readonly ObjId[], random = false): void {
+  remember(state, d, more, random);
   const late = enteringAfterChoice(state, lib, d, beside);
   const obj = findObject(state, d.id);
   if (obj && late.tapped) obj.status.tapped = true;
   if (obj && late.untapped) obj.status.tapped = false;
-  for (const c of late.counters) putCounters(state, lib, d.id, c.kind, c.n);
+  for (const c of late.counters) putCounters(state, lib, d.id, c.kind, c.n, undefined, 0, undefined, false, true);
 }
 
 /** The types a player is offered: those everyone can see, and one to fall back on. */
@@ -81,6 +87,26 @@ export function typesToOffer(state: GameState, lib: CardLibrary): { options: str
 export function rememberType(state: GameState, spell: ObjId, type: string): void {
   const obj = findObject(state, spell);
   if (obj) writeChosen(obj, { ...chosenOf(obj), types: [typeWord(type)] });
+}
+
+/** "Choose a color. ..." of a resolving spell (CR 608.2d): the same. */
+export function rememberColor(state: GameState, spell: ObjId, color: Color): void {
+  const obj = findObject(state, spell);
+  if (obj) writeChosen(obj, { ...chosenOf(obj), color });
+}
+
+/** The card names a player is offered, those everyone can see that fit what is asked for (CR 201.4a), and one to fall back on: first of all a card of an opponent. */
+export function namesToOffer(state: GameState, lib: CardLibrary, seat: Seat, kind?: ObjectFilter): { options: string[]; fallback: string } {
+  const open = (['battlefield', 'graveyard', 'exile', 'command', 'stack'] as const).flatMap((zone) => allChars(state, lib, zone))
+    .filter((d) => d.kind === 'card' && !d.faceDown && d.name !== '' && (kind === undefined || matchBody(state, kind, d, seat, null)));
+  const options = [...new Set(open.map((d) => d.name))].sort((a, b) => a.localeCompare(b)).slice(0, 60);
+  return { options, fallback: open.find((d) => d.owner !== seat)?.name ?? options[0] ?? 'Nothing' };
+}
+
+/** "Choose a nonland card name. ..." of a resolving spell (CR 608.2d): remembered on the spell, for the rest of what it says. */
+export function rememberName(state: GameState, spell: ObjId, name: string): void {
+  const obj = findObject(state, spell);
+  if (obj) writeChosen(obj, { ...chosenOf(obj), name });
 }
 
 /** Creature types and card names everyone can see, to offer beside typing one: never anything from a hidden zone. */
@@ -98,7 +124,7 @@ function seen(state: GameState, lib: CardLibrary, what: 'types' | 'names'): stri
 }
 
 /** The question for one choice, or the answer itself when there is nothing to choose between. */
-function question(state: GameState, lib: CardLibrary, d: Derived, c: Choice, have: Chosen): { prompt: Prompt } | { set: Chosen } | null {
+function question(state: GameState, lib: CardLibrary, d: Derived, c: Choice, have: Chosen): { prompt: Prompt } | { set: Chosen; random?: true } | null {
   const seat = d.controller;
   const base = { seat, for: d.id, title: 'making a choice as ' + d.name + ' enters' };
   const lead = 'As ' + d.name + ' enters: ';
@@ -106,40 +132,46 @@ function question(state: GameState, lib: CardLibrary, d: Derived, c: Choice, hav
     case 'color':
       return { prompt: makePrompt(state, { ...base, body: { k: 'chooseColor', options: COLORS.filter((x) => x !== c.except), text: lead + 'choose a color.' }, default: { k: 'chooseColor', color: c.except === 'W' ? 'U' : 'W' } }) };
     case 'creatureType': {
+      if (c.options) return { prompt: makePrompt(state, { ...base, body: { k: 'chooseType', options: [...c.options], free: false, text: lead + 'choose ' + c.options.slice(0, -1).join(', ') + ' or ' + c.options[c.options.length - 1] + '.' }, default: { k: 'chooseType', type: c.options[0] as string } }) };
       const taken = (have.types ?? []).map((t) => t.toLowerCase());
       const options = seen(state, lib, 'types').filter((t) => !taken.includes(t.toLowerCase()));
       const fallback = options[0] ?? ['Human', 'Elf', 'Goblin', 'Zombie', 'Wizard', 'Soldier'].find((t) => !taken.includes(t.toLowerCase())) ?? 'Human';
       return { prompt: makePrompt(state, { ...base, body: { k: 'chooseType', options, free: true, text: lead + 'choose a' + (taken.length > 0 ? 'nother' : '') + ' creature type (one shown, or type any other).' }, default: { k: 'chooseType', type: fallback } }) };
     }
     case 'cardName': {
-      const options = seen(state, lib, 'names');
-      return { prompt: makePrompt(state, { ...base, body: { k: 'chooseType', options, free: true, text: lead + 'choose a card name (one shown, or type any other).' }, default: { k: 'chooseType', type: options[0] ?? d.name } }) };
+      const { options, fallback } = c.kind ? namesToOffer(state, lib, seat, c.kind) : { options: seen(state, lib, 'names'), fallback: undefined };
+      return { prompt: makePrompt(state, { ...base, body: { k: 'chooseType', options, free: true, text: lead + 'choose ' + nameKindText(c.kind) + ' (one shown, or type any other).' }, default: { k: 'chooseType', type: fallback ?? options[0] ?? d.name } }) };
     }
     case 'player': case 'opponent': {
-      const options = c.of === 'opponent' ? opponentsOf(state, seat) : apnapOrder(state);
+      const first = c.n === 2 ? have.player : undefined;
+      const options = (c.of === 'opponent' ? opponentsOf(state, seat) : apnapOrder(state)).filter((s) => s !== first);
       // CR 800.4a: nobody left to choose.
       if (options.length === 0) return null;
-      if (options.length === 1) return { set: { player: options[0] as Seat } };
-      return { prompt: makePrompt(state, { ...base, body: { k: 'choosePlayer', options, text: lead + 'choose ' + (c.of === 'opponent' ? 'an opponent.' : 'a player.') }, default: { k: 'choosePlayer', seat: options[0] as Seat } }) };
+      if (options.length === 1) return { set: first === undefined ? { player: options[0] as Seat } : { second: options[0] as Seat } };
+      return { prompt: makePrompt(state, { ...base, body: { k: 'choosePlayer', options, text: lead + 'choose ' + (c.of === 'opponent' ? 'an opponent.' : c.n === 2 ? (first === undefined ? 'the first of two players.' : 'the second player.') : 'a player.') }, default: { k: 'choosePlayer', seat: options[0] as Seat } }) };
     }
     case 'cardType': case 'word': {
       const options = [...(c.options ?? [])];
       if (options.length === 0) return null;
       if (options.length === 1) return { set: c.of === 'cardType' ? { types: [options[0] as string] } : { word: options[0] as string } };
+      if (c.random && c.of === 'cardType') return { set: { types: [options[nextInt(state, options.length)] as string] }, random: true };
       return { prompt: makePrompt(state, { ...base, body: { k: 'chooseType', options, free: false, text: lead + 'choose ' + options.slice(0, -1).join(', ') + ' or ' + options[options.length - 1] + '.' }, default: { k: 'chooseType', type: options[0] as string } }) };
     }
   }
 }
 
 /** Remembers a choice on the permanent and says it to the table: the choice is public (CR 614.12). */
-function remember(state: GameState, d: Derived, more: Chosen): void {
+function remember(state: GameState, d: Derived, more: Chosen, random = false): void {
   const obj = findObject(state, d.id);
   if (!obj) return;
   const have = chosenOf(obj);
   const types = more.types ? [...(have.types ?? []), ...more.types] : have.types;
   writeChosen(obj, { ...have, ...more, ...(types ? { types } : {}) });
   // A player is said by name (the log's own event for a chosen player); anything else in words.
-  if (more.player !== undefined) emit(state, 'public', { k: 'chosen', seat: d.controller, player: more.player });
+  const who = more.player ?? more.second;
+  // (Chance chose, not the player; whoever has seen what it chose can't take the action back, engine.ts isFinal.)
+  if (random) emit(state, 'public', { k: 'random', seat: d.controller, what: 'enters', obj: d.id, text: chosenWords(more) });
+  else if (who !== undefined) emit(state, 'public', { k: 'chosen', seat: d.controller, player: who });
   else emit(state, 'public', { k: 'choice', seat: d.controller, text: chosenWords(more) + ' for ' + d.name });
 }
 
@@ -156,7 +188,7 @@ export function runEnterChoice(state: GameState, lib: CardLibrary, t: Task): voi
       const put = (more: Chosen): void => settle(state, lib, d, more, besideOf(t));
       if (c) {
         if (answer.k === 'chooseColor' && c.of === 'color') put({ color: answer.color });
-        else if (answer.k === 'choosePlayer' && (c.of === 'player' || c.of === 'opponent')) put({ player: answer.seat });
+        else if (answer.k === 'choosePlayer' && (c.of === 'player' || c.of === 'opponent')) put(c.n === 2 && chosenOf(obj).player !== undefined ? { second: answer.seat } : { player: answer.seat });
         else if (answer.k === 'chooseType' && answer.type.trim() !== '') {
           if (c.of === 'cardType') put({ types: [(c.options ?? []).find((o) => o === answer.type) ?? (c.options ?? [])[0] ?? answer.type] });
           else if (c.of === 'creatureType') put({ types: [typeWord(answer.type)] });
@@ -174,7 +206,7 @@ export function runEnterChoice(state: GameState, lib: CardLibrary, t: Task): voi
   for (let i = at; i < all.length; i++) {
     const q = question(state, lib, d, all[i] as Choice, chosenOf(obj));
     if (q === null) continue;
-    if ('set' in q) { settle(state, lib, d, q.set, besideOf(t)); continue; }
+    if ('set' in q) { settle(state, lib, d, q.set, besideOf(t), q.random); continue; }
     ask(state, q.prompt, { ...t, stage: 1, memo: { obj: id, at: i, beside: besideOf(t) } });
     return;
   }

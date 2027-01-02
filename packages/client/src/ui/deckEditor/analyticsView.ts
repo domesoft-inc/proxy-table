@@ -3,6 +3,8 @@
 // drawing them, the Commander deck check and how much of it the rules engine plays by itself.
 // Any number that stands for cards can be pressed to see which.
 import { MANA_LETTERS, type CardRef, type ManaLetter } from '@proxytable/shared';
+import { EVILS, evilText } from '../../data/evil.js';
+import { evilOfDeck } from '../../data/evilList.js';
 import { h, setChildren } from '../dom.js';
 import { buildCastOdds, type CastOdds } from './castOdds.js';
 import { ANSWER_KINDS, answerGroups, instantSpeed, payoffsOf } from './deckThemes.js';
@@ -25,7 +27,7 @@ const series = (i: number): string => SERIES[i % SERIES.length] as string;
 const TYPE_COLOR: Record<TypeKey, string> = { Creature: series(0), Instant: series(1), Sorcery: series(2), Artifact: series(3), Enchantment: series(4), Planeswalker: series(5), Land: series(6), Other: series(7) };
 const RARITY_ORDER = ['common', 'uncommon', 'rare', 'mythic', 'special', 'unknown'];
 
-const SECTIONS = [['overview', 'Overview'], ['curve', 'Mana curve'], ['mana', 'Colors & mana'], ['types', 'Card types'], ['creatures', 'Creatures'], ['roles', 'What it does'], ['odds', 'Odds'], ['check', 'Deck check']] as const;
+const SECTIONS = [['overview', 'Overview'], ['curve', 'Mana curve'], ['mana', 'Colors & mana'], ['types', 'Card types'], ['creatures', 'Creatures'], ['roles', 'What it does'], ['evil', 'Evil score'], ['odds', 'Odds'], ['check', 'Deck check']] as const;
 type SectionId = (typeof SECTIONS)[number][0];
 
 const title = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -193,6 +195,8 @@ export class AnalyticsView {
       types: this.types(report),
       creatures: this.creatures(report),
       roles: [...this.roles(report, numbers.rows), ...this.themes(numbers.rows)],
+      // Of the cards that are played, whatever is counted here, so that it is the score the waiting room shows.
+      evil: this.evil(deckNumbers(state.deck.entries, state.cardOf).rows),
       odds: [...this.odds(odds), ...(games ? [...this.castOdds(games.cast, numbers.rows), ...this.played(games.play)] : [])],
       check: [check, coverage],
     };
@@ -441,6 +445,35 @@ export class AnalyticsView {
     ];
   }
 
+  /** How annoying the deck is to play against, and which cards make it so. */
+  private evil(rows: readonly ReportRow[]): HTMLElement[] {
+    const { score, title: name, worst } = evilOfDeck(rows);
+    // Two printings of one card are two rows.
+    const copies = (cards: typeof worst): Map<string, number> => {
+      const out = new Map<string, number>();
+      for (const w of cards) out.set(w.name, (out.get(w.name) ?? 0) + w.count);
+      return out;
+    };
+    const kinds: Slice[] = EVILS.map((kind, i) => ({ label: kind, color: series(i), group: copies(worst.filter((w) => w.evil.reasons.some((r) => r.kind === kind))) }));
+    const list = h(
+      'ol.de-costly.de-evil-worst',
+      null,
+      ...worst.slice(0, 10).map((w) =>
+        h('li', null, h('span', null, h('button.de-link', { type: 'button', onclick: () => this.drill(w.name, new Map([[w.name, w.count]])) }, (w.count > 1 ? w.count + '× ' : '') + w.name), h('span.de-dim', null, ' ' + (w.commander ? 'Your commander, always at hand · ' : '') + w.evil.reasons.map((r) => r.why).join(' · '))), h('span', null, evilText(w.evil.value))),
+      ),
+    );
+    return [
+      this.panel(
+        'Evil score',
+        'How annoying the deck is to play against, 0 to 100. Estimated, and only for fun.',
+        h('p.de-evil-score', null, h('strong', null, evilText(score)), h('span', null, 'Evil Score · ' + name)),
+        h('div.de-evil-track', { role: 'img', 'aria-label': 'Evil score ' + evilText(score) + ' of 100' }, h('span', { style: { width: score + '%' } })),
+      ),
+      this.panel('What makes it evil', 'A card can be evil in more than one way.', bars(this.host, kinds)),
+      this.panel('Worst offenders', 'Each card from 0 to 10. A commander counts more, and so does everything else for each card that searches for any card.', worst.length === 0 ? empty('Nothing evil in here.') : list),
+    ];
+  }
+
   /** What it can answer, what it does on other turns, and what rewards it. */
   private themes(rows: readonly ReportRow[]): HTMLElement[] {
     const groups = answerGroups(rows);
@@ -585,8 +618,19 @@ export class AnalyticsView {
     if (reading.missing.length > 0) lines.push(plural(reading.missing.length, 'card is', 'cards are') + ' not in your card database: ' + reading.missing.join(', ') + '.');
     const heading = h('h3', null, 'Commander deck check');
     if (state.deck.entries.length === 0) return h('section.de-check', null, heading, h('p.de-dim', null, 'Add cards and the check appears here.'));
-    if (lines.length === 0) return h('section.de-check.ok', null, heading, h('p', null, 'No problems found for Commander.'));
-    return h('section.de-check.warn', null, heading, h('p.de-dim', null, plural(lines.length, 'thing') + ' to look at. This is only advice: the deck is saved and can be played as it is.'), h('ul', null, ...lines.map((line) => h('li', null, line))));
+    const note = this.outsideNote(reading.outside);
+    if (lines.length === 0) return h('section.de-check.ok', null, heading, h('p', null, 'No problems found for Commander.'), note);
+    return h('section.de-check.warn', null, heading, h('p.de-dim', null, plural(lines.length, 'thing') + ' to look at. This is only advice: the deck is saved and can be played as it is.'), h('ul', null, ...lines.map((line) => h('li', null, line))), note);
+  }
+
+  /** The group's house rule (issue #213), told where a deck has a card it is about. Not a problem, so it is not counted as one. */
+  private outsideNote(names: readonly string[]): HTMLElement | null {
+    if (names.length === 0) return null;
+    return h(
+      'p.de-dim.de-outside',
+      null,
+      names.join(', ') + ': ' + (names.length === 1 ? 'this card lets' : 'these cards let') + ' you bring in a card from outside the game. By our house rule that can be any card in your card files during a rules game, even one outside your commander’s colors or one already in this deck. The card you bring in must be in the card files on this computer.',
+    );
   }
 
   private coverage(reading: DeckReading): HTMLElement {

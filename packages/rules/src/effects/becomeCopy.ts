@@ -12,6 +12,7 @@ import type { CopiableValues, GameObject } from '../state.js';
 import { findObject } from '../state.js';
 import type { Out, Run } from './context.js';
 import { MANUAL, addEffect, objectsOf } from './context.js';
+import { collect } from '../triggers.js';
 
 /**
  * What "it" was, when it has changed zones since: the card it is now, whose face says what it was
@@ -47,6 +48,14 @@ export function becomeCopy(run: Run, step: Extract<StepIR, { op: 'becomeCopy' }>
   const { state, lib } = run;
   const mine = objectsOf(run, step.what).filter((id) => findObject(state, id)?.zone === 'battlefield');
   if (mine.length === 0) return 'next';
+  const { copied } = run.memo;
+  if (step.noted && copied) {
+    // What has happened before it became the copy it did not see as one (CR 603.2, 603.10a).
+    collect(state, lib);
+    for (const target of mine) addEffect(run, '1', [target], { k: 'copy', values: clone(copied) }, step.dur);
+    run.memo.them = mine;
+    return 'next';
+  }
   const id = objectsOf(run, step.of).find((x) => findObject(state, x) !== undefined);
   // "If you do" after a search that found nothing: there is no card to copy, and what the ability
   // was told of before the search (the creature that entered or died) is not "that card".

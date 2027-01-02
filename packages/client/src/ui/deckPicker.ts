@@ -6,7 +6,9 @@ import { LIMITS, type CardRef, type Color } from '@proxytable/shared';
 import type { CardIndex } from '../data/cardIndex.js';
 import { imageUrl } from '../data/imageResolver.js';
 import { myDeckId } from '../data/myDecks.js';
+import { loadEvil } from '../data/evilList.js';
 import { h, setChildren, setText } from './dom.js';
+import { setEvil, summaryEvil } from './evilShare.js';
 import {
   commanderChoices, deckColors, deckMatches, deckProblem, missingWords, selectDeck, settleDeck, summarizeDeck,
   type DeckSelection, type DeckSummary,
@@ -21,6 +23,9 @@ type Preview =
   | { state: 'ok'; summary: DeckSummary; colors: Color[]; commanders: string[] }
   | { state: 'bad'; problem: string };
 
+/** Whose picture and colours stand for the deck: its commanders, else its banner card. */
+const leadersOf = (summary: DeckSummary): CardRef[] => (summary.commanderZone.length > 0 ? summary.commanderZone : summary.distinct.filter((d) => d.banner).map((d) => d.ref));
+
 interface Row {
   file: string;
   name: string;
@@ -28,6 +33,8 @@ interface Row {
   mine: boolean;
   item: HTMLLIElement;
   button: HTMLButtonElement;
+  /** How evil the deck is; not there until that is known. */
+  evil: HTMLElement;
 }
 
 /** Colour pips for a colour identity; colourless gets its own. */
@@ -160,9 +167,13 @@ export class DeckPicker {
   private addRow(file: string, name: string, mine = false): void {
     const button = h('button.ptl-deck', { type: 'button', dataset: { file }, tabIndex: -1, onclick: () => this.choose(file) });
     const item = h('li', null, button);
-    this.rows.push({ file, name, mine, item, button });
+    this.rows.push({ file, name, mine, item, button, evil: h('span.ptl-tag.evil', { hidden: true }) });
     this.list.append(item);
-    this.drawRow(this.rows.at(-1)!);
+    const row = this.rows.at(-1)!;
+    this.drawRow(row);
+    // The deck in force was read before there were rows.
+    const read = this.previews.get(file);
+    if (read?.state === 'ok') this.dress(row, read.summary);
   }
 
   /** Reads every listed deck once, one at a time, for the list's details. Never for the server. */
@@ -184,7 +195,7 @@ export class DeckPicker {
   }
 
   private remember(file: string, summary: DeckSummary): void {
-    const commanders = summary.commanderZone.length > 0 ? summary.commanderZone : summary.distinct.filter((d) => d.banner).map((d) => d.ref);
+    const commanders = leadersOf(summary);
     this.previews.set(file, {
       state: 'ok',
       summary,
@@ -192,9 +203,34 @@ export class DeckPicker {
       commanders: commanders.map((c) => c.name),
     });
     const row = this.rows.find((r) => r.file === file);
-    if (row) this.drawRow(row);
-    const first = commanders[0];
-    if (row && first) void this.art(row, first);
+    if (!row) return;
+    this.drawRow(row);
+    this.dress(row, summary);
+  }
+
+  /** The picture and the evil score of a deck that was read. */
+  private dress(row: Row, summary: DeckSummary): void {
+    const first = leadersOf(summary)[0];
+    if (first) void this.art(row, first);
+    this.score(row, summary);
+  }
+
+  private score(row: Row, summary: DeckSummary): void {
+    // The rest of what a deck says does not wait for the list of scores.
+    void loadEvil().then(() => {
+      // With the commanders chosen for the deck in force, as the waiting room is told. Of the others a banner card
+      // alone is no commander: the same score as in the deck editor.
+      const leads = this.current?.file === row.file ? this.current.commanders : summary.commanderZone;
+      setEvil(row.evil, summaryEvil(summary, leads, this.index).score);
+      row.evil.hidden = false;
+    });
+  }
+
+  /** The score of a deck whose commanders were chosen, or that is no longer the one in force. */
+  private scoreAgain(file: string | undefined): void {
+    const row = this.rows.find((r) => r.file === file);
+    const read = file === undefined ? undefined : this.previews.get(file);
+    if (row && read?.state === 'ok') this.score(row, read.summary);
   }
 
   /** The commander's picture on the row, when this computer has one. */
@@ -219,7 +255,7 @@ export class DeckPicker {
     if (preview?.state === 'ok') {
       const { summary } = preview;
       sub = h('span.ptl-deck-sub', null, preview.commanders.length > 0 ? preview.commanders.join(' & ') : 'No commander in the file');
-      meta.push(colorPips(preview.colors), h('span.ptl-deck-cards', null, `${summary.cards.length} cards`));
+      meta.push(colorPips(preview.colors), h('span.ptl-deck-cards', null, `${summary.cards.length} cards`), row.evil);
       if (summary.missing.length > 0) {
         meta.push(h('span.ptl-tag.warn', { title: missingWords(summary.missing) ?? '' }, `${summary.missing.length} missing`));
       }
@@ -304,7 +340,9 @@ export class DeckPicker {
     const row = this.rows.find((r) => r.file === file);
     if (row) this.drawRow(row);
     const settled = settleDeck(this.current, attempt);
+    const before = this.current?.file;
     this.current = settled.selection;
+    if (before !== this.current?.file) this.scoreAgain(before);
     this.mark();
     this.render(settled.problem);
     this.onChange(this.current, byPlayer && settled.changed);
@@ -328,6 +366,7 @@ export class DeckPicker {
   private setCommanders(commanders: CardRef[]): void {
     if (!this.current) return;
     this.current = { ...this.current, commanders };
+    this.scoreAgain(this.current.file);
     this.render(null);
     this.onChange(this.current, true);
   }

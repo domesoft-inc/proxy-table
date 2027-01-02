@@ -17,7 +17,8 @@ The group plays with the **Windows app**.
 
 You do not need Cockatrice, and you have no folder to look after: each time it starts, the app fetches
 new and changed cards. **Re-scan cards** on the main menu does the same without a restart. When a new
-version is out, the app offers it: press **Update and restart**.
+version is out, the app offers it: press **Update and restart**. Afterwards it shows what changed, once;
+**What's new** on the main menu shows it again.
 
 **Hosting from the app.** If nobody is hosting, press **Host a game** on the main menu. It needs
 Tailscale, a free program, with an account of your own; the app tells you each step. Friends who only
@@ -48,18 +49,23 @@ deck editor. It uses the cards the app downloaded: the normal card database and 
 custom sets.
 
 **Where your decks are kept.** Decks you build here are saved by the app, on this computer, as
-"My decks". They save by themselves a moment after every change. Each is also written as a `.cod` file
-into **Documents\Proxy Table Decks**, and a `.cod` file you put there becomes one of My decks. Nothing
-is ever written into a Cockatrice folder. To move a deck to another computer or into Cockatrice, press
-**Export .cod** ("Open…" has an **Export all** button).
+"My decks". They save by themselves a moment after every change. Nothing is ever written into a
+Cockatrice folder by itself. To move a deck to another computer or into Cockatrice, press **Export .cod**
+and choose where to save it. **Export all**, under "Open…", saves every deck into a folder you pick.
 
-In the desktop app, every deck you save is also written as a `.cod` file into a folder named
-**Proxy Table Decks** in your Documents. It works the other way too: put a `.cod` file in that folder
-and it shows up in My decks when you next come back to the app. Edit a file there and its deck takes
-the change (**Undo** takes it back). If you also changed that deck in the app, the file becomes a second
-deck, so that neither is lost. The app never writes over or removes a file you put there yourself: if
-you change that deck in the app, it writes its own copy beside yours. Deleting a deck removes the
-file the app wrote for it, unless you have edited it since.
+**Your decks as files.** Every deck you save is also written as a `.cod` file, in the app's own folder. Under
+"Open…", **Open folder** shows you the files, and **⋯** beside a deck, then **Show file in folder**, shows
+that one. To have them somewhere else, press **Choose another folder…**. It works the other way too: put
+a `.cod` file in that folder and it shows up in My decks when you next come back to the app. Edit a file
+there and its deck takes the change (**Undo** takes it back). If you also changed that deck in the app, the
+file becomes a second deck, so that neither is lost. The app never writes over or removes a file you put
+there yourself: if you change that deck in the app, it writes its own copy beside yours. Deleting a deck
+removes the file the app wrote for it, unless you have edited it since. **Use the app's own folder** goes
+back, and leaves the files in the other folder where they are.
+
+Older versions kept these copies in **Proxy Table Decks** in your Documents without asking. The app no
+longer uses that folder. Your decks are all still in the app, so you can delete it if you do not want
+the files, or choose it as your folder for copies to go on as before.
 
 **The screen** has three parts, with bars between them that you can drag:
 
@@ -104,9 +110,10 @@ in this app but is not played. "Group by" and "Sort" change how the list is arra
 **Deck Analytics** shows the mana curve, how many coloured mana symbols your cards ask for against how
 many lands make each colour, card types, average mana value and land count. The **Commander deck check**
 tells you in plain words about a deck that is not 100 cards, has two copies of a card, or has cards
-outside your commander's colours. It is advice only: you can save and play any deck. The box above the
-keywords narrows them to one card type. "In a rules
-game" counts how many of your cards the rules table plays for you, partly, or leaves to you.
+outside your commander's colours. It also says when a card of the deck can bring in a card from outside the
+game, and what our house rule allows then. It is advice only: you can save and play any deck. The box above
+the keywords narrows them to one card type. "In a rules game" counts how many of your cards the rules table
+plays for you, partly, or leaves to you.
 
 **Tokens** (in the tokens tab) lists what your deck can make. Pick the art you want, or **Random** for a
 different art on each token you make.
@@ -132,7 +139,7 @@ each turn. Combos are kept on this computer, for each deck, and are not part of 
 - **Import…** takes a pasted list (lines like `1 Card Name`, with optional headings Commander, Deck,
   Sideboard) or a `.cod` or `.txt` file. If a name is not in your card database you are shown the
   closest names to pick from.
-- **Export .cod** downloads the deck as a Cockatrice deck file. **Copy as text** gives the list as text
+- **Export .cod** saves the deck as a Cockatrice deck file, where you choose. **Copy as text** gives the list as text
   to paste somewhere else.
 
 **Playing a deck you built.** Nothing more to do: when you join a room, My decks are in the deck list
@@ -192,8 +199,8 @@ people are watching, whether it is **Waiting to start** or **In progress**, and 
    can take a seat after the start (they can still watch). The room stays in the list as
    **In progress**. You can start alone to try things out.
 
-**What watchers see of your hand.** Watchers see your hand, your side panel (log, card, keywords and
-chat box) and the windows you open, with your mouse over them, the cards you drag and the cards you
+**What watchers see of your hand.** Watchers see your hand, your side panel (log, chat and
+card) and the windows you open, with your mouse over them, the cards you drag and the cards you
 enlarge, including a search of your library. It is on from the start. To stop it, untick **Let
 watchers see my hand, side panel and open windows** under **Settings**, **Gameplay**, **Watchers**; it
 takes effect at once and stays off until you tick it again. The log tells the table when a hand is
@@ -309,6 +316,18 @@ Good to know:
   a hand work as they always do.
 - He needs a Rules table.
 
+### J.A.R.V.I.S. and Veronica in the commentary booth
+
+Any Rules table can have two commentators, with or without computer players. J.A.R.V.I.S. calls the big plays, and
+Veronica says what everybody is thinking. The host ticks **J.A.R.V.I.S. and Veronica commentate this game** in the
+waiting room, or during the game under **Settings**, **Display and Sound**, **Commentary**.
+
+- It is written, along the top of the table. Everyone sees the same lines at the same time, watchers too.
+- **They swear.** **Keep it clean** stops that.
+- They only know what the whole table can see. They never give away a hand.
+- Nobody has to wait for them: small plays go unmentioned, and if a lot happens at once they pick the best of it.
+- Each player can turn off **Show what they say** in the same place.
+
 ## Your profile: level, Pizza Rolls and chests
 
 Your level, XP, win streak, Pizza Rolls, challenges, chests and everything you have bought are your
@@ -338,6 +357,18 @@ next game does it. A level that adds a challenge to your board says so there too
 - **Experience receipt:** your XP added up line by line, any win streak, and your Pizza Roll payout.
 - **Match statistics:** damage, spells, creatures, cards, turns and mana. A gold **+XP** tag marks the
   numbers that add to your match score. The other numbers are just for bragging.
+- **Advanced Statistics:** the button under the match statistics opens more than 200 further numbers, in
+  sections: card awards, firsts, combat, mana, luck, and you against each opponent. The ones
+  that stood out pay bonus XP, listed under **Bonus XP** beside your other XP. The
+  desktop app saves them to the group's Google Drive after each game and keeps no copy on your computer
+  once they are there. Without internet they wait and go up later.
+
+XP is for playing. A game that ends before one whole turn gives nothing, nor does one in which you never
+played a card, attacked or used an ability. If a **Fix…** decided it (someone ended the game by hand, you
+took half your own life or more that way and lost, or did it to a computer player and won), you are paid for
+last place and for what you did, with no win, streak or bonus XP, and winning bets only give their stake
+back. Bonus XP asks that you played on about half of your turns; conceding gives none for coming through
+unharmed.
 
 "Mana made" counts mana your cards produced. "Your longest turn" includes the time others spent
 answering during it. A free table has no end and no rules to count with, so it has no results screen.
@@ -360,13 +391,44 @@ answering during it. A free table has no end and no rules to count with, so it h
 ## The casino
 
 The casino stays hidden until you reach **level 10**. The game that gets you there, or your next one if you are
-already past it, drops a **Casino Chip** on your receipt, and from then on **Casino**, the button with the poker chip on the main screen, opens the casino floor: click a game to play it. There is no real money
-in it. Playing alone works with nobody hosting;
+already past it, drops a **Casino Chip** on your receipt, and from then on **Casino**, the button with the poker chip on the main screen, opens the doors to a casino you walk around in.
+
+- Walk with **W A S D** or the up and down arrows, and hold **Shift** to run. Click the picture to look around with
+  the mouse. The left and right arrows turn you too.
+- **Esc** opens the menu, with the way back to the game, the **Games list**, **Settings** and the way out. In the app, **F11** fills
+  the whole screen, anywhere, and brings the window back.
+- Walk up to a machine or a table and press **E** (or click) to play it, and **E** again to leave it. While you
+  play, hold the right mouse button and move the mouse to turn the view round the game.
+- Most tables have two views, such as from your chair and from above: press **V** or the **View** button to change.
+  Each game remembers the one you left it on.
+- Everything is in one big room: the tables stand round the fountain, with the card tables to the left and the board
+  games to the right, and the slots, races, arcade games and TVs line the walls. A sign hangs over every table.
+- Friends who are in the casino on the same game server walk around with you, with their names over their heads
+  and the game they are playing. How someone looks goes by their name, so a friend looks the same each time. With no server you have the place to yourself.
+- You play right there, at the machine or table itself, so anyone who walks up behind you sees your game as
+  you play it. A machine for one can only be watched while somebody is on it; play the same game from the
+  **Games list** in the menu meanwhile.
+- **Open tables:** Blackjack, Roulette, the card tables and the board games have no table to set up first. Walk up, press **E**
+  and you are in a chair; a friend who walks up sits down beside you, and everyone leaves when they like.
+- At Battleship, Tic-Tac-Toe, Air Hockey, Billiards and the Marble Race you open a table instead, and a friend who
+  walks up is offered **Join**.
+- **Games list**, in the menu, shows every game on one board instead: click one to play it. The casino then
+  opens that way until you press **Walk the floor**. A computer that cannot draw the 3D floor always gets
+  the board.
+- **The two TVs**, one on the left wall and one on the right, each play a YouTube video of their own that everyone in the casino on your game server sees and hears, so two groups can watch two things. Walk
+  up, press **E**, type what you are looking for and click a video, or paste a YouTube link. In a web browser only
+  a link works. Anyone can change it or turn it off. A TV gets louder as you come closer, and between the two
+  you hear both. The casino's music makes way for them. **Your volume for this TV** changes that one, for you only. Some videos may not be played outside YouTube: pick another.
+- **The jukebox** beside the exit turns the casino's music off, or up and down, for you only. Its slider is
+  the music volume of **Settings** > **Display and sound**: move one and the other moves too.
+
+There is no real money in it. Playing alone works with nobody hosting;
 playing with friends needs your game server. Beside each game played
 with Pizza Rolls are your own stats: how often you have played, and the rolls spent and gained.
 
 - **Plinko:** pick a bet and drop a ball down the pegs. It falls and bounces like a real one, and the
-  slot it lands in multiplies your bet.
+  slot it lands in multiplies your bet. Choose 1, 5, 10 or 25 balls a press, and press **Drop** as often
+  as you like, even while others are still falling; each ball costs one bet.
 - **Scratch cards:** you cannot buy them. From level 10, finishing a game of Magic can drop some: one
   for winning and one more for every 30 points of match score, up to six. They come in thirty
   rarities, and the rarer the card the more Pizza Rolls it pays. Drag across the card to scratch it;
@@ -380,11 +442,32 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 - **Marble Race:** type how many marbles race (from 2 to as many as you like), the number of the
   marble you think will win, how much to bet (any amount you have, or **All in**)
   and how long the course is (about 15, 30 or 60 seconds). Only one marble wins, so the more there are
-  the more it pays. Past 3,000 marbles each one you see stands for a pack. Every course is new, mixed from 80 kinds of
-  obstacle: windmills, cannons, buzzsaws, trapdoors, flippers, slime, moon gravity and many more. Leaving during a race loses
+  the more it pays. Past 3,000 marbles each one you see stands for a pack. Every course is new, mixed from more than 1,000
+  obstacles: windmills, cannons, buzzsaws, trapdoors, half pipes, ski jumps, slime, moon gravity and many more.
+  The marbles are heavy glass: they roll, pick up speed and shoot off curved ramps. In every race the
+  whole field has to get through **the Tumblers**, big turning circles with gaps in them, and **the Big
+  Squeeze**, one giant funnel with a single way out.
+  Now and then the course forks left and right, and one side may hide a pad that shoots a marble down
+  ahead. Leaving during a race loses
   your bet.
   With **With friends**, up to four of you race on your game server: anyone can change the marbles or
   the length, each backs a marble and bet of their own, and it starts when all press **Ready**.
+  The race fills the window; **Show the controls** puts it back in its place.
+- **Gravy Downs:** horse races on the big screen on the right-hand wall. Pick one of eight horses and a bet (a button, or
+  your own amount up to 1,000 typed in the box), and press
+  **And they're off!** The favourite pays 3.8 times your bet, the outsider 30.7 times. Everyone near the screen sees
+  the race. One player bets at a time.
+- **Roulette:** pick a chip and click the table to bet, on as many places as you like; right-click takes a chip
+  back. Click the line between two numbers to bet on both, or the corner where four meet to bet on all four.
+  A single number pays 35 to 1, two numbers 17 to 1, four numbers 8 to 1, a dozen or a column 2 to 1, and red, black, odd, even, low and high 1 to
+  1. The wheel has one zero. Up to six can stand at the table in the casino, and everyone plays the same ball:
+  when one of you presses **Spin**, the others have eight seconds for their last bets.
+- **Video Poker:** bet and get five cards. Click the ones to keep, then **Draw** changes the others once. A pair
+  of jacks or better gives your bet back, and a royal flush pays 800 times the bet.
+- **Claw Machine:** steer the claw over a capsule with **W A S D** or the arrow keys and press **Space**. Each
+  capsule holds a cosmetic from the Store, and the panel says which one is under the claw. A grab costs 50
+  Pizza Rolls, and the claw nearly always lets go on the way: even a good grab wins only 1 time in 100, and
+  down to 1 in 750 for the rarest. What you win goes to your **Inventory**.
 - **Tic-Tac-Toe:** play the computer (easy, or one that never loses), take turns on one screen, or
   open a table and play a friend on your game server. A win pays 10 Pizza Rolls
   against the easy computer and 50 against the other one or a friend. The other one never loses, so
@@ -400,6 +483,7 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 - **Battleship:** hide five ships, then take turns firing. To place them, click a ship
   in the tray, move it over the sea, left click to set it down and right click to rotate it. Play the computer (beating easy pays 25
   Pizza Rolls, medium 50, hard 100, or switch to just for fun) or a friend on your game server.
+  Under the enemy sea, a list shows which of their ships you have sunk and which are still afloat.
 - **Air Hockey:** drag your mallet; first to seven goals wins. Play the computer (25, 50 or 100 for a
   win, or just for fun) or a friend.
   In both games against a friend, whoever opens the table names a wager (0 for fun), both press
@@ -412,15 +496,112 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
   strength and click. After a foul the other side puts the cue ball where they like. Sink your own
   group, then the black.
 
-### Slot machine
+### The arcade games
+
+A round costs 30 Pizza Rolls, a race 60. Every game has four goals, shown before you start: **Bronze** gives
+back what you paid, **Silver** pays twice that and **Gold** four times. **Platinum** is hard to reach: it pays what Gold
+does and puts a chest in your Inventory that can hold an item of any theme. After a chest, that game gives no other for
+6 hours: Platinum still pays its Pizza Rolls, and the machine shows the time left. Other games are not held up. Your best score is kept. How to play is on the
+machine. You play alone, against the computer in the races, and anyone who walks up sees your game.
+
+- **Redline Harbor** (cars), **Canyon Howl** (motorbikes) and **Crust Cup** (karts): three laps against seven rivals.
+  Steer with **A** and **D**, brake with **S**. **Space** is nitro, or in the karts uses what you found in a box.
+  Fourth place wins Bronze, second Silver and first Gold. Win by a wide margin, 10 to 15 metres, for Platinum.
+- **Lantern Lagoon:** fish from a rowboat by night. **A** and **D** row, the mouse lowers the lamp. Two or three fish
+  hauled up together are worth much more. Mind the jellyfish and the eels.
+- **Buzzer Beater:** basketball against the clock. Hold the mouse button to wind up and let go to shoot.
+- **Hail Mary Heat:** throw footballs through the rings, some of which move.
+- **Lucky Lane:** roll nine balls up the ramp into the rings.
+- **Dragon's Hoard:** a coin pusher. Drop 25 coins and push the pile over the front.
+- **Goblin Bonk:** hit the goblins as they pop up, but not the cook.
+- **Mana Halo:** stop the racing light on the great lamp.
+- **Ogre's Bell:** the power fills and drains beside the tower; strike when there is plenty of it. A little luck comes into it.
+- **Dragon Barrow:** shoot the draugr with the mouse, reload with **Space**, and shout with **W** when you have earned it.
+- **Step Riot:** press the arrows to the beat.
+- **Tilt Tower:** drop each floor squarely on the last.
+- **Raccoon Rush:** cross the roads and rivers.
+- **Star Skirmish:** fly, dodge and shoot down the waves.
+
+### Card tables
+
+- **Poker:** Texas Hold'em, Omaha, Seven-Card Stud and Five-Card Draw each have a table of their own, for up to six. Buy
+  chips with 100 to 5,000 Pizza Rolls to sit down. The blinds are 5 and 10 (at Stud, everyone puts in a small ante). When you
+  get up, the chips in front of you turn back into Pizza Rolls; getting up during a hand gives up what you have
+  already bet. Hands follow each other for as long as somebody plays.
+- **Uno** and **Phase 10** are just for fun: no buy-in, nothing to win. At Uno, the name of whoever is to play glows, with an arrow above it.
+- **Phase 10** can be played as the classic game, or as **Masters** (make the phases in any order, and hold a card back),
+  **Flip** (cards with two sides) or **Twist** (a board of bonus phases). Choose how many phases you play to as well: 10, 20, 30, 40 or 50.
+
+### Board games
+
+**Monopoly**, **Chess**, **Checkers**, **Chinese Checkers**, **Connect 4**, **Go**, **Othello**, **Backgammon**,
+**Dominoes**, **Yahtzee**, **Trouble**, **Candyland**, **Jenga**, **Break the Ice**, **Operation**, **Hungry Hungry
+Hippos**, **I Spy**, **Mancala**, **Cornerstones**, **Mystery Guest**, **The Gizmo**, **Spellwright**,
+**The Quizzard’s Tower**, **Steamways**, **Fortune’s Road** and
+**Hearth & Harbour**. They are free and pay nothing.
+
+- Sit down, wait for your friends, and press **Start**. Nobody around? Press **+** beside **Computer players** to add one. You only
+  get computer players if you ask for them.
+- **Coming late is fine:** whoever walks up during a game takes over a free chair or one the computer plays. If you
+  leave, your chair stays free for the next one, and the others can let the computer play it.
+- **How to play** at each table gives its rules in a few lines. Some tables have choices before you start, such as the
+  size of the Go board.
+- While others wait for you there is a clock on your turn; when it runs out, a move is made for you.
+- **Monopoly** is the full game for 2 to 8: streets, stations, auctions, houses and hotels, mortgages, jail, both decks of cards and
+  trading. Click a property on the board to read its deed.
+- **Jenga** and **Operation** want a steady hand: hold the left mouse button and move slowly. At Jenga, hold the right
+  button to look all the way round the tower, and use the wheel to come closer.
+- **I Spy** has five books of ten pages: Toy Chest, Wizard's Study, Night Market, Under the Sea and Haunted Attic.
+  Everyone at the table searches the same picture.
+- **Mancala** has three sets of rules to choose from: Kalah, Oware and Avalanche.
+- **Cornerstones:** lay your stones so that they touch only at the corners. Turn a stone with **R** and flip it with **F**.
+  Its add-ons are buried gems, ruins, and one leap for each player.
+- **Mystery Guest:** ask questions to find out which guest the other holds, a friend or the computer. Pick a question from the
+  list or type your own. There are three guest lists: a masked ball, lagoon monsters and robots.
+- **Spellwright:** lay crossing words. Click the square where your word starts, click it again to go down instead of across,
+  then click your tiles. The button says what the word is worth. With the spells add-on everyone has three spells, each once.
+- **The Quizzard’s Tower:** answer questions to climb. Pick a subject and how hard it may be: a harder question takes you
+  further up, or further down if you are wrong. There are packs on Magic, Skyrim, the NBA and food.
+- **Hearth & Harbour:** settle the isles with houses, cities and roads, and trade for what you lack. Pick what to build below
+  the board, then click one of the lights. Your cards lie on the right, and the sheet on the left says what everything costs.
+  There are four maps, three of them with ships, and up to six can play. **Cities and raiders** adds guards, progress cards
+  and a fleet that comes to burn a city. **Harbour life** adds fish and a harbourmaster. You can switch both on.
+- **Steamways:** lay track from city to city and join the two ends of your tickets. Take carriages from the cards on the
+  right, and click a track to see what it costs. There are four maps: the league’s cities, Europe, the Skyrim holds and five
+  realms of magic. Stations and passengers are add-ons.
+- **Fortune’s Road:** spin the wheel, drive, and see what becomes of you. There are three lives to lead: in town, in a realm
+  of magic and in the basketball league. Pets, fame and secret goals are add-ons.
+- **The Gizmo** shouts for one of its parts: click that part, or press its number, before its lamps go out. Hand it
+  round, play all at once, or play back its tune. Two add-ons bring more parts. You can play it on your own.
+
+### Slot machines
+
+There are two machines, each standing in the casino under the **Slots** sign.
+
+#### Pizza Roll Slots
 
 - Pick a bet of 10, 25, 50 or 100 and press **Spin**. There are no free spins.
 - Three alike pay the most, three pizza rolls most of all (250 times your bet). Any two alike give your
-  bet back. The screen shows the whole pay table.
+  bet back. What everything pays is beside the buttons (**How it pays** hides
+  it) and on the front of the machine.
 - Over many spins you get back a bit less than you put in, so games stay the best way to earn.
 - Three in a row plays a jingle and the machine spits out pizza rolls. Its sounds follow the card
   sounds volume in **Settings**.
 - The spin is decided and saved as soon as you press it; closing the app does not undo it.
+
+#### Ogre Stomp
+
+- Five reels, three rows. Pick a bet of 10, 25, 50 or 100 and press **Stomp!** A symbol pays when it
+  is on three or more reels in a row from the left, once for every way it lines up. The screen shows
+  the pay table.
+- Six golden anvils at once spin the wheel. It gives a jackpot (Mini, Minor, Major or Grand: 5, 20, 80
+  or 500 times your bet) or six free spins:
+  - **Fort:** anvils build huts, towers and castles. Afterwards the ogre stomps each one and you get
+    what was hidden under it.
+  - **Rockfall:** boulders fall on the reels and count as any symbol.
+  - **Forge:** every anvil pays at once.
+- **Skip ahead** hurries through a bonus. The whole round is decided and saved as soon as you press
+  **Stomp!**, so you lose nothing by skipping or leaving.
 
 ### Blackjack
 
@@ -430,8 +611,8 @@ with Pizza Rolls are your own stats: how often you have played, and the rolls sp
 - A win pays your bet, an ace with a ten dealt pays one and a half times, a tie gives the bet back.
 - The dealer stands on 17. There is no splitting or insurance yet.
 - A hand you leave half played is still there when you come back.
-- **With friends:** up to four sit at one table against the same dealer. One of you presses **With
-  friends** and opens a table, the others sit down at it, and everyone presses **Bet**. You play your
+- **The table is open:** up to four play the same dealer. You start as soon as you sit down, and a friend can sit
+  down beside you at any time; then everyone presses **Bet** and you play your
   hands in turn. Whoever has not bet after 30 seconds sits that hand out, and whoever takes more than
   45 seconds to move stands. Getting up in the middle of a hand loses the bet.
 
@@ -467,6 +648,9 @@ nobody hosting.
 - **Start:** 7 cards each, a random first player, and the starting life chosen in the waiting room.
 - **Mulligan:** the button above your hand. You draw 7 new cards, then drag as many cards as you have
   mulligans onto your library to put them on the bottom.
+- **Turn number:** the bar at the bottom right counts turns of the whole table: **Turn 2** begins when
+  everyone has had one turn. Hold the mouse over it to see the number of turns for everybody, which is
+  what the log counts.
 - **Turns:** the active player clicks the phase names or **Next**, and **Pass turn** to finish. The next
   player's cards untap and they draw, unless that was turned off in the settings.
 - **Play a card:** drag it from your hand to the battlefield, or double-click it.
@@ -495,13 +679,22 @@ nobody hosting.
   **Hide** or shuffle. The banner that says what you are revealing has **Hide**, which ends the reveal for
   everyone, and **✕**, which only closes the banner for you. An opponent's revealed cards sit beside their
   battlefield.
-- **Log:** long lists of revealed or milled cards end with "and N more". If you pass the turn for a
+- **Log:** long lists of revealed or milled cards end with "and N more". Putting a card of your library
+  somewhere else in it says that you rearrange your library, and closing a search without shuffling says so
+  too; neither names a card. If you pass the turn for a
   disconnected player, the log says so.
 - **Undo** takes back your last action, only while nobody else has done anything since. It can't undo the
   start, a shuffle, a mulligan, a draw, looking at or searching your library, a mill, a reveal, or a pass
   or phase change that drew you a card. Those would take back something another player has already seen, or roll the dice again.
-- Point at any card to see it large: just the card, with nothing written under it. The **Card** tab on the right shows the card you last pointed at or clicked, with its
-  full text.
+- Point at any card to see it large. Beside it, a small box for each keyword on that card (flying, ward,
+  scry and so on) says what it means: first the card's own keywords, then those its text only mentions, such as one
+  it gives to another creature. In a rules game there is also a box for a keyword something else gave the card. A
+  keyword your group invented is explained too, if one of your cards explains it in brackets. Untick **Explain the
+  card's keywords beside it** in **Settings**, **Board**, to do without the boxes. The deck editor's card panel has
+  them under the card.
+- In a rules game the large copy of a permanent also says, in its lower corner, its power and toughness now
+  when they are not the printed ones, the damage on it and its counters.
+- The **Card** tab on the right shows the card you last pointed at or clicked, with its full text.
 
 **Finding your way around the table**
 
@@ -512,7 +705,7 @@ nobody hosting.
 - Battlefields are sorted into rows: creatures in front, other permanents, lands at the back. Identical
   cards share one **pile** with a number (**×3**); click the number to spread them out, Shift-click the
   pile to tap or untap all of them, or right-click for **Tap all**. Hold the pointer over the number for a
-  reminder. To break one pile up, right-click it and choose **Split into single cards**. Copies with
+  reminder. To break one pile up, right-click it and choose **Split into single cards**. How you split or stack your own cards is what the other players and watchers see too. Copies with
   the same counters that are tapped alike can be stacked by hand: right-click one and choose **Stack all
   identical copies**. Tokens of one name share a pile whatever their art. To never have piles, untick **Stack identical cards into one pile** under **Settings**, **Gameplay**.
 - **Several cards at once:** hold **Ctrl** and click each card (a click on a pile takes all of it). Then
@@ -527,10 +720,9 @@ nobody hosting.
 - A card with no picture is drawn as a card: a frame in its colour, its name and cost, its type, its
   text and its power and toughness. A card that is not in your card database says so quietly
   ("Not in your card database").
-- **Keywords:** the **Card** tab lists the shown card's keywords; click one to read what it means. The
-  **Keywords** tab has them all, with a search box. Drag the bar under the card art to make the art
-  bigger or smaller (double-click it to reset), and drag the panel's left edge for a wider panel.
-- The right side of the screen has tabs: **Log**, **Chat** (where you type; `/whisper` opens a box to send one player a private message, which is all a watcher can send), **Card**, **Keywords** and **Mana** (a rules game
+- **The Card tab:** drag the bar under the card art to make the art bigger or smaller (double-click it to
+  reset), and drag the panel's left edge for a wider panel.
+- The right side of the screen has tabs: **Log**, **Chat** (where you type; `/whisper` opens a box to send one player a private message, which is all a watcher can send), **Card** and **Mana** (a rules game
   has no **Mana** tab: the game works out your mana itself). The turn bar sits under them. The **▸** button
   folds the side panel away; the turn bar (in a rules game, the dock and the stack) then floats in the
   bottom right corner, and **◂ Log** brings the panel back.
@@ -548,7 +740,10 @@ nobody hosting.
 - There is quiet music on the home screen and in the deck editor, and a lighter tune while you wait
   in a room for the game to start. In a game it plays one of eight songs,
   and everyone in the room hears the same one, watchers too (a game against the computer picks its own
-  at random). It starts calm and grows more dramatic when there are attacks, big hits or lots of cards heading to graveyards and exile, then settles again. A heartbeat
+  at random). It starts calm and grows more dramatic as cards hit the table and there are attacks,
+  hits and cards heading to graveyards and exile, then settles again over about one round of the table.
+  It stays tense once a player is down to half the starting life or the game reaches its seventh turn,
+  and stays in battle once a player is down to a quarter. A heartbeat
   joins at 5 life or less (or when poison or commander damage is nearly fatal), and at 0 or less, while
   you are still in the game, the music turns heavenly. If you are watching, you hear what the player you
   are watching hears. It may start only after your first click. **Music** in **Settings** > **Display and Sound** has its own volume and
@@ -559,9 +754,15 @@ nobody hosting.
 
 ## What can I cast?
 
-Under your life total, **Mana** shows how much you can spend now: what your untapped cards can make,
-plus any mana already floating, with the colours beside it. A card that makes either of two colours
-is counted under both. A **+** means some card may make more than the number says.
+Under your life total, **Can make** shows how much mana your untapped cards can still make, with the
+colours beside it. A card that makes either of two colours is counted under both. A **+** means some
+card may make more than the number says.
+
+In a rules game, **Floating** stands above it: the mana you have already made and can spend right now,
+with how much of each colour. The two are never added together: tap a land, and its mana moves from
+**Can make** to **Floating**. Floating mana you do not spend is lost when the step or phase ends, unless
+a card says otherwise. Point at it to see whether some of it is snow mana or can only be spent on
+certain things. An opponent's floating mana shows beside their name while they have any.
 
 Cards in your hand (and your commander) are marked using your **untapped** cards:
 
@@ -641,11 +842,52 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   **Attack with 2**, **No blocks**, **Done** and so on. **Space** (or **Enter**) presses it.
   When a card offers to play another card for free, the big button does nothing: click **Yes** or **No**
   (or press **1** or **2**), so that you cannot turn it down by accident.
-- Under it: **Pass to end of turn** keeps passing for you until the turn ends; **Pass until your
-  turn** keeps passing until your next turn begins; **Pass until something happens** keeps passing until
-  something changes (press the button again to stop). The first two still stop if an opponent casts
-  something. **Cancel** appears while you
+- Under it are three buttons that pass for you, past all your stops:
+  - **Pass to end of turn** means "I am done for this turn". On your own turn it goes to the next
+    player without asking you to attack (unless one of your creatures has to). On someone else's turn it
+    passes the rest of that turn.
+  - **Pass until your turn** does the same until your next turn begins.
+  - **Pass until something happens** passes until an opponent casts or activates something, one of your
+    own abilities triggers, you are attacked, the game asks you something (such as whether you attack), or
+    your turn begins. Then it is over. Steps, draws and lands do not count.
+
+  The first two wait when an opponent casts or activates something, when you or a planeswalker of yours
+  is attacked, and when the game asks you something only you can answer (blocks, a target, a discard). Pass or
+  answer, and they go on by themselves. The dock says what stopped them, such as "Stopped: Bob cast a
+  spell". While one is on, a single button takes the place of the three: press it (or **N**) to stop
+  passing. What you turned off under **Stops…** (opponents' spells, being attacked) does not hold up the
+  first two either.
+- **Cancel** appears while you
   are casting something and takes it back. **Undo** is lit while you can take back your last action.
+- **Infinite loop detected** pops up when you have played the same loop three times by hand. The order within
+  a round may differ, as long as you do the same things and each round changes the same. Triggers may be left waiting
+  on the stack: they resolve first, then the loop is repeated. Type how many
+  times to repeat it, and the others are shown the loop and what it does each time. You can go up to
+  9,007,199,254,740,991 for loops that change life, counters or damage. Loops that make tokens go up to
+  the same number of tokens, and loops that make mana up to 1,000 mana. A loop that draws or mills goes up to
+  as many times as the library has cards for, and one that leaves something for later each time ("at the beginning of the next
+  end step") up to about 500 times. Where every round has to be played it can take a while: **Fix…** or **Undo** ends it. You can keep playing with the pop-up open;
+  **Not now** shrinks it to the **Repeat this loop…** button. When everyone
+  chooses **Let it run**, the game plays it that many times. If anyone chooses **Respond now**, nothing is
+  repeated: the loop goes on only until that player can act. They can also type a number and choose
+  **Respond after that**: the loop runs that many times, and then they can act. If several players want to
+  respond, the earliest one decides; those who typed the same number each get their chance. It stops early when a player is out or something comes
+  out differently. **Undo** takes the whole of it back, unless hidden cards were shown or somebody chose **Respond now** or **Respond after that**. The **×** puts the
+  offer away for the turn. Loops with dice, shuffling or extra turns are not offered.
+- **A token with a gold ×2B on it** stands for that many tokens; point at it for the exact number. They attack
+  together. Blocking, tapping, sacrificing or targeting takes just one of them. To attack with only some,
+  right-click it and choose **Take some out of the stack…** first. An ability that should trigger for each
+  of them does, however many there are.
+- **A trigger with a gold ×2B on it** stands for that many triggers. When everyone passes, all of them resolve. A
+  question is asked once and holds for all of them. If it needs a target you can choose several, and they share the
+  triggers evenly. To do something before all of them have resolved, right-click it and choose
+  **Split it, to act on the way…** first: the part you split off resolves first. Countering or copying takes just one. Where each trigger has to be played by
+  itself, for example with a coin flip, the game plays up to 10,000 and then tells you in the log how many are left: pass to
+  go on, or fix the rest by hand.
+- **A loop that never ends** and that nobody can lose to makes the game a draw. Everyone is asked: **Agree to a
+  draw**, or **I can stop it now**. If you can stop it, for example by sacrificing one of its cards, you can also type how
+  often it is repeated first and choose **I stop it after that**. One player who can stop it is enough to play on. They
+  get a chance to act each time it comes round. If the loop is still going after three more rounds, everyone is asked again.
 - **Fix…**, **Stops…** and **More** (dice, coin, Concede) are in the last row. The **?** shows the keys.
 - Cards you can play glow green. Click one to play it: a land, a spell, an ability. A card with several
   choices opens a small menu at the card. Lands on your battlefield glow when they can make mana: click
@@ -656,10 +898,11 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   Press **Pay** to let it tap them. Or click lands yourself: each click taps one and its mana floats; a
   click on the land you tapped last takes that tap back. **Pay from my pool** pays with exactly the mana
   that is floating. **Cancel** takes the spell back.
-- **Choosing from your library** or another pile (a search, a graveyard, a hand you are shown): the
-  question shows the cards as pictures, by type and then name, never in the order they lie. Click the
-  ones you want, or press their number, and type in the box above to find a card. A card you cannot
-  choose is faded.
+- **A card from outside the game** (a "wish", or **learn**): the question lets you search all the cards on
+  your computer that the effect allows, in the same way as the deck editor's search box. Click one and press
+  the big button. By our house rule it may also be a card outside your commander's colours, or one with the
+  same name as a card in your deck. Cards outside your commander's colours are left out until you tick the
+  box under the pictures. To take nothing, press **Choose none**.
 - **Questions** (keeping your hand, targets, attackers, blockers, paying, choices) appear in a box in
   the middle of the board. Drag its title to move it off cards you want to click. To see more of the
   table through it, lower **Pop-up opacity** under **Settings**, **Board**, **Pop-ups**. Point at a card's
@@ -672,6 +915,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   their name in the dock) first: the creatures you click next attack that player. Then press the big
   button.
 - **Blocking.** Click one of your creatures, then the attacker it blocks. Then press the big button.
+  Each attacker shows its power and toughness with everything that changes them, and the box adds up the
+  damage you take from the attackers you have not blocked.
 - **Vehicles.** Click the Vehicle and choose **Crew**. The game asks which of your untapped creatures to
   tap: each name shows its power, and the dock adds them up as you pick. Creatures that came in this
   turn may crew. The Vehicle is a creature until the end of the turn. When you can crew one, the game
@@ -701,8 +946,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 | --- | --- |
 | **Space** or **Enter** | Presses the big button |
 | **Esc** | Backs out: closes what is open, lets go of a blocker, cancels the spell you are casting |
-| **E** | Pass to end of turn |
-| **N** | Pass until something happens; again to stop passing |
+| **E** | Pass to end of turn, without attacking |
+| **N** | Pass until something happens; while the game passes for you, stop passing |
 | **B** | While choosing attackers: attack with everything |
 | **1** to **9** | Picks the answer with that number |
 | **Z** or **U** | Undo, while Undo is offered |
@@ -716,8 +961,12 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   buttons in the box, such as Draw a card or Create a token…), then press **Done**. The rest of the card
   carries on. If a card resolves and nothing on the table changed, the log says so ("… changes nothing as
   it resolves"): if it should have done something, put it right with **Fix…**.
-- When the game lets you see cards of your library (a search, or a look you asked for), they appear in a
-  panel along the bottom of the table. **Done** hides it; it comes back when the cards change.
+- **Searching your library.** When a card has you search, the question shows the cards you may take as
+  pictures, in alphabetical order. Type in the box to narrow them down, click the ones you want (or press
+  **1** to **9** for the first nine), then press **Confirm**. Tick **Also show the cards you cannot choose** to
+  see the rest of your library. Cards you look at from the top stay in the order they lie in.
+- When you ask to see cards of your library yourself, they appear in a panel along the bottom of the table.
+  **Done** hides it; it comes back when the cards change.
 - The log says which card did it: "Test Murder destroys Test Bear", "Test Bear gets two +1/+1 counters
   from Test Boon", and who crewed a Vehicle with which creatures. A free table has no rules, so there the
   log says only what each player did.
@@ -732,7 +981,21 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
   red note over the top of your hand says why. **Do it anyway** (when it is offered) does it anyway
   (everyone sees that in the log); **Fix by hand…** opens the fix window. The note goes away by itself
   after your next action that works, or with **Esc**.
-- **The monarch, the city's blessing and emblems** show next to a player's name; hold the pointer over
+- **Speed** ("Start your engines!") shows next to a player's name and goes up by itself. To set it by
+  hand, use *Set a player's speed* in the fix panel.
+- **Day and night**: once a card makes it day or night, the word stands next to the turn number, and the
+  game changes it by itself: after a turn in which its player cast no spell it becomes night, after one
+  with two spells or more it becomes day. Werewolves turn over with it. To set it by hand, use *Make it
+  day or night* in the fix panel.
+- **Mutate:** cast the card and choose its mutate cost, then the creature it joins; as it resolves you are
+  asked whether it goes on top. The two are one creature from then on. A label on it names the cards
+  underneath, and the enlarged card shows their text too. When it dies or goes to your library you
+  say in which order the cards lie there. To put it right, right-click the creature:
+  *Merge with…* or *Take the merged cards apart*.
+- **Dungeons and the initiative** show next to a player's name: the room they are in (hold the pointer over
+  it to read what it did and where it leads), the dungeons they have completed, and who has the initiative.
+  Where a dungeon parts, you are asked which way to go. To put any of it right, right-click the player.
+- **The monarch, the city's blessing, an enduring story and emblems** show next to a player's name; hold the pointer over
   one to read what it does. The game keeps track of them by itself: the monarch draws a card at the end
   of their turn, and a creature that deals combat damage to the monarch makes its controller the
   monarch. To give or take one by hand, right-click the player.
@@ -757,7 +1020,8 @@ plays with the rules engine" in the waiting room. With **Free table** you get th
 - When a card says players can't do something (gain life, draw, cast a kind of spell, play a land), the game
   does not offer it and says which card stops it. **Fix…** is never stopped by such a card.
 - **Undo** appears while you can take back your last action: only until someone else acts, and never after
-  a draw, a shuffle, a reveal or a mulligan. A fix that drew, shuffled or showed cards cannot be undone
+  a draw, a shuffle, a reveal, a mulligan, or anything that lets somebody look at a hidden card, such as
+  taking a face-down creature. A fix that drew, shuffled or showed cards cannot be undone
   either.
 - **Concede** (under **More**) leaves the game: you lose and the others play on. Your cards leave the game with you.
 - If a player disconnects and the game waits for them, **Answer for …** gives their usual answer so the
@@ -805,6 +1069,13 @@ you send the file yourself. The app keeps the newest 200. The free table has no 
   what you can do at instant speed, and cards that reward something beside the cards that supply it.
   Under **Odds**, lands that enter tapped, and your average mana and creature power by turn. These
   are estimates read from card text and sample games.
+- **Evil score:** how annoying a deck is to play against, from 0.00 to 100.00, only for fun. **Deck
+  Analytics**, **Evil score** shows it with the worst offenders, and each card's own score, 0.00 to 10.00, stands
+  under its picture in the deck editor. It is an estimate from the card text; for well-known cards it also
+  counts how much players everywhere mind them. A commander counts more than other cards. You also
+  see it on each deck you can choose in the waiting room. The others see yours only if you tick **Show my
+  deck's evil score to everyone in the waiting room** under **Settings**, **Gameplay**. A computer player's
+  score is always shown to everyone.
 - **Casting odds:** in the deck editor, **Deck Analytics**, **Odds** shows the chance of being able
   to cast your commander by each turn, and the cards you are least likely to cast on time. It
   counts lands only, not mana rocks or creatures.
@@ -820,12 +1091,17 @@ The gear button (**Settings**) has three tabs:
   - **Card size:** a slider that makes the cards on the table, in your hand and in the enlarged copy
     bigger or smaller together. **Fit the window** lets the size follow the size of your window again.
     A crowded battlefield still makes its cards smaller to fit.
-  - **Enlarged card:** turn the large copy of the card under the pointer on or off.
+  - **Enlarged card:** turn the large copy of the card under the pointer on or off, and the boxes beside it
+    that explain the card's keywords.
   - **Animations:** **Full** (cards slide, turn, arrive and fade away as they leave), **Minimal** (only
     tapping, untapping and highlights move) or **Off**. If your computer is set to reduce motion, it
     starts at Off. The app remembers your choice.
   - **Layout:** fold the side panel away, and **Reset layout**.
-  - **Playmat:** pick a built-in mat or use your own picture.
+  - **Playmat:** pick a built-in mat or use your own picture. It can be a moving one: a GIF or an
+    animated WebP of up to 4 MB, no more than 1080 pixels wide or tall. A still picture can be any
+    size up to 20 MB, because it is shrunk for you; a moving one is sent to the others as it is, so it
+    may take a few seconds to show up for them. With **Motion** set to **Minimal** or **Off** you see
+    one still frame.
 - **Display and Sound:** **Fill the screen** (press Esc to come back), the volumes, and your own sound
   files. The sounds include **Your turn starts** and, in a rules game, a softer chime for **The table
   needs you on another turn** (when the game waits on you during someone else's turn).
@@ -833,6 +1109,15 @@ The gear button (**Settings**) has three tabs:
 - **Ring a bell:** the 🔔 on another player's name plate chimes for them and flashes their plate, to get
   their attention. A message says who rang. You can ring once every five seconds. Watchers cannot ring.
   A rude, mean or evil computer player rings yours over and over, and the notice says which one and why (you are slow, or you insulted it). Ring a computer player's bell and it answers in the chat; turning **Bot chat** off stops it.
+- **Ping a card:** right-click any card on the battlefield, yours or anyone's, and choose **Ping this
+  card**. It chimes and flashes on everyone's screen for a few seconds and the log says which card it was.
+- **Time taken:** beside each name, ⏱ counts how long the game has been waiting on that player: at the
+  free table during their turn, in a rules game whenever they have something to decide. It stops while
+  nobody is connected.
+- **The monarch (free table):** the small crown beside a name makes that player the monarch, and takes
+  the crown from whoever had it. Click the lit crown to take it off. Each takes two
+  clicks, so that a stray one does nothing: the first asks **Sure?**. Everyone sees the crowning, and a
+  stolen crown flies to its new owner. The free table does not draw the monarch's card for you.
 - **Big plays:** when someone else puts a card onto the battlefield (or, in a rules game, casts a
   spell), it is shown large for a moment. Lands, tokens and face-down cards are left out. Turn it off
   under **Settings, Display and Sound, Big plays**.
@@ -852,7 +1137,7 @@ Drag the borders between panels to resize them. Opponents' hands show as card ba
 **Attack** tells an opponent you are attacking them.
 Command Tower and similar cards count your commander's colours. A token you send to exile plays the exile
 sound. Your playmat picture is held by the host only while someone in the room is connected: your app
-sends it again each time you join. Each room may hold about 1.4 MB of playmat pictures.
+sends it again each time you join. Each room may hold about 22 MB of playmat pictures.
 
 ## Known issues
 
@@ -909,33 +1194,54 @@ says so if that folder has no `index.html`. Files whose names start with a dot, 
 that folder, are not served.
 
 Two limits have no setting here yet: the 5 minutes for a one-player game, and how much of the 64 MB
-allowance for playmat pictures one room may use (about 1.4 MB).
+allowance for playmat pictures one room may use (about 22 MB).
 
 An unexpected error is written in the window and the program keeps running, so games are not lost. If a
 game then misbehaves, close the window and start again.
 
-## Wagers on your games
+## The Bookie Zone: betting on your games
 
-Once the **Sportsbook** has dropped (your first finished game from level 1), in an online game a **Wagers** icon sits at the left of the waiting room. Click it to open the
-**Sportsbook**, and click it again to put it away; it stays the way you left it. Bet your own Pizza Rolls
-before the game starts; nobody else's are touched. People watching the game can bet too, if they join
-to watch before it starts and have the Sportsbook themselves. A winning bet also earns XP, a tenth of
-the Pizza Rolls it pays, so watching can level you up too.
+Your first finished game from level 1 unlocks the **Sportsbook**. From then on you can bet Pizza Rolls in the
+**Bookie Zone**, a den run by a goblin with too many teeth. In an online game it opens by itself once
+everyone has a deck and is ready. You have **two minutes**; the game starts sooner when everyone has
+locked in. The host can switch the zone off in the room's **Game settings**.
 
-1. Type how many Pizza Rolls to stake: any amount you have, or **All in** for the lot.
-2. Click any outcome. You can place as many as 20 bets, of as many kinds as you like.
-3. Take any bet back with **✕** and place another, as often as you like, until the game starts.
-4. When the game starts, your bets are locked. Leaving a game before it is decided loses them.
+1. Click any outcome to put it on your **bet slip**. You can bet on anyone at the table, also against
+   yourself. The box at the top searches every bet.
+2. Choose **Parlay** or **Singles**. Singles are separate bets. A parlay puts 2 to 10 picks on one stake:
+   all of them must come in, and the pay multiplies, with no top limit. Once you
+   have a pick, the bets it already settles turn gray: with exactly 24 life, every range of that player's life;
+   with 10 to 19 tokens, "made 20 or more". Picks that only go together, such as many spells and many in
+   one turn, can share a parlay and pay a little less. Singles have no such limit.
+3. Type a stake, or use **+25**, **+100** or **All in**, and place it. You can have 20 bets on a game.
+   **✕** takes one back until you lock in or the time runs out.
+4. Press **Lock in my bets**. **Change my mind** undoes that while there is still time.
 
-- **The match:** who wins, who ends with the most life, how many rounds and how long it takes.
-- **Players:** a player's life at the end (a range or the exact number) and how many cards they draw.
-- **Battle stats** (rules tables only): spells, lands, damage, biggest hit, attacks, creatures lost,
-  tokens and life gained.
+**Play without betting** skips it all, and a knight has something to say about that. Bets you had already
+placed come back, and the others see that you refused to gamble. **Back to room** takes everyone back to
+the waiting room and gives back every bet. Once the game has started bets are locked, and leaving a game
+before it is decided loses them. People watching can bet too, if they join before the game starts.
+
+- **The match:** who wins, how many rounds, how long it takes, and what the whole table adds up to.
+- **Players:** life at the end, how they go out, who draws first blood, yes-or-no moments and more.
+- **Battle stats:** damage, attacks, spells, tokens, mana, draws and most other numbers of the results screen.
+- **Grudges:** what one player does to another.
+- **Unhinged:** the longest shots on the board.
+- **Parlays:** ready-made ones from the bookie.
+- **Decks:** each deck's mana curve and what it holds, in numbers. It never names the cards.
+
+Most bets need a rules table. A free table has fewer, because nothing there counts the plays.
+
+A winning bet also earns XP, a tenth of the Pizza Rolls it pays, with no limit.
+
+At least one whole turn has to be played. If the game ends before that, every bet is called off: your
+Pizza Rolls come back and no bet gives XP. Bonus XP needs that one turn too.
 
 Each outcome shows its chance, what it multiplies your stake by and what you would win. The odds come
-from the games your profile remembers, so early on they are mostly a plain guess. A bet nobody can
+from everyone's earlier games and from what is in the decks, so early on they are mostly a plain guess.
+In the desktop app your earlier games are read from the group's Google Drive. A bet nobody can
 judge (for example the figures of a computer player) gives your stake back.
 
 A rules game settles your bets by itself, and the end screen adds them to your Pizza Roll payout:
-what you won or lost, and what the game came to altogether, which can be less than nothing. At the free table, click the **wagers locked** button at
-the bottom left after everyone's second turn, press **The game is over** and say who won.
+what you won or lost, and what the game came to altogether, which can be less than nothing. Your bets do not show
+while you play. At the free table, a **Settle wagers** button comes up at the bottom left after everyone's second turn: click it, press **The game is over** and say who won.

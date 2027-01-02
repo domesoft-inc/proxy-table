@@ -2,8 +2,8 @@
 // the seat has the chosen deck. The deck travels as card names, set codes and collector numbers
 // only, and only while the game has not started, so rejoining can never disturb a game.
 import { profile, type GameResultMsg } from '../progress/profile.js';
-import { lookOf, type CursorsMsg, type MirrorMsg, type Look, type PovMsg, type Print } from '@proxytable/shared';
-import type { BotInfo, BotOptions, CardRef, PlayerView, RulesCard, RulesServerMsg, ServerMsg } from '@proxytable/shared';
+import { lookOf, normalizeScout, type CursorsMsg, type MirrorMsg, type Look, type PovMsg, type Print } from '@proxytable/shared';
+import type { Scout, BotInfo, BoothOptions, BotOptions, CardRef, PlayerView, RulesCard, RulesServerMsg, ServerMsg } from '@proxytable/shared';
 import type { SeatView } from '@proxytable/rules';
 import { tokenArtRefs } from '../data/tokenArt.js';
 import { chunkCards } from './rulesCards.js';
@@ -69,8 +69,22 @@ export interface RoomInfo {
   bots?: BotInfo[] | undefined;
   /** The seats that have readied up; undefined from a server that takes no votes. */
   ready?: number[] | undefined;
+  /** How evil the decks are whose players share it, by seat. */
+  evil?: [seat: number, score: number][] | undefined;
   /** What the computer players show. */
   botOptions?: BotOptions | undefined;
+  /** The commentary booth; undefined where there is none to open. */
+  booth?: BoothOptions | undefined;
+  /** Whether bets are taken before the game; undefined from a server with no Bookie Zone. */
+  betting?: { on: boolean } | undefined;
+}
+
+/** The Bookie Zone while it is open. */
+export interface OpenZone {
+  /** When bets close, by this computer's own clock. */
+  until: number;
+  locked: number[];
+  skipped: number[];
 }
 
 export interface RoomClient {
@@ -78,6 +92,10 @@ export interface RoomClient {
   readonly room: string;
   /** The room's name and how many are watching; null until the server has said. */
   readonly info: RoomInfo | null;
+  /** The Bookie Zone; null while it is closed, undefined until this connection has been told. */
+  readonly zone: OpenZone | null | undefined;
+  /** What is known of each seat there, for the odds. */
+  readonly scouts: (Scout | null)[];
   /** The last state from the server; null until the first one. */
   readonly view: PlayerView | null;
   /** Watching the room without a seat. */
@@ -111,6 +129,12 @@ export interface RoomClient {
   follow(seat: number | null): void;
 }
 
+/**
+ * How long a rules game's `state` waits for the `rulesView` of the same change before it is drawn
+ * alone. The server sends one right after the other, but a line of chat brings no view.
+ */
+export const VIEW_WAIT_MS = 40;
+
 export function createRoomClient(
   conn: Connection,
   initialDeck: DeckChoice | null,
@@ -124,6 +148,8 @@ export function createRoomClient(
   const errorListeners = new Set<(text: string) => void>();
   let view: PlayerView | null = null;
   let info: RoomInfo | null = null;
+  let zone: OpenZone | null | undefined;
+  let scouts: (Scout | null)[] = [];
   let pov: PovMsg | null = null;
   let cursors: CursorsMsg['cursors'] = [];
   let mirror: MirrorMsg | null = null;
@@ -137,7 +163,11 @@ export function createRoomClient(
   let offered = false;
   let notice: string | null = null;
 
+  /** Running while a `state` waits for its `rulesView`, so that one change of the table is drawn once. */
+  let waitingForView: ReturnType<typeof setTimeout> | undefined;
   const changed = (): void => {
+    clearTimeout(waitingForView);
+    waitingForView = undefined;
     for (const cb of [...changeListeners]) cb();
   };
   const failed = (text: string): void => {
@@ -197,6 +227,7 @@ export function createRoomClient(
         offered = false;
         following = null;
         pov = null;
+        zone = undefined;
         cursors = [];
         mirror = null;
         // Add-ons (playmats) start from this where a player would get a seat.
@@ -211,6 +242,8 @@ export function createRoomClient(
       pov = null;
       cursors = [];
       mirror = null;
+      // Said again at once if it is still open.
+      zone = undefined;
       if (conn.replacedSeat) {
         // The server did not know our seat key: it restarted (or dropped the room). What we last saw is gone.
         view = null;
@@ -234,13 +267,21 @@ export function createRoomClient(
       pov = message;
       changed();
     } else if (message.t === 'room') {
-      info = { id: message.id, name: message.name, mode: message.mode, spectators: message.spectators, bots: message.bots, ready: message.ready, botOptions: message.botOptions };
+      info = { id: message.id, name: message.name, mode: message.mode, spectators: message.spectators, bots: message.bots, ready: message.ready, evil: message.evil, botOptions: message.botOptions, booth: message.booth, betting: message.betting };
+      changed();
+    } else if (message.t === 'bookie') {
+      zone = message.open && { until: Date.now() + message.open.ms, locked: message.open.locked, skipped: message.open.skipped };
+      changed();
+    } else if (message.t === 'scouts') {
+      scouts = message.scouts.map((s) => s && normalizeScout(s));
       changed();
     } else if (message.t === 'roomList') return;
     else if (message.t === 'state') {
       view = message.view;
       offerDeck();
-      changed();
+      // Never put off again by the next one: a busy chat must not hold the table still.
+      if (view.started && view.settings.mode === 'rules' && rules.view) waitingForView ??= setTimeout(changed, VIEW_WAIT_MS);
+      else changed();
     }
     emitServerMessage(message as ServerMsg, (m) => conn.send(m));
   });
@@ -268,6 +309,12 @@ export function createRoomClient(
       following = seat;
       pov = null;
       mirror = null;
+    },
+    get zone() {
+      return zone;
+    },
+    get scouts() {
+      return scouts;
     },
     get info() {
       return info;
@@ -313,6 +360,7 @@ export function createRoomClient(
       leftRoom();
       offMessage();
       offStatus();
+      clearTimeout(waitingForView);
       changeListeners.clear();
       errorListeners.clear();
       rulesListeners.clear();

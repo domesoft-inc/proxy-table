@@ -18,7 +18,7 @@ function folder(files: Record<string, string> = {}): DeckFolder & { files: Map<s
 }
 const named = (name: string) => ({ ...emptyDeck(name, 1), entries: [{ zone: 'main' as const, count: 2, name: 'Plains', set: '', num: '' }] });
 
-describe('the deck folder in Documents', () => {
+describe('the folder for deck copies', () => {
   it('writes a .cod file for each saved deck', async () => {
     const at = folder();
     await deckFolder(at, memoryStore()).save(named('Harbor'));
@@ -283,6 +283,57 @@ describe('the deck folder in Documents', () => {
     });
   });
 
+  it('knows the decks in a folder they were exported to, and makes no second ones of them', async () => {
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const [harbor, hearth] = [named('Harbor'), named('Hearth')];
+    for (const d of [harbor, hearth]) await decks.save(d);
+    const exported = { 'Harbor.cod': writeCod(storedToDeckList(harbor)), 'my hearth.cod': writeCod(storedToDeckList(hearth)) };
+    const at = folder(exported);
+    const both = deckFolder(at, store);
+    await both.scan();
+    await both.fill();
+    await both.scan();
+    expect((await decks.list()).map((d) => d.name).sort()).toEqual(['Harbor', 'Hearth']);
+    expect(Object.fromEntries(at.files)).toEqual(exported);
+    // They are still the player's own files: neither written over nor removed.
+    await both.save({ ...harbor, comments: 'later' });
+    await both.remove(hearth.id);
+    expect(at.files.get('Harbor.cod')).toBe(exported['Harbor.cod']);
+    expect([...at.files.keys()].sort()).toEqual(['Harbor (2).cod', 'Harbor.cod', 'my hearth.cod']);
+  });
+
+  it('writes the other decks when one cannot be written, and says so', async () => {
+    const at = folder();
+    const store = memoryStore();
+    for (const name of ['Harbor', 'Hearth', 'Mill']) await createMyDecks(store).save(named(name));
+    const write = at.write;
+    at.write = async (name, text) => {
+      if (name === 'Hearth.cod') throw new Error('denied');
+      return write(name, text);
+    };
+    await expect(deckFolder(at, store).fill()).rejects.toThrow('denied');
+    expect([...at.files.keys()].sort()).toEqual(['Harbor.cod', 'Mill.cod']);
+  });
+
+  it('makes up for a copy it missed once the folder is back', async () => {
+    const at = folder();
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const both = deckFolder(at, store);
+    const list = at.list;
+    at.list = async () => {
+      throw new Error('no such drive');
+    };
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await expect(both.save(deck)).rejects.toThrow('no such drive');
+    await expect(both.scan()).rejects.toThrow('no such drive');
+    at.list = list;
+    await both.scan();
+    expect([...at.files.keys()]).toEqual(['Harbor.cod']);
+  });
+
   it('gives a file to every deck that has none', async () => {
     const at = folder();
     const store = memoryStore();
@@ -294,6 +345,40 @@ describe('the deck folder in Documents', () => {
     await both.fill();
     await both.fill();
     expect([...at.files.keys()].sort()).toEqual(['Harbor.cod', 'Hearth.cod']);
+  });
+
+  it('brings a file up to date with a deck saved while no copies were kept', async () => {
+    const at = folder();
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await deckFolder(at, store).fill();
+    await decks.save({ ...deck, comments: 'later' });
+    const again = deckFolder(at, store);
+    await again.scan();
+    await again.fill();
+    expect([...at.files.keys()]).toEqual(['Harbor.cod']);
+    expect(at.files.get('Harbor.cod')).toContain('later');
+  });
+
+  it('takes no empty file of the player’s for one it could not write', async () => {
+    const at = folder({ 'Mine.cod': '' });
+    const write = at.write;
+    at.write = async () => { throw new Error('no room'); };
+    const both = deckFolder(at, memoryStore());
+    await expect(both.save(named('Harbor'))).rejects.toThrow('no room');
+    at.write = write;
+    await both.save(named('Harbor'));
+    expect([at.files.get('Mine.cod'), at.files.has('Harbor.cod')]).toEqual(['', true]);
+  });
+
+  it('never cuts an emoji in half to make a name fit', async () => {
+    const at = folder();
+    const save = deckFolder(at, memoryStore()).save;
+    for (const n of [75, 79]) for (let i = 0; i < 2; i++) await save(named('x'.repeat(n) + '\u{1F525}'.repeat(4)));
+    expect(at.files.size).toBe(4);
+    for (const name of at.files.keys()) expect(encodeURIComponent(name)).toContain('.cod');
   });
 
   it('numbers a second file for a very long name', async () => {
@@ -477,5 +562,182 @@ describe('the deck folder in Documents', () => {
     expect(seen).toEqual(['Harbor']);
     expect(failed).toHaveLength(1);
     expect(await decks.load(deck.id)).toBeDefined();
+  });
+});
+
+describe('deck files that are in use', () => {
+  const big = (name: string, n: number) => ({ ...emptyDeck(name, 1), entries: Array.from({ length: n }, (_, i) => ({ zone: 'main' as const, count: 1, name: 'Invented Card ' + i, set: '', num: '' })) });
+  function kept() {
+    const at = folder();
+    const store = memoryStore();
+    const decks = createMyDecks(store);
+    const copies = deckFolder(at, store);
+    return { at, decks, copies, off: onDeckSaved(copies.save, () => {}, copies.remove) };
+  }
+
+  it('makes no second deck of a renamed one whose old file could not be removed, and removes it later', async () => {
+    const { at, decks, copies, off } = kept();
+    const remove = at.remove;
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await copies.scan();
+    at.remove = async () => { throw new Error('in use'); };
+    await decks.rename(deck.id, 'Hearth');
+    for (let i = 0; i < 3; i++) await copies.scan();
+    expect((await decks.list()).map((d) => d.name)).toEqual(['Hearth']);
+    expect([...at.files.keys()].sort()).toEqual(['Harbor.cod', 'Hearth.cod']);
+    at.remove = remove;
+    await copies.scan();
+    expect([...at.files.keys()]).toEqual(['Hearth.cod']);
+    expect((await decks.list()).map((d) => d.name)).toEqual(['Hearth']);
+    off();
+  });
+
+  it('keeps such an old file once the player has changed it, as a deck of its own', async () => {
+    const { at, decks, copies, off } = kept();
+    const remove = at.remove;
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await copies.scan();
+    at.remove = async () => { throw new Error('in use'); };
+    await decks.rename(deck.id, 'Hearth');
+    at.remove = remove;
+    at.files.set('Harbor.cod', writeCod(storedToDeckList(big('Harbor', 5))));
+    await copies.scan();
+    expect([...at.files.keys()].sort()).toEqual(['Harbor.cod', 'Hearth.cod']);
+    expect((await decks.list()).length).toBe(2);
+    off();
+  });
+
+  it('does not take a file still being copied for a smaller deck', async () => {
+    const { at, decks, copies, off } = kept();
+    await decks.save(big('Harbor', 100));
+    await copies.scan();
+    const whole = at.files.get('Harbor.cod')!;
+    at.files.set('Harbor.cod', whole.slice(0, whole.lastIndexOf('<card', whole.indexOf('Invented Card 40'))));
+    await copies.scan().catch(() => {});
+    expect((await decks.list()).map((d) => d.cards)).toEqual([100]);
+    at.files.set('Harbor.cod', whole);
+    await copies.scan();
+    expect((await decks.list()).map((d) => d.cards)).toEqual([100]);
+    off();
+  });
+});
+
+describe('a deck file when the app is closed in the middle', () => {
+  /** A store that keeps copies, as the real one does, and can stop taking in the record of the files. */
+  function table() {
+    const at = folder();
+    const store = memoryStore();
+    const get = store.get.bind(store);
+    store.get = (async (k: string) => structuredClone(await get(k))) as typeof store.get;
+    return { at, store, decks: createMyDecks(store) };
+  }
+
+  it.each([['edited', false, false], ['renamed', true, false], ['edited, the file cut off', false, true], ['renamed, the file cut off', true, true]])('is still that deck’s only one: %s', async (_name, renamed, cut) => {
+    const { at, store, decks } = table();
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await deckFolder(at, store).save(deck);
+    const next = renamed ? { ...deck, name: 'Hearth' } : { ...deck, entries: [{ ...deck.entries[0]!, name: 'Island' }] };
+    await decks.save(next);
+    const set = store.set.bind(store);
+    const write = at.write;
+    at.write = async (name, text) => {
+      await write(name, cut ? text.slice(0, text.length / 2) : text);
+      store.set = async () => { throw new Error('closed'); };
+      if (cut) throw new Error('closed');
+    };
+    await deckFolder(at, store).save(next).catch(() => {});
+    store.set = set;
+    at.write = write;
+    const later = deckFolder(at, store);
+    await later.scan();
+    await later.fill();
+    await later.scan();
+    expect((await decks.list()).map((d) => d.name)).toEqual([next.name]);
+    expect([...at.files.keys()]).toEqual([next.name + '.cod']);
+    expect(at.files.get(next.name + '.cod')).toBe(writeCod(storedToDeckList(next)));
+  });
+
+  it('keeps no other deck waiting while that file cannot be read, and finishes it once it can', async () => {
+    const { at, store, decks } = table();
+    const deck = named('Hearth');
+    await decks.save(deck);
+    const { write, read } = at;
+    at.write = async (name, text) => { await write(name, text.slice(0, text.length / 2)); throw new Error('closed'); };
+    await deckFolder(at, store).save(deck).catch(() => {});
+    at.write = write;
+    at.read = async (name) => { if (name === 'Hearth.cod') throw new Error('in use'); return read(name); };
+    const other = named('Harbor');
+    await decks.save(other);
+    const copies = deckFolder(at, store);
+    await copies.save(other);
+    await copies.scan();
+    expect(at.files.get('Harbor.cod')).toBe(writeCod(storedToDeckList(other)));
+    await expect(copies.save(deck)).rejects.toThrow('cannot be read');
+    at.read = read;
+    await copies.save(deck);
+    await copies.scan();
+    expect([...at.files.keys()].sort()).toEqual(['Harbor.cod', 'Hearth.cod']);
+    expect(at.files.get('Hearth.cod')).toBe(writeCod(storedToDeckList(deck)));
+    expect((await decks.list()).map((d) => d.name).sort()).toEqual(['Harbor', 'Hearth']);
+  });
+
+  it('leaves half a file alone that is not what was being written', async () => {
+    const { at, store, decks } = table();
+    const deck = named('Harbor');
+    await decks.save(deck);
+    const theirs = '<?xml version="1.0"?><cockatrice_deck version="1"><deckname>Another';
+    const write = at.write;
+    at.write = async (name) => { await write(name, theirs); throw new Error('closed'); };
+    await deckFolder(at, store).save(deck).catch(() => {});
+    at.write = write;
+    await deckFolder(at, store).save(deck);
+    expect([...at.files]).toEqual([['Harbor.cod', theirs], ['Harbor (2).cod', writeCod(storedToDeckList(deck))]]);
+  });
+
+  it('keeps the name the player gave a file that was cut off, also when the deck then says what it said before', async () => {
+    const { at, store, decks } = table();
+    const deck = named('Harbor');
+    await decks.save(deck);
+    await deckFolder(at, store).save(deck);
+    at.files.set('Mine.cod', at.files.get('Harbor.cod')!);
+    at.files.delete('Harbor.cod');
+    await deckFolder(at, store).scan();
+    const edited = { ...deck, entries: [{ ...deck.entries[0]!, name: 'Island' }] };
+    const write = at.write;
+    at.write = async (name, text) => {
+      await write(name, text.slice(0, text.indexOf('<deckname') + 11));
+      throw new Error('closed');
+    };
+    await deckFolder(at, store).save(edited).catch(() => {});
+    at.write = write;
+    for (const now of [edited, deck]) {
+      const cut = new Map(at.files);
+      const record = await store.get('mydecks:files');
+      await decks.save(now);
+      await deckFolder(at, store).save(now);
+      expect([...at.files]).toEqual([['Mine.cod', writeCod(storedToDeckList(now))]]);
+      at.files.clear();
+      for (const [name, text] of cut) at.files.set(name, text);
+      await store.set('mydecks:files', record);
+    }
+  });
+
+  it('is removed later when the deck was deleted while something held it open', async () => {
+    const { at, store, decks } = table();
+    const deck = named('Harbor');
+    await decks.save(deck);
+    const copies = deckFolder(at, store);
+    await copies.save(deck);
+    const remove = at.remove;
+    at.remove = async () => { throw new Error('in use'); };
+    await decks.remove(deck.id);
+    await copies.remove(deck.id).catch(() => {});
+    at.remove = remove;
+    await copies.scan();
+    expect(at.files.size).toBe(0);
+    expect(await decks.list()).toEqual([]);
   });
 });

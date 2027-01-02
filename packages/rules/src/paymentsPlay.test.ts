@@ -299,14 +299,15 @@ describe('readings left alone where "it" or "they" may be something else', () =>
     expect(red.sc.find('Their Relic').zone).toBe('battlefield');
   });
 
-  it('"spent to cast it" of another spell is not read as this card\'s own cost', () => {
+  it('"spent to cast it" of another spell is asked of that spell, not of this card\'s own cost', () => {
     const card = written('Test Hoarder', 'Creature — Dragon', '{2}', 'Whenever you cast a spell, if mana from a Treasure was spent to cast it, you draw a card.', { pt: '2/2' });
-    expect(readings(card)).toStrictEqual(['none']);
+    expect(readings(card)).toStrictEqual(['understood']);
+    expect(JSON.stringify(card)).toContain('"of":"spell"');
   });
 
-  it('"they" after a group event are the things of the event, which the engine does not all know', () => {
+  it('"they" after a group event are the things of the event: all that attacked (played in smallWords4Play.test.ts)', () => {
     const card = written('Test Herald', 'Creature — Angel', '{2}', 'Whenever one or more creatures you control attack, they gain indestructible until end of turn.', { pt: '2/2' });
-    expect(readings(card)).toStrictEqual(['none']);
+    expect(readings(card)).toStrictEqual(['understood']);
   });
 });
 

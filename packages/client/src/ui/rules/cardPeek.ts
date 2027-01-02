@@ -59,6 +59,8 @@ export function peekCards(panel: HTMLElement | null, ui: Ui, names: Names, askin
   if (!panel?.addEventListener) return;
   panel.addEventListener('pointermove', (e: PointerEvent) => {
     if (e.pointerType === 'touch' || e.buttons !== 0 || !hoverZoomPref().on) return hidePeek();
+    // A picture is enlarged as any card on the table is (hoverZoom.ts).
+    if ((e.target as Element).closest?.('.r-pick-grid')) return hidePeek();
     const thing = (e.target as Element).closest?.(THING);
     const cards = thing ? peekable(ui.view, names) : null;
     const name = cards ? peekName(thing!, (n) => cards.has(n), asking) : null;

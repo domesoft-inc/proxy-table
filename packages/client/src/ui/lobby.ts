@@ -1,7 +1,7 @@
 // From "cards loaded" to playing: the room list, the waiting room, the table, and back. All game
 // state comes from the server; this only decides which screen shows the latest view.
 import { tokenPrintingsFrom } from '../data/tokenArt.js';
-import { LIMITS, ROOM_GONE, type RoomSummary } from '@proxytable/shared';
+import { BOOKIE_ZONE_MS, LIMITS, ROOM_GONE, type PlayerView, type RoomSummary } from '@proxytable/shared';
 import { knowsPrinting, withPrinting } from '../data/imageResolver.js';
 import { flipRef } from './viewModel.js';
 import type { CardIndex } from '../data/cardIndex.js';
@@ -10,7 +10,7 @@ import type { Rescan, RescanResult } from '../data/rescan.js';
 import { connect } from '../net/connection.js';
 import { firstAnswering } from '../net/findHost.js';
 import { isDesktopApp, serverChoice, socketUrl } from '../net/serverAddress.js';
-import { createRoomClient, type RoomClient } from '../net/roomClient.js';
+import { createRoomClient, type RoomClient, type RoomInfo } from '../net/roomClient.js';
 import type { Connection } from '../net/connection.js';
 import { profileOf, type DeckProfile } from '@proxytable/shared';
 import { songFor } from '../audio/songList.js';
@@ -29,11 +29,13 @@ import type { Ghost } from './ghosts.js';
 import type { MirrorPanel } from '@proxytable/shared';
 import { createSpectatorPanel } from './spectatorPanel.js';
 import { showGameOver } from './gameOver.js';
-import { hideWagers, showGameWagers, showLobbyWagers } from '../progress/wagers.js';
+import { beforeGame, hideWagers, showGameWagers } from '../progress/wagers.js';
+import { scoutBotDeck, scoutMyDeck } from '../progress/scouting.js';
+import type { BookieZone } from '../bookie/zone.js';
 import { askConfirm, closeConfirm } from './confirm.js';
 import { h } from './dom.js';
 import { brand } from './lobbyKit.js';
-import { deckChoice, roomRow, selectDeck, watchingText, type DeckSelection } from './lobbyModel.js';
+import { deckChoice, roomRow, seatRows, selectDeck, watchingText, type DeckSelection } from './lobbyModel.js';
 import { createNetBanner } from './netBanner.js';
 import { holdHandAnimation } from './opponentHand.js';
 import type { Overrides } from './overrides.js';
@@ -168,8 +170,17 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
   let waiting: WaitingRoom | null = null;
   /** The waiting room is left behind: what it was still looking up must not reach the next room. */
   const endWaiting = (): void => {
+    endZone();
     waiting?.destroy();
     waiting = null;
+  };
+  /** The Bookie Zone, drawn in place of the waiting room while it is open. Its code comes when a room with one is entered. */
+  let zone: BookieZone | null = null;
+  let zonePart: typeof import('../bookie/zone.js') | null = null;
+  let zoneAsked = false;
+  const endZone = (): void => {
+    zone?.destroy();
+    zone = null;
   };
   let atTable = false;
   /** Bumped whenever the player goes somewhere else, so that a room still being entered is given up. */
@@ -420,7 +431,11 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       spectator: client?.spectator === true,
       offline,
       onOverrides: (file) => void client?.send({ t: 'rulesOverrides', file: file as OverrideFile | null }),
-      onBot: (m) => void client?.send(m),
+      onBot: (m) => {
+        client?.send(m);
+        if (m.t === 'bot' && m.op === 'give' && m.msg.t === 'deck') scoutBotDeck(index, m.seat, m.msg.cards, m.msg.commanders);
+      },
+      onBetting: (on) => void client?.send({ t: 'bookie', op: on ? 'on' : 'off' }),
       onStart: () => client?.send({ t: 'start' }),
       onReady: (on) => void client?.send({ t: 'ready', on }),
       onChat: (text) => void client?.send({ t: 'chat', text }),
@@ -559,26 +574,63 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
     // Still before the start.
     if (!waiting) showWaitingRoom(enteringText);
     waiting!.update(view, status.state === 'joined', client.rules, info);
-    // Wagers: before the start, for players and watchers. The test page lets one person try them
-    // against the computer.
-    if (view && !view.started) {
-      const people = view.players.length - (info?.bots?.length ?? 0);
-      const test = profileState().test;
-      showLobbyWagers(waiting!.wagers, offline && !test ? null : {
-        room,
-        // Alone, the board waits for company.
-        names: people < 2 && !test ? [] : view.players.map((p) => p.name),
-        mine: client.spectator ? -1 : view.seat,
-        startingLife: view.settings.startingLife,
-        rules: view.settings.mode === 'rules',
-      });
-    }
+    if (view && !view.started && info?.betting) showZone(client, view, info);
     if (client.notice !== null) waiting!.showNotice(client.notice);
     if (versus && view && info) {
       versus = false;
       if (info.bots?.length === 0) client.send({ t: 'bot', op: 'add' });
       else if (!info.bots) waiting!.showNotice('This game server is an older version without a computer player. Ask whoever is hosting to update.');
     }
+  }
+
+  /** Before the start, in a room that has a Bookie Zone: tells it of this player, and shows it while it is open. */
+  function showZone(room: RoomClient, view: PlayerView, info: RoomInfo): void {
+    if (!room.spectator) scoutMyDeck(index, deck && { name: deck.summary.name, id: myDeckId(deck.file) ?? undefined, cards: deck.summary.cards, commanders: deck.commanders });
+    const names = view.players.map((p) => p.name);
+    const table = { names, startingLife: view.settings.startingLife, rules: view.settings.mode === 'rules' };
+    beforeGame(room.room, room.zone && table);
+    if (!zonePart && !zoneAsked) {
+      zoneAsked = true;
+      import('../bookie/zone.js').then(
+        (part) => {
+          zonePart = part;
+          render();
+        },
+        (error: unknown) => {
+          zoneAsked = false;
+          console.error('The Bookie Zone could not be loaded.', error);
+        },
+      );
+    }
+    if (!room.zone || !zonePart) {
+      if (zone) {
+        endZone();
+        playMusic('lobby');
+        root.replaceChildren(waiting!.element);
+      }
+      return;
+    }
+    if (!zone) {
+      playMusic('casino');
+      zone = zonePart.createBookieZone({
+        index,
+        send: (m) => void client?.send(m),
+        onBack: () => void client?.send({ t: 'ready', on: false }),
+        onLeave: () => leave(),
+      });
+      root.replaceChildren(zone.element);
+    }
+    zone.update({
+      ...table,
+      room: room.room,
+      mine: room.spectator ? -1 : view.seat,
+      bots: info.bots?.map((b) => b.seat) ?? [],
+      seats: seatRows(view).map((row) => ({ commanders: row.commanderRefs, away: row.offline })),
+      zone: room.zone,
+      scouts: room.scouts,
+      log: view.log,
+      connected: room.status.state === 'joined',
+    });
   }
 
   /** Into a room: a new one, a seat in one from the list, or watching one. */
@@ -625,7 +677,8 @@ export function enterLobby({ root, index: loaded, rescan, overrides, onDeckEdito
       if (mine !== journey) return;
       if (!part) return showHome('The game against the computer could not be loaded. Check your connection and try again.');
       try {
-        connection = part.connectOffline(name, entry.roomName);
+        // The test page lets one person bet against the computer; otherwise such a game is practice.
+        connection = part.connectOffline(name, entry.roomName, profileState().test ? { bookieZoneMs: BOOKIE_ZONE_MS } : {});
       } catch (error) {
         // The room would not seat the player (a name it does not take): its own words say why.
         return showHome(error instanceof Error && error.message ? error.message : 'The game against the computer could not be started.');

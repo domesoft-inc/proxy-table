@@ -275,7 +275,7 @@ describe('the pay window on the table', () => {
     expect(t.card('l2').textContent).toContain('↶');
     const pay = t.dock().find('pay window', (el) => el.classList.contains('r-pay') && el.dataset.owed !== undefined);
     expect(pay.dataset.owed).toBe('1');
-    expect(pay.find('floating', (el) => el.className.includes('r-pay-pool')).textContent).toBe('FloatingU');
+    expect(pay.find('floating', (el) => el.className.includes('r-pay-pool')).textContent).toBe('FloatingU1');
     t.card('l2').click(at);
     expect(t.sent.at(-1)).toEqual({ t: 'undo' });
     // A tapped land that was not the last tap is not taken back.

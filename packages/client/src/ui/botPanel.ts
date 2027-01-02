@@ -10,6 +10,8 @@ import { botLinesForGame, hasBotLines } from './botLines.js';
 import { h, setText } from './dom.js';
 import { heading } from './lobbyKit.js';
 import { deckChoice, type DeckSelection } from './lobbyModel.js';
+import { evilKnown, loadEvil } from '../data/evilList.js';
+import { summaryEvil } from './evilShare.js';
 
 
 export { BOT_NAME };
@@ -27,7 +29,8 @@ export function deckMessages(seat: number, deck: DeckSelection, index: CardIndex
   const give = (msg: Extract<BotMsg, { op: 'give' }>['msg']): BotMsg => ({ t: 'bot', op: 'give', seat, msg });
   return [
     ...chunkCards(deckCardData({ cards, commanders }, index).cards).map((chunk, i) => give({ t: 'rulesCards', cards: chunk, ...(i === 0 ? { reset: true } : {}) })),
-    give({ t: 'deck', cards, commanders }),
+    // Everyone may know how evil a computer player's deck is, whatever the host shares of their own.
+    { t: 'bot', op: 'give', seat, evil: summaryEvil(deck.summary, deck.commanders, index).score, msg: { t: 'deck', cards, commanders } },
   ];
 }
 
@@ -106,6 +109,8 @@ function keepOptions(options: Partial<BotOptions>): void {
 
 export function createBotPanel(options: BotPanelOptions): BotPanel {
   const { index, send } = options;
+  // For the score that goes with each deck: there by the time the host has picked one.
+  void loadEvil();
   const findMat = options.mat ?? ((who: string) => ownMat(who, index, Math.random));
   /** Decks offered and turned down since this page opened: not offered again straight away, and not kept as played. */
   const passed: string[] = [];
@@ -156,20 +161,20 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
     const picker = new DeckPicker(index, (selection, byPlayer) => {
       if (!selection || !byPlayer) return;
       choose({ k: 'chosen', selection });
-      deal(true);
+      deal(online);
     });
     const another = h('button.ptl-btn.ptl-bot-own', { type: 'button' }, `Another of ${they.his} own`);
     another.addEventListener('click', () => {
       choose({ k: 'unset' });
       other.open = false;
-      deal(true);
+      deal(online);
     });
     const other = h('details.ptl-bot-decks', null, h('summary', null, 'Choose another deck'), picker.element);
     other.addEventListener('toggle', () => void (other.open && picker.inForce === null && picker.open()));
     copy.addEventListener('click', () => {
       choose({ k: 'copy' });
       other.open = false;
-      deal(true);
+      deal(online);
     });
     const line = h('span.ptl-hint');
     const level = h('select', { 'aria-label': `How well ${name} plays` }, ...LEVELS.map((l) => h('option', { value: l.level }, l.title)));
@@ -181,6 +186,7 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
     const opens = h('label.ptl-bot-open', { title: `Someone watching can look over ${they.his} shoulder. The players at the table cannot, but one of them could watch in a second window.` }, open, ` Watchers see ${they.his} hand`);
     const remove = h('button.ptl-btn.ghost.ptl-bot-remove', { type: 'button', onclick: () => send({ t: 'bot', op: 'remove', seat }) }, 'Remove');
 
+    let dealt = 0;
     /** Sends the deck it should have, when it does not have it. */
     function deal(connected: boolean): void {
       if (deck.k === 'kept') {
@@ -203,7 +209,16 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
       another.disabled = !connected || looking;
       if (!connected || want === null || want === sent) return;
       sent = want;
-      for (const m of deckMessages(seat, want, index)) send(m);
+      // The scores first: without them the deck's own would come out too low.
+      const mine = ++dealt;
+      const give = (): void => {
+        if (closed || mine !== dealt || rows.get(name)?.element !== element) return;
+        // The connection went meanwhile: sent once it is back.
+        if (!online) { sent = null; return; }
+        for (const m of deckMessages(seat, want, index)) send(m);
+      };
+      if (evilKnown()) give();
+      else void loadEvil().then(give);
     }
 
     async function look(): Promise<void> {
@@ -211,7 +226,7 @@ export function createBotPanel(options: BotPanelOptions): BotPanel {
       looking = true;
       // Let the words be drawn first: going through thirty thousand cards takes a moment.
       await new Promise((done) => setTimeout(done, 30));
-      const found = await find(name).catch(() => null);
+      const [found] = await Promise.all([find(name).catch(() => null), loadEvil()]);
       // While he looked the host gave him another deck, or sent him away: this one is not his.
       if (closed) return;
       looking = false;

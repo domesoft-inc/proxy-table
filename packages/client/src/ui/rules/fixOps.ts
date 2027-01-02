@@ -25,6 +25,10 @@ export type FieldKind =
   | 'cardKey'
   | 'mana'
   | 'step'
+  | 'dayNight'
+  | 'mark'
+  | 'dungeon'
+  | 'dungeonOrNone'
   | 'colors';
 
 export interface FieldSpec {
@@ -60,6 +64,7 @@ export const FIX_FORMS: { [K in FixKind]?: FixForm } = {
     ],
   },
   tap: { label: 'Tap or untap', group: 'Cards', fields: [{ key: 'obj', label: 'Permanent', kind: 'obj' }, { key: 'tapped', label: 'Tapped', kind: 'bool', initial: true }] },
+  mark: { label: 'Say a permanent is solved, monstrous, renowned, saddled or harnessed', group: 'Cards', fields: [{ key: 'obj', label: 'Permanent', kind: 'obj' }, { key: 'as', label: 'It is', kind: 'mark', initial: 'solved' }, { key: 'on', label: 'It is so (untick: it is not)', kind: 'bool', initial: true }] },
   counters: {
     label: 'Add or remove counters',
     group: 'Cards',
@@ -130,8 +135,13 @@ export const FIX_FORMS: { [K in FixKind]?: FixForm } = {
       { key: 'until', label: 'Lasts', kind: 'until', initial: 'permanent' },
     ],
   },
+  encode: { label: 'Say what a card in exile is encoded on', group: 'Cards', fields: [{ key: 'obj', label: 'Card in exile', kind: 'obj' }, { key: 'on', label: 'Creature it is encoded on (none: on nothing)', kind: 'obj', initial: null }] },
+  haunt: { label: 'Say what a card in exile haunts', group: 'Cards', fields: [{ key: 'obj', label: 'Card in exile', kind: 'obj' }, { key: 'on', label: 'Creature it haunts (none: it haunts nothing)', kind: 'obj', initial: null }] },
   attach: { label: 'Attach or detach', group: 'Cards', fields: [{ key: 'obj', label: 'Aura or Equipment', kind: 'obj' }, { key: 'to', label: 'Attach to (none: detach)', kind: 'targetOrNone', initial: null }] },
   duplicateToken: { label: 'Duplicate a token', group: 'Cards', fields: [{ key: 'obj', label: 'Token', kind: 'obj' }] },
+  separate: { label: 'Take some out of a stack of tokens', group: 'Cards', fields: [{ key: 'obj', label: 'Stack of tokens', kind: 'obj' }, { key: 'n', label: 'How many to take out', kind: 'int', initial: 1 }] },
+  merge: { label: 'Merge a card with a permanent (mutate)', group: 'Cards', fields: [{ key: 'obj', label: 'Card or token', kind: 'obj' }, { key: 'onto', label: 'Permanent it merges with', kind: 'obj' }, { key: 'over', label: 'On top (untick to put it underneath)', kind: 'bool', initial: true }] },
+  split: { label: 'Take a merged permanent apart', group: 'Cards', fields: [{ key: 'obj', label: 'Permanent', kind: 'obj' }] },
   transform: { label: 'Turn a two-faced card over', group: 'Cards', fields: [{ key: 'obj', label: 'Permanent', kind: 'obj' }] },
   token: {
     label: 'Create tokens',
@@ -210,8 +220,14 @@ export const FIX_FORMS: { [K in FixKind]?: FixForm } = {
   },
   look: { label: 'Look at the top of a library', group: 'Players', fields: [{ key: 'seat', label: 'Whose library', kind: 'seat' }, { key: 'n', label: 'How many cards', kind: 'int', initial: 1 }] },
   setStep: { label: 'Go to a step', group: 'The game', fields: [{ key: 'step', label: 'Step', kind: 'step', initial: 'main1' }, { key: 'active', label: "Whose turn (none: as it is)", kind: 'seatOrNone', initial: null }] },
+  dayNight: { label: 'Make it day or night', group: 'The game', fields: [{ key: 'is', label: 'It is', kind: 'dayNight', initial: 'day' }] },
   setPriority: { label: 'Give priority to a player', group: 'The game', fields: [{ key: 'seat', label: 'Player (none: nobody)', kind: 'seatOrNone' }] },
   monarch: { label: 'Say who the monarch is', group: 'Players', fields: [{ key: 'seat', label: 'Player (none: nobody)', kind: 'seatOrNone' }] },
+  initiative: { label: 'Say who has the initiative', group: 'Players', fields: [{ key: 'seat', label: 'Player (none: nobody)', kind: 'seatOrNone' }] },
+  dungeon: { label: 'Put a player in a room of a dungeon', group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'name', label: 'Dungeon', kind: 'dungeonOrNone', initial: 'Lost Mine of Phandelver' }, { key: 'room', label: 'Room (1: the first)', kind: 'int', initial: 1 }] },
+  dungeonDone: { label: 'Say which dungeons a player has completed', group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'name', label: 'Dungeon', kind: 'dungeon', initial: 'Lost Mine of Phandelver' }, { key: 'done', label: 'Completed', kind: 'bool', initial: true }] },
+  speed: { label: "Set a player's speed", group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'set', label: 'Speed (0: none, 4: max speed)', kind: 'int', initial: 1 }] },
+  story: { label: 'Give or take an enduring story', group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'has', label: 'Has it', kind: 'bool', initial: true }] },
   blessing: { label: "Give or take the city's blessing", group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'has', label: 'Has it', kind: 'bool', initial: true }] },
   emblem: { label: 'Give an emblem', group: 'Players', fields: [{ key: 'seat', label: 'Player', kind: 'seat' }, { key: 'text', label: 'What the emblem says', kind: 'text', initial: '' }] },
   removeEmblem: { label: 'Remove an emblem', group: 'Players', fields: [{ key: 'obj', label: 'Emblem', kind: 'obj' }] },
@@ -255,7 +271,9 @@ export function buildFixOp(kind: FixKind, values: Record<string, unknown>, me: n
   if (form?.build) return form.build(values, me);
   const op: Record<string, unknown> = { op: kind };
   for (const field of form?.fields ?? []) {
-    const v = values[field.key] ?? initialValue(field, me);
+    // null is an answer ("none"); only what was never filled in gets the value the form opens with.
+    const given = values[field.key];
+    const v = given === undefined ? initialValue(field, me) : given;
     op[field.key] = field.kind === 'int' ? Math.trunc(Number(v) || 0) : field.kind === 'mana' && typeof v === 'string' ? parseMana(v) : v;
   }
   return op as unknown as FixOp;

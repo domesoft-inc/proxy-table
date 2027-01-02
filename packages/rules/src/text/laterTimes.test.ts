@@ -34,7 +34,7 @@ describe('activation restrictions (CR 602.5b)', () => {
   });
 
   it.each([
-    '{1}: Draw a card. Activate only before blockers are declared.',
+    '{1}: Draw a card. Activate only after attackers are declared.',
     '{1}: Draw a card. Activate only during combat and only if a creature danced this turn.',
     '{1}: Draw a card. Activate only as a sorcery and only during combat.',
     '{1}: Draw a card. Activate only once each turn and only twice each turn.',

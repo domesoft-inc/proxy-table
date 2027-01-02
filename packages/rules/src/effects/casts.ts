@@ -5,18 +5,21 @@ import { makePrompt } from '../agenda.js';
 import { castAsPart, castDuringResolution, castNowProblem, castParts, partPrompt, playLandNowProblem, putPlayedLand } from '../casting.js';
 import { grantCast, hiddenZone } from '../castWays.js';
 import { chars } from '../characteristics.js';
+import { isLaterWords, laterDuration } from '../later.js';
+import { asPrototyped } from '../prototype.js';
 import type { ObjectFilter } from '../ir.js';
 import { matchBody } from '../layers.js';
 import { manaValueOf, printedValues } from '../library.js';
 import type { Answer } from '../prompts.js';
-import type { Json, ObjId } from '../state.js';
-import { findObject, zoneList } from '../state.js';
+import type { Json, ObjId, Seat } from '../state.js';
+import { findObject, getObject, zoneList } from '../state.js';
 import { canSee } from '../view.js';
 import { lookingAt } from './choices.js';
 import { began as startsCasting, noteHere } from './results.js';
 import type { Memo, Out, Run, StepOf } from './context.js';
-import { MANUAL, THOSE, askFor, filterEnv, objectsOf, players, quantity } from './context.js';
+import { durationOf, sourceOver, tiedDur, MANUAL, THOSE, askFor, filterEnv, objectsAfterCost, objectsOf, players, quantity } from './context.js';
 import { costText } from '../text/explain.js';
+import { emit } from '../events.js';
 import { nextInt } from '../rng.js';
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -31,29 +34,39 @@ function ownCards(run: Run, ids: readonly ObjId[]): { mine: ObjId[]; others: boo
 export function ownerMayCast(run: Run, step: StepOf<'ownerMayCast'>): Out {
   for (const id of objectsOf(run, step.what)) {
     const o = findObject(run.state, id);
-    if (o?.kind === 'card' && o.zone === 'exile') grantCast(run.state, [id], o.owner, 'permanent', { spellsOnly: true as const, ...(run.self !== null ? { source: run.self } : {}) });
+    if (o?.kind === 'card' && o.zone === 'exile') grantCast(run.state, [id], o.owner, 'permanent', { ...(step.play ? {} : { spellsOnly: true as const }), ...(step.free ? { free: true as const } : {}), ...(step.cost ? { cost: step.cost } : {}),
+      ...(step.more && !(step.more.foes && o.owner === run.you) ? { more: step.more.mana } : {}), ...(run.self !== null ? { source: run.self } : {}) });
   }
   return 'next';
 }
+
+/** "A red spell from among them", "up to two of those cards": what the leave is narrowed to. */
+export const narrow = (s: { only?: ObjectFilter; uses?: number }): { only?: ObjectFilter; uses?: number } => ({ ...(s.only ? { only: s.only } : {}), ...(s.uses === undefined ? {} : { uses: s.uses }) });
 
 /** "You may cast that card this turn", "you may play it until the end of your next turn" (CR 611.2): a permission, for as long as it says. */
 export function mayCast(run: Run, step: StepOf<'mayCast'>): Out {
   const { state, memo } = run;
   // "Cards exiled with ~": also those it exiles later, while the leave lasts.
   if (step.what.t === 'linked') {
-    if (run.self !== null) grantCast(state, [], run.you, step.dur, { linked: true, source: run.self, ...(step.less ? { less: step.less } : {}), ...(step.free ? { free: true as const } : {}), ...(step.play ? {} : { spellsOnly: true as const }) });
+    if (run.self !== null) grantCast(state, [], run.you, durationOf(run, step.dur), { linked: true, source: run.self, ...narrow(step), ...(step.anyMana ? { anyMana: true as const, ...(step.anyMana === 'color' ? { anyColor: true as const } : {}) } : {}), ...(step.less ? { less: step.less } : {}), ...(step.free ? { free: true as const } : {}), ...(step.play ? {} : { spellsOnly: true as const }) });
     return 'next';
   }
-  const ids = objectsOf(run, step.what);
+  // (A token that was exiled is no card and nobody plays it, CR 111.7, 111.8.)
+  const ids = objectsAfterCost(run, step.what).filter((id) => { const o = findObject(state, id); return o?.kind !== 'token' && (!step.yard || (o?.zone === 'graveyard' && o.owner === run.you)); });
   // Another player's card that lies face up in exile, for all to see, is cast like one's own: it
   // resolves under its caster's control and goes to its owner's zones (CR 400.3, 601.2a, 608.3).
-  const open = ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile' && (!o.status.faceDown || canSee(state, o, run.you)); });
+  const open = ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && (o.zone === 'graveyard' || (o.zone === 'exile' && (!o.status.faceDown || canSee(state, o, run.you)))); });
   const { mine, others } = open ? { mine: ids, others: false } : ownCards(run, ids);
   // Elsewhere: where it goes and who may see it is not worked out here. By hand, never half done.
   if (others) return MANUAL("You may cast or play that card as the effect says: the game does this by itself only for your own cards.");
-  grantCast(state, mine, run.you, step.dur, {
-    ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.after ? { after: step.after } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(run.self !== null ? { source: run.self } : {}),
-  });
+  const lasts = tiedDur(step.dur);
+  const time = isLaterWords(step.dur) ? laterDuration(state, run.you, step.dur) : durationOf(run, step.dur);
+  // "Each player may play the card they exiled this way": whose card it is may play it.
+  const takers: [Seat, ObjId[]][] = step.owners ? state.players.map((p): [Seat, ObjId[]] => [p.seat, mine.filter((id) => getObject(state, id).owner === p.seat)]).filter(([, l]) => l.length > 0) : [[run.you, mine]];
+  if (!lasts || !sourceOver(run, step.dur)) for (const [taker, cards] of takers) grantCast(state, cards, taker, time, {
+    ...narrow(step), ...(step.whileYou ? { whileYou: step.whileYou } : {}), ...(step.eachType ? { eachType: [] } : {}), ...(step.payLife ? { payLife: true as const } : {}),
+    ...(step.free ? { free: true as const } : {}), ...(step.anyMana ? { anyMana: true as const } : {}), ...(step.anyMana === 'color' ? { anyColor: true as const } : {}), ...(step.after ? { after: step.after } : {}), ...(step.play ? {} : { spellsOnly: true as const }), ...(step.asAdventure ? { backOnly: true as const } : {}), ...(run.self !== null ? { source: run.self } : {}),
+  }, lasts && run.self !== null ? { source: run.self, ...lasts } : undefined);
   memo.them = mine;
   return 'next';
 }
@@ -72,14 +85,26 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   if (by === undefined) return 'next';
   const run: Run = by === asked.you ? asked : { ...asked, you: by };
   const { state, lib, memo } = run;
+  if (step.maxOf !== undefined) {
+    const { maxOf, ...rest } = step;
+    const max = quantity(run, maxOf);
+    return max === null ? MANUAL('You may cast those spells (the engine could not work out how many).') : max <= 0 ? 'next' : [{ ...rest, max }];
+  }
   const again = memo.sub === 1;
   if (memo.sub === 1) {
     // Back from the cast: the spell is on the stack above this, or it is gone again.
-    const scr = memo.scr as { spell?: string } | null;
+    const scr = memo.scr as { spell?: string; card?: string } | null;
     const spell = scr && typeof scr.spell === 'string' ? findObject(state, scr.spell) : undefined;
     const cast = spell && spell.zone === 'stack' && spell.stack?.complete ? [spell.id] : [];
     for (const id of cast) noteHere(run, 'cast', id);
     if (!step.any || cast.length === 0) { if (!step.any) memo.them = cast; return 'next'; }
+    // "With total mana value 6 or less": what the one just cast leaves for the others, as it is on the stack (CR 202.3).
+    if (step.total !== undefined) step = { ...step, total: step.total - chars(state, lib, cast[0] as ObjId).manaValue };
+    // Of the cards copied, each is copied once (CR 707.12): the card itself is still where it was.
+    if (step.copy && scr && typeof scr.card === 'string') {
+      const max = step.max === undefined ? undefined : step.max - 1;
+      return max === 0 ? 'next' : [{ ...step, ...(max === undefined ? {} : { max }), except: [...(step.except ?? []), scr.card as ObjId] }];
+    }
     // "Up to two": that many fewer of the same cards.
     if (step.max !== undefined) return step.max > 1 ? [{ ...step, max: step.max - 1 }] : 'next';
     // "Any number": on to the next one.
@@ -93,37 +118,42 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   // "The exiled card" of a permanent that changed hands may be another player's (CR 607.2a): it is cast
   // or played from exile all the same, and goes to its owner's zones afterwards.
   let ids = objectsOf(run, step.what);
-  if (step.theirs) { const whose = players(run, 'thatPlayer')[0]; ids = ids.filter((id) => findObject(state, id)?.owner === whose); }
+  // "For each player, you may cast a card that player milled this way": a milled card went to its owner's graveyard (CR 400.3).
+  if (step.whose) { const theirs = players(run, step.whose)[0]; ids = ids.filter((id) => findObject(state, id)?.owner === theirs); }
   // A delayed trigger that was handed the cards its effect exiled (flow.ts delayed): "copy the exiled card", as long as it is there.
   if (step.copy && step.what.t === 'result' && memo.res?.ran.exiled === undefined) ids = Object.entries(run.st.bindings).flatMap(([name, b]) => (THOSE.test(name) && 'obj' in b && findObject(state, b.obj)?.zone === 'exile' ? [b.obj] : []));
+  if (step.except) ids = ids.filter((id) => !step.except?.includes(id));
   // "Choose one of them at random" (CR 608.2d): settled before anything is asked, so the question speaks of that one.
   if (step.random && !again) {
     if (ids.length === 0) { memo.them = []; return 'next'; }
     const { random: _r, ...rest } = step;
     memo.them = [ids[nextInt(state, ids.length)] as ObjId];
+    if (ids.length > 1) emit(state, 'public', { k: 'note', text: 'One of the cards is chosen at random.', chance: true });
     return [{ ...rest, what: { t: 'it' } }];
   }
   // A copy is its caster's own, whoever owns the card; of a card nobody else may see none is made here.
-  const copied = step.copy === true && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && (o.zone === 'exile' || o.zone === 'graveyard') && !o.status.faceDown; });
+  const copied = step.copy === true && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && (o.zone === 'exile' || o.zone === 'graveyard' || (o.zone === 'hand' && (o.owner === run.you || o.revealedTo === 'all'))) && !o.status.faceDown; });
   const linked = step.what.t === 'linked' && ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'exile'; });
-  const faceUp = (step.any === true || step.what.t === 'result' || step.what.t === 'aside' || step.what.t === 'it' || step.mv !== undefined || (memo.hits ?? []).some((id) => ids.includes(id))) && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
+  const faceUp = ((step.any === true && (step.what.t === 'each' ? step.what.filter.zone === 'exile' : step.total === undefined)) || step.what.t === 'aside' || step.what.t === 'it' || step.what.t === 'result' || step.mv !== undefined || (memo.hits ?? []).some((id) => ids.includes(id))) && ids.every((id) => { const o = findObject(state, id); return o === undefined || o.zone !== 'exile' || (o.kind === 'card' && !o.status.faceDown); });
   // Any player's card in a graveyard, which all may see, is cast like one's own; afterwards it goes to its owner's zones (CR 400.3, 601.2a).
   const dead = ids.every((id) => { const o = findObject(state, id); return o?.kind === 'card' && o.zone === 'graveyard'; });
-  const named = copied || dead ? { mine: ids, others: false } : linked || faceUp ? { mine: ids.filter((id) => findObject(state, id)?.zone === 'exile' || !step.any), others: false } : ownCards(run, ids);
+  const named = copied || dead ? { mine: ids, others: false } : linked || faceUp ? { mine: ids.filter((id) => ['exile', 'library'].includes(findObject(state, id)?.zone ?? '') || !step.any), others: false } : ownCards(run, ids);
   if (named.others) return MANUAL('Cast that card as the effect says: the game does this by itself only for your own cards.');
   const faces = step.transformed ? { face: 'back' as const, transformed: true } : {};
   /** The face that can be played as a land now: either one of a modal double-faced card (CR 712.11b). */
   /** "If that spell's mana value is 8 or less", "an instant or sorcery spell from among them": asked of the part that would be cast. */
   const allowed = (id: ObjId, face: 'front' | 'back'): boolean => {
-    if (!step.mv && !step.only) return true;
+    if (!step.mv && !step.only && step.total === undefined) return true;
     const o = findObject(state, id);
     const inPart = o !== undefined && !step.transformed && castAsPart(state, lib, o);
     const v = o ? printedValues(state, lib, { ...o, face, ...(inPart ? { half: true as const } : {}) }) : null;
     if (!o || !v) return false;
     const d = o.kind === 'card' && o.face === face && !inPart ? chars(state, lib, id) : { ...chars(state, lib, id), name: v.name, manaValue: manaValueOf(v.manaCost), types: v.types, subtypes: v.subtypes, supertypes: v.supertypes, colors: v.colors };
     const most = step.mv ? quantity(run, step.mv.n) : null;
-    const filter: ObjectFilter = { ...step.only, controller: 'any', ...(step.mv ? { manaValue: [step.mv.cmp, most ?? -1] } : {}) };
-    return matchBody(state, filter, d, run.you, run.self, filterEnv(run));
+    const filter: ObjectFilter = { ...step.only, controller: 'any', ...(step.mv ? { manaValue: [step.mv.cmp, most ?? -1] } : step.total !== undefined ? { manaValue: ['<=', step.total] } : {}) };
+    const fits = (x: typeof d): boolean => matchBody(state, filter, x, run.you, run.self, filterEnv(run));
+    // Or prototyped: the small mana cost is what is looked at then (CR 719.3a).
+    return fits(d) || (face === 'front' && d.keywords.includes('prototype') && fits(asPrototyped(d)));
   };
   const land = (id: ObjId): 'front' | 'back' | undefined => (step.play ? (['front', 'back'] as const).find((face) => playLandNowProblem(state, lib, run.you, id, face) === null) : undefined);
   /** The parts a split, adventurer or omen card can be cast as now (CR 709.3, 716.3, 721.3); null for any other card. */
@@ -183,7 +213,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
     const secret = cands.some((id) => { const o = findObject(state, id); return o !== undefined && (hiddenZone(o.zone) || o.status.faceDown) && o.revealedTo !== 'all'; });
     const verb = step.play ? 'play' : 'cast';
     // Of a kind the player may pick from (a spell from the hand) even the only one is shown, not just spoken of.
-    if (cands.length > 1 || (secret && named.mine.length > 1) || step.what.t === 'each' || step.what.t === 'aside') {
+    if (cands.length > 1 || (secret && named.mine.length > 1) || step.what.t === 'each' || step.what.t === 'aside' || step.total !== undefined) {
       return askFor(run, makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'choosing a card to ' + verb, private: secret,
         body: { k: 'chooseObjects', from: cands, min: step.optional ? 0 : 1, max: 1, text: (step.optional ? 'You may ' + verb + ' ' : cap(verb) + ' ') + (step.copy ? 'a copy of ' : '') + 'one of these' + how + '.' },
@@ -217,7 +247,7 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   if (face !== undefined && asLand !== false) {
     const put = putPlayedLand(state, lib, run.you, chosen, face);
     if (step.any) { memo.sub = 0; memo.scr = null; return castNow(run, step, null); }
-    memo.them = [put];
+    memo.them = put === null ? [] : [put];
     return 'next';
   }
   const of = part === undefined ? parts(chosen) : null;
@@ -230,13 +260,13 @@ export function castNow(asked: Run, step: StepOf<'castNow'>, answers: Answer[] |
   // The effect as it goes on when the cast is taken back (CR 734.1): past this instruction, nothing cast.
   const without: Memo = { ...memo, q: memo.q.slice(1), sub: 0, scr: null, asked: null, them: [], ...(typeof memo.pre === 'number' ? { pre: null, did: false } : {}) };
   const asJson = (m: Memo): Record<string, Json> => JSON.parse(JSON.stringify(m)) as Record<string, Json>;
-  const began = castDuringResolution(state, lib, run.you, chosen, { free, anyMana: step.anyMana === true, exile: step.exile === true, copy: step.copy === true, ...(step.instead ? { instead: step.instead } : {}), via: run.self, ...faces, ...(part ? { face: part } : {}),
+  const began = castDuringResolution(state, lib, run.you, chosen, { free, anyMana: step.anyMana === true, exile: step.exile === true, copy: step.copy === true, ...(step.instead ? { instead: step.instead } : {}), ...(step.as ? { as: step.as } : {}), ...(step.less ? { less: step.less } : {}), via: run.self, ...faces, ...(part ? { face: part } : {}),
     // "A creature spell from among them": the Aura a card with bestow could be cast as is none (CR 702.103d).
     fits: (d) => {
-      const kinds: ObjectFilter[] = [...(step.what.t === 'each' ? [step.what.filter] : []), ...(step.only ? [step.only] : []), ...(step.mv ? [{ manaValue: [step.mv.cmp, quantity(run, step.mv.n) ?? -1] } as ObjectFilter] : [])];
+      const kinds: ObjectFilter[] = [...(step.what.t === 'each' ? [step.what.filter] : []), ...(step.only ? [step.only] : []), ...(step.mv ? [{ manaValue: [step.mv.cmp, quantity(run, step.mv.n) ?? -1] } as ObjectFilter] : []), ...(step.total !== undefined ? [{ manaValue: ['<=', step.total] } as ObjectFilter] : [])];
       return kinds.every((f) => matchBody(state, { ...f, controller: 'any' }, d, run.you, run.self, filterEnv(run)));
     } },
-    (spell) => ({ ...run.t, memo: asJson({ ...memo, sub: 1, scr: { spell }, asked: null }) }),
+    (spell) => ({ ...run.t, memo: asJson({ ...memo, sub: 1, scr: { spell, ...(step.copy ? { card: chosen as ObjId } : {}) }, asked: null }) }),
     { ...run.t, memo: asJson(without) });
   if (!began.ok) { memo.them = []; return 'next'; }
   return 'asked';

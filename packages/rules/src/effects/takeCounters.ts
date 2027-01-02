@@ -4,21 +4,28 @@ import { makePrompt } from '../agenda.js';
 import { chars, controllerOf } from '../characteristics.js';
 import type { Answer } from '../prompts.js';
 import type { ObjId } from '../state.js';
-import { findObject, getObject, playerOf } from '../state.js';
+import { findObject, getObject, howMany, playerOf } from '../state.js';
+import { separate, withParts } from '../swarm.js';
 import type { Out, Run, StepOf } from './context.js';
-import { askFor, objectsOf } from './context.js';
+import { MANUAL, askFor, objectsOf, quantity, whole } from './context.js';
+import { counterStays } from '../playerRules.js';
 import { changeCounters } from './counters.js';
 import { began, resultLog } from './results.js';
 
 /** Counters nobody wants on what is theirs. */
 const HARM = new Set(['-1/-1', 'stun', '-0/-1', '-1/-0', '-2/-1', '-2/-2', '-0/-2', 'finality']);
 
-export function takeCounters(run: Run, step: StepOf<'takeCounters'>, answers: Answer[] | null): Out {
+export function takeCounters(run: Run, said: StepOf<'takeCounters'>, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
+  // "Up to X counters": how many that is, worked out as it is done.
+  const most0 = said.n === undefined ? undefined : whole(quantity(run, said.n));
+  if (most0 === null) return MANUAL('Remove the counters (the engine could not work out how many).');
+  const { n: _n, ...rest0 } = said;
+  const step: Omit<typeof said, 'n'> & { n?: number } = { ...rest0, ...(most0 === undefined ? {} : { n: most0 }) };
   const on = objectsOf(run, step.from).filter((id) => findObject(state, id)?.zone === 'battlefield');
   const done = step.asked ?? [];
   if (step.asked === undefined && !answers) began(run, 'countersRemoved');
-  const piles = on.flatMap((id) => Object.entries(getObject(state, id).counters).filter(([k, n]) => n > 0 && (step.kind === undefined || step.kind === k) && !done.includes(k)).map(([kind, n]) => ({ id, kind, n })))
+  const piles = on.flatMap((id) => Object.entries(getObject(state, id).counters).filter(([k, n]) => n > 0 && (step.kind === undefined || step.kind === k) && !done.includes(k) && !counterStays(state, lib, id, k)).map(([kind, n]) => ({ id, kind, n: n * howMany(getObject(state, id)) })))   // (Each of a swarm has as many.)
     .sort((a, b) => on.indexOf(a.id) - on.indexOf(b.id) || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
   memo.them = on;
   if (piles.length === 0 || step.n === 0) return 'next';
@@ -36,18 +43,35 @@ export function takeCounters(run: Run, step: StepOf<'takeCounters'>, answers: An
       spare -= want;
       return makePrompt(state, {
         seat: run.you, for: run.obj.id, title: 'removing counters',
-        body: { k: 'chooseNumber', min: least(most(p)), max: most(p), text: 'Remove how many ' + p.kind + ' counters from ' + (chars(state, lib, p.id).name || 'the face-down permanent') + '?' },
+        body: { k: 'chooseNumber', min: least(most(p)), max: most(p), text: 'Remove how many ' + p.kind + ' counters from ' + (chars(state, lib, p.id).name || 'the face-down permanent') + (howMany(findObject(state, p.id)) > 1 ? ' (a stack of ' + howMany(findObject(state, p.id)) + ')' : '') + '?' },
         default: { k: 'chooseNumber', n: Math.max(least(most(p)), want) },
       });
     }));
   }
   let taken = 0;
+  /** What each of them was divided into by the kinds before: the next kind comes off all of those. */
+  const parts = new Map<ObjId, ObjId[]>();
   now.forEach((p: { id: ObjId; kind: string; n: number }, i) => {
     const a = answers[i];
     const n = Math.max(least(most(p)), Math.min(most(p), a?.k === 'chooseNumber' ? Math.floor(a.n) : 0));
     if (n <= 0) return;
-    changeCounters(state, { obj: p.id }, p.kind, -n, run.you);
-    taken += n;
+    // Of a swarm, as many lose all they have as that makes, and one more the rest.
+    memo.them = withParts(state, (memo.them as ObjId[] | undefined) ?? on, () => {
+      const own = parts.get(p.id) ?? [p.id];
+      parts.set(p.id, own);
+      let left = n;
+      for (let k = 0; k < own.length && left > 0; k++) {
+        const at = own[k] as ObjId;
+        const each = getObject(state, at).counters[p.kind] ?? 0;
+        if (each <= 0) continue;
+        const rest = separate(state, at, Math.max(1, Math.floor(left / each)));
+        if (rest !== null) own.splice(k + 1, 0, rest);
+        const off = Math.min(left, each);
+        changeCounters(state, { obj: at }, p.kind, -off, run.you);
+        left -= off * howMany(findObject(state, at));
+      }
+      taken += n - left;
+    });
   });
   resultLog(run).countersRemoved += taken;
   if (step.n === undefined || taken >= step.n) return 'next';

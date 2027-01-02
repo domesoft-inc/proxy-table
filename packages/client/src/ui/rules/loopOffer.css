@@ -1,0 +1,13 @@
+/* The loop shortcut: a pop-up like the game's own questions (.r-prompt), and the chip in the dock it folds to. */
+.r-loop { display: grid; gap: 5px; }
+.r-loop-chip { display: flex; gap: 4px; }
+.r-loop-chip > :first-child { flex: 1; border-color: var(--pt-gold); color: var(--pt-gold); }
+.r-loop-steps { margin: 0; padding-left: 18px; max-height: 130px; overflow-y: auto; font-size: var(--pt-fs-sm); }
+.r-loop-each { margin: 0; font-size: var(--pt-fs-sm); color: var(--pt-text-dim); }
+.r-loop-times { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.r-loop-times input { width: 210px; text-align: center; font-variant-numeric: tabular-nums; }
+.r-loop-after { flex-wrap: wrap; }
+.r-loop-after input { width: 120px; }
+.r-loop-ask .r-prompt-head { cursor: default; }
+.r-loop-ask .r-loop-steps { text-align: left; }
+.r-loop-wrong { color: var(--pt-danger, #ff8a80); }

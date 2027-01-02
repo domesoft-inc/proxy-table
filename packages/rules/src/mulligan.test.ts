@@ -22,6 +22,15 @@ function start(players: number, startingPlayer = 0): Scenario {
   return sc;
 }
 
+it('a game that ends during the mulligans asks the one left nothing more', () => {
+  const sc = start(2);
+  drive(sc);
+  expect(openPrompts(sc.state, 1)).toHaveLength(1);
+  multiplayer.concede(sc.state, sc.lib, 0);
+  expect(sc.state.stage).toBe('over');
+  expect(openPrompts(sc.state)).toEqual([]);
+});
+
 /** Runs mulligan tasks until a prompt waits or the next task is not a mulligan task. */
 function drive(sc: Scenario): void {
   for (let guard = 0; guard < 50; guard++) {
@@ -125,6 +134,8 @@ describe('London mulligan, four players (first mulligan free, CR 103.5c)', () =>
     answer(sc, [[3, keep], [0, mull]]);
     expect(mulligan.cardsToBottom(sc.state, 3)).toBe(0);
     expect(askedSeats(sc.state)).toStrictEqual([0]);
+    // The question says what keeping costs by now.
+    expect(sc.state.pending?.prompts[0]!.body).toStrictEqual({ k: 'mulligan', handSize: 7, free: false, bottom: 1 });
     answer(sc, [[0, keep]]);
     expect(mulligan.cardsToBottom(sc.state, 0)).toBe(1);
     const p = openPrompts(sc.state, 0)[0]!;
@@ -193,5 +204,18 @@ describe('a room that gives free mulligans', () => {
     const sc = scenario({ settings: { freeFirstMulligan: true, freeMulligans } });
     sc.state.players[0]!.mulligans = taken;
     expect(mulligan.cardsToBottom(sc.state, 0)).toBe(expected);
+  });
+});
+
+describe('a hand made smaller by a fix', () => {
+  it('is never said to lose more cards than it has', () => {
+    const sc = start(2);
+    for (const id of sc.state.zones.hand[1]!.splice(3)) {
+      sc.state.objects[id]!.zone = 'library';
+      sc.state.zones.library[1]!.push(id);
+    }
+    sc.state.players[1]!.mulligans = 5;
+    drive(sc);
+    expect(sc.state.pending!.prompts.find((p) => p.seat === 1)!.body).toStrictEqual({ k: 'mulligan', handSize: 3, free: false, bottom: 3 });
   });
 });

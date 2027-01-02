@@ -242,6 +242,67 @@ describe('how often dressed cards are painted', () => {
   });
 });
 
+describe('a tile that has left', () => {
+  const tile = (): FakeElement => Object.assign(new FakeElement('div'), { clientWidth: 60, clientHeight: 84, getBoundingClientRect: box });
+
+  it('is let go of also when it was never on the screen, and asks for no more frames', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      worn.dress(asElement(tile()), { border: 'frame-a' });
+      frame();
+      expect(frames).toHaveLength(1);
+      now += worn.FORGET_MS;
+      vi.advanceTimersByTime(worn.FORGET_MS);
+      frame();
+      expect(frames).toHaveLength(0);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is waited for while it may still be put on the screen', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const early = card();
+      worn.dress(asElement(early), { border: 'frame-b' });
+      now += worn.FORGET_MS - 1000;
+      const late = tile();
+      worn.dress(asElement(late), { border: 'frame-a' });
+      now += 1000;
+      vi.advanceTimersByTime(worn.FORGET_MS);
+      body.append(late);
+      frame();
+      expect(canvases(late)).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('loses its effects when they are taken off, also when it was let go of in between', () => {
+    const el = card();
+    worn.dress(asElement(el), { border: 'frame-a' });
+    frame();
+    expect(canvases(el)).toBe(2);
+    el.remove();
+    frame();
+    worn.dress(asElement(el), undefined);
+    expect(canvases(el)).toBe(0);
+  });
+
+  it('is drawn once, not twice over, when it comes back', () => {
+    const el = card();
+    worn.dress(asElement(el), { border: 'frame-a' });
+    frame();
+    el.remove();
+    frame();
+    body.append(el);
+    worn.dress(asElement(el), { border: 'frame-a' });
+    frame();
+    expect(canvases(el)).toBe(2);
+  });
+});
+
 describe('the pictures over the window', () => {
   const overWindow = (): FakeElement[] => body.elements().filter((c) => c.tagName === 'canvas' && c.parentNode === body);
 

@@ -5,8 +5,8 @@
 
 const LIBRARY_KEY = 'proxytable:library';
 
-type Strings = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-const strings = (): Strings | null => {
+export type Strings = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+export const strings = (): Strings | null => {
   try {
     return globalThis.localStorage ?? null;
   } catch {
@@ -36,7 +36,9 @@ export function rememberLibrary(path: string | null, storage: Strings | null = s
 export function pathIn(root: string, relative: string): string {
   const sep = root.includes('\\') ? '\\' : '/';
   const base = root.replace(/[\\/]+$/, '');
-  return relative === '' ? base : `${base}${sep}${relative.split('/').join(sep)}`;
+  // "D:" alone is not the drive's top folder but wherever a program last was on it.
+  if (relative === '') return /^[a-z]:$/i.test(base) ? base + sep : base;
+  return `${base}${sep}${relative.split('/').join(sep)}`;
 }
 
 /** The card folder's full path, for showing. */
@@ -52,9 +54,14 @@ export async function libraryLocation(): Promise<string> {
  * also what allows the app to read and write it, now and after a restart. Null when they cancel.
  */
 export async function chooseLibrary(): Promise<string | null> {
-  const { open } = await import('@tauri-apps/plugin-dialog');
-  const picked = await open({ directory: true, recursive: true, multiple: false, title: 'Where should Proxy Table keep its cards?' });
-  if (typeof picked !== 'string' || picked === '') return null;
-  rememberLibrary(picked);
+  const picked = await pickFolder('Where should Proxy Table keep its cards?');
+  if (picked !== null) rememberLibrary(picked);
   return picked;
+}
+
+/** Asks for a folder with the system's own window; null when the player cancels. */
+export async function pickFolder(title: string): Promise<string | null> {
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  const picked = await open({ directory: true, recursive: true, multiple: false, title });
+  return typeof picked === 'string' && picked !== '' ? picked : null;
 }

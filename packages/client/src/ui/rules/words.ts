@@ -1,7 +1,8 @@
 // How a rules game's things are named on screen: objects, players, targets, costs, mana, steps.
 // Pure; everything comes from the SeatView and the room's player names.
+import { bigNumber } from '../bigNumber.js';
 import type { CostSymbol } from '@proxytable/shared';
-import type { Answer, CostIR, ObjectView, PaymentPlan, SeatView, Step, Target } from '@proxytable/rules';
+import type { Answer, CostIR, ObjectView, PassStop, PaymentPlan, SeatView, Step, Target } from '@proxytable/rules';
 import { shownName } from './adapter.js';
 
 export interface Names {
@@ -33,11 +34,16 @@ export const STEP_LABEL: Readonly<Record<Step, string>> = {
  * What a player's seat plate says of their designations and emblems (all public: CR 726.1,
  * 702.131c, 114.1): a short word each, and the whole of it for the tooltip.
  */
-export function designationTags(p: SeatView['players'][number] | undefined): { kind: 'monarch' | 'blessing' | 'emblem'; text: string; title: string }[] {
+export function designationTags(p: SeatView['players'][number] | undefined): { kind: 'monarch' | 'initiative' | 'dungeon' | 'blessing' | 'story' | 'speed' | 'emblem'; text: string; title: string }[] {
   if (!p) return [];
-  const out: { kind: 'monarch' | 'blessing' | 'emblem'; text: string; title: string }[] = [];
+  const out: { kind: 'monarch' | 'initiative' | 'dungeon' | 'blessing' | 'story' | 'speed' | 'emblem'; text: string; title: string }[] = [];
   if (p.monarch) out.push({ kind: 'monarch', text: '♛ monarch', title: 'The monarch: draws a card at their end step. A creature that deals combat damage to them makes its controller the monarch.' });
+  if (p.initiative) out.push({ kind: 'initiative', text: 'initiative', title: 'Has the initiative: ventures into Undercity as they take it and in each of their upkeeps. Creatures that deal combat damage to them take it for their controller.' });
+  if (p.dungeon) out.push({ kind: 'dungeon', text: p.dungeon.room, title: 'In a dungeon: ' + p.dungeon.name + '.\n' + p.dungeon.room + ': ' + p.dungeon.text + (p.dungeon.next.length > 0 ? '\nNext: ' + p.dungeon.next.map((r) => r.name + ' (' + r.text.replace(/\.$/, '') + ')').join(' or ') + '.' : '\nThe last room.') });
+  if (p.dungeonsDone) out.push({ kind: 'dungeon', text: p.dungeonsDone.length === 1 ? 'dungeon done' : p.dungeonsDone.length + ' dungeons done', title: 'Completed: ' + p.dungeonsDone.join(', ') + '.' });
   if (p.blessing) out.push({ kind: 'blessing', text: "city's blessing", title: "Has the city's blessing for the rest of the game." });
+  if (p.story) out.push({ kind: 'story', text: 'enduring story', title: 'Has an enduring story for the rest of the game.' });
+  if (p.speed) out.push({ kind: 'speed', text: p.speed >= 4 ? 'max speed' : 'speed ' + p.speed, title: 'Speed: goes up by 1 the first time an opponent loses life in each of their own turns, up to 4, which is max speed.' });
   const emblems = p.emblems ?? [];
   if (emblems.length > 0) out.push({ kind: 'emblem', text: emblems.length === 1 ? 'emblem' : emblems.length + ' emblems', title: emblems.map((e) => 'Emblem: ' + e.text.join(' ')).join('\n') });
   return out;
@@ -59,6 +65,30 @@ export function seatName(names: Names, seat: number): string {
   return names.players[seat] ?? 'Seat ' + (seat + 1);
 }
 
+/** Why "pass until" stopped, in a few words. The players only, never a card: the stack shows what may be seen of it. */
+export function passStopText(names: Names, why: PassStop, atMe = true): string {
+  switch (why.k) {
+    case 'spell':
+      return 'Stopped: ' + seatName(names, why.by) + ' cast a spell';
+    case 'copy':
+      return 'Stopped: ' + seatName(names, why.by) + ' copied a spell';
+    case 'ability':
+      return 'Stopped: ' + seatName(names, why.by) + ' activated an ability';
+    case 'trigger':
+      return 'Stopped: an ability of ' + seatName(names, why.by) + ' triggered';
+    case 'mine':
+      return 'Stopped: an ability of yours triggered';
+    case 'attack':
+      return 'Stopped: ' + seatName(names, why.by) + (atMe ? ' is attacking you' : ' is attacking something of yours');
+    case 'question':
+      return 'Stopped: the game needs an answer from you';
+    case 'myTurn':
+      return 'Stopped: your turn has begun';
+    case 'moved':
+      return 'Stopped: the step was changed by hand';
+  }
+}
+
 /**
  * What the engine says in a question, with the players by name: it knows a player only as "Seat 2", as in the notes of
  * the log (packages/rules log.ts). Ids and everything else in it are as they were,
@@ -76,6 +106,7 @@ export function withNames<T>(names: Names, said: T): T {
 export function objName(names: Names, id: string | null | undefined): string {
   if (id === null || id === undefined) return 'nothing';
   const obj = names.objects.get(id);
+  if (obj?.many !== undefined) return (shownName(obj) ?? 'a face-down card') + ' ×' + bigNumber(obj.many);
   if (obj) return shownName(obj) ?? (obj.zone === 'hand' || obj.zone === 'library' ? 'a hidden card' : 'a face-down card');
   const item = names.stack.find((s) => s.id === id);
   if (item) return item.source ? (item.kind === 'spell' ? '' : 'ability of ') + (item.source.part ?? item.source.name) : item.kind === 'spell' ? 'a face-down spell' : 'an ability';
@@ -94,7 +125,8 @@ export function sameTarget(a: Target, b: Target): boolean {
 export function symbolText(s: CostSymbol): string {
   switch (s.kind) {
     case 'generic':
-      return '{' + s.n + '}';
+      // (One that only carries the least mana the cost takes says nothing.)
+      return s.n === 0 && s.least !== undefined ? '' : '{' + s.n + '}';
     case 'color':
       return '{' + s.c + '}';
     case 'colorless':
@@ -122,6 +154,8 @@ export function costText(cost: CostIR | null | undefined): string {
   for (const p of cost.parts ?? []) {
     if (p.k === 'unread') parts.push(p.text);
     else if (p.k === 'life') parts.push('pay life');
+    else if (p.k === 'energy') parts.push('pay energy');
+    else if (p.k === 'givesLife') parts.push('have others gain life');
     else if (p.k === 'removeCounters') parts.push('remove ' + p.kind + ' counters' + (p.among ? ' from among your permanents' : ''));
     else parts.push(p.k.replace(/([A-Z])/g, ' $1').toLowerCase());
   }
@@ -176,6 +210,8 @@ export function answerText(names: Names, a: Answer | null | undefined): string {
       return a.type;
     case 'legend':
       return 'Keep ' + objName(names, a.keep);
+    case 'outside':
+      return a.defs.length + a.objs.length === 0 ? 'Choose none' : 'Choose ' + [...a.defs, ...a.objs.map((id) => objName(names, id))].join(', ');
     default:
       return 'OK';
   }

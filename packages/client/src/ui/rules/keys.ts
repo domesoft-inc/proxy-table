@@ -24,11 +24,14 @@ export interface KeyLike {
   target?: unknown;
 }
 
+/** A box to tick: it has the focus once clicked, and takes no key but Space. */
+const isTick = (target: unknown): boolean => (target as { type?: string } | null | undefined)?.type === 'checkbox';
+
 /** Whether the key press belongs to something the player is typing in or operating with keys. */
 export function isTyping(target: unknown): boolean {
-  const t = target as { tagName?: string; isContentEditable?: boolean } | null | undefined;
+  const t = target as { tagName?: string; type?: string; isContentEditable?: boolean } | null | undefined;
   const tag = (t?.tagName ?? '').toLowerCase();
-  return tag === 'input' || tag === 'textarea' || tag === 'select' || t?.isContentEditable === true;
+  return (tag === 'input' && !isTick(target)) || tag === 'textarea' || tag === 'select' || t?.isContentEditable === true;
 }
 
 /** The shortcut a key press stands for; null when it is none, or the player is typing. */
@@ -42,6 +45,7 @@ export function shortcutFor(e: KeyLike): Shortcut | null {
   switch (key) {
     case ' ':
     case 'Enter':
+      if (key === ' ' && isTick(e.target)) return null;
       // A focused button or link takes Space and Enter itself.
       return tag === 'button' || tag === 'a' || e.repeat ? null : { do: 'primary' };
     case 'Escape':
@@ -66,8 +70,8 @@ export function shortcutFor(e: KeyLike): Shortcut | null {
 export const SHORTCUTS: readonly (readonly [keys: string, what: string])[] = [
   ['Space / Enter', 'Press the big button: pass, or the answer it shows'],
   ['Esc', 'Back out: close what is open, unpick a blocker, cancel the spell you are casting'],
-  ['E', 'Pass to the end of this turn'],
-  ['N', 'Pass until something happens (press again to stop passing)'],
+  ['E', 'Pass to the end of this turn, without attacking'],
+  ['N', 'Pass until something happens; while the game passes for you: stop passing'],
   ['B', 'While choosing attackers: attack with everything'],
   ['1 – 9', 'Pick the option with that number in the question being asked'],
   ['Z / U', 'Undo, when Undo is offered'],

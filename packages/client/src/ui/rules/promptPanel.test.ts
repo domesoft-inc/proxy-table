@@ -265,7 +265,7 @@ describe('the question panel', () => {
     const pips = p.root.elements().filter((el) => el.className.includes('pip') && (el.className.includes('owed') || el.className.includes('covered')));
     expect(pips.map((el) => [el.textContent, el.className.includes('covered')])).toEqual([['W', true], ['1', false], ['1', false]]);
     expect(p.root.find('pay window', (el) => el.className.includes('r-pay') && el.dataset.owed !== undefined).dataset.owed).toBe('2');
-    expect(p.root.find('floating', (el) => el.className.includes('r-pay-pool')).textContent).toBe('FloatingW');
+    expect(p.root.find('floating', (el) => el.className.includes('r-pay-pool')).textContent).toBe('FloatingW1');
     expect(p.root.textContent).toContain('taps the card marked Auto');
     expect(p.label()).toBe('Pay');
     p.primary();
@@ -312,6 +312,23 @@ describe('the question panel', () => {
     expect(p.answer()).toEqual({ k: 'chooseObjects', objs: ['h1', 'h2'] });
   });
 
+  it('a choice that must reach a total is not sent below it', () => {
+    const least = { k: 'chooseObjects' as const, from: ['a1', 'b1'], min: 1, max: 2, text: 'Exile cards.', atLeast: { stat: 'manaValue' as const, n: 4, values: { a1: 2, b1: 3 } } };
+    // The picks begin as the suggestion: one is taken out of them, and put back last.
+    const suggested = { k: 'chooseObjects' as const, objs: ['b1', 'a1'] };
+    const below = panel(prompt(least, suggested));
+    below.root.button('Grave Whisperer (3)').click();
+    expect(below.root.textContent).toContain('Total 2 of at least 4');
+    expect(below.root.find('problem', (el) => el.className === 'r-problem').textContent).toBe('Total mana value 2: 4 or more is needed.');
+    below.primary();
+    expect(below.answer()).toEqual(suggested);
+    const reached = panel(prompt(least, suggested));
+    reached.root.button('Grave Whisperer (3)').click();
+    reached.root.button('Grave Whisperer (3)').click();
+    reached.primary();
+    expect(reached.answer()).toEqual({ k: 'chooseObjects', objs: ['a1', 'b1'] });
+  });
+
   it('a choice with a limit on the total names each with what it counts for, and is not sent above the limit', () => {
     const limit = { k: 'chooseObjects' as const, from: ['a1', 'b1'], min: 0, max: 2, text: 'Choose any number.', atMost: { stat: 'manaValue' as const, n: 4, values: { a1: 2, b1: 3 } } };
     const p = panel(prompt(limit, { k: 'chooseObjects', objs: [] }));
@@ -319,9 +336,28 @@ describe('the question panel', () => {
     expect(p.root.textContent).toContain('Total 2 of at most 4');
     p.root.button('Grave Whisperer (3)').click();
     expect(p.root.find('problem', (el) => el.className === 'r-problem').textContent).toBe('Total mana value 5: no more than 4.');
+    p.primary();
+    expect(p.answer()).toEqual({ k: 'chooseObjects', objs: [] });
     p.root.button('Dawn Recruit (2)').click();
     p.primary();
     expect(p.answer()).toEqual({ k: 'chooseObjects', objs: ['b1'] });
+  });
+
+  it('a choice that must reach a total (collect evidence) is not sent below it', () => {
+    const need = { k: 'chooseObjects' as const, from: ['a1', 'b1'], min: 0, max: 2, text: 'Choose cards.', atLeast: { stat: 'manaValue' as const, n: 4, values: { a1: 2, b1: 3 } } };
+    // The picks begin as the suggestion: one is taken out of them, and put back last.
+    const suggested = { k: 'chooseObjects' as const, objs: ['a1', 'b1'] };
+    const below = panel(prompt(need, suggested));
+    below.root.button('Dawn Recruit (2)').click();
+    expect(below.root.textContent).toContain('Total 3 of at least 4');
+    expect(below.root.find('problem', (el) => el.className === 'r-problem').textContent).toBe('Total mana value 3: 4 or more is needed.');
+    below.primary();
+    expect(below.answer()).toEqual(suggested);
+    const reached = panel(prompt(need, suggested));
+    reached.root.button('Dawn Recruit (2)').click();
+    reached.root.button('Dawn Recruit (2)').click();
+    reached.primary();
+    expect(reached.answer()).toEqual({ k: 'chooseObjects', objs: ['b1', 'a1'] });
   });
 
   it('targets with a limit on their total are not sent above it', () => {
@@ -330,6 +366,8 @@ describe('the question panel', () => {
     p.root.button('Dawn Recruit').click();
     p.root.button('Grave Whisperer').click();
     expect(p.root.find('problem', (el) => el.className === 'r-problem').textContent).toContain('Total power 4: no more than 3');
+    p.primary();
+    expect(p.answer()).toEqual({ k: 'targets', chosen: [[]] });
   });
 
   it('crewing a Vehicle: each creature is named with its power, the total is shown, and too little power is not sent', () => {
@@ -378,6 +416,13 @@ describe('the question panel', () => {
     expect(p.root.button('Yes').className).not.toContain('dflt');
     const modes = panel(prompt({ k: 'modes', min: 1, max: 1, texts: ['Draw a card.', 'Gain 3 life.'] }, { k: 'modes', modes: [0] }));
     expect(modes.root.button('Gain 3 life.').dataset.n).toBe('2');
+  });
+  it('modes that are worth something: one that no longer fits puts out the first picked', () => {
+    const p = panel(prompt({ k: 'modes', min: 0, max: 5, texts: ['Draw a card.', 'Gain 3 life.', 'Gain 9 life.'], worth: [1, 2, 3] }, { k: 'modes', modes: [] }));
+    for (const name of ['1: Draw a card.', '2: Gain 3 life.', '3: Gain 9 life.']) p.root.button(name).click();
+    expect(p.root.textContent).toContain('worth up to 5 together (5 so far)');
+    p.primary();
+    expect(p.sent).toEqual([{ t: 'rules', action: { t: 'answer', prompt: 'p1', answer: { k: 'modes', modes: [1, 2] } }, v: 5 }]);
   });
 
   it('assigns combat damage with − and +, and says what is left', () => {
@@ -524,4 +569,20 @@ describe('costs and requirements of combat in the prompts (CR 508.1g, 509.1c-d)'
     p.primary();
     expect(p.answer()).toEqual({ k: 'pay', plan: null, back: true });
   });
+});
+
+describe('the question whether to keep the opening hand', () => {
+  it.each<[string, Prompt['body'], string]>([
+    ['the first hand', { k: 'mulligan', handSize: 7, free: true }, 'Keep this hand of 7 cards? This mulligan is free.'],
+    ['after the free one', { k: 'mulligan', handSize: 7, free: false }, 'Keep this hand of 7 cards? After another mulligan you would keep 6.'],
+    ['in a hand a fix made smaller', { k: 'mulligan', handSize: 3, free: false }, 'Keep this hand of 3 cards?'],
+    ['after two more', { k: 'mulligan', handSize: 7, free: false, bottom: 2 }, 'Keep 5 of these 7 cards? You choose 2 to put on the bottom of your library. After another mulligan you would keep 4.'],
+  ])('says how many cards would be kept: %s', (_name, body, text) => {
+    expect(panel(prompt(body, { k: 'mulligan', keep: true })).root.textContent).toContain(text);
+  });
+});
+
+it('says which values X may have when it is the mana value of a card given for it', () => {
+  const p = panel(prompt({ k: 'x', min: 2, max: 5, only: [2, 5] }, { k: 'x', x: 2 }));
+  expect(p.root.textContent).toContain('(2 or 5)');
 });

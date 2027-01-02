@@ -16,12 +16,17 @@ import type { Derived, GameObject, GameState, Json, ObjId, Seat } from './state.
 import { hasSubtype } from './state.js';
 
 /** The choices a permanent remembers. types: one or more creature types ("choose two creature types"). player: also a chosen opponent. */
-export interface Chosen { color?: Color; types?: string[]; player?: Seat; word?: string; name?: string }
+export interface Chosen { color?: Color; types?: string[]; player?: Seat; /** The other one of "choose two players". */ second?: Seat; word?: string; name?: string; /** The type of mana last noted (StepIR noteMana), which may be colorless. */ noted?: string }
 
 const COLORS5: readonly string[] = ['W', 'U', 'B', 'R', 'G'];
 const COLOR_WORDS: Readonly<Record<string, string>> = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' };
 /** The card types a permanent may ask for as it enters (CR 205.2a). */
 export const CHOSEN_CARD_TYPES: readonly string[] = ['artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery'];
+
+const BASIC_TYPES: readonly string[] = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
+const OTHER_LAND_TYPES: readonly string[] = ['Cave', 'Desert', 'Gate', 'Lair', 'Locus', 'Mine', 'Planet', 'Power-Plant', 'Sphere', 'Tower', 'Town', "Urza's"];
+/** The land types a player may choose among (CR 205.3i, 305.6). */
+export const landTypesToChoose = (basic: boolean): string[] => (basic ? [...BASIC_TYPES] : [...BASIC_TYPES, ...OTHER_LAND_TYPES]);
 
 /** Bounds on what a choice may hold, so a fix or a typed answer cannot make the state absurd. */
 export const MAX_CHOSEN_TEXT = 100;
@@ -51,10 +56,12 @@ export function readChosen(raw: unknown): Chosen {
     if (types.length > 0) out.types = types;
   }
   if (typeof r.player === 'number' && Number.isInteger(r.player) && r.player >= 0) out.player = r.player;
+  if (typeof r.second === 'number' && Number.isInteger(r.second) && r.second >= 0) out.second = r.second;
   const word = text(r.word);
   if (word !== undefined) out.word = word;
   const name = text(r.name);
   if (name !== undefined) out.name = name;
+  if (typeof r.noted === 'string' && [...COLORS5, 'C'].includes(r.noted)) out.noted = r.noted;
   return out;
 }
 
@@ -111,9 +118,40 @@ export function chosenFits(f: ObjectFilter, d: Pick<Derived, 'types' | 'subtypes
   return true;
 }
 
+/**
+ * v, the instructions still to come of an ability that has just chosen something as it resolves (CR
+ * 608.2d), with the choice written into them: a color, a type or a name is from here on that one,
+ * whatever the ability's source has chosen for itself or chooses later. A spell keeps its choice on itself too,
+ * but what it makes (an emblem, a token, a delayed trigger, an ability it grants) outlives it and has chosen nothing. kind: what a card must be to have the name ("a nonland card name", CR 201.4a).
+ */
+export function pinChosen<T>(v: T, c: Chosen, kind?: ObjectFilter): T {
+  if (Array.isArray(v)) return v.map((x) => pinChosen(x, c, kind)) as T;
+  if (typeof v !== 'object' || v === null) return v;
+  const out = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, pinChosen(x, c, kind)])) as Record<string, unknown>;
+  const also = (f: Record<string, unknown>, key: string): void => {
+    // A description that says something of the kind already must fit both.
+    if (out[key] === undefined) Object.assign(out, f);
+    else out.not = { anyOf: [{ not: f }, ...(out.not === undefined ? [] : [out.not])] };
+  };
+  if (out.chosenColor === true && c.color !== undefined) { delete out.chosenColor; also({ colors: [c.color] }, 'colors'); }
+  if (out.chosenType === true && c.types !== undefined) { delete out.chosenType; also({ subtypes: [...c.types] }, 'subtypes'); }
+  if (out.chosenName === true && c.name !== undefined) { delete out.chosenName; also({ name: c.name }, 'name'); if (kind) out.not = { anyOf: [{ not: kind }, ...(out.not === undefined ? [] : [out.not])] }; }
+  if (out.op === 'addMana' && out.choices === 'chosenColor' && c.color !== undefined) out.choices = [[c.color]];
+  return out as T;
+}
+
+/** "Landwalk of the chosen type" (CR 702.14a), and what is given for it: the land type that was chosen, named outright; nothing while none was. */
+export const ofChosenLand = (a: AbilityIR): boolean => a.kind === 'keyword' && a.kw === 'landwalkOf' && a.filter?.chosenType === true;
+export const landsNamed = (abilities: readonly AbilityIR[], types: readonly string[] | undefined): AbilityIR[] => abilities.flatMap((a): AbilityIR[] => {
+  if (a.kind !== 'keyword' || !ofChosenLand(a)) return [a];
+  const { chosenType: _c, ...rest } = a.filter ?? {};
+  return types === undefined ? [] : [{ ...a, filter: { ...rest, subtypes: [...types] } }];
+});
+
 /** What "one mana of the chosen color" can make for a permanent: its chosen colour, or nothing while none was chosen (CR 106.5). */
 export function manaOfChosen(d: Pick<Derived, 'chosen'>): string[][] {
-  const color = chosenOf(d).color;
+  const { color, noted } = chosenOf(d);
+  if (noted !== undefined) return [[noted]];
   return color === undefined ? [] : [[color]];
 }
 
@@ -121,10 +159,12 @@ export function manaOfChosen(d: Pick<Derived, 'chosen'>): string[][] {
 export function chosenWords(c: Chosen, who: (seat: Seat) => string = (s) => 'player ' + (s + 1)): string {
   const parts: string[] = [];
   if (c.word !== undefined) parts.push(c.word);
+  if (c.noted !== undefined) parts.push((COLOR_WORDS[c.noted] ?? 'colorless') + ' mana');
   if (c.color !== undefined) parts.push(COLOR_WORDS[c.color] ?? c.color);
   if (c.types !== undefined) parts.push(c.types.join(' and '));
   if (c.name !== undefined) parts.push('"' + c.name + '"');
-  if (c.player !== undefined) parts.push(who(c.player));
+  const seats = [c.player, c.second].filter((s) => s !== undefined);
+  if (seats.length > 0) parts.push(seats.map(who).join(' and '));
   return parts.join(', ');
 }
 

@@ -1,7 +1,7 @@
 // "Card reports": what the player has saved about misbehaving cards, to delete, or to save to one
 // file and hand on. Opened from the home screen.
 import { cardReports, exportCardReports, PICK_WORDS, type CardReport } from '../data/cardReports.js';
-import { saveJsonFile } from '../data/saveJsonFile.js';
+import { saveFile } from '../data/saveFile.js';
 import { isDesktopApp } from '../net/serverAddress.js';
 import { askConfirm } from './confirm.js';
 import { h, setText } from './dom.js';
@@ -9,7 +9,7 @@ import { escapeLayer } from './escape.js';
 import './rules/report.css';
 
 type Save = (text: string, name: string) => Promise<boolean>;
-const saveToFile: Save = (text, name) => saveJsonFile(text, name, { title: 'Save your card reports', kind: 'Card reports' });
+const saveToFile: Save = (text, name) => saveFile(text, name, { title: 'Save your card reports', kind: 'Card reports' });
 
 let open: { close(): void } | null = null;
 const layer = escapeLayer(closeReportsList);

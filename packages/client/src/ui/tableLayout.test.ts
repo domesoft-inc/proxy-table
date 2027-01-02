@@ -72,11 +72,11 @@ describe('seats by player count', () => {
 });
 
 describe('the right rail', () => {
-  it('holds the log, the card, the mana and the keyword panels as tabs, and the turn bar docked at the bottom', () => {
+  it('holds the log, the chat, the card and the mana as tabs, and the turn bar docked at the bottom', () => {
     setPref(RAIL_PREF, undefined);
     const t = mountTable();
     const rail = one(t.root, 'side');
-    expect(all(rail, 'rail-tab').map((b) => b.textContent)).toEqual(['Log', 'Chat', 'Card', 'Mana', 'Keywords']);
+    expect(all(rail, 'rail-tab').map((b) => b.textContent)).toEqual(['Log', 'Chat', 'Card', 'Mana']);
     expect(rail.childNodes.map((n) => (n as FakeElement).className.split(' ')[0])).toEqual(['brand', 'pov-slot', 'rail-tabs', 'rail-body', 'turn-dock']);
     expect(all(one(rail, 'turn-dock'), 'turnbar').length).toBe(1);
     // The turn bar is nowhere else.
@@ -87,6 +87,14 @@ describe('the right rail', () => {
     expect([log!.hidden, card!.hidden, mana!.hidden]).toEqual([true, true, false]);
     expect(t.root.button('Mana').classList.contains('current')).toBe(true);
     t.root.button('Log').click();
+  });
+
+  it('opens on the log where the tab that was last open is no longer there', () => {
+    setPref(RAIL_PREF, { collapsed: false, tab: 'words' });
+    const t = mountTable();
+    expect(all(t.root, 'rail-tab').filter((b) => b.classList.contains('current')).map((b) => b.textContent)).toEqual(['Log']);
+    expect(all(t.root, 'rail-panel').map((p) => p.hidden)).toEqual([false, true, true, true]);
+    setPref(RAIL_PREF, undefined);
   });
 
   it('folds away and comes back, and remembers it', () => {
@@ -213,7 +221,8 @@ describe('battlefield lanes and piles on the table', () => {
     expect(all(own(t), 'bf-pile').length).toBe(0);
     const fan = one(own(t), 'bf-fan');
     expect(cardsIn(fan).map((el) => el.dataset.iid)).toEqual(plains.map((c) => c.iid));
-    expect(t.sent).toEqual([]);
+    // The room is told, so that everyone else sees it spread too; nothing about the cards changes.
+    expect(t.sent).toEqual([{ t: 'piles', fanned: plains.map((c) => c.iid), stacked: [] }]);
     // The second member is a card like any other.
     cardsIn(fan)[1]!.click();
     expect(t.last()).toEqual({ t: 'tap', iid: plains[1]!.iid, tapped: true });

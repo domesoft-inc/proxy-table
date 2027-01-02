@@ -291,11 +291,10 @@ export const count = (go: boolean): void => play([{ at: 0, hz: go ? 1047 : 523, 
 /** Glass on glass, somewhere in the pack. */
 export const clink = sparingly(110, (): void => play([{ at: 0, hz: 2000 + Math.random() * 1800, seconds: 0.03, wave: 'sine', loud: 0.07 }]));
 /** What a marble ran into on the course. */
-export const obstacle: Record<'bumper' | 'spring' | 'hammer' | 'portal' | 'saw' | 'boost' | 'cannon', () => void> = {
+export const obstacle: Record<'bumper' | 'spring' | 'hammer' | 'saw' | 'boost' | 'cannon', () => void> = {
   bumper: sparingly(90, () => play([{ at: 0, hz: 320, to: 640, seconds: 0.1, wave: 'square', loud: 0.07 }])),
   spring: sparingly(150, () => play([{ at: 0, hz: 180, to: 760, seconds: 0.22, wave: 'triangle', loud: 0.22 }])),
   hammer: sparingly(150, () => { noise([{ at: 0, seconds: 0.1, hz: 250, loud: 0.6 }]); play([{ at: 0, hz: 140, to: 70, seconds: 0.14, wave: 'triangle', loud: 0.3 }]); }),
-  portal: sparingly(200, () => play([{ at: 0, hz: 300, to: 1800, seconds: 0.25, wave: 'sine', loud: 0.14 }])),
   saw: sparingly(150, () => play([{ at: 0, hz: 1500, to: 900, seconds: 0.09, wave: 'sawtooth', loud: 0.06 }])),
   boost: sparingly(180, () => noise([{ at: 0, seconds: 0.25, hz: 500, to: 3000, loud: 0.35 }])),
   cannon: sparingly(200, () => { noise([{ at: 0, seconds: 0.35, hz: 500, to: 80, loud: 0.8 }]); play([{ at: 0, hz: 100, to: 40, seconds: 0.3, wave: 'triangle', loud: 0.4 }]); }),
@@ -350,6 +349,8 @@ export const berth = (): void => {
   play([{ at: 0, hz: 160, to: 90, seconds: 0.15, wave: 'triangle', loud: 0.35 }]);
 };
 export const deny = (): void => run([150, 150], 0.11, 0.08, 'square', 0.1);
+/** A spark jumping. */
+export const zing = (): void => play([{ at: 0, hz: 2400, to: 300, seconds: 0.12, wave: 'sawtooth', loud: 0.1 }, { at: 0.05, hz: 3100, to: 900, seconds: 0.09, loud: 0.06 }]);
 export const swivel = (): void => run([500, 750], 0.05, 0.05, 'triangle', 0.2);
 /** The ship's bell: your turn. */
 export const bell = (): void => play([

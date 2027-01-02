@@ -10,8 +10,11 @@
 // "How the game reads it" is ours.
 import type { CardRef } from '@proxytable/shared';
 import type { IndexCard } from '../../data/cardIndex.js';
+import { evilLabel, titleOfCard } from '../../data/evil.js';
+import { evilOf } from '../../data/evilList.js';
 import { h, manaCostEl, setChildren } from '../dom.js';
 import { flipRef, flipTarget, relatedTokenNames } from '../viewModel.js';
+import { fillKeywordList } from '../keywordPanel.js';
 import { onProfile } from '../../progress/profile.js';
 import { cosmeticsPanel } from './cosmeticsTab.js';
 import { cardBox, colorPips, type EditorCtx, plural } from './kit.js';
@@ -32,6 +35,10 @@ export class CardInfo {
   private readonly tabs = h('div.de-seg', { role: 'tablist', 'aria-label': 'What the card panel shows' });
   private readonly picture = h('div.de-info-picture');
   private readonly text = h('div.de-info-text');
+  /** Shown whichever tab is open. */
+  private readonly evil = h('div.de-evil-card', { hidden: true });
+  /** What the card's keywords mean, as beside the enlarged card on the table. */
+  private readonly keywords = h('div.de-info-keywords');
   private readonly cosmetics = h('div');
   private readonly printings = h('section.de-printings', { 'aria-label': 'Printings' });
   private readonly offs: (() => void)[] = [];
@@ -46,7 +53,7 @@ export class CardInfo {
     private readonly grip: HTMLElement | null = null,
   ) {
     this.panel = this.shelf();
-    this.element = h('section.de-info', { 'aria-label': 'Card' }, h('div.de-panel-head', null, h('h2', null, 'Card Info'), this.tabs), h('div.de-info-scroll', null, this.cosmetics, this.picture, this.text, this.printings));
+    this.element = h('section.de-info', { 'aria-label': 'Card' }, h('div.de-panel-head', null, h('h2', null, 'Card Info'), this.tabs), h('div.de-info-scroll', null, this.cosmetics, this.picture, this.evil, this.text, this.keywords, this.printings));
     this.offs.push(ctx.state.onShown(() => this.draw()), ctx.state.onDeck(() => this.drawPrintings()), onProfile(() => this.draw()));
     this.draw();
   }
@@ -69,14 +76,17 @@ export class CardInfo {
     this.cosmetics.hidden = view !== 'Cosmetics';
     this.picture.hidden = view === 'Description' || view === 'Cosmetics';
     this.text.hidden = view === 'Image' || view === 'Cosmetics';
+    this.keywords.hidden = view === 'Cosmetics';
   }
 
   draw(): void {
     this.drawTabs();
+    this.drawEvil();
     const ref = this.ctx.state.shown;
     const card = this.card();
     const dressing = this.ctx.state.prefs.infoView === 'Cosmetics';
     setChildren(this.cosmetics, dressing && ref ? [cosmeticsPanel(this.ctx, ref, card)] : dressing ? [h('p.de-dim', null, 'Select a card to dress it.')] : []);
+    fillKeywordList(this.keywords, this.ctx.state.index, card ?? null);
     if (!ref) {
       setChildren(this.picture, []);
       setChildren(this.text, [h('p.de-dim', null, 'Select a card to see it here.')]);
@@ -90,6 +100,19 @@ export class CardInfo {
     setChildren(this.picture, [cardBox(this.ctx, ref, card, 'de-info-card'), ...(this.grip ? [this.grip] : []), ...(flip ? [flip] : [])]);
     setChildren(this.text, card ? this.describe(card, ref) : [h('p.de-unknown', null, 'Unknown card: ' + ref.name), h('p.de-dim', null, 'Your card database has no card of this name. It can stay in the deck; it will be played as a blank card.')]);
     this.drawPrintings();
+  }
+
+  /** How annoying the card is to play against, and why. */
+  private drawEvil(): void {
+    const card = this.card();
+    this.evil.hidden = !card;
+    if (!card) return;
+    const { value, shown, reasons } = evilOf(card);
+    this.evil.title = 'How annoying this card is to play against, estimated from its text';
+    setChildren(this.evil, [
+      h('p.de-evil-line', null, h('strong', null, evilLabel(titleOfCard(shown), value))),
+      reasons.length > 0 ? h('p.de-dim', null, reasons.map((r) => r.why).join(' · ')) : h('span'),
+    ]);
   }
 
   private describe(card: IndexCard, ref: CardRef): HTMLElement[] {
@@ -281,6 +304,7 @@ export class CardInfo {
 
   dispose(): void {
     this.closeGallery();
+    fillKeywordList(this.keywords, this.ctx.state.index, null);
     for (const off of this.offs) off();
   }
 }

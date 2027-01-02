@@ -5,6 +5,7 @@ import './chests.css';
 import { onProfile, profileState } from '../../progress/profile.js';
 import { STORE_TIERS } from '../rarities.js';
 import { drawChest } from './art.js';
+import { dropSprites } from './art/sprite.js';
 import { DROPS, openChest, poolOf } from './loot.js';
 import { openOverlay, type Opening } from './opening.js';
 import { CHESTS, type Chest } from './types.js';
@@ -111,6 +112,7 @@ export function chestsView(): { element: HTMLElement; frame(now: number, dt: num
   function close(): void {
     off();
     opening?.close();
+    dropSprites();
   }
 
   return { element, frame, close };

@@ -6,12 +6,13 @@ import type { Card, ClientMsg, PlayerView, Print } from '@proxytable/shared';
 import type { Action, ActionHint, Answer, FixOp, GameEvent, ObjectView, Prompt, SeatView, StopPrefs, Target } from '@proxytable/rules';
 import type { ClientOut, RulesIn } from '../../net/rulesTypes.js';
 import type { RulesRoomState } from '../../net/roomClient.js';
-import { commanderSeatsOf, objectsById, shownName } from './adapter.js';
+import { outsideCards } from '../../net/rulesCards.js';
+import { commanderSeatsOf, objectsById } from './adapter.js';
 import { PromptDraft } from './draft.js';
 import { STEP, STEP_WORDS } from './logLines.js';
 import { loadTokenReader, withTokenReader } from './tokenText.js';
 import { translateManual, type TranslateContext } from './translate.js';
-import { answerText, type Names } from './words.js';
+import { answerText, passStopText, type Names } from './words.js';
 
 /** The part of the room client the controller uses. */
 export interface RulesLink {
@@ -58,6 +59,8 @@ export function primaryLabel(names: Names, prompt: Prompt, answer: Answer, own: 
       return a.apply ? 'Apply this reading' : 'Resolve by hand';
     case 'chooseColor':
       return COLOR_WORD[a.color] ?? a.color;
+    case 'outside':
+      return answerText(names, a);
     case 'attackers':
       return a.attacks.length === 0 ? 'No attacks' : 'Attack with ' + a.attacks.length;
     case 'blockers':
@@ -199,7 +202,7 @@ export class RulesController {
    * mine: the server's word that the newest action on the table is this seat's own and can be
    * taken back, when it says.
    */
-  private follow: { afterV: number; accepted: (view: SeatView, mine: boolean | undefined) => boolean; next: (view: SeatView) => Action | null; rest?: Action[] } | null = null;
+  private follow: { afterV: number; accepted: (mine: boolean | undefined) => boolean; next: (view: SeatView) => Action | null; rest?: Action[] } | null = null;
   /** Since when the game has been waiting on the viewer without them acting; null when it is not. */
   private waitSince: number | null = null;
   /** The permanent the viewer last tapped for mana, while that can still be taken back with undo. */
@@ -278,6 +281,16 @@ export class RulesController {
     const known = this.whys.get(obj);
     if (known?.asked !== view.v && this.link.send({ t: 'rulesWhy', obj })) this.whys.set(obj, { asked: view.v, reasons: known?.reasons ?? [] });
     return this.whys.get(obj)?.reasons ?? [];
+  }
+
+  /**
+   * The cards under a merged permanent (CR 731), the upper ones first: the name, null for one that lies face
+   * down and is not this player's to know, and whether it gives the permanent its abilities (nothing face
+   * down does, CR 708.2a).
+   */
+  under(obj: string): { name: string | null; gives: boolean }[] {
+    const whole = this.object(obj);
+    return whole?.under?.map((u) => ({ name: u?.name ?? null, gives: u !== null && !u.faceDown && !whole.faceDown })) ?? [];
   }
 
   /** The printing of the card a stack item is of, when the server says and this player's database knows it. */
@@ -369,10 +382,13 @@ export class RulesController {
     if (this.spectator) return this.say('Spectators can only watch.');
     this.refusal = null;
     this.notice = null;
+    this.follow = null;
+    const picked = this.outsidePick(action, view.v);
+    if (picked === 'tooLarge') return this.say('The cards you chose have too much text to send at once. Choose fewer of them.');
     // Noted before the send: the answer may come back at once, with the card already moved.
     const fix = action.t === 'fix' ? this.noteFix(action.op) : null;
     if (fix) this.sentFixes.push(fix);
-    const sent = this.link.send({ t: 'rules', action, v: view.v });
+    const sent = this.link.send(picked ?? { t: 'rules', action, v: view.v });
     if (!sent && fix) {
       this.fixes = this.fixes.filter((f) => f !== fix);
       this.sentFixes = this.sentFixes.filter((f) => f !== fix);
@@ -385,6 +401,15 @@ export class RulesController {
     }
     this.changed();
     return sent;
+  }
+
+  /** The message for an answer that brings in cards from outside the game: the room needs their data with it. */
+  private outsidePick(action: Action, v: number): ClientOut | 'tooLarge' | null {
+    if (action.t !== 'answer' || action.answer.k !== 'outside' || action.answer.defs.length === 0) return null;
+    const brought = this.draft?.brought ?? [];
+    const message = { t: 'rulesOutside' as const, prompt: action.prompt, picks: brought.map((b) => b.ref), v };
+    const cards = outsideCards(brought.map((b) => b.cards), message);
+    return cards === null ? 'tooLarge' : { ...message, cards };
   }
 
   /**
@@ -477,7 +502,7 @@ export class RulesController {
     const next = rest[0];
     if (sent && next) {
       const wanted = JSON.stringify(next);
-      this.follow = { afterV: view.v, accepted: (_v, mine) => mine !== false, next: (v) => (next.t === 'fix' || v.myActions.some((h) => JSON.stringify(h.action) === wanted) ? next : null), rest: rest.slice(1) };
+      this.follow = { afterV: view.v, accepted: (mine) => mine !== false, next: (v) => (next.t === 'fix' || v.myActions.some((h) => JSON.stringify(h.action) === wanted) ? next : null), rest: rest.slice(1) };
     }
     return sent;
   }
@@ -504,7 +529,10 @@ export class RulesController {
     return p ? this.act(p.action, anchor) : false;
   }
 
-  /** Passes now and keeps passing until the turn ends (or something happens, or an opponent acts). */
+  /**
+   * Passes now and keeps passing: to the end of this turn, until the viewer's next one, or until
+   * something happens. One setting is all it takes: the engine does the passing (rules passing.ts).
+   */
   passUntil(kind: 'endOfTurn' | 'myTurn' | 'change', anchor: Anchor = null): boolean {
     const view = this.view;
     const me = this.seat;
@@ -512,18 +540,16 @@ export class RulesController {
     const stops = view.players[me]?.stops;
     if (!stops) return false;
     const passUntil: StopPrefs['passUntil'] = kind !== 'change' ? { k: kind, turn: view.turn.number } : { k: 'change', sinceSeq: Math.max(0, this.lastSeq + 1) };
-    const sent = this.act({ t: 'setStops', stops: { ...stops, passUntil } }, anchor);
-    // The pass waits for the view that follows, since it needs the new version: the one that shows
-    // this setting taken. A view another seat's action made first does not, and gets no pass.
-    const wanted = JSON.stringify(passUntil);
-    if (sent) {
-      this.follow = {
-        afterV: view.v,
-        accepted: (next, mine) => mine !== false && JSON.stringify(next.players[me]?.stops?.passUntil ?? null) === wanted,
-        next: (next) => next.myActions.find((h) => h.action.t === 'pass')?.action ?? null,
-      };
-    }
-    return sent;
+    return this.act({ t: 'setStops', stops: { ...stops, passUntil } }, anchor);
+  }
+
+  /** Why the viewer's "pass until" stopped, or what it waits at; null when it did not. */
+  get passStopped(): string | null {
+    const view = this.view;
+    const me = this.seat;
+    const why = me === null ? undefined : view?.players[me]?.passStop;
+    if (!view || !why) return null;
+    return passStopText(this.names, why, view.combat?.attackers.some((a) => a.defender === me && a.target !== null && 'player' in a.target) ?? true);
   }
 
   stopPassing(): boolean {
@@ -704,7 +730,7 @@ export class RulesController {
     if (follow && view.v > follow.afterV) {
       this.follow = null;
       // Not the answer to the action it hangs on: the table changed under it, so nothing more is sent.
-      if (!follow.accepted(view, mine)) return;
+      if (!follow.accepted(mine)) return;
       const next = follow.next(view);
       const rest = follow.rest ?? [];
       if (next) queueMicrotask(() => void (rest.length > 0 ? this.actEach([next, ...rest]) : this.act(next)));

@@ -5,13 +5,18 @@
 // know yet is still shown by its title and answered with its default.
 import type { Answer, Prompt, StackItemView } from '@proxytable/rules';
 import { h } from '../dom.js';
+import { bigNumber } from '../bigNumber.js';
+import { manaCounts, poolCounts, poolTitle } from '../manaPool.js';
 import type { Ui } from '../uiTypes.js';
-import { cardChoices, offTable } from './cardChoices.js';
 import { hidePeek, peekCards } from './cardPeek.js';
 import type { RulesController } from './controller.js';
-import { rangeText, type PromptDraft } from './draft.js';
+import { rangeText, targetsOffered, type PromptDraft } from './draft.js';
 import { openFixPanel } from './fixPanel.js';
+import { ptNow, unblockedDamage } from './incoming.js';
+import { loopQuestion } from './loopOffer.js';
+import { outsideChoices } from './outsideCards.js';
 import { costPips } from './pay.js';
+import { cardPictures, forgetPicture } from './pickCards.js';
 import { reportable } from './report.js';
 import { openReportDialog } from './reportDialog.js';
 import { answerText, costText, forYou, objName, planText, sameTarget, seatName, targetName, withNames, type Names } from './words.js';
@@ -177,8 +182,8 @@ const pip = (text: string, colour: string, cls = ''): HTMLElement => h('span.pip
 function payWindow(c: Ctx, b: Extract<Prompt['body'], { k: 'pay' }>): (HTMLElement | null)[] {
   const { names, rules } = c;
   const me = rules.seat;
-  const pool = me === null ? [] : (rules.view?.players[me]?.pool ?? []).map((u) => String(u.type));
-  const pips = costPips(b.cost.mana, pool);
+  const pool = me === null ? [] : (rules.view?.players[me]?.pool ?? []);
+  const pips = costPips(b.cost.mana, pool.map((u) => String(u.type)));
   const owed = pips.filter((p) => !p.covered).length;
   const other = costText({ ...b.cost, mana: [] });
   const auto = b.plan?.taps.length ?? 0;
@@ -197,9 +202,9 @@ function payWindow(c: Ctx, b: Extract<Prompt['body'], { k: 'pay' }>): (HTMLEleme
       b.changes && b.changes.length > 0 ? h('div.r-pay-row.r-pay-changes', null, h('span.r-pay-label', null, 'Changed'), h('span.r-pay-changes-text', null, b.changes.join('; '))) : null,
       h(
         'div.r-pay-row.r-pay-pool',
-        null,
+        { title: poolTitle(pool) },
         h('span.r-pay-label', null, 'Floating'),
-        h('span.r-pay-pips', null, ...pool.map((m) => pip(m, /^[WUBRGC]$/.test(m) ? m : 'O')), pool.length === 0 ? h('span.muted', null, 'none') : null),
+        h('span.r-pay-pips', null, ...manaCounts(poolCounts(pool)), pool.length === 0 ? h('span.muted', null, 'none') : null),
       ),
       b.plan === null
         ? h('p.r-plan.none', null, planText(names, null) + (b.declaring ? " Tap lands for mana first, or don't pay and choose again." : ' Tap lands for mana first, or cancel.'))
@@ -222,13 +227,22 @@ function payWindow(c: Ctx, b: Extract<Prompt['body'], { k: 'pay' }>): (HTMLEleme
   ];
 }
 
+/** CR 103.5: always a full hand is drawn; what was mulliganed for goes back only from the hand that is kept. */
+function keepText(hand: number, bottom: number, free: boolean): string {
+  const cards = (n: number): string => n + ' card' + (n === 1 ? '' : 's');
+  const kept = hand - bottom;
+  const keep = bottom === 0 ? 'Keep this hand of ' + cards(hand) + '?' : 'Keep ' + kept + ' of these ' + cards(hand) + '? You choose ' + bottom + ' to put on the bottom of your library.';
+  // (A hand of another size was changed by a fix: the next one is not as big as that.)
+  return keep + (free ? ' This mulligan is free.' : hand === 7 ? ' After another mulligan you would keep ' + Math.max(0, kept - 1) + '.' : '');
+}
+
 function body(c: Ctx): (HTMLElement | null)[] {
   const { prompt, draft, names } = c;
   const b = withNames(names, prompt.body);
   switch (b.k) {
     case 'mulligan':
       return [
-        h('p', null, 'Keep this hand of ' + b.handSize + ' cards?' + (b.free ? ' This mulligan is free.' : '')),
+        h('p', null, keepText(b.handSize, b.bottom ?? 0, b.free)),
         h('div.r-prompt-actions', null, option(c, 'Keep', { k: 'mulligan', keep: true }), option(c, 'Mulligan', { k: 'mulligan', keep: false })),
       ];
     case 'bottom':
@@ -248,9 +262,9 @@ function body(c: Ctx): (HTMLElement | null)[] {
             h(
               'div.r-chips',
               null,
-              ...(b.legal[i] ?? []).map((t) => {
+              ...targetsOffered(b, i).map((t) => {
                 const on = (draft.chosen[i] ?? []).some((x) => sameTarget(x, t));
-                const el = chip(targetName(names, t), on, () => (draft.toggleFor(i, t), c.redraw()));
+                const el = chip(targetName(names, t) + ((b.legal[i] ?? []).some((x) => sameTarget(x, t)) ? '' : ' (no longer legal, may stay)'), on, () => (draft.toggleFor(i, t), c.redraw()));
                 if (draft.barred(i, t)) {
                   el.disabled = true;
                   el.title = 'Chosen already, and this one must be another target';
@@ -258,7 +272,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
                 }
                 return i === draft.activeReq ? numbered(c, el) : el;
               }),
-              (b.legal[i] ?? []).length === 0 ? h('span.muted', null, 'Nothing can be chosen.') : null,
+              targetsOffered(b, i).length === 0 ? h('span.muted', null, 'Nothing can be chosen.') : null,
             ),
           ),
         ),
@@ -266,18 +280,18 @@ function body(c: Ctx): (HTMLElement | null)[] {
       ];
     case 'modes':
       return [
-        h('p', null, 'Choose ' + rangeText(b.min, b.max) + (b.orNone ? ', or none' : '') + ':'),
-        h('div.r-list.r-modes', null, ...modeTexts(b.texts, c.rules.view?.stack ?? []).map((text, i) => numbered(c, chip(text, draft.modes.includes(i), () => (draft.toggleMode(i), c.redraw()))))),
+        h('p', null, b.worth ? 'Choose modes worth up to ' + b.max + ' together (' + draft.worth() + ' so far):' : 'Choose ' + rangeText(b.min, b.max) + (b.orNone ? ', or none' : '') + ':'),
+        h('div.r-list.r-modes', null, ...modeTexts(b.texts, c.rules.view?.stack ?? []).map((text, i) => numbered(c, chip((b.worth ? b.worth[i] + ': ' : '') + text, draft.modes.includes(i), () => (draft.toggleMode(i), c.redraw()))))),
         foot(c),
       ];
     case 'x':
-      return [h('label.r-field', null, 'X = ', stepper(c, draft.n, b.min ?? 0, b.max, (n) => (draft.n = n)), b.max === null ? null : h('span.muted', null, ' (at most ' + b.max + ')')), foot(c)];
+      return [h('label.r-field', null, 'X = ', stepper(c, draft.n, b.min ?? 0, b.max, (n) => (draft.n = n)), b.only ? h('span.muted', null, ' (' + b.only.join(', ').replace(/, (\d+)$/, ' or $1') + ')') : b.max === null ? null : h('span.muted', null, ' (at most ' + b.max + ')')), foot(c)];
     case 'divide': {
       const left = b.total - draft.amounts.reduce((a, n) => a + n, 0);
       return [
-        h('p', null, 'Divide ' + b.total + ' among them' + (b.min > 0 ? ' (at least ' + b.min + ' each).' : '.')),
+        h('p', null, 'Divide ' + (b.upTo ? 'up to ' : '') + b.total + ' among them' + (b.min > 0 ? ' (at least ' + b.min + ' each).' : '.')),
         ...b.among.map((t, i) => h('label.r-field.r-amount', null, h('span.r-amount-name', null, targetName(names, t) + (b.of?.[i] ? ' (' + b.of[i] + ')' : '')), stepper(c, draft.amounts[i] ?? 0, b.min, Math.min(b.total, b.most?.[i] ?? b.total), (n) => (draft.amounts[i] = n)))),
-        left === 0 ? null : h('p.r-left', null, left > 0 ? left + ' left to give out' : -left + ' too many'),
+        left === 0 || (b.upTo && left > 0) ? null : h('p.r-left', null, left > 0 ? left + ' left to give out' : -left + ' too many'),
         foot(c),
       ];
     }
@@ -285,7 +299,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
       return payWindow(c, b);
     case 'orderTriggers':
       return [
-        h('p', null, 'Order your triggered abilities. The first goes on the stack first, so it resolves last.'),
+        h('p', null, (c.prompt.title === 'ordering the copies' ? 'Order the copies.' : 'Order your triggered abilities.') + ' The first goes on the stack first, so it resolves last.'),
         h(
           'ol.r-order',
           null,
@@ -308,7 +322,7 @@ function body(c: Ctx): (HTMLElement | null)[] {
       const all = btn('Attack with everything', () => (draft.attackAll(), c.redraw()), 'small', 'Every creature that can attack does (B)');
       all.dataset.key = 'B';
       return [
-        h('p', null, 'Click the creatures that attack.' + (aiming ? ' They attack the player marked ⚔ (Aimed at, below): click another seat or name to aim the next ones there.' : '') + (b.must.length > 0 ? ' Some must attack if able.' : '')),
+        h('p', null, 'Click the creatures that attack.' + (aiming ? ' They attack the player marked ⚔ (Aimed at, below): click another seat or name to aim the next ones there.' : '') + (b.together ? ' When one attacks, all that can must.' : b.must.length > 0 ? ' Some must attack if able.' : '')),
         aiming
           ? h(
               'div.r-chips.r-aim',
@@ -333,22 +347,28 @@ function body(c: Ctx): (HTMLElement | null)[] {
         foot(c),
       ];
     }
-    case 'blockers':
+    case 'blockers': {
+      const view = c.rules.view;
+      const seat = c.prompt.seat;
+      const damage = view ? unblockedDamage(view, seat, new Set([...draft.blocks.values()].flat())) : null;
+      const sized = (id: string): string => [objName(names, id), ptNow(names.objects.get(id))].filter((s) => s !== '').join(' ');
       return [
         h('p', null, 'Click one of your creatures, then the attacker it blocks.'),
+        damage === null ? null : h('p.r-incoming-total', null, 'Not blocked: ', h('strong', null, bigNumber(damage) + ' damage'), ' to you (' + bigNumber(view!.players[seat]?.life ?? 0) + ' life)'),
         ...b.options.map((o) => {
           const now = draft.blocks.get(o.id) ?? [];
           return h(
             'div.r-field.r-blocker',
             { class: draft.activeBlocker === o.id ? 'active' : '' },
-            h('span.r-amount-name', null, objName(names, o.id) + (o.must ? ' (must block)' : '') + (o.cost ? ' (costs ' + costText(o.cost) + ')' : '')),
+            h('span.r-amount-name', null, sized(o.id) + (o.must ? ' (must block)' : '') + (o.cost ? ' (costs ' + costText(o.cost) + ')' : '')),
             h('span.muted', null, 'blocks'),
-            ...o.canBlock.map((a) => chip(objName(names, a), now.includes(a), () => (draft.setBlock(o.id, now.includes(a) ? now.filter((x) => x !== a) : [...now, a].slice(-Math.max(1, o.maxBlocks))), c.redraw()))),
+            ...o.canBlock.map((a) => chip(sized(a), now.includes(a), () => (draft.setBlock(o.id, now.includes(a) ? now.filter((x) => x !== a) : [...now, a].slice(-Math.max(1, o.maxBlocks))), c.redraw()))),
           );
         }),
         b.options.length === 0 ? h('p.muted', null, 'Nothing can block.') : null,
         foot(c),
       ];
+    }
     case 'assignDamage': {
       const left = b.total - draft.amounts.reduce((a, n) => a + n, 0);
       return [
@@ -377,26 +397,17 @@ function body(c: Ctx): (HTMLElement | null)[] {
       ];
     }
     case 'yesNo':
+      // (As the engine says it: it puts the names in itself.)
+      if (b.loop) return loopQuestion(names, (prompt.body as typeof b).loop ?? b.loop, (label, answer) => option(c, label, answer), { text: draft.text, keep: (text) => (draft.text = text), send: c.send });
       return [h('p', null, b.text), h('div.r-prompt-actions', null, option(c, 'Yes', { k: 'yesNo', yes: true }), option(c, 'No', { k: 'yesNo', yes: false }))];
-    case 'chooseObjects':
-      if (offTable(names, b.from, c.rules.seat)) {
-        // A scry or surveil (rules/effects/cards.ts): what is not chosen stays as it lies.
-        const topFirst = prompt.title === 'scrying' || prompt.title === 'surveilling';
+    case 'chooseObjects': {
+      const pictures = cardPictures(c.ui, () => draft.objs, (id) => (draft.toggleObj(id, b.max), c.redraw()));
+      if (pictures) {
         return [
-          h('p', null, (b.max === 0 ? b.text : b.text + ' (' + rangeText(b.min, b.max) + ')') + (topFirst ? ' Shown top first.' : '')),
-          ...cardChoices({
-            ui: c.ui,
-            rules: c.rules,
-            names,
-            prompt: prompt.id,
-            ids: b.from,
-            picked: draft.objs,
-            ...(b.max === 0 ? {} : { pick: (id: string) => (draft.toggleObj(id, b.max), c.redraw()) }),
-            ...(b.atMost ? { note: (id: string) => ' (' + (b.atMost!.values[id] ?? 0) + ')' } : {}),
-            several: b.max > 1,
-            topFirst,
-            ordering: b.min === b.max && b.max === b.from.length && b.max > 1,
-          }),
+          h('p', null, b.text + (b.max === 0 ? '' : ' (' + rangeText(b.min, b.max) + ')')),
+          pictures,
+          // Picks can be out of sight behind the filter.
+          draft.objs.length > 0 ? h('p.r-left', null, 'Chosen: ' + draft.objs.map((id) => objName(names, id)).join(', ')) : null,
           b.atMost ? h('p.r-left', null, 'Total ' + draft.picked(b.atMost) + ' of at most ' + b.atMost.n) : null,
           foot(c),
         ];
@@ -415,11 +426,21 @@ function body(c: Ctx): (HTMLElement | null)[] {
         ];
       }
       return [
-        h('p', null, b.text + ' (' + rangeText(b.min, b.max) + ')'),
+        h('p', null, b.text + (b.atLeast ? '' : ' (' + (b.allOrNone ? b.max + ' or none' : rangeText(b.min, b.max)) + ')')),
         h('p.muted', null, 'Click the glowing cards, or the names here.'),
-        h('div.r-chips', null, ...b.from.map((id) => numbered(c, chip(objName(names, id) + (b.atMost ? ' (' + (b.atMost.values[id] ?? 0) + ')' : ''), draft.objs.includes(id), () => (draft.toggleObj(id, b.max), c.redraw()))))),
+        h('div.r-chips', null, ...b.from.map((id) => numbered(c, chip(objName(names, id) + (b.atMost || b.atLeast ? ' (' + ((b.atMost ?? b.atLeast)?.values[id] ?? 0) + ')' : ''), draft.objs.includes(id), () => (draft.toggleObj(id, b.max), c.redraw()))))),
         // A limit on the total ("with total mana value 4 or less"): each with what it counts for, and the total so far.
         b.atMost ? h('p.r-left', null, 'Total ' + draft.picked(b.atMost) + ' of at most ' + b.atMost.n) : null,
+        b.atLeast ? h('p.r-left', null, 'Total ' + draft.picked(b.atLeast) + ' of at least ' + b.atLeast.n) : null,
+        foot(c),
+      ];
+    }
+    case 'outside':
+      return [
+        h('p', null, b.text),
+        ...outsideChoices({ ui: c.ui, prompt: prompt.id, question: b, draft, redraw: () => c.redraw() }),
+        b.exile && b.exile.length > 0 ? h('p', null, 'Or a card you own in exile:') : null,
+        b.exile && b.exile.length > 0 ? h('div.r-chips', null, ...b.exile.map((id) => chip(objName(names, id), draft.objs.includes(id), () => (draft.toggleExiled(id), c.redraw())))) : null,
         foot(c),
       ];
     case 'choosePlayer':
@@ -488,6 +509,7 @@ export function renderPrompt(ui: Ui, redraw: () => void): HTMLElement | null {
   const draft = rules?.draft ?? null;
   if (!rules || !prompt || !draft) {
     hidePeek();
+    forgetPicture();
     return null;
   }
   const names = rules.names;

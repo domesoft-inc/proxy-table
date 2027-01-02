@@ -4,12 +4,14 @@ import type { DeckEntry } from './deck.js';
 import type { Look } from './progress/catalog.js';
 import type { DeckProfile } from './progress/challenges.js';
 import type { Mvp } from './progress/mvp.js';
-import type { MatchStats } from './progress/stats.js';
+import type { MatchStats, Unearned } from './progress/stats.js';
+import type { AdvancedStats } from './progress/advanced.js';
 // Wire protocol between the Proxy Table client and server. Types and constants only, so it is
 // safe to import in the browser as well as in Node.
 
+import type { Scout } from './progress/scout.js';
 import type { Playmat } from './playmat.js';
-import type { BotInfo, BotOptions } from './rulesProtocol.js';
+import type { BoothLine, BoothOptions, BotInfo, BotOptions } from './rulesProtocol.js';
 
 export type Zone = 'library' | 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'command';
 export const ZONES: readonly Zone[] = ['library', 'hand', 'battlefield', 'graveyard', 'exile', 'command'];
@@ -136,6 +138,12 @@ export type ClientMsg =
   | { t: 'die'; sides: number }
   /** Ring another player's bell, to get their attention. */
   | { t: 'ding'; seat: number }
+  /** Point a card on the battlefield out to the table: it flashes on every screen and the log says which. */
+  | { t: 'pingCard'; iid: string }
+  /** How the sender arranged the piles of their own battlefield, for everyone else to see alike. */
+  | { t: 'piles'; fanned: string[]; stacked: string[] }
+  /** The free table's monarch: who wears the crown, or null for nobody. A rules game has its own. */
+  | { t: 'monarch'; seat: number | null }
   /** Announce an attack on another player (active player only). Changes no game state. */
   /**
    * `iid`: the card of yours that is attacking them (free table): it says so until the turn passes,
@@ -154,8 +162,12 @@ export type ClientMsg =
   | { t: 'back'; id: string | null }
   /** Ready to start, or not after all. The game starts when everyone seated is. Only where the room says `ready`. */
   | { t: 'ready'; on: boolean }
+  /** About the Bookie Zone (BookieMsg). Only where the room says `betting`. */
+  | BookieMsg
   /** The player's level, so that a computer player can be made near the table's. Only where the room says `ready`. */
   | { t: 'myLevel'; level: number }
+  /** How evil this player's deck is, 0 to 100, for the waiting room to see; null: not to be told (any more). Only where the room says `evil`. */
+  | { t: 'myEvil'; score: number | null }
   /** This player's XP receipt for a finished game, for the others to see. */
   | { t: 'matchReceipt'; gameId: string; level: number; receipt: Receipt }
   /** A player lets watchers see their hand, or stops. Off until said. */
@@ -169,6 +181,13 @@ export type ClientMsg =
   | { t: 'mirror'; panels: MirrorPanel[] }
   /** A watcher follows a seat; null: none. */
   | { t: 'pov'; seat: number | null };
+
+/**
+ * The Bookie Zone, before the game starts. on, off: the host switches it. lock: this player's bets
+ * are in; unlock: not after all; skip: no bets from them. scout: what the odds may know of the
+ * player's deck and earlier games, or with `seat` of the deck the host gave a computer player.
+ */
+export type BookieMsg = { t: 'bookie'; op: 'on' | 'off' | 'lock' | 'unlock' | 'skip' } | { t: 'bookie'; op: 'scout'; scout: Scout; seat?: number };
 
 export interface GameSettings {
   startingLife: number;
@@ -284,6 +303,8 @@ export interface TurnInfo {
 }
 
 export interface PlayerView {
+  /** The free table's monarch; left out while there is none. */
+  monarch?: number;
   /** The viewer's seat. */
   seat: number;
   started: boolean;
@@ -310,6 +331,8 @@ export interface ResultPlayer {
   deck: string;
   life: number;
   won: boolean;
+  /** A fix decided the game for them (progress/stats.ts Unearned). */
+  byHand?: true;
   /** The seat this message is for. */
   you: boolean;
 }
@@ -326,7 +349,10 @@ export interface ReceiptRow {
   receipt?: Receipt;
   /** What they did in the game, and how long it lasted in seconds, for someone who only watched. */
   stats?: MatchStats;
+  advanced?: AdvancedStats;
   seconds?: number;
+  /** As in ResultPlayer. */
+  byHand?: true;
 }
 
 /**
@@ -352,6 +378,8 @@ export interface GameResultMsg {
    */
   replaces?: string[];
   stats: MatchStats;
+  /** Not sent by older servers. */
+  advanced?: AdvancedStats;
   /** The standout card of this seat's own; null when none did anything. */
   mvp?: Mvp | null;
   won: boolean;
@@ -359,6 +387,8 @@ export interface GameResultMsg {
   /** How many played, and where this seat finished (1 won). */
   players: number;
   place: number;
+  /** Why it does not pay as usual; absent when it does. */
+  unearned?: Unearned;
   deck: DeckProfile | null;
 }
 
@@ -445,17 +475,40 @@ export type ServerMsg =
    * About the room you are in, for seats and spectators alike: sent after you join and again when
    * it changes. spectators: how many are watching without a seat. watching: how many may follow a
    * player's mouse, when that is another number: players who are out of a running game may too. bots: the computer players, in a
-   * rules room (empty: none, but one may be added); an older server leaves it out.
+   * rules room (empty: none, but one may be added); an older server leaves it out. evil: the evil
+   * scores of the decks whose players share them, and of every computer player's whose score is known (an older
+   * app that added it says none); an older server leaves it out.
    */
-  | { t: 'room'; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; watching?: number; bots?: BotInfo[]; ready?: number[]; botOptions?: BotOptions }
+  | { t: 'room'; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; watching?: number; bots?: BotInfo[]; ready?: number[]; botOptions?: BotOptions; booth?: BoothOptions; betting?: { on: boolean }; evil?: [seat: number, score: number][] }
+  /** The Bookie Zone opened, changed or closed (null). ms: how long until bets close. locked, skipped: the seats that are done. */
+  | { t: 'bookie'; open: { ms: number; locked: number[]; skipped: number[] } | null }
+  /** While the zone is open: each seat's deck in numbers and earlier games, for the odds; null where nothing was told. */
+  | { t: 'scouts'; scouts: (Scout | null)[] }
   /** A momentary event for sounds and effects, such as an attack declaration. */
   | { t: 'cue'; cue: 'attack'; from: number; to: number; iid?: string }
   /** A library was just shuffled (a rules room says so in its events instead). */
   | { t: 'cue'; cue: 'shuffle'; seat: number }
+  /**
+   * The commentary booth (docs/BOOTH.md) says something, to everyone in the room at once. `lines` are
+   * shown one after the other, as soon as they arrive.
+   */
+  | { t: 'booth'; id: number; lines: BoothLine[] }
   /** To the two it concerns only; it is never in the log. `mine`: the echo to whoever sent it. */
   | { t: 'whisper'; from: string; to: string; text: string; mine?: true }
   /** A player rang another's bell. `why`: only a computer player gives a reason for ringing. */
   | { t: 'cue'; cue: 'ding'; from: number; to: number; why?: 'slow' | 'insult' }
+  /** A player pinged a card on the battlefield. */
+  | { t: 'cue'; cue: 'ping'; from: number; iid: string }
+  /**
+   * The time each seat has had the game waiting on it, in milliseconds, as of when this was sent; the
+   * seats in `running` are still counting. Sent when that changes and to whoever has just come.
+   */
+  | { t: 'clocks'; ms: number[]; running: number[] }
+  /**
+   * The cards each player split out of their piles (`fanned`) or stacked by hand, by iid. Sent when
+   * one changes and to whoever has just come.
+   */
+  | { t: 'piles'; seats: { seat: number; fanned: string[]; stacked: string[] }[] }
   /** A seat's card back. `removed`: the seat was freed before the start, so later seats move down one. */
   | { t: 'seatBack'; seat: number; id: string | null; removed?: true }
   /**

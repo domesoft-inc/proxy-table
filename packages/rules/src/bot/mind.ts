@@ -4,6 +4,7 @@
 //
 // decide() is pure except for the memory it is handed, which is plain JSON the caller keeps for it
 // (what it tried this turn, what was refused). Chance comes from the caller's dice.
+import { withinNames } from '../sameNames.js';
 import type { Action } from '../actions.js';
 import type { ActionHint, ObjectView, SeatView } from '../contracts.js';
 import type { Answer, Prompt } from '../prompts.js';
@@ -13,10 +14,12 @@ import type { ObjId, Seat, StopPrefs, Target } from '../state.js';
 import type { Color } from '@proxytable/shared';
 import { chooseAttacks, chooseBlocks, swing, type Nerve } from './combat.js';
 import { boardOf, boardWorth, creaturesOf, find, has, is, isObj, left, lifeOf, manaValue, name, type OwnCard, plain, power, type Table, tableOf, threat, wordsOn, worthOf } from './table.js';
-import { ENLIST_TITLE, NO_TARGET_NOTE, PILE_TITLE, RESELECT_TITLE, SEPARATE_TITLE, VILLAINOUS_TITLE } from '../promptTitles.js';
+import { CIPHER_TITLE, ENLIST_TITLE, FRIEND_TITLE, NO_TARGET_NOTE, PICK_TITLE, PILE_TITLE, RESELECT_TITLE, ASSIST_AMOUNT_TITLE, ASSIST_TITLE, COIN_TITLE, COINS_TITLE, FLIP_ON_TITLE, SEPARATE_TITLE, SHOW_FOR_COUNTERS_TITLE, SOURCE_TITLE, SPLICE_TITLE, STAY_TAPPED_TITLE, TIME_LESS_TITLE, TIME_MORE_TITLE, MUTATE_TITLE, TRIBUTE_TITLE, UNTAP_FEW_TITLE, VILLAINOUS_TITLE, PILE_ORDER_TITLE } from '../promptTitles.js';
 import { halvesOf } from '../halves.js';
 import type { TargetReq } from '../ir.js';
 import { apartProblem } from '../targetChoice.js';
+import { seatWord } from '../turnOrder.js';
+import { PRICE_TITLE } from '../enterInstead.js';
 import { aimOf, askedOf, counters, damageIn, drawsIn, endsGame, gainIn, isTrick, modesIn, ramps, sparesMe, sweeps } from './words.js';
 
 /** gentle overlooks things, steady plays the best it can. */
@@ -136,21 +139,35 @@ function withinReach(t: Table, text: string): string {
   return open.length === choice.modes.length ? text : [choice.rest, ...open].join('\n');
 }
 
+/** The mana his untapped lands make, one each. */
+const landsFor = (t: Table): number => boardOf(t, t.me).filter((x) => is(x, 'land') && !x.tapped).length;
+/** The mana value of the spell he is casting; more than he has when he does not know the card. */
+function spellCost(t: Table): number {
+  const item = t.view.stack.find((s) => s.inProgress && s.controller === t.me);
+  const own = item?.source ? t.own(item.source.name) : undefined;
+  return own ? manaValue(own.manaCost) : Infinity;
+}
+
 /** The modes he takes, best first, as long as all of them together do not draw him out of the game and the least number can still be reached. */
 function chooseModes(t: Table, b: Extract<Prompt['body'], { k: 'modes' }>, scores: readonly { i: number; score: number }[], rest: string): number[] {
   const draws = b.texts.map((text) => drawsFor(t, text));
   const usable = b.texts.map((text) => canPoint(t, text));
+  // Entwine (CR 702.42a): every mode, when each has something to point at and does him good, and his lands pay for it.
+  const all = b.texts.map((text) => /\(with every other mode, additional cost: (\{[^)]*\})\)/.exec(text)?.[1]);
+  if (all[0] !== undefined && usable.every(Boolean) && scores.length === b.texts.length && scores.every((s) => s.score > 0.3) && draws.reduce((n, d) => n + d, 0) + drawsFor(t, rest) <= libraryOf(t) && landsFor(t) >= spellCost(t) + manaValue(all[0])) return b.texts.map((_x, i) => i);
   // Escalate: he pays for one mode, and does not reckon what more of them would cost.
-  const most = b.texts.some((text) => /each mode beyond the first/.test(text)) ? Math.max(1, b.min) : b.max;
+  const most = b.texts.some((text) => /each mode beyond the first|with every other mode, additional cost/.test(text)) ? Math.max(1, b.min) : b.max;
   // First counting only on modes he has something to point at, then on any: he may be wrong about those.
   for (const sure of [true, false]) {
     let left = libraryOf(t) - drawsFor(t, rest);
+    let worth = b.worth ? b.max : Infinity;   // (CR 700.2i)
     const taken: number[] = [];
     for (const { i, score } of scores) {
       if (taken.length >= most || (taken.length >= b.min && score <= 0.3)) break;
       const others = draws.filter((_d, j) => j !== i && (usable[j] || !sure) && !taken.includes(j));
-      if ((sure && !usable[i]) || (draws[i] ?? 0) + fewest(others, Math.max(0, b.min - taken.length - 1)) > left) continue;
+      if ((b.worth?.[i] ?? 0) > worth || (sure && !usable[i]) || (draws[i] ?? 0) + fewest(others, Math.max(0, b.min - taken.length - 1)) > left) continue;
       taken.push(i);
+      worth -= b.worth?.[i] ?? 0;
       left -= draws[i] ?? 0;
     }
     if (taken.length >= b.min) return taken;
@@ -418,7 +435,17 @@ function abilityScore(t: Table, obj: ObjectView, h: ActionHint, main: boolean, m
   }
   const crew = Number(/^crew (\d+)/.exec(words)?.[1] ?? 0);
   if (crew > creaturesOf(t, t.me).filter((c) => !c.tapped && c.id !== obj.id).reduce((n, c) => n + power(c), 0)) return 0;
+  // Saddle (CR 702.171): before a Mount that can attack does, once, with creatures it does not need for that.
+  const saddle = Number(/^saddle (\d+)/.exec(words)?.[1] ?? 0);
+  if (saddle > 0) return main && v.turn.step === 'main1' && times === 0 && !obj.tapped && !obj.rules?.sick && is(obj, 'creature') && saddle <= creaturesOf(t, t.me).filter((c) => !c.tapped && c.id !== obj.id).reduce((n, c) => n + power(c), 0) ? 2 : 0;
   if (/^crew\b/.test(words)) return main && v.turn.step === 'main1' && times === 0 && !obj.tapped && !is(obj, 'creature') ? 2 : 0;
+  // Level up (CR 702.87): until the last level its text names is reached.
+  if (/^level up\b/.test(words)) {
+    const steps = [...(obj.def ? t.own(obj.def.name)?.text ?? '' : '').matchAll(/^level (\d+)/gim)].map((m) => Number(m[1]));
+    return main && (obj.counters.level ?? 0) < Math.max(0, ...steps) ? 2.2 : 0;
+  }
+  // Plotting (CR 702.170): with the mana nothing else of the turn wanted; the card is cast for nothing on a later one.
+  if (/^plot\b/.test(words)) return main && v.turn.step === 'main2' ? 1.4 : 0;
   if (/^cycling\b|cycling \{/.test(words)) return !main && v.turn.step === 'end' ? (boardOf(t, t.me).filter((l) => is(l, 'land')).length < 5 ? 1.2 : 0.6) : 0;
 
   // The card a hideaway permanent hid (CR 702.75a): free, so worth nearly anything, once what it waits for has happened.
@@ -541,15 +568,24 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
     }
     case 'targets': return aimAt(t, p, b);
     case 'modes': {
+      // He asks nobody for mana.
+      if (p.title === ASSIST_TITLE) return { k: 'modes', modes: [] };
+      // The won flip stays (the first of the two); and it stops while it is ahead.
+      if (p.title === COIN_TITLE) return { k: 'modes', modes: [0] };
+      if (p.title === FLIP_ON_TITLE) return { k: 'modes', modes: [1] };
       // What the computer player does, and what the player who set the choice does: the option that gives that player least (CR 701.55).
       if (p.title === VILLAINOUS_TITLE) {
         const cost = (s: string): number => gainIn(s) + (/sacrifices? /.test(s) && /creature/.test(s) && creaturesOf(t, t.me).length === 0 ? -3 : 0);
         return { k: 'modes', modes: [top(b.texts.map((s, i) => ({ s, i })), 1, (x) => -cost(plain(x.s)))[0]?.i ?? 0] };
       }
+      // Mutate too: a creature more is better than a bigger one, when there is mana for it. Emerge, prototype: the engine proposes the least it could sacrifice for the spell to be paid, and the whole card when that can be paid.
+      if (b.texts.some((s) => /its emerge cost|prototyped, as a|its mutate cost/.test(s))) return null;
       // Creatures go on attacking what they attack, unless that is the computer player (CR 508.7).
       if (p.title === RESELECT_TITLE) return { k: 'modes', modes: [/\(you\)/.test(b.texts[0] ?? '') ? Math.max(0, b.texts.findIndex((s) => !/\(you\)/.test(s))) : 0] };
       // The engine proposes the pile with more in it (effects/piles.ts).
       if (p.title === PILE_TITLE) return null;
+      // Himself alone is a friend, as the engine proposes.
+      if (p.title === FRIEND_TITLE) return null;
       const scores = b.texts.map((text, i) => ({ i, score: gainIn(text) + (aimOf(text) === 'harm' ? prey(t, text) || -4 : aimOf(text) === 'help' ? (creaturesOf(t, t.me).length > 0 ? 1 : -4) : 0.2) - (sweeps(text) ? boardWorth(t, t.me) - Math.max(0, ...t.foes.map((s) => boardWorth(t, s))) : 0) })).filter((x) => !b.texts[x.i]?.endsWith(NO_TARGET_NOTE)).sort((x, y) => y.score - x.score);
       const taken = chooseModes(t, b, scores, modesIn(subject(t, p))?.rest ?? '').sort((x, y) => x - y);
       // "You may choose two": none, when what he would have to take together does him no good, or draws him out of the game.
@@ -557,18 +593,30 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       return { k: 'modes', modes: taken };
     }
     // All he can pay (the engine says how much that is). An X of nothing is not worth the card: think again.
-    case 'x': return b.max !== null && b.max > 0 ? { k: 'x', x: b.max } : 'back';
+    case 'x': if (b.only) return { k: 'x', x: b.only[0] as number };   // The cheapest thing it can give.
+      return b.max !== null && b.max > 0 ? { k: 'x', x: b.max } : 'back';
     // Not for a quarter of the life he has left ("Pay 1 life: Add {C}", over and over).
     case 'pay': return b.plan === null || lifeIn(b.takes) * 4 > Math.max(16, v.players.find((x) => x.seat === t.me)?.life ?? 0) ? 'back' : { k: 'pay', plan: b.plan };
     case 'attackers': {
       const a = chooseAttacks(t, b, nerve);
-      return nerve.lapse > 0 ? { ...a, attacks: a.attacks.filter((x) => b.must.includes(x.id) || o.dice() >= nerve.lapse) } : a;
+      return nerve.lapse > 0 && !b.together ? { ...a, attacks: a.attacks.filter((x) => b.must.includes(x.id) || o.dice() >= nerve.lapse) } : a;
     }
-    case 'blockers': return chooseBlocks(t, b, nerve);
+    case 'blockers': return chooseBlocks(t, b);
     case 'yesNo': {
+      // Another player's loop: he has had three rounds to answer it.
+      if (b.loop) return { k: 'yesNo', yes: true };
       // What comes of a no ("Pay {2}? If you do not: sacrifice it.") is a reason to say yes, not part of the price.
       const s = plain(askedOf(b.text)).replace(/ if you do not: .*$/s, '');
+      // Tribute (CR 702.104): a few counters are better than what comes when he refuses, many are not.
+      if (p.title === TRIBUTE_TITLE) return { k: 'yesNo', yes: Number(/tribute (\d+)/i.exec(b.text)?.[1] ?? 9) <= 3 };
+      // Mutate (CR 702.140c): the bigger of the two goes on top, since the creature has the abilities of both.
+      if (p.title === MUTATE_TITLE) {
+        const [a, b2, c, d] = [...b.text.matchAll(/\((-?\d+)\/(-?\d+)\)/g)].slice(0, 2).flatMap((m) => [Number(m[1]), Number(m[2])]);
+        return { k: 'yesNo', yes: (a ?? 0) + (b2 ?? 0) >= (c ?? 0) + (d ?? 0) };
+      }
       if (endsGame(s)) return null;
+      // Going on is worth something only from a good place: life, a library and a hand to spare (each round costs one of them).
+      if (/^repeat this process/.test(s)) return { k: 'yesNo', yes: lifeOf(t, t.me) > 15 && libraryOf(t) > 10 && v.hand.length > 1 && v.hand.length < 12 };
       // "You may draw a card" with nothing to draw is a way to lose the game; asked whether a creature's controller draws, he is that controller.
       if (drawsIn(s, ['holder', 'player']) > libraryOf(t)) return { k: 'yesNo', yes: false };
       // Nor is what comes of a yes ("Pay {1}? If you do: each opponent sacrifices a creature.").
@@ -583,6 +631,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       return { k: 'yesNo', yes: true };
     }
     case 'chooseObjects': return pick(t, p, b);
+    // The computer player owns no cards outside the game.
+    case 'outside': return { k: 'outside', defs: [], objs: b.exile?.slice(0, b.max) ?? [] };
     case 'choosePlayer': {
       const aim = aimOf(b.text + ' ' + subject(t, p), 'player');
       const foe = threat(t);
@@ -597,6 +647,8 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       return { k: 'chooseColor', color: top(b.options, 1, (c) => seen.get(c) ?? 0)[0] ?? b.options[0] ?? 'W' };
     }
     case 'chooseNumber': {
+      // Nor does he pay for another player's spell.
+      if (p.title === ASSIST_AMOUNT_TITLE) return { k: 'chooseNumber', n: 0 };
       const s = plain(askedOf(b.text));
       // A payment the players share (effects/counterspells.ts): all he can when what is at stake is his own,
       // nothing for somebody else's. Nobody pays anything unless it is paid in full.
@@ -608,6 +660,13 @@ function think(t: Table, p: Prompt, o: BotOptions): Answer | 'back' | null {
       return { k: 'chooseNumber', n: /pay|lose|life|damage to you/.test(s) ? b.min : b.max > b.min + 20 ? b.min : b.max };
     }
     case 'chooseType': {
+      // One more vote for a player, or none (effects/vote.ts): as he would choose a player.
+      const seats = b.options.flatMap((x) => { const n = /^Seat (\d+)$/.exec(x)?.[1]; return n === undefined ? [] : [Number(n) - 1]; });
+      if (seats.length > 0 && b.options.length === seats.length + 1) {
+        const foe = threat(t);
+        const to = aimOf(b.text + ' ' + subject(t, p), 'player') === 'help' && seats.includes(t.me) ? t.me : foe !== null && seats.includes(foe) ? foe : seats.find((s) => s !== t.me);
+        return { k: 'chooseType', type: to === undefined ? b.options[b.options.length - 1] as string : seatWord(to) };
+      }
       const seen = new Map<string, number>();
       for (const c of [...v.hand, ...boardOf(t, t.me), ...v.command.filter((x) => x.owner === t.me)]) for (const s of is(c, 'creature') ? c.rules?.subtypes ?? [] : []) seen.set(s.toLowerCase(), (seen.get(s.toLowerCase()) ?? 0) + 1);
       const best = top(b.options, 1, (x) => seen.get(x.toLowerCase()) ?? 0)[0];
@@ -681,6 +740,8 @@ function aimAt(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'targets' }>
     }
     return got.map((g) => g.x);
   });
+  // New targets for something that has some (CR 115.7d): where no full set of better ones is there, they stay.
+  if (b.now && b.reqs.some((req, i) => (chosen[i] ?? []).length < req.min)) return { k: 'targets', chosen: b.now };
   // Nothing worth pointing it at: think again, if this is still being cast.
   if (worth < -0.5 && t.view.stack.some((s) => s.inProgress && s.controller === t.me)) return 'back';
   return { k: 'targets', chosen };
@@ -696,6 +757,26 @@ const trickWorth = (t: Table, o: ObjectView): number => {
 function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObjects' }>): Answer | null {
   // What helps to pay for a spell: the engine proposes the fewest with which it can be paid (convoke.ts). And he draws his cards rather than dredge.
   if (/to (?:convoke|improvise|delve|harmonize)\b|\bdredging\b/.test(p.title)) return null;
+  // Splice (CR 702.47): the cheapest first, as many as his lands pay for besides the spell. One whose cost is more than mana he keeps for itself.
+  if (p.title === SPLICE_TITLE) {
+    let left = landsFor(t) - spellCost(t);
+    const said = [...b.text.matchAll(/\((\{[^)]*\})\)/g)].map((m) => (m[1] as string));
+    if (said.length !== b.from.length) return { k: 'chooseObjects', objs: [] };
+    const cheap = b.from.map((id, i) => ({ id, n: manaValue(said[i] as string) })).sort((x, y) => x.n - y.n);
+    return { k: 'chooseObjects', objs: cheap.flatMap((c) => { if (c.n > left) return []; left -= c.n; return [c.id]; }) };
+  }
+  // Which source's damage to stop: the engine proposes theirs, on the stack or attacking (effects/damage.ts).
+  if (p.title === SOURCE_TITLE) return null;
+  // Whose coins stay heads: the engine proposes his own.
+  if (p.title === COINS_TITLE) return null;
+  // What it costs for a card to enter: the engine proposes that he pays (enterInstead.ts).
+  if (p.title === PRICE_TITLE) return null;
+  // Amplify: a counter for each card shown.
+  if (p.title === SHOW_FOR_COUNTERS_TITLE) return { k: 'chooseObjects', objs: [...b.from] };
+  // What stays tapped: the engine proposes what holds an effect by it (untapStep.ts).
+  if (p.title === STAY_TAPPED_TITLE || p.title === UNTAP_FEW_TITLE || p.title === PILE_ORDER_TITLE) return null;
+  // What he gives another player, or takes from them: the engine proposes the least and the most (effects/piles.ts).
+  if (p.title === PICK_TITLE) return null;
   if (p.title === SEPARATE_TITLE) {
     // Two piles as even as he can make them, the dearest cards first (CR 701.33): the other player takes the better one.
     const sums = [0, 0];
@@ -717,6 +798,16 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
     const good = (o: ObjectView): number => (((o.zone === 'battlefield' ? o.controller : o.owner) === t.me) === harm ? -1 : 1) * worthOf(o);
     const best = top(seen, 1, good)[0];
     return { k: 'chooseObjects', objs: best === undefined || (b.min === 0 && good(best) < 0) ? [] : [best.id] };
+  }
+  // Time travel (CR 701.56): his suspended cards sooner, and what waits to become a creature; what is on the battlefield for as long as the counters last, longer.
+  if (p.title === TIME_MORE_TITLE || p.title === TIME_LESS_TITLE) {
+    const sooner = (o: ObjectView): boolean => o.zone !== 'battlefield' || (o.rules?.keywords ?? []).includes('impending');
+    return { k: 'chooseObjects', objs: seen.filter((o) => sooner(o) === (p.title === TIME_LESS_TITLE)).map((o) => o.id) };
+  }
+  // Cipher (CR 702.99a): on whoever is most likely to get through; the card would go to the graveyard otherwise.
+  if (p.title === CIPHER_TITLE) {
+    const through = (o: ObjectView): number => ((o.rules?.keywords ?? []).some((k) => ['flying', 'menace', 'shadow', 'fear', 'intimidate', 'skulk', 'horsemanship'].includes(k)) ? 10 : 0) + power(o);
+    return { k: 'chooseObjects', objs: top(seen.filter((o) => power(o) > 0), 1, through).map((o) => o.id) };
   }
   // Enlist: the strongest of those that stayed home, when it adds anything.
   if (p.title === ENLIST_TITLE) return { k: 'chooseObjects', objs: top(seen.filter((c) => power(c) > 0), 1, power).map((c) => c.id) };
@@ -758,13 +849,31 @@ function pick(t: Table, p: Prompt, b: Extract<Prompt['body'], { k: 'chooseObject
   const ranked = [...b.from].sort((x, y) => (giving && !theirs ? worth(x) - worth(y) : worth(y) - worth(x)));
   // "that each have different names" (CR 201.2a): the best card of each name, or the answer is refused.
   const named = new Set<string>();
-  const order = !b.differentNames ? ranked : ranked.filter((id) => {
+  const order = b.perName ? withinNames(ranked, b.perName, (id) => find(t, id)?.def?.name ?? '') : !b.differentNames ? ranked : ranked.filter((id) => {
     const called = find(t, id)?.def?.name.toLowerCase();
     if (called === undefined) return false;
+    if (b.differentNames !== true) {
+      const worthOne = String(b.numbers?.[id] ?? 0);
+      if (named.has(worthOne)) return false;
+      named.add(worthOne);
+      return true;
+    }
     if (named.has(called)) return false;
     named.add(called);
     return true;
   });
+  if (b.atLeast) {
+    // Evidence (CR 701.59a): the cards it misses the least, until they add up; then whatever they reach the total without is left out.
+    const { values, n: need } = b.atLeast;
+    const sum = (ids: readonly ObjId[]): number => ids.reduce((s, id) => s + (values[id] ?? 0), 0);
+    const cheap = seen.filter((o) => (values[o.id] ?? 0) > 0).sort((x, y) => worthOf(x) - worthOf(y)).map((o) => o.id);
+    let given: ObjId[] = [];
+    for (const id of cheap) if (sum(given) < need) given.push(id);
+    for (const id of [...given]) if (sum(given.filter((x) => x !== id)) >= need) given = given.filter((x) => x !== id);
+    return sum(given) >= need ? { k: 'chooseObjects', objs: given } : null;
+  }
+  // "Two that share a card type": those the question suggests.
+  if (b.alike) return null;
   if (b.atMost) {
     // "With total mana value 4 or less" (CR 608.2d): the best first, as long as it still fits under the limit.
     // What costs the most is what is most worth getting without paying for it.

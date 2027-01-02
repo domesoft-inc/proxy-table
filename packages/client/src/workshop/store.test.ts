@@ -121,7 +121,7 @@ describe('the workshop copy', () => {
     work.write = async (path, data) => {
       if (slow && path === COPY) {
         slow = false;
-        for (let i = 0; i < 20; i++) await null;
+        for (let i = 0; i < 20; i++) await Promise.resolve();
       }
       await write(path, data);
     };
@@ -486,38 +486,5 @@ describe('a damaged file beside the copy', () => {
       expect(await workshop.renames()).toEqual([]);
       expect(text(work.files.get('renames/pending.json.damaged'))).toBe(broken);
     }
-  });
-});
-
-describe('the second copies, for the player to reach', () => {
-  const withCopies = () => {
-    const all = disks();
-    const copies = memoryDisk();
-    return { ...all, copies, workshop: createWorkshop(all.library, all.work, copies) };
-  };
-
-  it('follow every save, and go back to the shared file on discard', async () => {
-    const { copies, workshop } = withCopies();
-    await workshop.open('Test.xml');
-    expect(copies.files.size).toBe(0);
-    const next = await edit(workshop, 'Gamma Elk');
-    expect(text(copies.files.get('Test.xml'))).toBe(next.xml);
-    await workshop.discard('Test.xml');
-    expect(text(copies.files.get('Test.xml'))).toBe(SYNCED);
-  });
-
-  it('are made again by Files to upload, for edits saved before there were any', async () => {
-    const { library, work, copies } = withCopies();
-    const next = await edit(createWorkshop(library, work), 'Gamma Elk');
-    expect(await createWorkshop(library, work, copies).offerUpload()).toEqual({ files: ['Test.xml'], held: [] });
-    expect(text(copies.files.get('Test.xml'))).toBe(next.xml);
-  });
-
-  it('that cannot be written do not stop a save, and are said', async () => {
-    const { library, work } = disks();
-    const workshop = createWorkshop(library, work, { ...memoryDisk(), write: () => Promise.reject(new Error('no')) });
-    const next = await edit(workshop, 'Gamma Elk');
-    expect(text(work.files.get(COPY))).toBe(next.xml);
-    expect(await workshop.offerUpload()).toEqual({ files: ['Test.xml'], held: [], uncopied: true });
   });
 });

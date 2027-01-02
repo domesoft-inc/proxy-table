@@ -6,27 +6,33 @@
 //  - an explicit reveal or look (GameObject.revealedTo, CR 701.20) shows an object to those seats;
 //  - a spectator (seat null, or a seat number that is not at the table) sees only public things.
 // A hidden object never appears at all, not even by id: counts stand in for it.
+import { whileAsking } from './asking.js';
 import { openPrompts } from './agenda.js';
-import { hasBlessing } from './blessing.js';
+import { hasBlessing, hasStory } from './blessing.js';
 import { emblemText, emblemsOf } from './emblems.js';
+import { DUNGEONS, initiativeOf } from './dungeons.js';
 import { monarchOf } from './monarch.js';
 import { namedWords, ownWords } from './ownWords.js';
 import { loseStoppedBy } from './playerRules.js';
-import { charsOnBoard, withOneBoard } from './rules.js';
+import { charsOnBoard } from './rules.js';
+import { combatDamageOf } from './combat.js';
 import { chosenOf, hasChoice } from './chosen.js';
 import { isCopying } from './copyValues.js';
 import { clone } from './clone.js';
 import { tax } from './commander.js';
 import type { ActionHint, ObjectRulesView, ObjectView, PlayerView, ReadingView, StackItemView, TokenPrint, ViewModule } from './contracts.js';
-import { seenTopCards } from './castWays.js';
+import { seenFaceDown, seenTopCards } from './castWays.js';
 import { legalActions, waitingOn } from './engine.js';
 import type { GameEvent } from './events.js';
 import { visibleTo } from './events.js';
 import type { Confidence } from './ir.js';
-import { minConfidence } from './ir.js';
+import { SEEN_MARKS, minConfidence } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
 import { findDef, printedValues } from './library.js';
-import type { CombatState, GameObject, GameState, ObjId, Seat, Target } from './state.js';
+import { loopOffer } from './loops.js';
+import type { CombatState, GameObject, GameState, MergedPart, ObjId, Seat, Target } from './state.js';
+import { commanderKeys } from './merged.js';
+import { partAlone } from './library.js';
 import { HIDDEN_ZONES, findObject, hasKeyword, hasType, isSummoningSick, objectsIn, zoneList } from './state.js';
 import { exiledWith, hiddenFor } from './linked.js';
 
@@ -35,6 +41,19 @@ function stillHidden(state: GameState, obj: GameObject): boolean {
   const now = state.casting;
   if (!now || now.obj !== obj.id || obj.card === null || obj.stack?.complete) return false;
   return Object.values(now.checkpoint.objects).some((o) => o.card === obj.card && o.zone === 'exile' && o.status.faceDown);
+}
+
+/** What the players see said of a permanent besides its characteristics, and of a card that haunts one (CR 702.55b). All of it is public. */
+function marked(state: GameState, lib: CardLibrary, obj: GameObject): { marks?: string[] } {
+  const name = (id: ObjId): string => { const o = findObject(state, id); return !o || o.status.faceDown ? 'a face-down creature' : charsOnBoard(state, lib, id).name; };
+  const haunted = obj.haunting !== undefined && findObject(state, obj.haunting)?.zone === 'battlefield' ? ['haunting ' + name(obj.haunting)] : [];
+  const encoded = obj.zone !== 'exile' ? [] : state.zones.battlefield.filter((id) => state.objects[id]?.encoded?.includes(obj.id)).map((id) => 'encoded on ' + name(id));
+  const marks = obj.zone === 'exile' ? [...haunted, ...encoded] : obj.zone !== 'battlefield' ? [] : [
+    ...SEEN_MARKS.filter((m) => obj.designations?.includes(m)),
+    ...(obj.encoded ?? []).filter((id) => findObject(state, id)?.zone === 'exile').map((id) => 'has ' + name(id) + ' encoded'),
+    ...state.zones.exile.filter((id) => state.objects[id]?.haunting === obj.id).map((id) => 'haunted by ' + name(id)),
+  ];
+  return marks.length > 0 ? { marks } : {};
 }
 
 /** A card in a hand whose own ability on the stack keeps it revealed (CR 702.49b): from when the ability is activated, not while the activation can still be taken back. */
@@ -65,8 +84,19 @@ export function canSee(state: GameState, obj: GameObject, seat: Seat | null): bo
   if (stillHidden(state, obj)) return seat !== null && seat === state.casting?.seat;
   // A card a player looked at and exiled face down is that player's to look at, not its owner's (CR 406.3).
   if (obj.status.faceDown && obj.zone === 'exile' && obj.onlyFor) return seat !== null && (obj.onlyFor.includes(seat) || hiddenFor(state, obj.id, seat));
-  if (obj.status.faceDown) return seat !== null && (seat === obj.controller || (obj.zone === 'exile' && hiddenFor(state, obj.id, seat)));
+  if (obj.status.faceDown) return seat !== null && (seat === (obj.heldBy ?? obj.controller) || (obj.zone === 'exile' && hiddenFor(state, obj.id, seat)));
   return true;
+}
+
+/** canSee, and what a rule on the board lets this seat look at besides (CR 401.5, 708.5): what the view shows it. */
+export function seesHere(state: GameState, lib: CardLibrary, seat: Seat | null): (obj: GameObject) => boolean {
+  const also = new Set([...seenTopCards(state, lib, seat), ...seenFaceDown(state, lib, seat)]);
+  return (obj) => canSee(state, obj, seat) || also.has(obj.id);
+}
+
+/** Whether a seat may know a card under a merged permanent: a face-down one is known to whoever controls it, and to all once the permanent is shown (CR 708.5). known: whether it may know the permanent. */
+export function canSeePart(state: GameState, obj: GameObject, part: MergedPart, seat: Seat | null, known: boolean): boolean {
+  return !part.faceDown || state.result !== null || (obj.status.faceDown ? known : seat !== null && seat === (obj.heldBy ?? obj.controller));
 }
 
 /**
@@ -107,8 +137,8 @@ export function eventsFor(state: GameState, lib: CardLibrary, seat: Seat | null,
   const viewer = viewerSeat(state, seat);
   const hidden = new Set<string>();
   // What the view shows this seat, it may be told of: also the top card it may look at (CR 401.5).
-  const top = seenTopCards(state, lib, viewer);
-  for (const obj of Object.values(state.objects)) if (!canSee(state, obj, viewer) && !top.includes(obj.id)) hidden.add(obj.id);
+  const sees = seesHere(state, lib, viewer);
+  for (const obj of Object.values(state.objects)) if (!sees(obj)) hidden.add(obj.id);
   const out: GameEvent[] = [];
   for (const ev of events) {
     if (!visibleTo(ev, viewer)) continue;
@@ -193,14 +223,20 @@ function keptAlive(state: GameState, lib: CardLibrary, p: GameState['players'][n
   return by === null ? {} : { keptAliveBy: by };
 }
 
-/** Looking changes nothing, so the board is worked out once for the whole view (rules.withOneBoard). */
-export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => withOneBoard(state, lib, () => viewOf(state, lib, seat));
+// A view only looks: what it asks about a permanent more than once is worked out once (asking.ts).
+export const viewFor: ViewModule['viewFor'] = (state, lib, seat) => whileAsking(state, lib, () => viewNow(state, lib, seat));
 
-const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
+function dungeonView(at: NonNullable<GameState['players'][number]['dungeon']>): { name: string; room: string; text: string; next: { name: string; text: string }[] } {
+  const rooms = DUNGEONS[at.name];
+  const says = (i: number): { name: string; text: string } => ({ name: rooms[i]?.name ?? '', text: rooms[i]?.text ?? '' });
+  const { name: room, text } = says(at.room);
+  return { name: at.name, room, text, next: (rooms[at.room]?.to ?? []).map(says) };
+}
+
+const viewNow: ViewModule['viewFor'] = (state, lib, seat) => {
   const viewer = viewerSeat(state, seat);
   // CR 401.5: "you may look at the top card of your library any time" shows that card to that seat, and to nobody else (castWays.ts).
-  const top = seenTopCards(state, lib, viewer);
-  const sees = (obj: GameObject): boolean => canSee(state, obj, viewer) || top.includes(obj.id);
+  const sees = seesHere(state, lib, viewer);
   const myActions: ActionHint[] = viewer === null ? [] : clone(legalActions(state, lib, viewer));
   const usable = new Set<string>();
   for (const hint of myActions) {
@@ -215,6 +251,9 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
   const rulesOf = (obj: GameObject): ObjectRulesView | null => {
     if (obj.kind === 'ability' || obj.kind === 'emblem') return null;
     const d = charsOnBoard(state, lib, obj.id);
+    const attacking = attackerTarget(combat, obj.id);
+    // Said only where it is not its power: by its toughness, or none at all.
+    const hits = attacking === null ? null : combatDamageOf(state, lib, d);
     const pair = (p: number | null, t: number | null): [number, number] | null => (p !== null && t !== null ? [p, t] : null);
     return {
       name: d.name,
@@ -230,7 +269,8 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       sick: obj.zone === 'battlefield' && hasType(d, 'creature') && isSummoningSick(state, obj) && !hasKeyword(d, 'haste'),
       commander: d.commander,
       token: obj.kind === 'token',
-      attacking: attackerTarget(combat, obj.id),
+      attacking,
+      ...(hits === null || hits === Math.max(0, d.power ?? 0) ? {} : { assigns: hits }),
       blocking: [...(combat?.blockers.find((b) => b.id === obj.id)?.blocking ?? [])],
       attachedTo: obj.attachedTo ? clone(obj.attachedTo) : null,
       keywords: [...d.keywords],
@@ -239,6 +279,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       partial: d.partial,
       // CR 707.2: what a permanent is a copy of is as public as the permanent.
       ...(obj.zone === 'battlefield' && isCopying(state, obj) ? { copy: true as const } : {}),
+      ...marked(state, lib, obj),
     };
   };
 
@@ -257,6 +298,16 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
   const sourceOf = (key: DefKey | null, name: string): NonNullable<StackItemView['source']> => {
     const whole = wholeCard(key, name);
     return whole ? { key: key ?? '', name: whole.name, part: name } : { key: key ?? '', name };
+  };
+
+  /** What lies under a merged permanent (canSeePart). */
+  const partView = (obj: GameObject, part: MergedPart, known: boolean): NonNullable<ObjectView['under']>[number] => {
+    const alone = partAlone(obj, part);
+    if (!canSeePart(state, obj, part, viewer, known)) return null;
+    const values = printedValues(state, lib, alone);
+    const key = defKeyOf(state, alone);
+    noteReading(key);
+    return values ? { key: key ?? '', name: wholeCard(key, values.name)?.name ?? values.name, face: part.face, ...(part.faceDown ? { faceDown: true as const } : {}) } : null;
   };
 
   const objectView = (obj: GameObject): ObjectView => {
@@ -283,11 +334,13 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       // Only the battlefield has control-changing effects (CR 108.4, 613.1b).
       controller: obj.zone === 'battlefield' ? charsOnBoard(state, lib, obj.id).controller : obj.controller,
       // A token without a definition of its own has no key: '' says so.
-      def: values ? { key: key ?? '', ...(wholeCard(key, values.name) ?? { name: values.name, face: obj.face }), ...(entry && entry.isToken && entry.name !== values.name ? { entry: entry.name } : {}), ...(made ? { made } : {}) } : null,
+      def: values ? { key: key ?? '', ...(wholeCard(key, values.name) ?? { name: values.name, face: obj.status.flipped && values.lower ? 'back' : obj.face }), ...(entry && entry.isToken && entry.name !== values.name ? { entry: entry.name } : {}), ...(made ? { made } : {}) } : null,
       // Only commanders: a stable key on any other card would link it across hidden zones (CR 400.7).
-      card: card?.commander ? card.key : null,
+      card: card?.commander ? card.key : known ? commanderKeys(state, obj.pile ? { ...obj, pile: obj.pile.filter((part) => partView(obj, part, known) !== null) } : obj)[0] ?? null : null,
+      ...(obj.pile ? { under: obj.pile.map((part) => partView(obj, part, known)) } : {}),
       tapped: obj.status.tapped,
       faceDown: obj.status.faceDown,
+      ...(obj.many === undefined ? {} : { many: obj.many }),
       counters: { ...obj.counters },
       ...(obj.protector !== undefined && obj.zone === 'battlefield' ? { protector: obj.protector } : {}),
       // CR 614.12: a choice made as it entered is public for a permanent the viewer may know.
@@ -329,6 +382,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
     }
     return {
       id: obj.id,
+      ...(obj.many === undefined ? {} : { many: obj.many }),
       kind: s.kind,
       controller: obj.controller,
       source,
@@ -338,7 +392,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
       modes: [...s.modes],
       confidence,
       inProgress: !s.complete,
-      ...(obj.kind === 'spellCopy' ? { copy: true as const } : {}),
+      ...(obj.kind === 'spellCopy' && !s.left ? { copy: true as const } : {}),
     };
   };
 
@@ -362,9 +416,15 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
     ...keptAlive(state, lib, p),
     // Designations and emblems are public (CR 726.1, 702.131c, 114.1).
     ...(monarchOf(state) === p.seat ? { monarch: true as const } : {}),
+    ...(initiativeOf(state) === p.seat ? { initiative: true as const } : {}),
+    ...(p.dungeon ? { dungeon: dungeonView(p.dungeon) } : {}),
+    ...(p.dungeons ? { dungeonsDone: [...p.dungeons] } : {}),
+    ...(p.speed !== undefined ? { speed: p.speed } : {}),
     ...(hasBlessing(state, p.seat) ? { blessing: true as const } : {}),
+    ...(hasStory(state, p.seat) ? { story: true as const } : {}),
     ...(emblemsOf(state, p.seat).length > 0 ? { emblems: emblemsOf(state, p.seat).map((o) => ({ id: o.id, text: emblemText(o) })) } : {}),
     stops: p.seat === viewer ? clone(p.stops) : null,
+    ...(p.seat === viewer && p.passStop ? { passStop: clone(p.passStop) } : {}),
   }));
 
   const revealed: ObjectView[] = [];
@@ -376,6 +436,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
   }
 
   const myPrompt = viewer === null ? null : openPrompts(state, viewer)[0] ?? null;
+  const loop = viewer === null ? null : loopOffer(state, viewer);
 
   return {
     v: state.v,
@@ -385,8 +446,10 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
     turn: {
       number: state.turn.number, active: state.turn.active, step: state.turn.step, priority: state.turn.priority,
       ...(state.turn.held !== undefined ? { held: state.turn.held } : {}),
+      ...(state.turn.offset !== undefined ? { offset: state.turn.offset } : {}),
       ...(state.turn.extra || state.turn.extraPhase ? { extra: { ...(state.turn.extra ? { turn: true as const } : {}), ...(state.turn.extraPhase ? { phase: true as const } : {}) } } : {}),
     },
+    ...(state.dayNight ? { dayNight: state.dayNight } : {}),
     players,
     battlefield: objectsIn(state, 'battlefield').map(objectView),
     ...(state.phased ? { phased: state.phased.flatMap((p) => { const o = findObject(state, p.id); return o ? [{ ...objectView(o), controller: p.seat }] : []; }) } : {}),
@@ -399,6 +462,7 @@ const viewOf: ViewModule['viewFor'] = (state, lib, seat) => {
     combat: combat ? clone(combat) : null,
     myPrompt: myPrompt ? clone(myPrompt) : null,
     waiting: clone(waitingOn(state)),
+    ...(loop ? { loop } : {}),
     myActions,
     readings,
   };

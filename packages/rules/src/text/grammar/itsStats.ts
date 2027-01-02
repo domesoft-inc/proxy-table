@@ -12,6 +12,7 @@ const stat: P<Stat> = alt<P<Stat>[]>(map(word('power'), () => 'power' as const),
 export const itsStats: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(word('its'), stat, word('is'), number, alt(map(lit('or greater'), (): Comparison => '>='), map(lit('or less'), (): Comparison => '<='))), ([, s, , b, cmp]) =>
     ({ c: 'compare', a: { stat: s, of: IT }, cmp, b })),
+  map(seq(word('its'), stat, lit('is exactly'), number), ([, s, , b]) => ({ c: 'compare', a: { stat: s, of: IT }, cmp: '=', b })),
   // "If that creature has greater power than ~": both as they are now.
   map(seq(thatRef('creature'), word('has'), alt(map(word('greater'), (): Comparison => '>'), map(word('less', 'lesser'), (): Comparison => '<')), stat, lit('than ~')), ([of, , cmp, s]) =>
     ({ c: 'compare', a: { stat: s, of }, cmp, b: { stat: s, of: { t: 'self' } } })),

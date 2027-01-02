@@ -33,9 +33,14 @@ export type { Chosen } from './chosen.js';
  * legalActions(state, lib, seat): what a seat can do now.
  * defaultAnswer(state, lib, seat): the action that moves the game on for a seat it waits for.
  * waitingOn(state): who the game is waiting for.
- * All five are implemented in engine.ts by Stage 1 item B.
+ * takesLate(state, seat, action, from): whether apply takes it from an older table, given what was seen there (glimpse).
+ * All are implemented in engine.ts.
  */
-export { apply, defaultAnswer, legalActions, newGame, setupEvents, waitingOn } from './engine.js';
+export { apply, defaultAnswer, goOn, legalActions, newGame, setupEvents, takesLate, waitingOn } from './engine.js';
+
+/** glimpse(state): what a "pass until" pressed on this version needs to know of it, should it arrive late. passing.ts. */
+export { glimpse } from './passing.js';
+export type { Glimpse } from './passing.js';
 
 /** viewFor(state, lib, seat): everything a seat may see. Implemented in view.ts by Stage 1 item A. */
 export { canSee, knownSource, viewFor } from './view.js';
@@ -51,8 +56,8 @@ export { eventsFor } from './view.js';
  * one working-out of the board. answer must not change the state. rules.ts.
  */
 export { withOneBoard } from './rules.js';
-/** isAutomatic(ability): whether the engine carries out the whole ability with nothing left to resolve by hand. effects.ts. */
-export { isAutomatic } from './effects.js';
+/** isAutomatic(ability): whether the engine carries out the whole ability with nothing left to resolve by hand. cardIsAutomatic(def): the same of the whole card, which must be one that can be played. effects.ts. */
+export { cardIsAutomatic, isAutomatic } from './effects.js';
 
 /**
  * castDuringResolution(state, lib, seat, card, { free, via }, resume, declined): casts a card while a
@@ -75,11 +80,15 @@ export { copyProblem, copySpellOnStack } from './copies.js';
  * (CR 114). monarch.ts, blessing.ts, emblems.ts.
  */
 export { monarchOf } from './monarch.js';
+export type { DungeonName } from './dungeons.js';
 export { hasBlessing } from './blessing.js';
 export { emblemsOf, emblemText } from './emblems.js';
 
 /** checkDeck(lib, deck): the deck-building warnings of a Commander deck (CR 903.5, 702.124). commander.ts. */
 export { checkDeck } from './commander.js';
+
+/** outsideFits(filter, def): whether a card from outside the game is what the 'outside' question asks for; a client looks through its card files with it. outside.ts. */
+export { outsideFits } from './outside.js';
 
 /** describeEvent(state, lib, event, names): a public log line. Implemented in log.ts by Stage 1 item A. */
 export { describe as describeEvent } from './log.js';
@@ -92,4 +101,10 @@ export { COMPILER_VERSION, compileCard, compileCards, compileText, learnKeywords
 export type { CompileOptions, KeywordBook } from './text/compile.js';
 export { explainAbilities, explainAbility } from './text/explain.js';
 export * from './overrides.js';
+/**
+ * The loop shortcut (CR 733.2): SeatView.loop is the offer, the 'loop' action takes it. An agreed loop is
+ * played in parts: after every accepted action call goOn(state, lib) until it says null. loops.ts.
+ */
+export { loopUnderWay, MAX_LOOP_TIMES } from './loops.js';
+export type { LoopOffer } from './loops.js';
 export { whyNot } from './casting.js';

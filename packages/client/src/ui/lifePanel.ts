@@ -1,8 +1,10 @@
 // The viewer's own seat plate: name, life total with its − and + buttons, hand and library counts and
 // player counters. Built once and updated in place, so fast clicks on − and + are all counted.
 import type { PlayerSummary } from '@proxytable/shared';
+import { bigNumber } from './bigNumber.js';
 import { manaBank } from './castable.js';
-import { h, setChildren, setText, symbolEl } from './dom.js';
+import { h, setChildren, setText } from './dom.js';
+import { manaCounts, manaWords, poolCounts, poolTitle } from './manaPool.js';
 import { counterControl, counterRow, openMenu, type MenuEntry } from './menus.js';
 import type { Ui } from './uiTypes.js';
 import { commanderDamage, initialOf, playerCounters, viewerOf } from './viewModel.js';
@@ -42,7 +44,9 @@ export class LifePanel {
   private readonly counters = h('div.p-counters');
   private readonly manaTotal = h('span.mana-bank-total');
   private readonly manaTypes = h('span.mana-bank-types');
-  private readonly mana = h('div.mana-bank', null, h('span.mana-bank-label', null, 'Mana'), this.manaTotal, this.manaTypes);
+  private readonly mana = h('div.mana-bank', { role: 'img' }, h('span.mana-bank-label', null, 'Can make'), this.manaTotal, this.manaTypes);
+  private readonly poolTypes = h('span.mana-bank-types');
+  private readonly pool = h('div.mana-pool', { hidden: true, role: 'img' }, h('span.mana-pool-label', null, 'Floating'), this.poolTypes);
   private drawnMana = '';
   private readonly parts: HTMLElement[];
   private readonly none = h('div.muted', null, 'You have no seat at this table.');
@@ -70,6 +74,7 @@ export class LifePanel {
     this.parts = [
       h('div.me-name', null, this.avatar, this.name, h('span.plate-mat', { hidden: true, title: 'Your playmat' }), this.turn, this.seat),
       this.life,
+      this.pool,
       this.mana,
       h(
         'div.plate-stats',
@@ -100,7 +105,8 @@ export class LifePanel {
     this.turn.hidden = this.ui().view.turn?.activeSeat !== me.seat;
     // The plate is narrow: while it is the viewer's turn the turn tag takes the seat number's place.
     this.seat.hidden = !this.turn.hidden;
-    setText(this.value, String(me.life));
+    setText(this.value, bigNumber(me.life));
+    this.value.title = me.life.toLocaleString('en-US');
     this.shield.show(this.ui().rules?.view?.players[me.seat]?.keptAliveBy);
     this.flash(me.life);
     setText(this.handCount, String(me.handCount));
@@ -125,23 +131,36 @@ export class LifePanel {
     this.shownLife = life;
   }
 
-  /** What can be spent now: floating mana (rules games) plus what untapped permanents make. */
+  /** What is in the mana pool (rules games only: the free table has none). The row stays when it is empty, so that nothing on the plate moves as mana comes and goes. */
+  private renderPool(me: PlayerSummary): void {
+    const pool = this.ui().rules?.view?.players[me.seat]?.pool;
+    this.pool.hidden = pool === undefined;
+    if (!pool) return;
+    const title = poolTitle(pool);
+    if (title === this.pool.title) return;
+    this.pool.title = title;
+    this.pool.setAttribute('aria-label', title);
+    this.pool.classList.toggle('empty', pool.length === 0);
+    setChildren(this.poolTypes, pool.length === 0 ? [h('span.mana-pool-none', null, 'none')] : manaCounts(poolCounts(pool)));
+  }
+
+  /** What untapped permanents could still make: never the mana that already floats. */
   private renderMana(me: PlayerSummary): void {
     const ui = this.ui();
-    const floating = ui.rules?.view?.players[me.seat]?.pool.map((u) => u.type) ?? [];
-    const { total, colors, unknown } = manaBank(ui.view, ui.index, ui.overrides, floating, (iid) => ui.rules?.object(iid)?.rules?.sick === true);
-    const key = JSON.stringify([total, colors, unknown, floating]);
+    this.renderPool(me);
+    const { total, colors, unknown } = manaBank(ui.view, ui.index, ui.overrides, (iid) => ui.rules?.object(iid)?.rules?.sick === true, (iid) => ui.rules?.object(iid)?.many ?? 1);
+    const key = JSON.stringify([total, colors, unknown, ui.rules !== undefined]);
     if (key === this.drawnMana) return;
     this.drawnMana = key;
-    setText(this.manaTotal, String(total) + (unknown > 0 ? '+' : ''));
-    const types = ['W', 'U', 'B', 'R', 'G', 'C'].filter((t) => colors[t]);
-    setChildren(this.manaTypes, types.map((t) => h('span.mana-bank-type', null, symbolEl(`{${t}}`), String(colors[t]))));
+    setText(this.manaTotal, bigNumber(total) + (unknown > 0 ? '+' : ''));
+    setChildren(this.manaTypes, manaCounts(colors));
     this.mana.classList.toggle('empty', total === 0 && unknown === 0);
     this.mana.title = [
-      'Mana you can spend now: what your untapped permanents can make' + (floating.length > 0 ? `, plus ${floating.length} already floating` : '') + '.',
-      'A card that makes either of two colours is counted under both.',
-      ...(unknown > 0 ? ['+ : some cards may make more than is counted (see the Mana tab).'] : []),
+      `Can make: up to ${total.toLocaleString('en-US')} more mana from untapped cards` + (total > 0 ? ` (${manaWords(colors)}).` : '.') + (ui.rules ? ' Floating mana is not counted here.' : ''),
+      'A card that makes either of two colors is counted under both, so the colors can add up to more than the total.',
+      ...(unknown > 0 ? ['+ : some cards may make more than is counted' + (ui.rules ? '.' : ' (see the Mana tab).')] : []),
     ].join('\n');
+    this.mana.setAttribute('aria-label', this.mana.title);
   }
 
   private renderCounters(me: PlayerSummary): void {

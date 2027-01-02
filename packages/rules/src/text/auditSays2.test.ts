@@ -9,7 +9,7 @@ describe('the explanation says what will happen', () => {
     ["Draw X cards, where X is the greatest power among creatures you control. You gain twice X life.",
       "Draw cards equal to the greatest power among creatures you control. You gain X life, where X is twice the greatest power among creatures you control.", true],
     ["~ gets +2/+2 for each Aura attached to it.",
-      "~ gets +X/+X, where X is twice the number of Auras attached to ~.", false],
+      "~ gets +2/+2 for each Aura attached to ~.", false],
     ["~ enters tapped unless your opponents control eight or more lands.",
       "~ enters tapped unless your opponents control 8 or more lands.", false],
     ["At the beginning of each end step, each opponent loses life equal to the life that player lost this turn.",

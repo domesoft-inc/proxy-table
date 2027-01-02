@@ -10,7 +10,10 @@ import { cardSize } from '../cardSize.js';
 import { eachBelow, h } from '../dom.js';
 import { escapeLayerOpen } from '../escape.js';
 import { buildPreview, placePreview, previewSize } from '../hoverZoom.js';
+import { KEYWORD_PANEL_PREF, KeywordPanel } from '../keywordPanel.js';
+import { onPref } from '../../prefs.js';
 import { isConfirmOpen } from '../confirm.js';
+import { manaCounts, poolCounts, poolTitle } from '../manaPool.js';
 import { isMenuOpen, openMenu } from '../menus.js';
 import { isSettingsOpen } from '../settingsDialog.js';
 import { registerTableFeature, type TableParts } from '../tableFeatures.js';
@@ -20,14 +23,14 @@ import { audio } from '../../audio/engine.js';
 import type { SlotId } from '../../audio/slots.js';
 import { createStriker } from '../cardEffects.js';
 import { ArrowLayer, arrowsFor, type ArrowEnd, type Box } from './arrows.js';
-import { playerMenu } from './cardRules.js';
+import { emblemUses, playerMenu } from './cardRules.js';
 import { NAG_MS, type RulesController } from './controller.js';
 import { closeFixPanel, isFixPanelOpen, openFixPanel } from './fixPanel.js';
 import { closeShortcutSheet, isShortcutSheetOpen, openShortcutSheet, shortcutFor } from './keys.js';
 import { closeReportDialog, isReportDialogOpen } from './reportDialog.js';
 import { StackPanel } from './stackPanel.js';
 import { setStopsTarget } from './stops.js';
-import { designationTags, manaText } from './words.js';
+import { designationTags } from './words.js';
 
 const NOTICE_MS = 6000;
 /** Cards settle into place (tapping, entering) for about this long: the arrows are measured again after it. */
@@ -172,9 +175,12 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
   // ---- F: the other face of the card under the pointer, on this screen only ----
   let hovered: HTMLElement | null = null;
   let flipped: { el: HTMLElement; of: HTMLElement } | null = null;
+  const flippedWords = new KeywordPanel('of-flip');
+  const offWords = onPref(KEYWORD_PANEL_PREF, () => flippedWords.hide());
   const unflip = (): void => {
     flipped?.el.remove();
     flipped = null;
+    flippedWords.hide();
   };
   const onOver = (e: Event): void => {
     const target = e.target as Element | null;
@@ -203,13 +209,16 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
     if (!other) return pressed;
     const viewport = { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
     const size = previewSize(cardSize(viewport.height), viewport);
-    const el = buildPreview(ui, { ...shown.card, ref: flipRef(shown.card.ref, ui.index.byName.get(other), other), tapped: false, faceDown: false, counters: {}, token: false }, size);
+    const face = { ...shown.card, ref: flipRef(shown.card.ref, ui.index.byName.get(other), other), tapped: false, faceDown: false, counters: {}, token: false };
+    const el = buildPreview(ui, face, size);
     el.classList.add('r-flip-preview');
     el.classList.add('still');
     const rect = of.getBoundingClientRect();
     const at = placePreview({ left: rect.left, top: rect.top, width: rect.width, height: rect.height }, size, viewport, shown.zone === 'hand' ? 'above' : 'side');
     Object.assign(el.style, { left: at.left + 'px', top: at.top + 'px' });
     document.body.append(el);
+    // By no id of the table's: what the permanent was given is said of the face that is up.
+    flippedWords.show(ui, { ...face, iid: '' }, { ...at, ...size }, rect, viewport);
     flipped = { el, of };
     return true;
   };
@@ -361,16 +370,36 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
           openMenu(e.clientX, e.clientY, playerMenu(ui, seat));
         });
       }
-      // Pool, how the player stands and where attackers are aimed, on the seat plate.
+      // Floating mana, how the player stands and where attackers are aimed, on the seat plate.
       const bits: HTMLElement[] = [];
       if (aimable) bits.push(h('span.r-aim-tag', { class: aimed ? 'on' : '', title: aimed ? 'The creatures you click next attack this player' : 'Click this seat to aim your next attackers here' }, aimed ? '⚔ attacking here' : '⚔ click to aim'));
+      // The viewer's own plate has a row of its own for floating mana (lifePanel.ts).
+      if (rp && rp.pool.length > 0 && p.seat !== ui.view.seat) {
+        const title = poolTitle(rp.pool);
+        bits.push(h('span.r-pstat.r-pool', { title, role: 'img', ariaLabel: title }, h('span.mana-pool-label', null, 'Floating'), ...manaCounts(poolCounts(rp.pool))));
+      }
       const words: string[] = [];
-      if (rp && rp.pool.length > 0) words.push('mana ' + manaText(rp.pool.map((u) => u.type)));
       if (rp && rp.status !== 'playing') words.push(rp.status === 'left' ? 'left the game' : 'lost');
       if (view.turn.priority === p.seat) words.push('priority');
       if (words.length > 0) bits.push(h('span.r-pstat', { class: rp && rp.status !== 'playing' ? 'out' : '' }, words.join(' · ')));
       // The monarch, the city's blessing and emblems (public), each with its words on hover.
-      for (const tag of designationTags(rp)) bits.push(h('span.r-pstat.r-desig', { title: tag.title, dataset: { kind: tag.kind } }, tag.text));
+      for (const tag of designationTags(rp)) {
+        // An emblem with an ability to activate is no card on the table: its tag is the button for it (CR 114.4).
+        const uses = tag.kind === 'emblem' ? emblemUses(rules, rp) : [];
+        const el = uses.length > 0
+          ? h('button.r-pstat.r-desig.r-usable', { type: 'button', title: tag.title + '\nClick to activate.', dataset: { kind: tag.kind } }, tag.text)
+          : h('span.r-pstat.r-desig', { title: tag.title, dataset: { kind: tag.kind } }, tag.text);
+        if (uses.length > 0) {
+          el.addEventListener('click', (e: MouseEvent) => {
+            e.stopPropagation();
+            if (uses.length === 1) return void rules.act(uses[0]!.action);
+            // Pressed with a key there is no pointer: the menu opens under the tag.
+            const box = e.detail === 0 ? el.getBoundingClientRect() : null;
+            openMenu(box?.left ?? e.clientX, box?.bottom ?? e.clientY, [{ header: 'Emblems' }, ...uses.map((u) => ({ label: u.label, action: () => void rules.act(u.action) }))]);
+          });
+        }
+        bits.push(el);
+      }
       const head = seatPlate(p.seat);
       if (head) {
         for (const old of Array.from(head.childNodes) as HTMLElement[]) if (old.classList?.contains('r-pstat') || old.classList?.contains('r-aim-tag')) old.remove();
@@ -411,6 +440,7 @@ export function createRulesFeature(parts: TableParts, ui: Ui) {
       drawSoon();
     },
     destroy(): void {
+      offWords();
       offChange();
       rules.onSound = null;
       rules.onEvents = null;

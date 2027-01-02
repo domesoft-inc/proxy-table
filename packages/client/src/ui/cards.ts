@@ -1,6 +1,7 @@
 // Card elements on the table: built once per card and place, updated in place on each render (so
 // images never reload), with click-to-tap, drag and drop, and the right-click menu.
 import type { CardView, Zone } from '@proxytable/shared';
+import { bigNumber } from './bigNumber.js';
 import { cardArt, cardBack } from './cardFace.js';
 import { dress, playEntrance } from '../cosmetics/worn.js';
 import { cardSize } from './cardSize.js';
@@ -84,7 +85,8 @@ function startAttach(iid: string, name: string): void {
 /** A counter badge short enough for a small card: "+2/+2" for two +1/+1 counters, "3 charge" otherwise. */
 export function counterLabel(kind: string, n: number): string {
   const pt = /^([+-])1\/([+-])1$/.exec(kind);
-  return pt && n > 0 ? `${pt[1]}${n}/${pt[2]}${n}` : `${n} ${kind}`;
+  const many = bigNumber(n);
+  return pt && n > 0 ? `${pt[1]}${many}/${pt[2]}${many}` : `${many} ${kind}`;
 }
 
 /**
@@ -296,7 +298,7 @@ export class CardElements {
     el.classList.toggle('v-check', info?.verdict.status === 'check');
     el.classList.toggle('v-short', info?.verdict.status === 'short-colors' || info?.verdict.status === 'short-mana');
     const name = shown.ref?.name ?? 'Face-down card';
-    el.title = info ? `${name}: ${info.reason}` : card.faceDown && mine ? `${name} (face-down)` : name;
+    el.title = info ? `${name}: ${info.reason}` : card.faceDown && card.ref ? `${name} (face-down)` : name;
 
     const badges: Badge[] = [];
     if (info && info.verdict.status !== 'castable' && zone !== 'battlefield') {
@@ -307,14 +309,15 @@ export class CardElements {
     }
     for (const [kind, n] of Object.entries(card.counters)) {
       if (n === 0) continue;
-      badges.push(kind === 'tax' ? { cls: 'tax', title: 'Commander tax', text: `tax ${n}` } : { cls: 'counter', title: `${kind} counters: ${n}`, text: counterLabel(kind, n) });
+      badges.push(kind === 'tax' ? { cls: 'tax', title: 'Commander tax', text: `tax ${n}` } : { cls: 'counter', title: `${kind} counters: ${n}`, text: counterLabel(kind, n), exact: true });
     }
     if (card.token) badges.push({ cls: 'tok', text: 'token' });
     if (!ui.rules && zone === 'battlefield' && card.attacking !== undefined) {
       const whom = ui.view.players.find((p) => p.seat === card.attacking)?.name ?? 'a player';
       badges.push({ cls: 'r-attack', title: `Attacking ${whom}`, text: `⚔ ${whom}` });
     }
-    if (card.faceDown && mine) badges.push({ cls: 'fd', text: card.ref?.name ?? 'face-down' });
+    // The server names a face-down card only to who may look at it: its player, or one whom a card lets look (CR 708.5).
+    if (card.faceDown && (mine || card.ref)) badges.push({ cls: 'fd', text: card.ref?.name ?? 'face-down' });
     if (ui.rules) {
       badges.push(...rulesLabels(ui.rules, card, zone));
       for (const [cls, on] of Object.entries(rulesClasses(ui.rules, card))) el.classList.toggle(cls, on);
@@ -405,7 +408,8 @@ export class CardElements {
       if (this.ui().rules) {
         // A rules game: double-click plays a card from hand or the command zone, as a drag would.
         const m = this.meta.get(el);
-        if (!m || !m.mine || (m.zone !== 'hand' && m.zone !== 'command')) return;
+        // Two clicks on a picture in a question are two picks.
+        if (!m || !m.mine || m.slot === 'pick' || (m.zone !== 'hand' && m.zone !== 'command')) return;
         e.stopPropagation();
         this.ui().send({ t: 'move', iid: m.card.iid, to: 'battlefield' });
         return;
@@ -431,7 +435,9 @@ export class CardElements {
       const toStack = m.zone === 'battlefield' ? stacks.get(el) : undefined;
       // In a rules game every card has a menu: its actions and the fixes, whoever owns it.
       if (ui.rules) openMenu(e.clientX, e.clientY, withStack(withSplit(rulesCardMenu(ui, m.card, m.zone), inPile), toStack));
-      else if (m.mine) {
+      else if (!m.mine) {
+        if (m.zone === 'battlefield') openMenu(e.clientX, e.clientY, [{ header: m.card.ref?.name ?? 'Face-down card' }, pingEntry(ui, m.card.iid)]);
+      } else {
         const pile = inPile;
         // Every card menu starts with the card's name; a pile's own section follows it.
         const own = cardMenu(ui, m.card, m.zone);
@@ -458,7 +464,8 @@ export class CardElements {
    */
   private shiftDrag(el: HTMLElement, down: MouseEvent): void {
     const m = this.meta.get(el);
-    if (!down.shiftKey || down.button !== 0 || !m?.mine || this.ui().spectating) return;
+    // Not one that may not be dragged at all: a picture in a question (rules/pickCards.ts).
+    if (!down.shiftKey || down.button !== 0 || !m?.mine || m.slot === 'pick' || this.ui().spectating) return;
     down.preventDefault();
     let ghost: HTMLElement | null = null;
     let over: HTMLElement | null = null;
@@ -602,6 +609,11 @@ function dropCard(current: Ui, zone: Zone, iid: string, from: unknown, shift: bo
 }
 
 /** The right-click menu for one of the viewer's own cards. */
+/** Points the card out to the whole table. */
+export function pingEntry(ui: Ui, iid: string): MenuEntry {
+  return { label: 'Ping this card', action: () => void ui.send({ t: 'pingCard', iid }) };
+}
+
 export function cardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
   const data = lookup(ui.index, card);
   const iid = card.iid;
@@ -609,6 +621,7 @@ export function cardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
   const entries: MenuEntry[] = [{ header: `${card.ref?.name ?? 'Face-down card'} · ${ZONE_LABEL[zone]}` }];
 
   if (zone === 'battlefield') {
+    entries.push(pingEntry(ui, iid));
     entries.push({ label: card.tapped ? 'Untap' : 'Tap', action: () => ui.send({ t: 'tap', iid, tapped: !card.tapped }) });
     entries.push({ label: 'Attach to…', action: () => startAttach(iid, card.ref?.name ?? 'the face-down card') });
     if (card.attachedTo !== undefined) entries.push({ label: 'Take it off', action: () => ui.send({ t: 'attach', iid, to: null }) });

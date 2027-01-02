@@ -7,7 +7,10 @@
 //   cockatrice/src/interface/widgets/deck_editor/deck_list_history_manager_widget.cpp
 // The commander slots, the typed counts, the large card total and dragging are ours.
 import { codFileName } from '@proxytable/shared';
+import { evilLabel } from '../../data/evil.js';
+import { evilOfDeck } from '../../data/evilList.js';
 import { h, manaCostEl, setChildren, setText } from '../dom.js';
+import { deckNumbers } from './deckReport.js';
 import { GROUP_BYS, groupDeck, type DeckRow, type SortKey } from './deckGroups.js';
 import { draggable, dropTarget, menu, popover, select, type DragPayload, type EditorCtx, type MenuItem } from './kit.js';
 import {
@@ -32,6 +35,9 @@ export class DeckDock {
   private readonly undo = h('button.btn.mini', { type: 'button', title: 'Undo (Ctrl+Z)', onclick: () => this.ctx.state.undo() }, 'Undo');
   private readonly redo = h('button.btn.mini', { type: 'button', title: 'Redo (Ctrl+Y)', onclick: () => this.ctx.state.redo() }, 'Redo');
   private readonly details = h('details.de-deck-details');
+  private readonly evil = h('button.de-evil-bar', { type: 'button', onclick: () => this.showEvil() });
+  /** The deck the score was last worked out for: drawing again for a sort does not. */
+  private scored: unknown;
   private rows: DeckRow[] = [];
   private sortWords = 'Name';
   private readonly offs: (() => void)[] = [];
@@ -65,6 +71,7 @@ export class DeckDock {
       { 'aria-label': 'Deck' },
       h('div.de-panel-head', null, h('h2', null, 'Deck'), h('div.de-history', null, this.undo, this.redo, historyButton)),
       h('div.de-deck-top', null, h('label.de-field.grow', null, h('span', null, 'Deck name:'), this.name), this.total),
+      this.evil,
       this.details,
       this.slots,
       h('div.de-tree-tools', null, h('label.de-inline', null, 'Group by:', groupBy), h('label.de-inline', null, 'Sort:', sortBy), this.rowButtons),
@@ -107,6 +114,7 @@ export class DeckDock {
     this.banner.value = deck.bannerCard;
     this.drawTags();
     this.drawTotal();
+    this.drawEvil();
     this.drawSlots();
     this.drawTree();
     this.undo.disabled = !state.history.canUndo;
@@ -126,6 +134,24 @@ export class DeckDock {
       extra !== '' ? h('span.de-total-extra', null, extra) : null,
     ].filter((x): x is HTMLElement => x !== null));
     this.total.title = commander ? 'A Commander deck has 100 cards with its commander' : 'Cards in the main deck';
+  }
+
+  private drawEvil(): void {
+    const { state } = this.ctx;
+    if (this.scored === state.deck) return;
+    this.scored = state.deck;
+    // The cards that are played, as in the analytics and the waiting room.
+    const { score, title } = evilOfDeck(deckNumbers(state.deck.entries, state.cardOf).rows);
+    const label = evilLabel(title, score);
+    setText(this.evil, label);
+    this.evil.title = label + ' (how annoying the deck is to play against, 0 to 100). Click to see why.';
+  }
+
+  /** Opens the analytics at their evil section, by the button a player would press there. */
+  private showEvil(): void {
+    const press = (selector: string, words: string): void => [...(this.ctx.layer.querySelectorAll?.<HTMLElement>(selector) ?? [])].find((b) => b.textContent === words)?.click();
+    this.ctx.showAnalytics?.();
+    press('.de-an-nav button', 'Evil score');
   }
 
   private drawTags(): void {

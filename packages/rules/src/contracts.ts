@@ -94,16 +94,18 @@
 //     with its default at once [agenda.ask].
 // 25. payCost names the stack object it pays for (forObj): spending restrictions are checked
 //     against it (CR 106.6). There is no hidden "the cast in progress" default.
+import type { Glimpse } from './passing.js';
 import type { Chosen } from './chosen.js';
 import type { Color } from '@proxytable/shared';
 import type { Action, FixOp } from './actions.js';
 import type { GameEvent } from './events.js';
 import type { AbilityIR, Confidence, CostIR, KeywordId } from './ir.js';
 import type { CardLibrary, DefKey } from './library.js';
+import type { LoopOffer } from './loops.js';
 import type { Answer, AttackOption, BlockOption, PaymentPlan, Prompt, PromptKind } from './prompts.js';
 import type { RngState } from './rng.js';
 import type {
-  GameObject, CardKey, CombatState, Derived, GameResult, GameState, LossReason, ManaType, ManaUnit, MoveRequest, ObjId,
+  GameObject, CardKey, CombatState, Derived, GameResult, GameState, LossReason, ManaType, ManaUnit, MoveRequest, ObjId, PassStop,
   ObjectKind, PaidRecord, PlayerState, RulesSettings, Seat, StackKind, Step, StopPrefs, Target, TaskKind,
   TaskOf, TokenDef, ZoneName, Binding,
 } from './state.js';
@@ -151,6 +153,7 @@ export const MODULE_ITEM: Readonly<Record<ModuleName, 'A' | 'B' | 'C' | 'D' | 'E
  */
 export const TASK_OWNER: Readonly<Record<Exclude<TaskKind, 'custom'>, ModuleName>> = {
   mulligan: 'mulligan',
+  commanderColor: 'turn',
   beginGame: 'turn',
   turnBasedAction: 'turn',
   cleanup: 'turn',
@@ -192,7 +195,9 @@ export type MoveResult =
   /** Moved. obj is the NEW object (CR 400.7), or null if it ceased to exist; to is where it really went, after replacement. */
   | { k: 'moved'; old: ObjId; obj: ObjId | null; to: ZoneName;
     /** The other cards of a melded permanent, which went the same way (CR 712.21). */
-    also?: ObjId[] }
+    also?: ObjId[];
+    /** A stack of tokens that did not all go the same way (zones.ts, apartForLimits): each part of it, this one first. */
+    parts?: { was: ObjId; lki: Derived; obj: ObjId | null; to: ZoneName }[] }
   /**
    * Not moved yet: the owner must first choose whether their commander goes to the command
    * zone instead (CR 903.9b). zones queued a 'move' task and a prompt; the move happens when
@@ -231,7 +236,7 @@ export interface ZonesModule {
    * 800.4a): every lki is computed before any object moves, then all move. Results are in
    * request order.
    */
-  moveObjects(state: GameState, lib: CardLibrary, requests: readonly MoveRequest[]): MoveResult[];
+  moveObjects(state: GameState, lib: CardLibrary, requests: readonly MoveRequest[], /** The batch number of the moves these are made together with (events.ts); their own without it. */ moment?: number): MoveResult[];
   /**
    * Creates n tokens on the battlefield under controller (CR 111.1-111.4), each a new object
    * with def cloned into tokenDef; emits 'created' events. Refuses nothing: the caller checks
@@ -283,8 +288,12 @@ export interface SeatView {
   turn: { number: number; active: Seat; step: Step; priority: Seat | null;
     /** The seat that chose this step by hand and has not moved on yet. */
     held?: Seat;
+    /** TurnState.offset: what to add to number when counting rounds of the table. */
+    offset?: number;
     /** The turn is an extra one (CR 500.7), the phase being played is an extra one (CR 500.8); absent when neither. */
     extra?: { turn?: true; phase?: true } };
+  /** Day or night (CR 732), for everyone to see; absent while it is neither. */
+  dayNight?: 'day' | 'night';
   players: PlayerView[];
   /** Public zones in full, in zone order. A face-down object the viewer may not look at has def null. */
   battlefield: ObjectView[];
@@ -304,6 +313,8 @@ export interface SeatView {
   myPrompt: Prompt | null;
   /** Who the game is waiting for, with public-safe text: "choosing blockers", "has priority". */
   waiting: { seat: Seat; what: string }[];
+  /** The viewer's own loop, just played for the third time, which the 'loop' action may repeat (loops.ts); absent otherwise. */
+  loop?: LoopOffer;
   /** What the viewer can do right now (engine.legalActions); empty for a spectator. */
   myActions: ActionHint[];
   /** How the engine reads each card the viewer can see, by def key. */
@@ -339,12 +350,24 @@ export interface PlayerView {
   keptAliveBy?: string;
   /** This player is the monarch (CR 726.1). Public. Absent when not. */
   monarch?: true;
+  /** They have the initiative (CR 727.1). Public. Absent when not. */
+  initiative?: true;
+  /** The dungeon they are in, the room their venture marker is on and what it did, and the rooms it leads to (CR 309). Public. Absent when they are in none. */
+  dungeon?: { name: string; room: string; text: string; next: { name: string; text: string }[] };
+  /** The dungeons they have completed (CR 309.7). Public. Absent when none. */
+  dungeonsDone?: string[];
+  /** Their speed (CR 702.179), 1 to 4. Public. Absent when they have none. */
+  speed?: number;
   /** This player has the city's blessing (CR 702.131c). Public. Absent when not. */
   blessing?: true;
+  /** This player has an enduring story (CR 702.195). Public. Absent when not. */
+  story?: true;
   /** The emblems this player has (CR 114), oldest first, each with the words of its abilities. Public. Absent when none. */
   emblems?: { id: ObjId; text: string[] }[];
   /** The viewer's own stops; null for other seats. */
   stops: StopPrefs | null;
+  /** Why the viewer's "pass until" stopped or waits; absent for other seats, and when it did not. */
+  passStop?: PassStop;
 }
 
 export interface ObjectView {
@@ -365,6 +388,8 @@ export interface ObjectView {
   card: CardKey | null;
   tapped: boolean;
   faceDown: boolean;
+  /** For a token that stands for this many alike (swarm.ts): how many. Absent for one. */
+  many?: number;
   counters: Record<string, number>;
   /** What was chosen for the permanent as it entered ("choose a color", CR 614.12): public, like the permanent. Absent when nothing was, and for an object the viewer may not know. */
   chosen?: Chosen;
@@ -377,6 +402,12 @@ export interface ObjectView {
    * permanent does not (CR 406.3). Absent for every other object.
    */
   exiledWith?: ObjId;
+  /**
+   * A merged permanent (CR 731, mutate): the cards and tokens under the one def names, the upper ones
+   * first. Public like the permanent; null for one that lies face down, to those who may not know it, and
+   * faceDown for one to those who may: it gives the permanent no abilities (CR 708.2a).
+   */
+  under?: ({ key: DefKey; name: string; face: 'front' | 'back'; faceDown?: true } | null)[];
   /** A battle on the battlefield: the seat that protects it (CR 310.9). */
   protector?: Seat;
 }
@@ -395,6 +426,8 @@ export interface TokenPrint {
 
 export interface ObjectRulesView {
   name: string;
+  /** Designations it has: solved, monstrous, renowned and the like (CR 720.3b, 701.37, 702.112). Public. Absent when it has none. */
+  marks?: string[];
   types: string[];
   subtypes: string[];
   supertypes: string[];
@@ -409,6 +442,8 @@ export interface ObjectRulesView {
   commander: boolean;
   token: boolean;
   attacking: Target | null;
+  /** Of an attacker: the combat damage it assigns, where that is not its power (by its toughness, or none at all, CR 510.1a). Absent otherwise. */
+  assigns?: number;
   blocking: ObjId[];
   attachedTo: Target | null;
   keywords: KeywordId[];
@@ -441,6 +476,8 @@ export interface StackItemView {
   inProgress: boolean;
   /** A copy of a spell (CR 707.10): not a card, and it ceases to exist when it leaves the stack. Absent otherwise. */
   copy?: true;
+  /** It triggered so many times: one item for all of them (piles.ts). Absent for one. */
+  many?: number;
 }
 
 export type CombatView = CombatState;
@@ -522,8 +559,9 @@ export interface EngineModule {
    * whatever happens. final: the action cannot be undone, because it showed someone a hidden
    * card or was random: a draw, a shuffle, a reveal or look, a mulligan. (Do not derive this
    * from the RNG state: ids and prompt ids use the generator on almost every action.)
+   * seen: passing.glimpse of version v, for a "pass until" that arrives late (engine.takesLate).
    */
-  apply(state: GameState, lib: CardLibrary, seat: Seat, action: Action, v: number): ApplyResult;
+  apply(state: GameState, lib: CardLibrary, seat: Seat, action: Action, v: number, seen?: Glimpse): ApplyResult;
   /**
    * What seat can do right now: pass, lands to play, spells to cast, abilities to activate,
    * cancel. Not listed: answers to prompts, fix, concede, setStops (always available). Uses
@@ -587,7 +625,7 @@ export interface TurnModule {
    */
   nextStep(state: GameState, lib: CardLibrary): void;
   /** Runs beginGame (turn 1, CR 103.8), turnBasedAction, cleanup (CR 514) and endStep tasks. */
-  runTask: TaskRunner<'beginGame' | 'turnBasedAction' | 'cleanup' | 'endStep'>;
+  runTask: TaskRunner<'commanderColor' | 'beginGame' | 'turnBasedAction' | 'cleanup' | 'endStep'>;
 }
 
 export interface StackModule {
@@ -605,7 +643,7 @@ export interface StackModule {
    * the graveyard), fizzled (CR 608.2b), or removed by a fix (to the given zone). Emits the
    * matching event.
    */
-  removeFromStack(state: GameState, lib: CardLibrary, obj: ObjId, how: 'countered' | 'fizzled' | 'fix', to: ZoneName): void;
+  removeFromStack(state: GameState, lib: CardLibrary, obj: ObjId, how: 'countered' | 'fizzled' | 'fix', to: ZoneName, more?: Partial<Pick<MoveRequest, 'pos' | 'controller' | 'by'>>): void;
 }
 
 export interface CastingModule {
@@ -682,6 +720,10 @@ export interface PaymentChoices {
   x: number | null;
   /** chosen[i] are the objects for cost.parts[i] (what to sacrifice, discard, ...); [] where the part needs none. */
   chosen: ObjId[][];
+  /** Paid because an effect of this player's asked for it ("unless you discard a card"): who caused the discard (MoveRequest.by). */
+  by?: Seat;
+  /** What is given belongs to one moment with what others give for the same instruction (CR 608.2f): its batch number (events.ts). */
+  moment?: number;
 }
 
 export interface CostsModule {

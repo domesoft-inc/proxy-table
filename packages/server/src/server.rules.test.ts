@@ -238,7 +238,7 @@ describe('a rules room over WebSockets', () => {
     const again = await connect(server);
     expect(await again.join('BACK', 'Bob', b!.seatKey)).toMatchObject({ t: 'seat', seat: 1 });
     await again.until(() => of(again, 'rulesView').length > 0, 'the view');
-    expect(again.msgs.map((m) => m.t)).toEqual(['seat', 'room', 'state', 'rulesSummary', 'rulesReport', 'rulesView']);
+    expect(again.msgs.map((m) => m.t)).toEqual(['seat', 'room', 'clocks', 'state', 'rulesSummary', 'rulesReport', 'rulesView']);
     expect(rv(again)).toMatchObject({ v, view: { viewer: 1, v } });
   });
 
@@ -266,7 +266,7 @@ describe('a rules room over WebSockets', () => {
     await watcher.until(() => of(watcher, 'rulesSummary').length > 0, 'the summary');
     expect(watcher.msgs.map((m) => m.t)).toEqual(['spectator', 'room', 'state', 'rulesSummary']);
     expect(watcher.msgs[0]).toEqual({ t: 'spectator', room: 'WTCH' });
-    expect(watcher.msgs[1]).toEqual({ t: 'room', id: 'WTCH', name: "Ann's room", mode: 'rules', spectators: 1, bots: [], ready: [], botOptions: { personalities: true, chat: true, cosmetics: true } });
+    expect(watcher.msgs[1]).toEqual({ t: 'room', id: 'WTCH', name: "Ann's room", mode: 'rules', spectators: 1, bots: [], ready: [], evil: [], botOptions: { personalities: true, chat: true, cosmetics: true }, booth: { on: false, clean: false } });
     await start(cs);
     await watcher.until(() => of(watcher, 'rulesView').length > 0, 'the view');
     await playUntil(cs, (v) => v.turn.number >= 2);
@@ -305,7 +305,7 @@ describe('a rules room over WebSockets', () => {
     expect(list.rooms).toMatchObject([{ id: host.room, name: 'Rules night', mode: 'rules', host: 'Ann', started: false, spectators: 1 }]);
     expect(list.rooms[0]!.seats.map((s) => s.name)).toEqual(['Ann', 'Bob', 'Cat']);
     expect(list.rooms[0]).not.toHaveProperty('turn');
-    for (const c of cs) expect(c.roomInfo).toEqual({ t: 'room', id: host.room, name: 'Rules night', mode: 'rules', spectators: 1, bots: [], ready: [], botOptions: { personalities: true, chat: true, cosmetics: true } });
+    for (const c of cs) expect(c.roomInfo).toEqual({ t: 'room', id: host.room, name: 'Rules night', mode: 'rules', spectators: 1, bots: [], ready: [], evil: [], botOptions: { personalities: true, chat: true, cosmetics: true }, booth: { on: false, clean: false } });
 
     await start(cs);
     await list.listed((rooms) => rooms[0]?.started === true, 'the start in the list');

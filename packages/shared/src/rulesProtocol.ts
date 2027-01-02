@@ -40,7 +40,7 @@ export interface RulesCard {
   named?: string[];
 }
 
-/** Bounds the server enforces on rules-mode input, besides the 64 KiB message limit. */
+/** Bounds the server enforces on rules-mode input, besides the 64 KiB message limit (rulesOutside has its own). */
 export const RULES_LIMITS = {
   /** Card entries one seat may upload (a 400-card deck's distinct cards, back faces and tokens). */
   maxCardsPerSeat: 600,
@@ -50,6 +50,10 @@ export const RULES_LIMITS = {
   maxCardBytesPerSeat: 512 * 1024,
   /** Size of the room's override file, as JSON. */
   maxOverrideBytes: 60_000,
+  /** Card entries in one rulesOutside message: the cards picked, their back faces and the tokens they make. */
+  maxOutsideCards: 60,
+  /** Largest rulesOutside message, in bytes: it cannot be sent in parts, since it is the answer to one question. */
+  maxOutsideBytes: 256 * 1024,
   /** Most spectators watching one room, manual or rules. */
   maxSpectators: 8,
   /** Most seconds for the away timeout and the turn timer. */
@@ -74,8 +78,8 @@ export interface RulesCardReport {
   warnings: string[];
   /**
    * true: the game carries out every ability of this card by itself (the engine's isAutomatic holds
-   * for each; a card without abilities counts). false: understood or not, some part is resolved by
-   * hand. Optional so an older server's report still fits; 'full' with automatic false is "understood,
+   * for each; a card without abilities counts, one whose type line names no card type does not: it
+   * cannot be played). false: understood or not, some part is resolved by hand. Optional so an older server's report still fits; 'full' with automatic false is "understood,
    * but you resolve part of it by hand".
    */
   automatic?: boolean;
@@ -109,8 +113,25 @@ export type BotMsg =
   | ({ t: 'bot'; op: 'options' } & Partial<BotOptions>)
   /** The group's own lines for this game, in the form of bot-lines.txt (botLines.ts). */
   | { t: 'bot'; op: 'lines'; text: string }
-  | { t: 'bot'; op: 'give'; seat: number; msg: Extract<RulesClientMsg, { t: 'rulesCards' }> | Extract<ClientMsg, { t: 'deck' }> }
+  /** evil: how evil the deck in msg is, 0 to 100, which the waiting room is shown; an older app leaves it out (then there is no score to show), and an older server ignores it. */
+  | { t: 'bot'; op: 'give'; seat: number; evil?: number; msg: Extract<RulesClientMsg, { t: 'rulesCards' }> | Extract<ClientMsg, { t: 'deck' }> }
   | { t: 'bot'; op: 'remove'; seat: number };
+
+/** The commentary booth (docs/BOOTH.md): rules rooms, seat 0 (the host) only, at any time. */
+export type BoothMsg = { t: 'booth' } & Partial<BoothOptions>;
+
+export interface BoothOptions {
+  on: boolean;
+  /** Without the swearing. */
+  clean: boolean;
+}
+
+/** Who sits in the booth. */
+export type BoothVoice = 'jarvis' | 'veronica';
+export interface BoothLine {
+  who: BoothVoice;
+  text: string;
+}
 
 export interface BotOptions {
   /** Off: every one of them talks like the butler. */
@@ -141,9 +162,18 @@ export type RulesClientMsg<Action = unknown, Overrides = unknown> =
   | { t: 'rulesOverrides'; file: Overrides | null }
   /** One engine action. v: the `v` of the last rulesView you got. */
   | { t: 'rules'; action: Action; v: number }
+  /**
+   * The answer to an 'outside' question (a card from outside the game), instead of `rules`: the cards
+   * picked from your own card files, in the form they have in a deck message, and their data as
+   * rulesCards sends it (with their back faces and tokens, and nothing else). To pick none, or a card
+   * in exile, answer with `rules` as any other question. Only the seat asked may send it, and only
+   * while it is asked. v: as for `rules`. Refusals are rulesRefused.
+   */
+  | { t: 'rulesOutside'; prompt: string; picks: CardRef[]; cards: RulesCard[]; v: number }
   /** Give the default answer now for a disconnected seat the game is waiting on. */
   | { t: 'rulesActFor'; seat: number }
   | BotMsg
+  | BoothMsg
   /** Why can't I play this card? Only about your own hand or commander. */
   | { t: 'rulesWhy'; obj: string };
 

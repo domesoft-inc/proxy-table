@@ -18,11 +18,15 @@ import { TASK_OWNER } from './contracts.js';
 import * as costs from './costs.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
+import * as loops from './loops.js';
+import * as piles from './piles.js';
 import * as mana from './mana.js';
 import * as multiplayer from './multiplayer.js';
 import * as mulligan from './mulligan.js';
+import { askedWhilePassing, finish, interruption, isAttacked, settlePassing } from './passing.js';
 import * as sba from './sba.js';
 import * as stack from './stack.js';
+import { hideShown } from './hidden.js';
 import { collectStateTriggers } from './stateTriggers.js';
 import type { GameState, Seat, Task, TaskOf } from './state.js';
 import { getObject, hasType, isPlaying, isSummoningSick, livingSeats, nextSeat, stackTop, task, yieldKey } from './state.js';
@@ -58,10 +62,19 @@ export const advance: PriorityModule['advance'] = (state, lib) => {
   const seqBefore = state.eventSeq;
   let where = stepKey(state);
   const seen = new Set<string>();
+  /** The table each time the first player passed by themselves with something on the stack. */
+  let boards: loops.QuietRound[] = [];
+  let endless: loops.EndlessRound | null = null;
 
   for (;;) {
     if (state.result !== null || state.stage === 'over') return;
-    if (isWaiting(state)) return;
+    settlePassing(state);
+    if (isWaiting(state)) {
+      askedWhilePassing(state);
+      return;
+    }
+    // A loop the table agreed to: engine.apply plays it (loops.ts).
+    if (loops.readyToRun(state)) return;
     // Nobody is left to play (multiplayer.checkGameEnd ends such a game; this only stops the loop).
     if (livingSeats(state).length === 0) return;
 
@@ -70,6 +83,7 @@ export const advance: PriorityModule['advance'] = (state, lib) => {
       where = now;
       rounds = 0;
       seen.clear();
+      boards = [];
     }
     rounds += 1;
     // With answered prompts waiting, the task on top of the agenda must take them first.
@@ -117,13 +131,24 @@ export const advance: PriorityModule['advance'] = (state, lib) => {
     // "If it is destroyed this way": such a watch ends with the check that follows the damage (CR 704.5g).
     if (state.delayed.some((d) => d.untilChecked)) state.delayed = state.delayed.filter((d) => !d.untilChecked);
     if (triggers.putPendingTriggers(state, lib)) continue;
+    // A card of a hand that was shown for a while is hidden again (CR 702.94b, 702.57b).
+    hideShown(state);
 
     if (!isPlaying(state, holder)) {
       // CR 800.4a, 800.4j: a player who left cannot hold priority; it moves on.
       moveOn(state, holder);
       continue;
     }
+    // The rest of a pile of triggers follows by itself: the engine plays it (piles.ts).
+    if (piles.resting(state)) return;
     if (autoPass(state, lib, holder)) {
+      // CR 104.4b: triggers that go round with everybody passing by themselves. No choice was made on
+      // the way here, or the driver would have stopped to ask.
+      if (rounds > HASH_AFTER_ROUNDS && state.turn.passes.length === 0 && state.zones.stack.length > 0 && (endless = loops.quietlyEndless(state, lib, boards)) !== null) {
+        boards = [];
+        loops.askDraw(state, holder, endless);
+        continue;
+      }
       // An automatic pass leaves no event (events.ts): the log and the cues skip it.
       passQuietly(state, holder);
       continue;
@@ -154,7 +179,7 @@ function dispatch(state: GameState, lib: CardLibrary, t: Task): void {
   const owner: ModuleName | string = t.k === 'custom' ? t.module : TASK_OWNER[t.k];
   switch (owner) {
     case 'mulligan': return mulligan.runTask(state, lib, t as TaskOf<'mulligan'>);
-    case 'turn': return turn.runTask(state, lib, t as TaskOf<'beginGame' | 'turnBasedAction' | 'cleanup' | 'endStep'>);
+    case 'turn': return turn.runTask(state, lib, t as TaskOf<'commanderColor' | 'beginGame' | 'turnBasedAction' | 'cleanup' | 'endStep'>);
     case 'combat': return combat.runTask(state, lib, t as TaskOf<'declareAttackers' | 'declareBlockers' | 'combatDamage'>);
     case 'casting': return casting.continueCast(state, lib, t as TaskOf<'cast'>);
     case 'costs': return costs.runTask(state, lib, t as TaskOf<'pay'>);
@@ -170,6 +195,8 @@ function dispatch(state: GameState, lib: CardLibrary, t: Task): void {
     case 'mana': return mana.runTask(state, lib, t);
     // A player who starts over instead of losing, once it is known where their commander goes.
     case 'multiplayer': return multiplayer.runTask(state, lib, t);
+    // The custom task is the others agreeing to a loop (loops.ts).
+    case 'loops': return loops.runTask(state, lib, t as TaskOf<'custom'>);
     default: throw new Error('no module runs the task ' + t.k + (t.k === 'custom' ? ' of ' + t.module : ''));
   }
 }
@@ -225,9 +252,6 @@ export function moveOn(state: GameState, from: Seat): void {
   t.priority = to;
 }
 
-/** Event kinds that are part of every round of passing: they do not end a "pass until something changes". */
-const ROUTINE_EVENTS: readonly string[] = ['priority', 'pass', 'step'];
-
 /**
  * Whether the seat, holding priority, passes by itself (StopPrefs; a shortcut in the sense of
  * CR 733.1). It never looks at the hand unless the player opted in with skipWhenNothingToDo,
@@ -238,41 +262,38 @@ const ROUTINE_EVENTS: readonly string[] = ['priority', 'pass', 'step'];
  * holding it is their choice.
  */
 function autoPass(state: GameState, lib: CardLibrary, seat: Seat): boolean {
+  const passes = passesNow(state, lib, seat);
+  const player = state.players[seat];
+  // The game goes on past them: what they were stopped for is behind them. That their turn has begun stays true.
+  if (passes && player && !(player.passStop?.k === 'myTurn' && state.turn.active === seat)) delete player.passStop;
+  return passes;
+}
+
+function passesNow(state: GameState, lib: CardLibrary, seat: Seat): boolean {
   const player = state.players[seat];
   if (!player) return false;
   const stops = player.stops;
   const t = state.turn;
   const top = stackTop(state);
-  // The wait for the seat's own turn is over once that turn has begun, stack or no stack.
-  if (stops.passUntil?.k === 'myTurn' && t.active === seat && t.number > stops.passUntil.turn) stops.passUntil = null;
   // A step chosen by hand waits for its player to move on: no stop setting passes it.
   if (top === null && t.held === seat) return false;
+  if (loops.mustBeAsked(state, seat) || state.loops?.hold) return false;
+  const st = top?.stack ?? null;
+  if (st !== null && st.kind !== 'spell' && player.yields.includes(yieldKey(st.sourceLki, st.abilityIndex, st.text))) return true;
   let stop: boolean;
 
-  if (top !== null) {
-    const st = top.stack;
-    if (st !== null && st.kind !== 'spell' && player.yields.includes(yieldKey(st.sourceLki, st.abilityIndex, st.text))) return true;
-    if (top.controller !== seat) {
-      // Every kind of "pass until" ends when an opponent adds to the stack.
-      stops.passUntil = null;
-      stop = stops.onOpponentStack;
-    } else {
-      stop = stops.passUntil === null;
-    }
-  } else {
-    const until = stops.passUntil;
-    if (until !== null && until.k === 'endOfTurn') {
-      if (t.number <= until.turn) return true;
-      stops.passUntil = null;
-    } else if (until !== null && until.k === 'myTurn') {
-      return true;
-    } else if (until !== null) {
-      const changed = state.events.some((ev) =>
-        ev.seq >= until.sinceSeq && !ROUTINE_EVENTS.includes(ev.e.k) && (ev.vis === 'public' || ev.vis.includes(seat)));
-      if (!changed) return true;
-      stops.passUntil = null;
+  if (stops.passUntil !== null) {
+    const why = interruption(state, seat);
+    if (why === null) return true;
+    if (stops.passUntil.k === 'change') {
+      finish(player, why);
       return false;
     }
+    player.passStop = why;
+    stop = true;
+  } else if (top !== null) {
+    stop = top.controller === seat || stops.onOpponentStack;
+  } else {
     stop = (t.active === seat ? stops.own : stops.opponents).includes(t.step);
     if (!stop && stops.whenAttacked && t.step === 'declareBlockers' && isAttacked(state, seat)) stop = true;
     if (!stop) stop = crewMatters(state, lib, seat);
@@ -314,13 +335,6 @@ function crewMatters(state: GameState, lib: CardLibrary, seat: Seat): boolean {
     // To attack it must also have been there since the turn began, or have haste (CR 302.6).
     return blocking || !isSummoningSick(state, vehicle) || d.keywords.includes('haste');
   });
-}
-
-/** The seat, or a permanent it controls, is being attacked (CR 506.2). */
-function isAttacked(state: GameState, seat: Seat): boolean {
-  const fight = state.turn.combat;
-  if (!fight) return false;
-  return fight.attackers.some((a) => a.defender === seat);
 }
 
 // ---------------------------------------------------------------------------------------------

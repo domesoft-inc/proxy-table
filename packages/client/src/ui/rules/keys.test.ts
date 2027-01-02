@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { asElement, FakeElement } from '../../testing/fakeDom.js';
 import { mountRulesView, obj, prompt, rulesPlayer, seatView } from '../../testing/rulesKit.js';
 import { fireOnDocument, useFakeDom } from '../../testing/tableKit.js';
+import { loadKeywordHelp, setKeywordPanel } from '../keywordPanel.js';
 import { closeMenu } from '../menus.js';
 import { closeShortcutSheet, isShortcutSheetOpen, isTyping, shortcutFor, SHORTCUTS } from './keys.js';
 
@@ -114,15 +115,14 @@ describe('keys at the rules table', () => {
     expect(t.sent).toEqual([]);
   });
 
-  it('E passes to the end of the turn: the same two messages as the button', async () => {
+  it('E passes to the end of the turn: the same message as the button', () => {
     const t = open(mine());
     expect(key('e')).toBe(true);
-    expect(t.sent).toEqual([{ t: 'rules', action: { t: 'setStops', stops: { ...STOPS, passUntil: { k: 'endOfTurn', turn: 3 } } }, v: 5 }]);
-    // The view that answers it shows the setting taken.
-    const taken = [rulesPlayer(0, { stops: { ...STOPS, passUntil: { k: 'endOfTurn' as const, turn: 3 } } }), rulesPlayer(1)];
-    t.arrive({ t: 'rulesView', view: mine({ v: 6, players: taken }), v: 6, undo: true });
-    await Promise.resolve();
-    expect(t.sent.at(-1)).toEqual({ t: 'rules', action: { t: 'pass' }, v: 6 });
+    const byKey = [...t.sent];
+    expect(byKey).toEqual([{ t: 'rules', action: { t: 'setStops', stops: { ...STOPS, passUntil: { k: 'endOfTurn', turn: 3 } } }, v: 5 }]);
+    const other = open(mine());
+    other.root.button('Pass to end of turn').click();
+    expect(other.sent).toEqual(byKey);
   });
 
   it('N passes until something happens, and N again stops passing', () => {
@@ -229,6 +229,21 @@ describe('keys at the rules table', () => {
     expect(t.sent).toEqual([]);
   });
 
+  it('F explains the other face, until the explanations are turned off in Settings', async () => {
+    await loadKeywordHelp();
+    const t = open(mine({ battlefield: [obj('a1', 'Hollow Moon Stalker')] }));
+    Object.assign(document, { documentElement: { clientWidth: 1366, clientHeight: 768 } });
+    const small = Object.assign(t.card('a1'), { closest: () => t.card('a1'), getBoundingClientRect: () => ({ left: 300, top: 300, width: 100, height: 140 }) });
+    const over = t.root.elements().find((el) => el.classList.contains('pt-root'))!;
+    over.dispatch('pointerover', { target: small });
+    const boxes = (): FakeElement[] => (document.body as unknown as FakeElement).elements().filter((el) => el.classList.contains('of-flip'));
+    key('f');
+    expect(boxes()).toHaveLength(1);
+    setKeywordPanel(false);
+    expect(boxes()).toEqual([]);
+    setKeywordPanel(true);
+  });
+
   it('writes each key on its button, outside the label', () => {
     const t = open(mine());
     expect(t.primary().dataset.key).toBe('Space');
@@ -237,4 +252,11 @@ describe('keys at the rules table', () => {
     expect(t.root.button('Undo').dataset.key).toBe('Z');
     expect(t.root.button('Cancel').dataset.key).toBe('Esc');
   });
+});
+
+it('leaves a ticked box only the Space bar: the other keys go on working after a click on it', () => {
+  const box = Object.assign(new FakeElement('input'), { type: 'checkbox' });
+  expect(shortcutFor({ key: '1', target: box })).toEqual({ do: 'option', n: 1 });
+  expect(shortcutFor({ key: 'Enter', target: box })).toEqual({ do: 'primary' });
+  expect(shortcutFor({ key: ' ', target: box })).toBeNull();
 });

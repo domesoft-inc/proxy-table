@@ -1,5 +1,5 @@
 // Borders made by hand: metal, paper, stone and thread.
-import { border, around, rail, sweep, poly, dot, sparkle, text, edge, frac, strokeBox, TAU } from './kit.js';
+import { border, around, rail, sweep, poly, dot, sparkle, text, edge, frac, TAU } from './kit.js';
 
 export const clockwork = border('clockwork', 'Clockwork', 'epic', 'Brass gears mesh at every corner.', (p) => {
   const { c, r, u, s } = p;

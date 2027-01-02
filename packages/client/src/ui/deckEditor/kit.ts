@@ -14,6 +14,8 @@ export interface EditorCtx {
   layer: HTMLElement;
   /** A short message at the bottom of the editor. */
   toast: (text: string) => void;
+  /** Goes to the analytics, also when their tab is hidden. */
+  showAnalytics?: () => void;
 }
 
 // ---- pictures -----------------------------------------------------------------------------------

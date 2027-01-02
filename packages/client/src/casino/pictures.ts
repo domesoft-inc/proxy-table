@@ -28,11 +28,16 @@ export function preloadPictures(): void {
 
 export const pictureName = (icon: string): string => NAMES[icon]?.[1] ?? icon;
 
+/** Where the picture for an icon is kept; '' for one without. */
+export function pictureUrl(icon: string): string {
+  const file = NAMES[icon]?.[0];
+  return (file && FILES[`./art/icons/${file}.webp`]) || '';
+}
+
 /** `alt` '' where words beside it already say what it is. */
 export function picture(icon: string, className = '', alt = pictureName(icon)): HTMLElement {
   const img = make('img', `cs-pic${className ? ` ${className}` : ''}`);
-  const file = NAMES[icon]?.[0];
-  img.setAttribute('src', (file && FILES[`./art/icons/${file}.webp`]) || '');
+  img.setAttribute('src', pictureUrl(icon));
   img.setAttribute('alt', alt);
   img.setAttribute('draggable', 'false');
   return img;

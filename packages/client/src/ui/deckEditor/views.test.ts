@@ -2,12 +2,13 @@
 // worked by keyboard; the deck panel shows groups and counts and takes typed counts, buttons, keys
 // and drops; the analytics and the sample hand show the right numbers; the editor mounts and unmounts.
 import type { DeckList } from '@proxytable/shared';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { IndexCard } from '../../data/cardIndex.js';
 import { createMemoryStore } from '../../data/kvStore.js';
 import { createMyDecks } from '../../data/myDecks.js';
 import { asFake, type FakeElement } from '../../testing/fakeDom.js';
 import { indexCard, useFakeDom } from '../../testing/tableKit.js';
+import { loadKeywordHelp } from '../keywordPanel.js';
 import { AnalyticsView } from './analyticsView.js';
 import { CardInfo } from './cardInfo.js';
 import { DbView } from './dbView.js';
@@ -22,6 +23,8 @@ import { AUTOSAVE_MS } from './state.js';
 import { cardNamed, flush, makeCtx, manualTimers, testIndex } from './testKit.js';
 
 useFakeDom();
+// The card panel explains keywords once their dictionary is there; not after a test's page is gone.
+beforeEach(async () => void (await loadKeywordHelp()));
 
 const key = (k: string, extra: Record<string, unknown> = {}) => ({ key: k, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...extra });
 const rowsOf = (root: FakeElement, cls: string): FakeElement[] => root.elements().filter((el) => el.classList.contains(cls));
@@ -453,7 +456,7 @@ describe('the analytics', () => {
     const reading = made.ctx.reader.deck({ commanders: [{ name: 'Captain Ilsa Vane', set: '', num: '' }], cards: state.deck.entries.filter((e) => e.zone === 'main').map((e) => ({ name: e.name, set: e.set, num: e.num })) });
     expect(reading.counts.auto + reading.counts.part + reading.counts.hand).toBe(5);
     expect(reading.missing).toEqual([]);
-    expect(rowsOf(el, 'de-an-section').map((p) => p.dataset.section)).toEqual(['overview', 'curve', 'mana', 'types', 'creatures', 'roles', 'odds', 'check']);
+    expect(rowsOf(el, 'de-an-section').map((p) => p.dataset.section)).toEqual(['overview', 'curve', 'mana', 'types', 'creatures', 'roles', 'evil', 'odds', 'check']);
     const before = el.find('curve', (x) => x.classList.contains('de-curve')).getAttribute('aria-label');
     expect(before).toBe('Mana curve: 0 at 0, 2 at 1, 0 at 2, 2 at 3, 0 at 4, 0 at 5, 0 at 6, 0 at 7+');
     // A block of the curve lists its cards.
@@ -556,6 +559,30 @@ describe('bringing in several deck files at once', () => {
     expect(dialog.textContent).toContain('3 decks');
     expect(dialog.textContent).toContain('notes.cod');
     expect(dialog.textContent).toContain('b: Dawn Recrut');
+  });
+});
+
+describe('the evil score', () => {
+  it('is said of the card shown, whichever tab of the card panel is open, and of the deck with its worst cards', () => {
+    const nasty = indexCard('Bare Earth', 'Sorcery', '{3}{W}', 'Destroy all lands.');
+    const made = makeCtx(testIndex([nasty, indexCard('Bear', 'Creature — Bear', '{1}{G}', '', { printings: [{ set: 'TST', num: '2' }] })]));
+    const panel = asFake(new CardInfo(made.ctx).element);
+    const line = () => panel.find('evil', (x) => x.classList.contains('de-evil-card'));
+    expect(line().hidden).toBe(true);
+    made.state.show({ name: 'Bare Earth', set: '', num: '' });
+    for (const tab of ['Cosmetics', 'Image', 'Description', 'Both']) {
+      panel.button(tab).click();
+      expect(line().hidden).toBe(false);
+      expect(line().textContent).toBe('Abyssal · 9.00 Evil ScoreDestroys all lands');
+    }
+    made.state.show({ name: 'Bear', set: '', num: '' });
+    expect(line().textContent).toBe('Harmless · 0.00 Evil Score');
+    made.state.add(nasty, MAIN);
+    const view = new AnalyticsView(made.ctx);
+    view.setVisible(true);
+    const section = asFake(view.element).find('evil', (x) => x.dataset.section === 'evil');
+    expect(section.textContent).toMatch(/12\.\d\d/);
+    expect(section.textContent).toContain('Bare Earth Destroys all lands9.00');
   });
 });
 
@@ -1011,5 +1038,19 @@ describe('what bringing in several deck files does to the editor', () => {
     await importDeckFiles(made.ctx, [file('c.txt')]);
     await flush();
     expect(made.layer.textContent).toContain('Decks that could not be savedc.txt: the disk is full');
+  });
+});
+
+describe('the evil score beside the deck list', () => {
+  it('follows the deck', () => {
+    const made = makeCtx();
+    const bar = () => asFake(dock.element).find('the evil score', (x) => x.classList.contains('de-evil-bar'));
+    const dock = new DeckDock(made.ctx);
+    expect(bar().textContent).toBe('Pure of Heart · 0.00 Evil Score');
+    const nasty = indexCard('Bare Earth', 'Sorcery', '{3}{R}', 'Destroy all lands.', { printings: [{ set: 'TST', num: '1' }] });
+    const other = makeCtx(testIndex([nasty]));
+    const second = new DeckDock(other.ctx);
+    other.state.add(nasty, MAIN);
+    expect(asFake(second.element).find('the evil score', (x) => x.classList.contains('de-evil-bar')).textContent).not.toContain('0.00');
   });
 });

@@ -1,19 +1,24 @@
 // Cards in a rules game: what the engine says about each one (P/T, damage, combat, attachments,
 // summoning sickness) as badges, the glow for what can be played or picked, a click that does the
 // card's action, and the right-click menu with its actions and fixes (for any card, anyone's).
+import { bigNumber } from '../bigNumber.js';
 import { fxMenace, fxRefused } from '../fx/live.js';
 import type { CardView, Zone } from '@proxytable/shared';
 import { chosenWords } from './basics.js';
 import type { Action, ActionHint, ObjectView } from '@proxytable/rules';
-import { pileOf } from '../cards.js';
+import { counterLabel, pileOf } from '../cards.js';
 import { badgeEl, type Badge } from '../badges.js';
 import { counterRow, openMenu, type MenuEntry } from '../menus.js';
 import type { Ui } from '../uiTypes.js';
-import { isCopy, ownName, shownName } from './adapter.js';
+import { drawnAsMade, faceOf, isCopy, ownName, shownName } from './adapter.js';
 import { COLOR_WORD, type RulesController } from './controller.js';
 import { openFixPanel } from './fixPanel.js';
+import { comesAt } from './incoming.js';
 import { reportEntry } from './reportDialog.js';
 import { objName, seatName, targetName } from './words.js';
+
+/** The number itself, where the badge shortens it (100K). */
+const exactly = (shown: string, exact: string): string => (shown === exact ? '' : ': ' + exact);
 
 /** A menu label for one legal action. */
 export function hintLabel(hint: ActionHint): string {
@@ -26,7 +31,7 @@ export function hintLabel(hint: ActionHint): string {
       return hint.label.startsWith('Cast ') ? hint.label : a.face === 'back' ? 'Cast (back face)' : 'Cast';
     case 'activate':
       // Suspending a card is no activation (a special action, CR 702.62a): the engine's own words say it.
-      return /^Suspend \d/.test(hint.label) ? hint.label : 'Activate: ' + hint.label;
+      return /^Suspend [\dX]/.test(hint.label) ? hint.label : 'Activate: ' + hint.label;
     case 'manaAbility':
       return 'Mana: ' + hint.label;
     default:
@@ -37,12 +42,12 @@ export function hintLabel(hint: ActionHint): string {
 const isCreature = (o: ObjectView): boolean => o.rules?.types.includes('creature') === true;
 
 /** The P/T printed on the card, from the viewer's card database ("2/3"), or null. */
-function printedPt(rules: RulesController, obj: ObjectView): string | null {
+export function printedPt(rules: RulesController, obj: ObjectView): string | null {
   // For a copy, the card it copies: that is the card the table shows.
   const name = shownName(obj);
   const data = name ? rules.cardData(name) : undefined;
-  if (data) return data.pt?.replace(/\s+/g, '') || null;
-  // A card the database lacks (a token made from text) is drawn with the engine's base P/T.
+  if (data && !drawnAsMade(obj, data)) return data.pt?.replace(/\s+/g, '') || null;
+  // A card the database lacks (a token made from text, or one it only has another of by that name) is drawn with the engine's base P/T.
   const base = obj.rules?.basePt;
   return base ? base[0] + '/' + base[1] : null;
 }
@@ -61,6 +66,8 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
   const r = obj?.rules;
   const names = rules.names;
   const out: Badge[] = [];
+  // One token that stands for many (rules/src/swarm.ts): how many comes first, in short, with the exact number in its tooltip.
+  if (obj?.many !== undefined) out.push({ cls: 'r-many', title: obj.many.toLocaleString('en-US') + ' of these tokens. They attack together; blocking, sacrificing or tapping takes one of them. Right-click to take some out.', text: '×' + bigNumber(obj.many), exact: true });
   // What the player has picked for the question being answered, before it is sent.
   const draft = rules.draft;
   const asked = draft?.prompt.body;
@@ -69,7 +76,11 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
     if (asked.k === 'pay' && zone === 'battlefield' && asked.plan?.taps.some((t) => t.source === id)) out.push({ cls: 'r-auto', title: 'Pay taps this for you', text: 'Auto' });
     if (asked.k === 'pay' && card.tapped && rules.lastManaTap === id && rules.undoable) out.push({ cls: 'r-refund', title: 'You tapped this for mana: click it to take that back', text: 'tapped ↶' });
     if (asked.k === 'bottom' && draft.objs.includes(id)) out.push({ cls: 'r-pick', title: 'Goes on the bottom of your library', text: 'bottom #' + (draft.objs.indexOf(id) + 1) });
-    if (asked.k === 'chooseObjects' && draft.objs.includes(id)) out.push({ cls: 'r-pick', title: 'Chosen', text: '✓ chosen' });
+    if (asked.k === 'chooseObjects' && draft.objs.includes(id)) {
+      // Off the table the order of the picks can be the answer: cards put back, say.
+      const nth = asked.max > 1 && zone !== 'battlefield' ? ' #' + (draft.objs.indexOf(id) + 1) : '';
+      out.push({ cls: 'r-pick', title: 'Chosen', text: '✓ chosen' + nth });
+    }
     const attacks = asked.k === 'attackers' ? draft.attacks.get(id) : undefined;
     if (attacks) out.push({ cls: 'r-attack planned', title: 'Will attack when you confirm', text: '⚔ ' + targetName(names, attacks) });
     const blocks = asked.k === 'blockers' ? (draft.blocks.get(id) ?? []) : [];
@@ -79,6 +90,14 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
   if (obj?.exiledWith !== undefined) out.push({ cls: 'r-exiled-with', title: 'Exiled with ' + objName(names, obj.exiledWith), text: 'with ' + objName(names, obj.exiledWith) });
   // Said of a face-down one too, whose facts only its controller is sent.
   if (obj?.zone === 'phased' && zone === 'battlefield') out.push({ cls: 'r-phased', title: 'Phased out: it is treated as though it does not exist until it phases in', text: 'phased out' });
+  // CR 702.140e: what lies under it gives it abilities that the card on top does not show; the enlarged card has them in full.
+  if (obj?.under) {
+    const under = rules.under(obj.id);
+    const names = under.map((u) => u.name ?? 'a face-down card').join(', ');
+    const giving = under.filter((u) => u.gives).map((u) => u.name);
+    const has = giving.length === under.length ? 'It has the abilities of all of them.' : giving.length > 0 ? 'It has the abilities of ' + giving.join(' and ') + ' too.' : 'What is face down gives it no abilities.';
+    out.push({ cls: 'r-merged', title: 'Merged: under it lies ' + names + '. ' + has, text: '+ ' + names });
+  }
   if (!obj || !r) return out;
   if (zone === 'battlefield') {
     // A token's colors show over any picture: many tokens share a name, and some have no picture. As the game counts them now.
@@ -87,14 +106,15 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
     }
     if (r.pt && isCreature(obj) && !obj.faceDown) {
       const changed = r.basePt !== null && (r.basePt[0] !== r.pt[0] || r.basePt[1] !== r.pt[1]);
-      out.push({ cls: changed ? 'r-pt changed' : 'r-pt', title: 'Power/toughness as the game counts it (the card says ' + (printedPt(rules, obj) ?? 'none') + ')', text: r.pt[0] + '/' + r.pt[1] });
+      out.push({ cls: changed ? 'r-pt changed' : 'r-pt', title: 'Power/toughness as the game counts it' + exactly(bigNumber(r.pt[0]) + '/' + bigNumber(r.pt[1]), r.pt[0] + '/' + r.pt[1]) + ' (the card says ' + (printedPt(rules, obj) ?? 'none') + ')', text: bigNumber(r.pt[0]) + '/' + bigNumber(r.pt[1]), ...(bigNumber(r.pt[0]) + '/' + bigNumber(r.pt[1]) === r.pt[0] + '/' + r.pt[1] ? {} : { exact: true }) });
     }
     if (r.loyalty !== null && r.types.includes('planeswalker')) out.push({ cls: 'r-loyalty', title: 'Loyalty', text: '◆' + (obj.counters.loyalty ?? r.loyalty) });
     if (r.types.includes('battle')) {
       out.push({ cls: 'r-defense', title: 'Defense: each damage takes one away', text: '⛨' + (obj.counters.defense ?? 0) });
       if (obj.protector !== undefined) out.push({ cls: 'r-protector', title: 'This player protects it: they block for it and cannot attack it', text: 'protected by ' + seatName(names, obj.protector) });
     }
-    if (r.damage > 0) out.push({ cls: 'r-damage', title: 'Damage marked this turn', text: r.damage + ' dmg' });
+    for (const m of r.marks ?? []) out.push({ cls: 'r-mark', title: 'This permanent is ' + m + '.', text: m });
+    if (r.damage > 0) out.push({ cls: 'r-damage', title: 'Damage marked this turn' + exactly(bigNumber(r.damage), String(r.damage)), text: bigNumber(r.damage) + ' dmg', ...(bigNumber(r.damage) === String(r.damage) ? {} : { exact: true }) });
     if (r.sick) out.push({ cls: 'r-sick', title: 'Summoning sick: it cannot attack or use {T} this turn', text: 'sick' });
     if (r.attacking) out.push({ cls: 'r-attack', title: 'Attacking', text: '⚔ ' + targetName(names, r.attacking) });
     if (r.blocking.length > 0) out.push({ cls: 'r-block', title: 'Blocking', text: '🛡 ' + r.blocking.map((id) => objName(names, id)).join(', ') });
@@ -109,7 +129,31 @@ export function rulesLabels(rules: RulesController, card: CardView, zone: Zone):
     }
     if (r.partial) out.push({ cls: 'r-check', title: 'Two effects may depend on each other: check this card', text: 'check' });
   }
+  else if (zone === 'exile') for (const m of r.marks ?? []) out.push({ cls: 'r-mark', title: 'This card is ' + m + exiledMark(m), text: m });
   return out;
+}
+
+/**
+ * What the enlarged copy of a permanent says over its picture, which shows the card as printed: its
+ * power and toughness now when they differ, the damage on it and its counters. Nothing at the manual table.
+ */
+export function standingLabels(ui: Partial<Pick<Ui, 'rules' | 'index'>>, card: CardView, zone: Zone): Badge[] {
+  const obj = ui.rules?.object(card.iid);
+  if (!ui.rules || !obj || zone !== 'battlefield') return [];
+  // What the picture says: the face that is drawn, and for a token drawn as it was made also the database's other one of that name, whose picture may take its place (cardFace.ts cardArt).
+  const entry = ui.index && card.ref ? ui.index.findCard(card.ref) : undefined;
+  const faces = ui.index ? [faceOf({ index: ui.index, rules: ui.rules }, card), ...(entry ? [entry] : [])].map((f) => f?.pt?.replace(/\s+/g, '')) : [printedPt(ui.rules, obj)];
+  const now = obj.rules?.pt?.join('/');
+  const facts = rulesLabels(ui.rules, card, zone).filter((b) => (b.cls.startsWith('r-pt') && faces.some((f) => f !== now)) || b.cls === 'r-damage');
+  const counters = Object.entries(card.counters).filter(([, n]) => n !== 0).map(([kind, n]) => ({ cls: 'counter', text: counterLabel(kind, n) }));
+  return [...facts, ...counters];
+}
+
+/** What a mark on a card in exile means for the game (view.ts): haunting a creature (CR 702.55) or encoded on one (CR 702.99). */
+function exiledMark(mark: string): string {
+  if (mark.startsWith('haunting ')) return ': it triggers when that creature dies.';
+  if (mark.startsWith('encoded on ')) return ': when that creature deals combat damage to a player, a copy of this card may be cast.';
+  return '.';
 }
 
 /** The classes a card gets in a rules game. */
@@ -128,6 +172,7 @@ export function rulesClasses(rules: RulesController, card: CardView): Record<str
     'r-candidate': cand?.objs.has(card.iid) === true,
     'r-selected': sel?.objs.has(card.iid) === true,
     'r-flash': rules.flashing(card.iid),
+    'r-incoming': asked?.k === 'blockers' && rules.view !== null && comesAt(rules.view, obj, draft!.prompt.seat),
     'r-attacking': obj?.rules?.attacking != null,
     'r-blocking': (obj?.rules?.blocking.length ?? 0) > 0,
     'r-attached': obj?.rules?.attachedTo != null,
@@ -215,6 +260,11 @@ function menuPoint(el: Element, e: { clientX: number; clientY: number }): { x: n
   return low ? { x: r.left + r.width + 4, y: r.top } : { x: r.left, y: bottom + 4 };
 }
 
+/** What the viewer may activate on the emblems of this player. */
+export function emblemUses(rules: RulesController, p: { emblems?: readonly { id: string }[] } | undefined): { label: string; action: Action }[] {
+  return (p?.emblems ?? []).flatMap((e) => rules.hintsFor(e.id).map((hint) => ({ label: hintLabel(hint), action: hint.action })));
+}
+
 /** The right-click menu of any card in a rules game: its actions, then the fixes. */
 export function rulesCardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
   const rules = ui.rules!;
@@ -226,6 +276,7 @@ export function rulesCardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
   for (const hint of rules.hintsFor(id)) entries.push({ label: hintLabel(hint), action: () => void rules.act(hint.action) });
   const report = reportEntry(ui, id, card);
   if (rules.spectator) return [...entries, ...report, { header: 'Spectators can only watch.' }];
+  if (zone === 'battlefield') entries.push({ label: 'Ping this card', action: () => void ui.send({ t: 'pingCard', iid: id }) });
   entries.push(...report, { separator: true }, { header: 'Fix (everyone sees it in the log)' });
   if (zone === 'battlefield') entries.push({ label: card.tapped ? 'Untap' : 'Tap', action: () => void fix({ op: 'tap', obj: id, tapped: !card.tapped }) });
   const move = (to: 'hand' | 'battlefield' | 'graveyard' | 'exile' | 'command' | 'library', pos: 'top' | 'bottom' = 'top') =>
@@ -251,6 +302,9 @@ export function rulesCardMenu(ui: Ui, card: CardView, zone: Zone): MenuEntry[] {
     entries.push({ label: 'Change control…', action: () => void openFixPanel(rules, { kind: 'control', values: { obj: id, to: rules.seat ?? 0 } }) });
     entries.push({ label: 'Attach to…', action: () => void openFixPanel(rules, { kind: 'attach', values: { obj: id } }) });
     if (obj?.kind === 'token') entries.push({ label: 'Duplicate token', action: () => void fix({ op: 'duplicateToken', obj: id }) });
+    if (obj?.many !== undefined) entries.push({ label: 'Take some out of the stack…', action: () => void openFixPanel(rules, { kind: 'separate', values: { obj: id, n: 1 } }) });
+    entries.push({ label: 'Merge with… (mutate)', action: () => void openFixPanel(rules, { kind: 'merge', values: { obj: id } }) });
+    if (obj?.under) entries.push({ label: 'Take the merged cards apart', action: () => void fix({ op: 'split', obj: id }) });
     entries.push({ label: 'Turn over (transform)', action: () => void fix({ op: 'transform', obj: id }) });
     if (obj?.rules?.attacking || (obj?.rules?.blocking.length ?? 0) > 0) entries.push({ label: 'Remove from combat', action: () => void fix({ op: 'removeFromCombat', obj: id }) });
     else if (obj && isCreature(obj)) entries.push({ label: 'Make it attack…', action: () => void openFixPanel(rules, { kind: 'addAttacker', values: { obj: id } }) });
@@ -290,7 +344,10 @@ export function playerMenu(ui: Ui, seat: number): MenuEntry[] {
   entries.push(
     { separator: true },
     p.monarch ? { label: 'No longer the monarch', action: () => void fix({ op: 'monarch', seat: null }) } : { label: 'Make them the monarch', action: () => void fix({ op: 'monarch', seat }) },
+    p.initiative ? { label: 'No longer has the initiative', action: () => void fix({ op: 'initiative', seat: null }) } : { label: 'Give them the initiative', action: () => void fix({ op: 'initiative', seat }) },
+    { label: 'Their dungeon…', action: () => void openFixPanel(rules, { kind: 'dungeon', values: { seat } }) },
     { label: p.blessing ? "Take the city's blessing away" : "Give the city's blessing", action: () => void fix({ op: 'blessing', seat, has: !p.blessing }) },
+    { label: p.story ? 'Take the enduring story away' : 'Give an enduring story', action: () => void fix({ op: 'story', seat, has: !p.story }) },
     { label: 'Give an emblem…', action: () => void openFixPanel(rules, { kind: 'emblem', values: { seat } }) },
     ...(p.emblems ?? []).map((e) => ({ label: 'Remove emblem: ' + e.text.join(' ').slice(0, 60), action: () => void fix({ op: 'removeEmblem', obj: e.id }) })),
   );

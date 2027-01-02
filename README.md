@@ -23,7 +23,7 @@ tried before a release.
 
 ## Running it from the code
 
-Needs [Node.js](https://nodejs.org) 22 or newer.
+Needs [Node.js](https://nodejs.org) 22.15 or newer (of Node 23, only 23.5 and later).
 
 ```
 npm ci               # install exactly what package-lock.json says
@@ -42,6 +42,10 @@ npm run build -w @proxytable/client   # production client, which `npm run server
 npm run package                       # release/ProxyTable.exe: server and client in one file
                                       # (Windows, Node 25.5 or newer)
 ```
+
+The keyword explanations beside the enlarged card are generated from Scryfall's card file; after a new
+Magic set, or a change to the lines we wrote ourselves, run `node scripts/build-keyword-help.mjs <file>`
+(its header says where the file comes from).
 
 Tests that read a real Cockatrice folder are skipped unless `COCKATRICE_DIR` points at one.
 
@@ -75,6 +79,7 @@ npm workspaces, all TypeScript apart from the small Rust shell of the desktop ap
 - [docs/DESKTOP.md](docs/DESKTOP.md): the desktop app, the card sync, the card workshop, releases
 - [docs/RULES-ENGINE.md](docs/RULES-ENGINE.md): how the rules engine works
 - [docs/COMPUTER-PLAYER.md](docs/COMPUTER-PLAYER.md): the computer player
+- [docs/BOOTH.md](docs/BOOTH.md): the two commentators
 - [docs/REVIEWS.md](docs/REVIEWS.md): how pull requests are reviewed
 
 Open work is in the [GitHub issues](https://github.com/domesoft-inc/proxy-table/issues).
@@ -85,3 +90,6 @@ Proxy Table is free software under the GNU General Public License, version 2 (se
 The deck editor is modelled on, and in parts ported from, the deck editor of
 [Cockatrice](https://github.com/Cockatrice/Cockatrice), which is under the same licence. Files that
 carry ported code say so at the top.
+
+The keyword explanations (`packages/client/src/keywordHelp/dictionary.json`) are reminder text from Magic
+cards, © Wizards of the Coast; this is unofficial fan content, not approved or endorsed by Wizards.

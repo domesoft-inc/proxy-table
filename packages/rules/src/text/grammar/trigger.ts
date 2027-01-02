@@ -1,9 +1,9 @@
 // Trigger conditions: "When ~ enters", "Whenever a creature you control dies", "At the beginning
 // of your upkeep" (CR 603.1, 603.2, 603.6, 603.10, 700.4).
-import type { ObjectFilter, TriggerIR } from '../../ir.js';
+import type { Comparison, ObjectFilter, TriggerIR, TriggerMore } from '../../ir.js';
 import type { Step } from '../../state.js';
 import type { P } from './kit.js';
-import { alt, lazy, lit, map, not, opt, punct, seq, word } from './kit.js';
+import { alt, lazy, lit, map, not, number, opt, punct, remembered, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { ordinal } from './condition.js';
 import { which } from './castRecord.js';
@@ -15,7 +15,7 @@ import { KNOWN_SUBTYPES } from './vocab.js';
 const SELF: ObjectFilter = { nameIsSelf: true };
 
 /** The object a trigger is about: "~", another card of the pool by its name, or "a(nother) <filter>". */
-export const subject: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
+export const subject: P<ObjectFilter> = remembered(alt<P<ObjectFilter>[]>(
   map(lit('~'), () => SELF),
   // "When the chosen creature dies" (linked.ts, CR 607.2d).
   linkedSubject,
@@ -27,22 +27,27 @@ export const subject: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(lit('a commander an opponent controls'), (): ObjectFilter => ({ controller: 'opponent', commander: true })),
   map(seq(word('a', 'an'), filterPhrase), ([, f]) => (f.plural ? null : f.f)),
   map(seq(word('another'), filterPhrase), ([, f]) => (f.plural ? null : sortFilter({ ...f.f, other: true }))),
-);
+));
 
-const underYourControl = opt(lit('under your control'));
+const underYourControl: P<'you' | 'opponent' | undefined> = opt(alt(map(lit('under your control'), () => 'you' as const), map(lit("under an opponent's control"), () => 'opponent' as const)));
+/** "Without being played" (CR 305.1): what an effect put there. */
+const notPlayed: P<Pick<TriggerIR, 'more'>> = map(opt(alt(map(lit('without being played'), (): TriggerMore => ({ notPlayed: true })),
+  // Said of all of them together, as they enter (CR 603.4).
+  map(seq(punct(','), lit('if none of them were cast or no mana was spent to cast them')), (): TriggerMore => ({ allAre: { trait: { unpaid: true } } })),
+)), (more): Pick<TriggerIR, 'more'> => (more === undefined ? {} : { more }));
 const theBattlefield = opt(lit('the battlefield'));
 
 /** "enters tapped", "enters untapped", or neither said (CR 110.5b). */
 const tappedOrNot: P<Pick<TriggerIR, 'tapped' | 'untapped'>> = map(opt(word('tapped', 'untapped')), (how) => (how === 'tapped' ? { tapped: true as const } : how === 'untapped' ? { untapped: true as const } : {}));
 
 const withController = (f: ObjectFilter, yours: unknown): ObjectFilter =>
-  (yours === undefined ? f : sortFilter({ ...f, controller: 'you' }));
+  (yours === undefined ? f : sortFilter({ ...f, controller: yours === 'opponent' ? 'opponent' : 'you' }));
 
 /** What an event is about, as the part of the trigger it fills in. */
 type About = Pick<TriggerIR, 'filter' | 'oneOrMore' | 'subject'>;
 
 /** "equipped creature", "enchanted creature": whatever the source is attached to. */
-export const attachedSubject: P<About> = map(alt(lit('equipped creature'), lit('enchanted (creature|permanent|land|artifact)')), () => ({ subject: 'attached' as const }));
+export const attachedSubject: P<About> = map(alt(lit('equipped creature'), lit('enchanted (creature|permanent|land|artifact)'), lit('the permanent this is attached to')), () => ({ subject: 'attached' as const }));
 
 /** "one or more creatures you control": once however many did it at the same time (CR 603.2c). */
 export const groupSubject: P<About> = map(seq(lit('one or more'), filterPhrase), ([, f]) => ({ filter: f.f, oneOrMore: true as const }));
@@ -63,7 +68,7 @@ const THAT_NOUNS: readonly string[] = ['creature', 'permanent', 'attacking', 'bl
  * - a creature type that is not one of the common ones may be a group's own word for several
  *   types, which is the group's to say.
  */
-function opposingEvent(p: P<TriggerIR>): P<TriggerIR> {
+export function opposingEvent(p: P<TriggerIR>): P<TriggerIR> {
   return (t, i, c) => {
     const r = p(t, i, c);
     const o = r?.v.opposing;
@@ -129,9 +134,10 @@ const damaged: P<'your' | 'opponent' | 'each'> = alt(
 
 /** Events whose subject is the attached permanent or a group; the verbs may be plural. */
 const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
-  map(seq(alt(attachedSubject, groupSubject), word('enters', 'enter'), theBattlefield, tappedOrNot, underYourControl), ([a, , , how, y]) =>
-    (a.subject ? null : { ev: 'enters' as const, ...a, ...(y === undefined || !a.filter ? {} : { filter: withController(a.filter, y) }), ...how })),
+  map(seq(alt(attachedSubject, groupSubject), word('enters', 'enter'), theBattlefield, tappedOrNot, underYourControl, notPlayed), ([a, , , how, y, more]) =>
+    (a.subject || (y === 'opponent' && a.filter?.controller !== undefined) ? null : { ev: 'enters' as const, ...a, ...(y === undefined || !a.filter ? {} : { filter: withController(a.filter, y) }), ...how, ...more })),
   map(seq(alt(attachedSubject, groupSubject), word('dies', 'die')), ([a]) => ({ ev: 'dies' as const, ...a })),
+  map(seq(attachedSubject, lit('leaves the battlefield')), ([a]) => ({ ev: 'leaves' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(attacks|attack) alone')), ([a]) => (a.oneOrMore ? null : { ev: 'attacks' as const, ...a, alone: true as const })),
   map(seq(alt(attachedSubject, groupSubject), word('attacks', 'attack'), lazy(() => which)), ([a, , as]) => ({ ev: 'attacks' as const, ...a, defender: 'player' as const, defenderIs: as })),
   // "Attacks (you) and isn't blocked", "attack you and aren't blocked" (CR 509.3g).
@@ -143,6 +149,11 @@ const aboutEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(alt(attachedSubject, groupSubject), word('blocks', 'block')), ([a]) => ({ ev: 'blocks' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(becomes|become) blocked')), ([a]) => ({ ev: 'becomesBlocked' as const, ...a })),
   map(seq(alt(attachedSubject, groupSubject), lit('(becomes|become) tapped')), ([a]) => ({ ev: 'tapped' as const, ...a })),
+  // "... to a player or planeswalker" (CR 120.3): the event is either.
+  map(seq(alt<P<Omit<TriggerIR, 'ev'>>[]>(attachedSubject, groupSubject, map(subject, (filter) => ({ filter }))), lit('(deals|deal)'), alt(map(lit('combat damage to'), () => true), map(lit('damage to'), () => false)), lit('a player or planeswalker')), ([a, , combat]): TriggerIR => {
+    const hit = { ev: 'dealsDamage' as const, ...a, ...(combat ? { combat: true as const } : {}) };
+    return { ...hit, whose: 'each' as const, or: [{ ...hit, victim: { types: ['planeswalker'] } }] };
+  }),
   map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) combat damage to'), damaged), ([a, , w]) => ({ ev: 'dealsDamage' as const, ...a, whose: w, combat: true as const })),
   map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) damage to'), damaged), ([a, , w]) => ({ ev: 'dealsDamage' as const, ...a, whose: w })),
   map(seq(alt(attachedSubject, groupSubject), lit('(deals|deal) combat damage')), ([a]) => ({ ev: 'dealsDamage' as const, ...a, combat: true as const })),
@@ -173,18 +184,22 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "untaps" is "becomes untapped" (CR 701.26b, 603.2e).
   map(seq(subject, alt(lit('becomes untapped'), word('untaps'))), ([f]) => ({ ev: 'untapped' as const, filter: f })),
   map(seq(subject, lit('exploits a creature')), ([f]) => ({ ev: 'exploits' as const, filter: f })),   // CR 702.110b
-  map(seq(subject, word('explores', 'connives')), ([f, ev]) => ({ ev: ev as 'explores' | 'connives', filter: f })),   // CR 701.44, 701.50
+  map(seq(subject, word('explores', 'connives', 'mutates')), ([f, ev]) => ({ ev: ev as 'explores' | 'connives' | 'mutates', filter: f })),   // CR 701.44, 701.50, 702.140d
   // "Whenever you exert a creature" (CR 701.43): only its controller exerts a permanent.
   map(seq(lit('you exert'), subject), ([, f]) => ({ ev: 'exerted' as const, filter: f.nameIsSelf ? f : withController(f, 'you') })),
   map(seq(subject, lit('enlists a creature')), ([f]) => ({ ev: 'enlists' as const, filter: f })),   // CR 702.154
+  map(lit('~ becomes plotted'), () => ({ ev: 'becomesPlotted' as const, filter: SELF })),   // CR 702.170c: in exile (compile.ts)
   map(seq(subject, lit('becomes monstrous')), ([f]) => ({ ev: 'becomesMonstrous' as const, filter: f })),   // CR 701.37b
-  map(seq(subject, lit('is turned face up')), ([f]) => ({ ev: 'turnedFaceUp' as const, filter: f })),   // CR 708.8
+  // CR 708.8. ("A face-down permanent" that is turned up lies so no more when that is looked at.)
+  map(seq(attachedSubject, lit('is turned face up')), ([a]) => ({ ev: 'turnedFaceUp' as const, ...a })),
+  map(seq(subject, lit('is turned face up')), ([{ faceDown, ...f }]) => (faceDown === false ? null : { ev: 'turnedFaceUp' as const, filter: f })),
   map(seq(subject, lit('becomes unattached from a permanent')), ([f]) => ({ ev: 'unattached' as const, filter: f })),
   map(seq(subject, word('transforms'), lit('to its back face')), ([f]) => ({ ev: 'transforms' as const, filter: f, toBack: true as const })),
   map(seq(subject, word('transforms')), ([f]) => ({ ev: 'transforms' as const, filter: f })),
-  map(seq(subject, word('enters'), theBattlefield, tappedOrNot, underYourControl), ([f, , , how, y]) => ({ ev: 'enters' as const, filter: withController(f, y), ...how })),
+  map(seq(subject, word('enters'), theBattlefield, tappedOrNot, underYourControl, notPlayed), ([f, , , how, y, more]) => (y === 'opponent' && f.controller !== undefined ? null : { ev: 'enters' as const, filter: withController(f, y), ...how, ...more })),
   map(seq(subject, lit('dies or is put into exile from the battlefield')), ([f]): TriggerIR => ({ ev: 'leaves', filter: f, to: ['graveyard', 'exile'] })),
   map(seq(subject, word('dies'), punct(','), lit("if it wasn't sacrificed")), ([f]) => ({ ev: 'dies' as const, filter: f, unsacrificed: true as const })),
+  map(lit('the creature ~ haunts dies'), () => ({ ev: 'dies' as const, subject: 'haunted' as const })),
   map(seq(subject, word('dies')), ([f]) => ({ ev: 'dies' as const, filter: f })),
   // "a creature dealt damage by ~ this turn dies" (CR 603.10a looks back at the turn).
   // "dealt combat damage by": only the damage of the combat damage step counts (CR 510.2).
@@ -199,6 +214,8 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('leaves the battlefield')), ([f]) => ({ ev: 'leaves' as const, filter: f })),
   // "attacks the player with the most life or tied for most life", "attacks the monarch" (CR 702.105a, 726.1).
   map(seq(subject, word('attacks'), alt(lit('a player'), lit('an opponent')), lit('who has more life than you')), ([f]) => ({ ev: 'attacks' as const, filter: f, defender: 'player' as const, defenderIs: 'moreLife' as const })),
+  map(seq(subject, lit('attacks (a|an) (player|opponent) who controls'), number, lit('or more'), filterPhrase), ([f, , n, , p]) => (!p.plural || p.f.controller !== undefined || (p.f.zone !== undefined && p.f.zone !== 'battlefield') ? null
+    : { ev: 'attacks' as const, filter: f, defender: 'player' as const, defenderHas: { filter: p.f, n: ['>=', n] as [Comparison, number] } })),
   map(seq(subject, word('attacks'), lazy(() => which)), ([f, , as]) => ({ ev: 'attacks' as const, filter: f, defender: 'player' as const, defenderIs: as })),
   map(seq(subject, word('attacks'), attacked), ([f, , d]) => ({ ev: 'attacks' as const, filter: f, defender: d })),
   map(seq(subject, word('attacks')), ([f]) => ({ ev: 'attacks' as const, filter: f })),
@@ -211,6 +228,8 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
     const { zone: _z, ...victim } = v.f;
     return { ev: 'dealsDamage' as const, filter: f, ...(combat ? { combat: true as const } : {}), victim: sortFilter(victim) };
   }),
+  // "Whenever a creature deals combat damage to ~": a planeswalker, a battle or a creature (CR 120.1).
+  map(seq(subject, lit('deals'), opt(word('combat')), lit('damage to ~')), ([filter, , combat]) => ({ ev: 'dealsDamage' as const, filter, ...(combat ? { combat: true as const } : {}), victim: SELF })),
   map(seq(subject, lit('deals combat damage to an opponent')), ([f]) => ({ ev: 'dealsDamage' as const, filter: f, whose: 'opponent' as const, combat: true as const })),
   map(seq(subject, lit('deals combat damage')), ([f]) => ({ ev: 'dealsDamage' as const, filter: f, combat: true as const })),
   map(seq(subject, lit('deals damage to a player')), ([f]) => ({ ev: 'dealsDamage' as const, filter: f, whose: 'each' as const })),
@@ -220,14 +239,24 @@ const objectEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "... of a spell or ability an opponent controls": whose is who controls what targets it.
   map(seq(subject, lit('becomes the target of a spell or'), opt(word('an')), word('ability'), opt(controlledBy), opt(nthTime)), ([f, , , , by, nth]) =>
     ({ ev: 'becomesTarget' as const, filter: f, ...(by ? { whose: by } : {}), ...(nth !== undefined ? { nth } : {}) })),
+  // "When enchanted creature becomes the target of a spell or ability": "it" and "that creature" are that one.
+  map(seq(attachedSubject, lit('becomes the target of a spell'), opt(seq(word('or'), opt(word('an')), word('ability'))), opt(controlledBy)), ([a, , ability, by]) =>
+    ({ ev: 'becomesTarget' as const, ...a, ...(ability ? {} : { bySpell: true as const }), ...(by ? { whose: by } : {}) })),
   map(seq(subject, lit('becomes the target of a spell'), opt(controlledBy)), ([f, , by]) => ({ ev: 'becomesTarget' as const, filter: f, bySpell: true as const, ...(by ? { whose: by } : {}) })),
   // "One or more creatures you control become the target of an activated ability": once for each such ability (CR 603.2c).
   map(seq(lit('one or more'), filterPhrase, lit('become the target of an activated ability'), opt(controlledBy)), ([, f, , by]) => (!f.plural || f.f.zone !== undefined ? null : { ev: 'becomesTarget' as const, filter: f.f, oneOrMore: true as const, byActivated: true as const, ...(by ? { whose: by } : {}) })),
   // "You become the target", "you or a creature you control becomes the target" (CR 115.1).
   map(seq(word('you'), opt(seq(word('or'), subject)), word('become', 'becomes'), lit('the target of a spell or'), opt(word('an')), word('ability'), opt(controlledBy), opt(nthTime)), ([, or, , , , , by, nth]) =>
     ({ ev: 'becomesTarget' as const, you: or ? 'also' as const : 'only' as const, ...(or ? { filter: or[1] } : {}), ...(by ? { whose: by } : {}), ...(nth !== undefined ? { nth } : {}) })),
+  // CR 709.5i, 709.5h.
+  map(lit('you fully unlock a room'), () => ({ ev: 'unlocks' as const, filter: { subtypes: ['Room'], controller: 'you' as const }, full: true as const })),
+  map(lit('you unlock a door'), () => ({ ev: 'unlocks' as const, filter: { controller: 'you' as const } })),
   map(lit('you unlock this door'), () => ({ ev: 'unlocks' as const, filter: SELF })),
+  map(seq(word('a', 'an'), filterPhrase, lit("entering under an opponent's control causes a triggered ability of that creature to trigger")), ([, f]) =>
+    (f.plural || (f.f.zone ?? 'battlefield') !== 'battlefield' || f.f.controller !== undefined || !f.f.types?.includes('creature') ? null : { ev: 'entryTriggers' as const, filter: { ...f.f, controller: 'opponent' as const } })),
   map(lit('an attacking ability of a creature you control triggers'), () => ({ ev: 'attackTriggers' as const, filter: { types: ['creature' as const], controller: 'you' as const } })),
+  // Who loses control of it also does as it leaves the battlefield (CR 400.7).
+  map(lit('you lose control of ~'), () => ({ ev: 'losesControl' as const, filter: SELF, whose: 'your' as const, or: [{ ev: 'leaves' as const, filter: SELF }] })),
   map(seq(subject, lit('becomes crewed')), ([f]) => ({ ev: 'crewed' as const, filter: f })),
   map(seq(subject, lit('becomes tapped')), ([f]) => ({ ev: 'tapped' as const, filter: f })),
 );
@@ -267,6 +296,8 @@ const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, alt(lit('commit a crime'), lit('commits a crime'))), ([w]) => ({ ev: 'crime' as const, whose: w })),
   map(seq(whoseWord, word('cast', 'casts'), lit("a spell they don't own")), ([w]) => ({ ev: 'cast' as const, whose: w, notOwned: true as const })),
   map(lit('a nonland permanent an opponent owns enters under your control'), () => ({ ev: 'enters' as const, filter: { controller: 'you' as const, not: { types: ['land' as const] } }, notOwned: true as const })),
+  // "casts a spell from their hand" (CR 601.2a): only its owner has it there.
+  map(seq(whoseWord, word('casts'), lit('a spell from their hand')), ([w]) => ({ ev: 'cast' as const, whose: w, from: ['hand' as const] })),
   // "casts a spell from anywhere other than their hand" (CR 601.2a).
   map(seq(whoseWord, word('cast', 'casts'), lit('a spell from anywhere other than'), word('your', 'their'), word('hand')), ([w]) => ({ ev: 'cast' as const, whose: w, notFromHand: true as const })),
   // "you cast a spell that targets this creature" (heroic), "... an Aura spell that targets a modified creature you control".
@@ -287,6 +318,8 @@ const playerEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(whoseWord, word('cast', 'casts', 'play', 'plays'), word('your', 'their'), ordinal, word('spell'), alt(lit('each turn'), lit('in a turn'), lit('of a turn'), lit('of the turn'), lit('this turn'))),
     ([w, , , nth]) => ({ ev: 'cast' as const, whose: w, nth })),
   map(seq(whoseWord, word('draw', 'draws'), lit('a card')), ([w]) => ({ ev: 'draws' as const, whose: w })),
+  map(seq(whoseWord, word('collect', 'collects'), word('evidence')), ([w]) => ({ ev: 'collectsEvidence' as const, whose: w })),
+  map(seq(whoseWord, lit('(foretell|foretells) a card')), ([w]) => ({ ev: 'foretells' as const, whose: w })),   // CR 702.143c
   map(seq(whoseWord, lit('waterbend'), punct(','), lit('earthbend'), punct(','), lit('firebend'), punct(','), lit('or airbend')), ([w]) => ({ ev: 'bends' as const, whose: w })),
   map(seq(whoseWord, lit('scry or surveil')), ([w]) => ({ ev: 'scries' as const, whose: w })),
   map(seq(whoseWord, word('proliferate', 'proliferates')), ([w]) => ({ ev: 'proliferates' as const, whose: w })),
@@ -328,10 +361,14 @@ const whoseStep: P<'your' | 'each' | 'opponent'> = alt(
 const stepEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   // "the beginning of each of your main phases": the precombat one and each postcombat one (CR 505.1a).
   map(lit('the beginning of each of your main phases'), () => ({ ev: 'step' as const, step: 'main1' as const, whose: 'your' as const, or: [{ ev: 'step' as const, step: 'main2' as const, whose: 'your' as const }] })),
+  map(lit('the beginning of each of your postcombat main phases'), () => ({ ev: 'step' as const, step: 'main2' as const, whose: 'your' as const })),
+  map(alt(lit("the beginning of combat on each opponent's turn"), lit("the beginning of each opponent's combat step")), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'opponent' as const })),
+  map(seq(lit("the beginning of each other player's"), stepName), ([, s]) => ({ ev: 'step' as const, step: s, whose: 'opponent' as const })),
+  map(seq(lit("the beginning of the chosen player's"), stepName), ([, s]) => ({ ev: 'step' as const, step: s, whose: 'each' as const, player: 'chosen' as const })),
+  // "Each player's first upkeep each turn": another one that follows it is not (CR 500.9).
+  map(seq(lit('the beginning of'), whoseStep, lit('first upkeep each turn')), ([, w]) => ({ ev: 'step' as const, step: 'upkeep' as const, whose: w, more: { time: ['=', 1] as [Comparison, number] } })),
   map(seq(lit('the beginning of'), whoseStep, stepName), ([, w, s]) => ({ ev: 'step' as const, step: s, whose: w })),
   map(alt(lit('the beginning of combat on your turn'), lit('the beginning of your combat on your turn')), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'your' as const })),
-  map(alt(lit("the beginning of combat on each opponent's turn"), lit("the beginning of combat on each other player's turn")), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'opponent' as const })),
-  map(lit("the beginning of combat on each player's turn"), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'each' as const })),
   map(lit('the beginning of each combat'), () => ({ ev: 'step' as const, step: 'beginCombat' as const, whose: 'each' as const })),
   map(lit('end of combat on your turn'), () => ({ ev: 'step' as const, step: 'endCombat' as const, whose: 'your' as const })),
   map(lit('the end of combat'), () => ({ ev: 'step' as const, step: 'endCombat' as const, whose: 'each' as const })),

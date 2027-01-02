@@ -5,7 +5,7 @@ import { itemById } from '../store/catalog.js';
 import { preview } from '../store/preview.js';
 
 /** The item's look, moving if it is one that moves, for as long as it is on the page. */
-function look(id: string, width: number, height: number): HTMLElement {
+export function prizeArt(id: string, width: number, height: number): HTMLElement {
   const box = make('div', 'cs-prize-art');
   const item = itemById(id);
   if (!item) return box;
@@ -15,7 +15,8 @@ function look(id: string, width: number, height: number): HTMLElement {
     let was = Date.now();
     const timer = setInterval(() => {
       const now = Date.now();
-      if (box.isConnected) view.frame!(now, (now - was) / 1000);
+      // In milliseconds, as everywhere a preview is drawn; no more than 50, as in the store.
+      if (box.isConnected) view.frame!(now, Math.min(50, now - was));
       // Taken off the page after having been on it.
       else if (was !== 0 && now - was > 1000) clearInterval(timer);
       if (box.isConnected) was = now;
@@ -31,7 +32,7 @@ function told(id: string): { name: string; rarity: string; color: string } {
   return { name: item?.name ?? id, rarity: tier.label, color: tier.color };
 }
 
-const clock = (ms: number): string => {
+export const clock = (ms: number): string => {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((v) => String(v).padStart(2, '0')).join(':');
 };
@@ -68,15 +69,14 @@ export function prizeCard(
     const { name, rarity, color } = told(item.id);
     element.setAttribute('style', `--tier: ${color}`);
     element.replaceChildren(
-      make('span', 'cs-prize-kicker', 'FEATURED PRIZE'), look(item.id, 190, 190), make('b', 'cs-prize-name', name),
+      make('span', 'cs-prize-kicker', 'FEATURED PRIZE'), prizeArt(item.id, 190, 190), make('b', 'cs-prize-name', name),
       make('span', '', `${rarity} · ${open ? `1 spin in ${odds[item.rarity]} wins it` : 'Yours already'}`), left,
     );
   };
   draw();
-  let seen = false;
+  // Put on the page at once by whoever asked: off it a second later, it is gone.
   const timer = setInterval(() => {
-    if (element.isConnected) seen = true;
-    else if (seen) return clearInterval(timer);
+    if (!element.isConnected) return clearInterval(timer);
     draw();
   }, 1000);
   return { element, draw };
@@ -96,7 +96,7 @@ export function showPrize(root: HTMLElement, id: string): void {
   });
   const card = make('div', 'cs-win-card');
   const claim = button('cs-spin', 'Claim it', () => over.remove());
-  card.append(make('h2', '', 'JACKPOT!'), look(id, 260, 260), make('b', 'cs-prize-name', name), make('span', '', `${rarity} · now in your Inventory`), claim);
+  card.append(make('h2', '', 'JACKPOT!'), prizeArt(id, 260, 260), make('b', 'cs-prize-name', name), make('span', '', `${rarity} · now in your Inventory`), claim);
   over.append(make('div', 'cs-win-rays'), ...bits, card);
   root.append(over);
   claim.focus();

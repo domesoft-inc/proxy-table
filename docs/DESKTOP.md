@@ -41,9 +41,14 @@ from the browser, all under `packages/client/src/desktop/` and switched on by `i
   in list order that answers (`net/findHost.ts`, the server card in `ui/lobby.ts`). A player can
   type an address of their own, which is tried first.
 - **Updates.** On start it looks at the latest GitHub release and offers it (`update.ts`).
-- **Decks.** "My decks" live in the app's own storage, and each is also written as a `.cod` file into
-  **Documents\Proxy Table Decks**. A `.cod` file put there by hand becomes one of My decks; the app never
-  writes over or removes it (`deckFolder.ts`).
+  On the first start after an update the home screen shows what is new since the version the player had
+  (`showNewsAfterUpdate` in `screens.ts`). The notes are `docs/PATCH-NOTES.md`, which is built into the app.
+- **Decks.** "My decks" live in the app's own storage. Each is also written as a `.cod` file, into `decks` in the
+  app's data folder or a folder the player chose instead ("Open…" in the deck editor; `deckCopies.ts`), and a
+  `.cod` file put there by hand becomes one of My decks; the app never writes over or
+  removes it (`deckFolder.ts`). Exports ask where to save (`data/saveFile.ts`, `exportDecks.ts`). The app has
+  no access to the Documents folder: up to 0.1.23 it kept copies in **Documents\Proxy Table Decks** unasked,
+  and those files are left as they are.
 - **Hosting.** "Host a game" on the home screen (`hosting.ts`, `hostCard.ts`) starts the game
   server that ships inside the app, on this computer only (127.0.0.1:8787), and runs
   `tailscale funnel 8787` so Tailscale gives it a public address. Each host uses their own free
@@ -99,17 +104,19 @@ The card list can be split into groups: **+ New group**, then drag cards onto a 
 in the **Group** menu under a card. Ctrl-click or Shift-click picks several. Card Anvil's groups come
 with an import. Groups are only yours: they are not written into the set files.
 
-Each edited set file is also saved in **Documents\Proxy Table Decks**, and **Files to upload** shows it
-there. Those copies are only for you to pick up: the app writes over them.
+**Files to upload** shows the edited set files in that `upload` folder.
 
 **Copy current XMLs** copies the set files as the app has them now, without your unuploaded changes, to
-**Documents\\Proxy Table Decks\\Current XMLs**, for editing by hand. The app never writes there again:
+a `Current XMLs` folder inside a folder you pick, for editing by hand. The app never writes there again:
 pressing it again makes `Current XMLs (2)`. The workshop does not read your edits to these files.
 
 The card list shows only the cards you brought from Card Anvil, with their other faces. The others stay
 in the set files, and are listed after **Copy current XMLs**, until the workshop is closed. A card
 brought in before the list worked this way appears once you tick it in an import again, which replaces
 its fields with Card Anvil's.
+
+**Keywords** opens a search over every keyword and what it means: first the ones your own sets invent (from the
+explanation in brackets on a card), with how many cards use each, then the game's.
 
 **Import from Card Anvil** also lets you choose which group of the set the ticked cards go into.
 
@@ -128,16 +135,28 @@ A Google Drive folder, shared as "anyone with the link", owned by whoever makes 
     XML's/tokens.xml         the stock token list
     hosts.txt                one game-server address a line; lines starting with # are notes
     bot-lines.txt            optional: more lines for computer players (docs/bot-lines.example.txt)
+    Match Stats/<id>.json    made by the script: the last 300 games of one player
 
 The app cannot list a Drive folder by itself, so the folder's owner deploys
 `tools/drive-manifest/Code.gs` as a Google Apps Script web app (steps in that file). It answers
 with every file's name, id, checksum and size. Its address is `MANIFEST_URL` in
-`packages/client/src/desktop/config.ts`; change it there if the script is deployed again.
+`packages/client/src/desktop/config.ts`; change it there if that address ever changes.
+Update the script by editing its existing deployment: a new deployment has a new address, which apps
+already installed do not know. A script from before the statistics also needs `testStats` run once in
+its editor, or it may not write to the Drive and every upload fails.
+
+The same script keeps match statistics. After a paid rules game the app posts that player's figures
+(`desktop/statsUpload.ts`), which wait in the window's `localStorage` until the script answers that
+they are saved, and are then deleted there. What could not be sent is tried again every five minutes
+and at the next start. Nothing in the app reads them back yet. The script can (`{player, read: true}`).
 
 Files are downloaded by the shell, not the window: Google refuses a download asked for by a page
 of another site. The addresses allowed are in `sync.rs` for the sync, and in
 `capabilities/default.json` for what the page fetches through the shell (`hosts.txt`, and the sync
 when it falls back). A file whose checksum does not match the list is not kept.
+
+The page may also fetch YouTube's search page through the shell, for the casino's TV
+(`casino/floor/youtube.ts`): it has no key, and breaks if YouTube changes the page.
 
 `sync-state.json` in the card folder records what the sync put there: only files it names are ever
 removed. The shell also notes each file's size and time, and reads a file again only when those have
@@ -169,7 +188,12 @@ To try the app itself there are two ways:
 - **Let GitHub build it.** Every push to a branch that touches the app runs the `desktop`
   workflow, which keeps a bare `proxy-table.exe` (and `proxy-table-server.exe`, which
   must stay in the same folder for "Host a game") for a week under the run's "Artifacts". It needs
-  no install and uses the same card folder and settings as an installed copy.
+  no install and uses the same card folder and settings as an installed copy. It is a **test build**
+  (`VITE_TEST_BUILD`, `progress/testBuild.ts`): it runs on a test profile with the casino and the
+  sportsbook open, Pizza Rolls to spend and the "Test:" buttons. Your own profile is neither read nor
+  written, and it offers no updates.
+  It also has the developer tools, which a release does not: Ctrl+Shift+I opens them, and their
+  Performance tab records what the window does (feature `devtools` in `Cargo.toml`).
   This is how the app has been tested so far.
 - **Build it on Windows**, with Rust and Microsoft's C++ build tools installed:
   `npm run dev -w @proxytable/desktop` (a window on the Vite dev server) or
@@ -200,6 +224,10 @@ The shell's own commands in `lib.rs` need none: Tauri lets the app's window call
 (`pictures`) does need its line.
 
 ## Releases
+
+Before a release, read `docs/PATCH-NOTES.md` once more: what stands under **Next version** is what every
+player sees after updating. Its heading stays as it is; `node scripts/patch-note.mjs released <x.y.z>`, run
+before the next note is written, turns it into the number.
 
 **A release is made by merging to `main` with a new version. Ask the repo's owners before raising
 the version or merging, every time.** A release reaches every installed copy, which offers it to

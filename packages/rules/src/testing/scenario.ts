@@ -378,11 +378,11 @@ export function scenario(opts: ScenarioOptions = {}): Scenario {
   const sc: Scenario = {
     state,
     lib,
-    find: (name, where) => find(sc.state, lib, name, where),
-    all: (name, where) => findAll(sc.state, lib, name, where),
-    id: (name, where) => find(sc.state, lib, name, where).id,
+    find: (name, where) => find(sc.state, sc.lib, name, where),
+    all: (name, where) => findAll(sc.state, sc.lib, name, where),
+    id: (name, where) => find(sc.state, sc.lib, name, where).id,
     card: (name, owner) => {
-      const cards = Object.values(sc.state.cards).filter((c) => getDef(lib, c.def).name === name && (owner === undefined || c.owner === owner));
+      const cards = Object.values(sc.state.cards).filter((c) => getDef(sc.lib, c.def).name === name && (owner === undefined || c.owner === owner));
       if (cards.length !== 1) throw new Error('expected one card named "' + name + '", found ' + cards.length);
       return cards[0] as PhysicalCard;
     },

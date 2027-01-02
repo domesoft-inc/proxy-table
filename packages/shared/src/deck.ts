@@ -188,6 +188,7 @@ export function parseCod(xml: string): DeckList {
         if (tags.length > 0) deck.tags = tags;
         break;
       }
+      default:
     }
   }
   collectEntries(children, 'main', deck.entries);

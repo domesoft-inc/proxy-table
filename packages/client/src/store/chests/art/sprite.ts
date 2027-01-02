@@ -12,6 +12,12 @@ const cache = new Map<string, Entry>();
 const LIMIT = 32_000_000;
 let held = 0;
 
+/** Lets all of it go: called when the chests are closed, so that a game does not carry it along. */
+export function dropSprites(): void {
+  cache.clear();
+  held = 0;
+}
+
 export function sprite(
   ctx: G, key: string, x0: number, y0: number, x1: number, y1: number, res: number,
   paint: (g: G) => void, at?: { x: number; y: number; scale: number },

@@ -46,6 +46,8 @@ interface Worn {
   t: number;
   /** Has been drawn at least once since its effects were made. */
   painted: boolean;
+  /** When it was last dressed, on the page's clock. */
+  since: number;
   running: { id: string; effect: FrameEffect; canvases: HTMLCanvasElement[]; under: CanvasRenderingContext2D; over: CanvasRenderingContext2D }[];
 }
 
@@ -152,14 +154,37 @@ function layers(el: HTMLElement, bleed: number) {
   return { canvases: [under, over], under: underCtx, over: overCtx, rect: { x: pad, y: pad, width: w, height: h } satisfies Rect };
 }
 
+/** How often tiles that have left the screen are looked for, and how long one may take to get there. */
+export const FORGET_MS = 30_000;
+let sweeping: ReturnType<typeof setTimeout> | undefined;
+/**
+ * Lets go of the tiles that are gone. The painting does so too, but only while something moves and
+ * the window is showing; and a tile replaced before it was ever on the screen it goes on waiting
+ * for, with every card of the table that tile was in kept in memory.
+ */
+function sweep(): void {
+  sweeping = undefined;
+  for (const [el, entry] of worn) if (!el.isConnected && (entry.shown || performance.now() - entry.since >= FORGET_MS)) worn.delete(el);
+  if (worn.size > 0) sweepLater();
+}
+function sweepLater(): void {
+  sweeping ??= setTimeout(sweep, FORGET_MS);
+}
+
 function unmake(entry: Worn): void {
   for (const { canvases } of entry.running) for (const c of canvases) c.remove();
   entry.running = [];
   entry.size = '';
 }
 
+/** Takes off what a tile still has from before it left the screen and was let go of. */
+function strip(el: HTMLElement): void {
+  for (const old of [...el.childNodes]) if ((old as Partial<HTMLElement>).className?.includes?.('worn-canvas')) (old as HTMLElement).remove();
+}
+
 function make(el: HTMLElement, entry: Worn): void {
   unmake(entry);
+  strip(el);
   entry.size = `${el.clientWidth}x${el.clientHeight}`;
   entry.t = 0;
   entry.painted = false;
@@ -301,13 +326,15 @@ export function dress(el: HTMLElement, look: Look | undefined, { still = false }
     if (before) {
       unmake(before);
       worn.delete(el);
-    }
+    } else if (el.classList?.contains('worn-card')) strip(el);
     return;
   }
   const flat = still || !moving();
+  if (before) before.since = performance.now();
   if (before && before.still === flat && before.look.border === look!.border && before.look.aura === look!.aura) return wake();
   if (before) unmake(before);
-  worn.set(el, { look: look!, still: flat, shown: before?.shown ?? false, missed: 0, size: '', t: 0, painted: false, running: [] });
+  worn.set(el, { look: look!, still: flat, shown: before?.shown ?? false, missed: 0, size: '', t: 0, painted: false, since: performance.now(), running: [] });
+  sweepLater();
   due = true;
   wake();
 }

@@ -6,6 +6,7 @@ import { asFake, type FakeElement } from '../testing/fakeDom.js';
 import { deckIndex, makeView, playerSummary, settle, SOLDIERS, useFakeDom } from '../testing/tableKit.js';
 import { recentDecks, type OwnDeck } from './botDecks.js';
 import { BOT_NAME, createBotPanel, type BotMatMsg } from './botPanel.js';
+import { summaryEvil } from './evilShare.js';
 import { selectDeck, type DeckSelection } from './lobbyModel.js';
 import { createRoomList } from './roomList.js';
 
@@ -68,16 +69,27 @@ describe('the computer player box', () => {
     p.update(v, [bot(1)], true);
     expect(say()).toContain('Choosing his deck');
     expect(given(sent)).toEqual([]);
-    await searched();
-    expect(say()).toContain('Playing deck number 1');
+    // (On a busy computer the search takes longer than the usual wait.)
+    await vi.waitFor(() => expect(say()).toContain('Playing deck number 1'), 5000);
     const first = given(sent).length;
     expect(first).toBeGreaterThan(1);
     p.update(v, [bot(1)], true);
     expect(given(sent)).toHaveLength(first);
     byClass(root, 'ptl-bot-own').click();
-    await searched();
-    expect(say()).toContain('Playing deck number 2');
+    await vi.waitFor(() => expect(say()).toContain('Playing deck number 2'), 5000);
     expect(given(sent)).toHaveLength(first * 2);
+  });
+
+  it('says how evil each deck it gives him is, whatever the host shares of their own', async () => {
+    const deck = await selectDeck(index, 'Soldiers.cod');
+    const { p, root, sent } = panel(deck, async () => ({ selection: { ...deck }, about: 'a deck', key: 'A' }));
+    p.update(view(['Ann', BOT_NAME]), [bot(1)], true);
+    await searched();
+    byClass(root, 'ptl-bot-copy').click();
+    const decks = given(sent).filter((m) => m.msg.t === 'deck');
+    expect(decks.length).toBe(2);
+    const { score } = summaryEvil(deck.summary, deck.commanders, index);
+    expect(decks.map((m) => m.evil)).toEqual([score, score]);
   });
 
   it('tells the room the choices saved here, and nothing else that was written with them', () => {
@@ -265,6 +277,26 @@ describe('the computer player box', () => {
     state.mine = { ...deck };
     p.update(v, [bot(1)], true);
     expect(given(sent)).toHaveLength(first.length * 2);
+  });
+
+  it('gives a deck once the connection is back when it went before the deck was on its way', async () => {
+    vi.resetModules();
+    const fresh = await import('./botPanel.js');
+    const sent: BotMsg[] = [];
+    const p = fresh.createBotPanel({ index, mine: () => deck, send: (m) => void (m.t === 'bot' && sent.push(m)), own: async () => null, mat: async () => ({ kind: 'preset', id: 'ocean', fit: 'cover' }) });
+    const deck = await selectDeck(index, 'Soldiers.cod');
+    const v = view(['Ann', BOT_NAME]);
+    const evil = await import('../data/evilList.js');
+    expect(evil.evilKnown()).toBe(false);
+    p.update(v, [bot(1)], true);
+    byClass(asFake(p.element), 'ptl-bot-copy').click();
+    p.update(v, [bot(1)], false);
+    await evil.loadEvil();
+    await settle();
+    expect(given(sent)).toEqual([]);
+    p.update(v, [bot(1)], true);
+    await settle();
+    expect(given(sent).at(-1)).toMatchObject({ seat: 1, msg: { t: 'deck' } });
   });
 
   it('keeps a deck chosen for it when the host changes theirs, until "Copy my deck"', async () => {

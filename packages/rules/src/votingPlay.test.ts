@@ -33,7 +33,7 @@ describe('a vote for one of the words', () => {
   it('is said to everybody as it is cast', () => {
     const t = playTable({ players: 3, hands: [[council], [], []], libraries: [lands(6), [], []] });
     const events = t.cast(0, 'Test Council', ballot('ember', 'tide', 'tide'));
-    expect(events.flatMap(({ e }) => (e.k === 'choice' ? [[e.seat, e.text]] : []))).toStrictEqual([[0, 'votes for ember'], [1, 'votes for tide'], [2, 'votes for tide']]);
+    expect(events.flatMap(({ e }) => (e.k === 'choice' ? [[e.seat, e.text]] : []))).toStrictEqual([[0, 'to vote for ember'], [1, 'to vote for tide'], [2, 'to vote for tide']]);
   });
   const will = spell('Test Will', 'Will of the council — Starting with you, each player votes for mercy or ruin. If mercy gets more votes, you gain 5 life. If ruin gets more votes or the vote is tied, draw two cards.');
   it('does what got more votes, or what a tie does', () => {

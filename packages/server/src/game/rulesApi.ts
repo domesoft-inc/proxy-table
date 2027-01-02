@@ -1,7 +1,7 @@
 // What the room's Game asks of a rules-engine host (game/rules/host.ts). Kept apart from the host so
 // that game.ts, which the browser demo also runs, never imports the engine: a rules room gets its
 // host from the factory the server passes in (GameOptions.rulesHost).
-import type { AnyServerMsg, DeckProfile, MatchStats, Mvp, Print, RulesServerMsg } from '@proxytable/shared';
+import type { AdvancedStats, AnyServerMsg, DeckProfile, MatchStats, Mvp, Print, RulesServerMsg, Unearned } from '@proxytable/shared';
 import type { GameState } from './state.js';
 
 /** Who the engine waits for, for the away and turn timers (rulesClock.ts). */
@@ -25,7 +25,7 @@ export type ResultPlayer = Extract<AnyServerMsg, { t: 'gameResult' }>['table'][n
 export interface GameCount {
   /** Everyone at the table in seat order, public things only; the room marks each reader's own row. */
   table: Omit<ResultPlayer, 'you'>[];
-  seats: { seat: number; stats: MatchStats; mvp: Mvp | null; won: boolean; draw: boolean; players: number; place: number; deck: DeckProfile | null }[];
+  seats: { seat: number; stats: MatchStats; advanced: AdvancedStats; mvp: Mvp | null; won: boolean; draw: boolean; players: number; place: number; unearned?: Unearned; deck: DeckProfile | null }[];
 }
 
 /**
@@ -58,6 +58,8 @@ export interface RulesHost {
   start(): void;
   /** `rules`: one engine action. A refusal is a rulesRefused for the sender; never throws. */
   act(seat: number, m: Record<string, unknown>): void;
+  /** `rulesOutside`: the player's pick of cards from outside the game, with their data. Refusals as for act. */
+  outside(seat: number, m: Record<string, unknown>): void;
   /** `undo` in a rules room. */
   undo(seat: number): void;
   /** `rulesWhy`: the reasons a card of the sender's cannot be played, to the sender alone. */
@@ -79,8 +81,16 @@ export interface RulesHost {
   turnNumber(): number | null;
   /** For the timers; null when the game is not waiting on anyone it may answer for. */
   waiting(): RulesWaiting | null;
+  /** Every seat a decision is being waited on from, timers or none. */
+  onClock(): number[];
+  /** A permanent as everyone may name it; null when it is not on the battlefield. */
+  boardName(id: string): string | null;
   /** A timer fired: give the seat's default answer if the table is still at v. True when something was applied. */
   timeout(seat: number, v: number, present: boolean): boolean;
+  /** Plays the next part of a loop the table agreed to; false when none is being played. */
+  goOn(): boolean;
+  /** Whether goOn has more to play. */
+  playing(): boolean;
   /** The objects in the seat's hand, as that seat sees them, and their printings. */
   hand(seat: number): { objects: HandObjects; prints: Record<string, Print> };
   /** The ids of everything a spectator sees. */
@@ -93,8 +103,8 @@ export interface RulesHost {
   verdict(): string | null;
   /** Whether the seat is out (lost, conceded or left) of a game the others still play. */
   isOut(seat: number): boolean;
-  /** The game as it stands, counted; null while it has no verdict. */
-  count(): GameCount | null;
+  /** The game as it stands, counted; null while it has no verdict. `computers`: the seats of computer players. */
+  count(computers?: readonly number[]): GameCount | null;
   /** The room is closing: drop the cards, the library and the game. */
   close(): void;
 }

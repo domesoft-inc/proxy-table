@@ -9,6 +9,7 @@ import type { Card } from '@proxytable/shared';
 import { isAutomatic } from '../effects.js';
 import { compileCard, manualTexts } from '../text/compile.js';
 import { KNOWN_SUBTYPES } from '../text/grammar/vocab.js';
+import { parseTypeLine } from '../typeLine.js';
 import { counters, damageIn, endsGame, gainIn, isTrick, ramps, sweeps } from './words.js';
 
 export interface Brew {
@@ -74,7 +75,7 @@ const liked = (c: Card): number => Math.min(6.5, Math.log2(Math.max(1, c.printin
 export function playsItself(card: Card, back?: Card): boolean {
   try {
     const read = compileCard(card, null, back ? { back } : {});
-    return read.faces.every((f) => f.abilities.every((a) => a.conf !== 'none' && manualTexts(a).length === 0 && isAutomatic(a)));
+    return parseTypeLine(card.typeLine, card.mainType).types.length > 0 && read.faces.every((f) => f.abilities.every((a) => a.conf !== 'none' && manualTexts(a).length === 0 && isAutomatic(a)));
   } catch {
     return false;
   }

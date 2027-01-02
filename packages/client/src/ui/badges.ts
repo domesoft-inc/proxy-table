@@ -9,10 +9,12 @@ export interface Badge {
   text: string;
   /** Each letter of the text is a color, drawn as its symbol. */
   symbols?: true;
+  /** The text shortens a number, and only the title has all of it: it stays while the card is enlarged (hoverZoom.ts). */
+  exact?: boolean;
 }
 
 export function badgeEl(badge: Badge): HTMLElement {
-  return h('span.badge', { class: badge.cls, title: badge.title }, ...(badge.symbols ? [...badge.text].map(symbolEl) : [badge.text]));
+  return h('span.badge', { class: badge.cls, title: badge.title, dataset: badge.exact ? { exact: '' } : {} }, ...(badge.symbols ? [...badge.text].map(symbolEl) : [badge.text]));
 }
 
 const same = (a: Badge, b: Badge): boolean => a.cls === b.cls && a.text === b.text && a.title === b.title;

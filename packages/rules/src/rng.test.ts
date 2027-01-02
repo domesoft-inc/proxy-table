@@ -59,6 +59,14 @@ describe('the generator', () => {
 });
 
 describe('nextInt', () => {
+  it('chooses among more than 2^32, all over the range', () => {
+    const g = gen(5);
+    const n = Number.MAX_SAFE_INTEGER;
+    const xs = Array.from({ length: 400 }, () => nextInt(g, n));
+    expect(xs.every((x) => Number.isSafeInteger(x) && x >= 0 && x < n)).toBe(true);
+    expect([xs.some((x) => x < n / 10), xs.some((x) => x > n * 0.9), xs.some((x) => x % 2 === 1)]).toEqual([true, true, true]);
+  });
+
   it.each([1, 2, 3, 7, 10, 36 ** 5, 2 ** 32])('stays in 0..n-1 for n = %d', (n) => {
     const g = gen(n);
     for (let i = 0; i < 300; i++) {
@@ -78,7 +86,7 @@ describe('nextInt', () => {
     for (const c of counts) expect(c / total).toBeGreaterThan(0.1);
   });
 
-  it.each([0, -1, 1.5, Number.NaN, 2 ** 32 + 1])('refuses n = %d', (n) => {
+  it.each([0, -1, 1.5, Number.NaN, 2 ** 53 + 2])('refuses n = %d', (n) => {
     expect(() => nextInt(gen(1), n)).toThrow(/whole number/);
   });
 });

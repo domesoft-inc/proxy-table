@@ -6,13 +6,18 @@
 import { STEPS } from './basics.js';
 import type { Step } from '@proxytable/rules';
 import { askConfirm } from '../confirm.js';
-import { h, setChildren, setText, symbolEl } from '../dom.js';
+import { h, setChildren, setText } from '../dom.js';
+import { manaCounts, poolCounts, poolTitle } from '../manaPool.js';
 import { openMenu } from '../menus.js';
 import { openSettings } from '../settingsDialog.js';
+import { everyTurnTip, tableTurn } from '../tableTurn.js';
 import type { Ui } from '../uiTypes.js';
 import { NAG_MS } from './controller.js';
 import { openFixPanel } from './fixPanel.js';
 import { openShortcutSheet } from './keys.js';
+import { LoopOfferChip } from './loopOffer.js';
+import { refreshPictures, settlePictures } from './pickCards.js';
+import { forgetPicture } from './pickCards.js';
 import { renderPrompt } from './promptPanel.js';
 import { STEP_LABEL, forYou, seatName } from './words.js';
 
@@ -22,6 +27,13 @@ const GROUP_START: readonly Step[] = ['main1', 'beginCombat', 'main2', 'end'];
 const NO_STOP: readonly Step[] = ['untap', 'cleanup'];
 
 const and = (names: readonly string[]): string => (names.length <= 2 ? names.join(' and ') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1));
+
+/** What the "pass until" buttons do (rules passing.ts). */
+const PASS_TITLE = {
+  endOfTurn: 'I am done for this turn: pass now and until the turn ends, past your stops and without attacking. It waits when an opponent casts or activates something, when you are attacked and when you are asked something, then goes on.',
+  myTurn: 'Pass now and until your next turn begins, past your stops and without attacking. It waits when an opponent casts or activates something, when you are attacked and when you are asked something, then goes on.',
+  change: 'Pass now and until something happens: an opponent casts or activates something, an ability of yours triggers, you are attacked or asked something, or your turn begins. Then it is over. Steps, draws and lands do not count.',
+} as const;
 
 export class RulesBar {
   readonly element = h('div.turnbar.rules-bar');
@@ -42,6 +54,7 @@ export class RulesBar {
   private readonly fix: HTMLButtonElement;
   private readonly more: HTMLButtonElement;
   private readonly stops: HTMLButtonElement;
+  private readonly loops = new LoopOfferChip(() => this.ui().rules!);
   private promptKey = '';
 
   constructor(private readonly ui: () => Ui) {
@@ -52,20 +65,20 @@ export class RulesBar {
     this.primary = h('button.btn.accent.r-primary', { type: 'button', dataset: { key: 'Space' }, onclick: () => void rules().primary({ el: this.primary }) }, 'Pass');
     this.endTurn = h(
       'button.btn.small.r-sec',
-      { type: 'button', dataset: { key: 'E' }, title: 'Pass now and keep passing until this turn ends (you still stop if an opponent casts something)', onclick: () => void rules().passUntil('endOfTurn', { el: this.endTurn }) },
+      { type: 'button', dataset: { key: 'E' }, title: PASS_TITLE.endOfTurn, onclick: () => void rules().passUntil('endOfTurn', { el: this.endTurn }) },
       'Pass to end of turn',
     );
     this.untilMine = h(
       'button.btn.small.r-sec',
-      { type: 'button', title: 'Pass now and keep passing until your next turn (you still stop if an opponent casts something)', onclick: () => void rules().passUntil('myTurn', { el: this.untilMine }) },
+      { type: 'button', title: PASS_TITLE.myTurn, onclick: () => void rules().passUntil('myTurn', { el: this.untilMine }) },
       'Pass until your turn',
     );
     this.untilChange = h(
       'button.btn.small.r-sec',
-      { type: 'button', dataset: { key: 'N' }, title: 'Pass now and keep passing until something happens that you can see', onclick: () => void rules().passUntil('change', { el: this.untilChange }) },
+      { type: 'button', dataset: { key: 'N' }, title: PASS_TITLE.change, onclick: () => void rules().passUntil('change', { el: this.untilChange }) },
       'Pass until something happens',
     );
-    this.stopPassing = h('button.btn.small.r-sec.r-stop-passing', { type: 'button', dataset: { key: 'N' }, title: 'Stop passing automatically', onclick: () => void rules().stopPassing() }, 'Stop passing');
+    this.stopPassing = h('button.btn.small.r-sec.r-stop-passing', { type: 'button', dataset: { key: 'N' }, onclick: () => void rules().stopPassing() }, 'Stop passing');
     this.cancel = h('button.btn.small.r-sec', { type: 'button', dataset: { key: 'Esc' }, title: 'Take back the spell or ability you are casting', onclick: () => void rules().act({ t: 'cancel' }, { el: this.cancel }) }, 'Cancel');
     this.undo = h(
       'button.btn.small.r-sec',
@@ -81,6 +94,7 @@ export class RulesBar {
       this.status,
       this.notice,
       this.promptBox,
+      this.loops.element,
       this.primary,
       h('div.r-secondary', null, this.endTurn, this.untilMine, this.untilChange, this.stopPassing, this.cancel, this.undo),
       h(
@@ -94,6 +108,12 @@ export class RulesBar {
       ),
     );
     this.notice.hidden = true;
+  }
+
+  /** The table is gone: nothing here listens or keeps it any more. */
+  destroy(): void {
+    this.loops.destroy();
+    forgetPicture();
   }
 
   /** Which of the viewer's two lists of stops the pips show: their own turn's, or other players' turns'. */
@@ -155,7 +175,8 @@ export class RulesBar {
     const me = rules.seat;
     const mine = view.turn.active === me;
     const playing = view.stage === 'playing';
-    setText(this.turn, playing ? 'Turn ' + view.turn.number : 'Mulligans');
+    setText(this.turn, playing ? 'Turn ' + tableTurn(view.turn.number, view.players.length, view.turn.offset) + (view.dayNight ? ' · ' + view.dayNight : '') : 'Mulligans');
+    this.turn.title = playing ? everyTurnTip(view.turn.number) : '';
     // An extra turn or phase is said so (CR 500.7, 500.8), so that nobody wonders why the order changed.
     const extra = playing ? view.turn.extra : undefined;
     const turnWord = extra?.turn ? 'extra turn' : 'turn';
@@ -218,13 +239,14 @@ export class RulesBar {
     }
     const pool = me === null ? [] : (view.players[me]?.pool ?? []);
     if (pool.length > 0) {
-      parts.push(h('span.r-pool', { title: 'Mana floating in your pool' }, 'Floating ', ...pool.map((u) => symbolEl(`{${u.type}}`))));
+      parts.push(h('span.r-pool', { title: poolTitle(pool) }, 'Floating ', ...manaCounts(poolCounts(pool))));
     }
     if (rules.spectator) parts.push(h('span.r-watch', null, 'You are watching'));
     setChildren(this.status, parts);
 
-    setText(this.notice, rules.notice ?? '');
-    this.notice.hidden = !rules.notice;
+    const notice = rules.notice ?? rules.passStopped;
+    setText(this.notice, notice ?? '');
+    this.notice.hidden = !notice;
 
     // ---- the question ----
     const draft = rules.draft;
@@ -239,8 +261,10 @@ export class RulesBar {
       if (panel && !old) panel.dataset.enter = '';
       setChildren(this.promptBox, panel ? [panel] : []);
       if (panel && scrolled > 0) panel.scrollTop = scrolled;
-    }
+      if (panel) settlePictures();
+    } else if (view.myPrompt) refreshPictures();
     this.promptBox.hidden = !view.myPrompt;
+    this.loops.update(view, rules.names);
 
     // ---- the buttons ----
     const primary = rules.primaryAction();
@@ -255,7 +279,6 @@ export class RulesBar {
     this.element.classList.toggle('mine', mine);
     this.element.classList.toggle('on-me', onMe);
     const passing = stops?.passUntil ?? null;
-    const canPass = view.myActions.some((x) => x.action.t === 'pass');
     this.endTurn.disabled = rules.spectator || !playing;
     this.untilMine.disabled = rules.spectator || !playing;
     this.untilChange.disabled = rules.spectator || !playing;
@@ -266,8 +289,11 @@ export class RulesBar {
     // Someone watching has nothing to press: the status line says whom the game waits for.
     this.primary.hidden = rules.spectator;
     this.stopPassing.hidden = passing === null;
-    setText(this.stopPassing, passing?.k === 'endOfTurn' ? 'Passing to end of turn: stop' : passing?.k === 'myTurn' ? 'Passing until your turn: stop' : 'Passing until something happens: stop');
-    this.endTurn.title = canPass ? 'Pass now and keep passing until this turn ends' : 'Keep passing until this turn ends';
+    // Waiting at something, with the passing still on: it goes on once that is passed or answered.
+    const waits = passing !== null && rules.passStopped !== null;
+    const goal = passing?.k === 'endOfTurn' ? 'to end of turn' : passing?.k === 'myTurn' ? 'until your turn' : 'until something happens';
+    setText(this.stopPassing, (waits ? 'Then passing ' : 'Passing ') + goal + ': stop');
+    this.stopPassing.title = waits ? 'Once you have passed or answered this, the game goes on passing for you. Click to have it stop that.' : 'The game passes for you. Click to have it stop.';
     this.cancel.hidden = !view.myActions.some((x) => x.action.t === 'cancel');
     // Always in its place beside the pass buttons, greyed out when there is nothing to take back.
     this.undo.hidden = rules.spectator;

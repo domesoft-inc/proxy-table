@@ -1,33 +1,40 @@
 // Choices made as the effect resolves: modes, "you may", choosing a player, a player choosing
 // (CR 608.2d, 700.2).
+import { syncTurnLog } from '../triggers.js';
 import { makePrompt } from '../agenda.js';
 import { effectSteps, modalMax, modeTexts } from '../casting.js';
 import type { Modal } from '../modes.js';
 import { modalsOf, modesFor, modesSettled, settleModes } from '../modes.js';
 import { randomModes } from '../random.js';
+import { ruleBoard } from '../rules.js';
 import type { Derived } from '../state.js';
 import { allChars, chars } from '../characteristics.js';
+import { chosenOf as keptChoice, writeChosen } from '../chosen.js';
 import { emit } from '../events.js';
 import type { EffectIR, ObjectFilter, PlayerRef, Quantity, StepIR, TotalStat } from '../ir.js';
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { VILLAINOUS_TITLE } from '../promptTitles.js';
-import { cantBeSacrificed, countersForbidden, rulesInForce } from '../playerRules.js';
+import { cantBeMadeToSacrifice, countersForbidden, lifeLocked, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
 import { seatWord } from '../turnOrder.js';
-import { apnapOrder, findObject, getObject, opponentsOf, playerOf, readTurnLog, turnLog, zoneList } from '../state.js';
+import { apnapOrder, findObject, getObject, opponentsOf, playerOf, howMany, MAX_BATTLEFIELD, tally, zoneList } from '../state.js';
+import { condition } from '../triggers.js';
 import { totalProblem } from '../targetChoice.js';
 import { statsOf } from './aside.js';
 import { nextInt } from '../rng.js';
+import { heldAt } from './loop.js';
 import { doesNothing } from './idle.js';
 import { doneAs } from './results.js';
+import { auraMayGoOn } from './aside.js';
 import { ofGreatest } from './zones.js';
 import type { Out, QStep, Run, StepOf } from './context.js';
-import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole } from './context.js';
+import { MANUAL, announcedTargets, askFor, chosenOf, describe, filterEnv, objectsOf, players, playersOfRef, quantity, sourceDerived, spokenOf, whole, byWhoWasOffered, ofThem } from './context.js';
 import { chainText } from '../text/explain.js';
 import { namedWords } from '../ownWords.js';
 import { bareVerb } from '../text/explainBecome.js';
 import { holdsSecret } from '../hidden.js';
+import { doneForAll, loosen, loosenShared, MAX_SWARM_TRIGGERS, noteDone, readyToChoose, refill, single, separate, shownOf, withParts } from '../swarm.js';
 
 /**
  * CR 700.2: modes are chosen as the spell is cast or the ability put on the stack, and are here as
@@ -45,10 +52,13 @@ function villainous(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): 
   }
   const seat = players(run, 'thatPlayer')[0];
   if (seat === undefined) return 'next';
+  // "They face that choice an additional time", once more for each permanent of an opponent's that says so.
+  const again = step.again ? 0 : ruleBoard(state, run.lib).mods.filter((m) => m.rule.k === 'facesAgain' && m.src.controller !== seat).length;
+  if (again > 0 && !answers) return Array.from({ length: again + 1 }, (): QStep => ({ ...step, again: true }));
   if (!answers) {
     return askFor(run, makePrompt(state, {
-      seat, for: run.obj.id, title: VILLAINOUS_TITLE,
-      body: { k: 'modes', min: 1, max: 1, texts: step.modes.map((m) => facedWords(run, m)) }, default: { k: 'modes', modes: [0] },
+      seat, for: run.obj.id, title: seat === run.you ? 'choosing one' : VILLAINOUS_TITLE,
+      body: { k: 'modes', min: 1, max: 1, texts: step.modes.map((m) => (seat === run.you ? inWords(run, m).replace(/^[a-z]/, (c) => c.toUpperCase()) + '.' : facedWords(run, m))) }, default: { k: 'modes', modes: [0] },
     }));
   }
   const a = answers[0];
@@ -69,7 +79,8 @@ function facedWords(run: Run, e: EffectIR): string {
 }
 
 export function modal(run: Run, step: StepOf<'modal'>, answers: Answer[] | null): Out {
-  if (step.who !== undefined) return villainous(run, step, answers);
+  // (A choice of the controller's own as this resolves is asked the same way, but nobody faces it: it is never made an additional time, CR 701.55c.)
+  if (step.who !== undefined) return villainous(run, step.who === 'you' ? { ...step, again: true } : step, answers);
   if (run.memo.listed) return askModes(run, step, undefined, answers);
   // A resolution that had begun in a game saved before those two existed: a list of the effect's own is told by its words.
   const words = JSON.stringify(step);
@@ -115,7 +126,8 @@ const OWN_DOING: ReadonlySet<string> = new Set(['draw', 'discard', 'mill', 'gain
  * player is asked about more than their own doing: those sentences speak to the controller ("you", "your").
  */
 function offered(run: Run, step: StepOf<'may'>, e: EffectIR): string {
-  if (step.who === 'you' && !step.whoRef) return inWords(run, e, run.you);
+  // ("You may tap any number ...": the question says "You may" before it.)
+  if (step.who === 'you' && !step.whoRef) return inWords(run, e, run.you).replace(/^(?:you )?may /i, '');
   return ownDoing(run, e, step.who) ?? describe(e);
 }
 
@@ -277,7 +289,8 @@ export function offerText(run: Run, step: StepOf<'may'>, after: { did: boolean; 
   // What comes of a yes belongs to the decision (CR 608.2d): "You may: discard a card. If you do: draw a card."
   const seat = players(run, step.who, step.whoRef)[0];
   const gains = step.ifYouDo ?? step.whenYouDo;
-  const yes = gains && gains.steps.length > 0 && seat !== undefined ? '. If you do: ' + comesOfIt(run, gains, seat, step.who).replace(/\.*\n•/g, ' •').replace(/\.+$/, '') : '';
+  // (That it was championed is only noted, for what watches for it: nothing to tell.)
+  const yes = gains && gains.steps.some((s) => s.op !== 'acted' || s.act === 'connives') && seat !== undefined ? '. If you do: ' + comesOfIt(run, gains, seat, step.who).replace(/\.*\n•/g, ' •').replace(/\.+$/, '') : '';
   const no = step.ifYouDont ? '. If you do not: ' + offered(run, step, step.ifYouDont) : '';
   // "Each opponent who doesn't loses 2 life": said in the next sentence of the card, of the players who chose so.
   if (after && yes + no === '') return 'You may: ' + offered(run, step, body) + whichIt(run, body) + (after.did ? '. If you do: ' : '. If you do not: ') + led(facedWords(run, { steps: after.body.steps.map((s) => amountKnown(run, s)) }), run.you);
@@ -321,8 +334,46 @@ export function purpose(run: Run, many: boolean, from: readonly ObjId[] = [], se
 /** Instructions that bring something new to speak of: a card chosen, found or revealed, a token made. */
 const NAMES_NEW: ReadonlySet<string> = new Set(['chooses', 'search', 'token', 'revealUntil', 'dig', 'look', 'castNow']);
 
+/** An instruction that was to bring something new to speak of, or that was said of a target: what "it" is once it has been carried out. */
+const namesAnother = (s: StepIR): boolean => NAMES_NEW.has(s.op) || [('what' in s ? s.what : undefined), ('on' in s ? s.on : undefined)].some((r) => typeof r === 'object' && 't' in r && r.t === 'target' && r.req.what === 'object');
+/**
+ * "You may pay {2}. If you do, create a token. Exile that token at the beginning of the next end step": not paid, there is no
+ * such token (CR 608.2c), and never the permanent or the event's creature that was "it" before the offer.
+ */
+export function nothingToSpeakOf(run: Run, skipped: EffectIR | undefined): void {
+  if (skipped?.steps.some(namesAnother)) run.memo.them = [];
+}
+
 /** What the others read of a "you may" while it is decided. */
 export const MAY_TITLE = 'deciding whether to do something optional';
+
+/** The title of "do A or B" while its player chooses. */
+const EITHER_TITLE = 'choosing one of several things to do';
+/** What "do A or B", "your choice of A, B, or C" offers, in the order of the card. */
+const eitherOptions = (step: StepOf<'may'>): EffectIR[] => {
+  const rest = step.ifYouDont;
+  const more = rest?.steps.length === 1 ? rest.steps[0] : undefined;
+  return [step.body, ...(more?.op === 'may' && more.either && more.who === step.who ? eitherOptions(more) : rest ? [rest] : [])];
+};
+/** "You may put that card onto the battlefield. If you don't, put it into your hand": an Aura with nothing to enchant was not put there, whatever its player wished (CR 303.4g, 608.2c). */
+const ifNotPut = (act: StepIR | undefined, rest: EffectIR | undefined): QStep[] => (rest && act?.op === 'move' && act.to === 'battlefield' ? [{ op: 'if', cond: { c: 'couldNot' }, then: rest }] : []);
+
+/** One of several things to do (CR 608.2d): what certainly does nothing cannot be chosen, and with one left nobody is asked. The engine's own answer is the last. */
+function oneOf(run: Run, step: StepOf<'may'>, seat: Seat, answers: Answer[] | null): Out {
+  const all = eitherOptions(step);
+  const able = all.filter((e) => !doesNothing(run, e));
+  const open = able.length > 0 ? able : all.slice(-1);
+  const last = open.length - 1;
+  if (!answers && last > 0) {
+    return askFor(run, makePrompt(run.state, {
+      seat, for: run.obj.id, title: EITHER_TITLE, ...(asideInPrivate(run) ? { private: true } : {}),
+      body: { k: 'modes', min: 1, max: 1, texts: open.map((e) => { const does = numbered(run, e); return (offered(run, step, does) + whichIt(run, does)).replace(/^[a-z]/, (c) => c.toUpperCase()) + '.'; }) }, default: { k: 'modes', modes: [last] },
+    }));
+  }
+  const a = answers?.[0];
+  const chosen = open[a?.k === 'modes' ? a.modes[0] ?? last : last] as EffectIR;
+  return ofThem(run, step.who, seat, [...chosen.steps, ...(chosen === step.body && chosen.steps.length === 1 ? ifNotPut(chosen.steps[0], step.ifYouDont) : [])]);
+}
 
 export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Out {
   const { state } = run;
@@ -331,7 +382,7 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   // "Do this only once each turn" (CR 603.2h): kept in the turn's log, for this object of the source,
   // by the id the ability keeps after the source has left (CR 113.7a); a spell has only its own.
   const onceKey = step.once ? (run.st.source ?? run.obj.id) + ':' + run.st.abilityIndex + ':done' : null;
-  if (onceKey !== null && readTurnLog(state)?.counts?.[onceKey]) return 'next';
+  if (onceKey !== null && doneForAll(state, onceKey, run.st.source, run.st.sourceLki)) return 'next';
   if (step.again !== undefined && zoneList(state, 'graveyard', seat).length < step.again) return 'next';
   // "Put counters on it, or create tokens": with the permanent gone there is nothing to choose (CR 608.2d, 702.123a).
   const lone = step.body.steps.length === 1 ? step.body.steps[0] : undefined;
@@ -342,18 +393,20 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   const none = (step.must && doesNothing(run, step.body)) || lone?.op === 'counters' && !lone.remove && (whole(quantity(run, lone.n)) === 0
     || (objectsOf(run, lone.on).length > 0 && objectsOf(run, lone.on).every((id: ObjId) => countersForbidden(state, run.lib, { obj: id }, lone.kind, rulesInForce(state, run.lib)))));
   if (step.must) {
-    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'control' ? { ifThem: true as const } : {}) }] : [];
+    const after: QStep[] = step.whenYouDo && !none ? [{ op: '_reflexive' as const, effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}), ...(step.tallyOf ? { tallyOf: step.tallyOf } : {}), ...(lone?.op === 'token' || lone?.op === 'move' || lone?.op === 'dig' || lone?.op === 'control' || (lone?.op === 'exile' && lone.what.t === 'target') ? { ifThem: true as const } : {}) }] : [];
     // "Sacrifice it. When you do": only when it really was sacrificed.
     const [choice, act] = step.body.steps;
     const last = lone ?? (step.body.steps.length === 2 && choice?.op === 'chooses' ? act : undefined);
     const of = doneAs(last);
     return [...step.body.steps, ...(of === undefined || after.length === 0 ? after : [{ op: 'if' as const, cond: { c: 'result' as const, of }, then: { steps: after as StepIR[] } }])];
   }
+  if (step.either && step.ifYouDont) return oneOf(run, step, seat, answers);
   // What can only do nothing (the token to exile has ceased to exist, no artifact to sacrifice) cannot be chosen: nobody
   // is asked, and "if you do" does not hold (CR 608.2d). What the asked player alone could know is not told by this.
-  if (!answers && doesNothing(run, step.body)) {
-    if (step.ifYouDont) return [...step.ifYouDont.steps];
+  if (!answers && doesNothing(run, step.body, (step.ifYouDo ?? step.whenYouDo) !== undefined)) {
+    if (step.ifYouDont) return ofThem(run, step.who, seat, step.ifYouDont.steps);
     if (step.body.steps.some((x) => NAMES_NEW.has(x.op))) run.memo.them = [];
+    nothingToSpeakOf(run, step.ifYouDo);
     return 'next';
   }
   if (step.said !== undefined) answers = [{ k: 'yesNo', yes: step.said }];
@@ -367,29 +420,79 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
   if (!a || a.k !== 'yesNo' || !a.yes) {
     // "You may put a creature card from your hand onto the battlefield. It gains haste": declined, there is no "it" (CR 608.2c),
     // and never the permanent or the event's creature that was "it" before the offer. ("If you don't, ..." still speaks of that one.)
-    if (step.ifYouDont) return [...step.ifYouDont.steps];
+    if (step.ifYouDont) return ofThem(run, step.who, seat, step.ifYouDont.steps);
     if (step.body.steps.some((s) => NAMES_NEW.has(s.op))) run.memo.them = [];
+    nothingToSpeakOf(run, step.ifYouDo);
     return 'next';
   }
-  if (onceKey !== null) (turnLog(state).counts ??= {})[onceKey] = 1;
+  if (onceKey !== null) noteDone(state, onceKey);
   // "You may discard a card. If you do, ...": what follows happens only when a card really was
   // discarded, a permanent really was sacrificed (CR 118.12, 608.2c): saying yes with nothing to
   // discard does nothing. Other things that may be done are taken as done once chosen.
   const only = step.body.steps.length === 1 ? step.body.steps[0] : undefined;
   // "Sacrifice one of them" is a choice and the instruction itself: that one counts.
   const act = only ?? (step.body.steps.length === 2 && step.body.steps[0]?.op === 'chooses' ? step.body.steps[1] : undefined);
-  const done = doneAs(act);
-  const gate = (steps: QStep[]): QStep[] => (done === undefined || steps.length === 0 ? steps : [{ op: 'if', cond: { c: 'result', of: done }, then: { steps: steps as StepIR[] } }]);
+  // "Exile a red card from your hand", "reveal a Dragon card from your hand": whoever holds none has said yes and done nothing (CR 118.3).
+  const choice = only === undefined && step.body.steps[0]?.op === 'chooses' ? step.body.steps[0] : undefined;
+  const ofHand = choice?.filter.zone === 'hand' && !choice.upTo;
+  const done = doneAs(act) ?? (ofHand && act?.op === 'exile' ? 'exiled' : ofHand && act?.op === 'revealCards' ? 'revealed' : undefined);
+  const counted = ofHand ? choice : act?.op === 'playerSacrifices' || (act?.op === 'discard' && !act.upTo) ? act : undefined;
+  const needs = typeof counted?.n === 'number' && counted.n > 1 ? { n: ['>=', counted.n] as ['>=', number] } : {};
+  // "You may put a land card from your hand onto the battlefield. If you do, ...": with no such card, or none chosen, nobody did.
+  const moved = only === undefined && act?.op === 'move' && (act.to === 'battlefield' || ofHand) && act.what.t === 'it';
+  // Put there together with those of the other players, later (loop.ts): whoever has chosen one does.
+  const waits = act !== undefined && heldAt(act) !== undefined;
+  const gate = (steps: QStep[]): QStep[] => (moved && steps.length > 0 ? [waits ? { op: 'if', cond: { c: 'is', what: { t: 'it' }, filter: { zone: choice?.filter.zone ?? 'hand' } }, then: { steps: steps as StepIR[] } } : { op: 'if', cond: { c: 'couldNot' }, then: { steps: [] }, otherwise: { steps: steps as StepIR[] } }] : done === undefined || steps.length === 0 ? steps : [{ op: 'if', cond: { c: 'result', of: done, ...needs }, then: { steps: steps as StepIR[] } }]);
   // "You may discard a card. If you do, it deals 1 damage": a discarded card deals no damage, so "it" is
   // the source of the ability (CR 608.2c, 608.2h), not the card the discard left behind as "it".
   const byIt = (s: StepIR): StepIR => (only?.op === 'discard' && s.op === 'damage' && s.from?.t === 'it' ? { ...s, from: { t: 'self' } } : s);
   const then: QStep[] = (step.ifYouDo?.steps ?? []).map(byIt);
-  if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}) });
-  // "You may put that card onto the battlefield. If you don't, put it into your hand": an Aura with nothing to enchant
-  // was not put there, whatever its player wished (CR 303.4g, 608.2c).
-  const put = step.ifYouDont && act?.op === 'move' && act.to === 'battlefield' ? [{ op: 'if' as const, cond: { c: 'couldNot' as const }, then: step.ifYouDont }] : [];
-  return [...step.body.steps, ...put, ...gate(step.again === undefined ? then : [...then, step])];
+  if (step.whenYouDo) then.push({ op: '_reflexive', effect: step.whenYouDo, text: inWords(run, step.whenYouDo), ...(step.tally ? { tally: step.tally } : {}), ...(step.tallyOf ? { tallyOf: step.tallyOf } : {}) });
+  return [...byWhoWasOffered(run, step.who, seat, step.body.steps), ...ifNotPut(act, step.ifYouDont), ...ofThem(run, step.who, seat, gate(step.again === undefined ? then : [...then, step]))];
 }
+
+/**
+ * Up to n of these, chosen by the generator (rng.ts), and said to all. Each token of a swarm is as likely as any
+ * other permanent; one that is drawn is taken out of it (swarm.ts), and the others may be drawn next.
+ */
+export function drawAtRandom(run: Run, from: readonly ObjId[], n: number): ObjId[] {
+  const { state } = run;
+  const able = [...from];
+  const drawn: ObjId[] = [];
+  if (n > MAX_SWARM_TRIGGERS) return drawLots(run, from, n);
+  while (drawn.length < n && able.length > 0) {
+    let at = nextInt(state, tally(able.map((id) => getObject(state, id))));
+    const i = able.findIndex((id) => (at -= howMany(getObject(state, id))) < 0);
+    const id = able[i] as ObjId;
+    const rest = separate(state, id, 1);
+    if (rest === null) able.splice(i, 1); else able[i] = rest;
+    drawn.push(id);
+  }
+  for (const id of drawn) emit(state, 'public', { k: 'note', text: chars(state, run.lib, id).name + ' is chosen at random.', chance: true });
+  return drawn;
+}
+
+/** So many at once: how many come out of each swarm is drawn, and those go on together as one. Past MAX_DRAWS a swarm gives its share, and only the rest is drawn. */
+function drawLots(run: Run, from: readonly ObjId[], n: number): ObjId[] {
+  const { state } = run;
+  const has = from.map((id) => howMany(getObject(state, id)));
+  const all = has.reduce((a, b) => a + b, 0);
+  const wanted = Math.min(n, all);
+  const sure = Math.max(0, wanted - MAX_DRAWS);
+  const gets = has.map((x) => Math.floor((x / all) * sure));
+  let left = all - gets.reduce((a, b) => a + b, 0);
+  for (let k = all - left; k < wanted; k++, left--) {
+    let at = nextInt(state, left);
+    const i = has.findIndex((x, j) => (at -= x - (gets[j] as number)) < 0);
+    gets[i] = (gets[i] as number) + 1;
+  }
+  const drawn = from.filter((_id, i) => (gets[i] as number) > 0);
+  from.forEach((id, i) => { if ((gets[i] as number) > 0) separate(state, id, gets[i] as number); });
+  emit(state, 'public', { k: 'note', text: wanted + ' are chosen at random.', chance: true });
+  return drawn;
+}
+/** The most draws of the generator for one choice. */
+const MAX_DRAWS = 10_000;
 
 /**
  * "Choose an opponent", "choose a player" (CR 608.2d): the controller chooses among the players
@@ -399,12 +502,21 @@ export function may(run: Run, step: StepOf<'may'>, answers: Answer[] | null): Ou
  */
 export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer' }>, answers: Answer[] | null): Out {
   const { state } = run;
-  const seats = step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state);
+  if (step.same) {
+    const seat = players(run, 'targetPlayer')[0], on = run.self === null ? undefined : findObject(state, run.self);
+    if (seat !== undefined && on?.zone === 'battlefield') writeChosen(on, { ...keptChoice(on), player: seat });
+    return 'next';
+  }
+  const host = step.another && run.self !== null ? findObject(state, run.self)?.attachedTo : undefined;
+  const seats = (step.from === 'opponent' ? opponentsOf(state, run.you) : apnapOrder(state)).filter((s) => !(host && 'player' in host && host.player === s) && !(step.able && lifeLocked(state, run.lib, s, 'gain')));
   const top = Math.max(...seats.map((s) => state.players[s]?.life ?? 0));
   const spared = (s: Seat): boolean => !(playerOf(state, run.you).lastCombat ?? []).some((a) => a.obj === run.self && a.seat === s);
-  const options = step.mostLife ? seats.filter((s) => state.players[s]?.life === top) : step.notAttacked ? seats.filter(spared) : seats;
+  const of = step.most;
+  const most = of === undefined ? undefined : seats.filter((s) => condition(state, run.lib, { c: 'compare', a: of, cmp: '>=', b: { othersMost: of } }, { controller: run.you, source: run.self, that: s }) === true);
+  const options = most ?? (step.mostLife ? seats.filter((s) => state.players[s]?.life === top) : step.notAttacked ? seats.filter(spared) : seats);
   const what = step.from === 'opponent' ? 'an opponent' : 'a player';
-  if (step.random && options.length > 1) options.splice(0, options.length, options[nextInt(state, options.length)] as Seat);
+  const chance = step.random === true && options.length > 1;
+  if (chance) options.splice(0, options.length, options[nextInt(state, options.length)] as Seat);
   if (!answers && options.length > 1) {
     return askFor(run, makePrompt(state, {
       seat: run.you, for: run.obj.id, title: 'choosing ' + what,
@@ -416,7 +528,10 @@ export function choosePlayer(run: Run, step: Extract<StepIR, { op: 'choosePlayer
   delete run.memo.nobody;
   if (chosen === undefined) { delete run.st.bindings.player; run.memo.nobody = true; } else {
     run.st.bindings.player = { player: chosen };
-    emit(state, 'public', { k: 'chosen', seat: run.you, player: chosen });
+    // "The last chosen player" in another ability of the same permanent (CR 607.2d).
+    const from = run.self === null ? undefined : state.objects[run.self];
+    if (from?.zone === 'battlefield' && (step.kept || JSON.stringify(chars(state, run.lib, from.id).abilities.map((a) => a.ir)).includes('"attackingChosen"'))) writeChosen(from, { ...keptChoice(from), player: chosen });
+    emit(state, 'public', { k: 'chosen', seat: run.you, player: chosen, ...(chance ? { chance: true as const } : {}) });
   }
   return 'next';
 }
@@ -430,15 +545,24 @@ export const lookingAt = (run: Run, seat: Seat): boolean => (run.memo.aside ?? [
 /** What a player who is told to choose may choose among, in the zone the instruction names (CR 608.2d). */
 export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat: Seat, next?: QStep): ObjId[] {
   const { state, lib } = run;
-  const from = fittingChoice(run, step, seat);
+  const fits = fittingChoice(run, step, seat);
+  // Bolster (CR 701.39a).
+  const toughness = (id: ObjId): number => chars(state, lib, id).toughness ?? 0;
+  const least = step.least ? Math.min(...fits.map(toughness)) : 0;
+  const from = step.least ? fits.filter((id) => toughness(id) === least) : fits;
   // "Sacrifice one of them": only a permanent that player still controls and may sacrifice (CR 701.21a), not one that died meanwhile.
   // "Put a -1/-1 counter on a creature you control": not one it can't be put on (CR 608.2d, 614.17).
   if (next?.op === 'counters' && !next.remove && next.on.t === 'it') {
     const force = rulesInForce(state, lib);
     return from.filter((id) => !countersForbidden(state, lib, { obj: id }, next.kind, force));
   }
+  // "Return target Aura card from your graveyard to the battlefield attached to a creature you control": only one it can enchant (CR 303.4i, 608.2d).
+  if (next?.op === 'move' && next.to === 'battlefield' && next.attachTo?.t === 'it' && next.what.t !== 'it') {
+    const auras = objectsOf(run, next.what).filter((id) => chars(state, lib, id).subtypes.includes('Aura'));
+    return from.filter((id) => auras.every((aura) => auraMayGoOn(run, aura, next.under === 'you' ? run.you : getObject(state, aura).owner, id)));
+  }
   if (!forSacrifice(next)) return from;
-  return from.filter((id) => findObject(state, id)?.zone === 'battlefield' && chars(state, lib, id).controller === seat && !cantBeSacrificed(state, lib, id));
+  return from.filter((id) => findObject(state, id)?.zone === 'battlefield' && chars(state, lib, id).controller === seat && !cantBeMadeToSacrifice(state, lib, id));
 }
 
 /** Whether what is chosen is sacrificed by the instruction that follows. */
@@ -458,10 +582,14 @@ function fittingChoice(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat:
   // "A nonland card from it" (CR 608.2d): among the cards the reveal before showed, whoever's they are.
   const { zone: _shown, ...said } = step.filter;
   const from = step.aside ? objectsOf(run, { t: 'aside' }).filter((id) => matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)))
+    : step.outOf ? objectsOf(run, step.outOf).filter((id) => findObject(state, id) !== undefined && matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)))
     : step.among ? memo.them.filter((id) => findObject(state, id) !== undefined && matchBody(state, { ...said, controller: 'any' }, chars(state, lib, id), seat, run.self, filterEnv(run)) && (step.filter.controller !== 'you' || chars(state, lib, id).controller === run.you))
     : step.any && !hand ? wide()
+    // "Target player exiles a card from their graveyard": out of their own (CR 404.2).
+    : zone === 'graveyard' ? allChars(state, lib, zone).filter((d) => d.owner === seat && matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)
     : allChars(state, lib, hand ? 'hand' : 'battlefield')
       .filter((d) => (hand ? d.owner === seat && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)) : d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)))).map((d) => d.id);
+  if (step.among && step.orYard) return [...from, ...players(run, 'thatPlayer').flatMap((p) => allChars(state, lib, 'graveyard').filter((d) => d.owner === p && (step.orYard === 'any' || matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run)))).map((d) => d.id))];
   if (!hand || !step.orYard) return from;
   // "from your hand or graveyard": their graveyard besides.
   return [...from, ...allChars(state, lib, 'graveyard').filter((d) => d.owner === seat && matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)];
@@ -476,6 +604,8 @@ function fittingChoice(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat:
  * (CR 115.1): hexproof and the like do not stop the choice.
  */
 export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, answers: Answer[] | null, taken: readonly ObjId[] = []): Out {
+  // What was drawn a moment ago is in the turn's log only once that is brought up to date.
+  if (step.filter.diedThisTurn === 'drawn') syncTurnLog(run.state, run.lib);
   const { state, lib, memo } = run;
   if (step.plus) {
     const { plus: _plus, ...alone } = step;
@@ -486,8 +616,8 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   }
   if (step.kinds) return choosesOfEachKind(run, step, step.kinds, answers);
   const n = whole(quantity(run, step.n));
-  // "Each player ..." / "each opponent ...": one after the other in turn order (groupChooses); one player's choice, also "up to", is below.
-  if (n !== null && (step.who === 'eachPlayer' || step.who === 'eachOpponent')) return groupChooses(run, step, n, answers);
+  // "Each player ..." / "each opponent ...": one after the other in turn order (groupChooses), which also keeps to those of the greatest power or mana value, whoever's they are; one player's choice, also "up to", is below.
+  if (n !== null && (step.who === 'eachPlayer' || step.who === 'eachOpponent' || (step.greatest !== undefined && !step.any && !step.among && !step.outOf && !step.aside))) return groupChooses(run, step, n, answers);
   const seat = players(run, step.who, step.whoRef)[0];
   // An X nothing paid for and nothing defined (the text defines it somewhere the reader did not follow): by hand, not zero.
   const noX = step.any === true && typeof step.n === 'object' && 'x' in step.n && (run.st.x === undefined || run.st.x === null);
@@ -502,7 +632,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   }
   const hand = step.filter.zone === 'hand';
   const zone = step.filter.zone ?? 'battlefield';
-  const scr: { yard?: Seat } = typeof memo.scr === 'object' && memo.scr !== null && !Array.isArray(memo.scr) ? (memo.scr as { yard?: Seat }) : {};
+  const scr: { yard?: Seat; lot?: ObjId[]; lotOf?: number } = typeof memo.scr === 'object' && memo.scr !== null && !Array.isArray(memo.scr) ? (memo.scr as { yard?: Seat; lot?: ObjId[]; lotOf?: number }) : {};
   let from = choiceAmong(run, step, seat, memo.q[1]);
   if (step.any && zone === 'graveyard' && step.filter.controller === undefined) {
     // "from a graveyard": the cards of one graveyard (CR 404.2), named first when several hold cards that fit.
@@ -522,17 +652,29 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     from = from.filter((id) => getObject(state, id).owner === yard);
   }
   if (taken.length > 0) from = from.filter((id) => !taken.includes(id));
+  // One out of a swarm is one permanent chosen (swarm.ts); the part of it nobody is asked about is held in the memo.
+  let lot = answers ? (scr.lot ?? []).filter((id) => from.includes(id)) : [];
+  if (!answers && zone === 'battlefield' && !step.differentNames && from.some((id) => howMany(getObject(state, id)) > 1)) {
+    const divide = (): void => {
+      if (step.upTo) loosenShared(state, [from], shownOf(n));
+      else if (!step.random) lot = readyToChoose(state, from, n);
+    };
+    // "Choose one of them": what comes off one of them is one of them too.
+    if (step.among) memo.them = withParts(state, memo.them, divide); else divide();
+    from = choiceAmong(run, step, seat, memo.q[1]).filter((id) => !taken.includes(id));
+    if (lot.length > 0) memo.scr = { ...scr, lot, lotOf: tally(lot.map((id) => getObject(state, id))) };
+  }
+  if (answers && scr.lotOf) lot = refill(state, scr.lot ?? [], scr.lotOf, from, chosenOf(answers, 0));
+  from = from.filter((id) => !lot.includes(id));
+  const left = n - tally(lot.map((id) => getObject(state, id)));
   // "At random": the generator chooses (rng.ts), and nobody is asked.
   if (step.random) {
-    const left = [...from];
-    const drawn: ObjId[] = [];
-    while (drawn.length < n && left.length > 0) drawn.push(left.splice(nextInt(state, left.length), 1)[0] as ObjId);
-    for (const id of drawn) emit(state, 'public', { k: 'note', text: chars(state, lib, id).name + ' is chosen at random.' });
-    memo.them = drawn;
+    memo.them = [...lot, ...drawAtRandom(run, from, left)];
+    notePicked(run, step);
     return 'next';
   }
-  const byName = (ids: readonly ObjId[]): ObjId[] => firstOfEachName(ids, (id) => chars(state, lib, id).name);
-  const max = Math.min(n, step.differentNames ? byName(from).length : from.length);
+  const byName = (ids: readonly ObjId[]): ObjId[] => firstOfEachName(ids, (id) => { const d = chars(state, lib, id); const by = step.differentNames; return by === undefined || by === true ? d.name : String(d[by] ?? 0); });
+  const max = Math.min(left, step.differentNames ? byName(from).length : tally(from.map((id) => getObject(state, id))));
   const min = step.upTo ? 0 : max;
   // "With total mana value 4 or less": the sum is the limit (CR 608.2d); one the engine cannot work out is nobody's to guess.
   const most = step.atMost ? quantity(run, step.atMost.n) : null;
@@ -553,8 +695,9 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   const secret = (hand && ofKind && holdsSecret(state, seat)) || (unseen && (peeked || lookingAt(run, seat)));
   if (!answers && max > 0 && from.length > 0 && (from.length > max || min < max || secret || inOrder(run, max) !== '')) {
     return askFor(run, makePrompt(state, {
-      seat, for: run.obj.id, title: keeps ? 'choosing what is kept' : 'choosing for an effect', ...(hand || unseen ? { private: true } : {}),
-      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: true as const } : {}), text: 'Choose ' + (min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1, from, seat)) + (step.differentNames ? ', each with a different name' : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
+      // "Gain control of a creature that player controls": of that player's, and you choose it (CR 608.2d).
+      seat: step.by === 'you' ? run.you : seat, for: run.obj.id, title: keeps ? 'choosing what is kept' : 'choosing for an effect', ...(hand || unseen || inOrder(run, max) !== '' ? { private: true } : {}),
+      body: { k: 'chooseObjects', from, min, max: Math.min(max, from.length), ...(limit ? { atMost: limit } : {}), ...(step.differentNames ? { differentNames: step.differentNames } : {}), ...(step.differentNames !== undefined && step.differentNames !== true ? { numbers: statsOf(run, from, step.differentNames) } : {}), ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: 'Choose ' + (step.whole && max > 1 ? max + ' of these or none' : min < max ? 'up to ' + max + ' of these' : max === 1 ? 'one of these' : max + ' of these') + (keeps ? ' to keep' : inOrder(run, max) || purpose(run, max > 1, from, seat)) + (step.differentNames ? ', each with a different ' + (step.differentNames === true ? 'name' : step.differentNames === 'manaValue' ? 'mana value' : step.differentNames) : '') + (limit ? ', with total ' + (limit.stat === 'manaValue' ? 'mana value ' : limit.stat + ' ') + limit.n + ' or less' : '') + '.' },
       default: { k: 'chooseObjects', objs: from.slice(0, keeps && !limit && !step.differentNames ? max : min) },
     }));
   }
@@ -567,11 +710,19 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
     }));
   }
   let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id));
-  if (chosen.length < min) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))];
-  if (step.differentNames) chosen = byName(chosen);
+  // (What a fix took away meanwhile is made up for, out of a swarm with no more than is missing.)
+  if (chosen.length < min) chosen = step.differentNames ? [...chosen, ...from.filter((id) => !chosen.includes(id))] : refill(state, chosen, min, from, []);
+  if (step.differentNames) { chosen = byName(chosen); for (const id of chosen) single(state, id); }
   if (limit && totalProblem(limit, limit.values, chosen) !== null) chosen = [];
-  memo.them = chosen.slice(0, answers || !step.upTo ? max : 0);
+  memo.them = [...lot, ...chosen.slice(0, answers || !step.upTo ? max : 0)];
+  settleOrder(run, max, [memo.them]);
+  notePicked(run, step);
   return 'next';
+}
+
+/** "Destroy one of them ... and put two +1/+1 counters on the other": which one was chosen, whatever becomes of it. */
+function notePicked(run: Run, step: Extract<StepIR, { op: 'chooses' }>): void {
+  if (step.among && JSON.stringify(run.memo.q).includes('"unpicked":true')) run.memo.picked = [...run.memo.them];
 }
 
 /**
@@ -584,6 +735,13 @@ function inOrder(run: Run, n: number): string {
   return ' to put on ' + (next.pos === 'top' ? 'top' : 'the bottom') + ' of your library, one after the other: the last one you choose will be the ' + next.pos + ' card';
 }
 
+/** The order in which they were chosen is the one in which they will lie: nobody is asked again (effects/tuck.ts). */
+function settleOrder(run: Run, n: number, lists: readonly ObjId[][]): void {
+  if (inOrder(run, n) === '') return;
+  const next = run.memo.q[1];
+  run.memo.tuck = lists.flatMap((ids) => (next?.op === 'move' && next.pos === 'top' ? [...ids].reverse() : ids));
+}
+
 /**
  * "Each player may put a land card from their hand onto the battlefield" (CR 101.4a): what is chosen is
  * hidden, so everybody is asked at the same time and in private, and sees nobody else's choice. Only when
@@ -592,28 +750,30 @@ function inOrder(run: Run, n: number): string {
 function chooseFromHands(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seats: readonly Seat[], n: number, answers: Answer[] | null): Out {
   const { state, lib, memo } = run;
   const { zone: _z, controller: _c, ...said } = step.filter;
-  const options = (seat: Seat): ObjId[] => allChars(state, lib, 'hand')
-    .filter((d) => d.owner === seat && matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id);
+  // "A card from their hand or a permanent they control": what they control besides.
+  const board = (seat: Seat): ObjId[] => (step.orBoard ? allChars(state, lib, 'battlefield').filter((d) => d.controller === seat).map((d) => d.id) : []);
+  const options = (seat: Seat): ObjId[] => [...allChars(state, lib, 'hand')
+    .filter((d) => d.owner === seat && matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id), ...board(seat)];
   if (!answers) {
     // Someone with nothing that fits is asked all the same when others can see that they were not (CR 101.4a: nothing is given away):
     // their prompt offers no card. A player who must choose and holds nothing else has nothing to decide.
     const any = Object.keys(said).length === 0;
-    const asked = seats.filter((seat) => { const held = zoneList(state, 'hand', seat).length; return held > 0 && n > 0 && !(any && !step.upTo && held <= n); });
+    const asked = seats.filter((seat) => { const held = zoneList(state, 'hand', seat).length + board(seat).length; return held > 0 && n > 0 && !(any && !step.upTo && held <= n); });
     memo.scr = asked;
     if (asked.length > 0) {
       return askFor(run, asked.map((seat) => {
         const from = options(seat);
         const max = Math.min(n, from.length);
         return makePrompt(state, {
-          seat, for: run.obj.id, title: 'choosing from their hand', private: true,
-          body: { k: 'chooseObjects', from, min: step.upTo ? 0 : max, max, text: from.length === 0 ? 'You hold no card to choose.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (max === 1 ? 'one of these' : max + ' of these') + (inOrder(run, max) || purpose(run, max > 1, from, seat)) + '.' },
+          seat, for: run.obj.id, title: step.orBoard ? 'choosing a card or a permanent' : 'choosing from their hand', private: true,
+          body: { k: 'chooseObjects', from, min: step.upTo ? 0 : max, max, ...(step.whole && max > 1 ? { allOrNone: true as const } : {}), text: from.length === 0 ? 'You hold no card to choose.' : 'Choose ' + (step.whole && max > 1 ? '' : step.upTo ? 'up to ' : '') + (max === 1 ? 'one of these' : max + ' of these') + (step.whole && max > 1 ? ' or none' : '') + (inOrder(run, max) || purpose(run, max > 1, from, seat)) + '.' },
           default: { k: 'chooseObjects', objs: step.upTo ? [] : from.slice(0, max) },
         });
       }), 'parallel');
     }
   }
   const asked = Array.isArray(memo.scr) ? (memo.scr as Seat[]) : [];
-  memo.them = seats.flatMap((seat) => {
+  const each = seats.map((seat) => {
     const k = asked.indexOf(seat);
     const from = options(seat);
     const min = step.upTo ? 0 : Math.min(n, from.length);
@@ -621,6 +781,8 @@ function chooseFromHands(run: Run, step: Extract<StepIR, { op: 'chooses' }>, sea
     if (chosen.length < min) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, min);
     return chosen;
   });
+  memo.them = each.flat();
+  settleOrder(run, n, each);
   return 'next';
 }
 
@@ -634,13 +796,15 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
   const { state, lib, memo } = run;
   const seats = players(run, step.who, step.whoRef);
   if (step.filter.zone === 'hand') return chooseFromHands(run, step, seats, n, answers);
-  const picked: ObjId[][] = Array.isArray(memo.scr) ? (memo.scr as ObjId[][]).map((x) => [...x]) : [];
+  // lot: what the player who is asked has chosen already, the part of a swarm nobody is asked about (swarm.ts).
+  const held = memo.scr as { picked: ObjId[][]; lot: ObjId[]; lotOf?: number } | null;
+  const picked: ObjId[][] = answers ? (held?.picked ?? []).map((x) => [...x]) : [];
+  const size = (ids: readonly ObjId[]): number => tally(ids.map((id) => getObject(state, id)));
   // "A card from each graveyard": of a graveyard, the cards that lie there (CR 404.2).
   const yard = step.filter.zone === 'graveyard';
   const theirs = (seat: Seat, f: ObjectFilter): Derived[] => allChars(state, lib, yard ? 'graveyard' : 'battlefield')
     .filter((d) => (yard ? d.owner : d.controller) === seat && matchesObjectFilter(state, { ...f, controller: 'any' }, d, seat, run.self, filterEnv(run)));
   const options = (seat: Seat): ObjId[] => { const all = theirs(seat, step.filter); return ofGreatest(all, step.greatest, step.greatestOf ? theirs(seat, step.greatestOf) : all).map((d) => d.id); };
-  const min = (from: readonly ObjId[]): number => (step.upTo ? 0 : Math.min(n, from.length));
   // "Any number of creatures they control with total power 4 or less" (CR 608.2d): each player's own total.
   const most = step.atMost ? quantity(run, step.atMost.n) : null;
   if (step.atMost && most === null) { memo.them = []; return MANUAL('Choose within the total the card says (the engine could not work it out).'); }
@@ -653,36 +817,42 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
   };
   if (answers) {
     const seat = seats[picked.length];
-    const from = seat === undefined ? [] : options(seat);
-    let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, n);
-    if (chosen.length < min(from)) chosen = [...chosen, ...from.filter((id) => !chosen.includes(id))].slice(0, min(from));
+    const all = seat === undefined ? [] : options(seat);
+    const lot = refill(state, held?.lot ?? [], held?.lotOf ?? 0, all, chosenOf(answers, 0));
+    const from = all.filter((id) => !lot.includes(id));
+    const asked = n - size(lot);
+    const least = step.upTo ? 0 : Math.min(asked, size(from));
+    let chosen = [...new Set(chosenOf(answers, 0))].filter((id) => from.includes(id)).slice(0, asked);
+    if (chosen.length < least) chosen = refill(state, chosen, least, from, []);
     const limit = limitOf(from);
     if (limit && totalProblem(limit, limit.values, chosen) !== null) chosen = fitting(from, limit);
-    picked.push(chosen);
+    picked.push([...lot, ...chosen]);
   }
   for (;;) {
     const seat = seats[picked.length];
     if (seat === undefined) break;
-    const from = options(seat);
+    // One out of a swarm is one permanent chosen, not all of it (swarm.ts). An answer that names one takes it out itself.
+    const all = options(seat);
     // Nothing to decide: nothing fits, or everything that fits must be chosen (CR 609.3).
-    if (n <= 0 || from.length === 0 || (!step.upTo && from.length <= n)) { picked.push(n <= 0 ? [] : from); continue; }
+    if (n <= 0 || all.length === 0 || (!step.upTo && size(all) <= n)) { picked.push(n <= 0 ? [] : all); continue; }
+    let lot: ObjId[] = [];
+    if (step.upTo && !yard) loosenShared(state, [all], shownOf(n));
+    else if (!yard && !step.random) lot = readyToChoose(state, all, n);
+    const from = options(seat).filter((id) => !lot.includes(id));
+    const asked = n - size(lot);
     if (step.random) {
-      const left = [...from];
-      const drawn: ObjId[] = [];
-      while (drawn.length < n && left.length > 0) drawn.push(left.splice(nextInt(state, left.length), 1)[0] as ObjId);
-      for (const id of drawn) emit(state, 'public', { k: 'note', text: chars(state, lib, id).name + ' is chosen at random.' });
-      picked.push(drawn);
+      picked.push([...lot, ...drawAtRandom(run, from, asked)]);
       continue;
     }
-    memo.scr = picked;
-    const max = Math.min(n, from.length);
+    memo.scr = { picked, lot, lotOf: size(lot) };
+    const max = Math.min(asked, from.length);
     const limit = limitOf(from);
     // "... and sacrifices the rest": the question says that it is about what stays.
-    const kept = memo.q.some((s) => s.op === 'playerSacrifices' && s.rest === true) ? ' to keep' : purpose(run, n > 1, from, step.by === 'you' ? run.you : seat);
+    const kept = memo.q.some((s) => s.op === 'playerSacrifices' && s.rest === true) ? ' to keep' : purpose(run, asked > 1, from, step.by === 'you' ? run.you : seat);
     return askFor(run, makePrompt(state, {
       seat: step.by === 'you' ? run.you : seat, for: run.obj.id, title: kept === ' to keep' ? 'choosing what is kept' : 'choosing for an effect',
-      body: { k: 'chooseObjects', from, min: min(from), max, ...(limit ? { atMost: limit } : {}),
-        text: limit ? 'Choose any number of these with total ' + (limit.stat === 'manaValue' ? 'mana value' : limit.stat) + ' ' + limit.n + ' or less' + kept + '.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (n === 1 ? 'one of these' : n + ' of these') + kept + '.' },
+      body: { k: 'chooseObjects', from, min: step.upTo ? 0 : max, max, ...(limit ? { atMost: limit } : {}),
+        text: limit ? 'Choose any number of these with total ' + (limit.stat === 'manaValue' ? 'mana value' : limit.stat) + ' ' + limit.n + ' or less' + kept + '.' : 'Choose ' + (step.upTo ? 'up to ' : '') + (asked === 1 ? 'one of these' : asked + ' of these') + kept + '.' },
       default: { k: 'chooseObjects', objs: limit ? fitting(from, limit) : step.upTo && kept !== ' to keep' ? [] : from.slice(0, max) },
     }));
   }
@@ -709,12 +879,16 @@ function choosesOfEachKind(run: Run, step: Extract<StepIR, { op: 'chooses' }>, k
     const asked = open.filter((x) => x.from.length > 1);
     done.push(open.map((x) => {
       const chosen = x.from.length > 1 ? chosenOf(answers, asked.indexOf(x))[0] : undefined;
-      return chosen !== undefined && x.from.includes(chosen) ? chosen : x.from[0] as ObjId;
+      const one = chosen !== undefined && x.from.includes(chosen) ? chosen : x.from[0] as ObjId;
+      single(state, one);
+      return one;
     }));
   }
   for (;;) {
     const seat = seats[done.length];
     if (seat === undefined) break;
+    // One of a swarm is kept, not all of it (swarm.ts).
+    loosen(state, offers(seat).flatMap((x) => x.from), 1);
     const open = offers(seat);
     const asked = open.filter((x) => x.from.length > 1);
     if (asked.length === 0) { done.push(open.map((x) => x.from[0] as ObjId)); continue; }

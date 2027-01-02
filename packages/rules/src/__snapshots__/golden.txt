@@ -26,7 +26,7 @@
      | Elm keeps seven cards.
      | Bog shuffles their library.
      | Bog draws seven cards (hand: 7, library: 32).
-     events 5/19/5/5/5, seq 107; views 863952bcc5372f65 e0bf996ee1895a1f 8031647dada33ce1 8ddbfaf40e697349 563699096c4f09d0
+     events 5/19/5/5/5, seq 107; views 863952bcc5372f65 321be45d8401c271 8031647dada33ce1 8ddbfaf40e697349 563699096c4f09d0
 #008 Bog {"t":"answer","prompt":"pdpvaknezgm","answer":{"k":"mulligan","keep":true}} -> ok, final
      | Bog keeps six cards.
      events 1/1/1/1/1, seq 108; views dfbeaf71436ced1d 8c5f60b5b104c414 585d8b8ee2838dc7 67552d6f625d93b9 2c3a451b17441917
@@ -192,7 +192,7 @@
      | Ash casts Moss Stone 0 from their hand: “{T}: Add {C}.”
      events 6/6/6/6/6, seq 242; views b3d15dcd12267d41 65f912408ed56902 7d951b9bc66d179d 636e69cc473e59d4 f6aca573c26c319d
 
-==== after 50 accepted actions: state 180ccb3a06cad2d0 ====
+==== after 50 accepted actions: state ff4f9f6fc282e039 ====
 Ash sees
   turn 5 (Ash), main1, priority Ash; waiting on Ash has priority
   stack (top first): Ash: Moss Stone 0 "{T}: Add {C}."
@@ -485,7 +485,7 @@ a spectator sees
      | Elm fixes the game: gives Elm priority.
      events 2/2/2/2/2, seq 388; views 24a4ffa60415656b c15a7447571398dc 6688a7e1dbc01e23 c11099f339fb5de8 40eed5a4e2862f5f
 
-==== after 100 accepted actions: state c6a3975aafdaad36 ====
+==== after 100 accepted actions: state 5273f460c48c3981 ====
 Ash sees
   turn 9 (Ash), main2, priority Elm; waiting on Ash paying a cost
   stack (top first): Ash: Moss Scout 0 "flying"
@@ -759,7 +759,7 @@ a spectator sees
 #151 Elm {"t":"pass"} -> ok
      events 1/1/1/1/1, seq 506; views f38abb7f20c679d2 b6dbefd7fbf37c63 15c9f1cc834440a7 582eb4291b4750c8 04724532136f5405
 
-==== after 150 accepted actions: state 6fc58f895f56a377 ====
+==== after 150 accepted actions: state 9408b98caa22bdd6 ====
 Ash sees
   turn 11 (Dawn), end, priority Ash; waiting on Ash has priority
   stack (top first): -
@@ -1054,7 +1054,7 @@ a spectator sees
      | Bog plays Mountain.
      events 2/2/2/2/2, seq 651; views 893836b494fa824c e82f196bd9106031 b13c5368d217d70f 3525f061b9d609e4 255711c7417c5cef
 
-==== after 200 accepted actions: state fd24315d1463d5b2 ====
+==== after 200 accepted actions: state dd1f41d88f23d6f0 ====
 Ash sees
   turn 14 (Bog), main1, priority Bog; waiting on Bog has priority
   stack (top first): -
@@ -1356,7 +1356,7 @@ a spectator sees
      | Bog casts Slag Chief 1 from the command zone: “trample”
      events 8/8/8/8/8, seq 810; views 0b10a7900556f1d5 2e7698a4ffad135f 8493de19989cd3e5 a0a3a48fd2a344ae 3665e69f19e59c03
 
-==== after 250 accepted actions: state 853d8fe08694afed ====
+==== after 250 accepted actions: state d029dfc1d54023ca ====
 Ash sees
   turn 18 (Bog), main1, priority Bog; waiting on Bog has priority
   stack (top first): Bog: Slag Chief 1 "trample"
@@ -1561,37 +1561,37 @@ a spectator sees
      | Moss Asp 0 is destroyed (from the battlefield to Ash's graveyard).
      | Murk Mourner 2 is destroyed (from the battlefield to Dawn's graveyard).
      | Murk Mourner 2 triggers: “Whenever another creature dies, you gain 1 life.”
-     events 8/8/8/8/8, seq 879; views a508a71a25ce6bbd fea02c6c2335078b d932d5dd3a5e7b99 85952e389e19a630 907c7ba738de08ce
+     events 9/9/9/9/9, seq 880; views a508a71a25ce6bbd fea02c6c2335078b d932d5dd3a5e7b99 85952e389e19a630 907c7ba738de08ce
 #278 Dawn {"t":"pass"} -> ok
-     events 1/1/1/1/1, seq 880; views adb7a5cd7ab94538 d18b5bdbd2985e3a 85a5cdb34a3a8ab7 b947f2331b400ce0 31f6d7bef618fe69
+     events 1/1/1/1/1, seq 881; views adb7a5cd7ab94538 d18b5bdbd2985e3a 85a5cdb34a3a8ab7 b947f2331b400ce0 31f6d7bef618fe69
 #279 Elm {"t":"pass"} -> ok
-     events 1/1/1/1/1, seq 881; views a959a63370067805 6f3b6503251dd4df d4564be749c773b2 c42e8c6553913fba a527434ceb3ce642
+     events 1/1/1/1/1, seq 882; views a959a63370067805 6f3b6503251dd4df d4564be749c773b2 c42e8c6553913fba a527434ceb3ce642
 #280 Ash {"t":"pass"} -> ok
-     events 1/1/1/1/1, seq 882; views 03871c75f7ddf08d 83b3738b7e92ed12 27c33f8f5ac952d9 729a805dcf777636 1eb358fe636b4307
+     events 1/1/1/1/1, seq 883; views 03871c75f7ddf08d 83b3738b7e92ed12 27c33f8f5ac952d9 729a805dcf777636 1eb358fe636b4307
 #281 Bog {"t":"pass"} -> ok
-     events 1/1/1/1/1, seq 883; views 293e331f4282fc20 37f6580e5f5073bc daf03bb9e6d5a4b9 7c562cbe29f915c8 59141e3d340b24fc
+     events 1/1/1/1/1, seq 884; views 293e331f4282fc20 37f6580e5f5073bc daf03bb9e6d5a4b9 7c562cbe29f915c8 59141e3d340b24fc
 #282 Dawn {"t":"answer","prompt":"p2o8tzp1ca9","answer":{"k":"resolveByHand","done":true}} -> ok
      | Dawn's ability changes nothing as it resolves. If it should have, use a fix.
      | Murk Mourner 2 ability resolves: “Whenever another creature dies, you gain 1 life.”
      | Turn 19 (Dawn): end of combat step.
      | Turn 19 (Dawn): second main phase.
-     events 6/6/6/6/6, seq 889; views 1dea3d80e2b0c983 44c3aad85ca688b6 2b8b4dfdca896884 22a7706b744d1076 3f1422e1a476676a
+     events 6/6/6/6/6, seq 890; views 1dea3d80e2b0c983 44c3aad85ca688b6 2b8b4dfdca896884 22a7706b744d1076 3f1422e1a476676a
 #283 Ash {"t":"fix","op":{"op":"shuffle","seat":2}} -> ok, final
      | Ash fixes the game: shuffles Dawn's library.
      | Dawn shuffles their library.
-     events 2/2/2/2/2, seq 891; views 757b43fde1501842 64666e79bfe34a35 16842f9fe3264e50 db8f65576eaab77a 749fe5e47e30918e
+     events 2/2/2/2/2, seq 892; views 757b43fde1501842 64666e79bfe34a35 16842f9fe3264e50 db8f65576eaab77a 749fe5e47e30918e
 #284 Dawn {"t":"cast","obj":"omrcery8ckg","face":"front"} -> ok
-     events 1/1/1/1/1, seq 892; views b36f91b03ff246ca 88a880871753a7db 63b0e103fe0e93d2 96e74f6a9aa9ee90 d76b39ee556659d4
+     events 1/1/1/1/1, seq 893; views b36f91b03ff246ca 88a880871753a7db 63b0e103fe0e93d2 96e74f6a9aa9ee90 d76b39ee556659d4
 #285 Dawn {"t":"cancel"} -> ok
      | Dawn takes back what they were casting.
-     events 1/1/1/1/1, seq 893; views 5c300aae248bc642 cda6a9ef7fbde184 fd8b15077c123c9f 3f1cda406afa18b6 490ca69b0662a4e0
+     events 1/1/1/1/1, seq 894; views 5c300aae248bc642 cda6a9ef7fbde184 fd8b15077c123c9f 3f1cda406afa18b6 490ca69b0662a4e0
 #286 Dawn {"t":"pass"} -> ok
      | Turn 19 (Dawn): end step.
-     events 3/3/3/3/3, seq 896; views 9b5fa4d621422fad 4788f2ee2b63fd0d 4736909ba56819cc c3ebc68c09927141 fa3459eb9f1d7a79
+     events 3/3/3/3/3, seq 897; views 9b5fa4d621422fad 4788f2ee2b63fd0d 4736909ba56819cc c3ebc68c09927141 fa3459eb9f1d7a79
 #287 Elm {"t":"pass"} -> ok
-     events 1/1/1/1/1, seq 897; views edd9c4e87b485a5b ad7fb818b266e2ab 3794ea0065b65fb3 a29a34c0b9a5e853 f5955f03bea14cdc
+     events 1/1/1/1/1, seq 898; views edd9c4e87b485a5b ad7fb818b266e2ab 3794ea0065b65fb3 a29a34c0b9a5e853 f5955f03bea14cdc
 #288 Ash {"t":"pass"} -> ok
-     events 1/1/1/1/1, seq 898; views cdcaa44d77366c1c 57e8c87bd029c6b3 fe5fa52f05e328e6 051f055b93500f1c 7ce4f5475b995cc6
+     events 1/1/1/1/1, seq 899; views cdcaa44d77366c1c 57e8c87bd029c6b3 fe5fa52f05e328e6 051f055b93500f1c 7ce4f5475b995cc6
 #289 Bog {"t":"pass"} -> ok, final
      | Turn 19 (Dawn): cleanup step.
      | Turn 20 (Elm): untap step.
@@ -1602,39 +1602,39 @@ a spectator sees
      | Turn 20 (Elm): draw step.
      | Elm draws a card (hand: 6, library: 27).
      | Turn 20 (Elm): first main phase.
-     events 11/11/11/12/11, seq 910; views 44a4503f89a6edff df40aef1a40b5204 adc5fe16427249bd 7ff9240b1a92192f 02a870adcfc6be8d
+     events 11/11/11/12/11, seq 911; views 44a4503f89a6edff df40aef1a40b5204 adc5fe16427249bd 7ff9240b1a92192f 02a870adcfc6be8d
 #290 Elm {"t":"manaAbility","obj":"o319so8nsgg","ability":0,"choice":null} -> ok
      | Plains becomes tapped.
      | Elm adds {W} (white) from Plains.
-     events 2/2/2/2/2, seq 912; views 662c2234485104a9 f1e0f453686b4349 98d8ef0998210b60 99c6a226637fb6f9 bf4a6928171c0bea
+     events 2/2/2/2/2, seq 913; views 662c2234485104a9 f1e0f453686b4349 98d8ef0998210b60 99c6a226637fb6f9 bf4a6928171c0bea
 #291 Elm {"t":"cast","obj":"o4vn2wc8ilb","face":"front"} -> ok
-     events 1/1/1/1/1, seq 913; views 6867bd7526663c9e 32708ebbe857af01 d196434a61def447 deb9aa3c5c3b014e 9e8ee300a9288f66
+     events 1/1/1/1/1, seq 914; views 6867bd7526663c9e 32708ebbe857af01 d196434a61def447 deb9aa3c5c3b014e 9e8ee300a9288f66
 #292 Elm {"t":"cancel"} -> ok
      | Elm takes back what they were casting.
-     events 1/1/1/1/1, seq 914; views f87b9a02a478d7ad d572e8d1b9799a85 a17c8e30d4b1cec0 cf47c85e79abe399 1378f58eeed72abc
+     events 1/1/1/1/1, seq 915; views f87b9a02a478d7ad d572e8d1b9799a85 a17c8e30d4b1cec0 cf47c85e79abe399 1378f58eeed72abc
 #293 Elm {"t":"cast","obj":"oi90j9e2m5t","face":"front"} -> ok
-     events 1/1/1/1/1, seq 915; views a068dbbe7a28f730 36a962d1367f24ca cc58a209895a3914 889033318a0006a7 d98dfc0b119a005a
+     events 1/1/1/1/1, seq 916; views a068dbbe7a28f730 36a962d1367f24ca cc58a209895a3914 889033318a0006a7 d98dfc0b119a005a
 #294 Elm {"t":"answer","prompt":"px8otxeluvb","answer":{"k":"pay","plan":{"taps":[{"source":"o7wbx1vucxd","ability":0,"produce":["W"]}],"fromPool":[0... (164 chars) -> ok
      | Plains becomes tapped.
      | Elm adds {W} (white) from Plains.
      | Elm casts Chalk Rite 3 from their hand: “Draw two cards.”
-     events 4/4/4/4/4, seq 919; views 8ea94eaf08044ea2 5b682214229fb0c2 404b0815122f51dd e45551ecc1bf9142 cf27076cae999733
+     events 4/4/4/4/4, seq 920; views 8ea94eaf08044ea2 5b682214229fb0c2 404b0815122f51dd e45551ecc1bf9142 cf27076cae999733
 #295 Elm {"t":"manaAbility","obj":"oku56z4phy4","ability":0,"choice":null} -> ok
      | Plains becomes tapped.
      | Elm adds {W} (white) from Plains.
-     events 2/2/2/2/2, seq 921; views 03a3b4830d041e59 f0378003c201ad66 08c504c2028c8da5 bedd85547be270f2 5822a4cf1d907f4e
+     events 2/2/2/2/2, seq 922; views 03a3b4830d041e59 f0378003c201ad66 08c504c2028c8da5 bedd85547be270f2 5822a4cf1d907f4e
 #296 Dawn {"t":"fix","op":{"op":"commanderDamage","seat":2,"card":"k8x4avbfmb0","set":2}} -> ok
      | Dawn fixes the game: sets the commander damage Dawn has taken from Murk Chief 2 to 2.
-     events 1/1/1/1/1, seq 922; views 88cdf11947c55bf9 95d954725ab66cc3 7ae098d08cf538fc 164425af05e90aad 3122ccb043b91206
+     events 1/1/1/1/1, seq 923; views 88cdf11947c55bf9 95d954725ab66cc3 7ae098d08cf538fc 164425af05e90aad 3122ccb043b91206
 #297 Elm {"t":"pass"} -> ok
-     events 1/1/1/1/1, seq 923; views 46b2818cca27b583 bcd3a16d58fea867 ea352670158c9a90 464d9889a3552ac9 fea6e98d64191312
+     events 1/1/1/1/1, seq 924; views 46b2818cca27b583 bcd3a16d58fea867 ea352670158c9a90 464d9889a3552ac9 fea6e98d64191312
 #298 Ash {"t":"pass"} -> ok
-     events 1/1/1/1/1, seq 924; views 9b201c077d74a012 779d6d4c9ad7ed4c 165e18d74fe1c9ea 84f4c1e60f115363 09018659ffca6b3a
+     events 1/1/1/1/1, seq 925; views 9b201c077d74a012 779d6d4c9ad7ed4c 165e18d74fe1c9ea 84f4c1e60f115363 09018659ffca6b3a
 #299 Bog {"t":"pass"} -> ok
-     events 1/1/1/1/1, seq 925; views 14d7193bc36bae26 f57ac1a73ca62917 5da600312d767c82 e6adc44fa8bee55a 0e745e37e6c8d190
+     events 1/1/1/1/1, seq 926; views 14d7193bc36bae26 f57ac1a73ca62917 5da600312d767c82 e6adc44fa8bee55a 0e745e37e6c8d190
 #300 Dawn {"t":"manaAbility","obj":"o0cjs9usix2","ability":0,"choice":null} -> ok
      | Swamp becomes tapped.
      | Dawn adds {B} (black) from Swamp.
-     events 2/2/2/2/2, seq 927; views 87e9dda63b9d958f 4ad1f461ed99db23 33a3c1ed329e1d16 c0f052e649c349b4 46af19dc2ea960d4
+     events 2/2/2/2/2, seq 928; views 87e9dda63b9d958f 4ad1f461ed99db23 33a3c1ed329e1d16 c0f052e649c349b4 46af19dc2ea960d4
 
-final state 2a01a40c2778bb2a, v 298, turn 20
+final state b467f1d4c1c0817d, v 298, turn 20

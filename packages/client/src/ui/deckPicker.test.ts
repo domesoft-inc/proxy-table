@@ -1,7 +1,7 @@
 // The deck picker: the searchable list of decks, what each row tells about its deck, the chosen
 // deck, and what the player is told when a deck cannot be read.
 import type { DeckList } from '@proxytable/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DeckLoadError, type CardIndex } from '../data/cardIndex.js';
 import { asFake, type FakeElement } from '../testing/fakeDom.js';
 import { byClass, deckIndex, indexCard, lookup, SOLDIERS, settle, useFakeDom } from '../testing/tableKit.js';
@@ -31,6 +31,41 @@ const fails = (error: unknown) => () => {
   throw error;
 };
 const AGAIN = 'Choose your Cockatrice folder again';
+
+it('says how evil each deck is, to the player choosing one', async () => {
+  const picker = new DeckPicker(deckIndex(async () => SOLDIERS), () => {});
+  await picker.open();
+  await vi.waitFor(() => expect(row(asFake(picker.element), 'Soldiers.cod').textContent).toMatch(/ · \d+\.\d\d Evil Score/));
+});
+
+it('says it also of the deck already in force when the picker is made again', async () => {
+  let chosen: DeckSelection | null = null;
+  const first = new DeckPicker(deckIndex(async () => SOLDIERS), (selection) => (chosen = selection));
+  await first.open();
+  row(asFake(first.element), 'Soldiers.cod').click();
+  await settle();
+  const again = new DeckPicker(deckIndex(async () => SOLDIERS), () => {});
+  await again.show(chosen!);
+  await vi.waitFor(() => expect(row(asFake(again.element), 'Soldiers.cod').textContent).toMatch(/Evil Score/));
+});
+
+it('goes by the commanders chosen for the deck in force, as the waiting room is told', async () => {
+  const evil = lookup([indexCard('Dread Queen', 'Legendary Creature — Demon', '{B}', 'Each opponent discards their hand.'), indexCard('Plains', 'Basic Land — Plains', '', '')]);
+  const index = { ...deckIndex(async () => ({ name: 'Soldiers', comments: '', format: 'commander', entries: [{ zone: 'main', count: 1, name: 'Dread Queen', set: '', num: '' }, { zone: 'main', count: 9, name: 'Plains', set: '', num: '' }] }) as never), ...evil } as CardIndex;
+  const picker = new DeckPicker(index, () => {});
+  await picker.open();
+  const score = (): number => Number(/([\d.]+) Evil Score/.exec(row(asFake(picker.element), 'Soldiers.cod').textContent)?.[1]);
+  await vi.waitFor(() => expect(score()).toBeGreaterThan(0));
+  const before = score();
+  row(asFake(picker.element), 'Soldiers.cod').click();
+  await settle();
+  const { inForce } = picker;
+  const queen = inForce!.summary.distinct.find((d) => d.ref.name === 'Dread Queen')!.ref;
+  (picker as unknown as { setCommanders(c: unknown[]): void }).setCommanders([queen]);
+  await vi.waitFor(() => expect(score()).toBeGreaterThan(before));
+  (picker as unknown as { setCommanders(c: unknown[]): void }).setCommanders([]);
+  await vi.waitFor(() => expect(score()).toBe(before));
+});
 
 describe('a deck that cannot be read', () => {
   it('tells a stale file (a folder chosen as a snapshot) to choose the folder again, without the raw error', async () => {

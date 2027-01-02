@@ -4,22 +4,24 @@
 // own, and the event is carried out when the order is known: before state-based actions are next
 // checked, because the agenda runs first (as zones.askLoyalty).
 //
-// The task is a 'custom' task of the zones module named 'replCounters', 'replLife' or
-// 'replDraw', or 'replUntap' for "you may untap a permanent instead"; its memo holds the event and the picks so far (replace.ts replays them).
-import { ask, makePrompt, takeAnswers } from './agenda.js';
+// The task is a 'custom' task of the zones module named 'replCounters', 'replPlayer' (counters on a
+// player), 'replMill' (cards milled for a cost), 'replLife' or 'replDraw', or 'replUntap' for "you may untap a permanent instead"; its memo holds the event and the picks so far (replace.ts replays them).
+import { ask, makePrompt, pushTask, takeAnswers } from './agenda.js';
 import { chars } from './characteristics.js';
 import { changeCounters } from './effects/counters.js';
 import { emit } from './events.js';
 import type { CardLibrary } from './library.js';
 import { randomizeBottom } from './bottom.js';
-import { countersForbidden, lifeLocked } from './playerRules.js';
-import type { OrderAsk, Picker } from './replace.js';
-import { amountPlan, counterEffects, dredgeable, drawEffects, drawPlan, gainTurnedToLoss, lifeGainEffects, markUsed, orderPrompt, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
+import { counterRoom, countersForbidden, lifeLocked } from './playerRules.js';
+import type { Applicable, OrderAsk, Picker } from './replace.js';
+import { amountPlan, arrivedWith, counterEffects, dredgeable, drawEffects, drawPlan, lifeGainPlan, markUsed, millEffects, moreCardsBetter, orderPrompt, playerCounterEffects, revealsAtRandom, revealsInstead, untapInstead } from './replace.js';
+import { moreIsBetter } from './plainlyBetter.js';
 import type { GameState, Json, ObjId, Seat, Task } from './state.js';
-import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList } from './state.js';
+import { findObject, isPlaying, makeMoveRequest, untapOrUnstun, zoneList, lifeAfter, MAX_BATTLEFIELD } from './state.js';
+import { MAX_SWARM_TRIGGERS } from './swarm.js';
 import * as zones from './zones.js';
 
-const NAMES: readonly string[] = ['replCounters', 'replLife', 'replDraw', 'replUntap'];
+const NAMES: readonly string[] = ['replCounters', 'replPlayer', 'replMill', 'replLife', 'replDraw', 'replUntap'];
 export const isReplaceTask = (t: Task): boolean => t.k === 'custom' && NAMES.includes(t.name);
 
 const picksOf = (t: Task): number[] => (Array.isArray(t.memo.picks) ? (t.memo.picks as Json[]).filter((x): x is number => typeof x === 'number') : []);
@@ -36,58 +38,126 @@ export type DrawOn = (state: GameState, lib: CardLibrary, seat: Seat, n: number,
 /**
  * Puts n counters of a kind on a permanent as an effect or a rule says (CR 122.6), after "twice
  * that many" and "that many plus one" (CR 614.1a). put: how many of the n are on it already (a
- * permanent that entered with them): only the difference is added.
+ * permanent that entered with them): only the difference is added. noEffect: a cost, a turn-based action or damage puts them. entering: it enters with them,
+ * and was asked something first: what entered with it does not change how many. total: the ability that puts them can't bring it to more than this many.
  */
-export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId): void {
+export function putCounters(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, put = 0, source?: ObjId, noEffect = false, entering = false, total?: number): void {
   // CR 614.17, 101.2: a counter that can't be put there is not (riot's, one that comes as it enters).
   if (n <= 0 || !findObject(state, on) || countersForbidden(state, lib, { obj: on }, kind)) return;
-  const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind, undefined, by), n, { picks: [], used: 0 });
+  const plan = amountPlan(inForce(state, counterEffects(state, lib, chars(state, lib, on), kind, undefined, by, noEffect), on, entering), n, { picks: [], used: 0 }, () => countersWanted(state, lib, on, kind));
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
-    changeCounters(state, { obj: on }, kind, plan.n - put, by, source);
+    changeCounters(state, { obj: on }, kind, Math.min(plan.n - put, roomOn(state, lib, on, kind, total)), by, source);
     return;
   }
-  start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, picks: [] } }, () => undefined);
+  start(state, lib, { k: 'custom', module: 'zones', name: 'replCounters', stage: 0, memo: { obj: on, kind, n, put, by: by ?? null, source: source ?? null, ...(noEffect ? { noEffect } : {}), ...(entering ? { entering } : {}), ...(total === undefined ? {} : { total }), picks: [] } }, () => undefined);
 }
 
-/** A player gains n life (CR 119.3) after "that much plus 1" and "twice that much" (CR 614.1a). The caller has checked that they can gain life. */
-export function gainLife(state: GameState, lib: CardLibrary, seat: Seat, n: number): void {
+/** How many counters would come there of n that a cost or an effect puts on a permanent, as putCounters does it; n where its controller would be asked about the order first. */
+export function countersPut(state: GameState, lib: CardLibrary, on: ObjId, kind: string, n: number, by?: Seat, noEffect = false): number {
+  if (n <= 0 || countersForbidden(state, lib, { obj: on }, kind)) return 0;
+  const plan = amountPlan(counterEffects(state, lib, chars(state, lib, on), kind, undefined, by, noEffect), n, { picks: [], used: 0 }, () => countersWanted(state, lib, on, kind));
+  return plan.ask ? n : Math.min(plan.n, roomOn(state, lib, on, kind));
+}
+
+/** Of the effects on counters put on a permanent, for those it enters with: the ones in force before it entered, without what entered at the same moment, and its own where it speaks of itself alone (CR 614.12). */
+function inForce(state: GameState, effects: Applicable[], on: ObjId, entering: boolean): Applicable[] {
+  if (!entering || effects.length === 0) return effects;
+  const beside = arrivedWith(state, on);
+  return effects.filter((c) => c.source === null || (c.source === on ? c.rep.match.what === 'self' : !beside.includes(c.source)));
+}
+
+const roomOn = (state: GameState, lib: CardLibrary, on: ObjId, kind: string, total = Infinity): number => {
+  const has = findObject(state, on)?.counters[kind] ?? 0;
+  return Math.min(counterRoom(chars(state, lib, on), kind, has), Math.max(0, total - has));
+};
+
+/** Whether more counters of this kind are plainly better for the controller of this permanent (ruling 9b). */
+const countersWanted = (state: GameState, lib: CardLibrary, on: ObjId, kind: string): boolean => moreIsBetter(state, lib, chars(state, lib, on).controller, { k: 'counters', kind, on: 'permanent' });
+
+/** Puts the counters, or hands on the question about their number. */
+function countersToPlayer(state: GameState, lib: CardLibrary, seat: Seat, kind: string, n: number, by: Seat, source: ObjId | undefined, p: Picker, asks: (q: OrderAsk) => void): void {
+  const plan = amountPlan(playerCounterEffects(state, lib, kind, by, seat), n, p, () => moreIsBetter(state, lib, seat, { k: 'counters', kind, on: 'player' }));
+  if (plan.ask) { asks({ seat, options: plan.ask.map((o) => o + ' (' + n + ' ' + kind + ')') }); return; }
+  for (const c of plan.applied) markUsed(state, c);
+  changeCounters(state, { player: seat }, kind, plan.n, by, source);
+}
+
+/** The same for a player, who says the order themselves (CR 616.1): poison counters from damage (CR 120.3b), and those from proliferating. The caller has checked that they can get them. */
+export function putPlayerCounters(state: GameState, lib: CardLibrary, seat: Seat, kind: string, n: number, by: Seat, source?: ObjId): void {
   if (n <= 0) return;
-  if (gainTurnedToLoss(state, lib, seat)) { if (!lifeLocked(state, lib, seat, 'lose')) lost(state, seat, n); return; }
-  const plan = amountPlan(lifeGainEffects(state, lib, seat), n, { picks: [], used: 0 });
+  countersToPlayer(state, lib, seat, kind, n, by, source, { picks: [], used: 0 }, () => {
+    start(state, lib, { k: 'custom', module: 'zones', name: 'replPlayer', stage: 0, memo: { seat, kind, n, by, source: source ?? null, picks: [] } }, () => undefined);
+  });
+}
+
+/** Mills n cards, or as many as the effects on it make of them. */
+function milled(state: GameState, lib: CardLibrary, seat: Seat, n: number, p: Picker, asks: (q: OrderAsk) => void, dry: boolean): number {
+  const plan = amountPlan(millEffects(state, lib, seat), n, p);
+  if (plan.ask) { asks({ seat, options: plan.ask.map((o) => o + ' (' + n + ' milled)') }); return 0; }
+  for (const c of plan.applied) markUsed(state, c);
+  if (!dry && plan.n > 0) zones.moveObjects(state, lib, zoneList(state, 'library', seat).slice(-plan.n).reverse().map((c) => makeMoveRequest(c, 'graveyard', 'mill')));
+  return plan.n;
+}
+
+/**
+ * How many cards a player mills to pay a cost (CR 701.13, 614.1a). Where two or more effects make a difference by their
+ * order it is 0: the player is asked (CR 616.1), and the cards are milled as soon as they have answered.
+ */
+export function millForCost(state: GameState, lib: CardLibrary, seat: Seat, n: number): number {
+  if (n <= 0) return 0;
+  return milled(state, lib, seat, n, { picks: [], used: 0 }, () => {
+    start(state, lib, { k: 'custom', module: 'zones', name: 'replMill', stage: 0, memo: { seat, n, picks: [] } }, () => undefined);
+  }, true);
+}
+
+/** A player gains n life (CR 119.3) after "that much plus 1" and "twice that much" (CR 614.1a). The caller has checked that they can gain life. times: so many gains of n each, told as one (a swarm). */
+export function gainLife(state: GameState, lib: CardLibrary, seat: Seat, n: number, times = 1): void {
+  if (n <= 0 || times <= 0) return;
+  const plan = lifeGainPlan(state, lib, seat, n, { picks: [], used: 0 });
   if (!plan.ask) {
     for (const c of plan.applied) markUsed(state, c);
-    gained(state, seat, plan.n);
+    lifeDone(state, lib, seat, plan, times);
     return;
   }
-  start(state, lib, { k: 'custom', module: 'zones', name: 'replLife', stage: 0, memo: { seat, n, picks: [] } }, () => undefined);
+  start(state, lib, { k: 'custom', module: 'zones', name: 'replLife', stage: 0, memo: { seat, n, ...(times > 1 ? { times } : {}), picks: [] } }, () => undefined);
 }
 
-function lost(state: GameState, seat: Seat, n: number): void {
+/** What has become of so many gains, each the same. */
+function lifeDone(state: GameState, lib: CardLibrary, seat: Seat, plan: ReturnType<typeof lifeGainPlan>, times: number): void {
+  const all = Math.min(Number.MAX_SAFE_INTEGER, plan.n * times);
+  const shares: [n: number, tokens: number][] | undefined = times > 1 ? [[plan.n, times]] : undefined;
+  if (plan.draws) for (let i = 0; i < Math.min(times, MAX_BATTLEFIELD); i++) pushTask(state, drawsLater(seat, plan.n, 0, []));
+  else if (plan.lost) lost(state, lib, seat, all, shares);
+  else gained(state, seat, all, shares);
+}
+
+/** A gain turned into a loss is a loss, which may be forbidden too (CR 119.8). */
+function lost(state: GameState, lib: CardLibrary, seat: Seat, n: number, shares?: [n: number, tokens: number][]): void {
   const p = state.players[seat];
-  if (!p) return;
-  p.life -= n;
-  emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'loss' });
+  if (!p || n <= 0 || lifeLocked(state, lib, seat, 'lose')) return;
+  p.life = lifeAfter(p.life, -n);
+  emit(state, 'public', { k: 'life', seat, delta: -n, cause: 'loss', ...(shares ? { shares } : {}) });
 }
 
-function gained(state: GameState, seat: Seat, n: number): void {
+function gained(state: GameState, seat: Seat, n: number, shares?: [n: number, tokens: number][]): void {
   const p = state.players[seat];
   if (!p || n <= 0) return;
-  p.life += n;
-  emit(state, 'public', { k: 'life', seat, delta: n, cause: 'gain' });
+  p.life = lifeAfter(p.life, n);
+  emit(state, 'public', { k: 'life', seat, delta: n, cause: 'gain', ...(shares ? { shares } : {}) });
 }
 
 /**
  * How many cards one draw of this player becomes (CR 121.6, 614.11: "draw two cards instead"), or
  * the question about the order of the effects on it.
  */
-export function drawCount(state: GameState, lib: CardLibrary, seat: Seat, picks: readonly number[], used: readonly string[]): { n: number; by?: Seat; used: string[] } | { ask: OrderAsk } {
+export function drawCount(state: GameState, lib: CardLibrary, seat: Seat, picks: readonly number[], used: readonly string[]): { n: number; by?: Applicable; used: string[] } | { ask: OrderAsk } {
   const cands = drawEffects(state, lib, seat, used);
   if (cands.length === 0) return { n: 1, used: [...used] };
-  const plan = drawPlan(cands, { picks, used: 0 });
+  const plan = drawPlan(cands, { picks, used: 0 }, () => moreCardsBetter(state, lib, seat, cands));
   if (plan.ask) return { ask: { seat, options: plan.ask } };
   for (const c of plan.applied) markUsed(state, c);
-  return { n: plan.n, ...(plan.by ? { by: plan.by.controller } : {}), used: [...used, ...plan.applied.map((c) => c.key)] };
+  return { n: plan.n, ...(plan.by ? { by: plan.by } : {}), used: [...used, ...plan.applied.map((c) => c.key)] };
 }
 
 /** The effects the task's draws have had already (CR 614.5). */
@@ -194,27 +264,37 @@ export function runReplaceTask(state: GameState, lib: CardLibrary, t: Task, draw
     // Gone meanwhile: the counters are put on nothing (CR 400.7).
     if (!obj || obj.zone !== 'battlefield') return;
     const d = chars(state, lib, id);
-    const plan = amountPlan(counterEffects(state, lib, d, kind, undefined, typeof t.memo.by === 'number' ? t.memo.by : undefined), n, p);
+    const plan = amountPlan(inForce(state, counterEffects(state, lib, d, kind, undefined, typeof t.memo.by === 'number' ? t.memo.by : undefined, t.memo.noEffect === true), id, t.memo.entering === true), n, p, () => countersWanted(state, lib, id, kind));
     if (plan.ask) { again({ seat: d.controller, options: plan.ask.map((o) => o + ' (' + kind + ' counters on ' + d.name + ')') }, id); return; }
     for (const c of plan.applied) markUsed(state, c);
-    changeCounters(state, { obj: id }, kind, plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), typeof t.memo.by === 'number' ? t.memo.by : undefined, typeof t.memo.source === 'string' ? t.memo.source : undefined);
+    changeCounters(state, { obj: id }, kind, Math.min(plan.n - (typeof t.memo.put === 'number' ? t.memo.put : 0), roomOn(state, lib, id, kind, typeof t.memo.total === 'number' ? t.memo.total : undefined)), typeof t.memo.by === 'number' ? t.memo.by : undefined, typeof t.memo.source === 'string' ? t.memo.source : undefined);
     return;
   }
   if (!isPlaying(state, seat)) return;
   if (t.name === 'replLife') {
     const n = typeof t.memo.n === 'number' ? t.memo.n : 0;
     if (lifeLocked(state, lib, seat, 'gain')) return;
-    const plan = amountPlan(lifeGainEffects(state, lib, seat), n, p);
+    const plan = lifeGainPlan(state, lib, seat, n, p);
     if (plan.ask) { again({ seat, options: plan.ask.map((o) => o + ' (' + n + ' life)') }, null); return; }
     for (const c of plan.applied) markUsed(state, c);
-    gained(state, seat, plan.n);
+    lifeDone(state, lib, seat, plan, typeof t.memo.times === 'number' ? t.memo.times : 1);
+    return;
+  }
+  if (t.name === 'replPlayer') {
+    const { kind, n, by, source } = t.memo;
+    if (typeof kind === 'string' && typeof n === 'number' && typeof by === 'number') countersToPlayer(state, lib, seat, kind, n, by, typeof source === 'string' ? source : undefined, p, (q) => { again(q, null); });
+    return;
+  }
+  if (t.name === 'replMill') {
+    if (typeof t.memo.n === 'number') milled(state, lib, seat, t.memo.n, p, (q) => { again(q, null); }, false);
     return;
   }
   if (t.name === 'replDraw') {
     const left = typeof t.memo.left === 'number' ? t.memo.left : 0;
     if (left <= 0) return;
     // (Not drawCount: the draw itself counts a "once each turn" effect as used.)
-    const first = drawPlan(drawEffects(state, lib, seat, usedOf(t)), p);
+    const cands = drawEffects(state, lib, seat, usedOf(t));
+    const first = drawPlan(cands, p, () => moreCardsBetter(state, lib, seat, cands));
     if (first.ask) { again({ seat, options: first.ask.map((o) => o + ' (a card you would draw)') }, null); return; }
     // Whether to untap instead was settled before the order was asked.
     draw(state, lib, seat, left, picks, true, 0, usedOf(t));

@@ -4,6 +4,8 @@ release/
 .superpowers/
 *.log
 .claude/worktrees/
+# Test logs, screenshots and other throwaway files: kept in the project, never committed.
+.scratch/
 # Wizards of the Coast's rules text: a local reference only, never committed.
 MagicCompRules*.txt
 # Card pictures for the playground: local only, never committed.
@@ -12,3 +14,4 @@ packages/client/playground-art/
 # Made by tools/bot-lines/generate.mjs; far too big for git.
 bot-lines*.txt
 !docs/bot-lines.example.txt
+*.tsbuildinfo

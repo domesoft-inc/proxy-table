@@ -41,6 +41,16 @@ describe('a card exiled with a permanent', () => {
   });
 });
 
+describe('a merged permanent', () => {
+  it('names the cards under it, and one that lies face down only as that', () => {
+    const top = obj('m', 'Copper Warden', { rules: objRules('Copper Warden'), under: [{ key: '0:dawn recruit', name: 'Dawn Recruit', face: 'front' }, null] });
+    const rules = new RulesController(fakeRulesLink(seatView({ battlefield: [top] })).link, { card: () => undefined });
+    const card = { iid: 'm', ref: null, owner: 0, tapped: false, faceDown: false, counters: {}, token: false, commander: false };
+    expect(rulesBadges(rules, card, 'battlefield').filter((b) => b.className.includes('r-merged')).map((b) => b.textContent)).toEqual(['+ Dawn Recruit, a face-down card']);
+    expect(rules.under('m')).toEqual([{ name: 'Dawn Recruit', gives: true }, { name: null, gives: false }]);
+  });
+});
+
 describe('the P/T badge on every creature', () => {
   it('is drawn also when the numbers are the printed ones', () => {
     const recruit = obj('a', 'Dawn Recruit', { rules: objRules('Dawn Recruit', { pt: [2, 2], basePt: [2, 2] }) });
@@ -88,5 +98,15 @@ describe('a battle', () => {
     expect(draft.clickObj('s')).toBe(true);
     draft.clickObj('a');
     expect(draft.attacks.get('a')).toEqual({ obj: 's' });
+  });
+});
+
+describe('a number too long for its badge', () => {
+  it('is said in full in the tooltip', () => {
+    const o = obj('k', 'Copper Warden', { rules: { ...objRules('Copper Warden'), pt: [123456, 234567], damage: 1234567 } as never });
+    const rules = new RulesController(fakeRulesLink(seatView({ battlefield: [o] })).link, { card: () => undefined });
+    const titles = rulesBadges(rules, { iid: 'k', ref: null, owner: 0, tapped: false, faceDown: false, counters: {}, token: false, commander: false }, 'battlefield').map((b) => b.title).join(' | ');
+    expect(titles).toContain('123456/234567');
+    expect(titles).toContain('1234567');
   });
 });

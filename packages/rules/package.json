@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./bot": "./src/bot/index.ts",
     "./bot/decks": "./src/bot/decks.ts",
+    "./booth": "./src/booth/index.ts",
     "./testing": "./src/testing/scenario.ts"
   },
   "dependencies": {

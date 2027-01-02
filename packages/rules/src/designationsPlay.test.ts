@@ -11,7 +11,8 @@ import type { GameState, Seat, Step } from './state.js';
 import { chars } from './characteristics.js';
 import { viewFor } from './view.js';
 import { aimAt, fight, playTable, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
-import { basic, expectInvariants, type CardSpec } from './testing/scenario.js';
+import { keywordAbility } from './ir.js';
+import { basic, expectInvariants, token, tokenDefOf, type CardSpec } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
 const vanilla = (name: string, pt = '2/2') => written(name, 'Creature \u{2014} Bear', '{1}{G}', '', { pt });
@@ -204,6 +205,19 @@ describe("ascend and the city's blessing (CR 702.131)", () => {
     fix(t2, 0, { op: 'move', obj: t2.sc.id('Test Summit Climber'), to: 'hand', pos: 'top', controller: null, tapped: false });
     expect(blessed(t2)).toStrictEqual([0]);
     ok(t2);
+  });
+
+  it('ascend that no card of the game has still counts: given by a fix, or written on a token by one', () => {
+    const table = () => playTable({ players: 3, battlefield: [[vanilla('Test Plain Climber', '1/1'), ...lands('Test Field', 9)], [], []], libraries: libs() });
+    const given = table();
+    given.d.pass(0); given.settle();
+    expect(blessed(given)).toStrictEqual([]);
+    fix(given, 0, { op: 'keyword', obj: given.sc.id('Test Plain Climber'), kw: 'ascend', grant: true, until: 'permanent' });
+    expect(blessed(given)).toStrictEqual([0]);
+    const made = table();
+    const def = tokenDefOf(token('Test Climbing Imp', 1, 1));
+    fix(made, 0, { op: 'token', def: { ...def, values: { ...def.values, abilities: [keywordAbility('ascend')] } }, controller: 0, n: 1, tapped: false });
+    expect(blessed(made)).toStrictEqual([0]);
   });
 
   it('a spell with ascend looks as it resolves', () => {
@@ -465,7 +479,7 @@ describe('state triggers (CR 603.8)', () => {
 describe('what is left unread on purpose', () => {
   it('"enchanted player" and "the monarch" where the engine does not know whom the words mean', () => {
     for (const [type, text] of [
-      ['Enchantment \u{2014} Aura', "Enchant player\nEnchanted player can't gain life."],
+      ['Enchantment \u{2014} Aura', "Enchant player\nEnchanted player gets +2/+2."],
       ['Sorcery', 'Enchanted player draws a card.'],
       ['Enchantment', 'The monarch has "Whenever you cast a spell, draw a card for each creature you control."'],
     ] as const) {

@@ -12,7 +12,7 @@ import * as F from '../store/sound/foley.js';
 import { h } from '../ui/dom.js';
 import { audioContext } from './context.js';
 import { registerVolumeRow } from './settingsSection.js';
-import { gainFor, getVolume } from './volumes.js';
+import { getVolume } from './volumes.js';
 
 const PREF = 'audio.buttons';
 /** How loud it sits under the other sounds, 0 to 1. */
@@ -50,7 +50,8 @@ export function buttonGain(): number {
   return own.muted || master.muted ? 0 : (master.level / 100) * (own.level / 100);
 }
 
-let take: [Float32Array, Float32Array] | null = null;
+/** Made at the first press and played again after that. */
+let made: { of: AudioContext; buffer: AudioBuffer } | null = null;
 let last = -Infinity;
 
 function thud(): void {
@@ -64,18 +65,19 @@ function thud(): void {
     if (!context) return;
     // A press is what lets a browser start audio.
     if (context.state !== 'running') void context.resume().catch(() => undefined);
-    if (!take) {
+    if (made?.of !== context) {
       const mix = new Mix();
       F.thud(mix, 0, 1, 95);
       F.wood(mix, 0, 240, 0.55);
       mix.reverb(0.3, 0.14);
-      take = mix.render();
+      const take = mix.render();
+      const buffer = context.createBuffer(2, take[0].length, RATE);
+      buffer.getChannelData(0).set(take[0]);
+      buffer.getChannelData(1).set(take[1]);
+      made = { of: context, buffer };
     }
-    const buffer = context.createBuffer(2, take[0].length, RATE);
-    buffer.getChannelData(0).set(take[0]);
-    buffer.getChannelData(1).set(take[1]);
     const source = context.createBufferSource();
-    source.buffer = buffer;
+    source.buffer = made.buffer;
     const out = context.createGain();
     // Squared, as the other sliders are, so it sounds even across its range.
     out.gain.value = LEVEL * gain * gain;

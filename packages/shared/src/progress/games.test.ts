@@ -47,6 +47,12 @@ describe('the casino games in a profile', () => {
     expect(p.rolls).toBe(990 + win);
     expect(p.casinoStats?.plinko).toEqual({ plays: 1, spent: 10, gained: win });
   });
+  it('stakes no winnings of Plinko balls that are still falling', () => {
+    const p = { ...freshProfile(), rolls: 30 };
+    expect(applyAction(p, { k: 'plinko', bet: 25, unseen: 10 }, 0, () => 0.25)).toMatchObject({ ok: false });
+    expect(p.rolls).toBe(30);
+    expect(applyAction(p, { k: 'plinko', bet: 25, unseen: 5 }, 0, () => 0.25).ok).toBe(true);
+  });
   it('makes a guess only once, and pays on cashing out', () => {
     const p = rich();
     applyAction(p, { k: 'hilodeal', bet: 100 }, 0, () => 0);

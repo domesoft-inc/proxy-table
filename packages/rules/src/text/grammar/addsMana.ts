@@ -2,8 +2,8 @@
 // the engine: the reader asks it to tell a mana ability, and the engine to tell its rider.
 import type { StepIR } from '../../ir.js';
 
-/** What is given to something else, or set up for later (CR 603.7), is another ability's doing. */
-export const notItsOwn = (k: string, v: unknown): boolean => k === 'abilities' || (typeof v === 'object' && v !== null && (v as { op?: string }).op === 'delayed');
+/** What is given to something else, or set up for later (CR 603.7, 603.12), is another ability's doing. */
+export const notItsOwn = (k: string, v: unknown): boolean => k === 'abilities' || k === 'whenYouDo' || (typeof v === 'object' && v !== null && (v as { op?: string }).op === 'delayed');
 
 /** Instructions that move cards to or from a library. */
 const OF_LIBRARY = /"op":"(?:draw|mill|search|impulse|surveil|shuffleInto|revealUntil|dig|discover|cascade|explore|hideaway|cloak|manifest\w*|connives?|collectTops|opponentSplits|temptingLands|threeOffers|threeGifts)"|"op":"wheel"(?![^{}]*"token":)|"op":"(?:move|putRest)"[^{}]*"to":"(?:library|bottom)|"act":"connives"/;

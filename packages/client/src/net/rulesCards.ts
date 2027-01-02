@@ -2,7 +2,7 @@
 // RulesCard): name, text, type line, cost, P/T, loyalty, layout and links, from the player's own
 // card database. No art and no printings. Back faces and the tokens a card makes go too, so the
 // engine can read them. Sent in chunks that each fit one message.
-import { RULES_LIMITS, type Card, type CardRef, type RulesCard } from '@proxytable/shared';
+import { RULES_LIMITS, tokenNames, type Card, type CardRef, type RulesCard } from '@proxytable/shared';
 import { flipTarget } from '../ui/viewModel.js';
 
 export interface CardSource {
@@ -65,14 +65,15 @@ export function namedCards(text: string, byName: ReadonlyMap<string, Card>): str
 
 /**
  * The tokens a text creates by name alone ("create a Lucky Coin token", "two Lucky Coin tokens") that
- * this database has: a card file may lack the link to its token.
+ * this database has: a card file may lack the link to its token. Where it has no such token, the card
+ * of that name says what the token is (CR 111.11).
  */
 export function namedTokens(text: string, byName: ReadonlyMap<string, Card>): Card[] {
   const out = new Set<Card>();
-  for (const m of text.matchAll(/\b(?:an?|one|two|three|four|five|X|that many)\s+((?:tapped\s+)?\p{Lu}[^.,;:"“”]{0,80}?)\s+tokens?\b/gu)) {
-    const name = (m[1] as string).replace(/^tapped\s+/, '').replace(/\s+/g, ' ');
+  for (const name of tokenNames(text)) {
     // A card of the same name that is no token does not stand in the way of the token.
-    const hit = [byName.get(name), byName.get(name + ' Token')].find((c) => c?.isToken);
+    const plain = byName.get(name);
+    const hit = [plain, byName.get(name + ' Token')].find((c) => c?.isToken) ?? plain;
     if (hit) out.add(hit);
   }
   return [...out].slice(0, MAX_RELATED);
@@ -124,6 +125,51 @@ export function deckCardData(deck: { cards: readonly CardRef[]; commanders: read
     if (named.length > 0) entry.named = named;
   }
   return { cards: [...out.values()].slice(0, RULES_LIMITS.maxCardsPerSeat), missing };
+}
+
+/** The data that goes with one card from outside the game: its own, its other face, and what says what the tokens it makes are. */
+export function outsideCardData(ref: CardRef, index: CardSource): RulesCard[] {
+  const [card, ...more] = deckCardData({ cards: [ref], commanders: [] }, index).cards;
+  if (!card) return [];
+  const back = more.find((c) => c.side === 'back' && c.name === card.transform);
+  // A card that is no token may say what a token created by its name alone is (CR 111.11).
+  const made = new Set([card, back].flatMap((c) => namedTokens(c?.text ?? '', index.byName)).map((c) => c.name));
+  // The room takes nothing else with it: another card this one names stays outside.
+  return [card, ...more.filter((c) => c === back || c.isToken || (c.side !== 'back' && made.has(c.name)))].slice(0, MAX_RELATED);
+}
+
+/** The size of a message as the server counts it: the bytes of its JSON in UTF-8. */
+const bytesOf = (x: unknown): number => new TextEncoder().encode(JSON.stringify(x)).length;
+
+/**
+ * The card entries of one rulesOutside message, for everything picked: each once, the cards themselves and
+ * their back faces first, then the data of their tokens (any back face before the rest) as far as the room's two limits allow (how many
+ * entries, and how large the message may be). rest: the message without them. null: the picked cards
+ * alone are too much for one message.
+ */
+export function outsideCards(picked: readonly (readonly RulesCard[])[], rest: object = {}): RulesCard[] | null {
+  const needed = new Map<string, RulesCard>();
+  const more = new Map<string, RulesCard>();
+  for (const [card] of picked) if (card && !needed.has(card.name)) needed.set(card.name, card);
+  for (const [card, ...others] of picked) for (const c of others) {
+    const into = c.side === 'back' && c.name === card?.transform ? needed : more;
+    if (!into.has(c.name)) into.set(c.name, c);
+  }
+  // (A comma goes with each: one too many at most.)
+  let bytes = bytesOf({ ...rest, cards: [] });
+  const out = [...needed.values()];
+  for (const c of out) bytes += bytesOf(c) + 1;
+  if (out.length > RULES_LIMITS.maxOutsideCards || bytes > RULES_LIMITS.maxOutsideBytes) return null;
+  const backsFirst = [...more.values()].sort((a, b) => Number(b.side === 'back') - Number(a.side === 'back'));
+  for (const c of backsFirst) {
+    if (needed.has(c.name)) continue;
+    const size = bytesOf(c) + 1;
+    if (out.length >= RULES_LIMITS.maxOutsideCards) break;
+    if (bytes + size > RULES_LIMITS.maxOutsideBytes) continue;
+    out.push(c);
+    bytes += size;
+  }
+  return out;
 }
 
 /** Splits card entries into groups whose JSON stays under `budget` bytes (one message each). */

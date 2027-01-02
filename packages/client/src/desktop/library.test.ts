@@ -17,6 +17,8 @@ describe('the card folder the player chose', () => {
     ['D:\\Cards', 'pics/CUSTOM/Alpha/Ash Wolf.png', 'D:\\Cards\\pics\\CUSTOM\\Alpha\\Ash Wolf.png'],
     ['D:\\Cards\\', 'cards.xml', 'D:\\Cards\\cards.xml'],
     ['D:\\Cards', '', 'D:\\Cards'],
+    ['D:\\', '', 'D:\\'],
+    ['D:\\', 'Harbor.cod', 'D:\\Harbor.cod'],
     ['/home/ann/cards', 'customsets/Alpha.xml', '/home/ann/cards/customsets/Alpha.xml'],
     ['/home/ann/cards/', '', '/home/ann/cards'],
   ])('%s + %j', (root, relative, full) => {

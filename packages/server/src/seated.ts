@@ -53,6 +53,10 @@ export function handleSeated(room: Room, peer: Peer & PlaymatPeer, msg: Message,
     }
     case 'ding':
       return room.ding(seat, msg.seat);
+    case 'piles':
+      return room.piles(seat, msg.fanned, msg.stacked);
+    case 'pingCard':
+      return room.pingCard(seat, msg.iid);
     case 'back':
       return room.backs.receive(seat, peer, msg);
     case 'playmat': {
@@ -64,6 +68,9 @@ export function handleSeated(room: Room, peer: Peer & PlaymatPeer, msg: Message,
       return room.takeReceipt(seat, msg);
     case 'myLevel':
       return room.setLevel(seat, msg.level);
+    case 'myEvil':
+      if (room.setEvil(seat, msg.score)) room.broadcast();
+      return;
     // Start is a vote too: the game begins when every seat has given one.
     case 'start':
       say(room.pressStart(seat));
@@ -71,8 +78,14 @@ export function handleSeated(room: Room, peer: Peer & PlaymatPeer, msg: Message,
     case 'ready':
       room.voteReady(seat, msg.on !== false);
       return room.broadcast();
+    case 'bookie':
+      say(room.tellBookie(seat, peer, msg));
+      return room.broadcast();
     case 'bot':
       say(room.commandBot(seat, msg));
+      return room.broadcast();
+    case 'booth':
+      say(room.commandBooth(seat, msg));
       return room.broadcast();
     case 'shareDeck': {
       const refused = room.shareRefusal(msg);

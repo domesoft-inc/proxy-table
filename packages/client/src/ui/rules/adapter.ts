@@ -3,12 +3,11 @@
 // Pure. The room's own `state` message brings the names, connections, settings and the log; the
 // SeatView brings everything about the game. Rules-only details (P/T, damage, the stack, prompts)
 // are read straight from the SeatView by the rules features.
-import type { Look, Print } from '@proxytable/shared';
+import type { Card, Look, Print } from '@proxytable/shared';
 import type { CardRef, CardView, Phase, PlayerSummary, PlayerView } from '@proxytable/shared';
 import { parsePT, parseTypeLine } from './basics.js';
 import type { ObjectRulesView, ObjectView, SeatView, Step, TokenPrint } from '@proxytable/rules';
 import type { CardIndex, IndexCard } from '../../data/cardIndex.js';
-import { flipRef } from '../viewModel.js';
 
 /** The manual table's phase for each step (CR 500.1): the turn bar and sounds read phases. */
 export const STEP_PHASE: Readonly<Record<Step, Phase>> = {
@@ -183,7 +182,7 @@ function sameStats(printed: string | undefined, made: string | null): boolean {
 }
 
 /** Whether a card-database entry is this very token: types, colours, power and toughness, abilities. */
-export function isSameToken(card: IndexCard, made: TokenPrint): boolean {
+export function isSameToken(card: Card, made: TokenPrint): boolean {
   const type = parseTypeLine(card.typeLine, card.mainType);
   if (!sameSet(type.types, made.types) || !sameSet(type.subtypes, made.subtypes) || !sameSet(type.supertypes, made.supertypes)) return false;
   if (!sameSet(card.colors, made.colors) || !sameStats(card.pt, made.pt)) return false;
@@ -312,10 +311,14 @@ export function adaptView(room: PlayerView, view: SeatView, opts: AdaptOptions =
       owedBottom: 0,
     };
   });
-  const looking = view.revealed.filter((o) => o.zone === 'library' && o.owner === viewer);
-  const shown = view.revealed.filter((o) => !looking.includes(o));
+  // The engine lists a library from the bottom up (its last card is the top one); every screen shows the top first.
+  const libraries = view.revealed.filter((o) => o.zone === 'library').reverse();
+  const looking = libraries.filter((o) => o.owner === viewer);
+  const shown = [...view.revealed.filter((o) => o.zone !== 'library'), ...libraries.filter((o) => o.owner !== viewer)];
+  const monarch = view.players.findIndex((p) => p.monarch);
   return {
     seat,
+    ...(monarch < 0 ? {} : { monarch }),
     started: true,
     turn: { activeSeat: view.turn.active, phase: STEP_PHASE[view.turn.step] ?? 'Main1', number: Math.max(1, view.turn.number) },
     players,
@@ -363,6 +366,12 @@ export function engineCard(r: ObjectRulesView): IndexCard {
   };
 }
 
+/** Whether a token is drawn as it was made, not from this entry of the database: another token of that name, or none. */
+export const drawnAsMade = (obj: ObjectView, found: Card | undefined): boolean => {
+  const made = obj.def?.made;
+  return obj.rules !== null && made !== undefined && !isCopy(obj) && !(found?.isToken && isSameToken(found, made));
+};
+
 /**
  * What a card on the table is drawn from: this database's entry, except for a token the database only
  * has another of by that name (a red Soldier where it knows a white one). Such a token is drawn as it was made.
@@ -372,7 +381,7 @@ export function faceOf(ui: { index: Pick<CardIndex, 'findCard'>; rules?: { objec
   const found = ui.index.findCard(card.ref);
   const obj = card.token ? ui.rules?.object(card.iid) : undefined;
   const made = obj?.def?.made;
-  if (!obj?.rules || !made || isCopy(obj) || (found?.isToken && isSameToken(found, made))) return found;
+  if (!obj?.rules || !made || !drawnAsMade(obj, found)) return found;
   return { ...engineCard(obj.rules), colors: [...made.colors], colorIdentity: [...made.colors] };
 }
 

@@ -13,5 +13,6 @@ describe('a shared receipt', () => {
     expect(isReceipt({ ...receipt, unlocks: ['casino'] })).toBe(true);
     expect(isReceipt({ ...receipt, unlocks: {} })).toBe(false);
     expect(isReceipt({ ...receipt, unlocks: ['other'] })).toBe(false);
+    expect([1200, 'many'].map((reached) => isReceipt({ ...receipt, reached }))).toEqual([true, false]);
   });
 });

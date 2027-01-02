@@ -38,7 +38,7 @@
 .r-status .r-waiting.me.nag { padding: 0 8px; border-radius: 10px; background: var(--pt-gold); color: #2a1f00; animation: r-nag 1.2s ease-in-out infinite; }
 @keyframes r-nag { 50% { opacity: 0.6; } }
 .r-what { font-weight: 400; }
-.r-pool { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; }
+.r-pool { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; font-weight: 700; }
 .r-result { font-weight: 800; color: var(--pt-ok); }
 .r-watch { color: var(--pt-text-dim); font-style: italic; }
 .r-notice { padding: 4px 9px; border-radius: var(--pt-radius-sm); background: var(--pt-surface); border: 1px solid var(--pt-warn); color: var(--pt-warn); font-size: var(--pt-fs-sm); }
@@ -144,6 +144,7 @@
 .r-tag { padding: 0 5px; border-radius: 3px; background: var(--pt-bg); font-size: 10px; font-weight: 600; line-height: 15px; color: var(--pt-text-dim); }
 .r-tag.kind { text-transform: uppercase; letter-spacing: 0.05em; }
 .r-tag.next { background: var(--pt-accent); color: var(--pt-accent-ink); }
+.r-tag.many { background: #40301a; color: var(--pt-gold); }
 .r-tag.warn { color: var(--pt-warn); }
 .r-tag.hand { background: #40301a; color: var(--pt-gold); }
 /* The rail folded away: the stack rides on top of the floating dock. */
@@ -182,7 +183,7 @@
 @keyframes r-candidate { 50% { box-shadow: 0 0 0 2px var(--pt-accent-2), 0 0 18px 6px rgb(70 203 224 / 80%); } }
 .card.r-selected { box-shadow: 0 0 0 3px var(--pt-gold), 0 0 14px 4px rgb(243 194 79 / 70%); animation: none; }
 /* While the game asks you to pick things on the table, what cannot be picked steps back. */
-.rules-game.r-picking .bf .card:not(.r-candidate, .r-selected, .r-aimable), .rules-game.r-picking .hand-cards .card:not(.r-candidate, .r-selected) { filter: brightness(0.5) saturate(0.6); }
+.rules-game.r-picking .bf .card:not(.r-candidate, .r-selected, .r-aimable, .r-incoming), .rules-game.r-picking .hand-cards .card:not(.r-candidate, .r-selected) { filter: brightness(0.5) saturate(0.6); }
 .card.r-aimable { box-shadow: 0 0 0 2px var(--pt-danger); cursor: crosshair; }
 .card.r-aimed { box-shadow: 0 0 0 3px var(--pt-danger), 0 0 14px 3px rgb(240 96 95 / 70%); }
 .card.r-auto { box-shadow: 0 0 0 2px var(--pt-accent-2); }
@@ -190,19 +191,26 @@
 .card.r-flash { animation: r-flash 0.8s ease-out 2; }
 @keyframes r-flash { 0% { filter: brightness(1.8); } 100% { filter: none; } }
 .card.r-attacking { outline: 2px solid var(--pt-danger); outline-offset: 1px; }
+/* While blockers are chosen: what attacks you stays lit, and its power and toughness are large, also on a small card. */
+.rules-game .bf .card.r-incoming .badge.r-pt { max-width: none; overflow: visible; padding: 0 5px; font-size: 17px; line-height: 21px; }
+.r-incoming-total strong { color: var(--pt-danger); }
 .card.r-blocking { outline: 2px solid var(--pt-accent-2); outline-offset: 1px; }
 .card.r-sick { filter: saturate(0.6); }
 .card.r-phased { opacity: 0.45; }
+/* One token that stands for many. */
+.badge.r-many { background: var(--pt-gold); color: #2a1f00; font-weight: 700; }
 .badge.r-attack { background: #7a2a24; }
 .badge.r-block { background: #24527a; }
 .badge.planned { border: 1px dashed #fff8; }
 .badge.r-auto { background: var(--pt-accent-2); color: #04222a; text-transform: uppercase; letter-spacing: 0.05em; }
 .badge.r-refund { background: var(--pt-surface-3); color: var(--pt-text); }
 .badge.r-pick { background: var(--pt-gold); color: #2a1f00; }
+.badge.r-mark { color: var(--muted); }
 .badge.r-sick { color: var(--muted); }
 .badge.r-colors { display: inline-flex; gap: 2px; padding: 1px 3px; }
 .badge.r-colors .pip { font-size: 10px; line-height: 1; }
 .fix-panel .check .pip { margin-right: 4px; }
+.badge.r-merged { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge.r-exiled-with { color: var(--muted); }
 .badge.r-check { color: var(--warn); }
 /* A permanent shown as the card it is a copy of for now. */
@@ -210,9 +218,9 @@
 .badge.r-loyalty, .badge.r-defense { font-weight: 700; }
 /* Opponents' cards are small: smaller labels, so the card still shows. */
 .bf.small .badge[class*='r-'] { font-size: 9px; line-height: 11px; padding: 0 2px; }
-.bf.small .badge.r-sick { display: none; }
+.bf.small .badge.r-sick, .bf.small .badge.r-mark { display: none; }
 /* The other face of the card under the pointer (F): over the ordinary enlarged copy. */
-.hover-preview.r-flip-preview { z-index: 91; }
+.hover-preview.r-flip-preview { z-index: 97; }
 
 /* ---- players ---- */
 .rules-game .me > .bf.empty > .others::after { content: 'Your battlefield: click a card in your hand to play it'; }
@@ -230,9 +238,11 @@
 .r-out { opacity: 0.55; }
 .r-flash.opp { animation: r-flash 0.8s ease-out 2; }
 .r-pstat { margin-left: 6px; font-size: 11px; color: var(--pt-gold); font-weight: 700; }
+.r-pstat.r-pool { padding: 0 7px; border: 1px solid var(--pt-gold); border-radius: 10px; font-size: var(--pt-fs-sm); line-height: 18px; color: var(--pt-text); cursor: help; }
 .r-pstat.out { color: var(--bad); }
 /* The monarch, the city's blessing, emblems: their words are in the tooltip. */
 .r-pstat.r-desig { cursor: help; }
+.r-pstat.r-desig.r-usable { padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; text-decoration: underline; }
 .seat-plate.compact > .r-aim-tag { order: 1; }
 .r-aim-tag { padding: 1px 8px; border: 1px solid var(--pt-danger); border-radius: 10px; color: #ffc9c9; font-size: var(--pt-fs-xs); font-weight: 700; white-space: nowrap; }
 .r-aim-tag.on { background: var(--pt-danger); color: #fff; }
@@ -305,6 +315,17 @@ li[data-conf='none'] > .r-conf { color: var(--bad); }
 .r-popup-actions { margin-top: 12px; }
 .r-prompt[data-enter] { animation: r-prompt-in 180ms ease-out; }
 @keyframes r-prompt-in { from { opacity: 0; scale: 0.94; } }
+/* Cards to choose from as pictures: the list scrolls, the question and its buttons stay in sight. */
+.r-prompt:has(.r-pick) { width: min(1040px, 94vw); max-height: 88vh; }
+.r-pick { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.r-pick-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px; }
+.r-pick-bar .r-pick-filter { width: min(320px, 100%); }
+.r-pick-all { display: inline-flex; align-items: center; gap: 6px; font-size: var(--pt-fs-sm); cursor: pointer; }
+.r-pick-grid { justify-content: center; max-height: 52vh; }
+.r-pick-card { position: relative; flex: none; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.r-pick-card.off { opacity: 0.45; }
+.rules-bar .r-pick-card[data-n]::before, .mirror-item .r-pick-card[data-n]::before { position: absolute; z-index: 2; top: -7px; left: -7px; margin: 0; background: #000d; color: #fff; opacity: 1; }
+.r-pick-note { position: absolute; z-index: 2; bottom: 4px; left: 4px; padding: 0 7px; border-radius: 999px; background: #000c; color: #fff; font-weight: 700; font-size: var(--pt-fs-sm); }
 .menu.center { top: 50%; left: 50%; transform: translate(-50%, -50%); min-width: min(380px, 92vw); max-width: 92vw; max-height: 80vh; overflow-y: auto; padding: 14px; text-align: center; }
 .menu.center .menu-header { font-size: 18px; padding: 4px 8px 12px; }
 .menu.center .menu-item { justify-content: center; min-height: 46px; font-size: 16px; text-align: center; }
@@ -325,15 +346,3 @@ li[data-conf='none'] > .r-conf { color: var(--bad); }
 .r-prompt .r-opt, .r-prompt .r-popup-actions .btn, .r-prompt .r-modes .r-chip, .menu.center .menu-item { transition: translate 0.12s, box-shadow 0.12s; }
 .r-prompt .r-opt:hover:not(:disabled), .r-prompt .r-popup-actions .btn:hover:not(:disabled), .r-prompt .r-modes .r-chip:hover, .menu.center .menu-item:hover:not(:disabled) { translate: 0 -2px; }
 :where(.r-prompt) .r-opt:hover:not(:disabled), :where(.r-prompt .r-popup-actions) .btn:hover:not(:disabled), :where(.r-prompt .r-modes) .r-chip:hover:not(:disabled), :where(.menu.center) .menu-item:hover:not(:disabled) { box-shadow: 0 6px 16px #0009, 0 0 14px color-mix(in srgb, var(--pt-gold) 40%, transparent); }
-
-/* Cards to choose among, as pictures, in the question itself (cardChoices.ts). */
-.r-prompt:has(.r-cards) { width: min(900px, 94vw); }
-.r-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; max-height: 38vh; overflow-y: auto; padding: 4px; }
-.r-card { display: flex; flex-direction: column; gap: 3px; padding: 4px; border: 2px solid transparent; border-radius: var(--pt-radius); background: none; color: inherit; font-size: var(--pt-fs-sm); line-height: 1.2; }
-.r-card[hidden] { display: none; }
-button.r-card { cursor: pointer; }
-button.r-card:hover { border-color: var(--pt-accent); }
-.r-card.on { border-color: var(--pt-gold); background: color-mix(in srgb, var(--pt-gold) 22%, transparent); }
-.r-card.off { opacity: 0.4; }
-.r-card .card-art { position: relative; width: 100%; aspect-ratio: 5 / 7; overflow: hidden; border-radius: 6px; }
-.r-cards-filter { align-self: center; width: min(360px, 100%); }

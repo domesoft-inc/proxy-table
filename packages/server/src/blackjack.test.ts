@@ -120,3 +120,19 @@ it('lets only the app that took a seat take it again, and tells it how its misse
   expect(join({ ...sit, key: 'his' }).at().last).toMatchObject({ round: 1 });
 });
 
+
+it('seats whoever opens the table at the same place in the hall with who is there', () => {
+  const hall = new BlackjackHall<number>({ setTimeout: () => 1, clearTimeout: () => {} }, seeded());
+  const sit = (name: string, station: number) => {
+    const got: BlackjackServerMsg[] = [];
+    const conn = { send: (m: BlackjackServerMsg) => void got.push(m) };
+    hall.handle(conn, { t: 'blackjack', a: 'open', station, name, key: 'k', playerId: `${name}-00000000` });
+    return () => got.filter((m) => m.t === 'blackjackTable').at(-1) as Extract<BlackjackServerMsg, { t: 'blackjackTable' }>;
+  };
+  const ann = sit('ann', 7);
+  const bo = sit('bo', 7);
+  const cy = sit('cy', 8);
+  expect(bo().id).toBe(ann().id);
+  expect(ann().players.map((p) => p?.name)).toEqual(expect.arrayContaining(['ann', 'bo']));
+  expect(cy().id).not.toBe(ann().id);
+});

@@ -31,6 +31,16 @@ describe('Escape closes floating panels, the top-most first', () => {
     expect(t.last()).toEqual({ t: 'closeLook' });
   });
 
+  it('Done and shuffle only shuffles, which ends the search: a close of its own would be logged as one without a shuffle', () => {
+    const t = mountTable();
+    t.happen(DEMO_SEAT, { t: 'look', n: 'all' });
+    t.sent.length = 0;
+    t.root.button('Done and shuffle').click();
+    expect(t.sent).toEqual([{ t: 'shuffle' }]);
+    t.happen(DEMO_SEAT, { t: 'shuffle' });
+    expect(t.panel('look-panel').hidden).toBe(true);
+  });
+
   it('does nothing when no panel is open, and leaves no key handler once the table is gone', () => {
     const t = mountTable();
     t.escape();
@@ -149,5 +159,29 @@ describe('the Mana panel import note', () => {
     await failImport(t);
     t.root.button('Export').click();
     expect(t.root.textContent).not.toContain('Import failed');
+  });
+});
+
+describe('the order of the look panel', () => {
+  const names = (t: ReturnType<typeof mountTable>, looked: number) => {
+    t.happen(DEMO_SEAT, { t: 'look', n: looked });
+    const { looking } = t.game.viewFor(DEMO_SEAT);
+    const byId = new Map(looking.map((c) => [c.iid, c.ref!.name]));
+    const shown = t.panel('look-panel').elements().flatMap((el) => byId.get(el.dataset.iid ?? '') ?? []);
+    return { shown, inDeck: looking.map((c) => c.ref!.name) };
+  };
+
+  it('a search of the whole library goes by name', () => {
+    const t = mountTable();
+    const { shown, inDeck } = names(t, t.me().libraryCount);
+    const sorted = [...inDeck].sort((a, b) => a.localeCompare(b));
+    expect(inDeck).not.toEqual(sorted);
+    expect(shown).toEqual(sorted);
+  });
+
+  it('cards looked at from the top stay in their order', () => {
+    const { shown, inDeck } = names(mountTable(), 5);
+    expect(inDeck).toHaveLength(5);
+    expect(shown).toEqual(inDeck);
   });
 });

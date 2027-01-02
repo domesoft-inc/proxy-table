@@ -5,6 +5,7 @@
 import { PHASES, type PlayerView } from '@proxytable/shared';
 import { askConfirm } from './confirm.js';
 import { h, setChildren, setText } from './dom.js';
+import { everyTurnTip, tableTurn } from './tableTurn.js';
 import type { Ui } from './uiTypes.js';
 import { nextPhase, PHASE_LABEL, playerName } from './viewModel.js';
 
@@ -84,7 +85,8 @@ export class TurnBar {
     // A watcher looking from a player's side has no turn and passes nobody's.
     const watched = this.ui().pov !== undefined;
     const mine = !watched && turn.activeSeat === view.seat;
-    setText(this.number, `Turn ${turn.number}`);
+    setText(this.number, `Turn ${tableTurn(turn.number, view.players.length)}`);
+    this.number.title = everyTurnTip(turn.number);
     setText(this.who, mine ? 'Your turn' : `${playerName(view, turn.activeSeat)}'s turn`);
     this.who.classList.toggle('me', mine);
     const at = PHASES.indexOf(turn.phase);

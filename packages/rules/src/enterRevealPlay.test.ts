@@ -1,6 +1,7 @@
 // "As this land enters, you may reveal a Dragon card from your hand. This land enters tapped unless
 // you revealed a Dragon card this way or you control a Dragon." (CR 614.1c, 614.12), from invented
 // card text: untapped with a Dragon on the battlefield, untapped for a card revealed, tapped otherwise.
+import { describe as logLine } from './log.js';
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import type { GameEvent } from './events.js';
@@ -41,7 +42,9 @@ describe('enters tapped unless a card is revealed or a permanent is controlled (
     expect(asked.body.k === 'chooseObjects' ? [asked.seat, asked.private, asked.body.from.length] : []).toStrictEqual([0, true, 1]);
     expect(t.sc.find('Wyrm Shrine')).toMatchObject({ zone: 'battlefield', status: { tapped: false } });
     expect(reveals(events)).toMatchObject([{ e: { to: 'all', objs: [t.sc.id('Test Whelp')] } }]);
-    expect(JSON.stringify(viewFor(t.sc.state, t.sc.lib, 1))).toContain('Test Whelp');
+    // The log names it; in the hand it is hidden again (CR 701.20a).
+    expect(reveals(events).map((e) => logLine(t.sc.state, t.sc.lib, e, ['A', 'B']))).toStrictEqual(['Revealed to everyone: Test Whelp.']);
+    expect(JSON.stringify(viewFor(t.sc.state, t.sc.lib, 1))).not.toContain('Test Whelp');
   });
 
   it('nothing revealed (the default): it is tapped, and nobody sees a card', () => {

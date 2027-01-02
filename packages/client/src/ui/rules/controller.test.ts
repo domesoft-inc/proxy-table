@@ -24,6 +24,18 @@ describe('the rules controller', () => {
     expect(fakeRules(seatView({ myActions: [] })).controller.primaryAction()).toBeNull();
   });
 
+  it('says so itself where the cards brought from outside are too much for one message, and sends nothing', () => {
+    const body = { k: 'outside', filter: {}, max: 40, from: [], text: 'Choose' };
+    const f = fakeRules(seatView({ myPrompt: prompt(body as never, { k: 'outside', defs: [], objs: [] }) }));
+    const big = { name: 'P', text: 'é'.repeat(4000), typeLine: '', mainType: '', manaCost: '', colors: [], colorIdentity: [], layout: 'normal', side: 'front' as const, isToken: false, related: [] };
+    const answer = (n: number): boolean => {
+      f.controller.draft!.brought = Array.from({ length: n }, (_, i) => ({ ref: { name: 'P' + i, set: '', num: '' }, cards: [{ ...big, name: 'P' + i }] }));
+      return f.controller.answer({ k: 'outside', defs: ['P0'], objs: [] });
+    };
+    expect([answer(40), f.sent.length, f.controller.notice]).toEqual([false, 0, 'The cards you chose have too much text to send at once. Choose fewer of them.']);
+    expect([answer(2), f.sent.length, f.controller.notice]).toEqual([true, 1, null]);
+  });
+
   it('shows a refusal and sends its fix with "Do it anyway"', () => {
     const f = fakeRules(seatView({ v: 4 }));
     const fix = { t: 'fix' as const, op: { op: 'move' as const, obj: 'h1', to: 'battlefield' as const, pos: 'top' as const, controller: 0, tapped: false } };
@@ -152,41 +164,17 @@ describe('the rules controller', () => {
     expect(sounds).toEqual([['attacked']]);
   });
 
-  it('passes until end of turn: sets the stop, then passes on the next view', async () => {
+  it('passes until end of turn with one setting, and sends no pass of its own on the view that follows', async () => {
     const view = seatView({ v: 7, players: [rulesPlayer(0, { stops: STOPS }), rulesPlayer(1)] });
     const f = fakeRules(view);
     f.controller.passUntil('endOfTurn');
     expect(f.sent).toEqual([{ t: 'rules', action: { t: 'setStops', stops: { ...STOPS, passUntil: { k: 'endOfTurn', turn: 3 } } }, v: 7 }]);
-    const until = { k: 'endOfTurn' as const, turn: 3 };
-    f.receive({ t: 'rulesView', view: { ...view, v: 8, players: [rulesPlayer(0, { stops: { ...STOPS, passUntil: until } }), rulesPlayer(1)] }, v: 8, undo: true });
-    await flush();
-    expect(f.sent.at(-1)).toEqual({ t: 'rules', action: { t: 'pass' }, v: 8 });
-  });
-
-  it('does not pass on a table another seat changed first: the follow-up waits for its own action to be accepted', async () => {
-    const view = seatView({ v: 7, players: [rulesPlayer(0, { stops: STOPS }), rulesPlayer(1)] });
-    const f = fakeRules(view);
-    f.controller.passUntil('endOfTurn');
-    // Another seat's action landed first: a newer table, without this player's setting on it.
-    const theirs = { ...view, v: 8, players: [rulesPlayer(0, { stops: STOPS }), rulesPlayer(1, { life: 31 })] };
-    f.receive({ t: 'rulesView', view: theirs, v: 8, undo: false });
+    // An opponent answered with a spell on the way: this view has the player's priority, and it is theirs to use.
+    const stops = { ...STOPS, passUntil: { k: 'endOfTurn' as const, turn: 3 } };
+    f.receive({ t: 'rulesView', view: { ...view, v: 8, players: [rulesPlayer(0, { stops, passStop: { k: 'spell', by: 1 } }), rulesPlayer(1)] }, v: 8, undo: true });
     await flush();
     expect(f.sent).toHaveLength(1);
-    // The setting was chosen on the table before, so the server refuses it; nothing is passed later either.
-    f.receive({ t: 'rulesRefused', reason: 'The table changed before that arrived. This is how it is now.', v: 8, stale: true, view: theirs });
-    f.receive({ t: 'rulesView', view: { ...theirs, v: 9 }, v: 9, undo: false });
-    await flush();
-    expect(f.sent).toHaveLength(1);
-  });
-
-  it('does not pass when the newer table already had the same setting, but the newest action on it is not this seat\'s', async () => {
-    const until = { k: 'endOfTurn' as const, turn: 3 };
-    const view = seatView({ v: 7, players: [rulesPlayer(0, { stops: { ...STOPS, passUntil: until } }), rulesPlayer(1)] });
-    const f = fakeRules(view);
-    f.controller.passUntil('endOfTurn');
-    f.receive({ t: 'rulesView', view: { ...view, v: 8 }, v: 8, undo: false });
-    await flush();
-    expect(f.sent).toHaveLength(1);
+    expect(f.controller.passStopped).toBe('Stopped: Bob cast a spell');
   });
 
   it('sends the next of several actions only on the view that answers the one before', async () => {

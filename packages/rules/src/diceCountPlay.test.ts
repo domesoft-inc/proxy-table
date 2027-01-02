@@ -54,6 +54,32 @@ suite('several dice at once', () => {
   it('is not read where nothing was rolled, or for words it does not know', () => {
     expect(readings(written('Test Odd One', 'Sorcery', '{1}', 'Create a Treasure token for each even result.'))).not.toContain('understood');
     expect(readings(written('Test Odd Two', 'Sorcery', '{1}', 'Roll a six-sided die. If you rolled 6 exactly two times, you win the game.'))).not.toContain('understood');
-    expect(readings(written('Test Odd Three', 'Enchantment', '{1}', 'Whenever you roll your third die each turn, draw a card.'))).not.toContain('understood');
+    expect(readings(written('Test Odd Three', 'Enchantment', '{1}', 'Whenever you roll your last die each turn, draw a card.'))).not.toContain('understood');
+  });
+});
+
+suite('"roll that many dice plus one and ignore the lowest roll" (CR 706.6)', () => {
+  const guide = (name: string): CardSpec => written(name, 'Creature \u{2014} Faerie', '{1}{U}', 'If you would roll one or more dice, instead roll that many dice plus one and ignore the lowest roll.', { pt: '1/3' });
+  const counting = written('Test Counter', 'Enchantment', '{1}', 'Whenever you roll one or more dice, you gain 1 life.');
+  const average = (guides: number): number => {
+    let sum = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const t = playTable({ seed, battlefield: [[roller, counting, ...Array.from({ length: guides }, (_x, i) => guide('Test Guide ' + i))], [guide('Test Rival')]] });
+      const shown = rolls(t.activate(0, 'Test Lucky Guest', 0));
+      // One roll is all that happened, however many dice fell.
+      expect([shown.length, t.life(0)]).toStrictEqual([1, 41]);
+      sum += shown[0] as number;
+    }
+    return sum / 60;
+  };
+  it('the best of two, of three with two such abilities; another player\'s does nothing', () => {
+    expect(readings(guide('Test Guide'))).toStrictEqual(['understood']);
+    const [none, one, two] = [average(0), average(1), average(2)] as [number, number, number];
+    // 3.5, 4.47 and 4.96 in the long run.
+    expect([none < 3.95, one > 4.05, two > one]).toStrictEqual([true, true, true]);
+  });
+  it('several dice: as many results as asked for', () => {
+    const t = playTable({ battlefield: [[cups, clue(1), clue(2), clue(3), guide('Test Guide')], []], libraries: [deck('A'), deck('B')] });
+    expect(rolls(t.activate(0, 'Test Cup Game', 0, say(true)))).toHaveLength(3);
   });
 });

@@ -4,8 +4,9 @@
 // priority (CR 117.1); manaAbility needs priority or an open pay prompt (CR 605.3a); cancel is
 // for the player who is casting (CR 734.1); answer is for the seat a waiting prompt names; fix,
 // concede and setStops are for anyone at any time.
+import type { DungeonName } from './dungeons.js';
 import type { Chosen } from './chosen.js';
-import type { KeywordId } from './ir.js';
+import type { HandMark, KeywordId } from './ir.js';
 import type { Answer } from './prompts.js';
 import type { CardKey, ManaType, ObjId, Seat, Step, StopPrefs, Target, TokenDef, ZoneName } from './state.js';
 
@@ -32,6 +33,8 @@ export type Action =
   | { t: 'fix'; op: FixOp }
   /** Leave the game (CR 104.3a, 800.4a). */
   | { t: 'concede' }
+  /** Repeat the loop offered in SeatView.loop (its id) this many times, if nobody wants to respond (CR 733.2, loops.ts). */
+  | { t: 'loop'; id: string; times: number }
   /** Replace the sender's stop and auto-pass preferences. */
   | { t: 'setStops'; stops: StopPrefs };
 
@@ -55,6 +58,12 @@ export type FixOp =
   | { op: 'counters'; on: Target; kind: string; delta: number }
   /** Set, change or (with nothing in it) clear what was chosen for a permanent as it entered ("choose a color", CR 614.12; chosen.ts). */
   | { op: 'choice'; obj: ObjId; chosen: Chosen }
+  /** Give a permanent a designation (solved, monstrous, ...) or take it away; nothing triggers. */
+  | { op: 'mark'; obj: ObjId; as: HandMark; on: boolean }
+  /** Say which creature a card in exile haunts (CR 702.55), or that it haunts none. */
+  | { op: 'haunt'; obj: ObjId; on: ObjId | null }
+  /** Say on which creature a card in exile is encoded (CR 702.99), or that it is on none. */
+  | { op: 'encode'; obj: ObjId; on: ObjId | null }
   /** Set the damage marked on a permanent. */
   | { op: 'damage'; obj: ObjId; set: number }
   /** Change power and toughness: add to them (layer 7c) or set them (layer 7b). */
@@ -65,8 +74,14 @@ export type FixOp =
   | { op: 'attach'; obj: ObjId; to: Target | null }
   /** Turn a two-faced permanent over (CR 701.27). */
   | { op: 'transform'; obj: ObjId }
+  /** Put a card or token on top of a permanent with the same owner, or underneath: they are one permanent (CR 731.2). */
+  | { op: 'merge'; obj: ObjId; onto: ObjId; over: boolean }
+  /** Take the cards from under a merged permanent and put them beside it, as permanents of their own. */
+  | { op: 'split'; obj: ObjId }
   /** One more of a token, for the same player: its copiable values (CR 707.2), so no counters and untapped. */
   | { op: 'duplicateToken'; obj: ObjId }
+  /** Takes n out of a stack of tokens shown as one (swarm.ts): the object then stands for n, and a new one for the others. */
+  | { op: 'separate'; obj: ObjId; n: number }
   | { op: 'removeFromCombat'; obj: ObjId }
   | { op: 'addAttacker'; obj: ObjId; target: Target }
   | { op: 'addBlocker'; obj: ObjId; blocking: ObjId }
@@ -92,10 +107,22 @@ export type FixOp =
   /** Jump to a step, optionally of another player's turn; clears the stack of nothing and skips nothing else. */
   | { op: 'setStep'; step: Step; active: Seat | null }
   | { op: 'setPriority'; seat: Seat | null }
+  /** Who has the initiative (CR 727), or nobody; nothing triggers. */
+  | { op: 'initiative'; seat: Seat | null }
+  /** The dungeon a player is in and the room of their venture marker, counted from 1 (CR 309); null: none. No room ability triggers. */
+  | { op: 'dungeon'; seat: Seat; name: DungeonName | null; room: number }
+  /** That a player has completed a dungeon, or has not (CR 309.7). */
+  | { op: 'dungeonDone'; seat: Seat; name: DungeonName; done: boolean }
+  /** A player's speed (CR 702.179), 0 to 4; 0 is having none. */
+  | { op: 'speed'; seat: Seat; set: number }
+  /** Day, night, or neither (CR 732). No rule is asked. */
+  | { op: 'dayNight'; is: 'day' | 'night' | null }
   /** Who the monarch is (CR 726): a player, or nobody. No rule is asked. */
   | { op: 'monarch'; seat: Seat | null }
   /** Give or take the city's blessing (CR 702.131). */
   | { op: 'blessing'; seat: Seat; has: boolean }
+  /** Give or take an enduring story (CR 702.195). */
+  | { op: 'story'; seat: Seat; has: boolean }
   /** Give a player an emblem with these words (CR 114); they are read as card text is. */
   | { op: 'emblem'; seat: Seat; text: string }
   /** Take an emblem away: it stops existing. */

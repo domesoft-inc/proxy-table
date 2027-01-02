@@ -4,7 +4,7 @@
 // as functions taking the game's state first; this class holds that state and routes each message.
 import type { AnyClientMsg, AnyServerMsg, GameSettings, PlayerView, Print, RoomMode, RulesServerMsg, ServerMsg } from '@proxytable/shared';
 import { LIMITS } from '@proxytable/shared';
-import { libraryHandlers } from './game/library.js';
+import { endEmptySearches, libraryHandlers } from './game/library.js';
 import { lobbyHandlers } from './game/lobby.js';
 import { moveHandlers } from './game/moves.js';
 import { disconnect, error, join, log, name, removeSeat, takeMessages, type JoinResult } from './game/seats.js';
@@ -37,9 +37,9 @@ export interface GameOptions {
 /** Messages a seat may send in the lobby as well as in the game. */
 type AnytimeMsg = 'chat' | 'die' | 'undo' | 'join' | 'deck' | 'start' | 'settings' | 'shareDeck';
 /** Answered by the transport (server.ts); one that reaches the game is an unknown message. */
-type TransportMsg = 'leave' | 'playmat' | 'back' | 'create' | 'rooms' | 'share' | 'point' | 'mirror' | 'pov' | 'ding' | 'bot' | 'ready' | 'whisper' | 'myLevel' | 'matchReceipt';
+type TransportMsg = 'leave' | 'playmat' | 'back' | 'create' | 'rooms' | 'share' | 'point' | 'mirror' | 'pov' | 'ding' | 'pingCard' | 'piles' | 'bot' | 'booth' | 'ready' | 'bookie' | 'whisper' | 'myLevel' | 'myEvil' | 'matchReceipt';
 /** Rules rooms only; routed to the room's RulesHost. */
-type RulesMsg = 'rulesCards' | 'rulesOverrides' | 'rules' | 'rulesActFor' | 'rulesWhy';
+type RulesMsg = 'rulesCards' | 'rulesOverrides' | 'rules' | 'rulesOutside' | 'rulesActFor' | 'rulesWhy';
 type InGameMsg = Exclude<AnyClientMsg['t'], AnytimeMsg | TransportMsg | RulesMsg>;
 
 // Every message type has a handler in one of these two tables, or the file does not compile.
@@ -73,7 +73,7 @@ const ANYTIME: Record<AnytimeMsg, Handler> = {
 };
 
 /** The manual protocol's server messages (protocol.ts ServerMsg). */
-const MANUAL_MESSAGES: Record<ServerMsg['t'], true> = { state: true, log: true, error: true, seat: true, cue: true, playmat: true, seatBack: true, roomList: true, room: true, gameResult: true, pov: true, cursors: true, mirror: true, sharedDeck: true, botResult: true, tableReceipts: true, whisper: true };
+const MANUAL_MESSAGES: Record<ServerMsg['t'], true> = { state: true, log: true, error: true, seat: true, cue: true, playmat: true, seatBack: true, roomList: true, room: true, gameResult: true, pov: true, cursors: true, mirror: true, sharedDeck: true, botResult: true, tableReceipts: true, whisper: true, clocks: true, piles: true, bookie: true, scouts: true, booth: true };
 
 /** Messages refused until the game has started. */
 const IN_GAME: Record<InGameMsg, Handler> = {
@@ -94,6 +94,7 @@ const IN_GAME: Record<InGameMsg, Handler> = {
   counter: moveHandlers.counter,
   token: moveHandlers.token,
   phase: turnHandlers.phase,
+  monarch: turnHandlers.monarch,
   attack: turnHandlers.attack,
   passTurn: turnHandlers.passTurn,
 };
@@ -171,9 +172,32 @@ export class Game {
     return this.g.rules?.verdict() ?? null;
   }
 
+  /** Whether every seat has sent a deck. */
+  get decksIn(): boolean {
+    return this.g.seats.every((_, seat) => !!this.g.table.players[seat]?.deck);
+  }
+
   /** A line for everyone's log that comes from the room rather than from a player's action. */
   note(line: string): void {
     log(this.g, line);
+  }
+
+  /** A card on the battlefield as everyone may name it; null when it is not there. */
+  boardName(iid: string): string | null {
+    if (!this.g.table.started) return null;
+    if (this.g.rules) return this.g.rules.boardName(iid);
+    for (const p of this.g.table.players) {
+      const card = p.zones.battlefield.find((c) => c.iid === iid);
+      if (card) return card.faceDown ? 'a face-down card' : card.ref.name;
+    }
+    return null;
+  }
+
+  /** The seats the game is waiting on right now: whose time is counting. */
+  onClock(): number[] {
+    if (!this.g.table.started) return [];
+    if (this.g.rules) return this.g.rules.onClock();
+    return this.g.table.turn ? [this.g.table.turn.activeSeat] : [];
   }
 
   /** The seat this key belongs to, or -1. */
@@ -239,7 +263,11 @@ export class Game {
     }
     if (Object.hasOwn(ANYTIME, t)) return ANYTIME[t as AnytimeMsg](this.g, seat, m);
     if (!this.g.table.started) throw new Refused('The game has not started yet.');
-    if (Object.hasOwn(IN_GAME, t)) return IN_GAME[t as InGameMsg](this.g, seat, m);
+    if (Object.hasOwn(IN_GAME, t)) {
+      const acted = IN_GAME[t as InGameMsg](this.g, seat, m);
+      endEmptySearches(this.g);
+      return acted;
+    }
     throw new Refused('Unknown message.');
   }
 
@@ -258,6 +286,9 @@ export class Game {
         return false;
       case 'rules':
         rules.act(seat, m);
+        return false;
+      case 'rulesOutside':
+        rules.outside(seat, m);
         return false;
       case 'rulesWhy':
         rules.why(seat, m);
@@ -306,6 +337,15 @@ export class Game {
     return this.g.rules?.waiting() ?? null;
   }
 
+  /** The next part of a loop the players agreed to repeat; false when none is being played. */
+  goOnWithLoop(): boolean {
+    return this.g.rules?.goOn() ?? false;
+  }
+
+  get playingLoop(): boolean {
+    return this.g.rules?.playing() ?? false;
+  }
+
   /** A rules timer fired for a seat at table version v. True when a default answer was applied. */
   rulesTimeout(seat: number, v: number, present: boolean): boolean {
     try {
@@ -330,9 +370,9 @@ export class Game {
     return this.g.rules?.isOut(seat) ?? false;
   }
 
-  /** A rules room's game that has a verdict, counted; null otherwise. */
-  count(): GameCount | null {
-    return this.g.rules?.count() ?? null;
+  /** A rules room's game that has a verdict, counted; null otherwise. `computers`: the seats of computer players. */
+  count(computers: readonly number[] = []): GameCount | null {
+    return this.g.rules?.count(computers) ?? null;
   }
 
   /** The room is closing: a rules room drops its card data, library and game. */

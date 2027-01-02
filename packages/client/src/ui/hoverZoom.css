@@ -1,8 +1,14 @@
 /* The enlarged copy of the card under the pointer: above the table and its panels, below menus. */
-.hover-preview { position: fixed; z-index: 90; pointer-events: none; filter: drop-shadow(0 12px 22px rgb(0 0 0 / 75%)); animation: pt-zoom-in 0.12s ease-out; }
+/* Above a question of the game (.r-prompt, 95): a library search shows its cards in one. */
+.hover-preview { position: fixed; z-index: 96; pointer-events: none; filter: drop-shadow(0 12px 22px rgb(0 0 0 / 75%)); animation: pt-zoom-in 0.12s ease-out; }
 .hover-preview.still { animation: none; }
 @keyframes pt-zoom-in { from { opacity: 0; scale: 0.94; } }
 .hover-card { display: block; border-radius: 4.5%/3.2%; box-shadow: 0 0 0 1px #000c; }
+/* What the permanent is now, over the corner where the card prints its power and toughness. */
+.hover-now { position: absolute; right: 3%; bottom: 2%; max-width: 94%; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 4px; }
+.hover-now .badge { padding: 0 9px; font-size: 16px; line-height: 24px; }
+.hover-now .badge.r-pt { padding: 0 11px; font-size: 26px; line-height: 34px; font-weight: 800; background: var(--pt-gold); color: #2a1f00; box-shadow: 0 0 0 1px #0009, 0 2px 6px #000a; }
+.hover-now .badge.r-damage { background: var(--pt-danger); color: #fff; }
 /* The card written out, at a size to read. */
 .hover-preview .text-face { font-size: clamp(10px, 5.4cqw, 19px); line-height: 1.24; }
 .hover-zoom-row { display: flex; align-items: center; gap: 8px; }

@@ -1,6 +1,6 @@
 // The dock: what the one big button says and sends for every kind of question and every state of
 // priority, the step pips with their stops, whom the game waits for, and the smaller buttons.
-import type { Action, Answer, Prompt } from '@proxytable/rules';
+import type { Action, Answer, PassStop, Prompt } from '@proxytable/rules';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FakeElement } from '../../testing/fakeDom.js';
 import { fakeRules, mountRulesView, obj, prompt, roomOf, rulesPlayer, seatView } from '../../testing/rulesKit.js';
@@ -209,15 +209,36 @@ describe('the smaller buttons', () => {
   const view = (extra = {}) => seatView({ players: [rulesPlayer(0, { stops: STOPS }), rulesPlayer(1)], ...extra });
   const action = (t: ReturnType<typeof open>, i = -1): Action | undefined => (t.sent.at(i) as { action?: Action } | undefined)?.action;
 
-  it('"Pass to end of turn" sets the stop and then passes on the view that follows', async () => {
+  it('"Pass to end of turn" waits at a spell and says why and what comes after it', () => {
     const t = open(view());
     t.root.button('Pass to end of turn').click();
     expect(action(t)).toEqual({ t: 'setStops', stops: { ...STOPS, passUntil: { k: 'endOfTurn', turn: 3 } } });
-    // The view that answers it shows the setting taken.
-    const taken = [rulesPlayer(0, { stops: { ...STOPS, passUntil: { k: 'endOfTurn' as const, turn: 3 } } }), rulesPlayer(1)];
-    t.arrive({ t: 'rulesView', view: view({ v: 6, players: taken }), v: 6, undo: true });
-    await Promise.resolve();
-    expect(t.sent.at(-1)).toEqual({ t: 'rules', action: { t: 'pass' }, v: 6 });
+    const stops = { ...STOPS, passUntil: { k: 'endOfTurn' as const, turn: 3 } };
+    const notice = () => t.dock().find('the notice', (el) => el.classList.contains('r-notice'));
+    t.arrive({ t: 'rulesView', view: view({ v: 6, players: [rulesPlayer(0, { stops }), rulesPlayer(1)], myActions: [] }), v: 6 });
+    expect(notice().hidden).toBe(true);
+    expect(t.root.button('Passing to end of turn: stop').hidden).toBe(false);
+    t.arrive({ t: 'rulesView', view: view({ v: 7, players: [rulesPlayer(0, { stops, passStop: { k: 'spell', by: 1 } }), rulesPlayer(1)] }), v: 7 });
+    expect(notice().hidden).toBe(false);
+    expect(notice().textContent).toBe('Stopped: Bob cast a spell');
+    expect(t.root.button('Then passing to end of turn: stop').hidden).toBe(false);
+    expect(t.primary().textContent).toContain('Pass');
+  });
+
+  it.each<[PassStop, string]>([
+    [{ k: 'copy', by: 1 }, 'Stopped: Bob copied a spell'],
+    [{ k: 'ability', by: 1 }, 'Stopped: Bob activated an ability'],
+    [{ k: 'trigger', by: 1 }, 'Stopped: an ability of Bob triggered'],
+    [{ k: 'mine' }, 'Stopped: an ability of yours triggered'],
+    [{ k: 'attack', by: 1 }, 'Stopped: Bob is attacking you'],
+    [{ k: 'question' }, 'Stopped: the game needs an answer from you'],
+    [{ k: 'myTurn' }, 'Stopped: your turn has begun'],
+    [{ k: 'moved' }, 'Stopped: the step was changed by hand'],
+  ])('says why the passing stopped: %j', (passStop, text) => {
+    const t = open(seatView({ players: [rulesPlayer(0, { stops: STOPS, passStop }), rulesPlayer(1)] }));
+    expect(t.dock().find('the notice', (el) => el.classList.contains('r-notice')).textContent).toBe(text);
+    // It is over: the buttons are back.
+    expect(t.root.button('Pass to end of turn').hidden).toBe(false);
   });
 
   it('"Pass until something happens" becomes "stop" while the game passes for the player', () => {
