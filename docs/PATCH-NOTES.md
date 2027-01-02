@@ -19,6 +19,7 @@ The app shows these to players after an update. Add a note with one command, not
 ### Fixed
 
 - **Planeswalker conditions:** In rules games, a planeswalker's "Activate only if" now has to be true before the ability can be used.
+- **Creatures with no abilities:** Cards that ask for a creature with no abilities, or count them, now see the abilities other cards give or take away.
 
 ## 0.1.27
 
@@ -41,7 +42,7 @@ The app shows these to players after an update. Add a note with one command, not
 - **Uncounterable spells:** A spell that can't be countered only under a condition is now read, and the game follows it.
 - **Face-down cards and Undo:** You can't undo an action that let somebody look at a hidden card, such as taking a face-down creature.
 - **Order of damage effects:** When damage is both redirected and doubled, the affected player now chooses which happens first.
-- **Rare card wordings:** Over sixty rare wordings and rulings now play as the card says, such as melee, secret votes and "target creature with no abilities".
+- **Rare card wordings:** About sixty rare wordings and rulings now play as the card says, such as melee, secret votes and copies as they enter.
 
 ## 0.1.26
 
