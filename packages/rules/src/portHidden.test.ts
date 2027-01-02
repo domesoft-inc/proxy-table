@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { describe as logLine } from './log.js';
 import type { Seat } from './state.js';
+import { difference } from './testing/harness.js';
 import { aimAt, both, fight, plains as filler, playTable, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
@@ -44,15 +45,6 @@ const decline: Chooser = both(say(false), nothing);
 /** Yes, and then the fewest cards. */
 const agree: Chooser = both(say(true), nothing);
 
-/** Where two lists of messages first differ, in a few words, or null when they are the same to the last byte. */
-function difference(a: readonly string[], b: readonly string[]): string | null {
-  const n = a.length === b.length && a.every((x, i) => x === b[i]) ? -1 : Math.max(0, a.findIndex((x, i) => x !== b[i]));
-  if (n < 0) return null;
-  const [x, y] = [a[n] ?? '(nothing more)', b[n] ?? '(nothing more)'];
-  let at = 0;
-  while (at < x.length && x[at] === y[at]) at += 1;
-  return 'message ' + n + ': ' + x.slice(Math.max(0, at - 40), at + 80) + ' | ' + y.slice(Math.max(0, at - 40), at + 80);
-}
 /** The same is heard for each number of cards that fit, and the names of the cards are in none of it. */
 function sameFor(counts: readonly number[], run: (k: number) => { t: PlayTable; heard: string[] }): PlayTable[] {
   const all = counts.map(run);

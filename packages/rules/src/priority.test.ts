@@ -6,18 +6,13 @@ import { dataSpan } from './ir.js';
 import { givePriority, pass } from './priority.js';
 import type { GameState, PendingTrigger, Seat } from './state.js';
 import { defaultStops, task, yieldKey } from './state.js';
-import { driver, everyoneStopsEverywhere } from './testing/harness.js';
+import { bareTable as table, markLost as out } from './testing/harness.js';
 import { basic, creature, instant, placed, scenario, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
 
 /** An instant the engine fully understands and that does nothing: it resolves by itself. */
 const blank = (name: string): CardSpec =>
   instant(name, '{U}', { abilities: [{ kind: 'spell', conf: 'understood', span: dataSpan('Nothing happens.'), effect: { steps: [] } }] });
 
-function table(opts: ScenarioOptions = {}, stopAll = true) {
-  const sc = scenario(opts);
-  if (stopAll) everyoneStopsEverywhere(sc.state);
-  return { sc, d: driver(sc) };
-}
 type T = ReturnType<typeof table>;
 
 /** Mana of every colour floating for every seat, so that a cast is paid by the proposed plan. */
@@ -28,9 +23,6 @@ function cast(t: T, seat: Seat, name: string): void {
   if (t.sc.state.pending?.prompts[0]?.body.k === 'pay') t.d.answerDefault(seat);
 }
 
-const out = (state: GameState, seat: Seat): void => {
-  Object.assign(state.players[seat] as object, { status: 'lost', lossReason: 'life' });
-};
 const kinds = (events: readonly GameEvent[], k: string): GameEvent[] => events.filter((ev) => ev.e.k === k);
 /** A trigger that waits to go on the stack, fully understood and doing nothing: it resolves by itself. */
 const trigger = (id: string, controller: Seat, text = 'A test trigger.'): PendingTrigger => ({

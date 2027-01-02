@@ -1,15 +1,8 @@
 // The decks the computer player builds, from an invented library.
 import type { Card } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
+import { dice } from '../testing/harness.js';
 import { brew, type Brew } from './brew.js';
-
-function dice(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a * 1664525 + 1013904223) >>> 0;
-    return a / 2 ** 32;
-  };
-}
 
 const make = (name: string, typeLine: string, cmc: number, color: string, more: Partial<Card> = {}): Card =>
   ({

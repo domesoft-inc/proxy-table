@@ -1,13 +1,12 @@
 // Resolving and removing stack objects (CR 405, 608, 701.6), driven through engine.apply with every module real.
 import { describe, expect, it } from 'vitest';
 import * as engine from './engine.js';
-import type { GameEvent } from './events.js';
 import type { AbilityIR, Confidence, TargetReq } from './ir.js';
 import { dataSpan, keywordAbility } from './ir.js';
 import { removeFromStack, resolveTop } from './stack.js';
 import type { GameState, ObjId, Seat } from './state.js';
 import { getObject, isSummoningSick, makeMoveRequest, stackTop, task } from './state.js';
-import { driver, everyoneStopsEverywhere } from './testing/harness.js';
+import { driver, everyoneStopsEverywhere, passAround } from './testing/harness.js';
 import { eventsOf as kinds } from './testing/play.js';
 import { artifact, creature, instant, scenario, sorcery, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
 import * as zones from './zones.js';
@@ -38,13 +37,6 @@ function table(opts: ScenarioOptions = {}) {
 }
 type T = ReturnType<typeof table>;
 
-/** Everybody passes once, in priority order; returns the events of the last pass. */
-function passAround(t: T): GameEvent[] {
-  let events: GameEvent[] = [];
-  const n = t.sc.state.players.filter((p) => p.status === 'playing').length;
-  for (let i = 0; i < n; i++) events = t.d.pass(t.sc.state.turn.priority as Seat).events;
-  return events;
-}
 /** Pays with the proposed plan when the cost is being asked for. */
 const pay = (t: T): void => {
   const prompt = t.sc.state.pending?.prompts[0];

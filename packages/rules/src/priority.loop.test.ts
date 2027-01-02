@@ -8,10 +8,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SbaModule, TriggersModule } from './contracts.js';
 import * as engine from './engine.js';
 import { advance, HASH_AFTER_ROUNDS, LOOP_TEXT, MAX_ROUNDS } from './priority.js';
-import type { GameState, Seat } from './state.js';
-import { driver, everyoneStopsEverywhere } from './testing/harness.js';
+import { bareTable as table, markLost as out } from './testing/harness.js';
 import { eventsOf as kinds } from './testing/play.js';
-import { creature, expectInvariants, scenario, type ScenarioOptions } from './testing/scenario.js';
+import { creature, expectInvariants } from './testing/scenario.js';
 import { createStackAbility } from './zones.js';
 
 const hooks = vi.hoisted(() => ({
@@ -32,16 +31,6 @@ beforeEach(() => {
   hooks.putTriggers = null;
   hooks.sba = null;
 });
-
-function table(opts: ScenarioOptions = {}, stopAll = true) {
-  const sc = scenario(opts);
-  if (stopAll) everyoneStopsEverywhere(sc.state);
-  return { sc, d: driver(sc) };
-}
-
-const out = (state: GameState, seat: Seat): void => {
-  Object.assign(state.players[seat] as object, { status: 'lost', lossReason: 'life' });
-};
 
 describe('the loop guard (CR 104.4b, 733.4; docs 2.1)', () => {
   const endless = (): void => {

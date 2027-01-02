@@ -17,6 +17,8 @@ import { isAnswerShape } from '../prompts.js';
 import { newId, newObjId } from '../rng.js';
 import type { GameState, ObjId, Seat, StackData, StopPrefs } from '../state.js';
 import { defaultStops, getObject, halfCast, invariants, makeObject, makeStackData, stamp, STEPS, zoneList } from '../state.js';
+import type { Scenario, ScenarioOptions } from './scenario.js';
+import { scenario } from './scenario.js';
 
 export interface Table { state: GameState; lib: CardLibrary }
 export type Applied = Extract<ApplyResult, { ok: true }>;
@@ -178,4 +180,43 @@ export function setPT(state: GameState, id: ObjId, power: number, toughness: num
     controller: getObject(state, id).controller, affected: { locked: [id] }, modify: { k: 'setPT', power, toughness }, cda: false,
     duration: 'permanent', createdTurn: state.turn.number, origin: 'resolved',
   });
+}
+
+/** A scenario and its driver, with no mana floating; every seat stops everywhere unless told not to. */
+export function bareTable(opts: ScenarioOptions = {}, stopAll = true): { sc: Scenario; d: ReturnType<typeof driver> } {
+  const sc = scenario(opts);
+  if (stopAll) everyoneStopsEverywhere(sc.state);
+  return { sc, d: driver(sc) };
+}
+
+/** Everybody passes once, in priority order; returns the events of the last pass. */
+export function passAround(t: ReturnType<typeof bareTable>): GameEvent[] {
+  let events: GameEvent[] = [];
+  const n = t.sc.state.players.filter((p) => p.status === 'playing').length;
+  for (let i = 0; i < n; i++) events = t.d.pass(t.sc.state.turn.priority as Seat).events;
+  return events;
+}
+
+/** A player has lost, without anything of it being carried out. */
+export const markLost = (state: GameState, seat: Seat): void => {
+  Object.assign(state.players[seat] as object, { status: 'lost', lossReason: 'life' });
+};
+
+/** Where two lists of messages first differ, in a few words, or null when they are the same to the last byte. */
+export function difference(a: readonly string[], b: readonly string[]): string | null {
+  const n = a.length === b.length && a.every((x, i) => x === b[i]) ? -1 : Math.max(0, a.findIndex((x, i) => x !== b[i]));
+  if (n < 0) return null;
+  const [x, y] = [a[n] ?? '(nothing more)', b[n] ?? '(nothing more)'];
+  let at = 0;
+  while (at < x.length && x[at] === y[at]) at += 1;
+  return 'message ' + n + ': ' + x.slice(Math.max(0, at - 40), at + 80) + ' | ' + y.slice(Math.max(0, at - 40), at + 80);
+}
+
+/** A small seeded [0, 1) source. */
+export function dice(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a * 1664525 + 1013904223) >>> 0;
+    return a / 2 ** 32;
+  };
 }

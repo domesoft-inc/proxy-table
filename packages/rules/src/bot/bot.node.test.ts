@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { SeatView } from '../contracts.js';
 import { apply, defaultAnswer, waitingOn } from '../engine.js';
 import { dataSpan } from '../ir.js';
+import { dice } from '../testing/harness.js';
 import { basic, commander, creature, expectInvariants, scenario, sorcery, type CardSpec, type Scenario } from '../testing/scenario.js';
 import type { Table } from '../testing/harness.js';
 import { newTable } from '../testing/table.js';
@@ -14,15 +15,6 @@ import { BOT_LEVELS, decide, LINES, newMemory, newTalk, notDoneRemark, refused, 
 
 /** The slow games, a table of four among them, are for the long run (RULES_PROPERTY_RUNS=30, as each night). */
 const LONG = Number(process.env.RULES_PROPERTY_RUNS ?? '') > 0;
-
-/** A small seeded [0, 1) source. */
-function dice(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a * 1664525 + 1013904223) >>> 0;
-    return a / 2 ** 32;
-  };
-}
 
 const deck = (tag: string): CardSpec[] => [
   commander(tag + ' Elder', '{1}{G}', 3, 3),

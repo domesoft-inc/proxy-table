@@ -6,13 +6,12 @@ import { chars } from './characteristics.js';
 import { hashState } from './clone.js';
 import * as engine from './engine.js';
 import type { Action } from './actions.js';
-import type { GameEvent } from './events.js';
 import type { AbilityIR, ObjectFilter, StepIR, TargetReq } from './ir.js';
 import { dataSpan, keywordAbility } from './ir.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameState, Seat, Target } from './state.js';
 import { getObject, makeMoveRequest, stackTop } from './state.js';
-import { costOf, driver, everyoneStopsEverywhere } from './testing/harness.js';
+import { costOf, driver, everyoneStopsEverywhere, passAround } from './testing/harness.js';
 import { eventsOf as kinds } from './testing/play.js';
 import {
   artifact, basic, commander, creature, instant, land, placed, planeswalker, scenario, sorcery, type CardSpec, type Scenario, type ScenarioOptions,
@@ -75,12 +74,6 @@ const refuseAnswer = (t: T, seat: Seat, a: Answer) => t.d.refuse(seat, { t: 'ans
 const expectLegalDefault = (t: T): void => {
   for (const p of t.sc.state.pending?.prompts ?? []) expect(validateAnswer(t.sc.state, t.sc.lib, p, p.default), p.body.k + ' default').toBeNull();
 };
-function passAround(t: T): GameEvent[] {
-  let events: GameEvent[] = [];
-  const n = t.sc.state.players.filter((p) => p.status === 'playing').length;
-  for (let i = 0; i < n; i++) events = t.d.pass(t.sc.state.turn.priority as Seat).events;
-  return events;
-}
 
 describe('when a spell may be cast (CR 117.1a, 307.1, 702.8a, 903.8)', () => {
   type Case = [string, ScenarioOptions, Seat, (sc: Scenario) => Action, string | null];
