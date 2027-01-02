@@ -1663,23 +1663,45 @@ function attackedWords(toks: Token[]): Token[] {
 }
 
 /** Reads one ability's text (no reminder text) into IR bodies. Never throws. */
-function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: ParseCtx): { bodies: AbilityBody[]; why?: string; loose?: boolean } | null {
+type ReadLine = { bodies: AbilityBody[]; why?: string; loose?: boolean };
+
+/** One ability for each of several events with the same effect (CR 603.2): every text has to read as one triggered ability, or none of them counts. */
+function eachEvent(texts: readonly string[], modes: readonly string[], f: FaceCtx, c: ParseCtx): ReadLine | null {
+  const each = texts.map((text) => readAbility(text, modes, f, c));
+  const bodies = each.flatMap((r) => (r?.bodies.length === 1 && r.bodies[0]?.kind === 'triggered' ? r.bodies : []));
+  return bodies.length === texts.length ? { bodies, loose: each.some((r) => r?.loose === true) } : null;
+}
+
+/** Words that say only where an ability works (CR 113.6b), and are no condition to check: the line is read without them, and what it gives works there. */
+type WorksIn = { said: RegExp; kinds: readonly AbilityBody['kind'][]; there: { zone: 'command' | 'graveyard' | 'exile'; alsoIn?: ['battlefield'] }; /** One ability, whose event may still be open at its end. */ one?: true };
+const WORKS_IN_COMMAND: readonly WorksIn[] = [
+  // "At the beginning of your upkeep, if ~ is in the command zone, ...": there alone.
+  { said: /(?<=^(?:when|whenever|at) [^.]*?,) if ~ is in the command zone,/i, kinds: ['triggered'], there: { zone: 'command' } },
+  // "As long as ~ is in the command zone or on the battlefield, ..." and the same words as the condition of a trigger (CR 113.6, ir.worksIn).
+  { said: /^as long as ~ is in the command zone or on the battlefield, |(?<=^(?:when|whenever|at) [^.]*?,) if ~ is in the command zone or on the battlefield,/i, kinds: ['static', 'triggered'], there: { zone: 'command', alsoIn: ['battlefield'] } },
+];
+const WORKS_WHILE: readonly WorksIn[] = [
+  // "Whenever a creature you control dies while this card is in your graveyard".
+  { said: /(?<=^whenever [^,.]+?) while (?:~|this card) is in your graveyard(?=,)/i, kinds: ['triggered'], there: { zone: 'graveyard' }, one: true },
+  // "Whenever a time counter is removed from this card while it's exiled" (CR 702.62).
+  { said: /(?<=^when(?:ever)? (?:you remove a time counter from|a time counter is removed from|the last time counter is removed from) ~) while it's exiled(?=,)/i, kinds: ['triggered'], there: { zone: 'exile' }, one: true },
+];
+/** The line read so, null where it then does not read as such an ability; undefined when it has none of these words. */
+function readWhere(text: string, list: readonly WorksIn[], modes: readonly string[], f: FaceCtx, c: ParseCtx): ReadLine | null | undefined {
+  for (const { said, kinds, there, one } of list) {
+    const m = said.exec(text);
+    if (!m) continue;
+    const r = readAbility(text.slice(0, m.index) + text.slice(m.index + m[0].length), modes, f, c);
+    if (!r || (one ? r.bodies.length !== 1 : r.loose || r.bodies.length === 0) || !r.bodies.every((b) => kinds.includes(b.kind) && !('zone' in b && b.zone !== undefined))) return null;
+    return { ...r, bodies: r.bodies.map((b) => ({ ...b, ...there }) as AbilityBody) };
+  }
+  return undefined;
+}
+
+function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: ParseCtx): ReadLine | null {
   const text = reworded(written, ABILITY_WORDS);
-  // "As long as ~ is in the command zone or on the battlefield, ..." and the same words as the
-  // condition of a trigger: where the ability works (CR 113.6, ir.worksIn), not a condition to check.
-  // "At the beginning of your upkeep, if ~ is in the command zone, ...": there alone (CR 113.6b).
-  const commandOnly = /(?<=^(?:when|whenever|at) [^.]*?,) if ~ is in the command zone,/i.exec(text);
-  if (commandOnly) {
-    const r = readAbility(text.slice(0, commandOnly.index) + text.slice(commandOnly.index + commandOnly[0].length), modes, f, c);
-    if (!r || r.loose || r.bodies.length === 0 || !r.bodies.every((b) => b.kind === 'triggered' && b.zone === undefined)) return null;
-    return { ...r, bodies: r.bodies.map((b) => ({ ...b, zone: 'command' }) as AbilityBody) };
-  }
-  const fromCommand = /^as long as ~ is in the command zone or on the battlefield, |(?<=^(?:when|whenever|at) [^.]*?,) if ~ is in the command zone or on the battlefield,/i.exec(text);
-  if (fromCommand) {
-    const r = readAbility(text.slice(0, fromCommand.index) + text.slice(fromCommand.index + fromCommand[0].length), modes, f, c);
-    if (!r || r.loose || r.bodies.length === 0 || !r.bodies.every((b) => (b.kind === 'static' || b.kind === 'triggered') && b.zone === undefined)) return null;
-    return { ...r, bodies: r.bodies.map((b) => ({ ...b, zone: 'command', alsoIn: ['battlefield'] }) as AbilityBody) };
-  }
+  const inCommand = readWhere(text, WORKS_IN_COMMAND, modes, f, c);
+  if (inCommand !== undefined) return inCommand;
   const toks = attackedWords(lex(text));
   if (toks.length === 0) return null;
   // "Choose a Background" (CR 702.124k): a rule of deck construction, with nothing to do during play.
@@ -1699,10 +1721,7 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   // two abilities with the same effect (CR 603.2).
   // "When ~ enters or the creature it haunts dies" (CR 702.55): from the battlefield, and from exile.
   const haunts = /^when ~ enters or the creature it haunts dies(,.*)$/is.exec(text);
-  if (haunts) {
-    const [a, b] = ['When ~ enters', 'When the creature ~ haunts dies'].map((head) => readAbility(head + (haunts[1] as string), modes, f, c));
-    return a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered' ? { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true } : null;
-  }
+  if (haunts) return eachEvent(['When ~ enters', 'When the creature ~ haunts dies'].map((head) => head + (haunts[1] as string)), modes, f, c);
   // "A creature with deathtouch blocks or becomes blocked by ~, destroy that creature": the same as ~ blocking or becoming
   // blocked by it, told from the other side (CR 509.3b, 509.3d).
   const facing = /^whenever (an? [^,.~]+?) blocks or becomes blocked by ~(?=,)/i.exec(text);
@@ -1713,9 +1732,8 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (two) {
     // "Equipped creature blocks or becomes blocked by a creature": it blocks that creature, or becomes blocked by it.
     const by = two[2] === 'blocks' && two[3] === 'becomes blocked' && /^ by /.test(two[4] as string) && !/ ~$/.test(two[1] as string);
-    const a = readAbility((two[1] as string).trim() + ' ' + two[2] + (by ? (two[4] as string).slice(3) : two[4]), modes, f, c);
-    const b = readAbility((two[1] as string).trim() + ' ' + two[3] + two[4], modes, f, c);
-    if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered') return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
+    const both = eachEvent([(two[1] as string).trim() + ' ' + two[2] + (by ? (two[4] as string).slice(3) : two[4]), (two[1] as string).trim() + ' ' + two[3] + two[4]], modes, f, c);
+    if (both) return both;
   }
   // "Whenever another creature dies, or a creature card is put into a graveyard from anywhere other than the battlefield, or a
   // creature card leaves your graveyard", "whenever ~ attacks, blocks, or becomes the target of a spell": one ability for each
@@ -1723,18 +1741,10 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   const three = /\bthis ability\b|only once each turn/i.test(text) ? null
     : /^(when(?:ever)?) ((?:an?|another|you|~) [^,.]+), or ((?:an?|another|you|~) [^,.]+), or ((?:an?|another|you|~) [^,.]+)(,.*)$/is.exec(text)
       ?? /^(when(?:ever)? (?:~|equipped creature|enchanted creature|an? [a-z -]+? you control)) (enters|attacks|blocks|dies|becomes blocked), (attacks|blocks|dies|becomes blocked), or (attacks|blocks|dies|becomes blocked|becomes the target of a spell(?: or ability)?|is put into exile from the battlefield)(,.*)$/is.exec(text);
-  if (three) {
-    const each = [three[2], three[3], three[4]].map((event) => readAbility(three[1] + ' ' + event + three[5], modes, f, c));
-    const bodies = each.flatMap((r) => (r && r.bodies.length === 1 && r.bodies[0]?.kind === 'triggered' ? r.bodies : []));
-    return bodies.length === 3 ? { bodies, loose: each.some((r) => r?.loose === true) } : null;
-  }
+  if (three) return eachEvent([three[2], three[3], three[4]].map((event) => three[1] + ' ' + event + three[5]), modes, f, c);
   // "When you cast or cycle ~" (CR 601.2, 702.29c): two abilities, one from the stack and one from where the card went.
   const orCycle = /^when you cast or cycle ~(,.*)$/is.exec(text);
-  if (orCycle) {
-    const both = ['When you cast ~', 'When you cycle ~'].map((e) => readAbility(e + (orCycle[1] as string), modes, f, c));
-    const bodies = both.flatMap((r) => (r && r.bodies.length === 1 && r.bodies[0]?.kind === 'triggered' ? r.bodies : []));
-    return bodies.length === 2 ? { bodies, loose: both.some((r) => r?.loose === true) } : null;
-  }
+  if (orCycle) return eachEvent(['When you cast ~', 'When you cycle ~'].map((event) => event + (orCycle[1] as string)), modes, f, c);
   // "As long as this card is in your graveyard, each Human creature you control enters with ...": how others enter, from there (CR 113.6b, 614.12).
   const yardEnters = /^as long as (?:~|this card) is in your graveyard, (?=[^.]* enters? with )/i.exec(text);
   if (yardEnters) {
@@ -1742,31 +1752,17 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
     if (r && b?.kind === 'replacement' && b.rep.event === 'enter' && b.rep.apply.k === 'entersWithCounters' && !b.rep.optional && typeof b.rep.match.what === 'object') return { ...r, bodies: [{ ...b, inYard: true }] };
   }
-  // "Whenever a creature you control dies while this card is in your graveyard": where the ability works (CR 113.6b).
-  const fromYard = /^(whenever [^,.]+?) while (?:~|this card) is in your graveyard(?=,)/i.exec(text);
-  if (fromYard) {
-    const r = readAbility((fromYard[1] as string) + text.slice(fromYard[0].length), modes, f, c);
-    const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
-    return r && b?.kind === 'triggered' && b.zone === undefined ? { ...r, bodies: [{ ...b, zone: 'graveyard' }] } : null;
-  }
-  // "Whenever a time counter is removed from this card while it's exiled" (CR 702.62).
-  const inExile = /^(when(?:ever)? (?:you remove a time counter from|a time counter is removed from|the last time counter is removed from) ~) while it's exiled(?=,)/i.exec(text);
-  if (inExile) {
-    const r = readAbility((inExile[1] as string) + text.slice(inExile[0].length), modes, f, c);
-    const b = r && r.bodies.length === 1 ? r.bodies[0] : undefined;
-    return r && b?.kind === 'triggered' && b.zone === undefined ? { ...r, bodies: [{ ...b, zone: 'exile' }] } : null;
-  }
+  const elsewhereToo = readWhere(text, WORKS_WHILE, modes, f, c);
+  if (elsewhereToo !== undefined) return elsewhereToo;
   // "When ~ enters and whenever you cast a noncreature spell, ...", "At the beginning of your upkeep and
   // whenever ...": two abilities with one effect (CR 603.2). Not where the effect counts what "this
   // ability" did: that is one count for both events.
   const joined = /\bthis ability\b|only once each turn/i.test(text) ? null : /^((?:when(?:ever)?|at the beginning of) [^,.]+?) and ((?:whenever|when|at the beginning of) [^,.]+?)(,.*)$/is.exec(text);
   if (joined) {
-    const a = readAbility((joined[1] as string) + joined[3], modes, f, c);
     // "When ~ enters and when you sacrifice it": the card itself.
     const second = /^when(?:ever)? ~ /i.test(joined[1] as string) ? (joined[2] as string).replace(/\bit\b/g, '~') : (joined[2] as string);
-    const b = !/^when(?:ever)? ~ /i.test(joined[1] as string) && /\b(?:it|they|them)\b/.test(second) ? null : readAbility(cap(second) + joined[3], modes, f, c);
-    if (a && b && a.bodies.length === 1 && b.bodies.length === 1 && a.bodies[0]?.kind === 'triggered' && b.bodies[0]?.kind === 'triggered'
-      && a.bodies[0].limit === undefined && b.bodies[0].limit === undefined) return { bodies: [a.bodies[0], b.bodies[0]], loose: a.loose === true || b.loose === true };
+    const both = !/^when(?:ever)? ~ /i.test(joined[1] as string) && /\b(?:it|they|them)\b/.test(second) ? null : eachEvent([(joined[1] as string) + joined[3], cap(second) + joined[3]], modes, f, c);
+    if (both?.bodies.every((b) => b.kind === 'triggered' && b.limit === undefined)) return both;
   }
   // "Whenever ~ attacks for the first time each turn, ...": the event, and the ability triggers only
   // once each turn (CR 603.2h). Only for an event about the card itself, which as a new object
