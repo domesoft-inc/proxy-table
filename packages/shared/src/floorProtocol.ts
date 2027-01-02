@@ -6,6 +6,8 @@ export interface FloorWalker {
   /** Given by the server, good for as long as they are there. */
   id: number;
   name: string;
+  /** Which figure is theirs, by a number that stays with their profile. Absent from an older client: then it goes by the name. */
+  look?: number;
   x: number;
   z: number;
   /** Which way they look, in radians: 0 is away from the door, growing to the left. */
@@ -27,7 +29,7 @@ export interface FloorShow {
 export const FLOOR_LOOK_MAX = 14_000;
 
 export type FloorClientMsg =
-  | { t: 'floor'; a: 'enter'; name: string; x: number; z: number; yaw: number }
+  | { t: 'floor'; a: 'enter'; name: string; look?: number; x: number; z: number; yaw: number }
   | { t: 'floor'; a: 'at'; x: number; z: number; yaw: number; game?: string | null }
   /** What your machine shows now; null when you leave it. */
   | { t: 'floor'; a: 'show'; show: FloorShow | null }

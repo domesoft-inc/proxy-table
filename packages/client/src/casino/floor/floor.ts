@@ -8,13 +8,14 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import '../casino.css';
 import './floor.css';
-import { onProfile, profile } from '../../progress/profile.js';
+import { myPlayerId, onProfile, profile } from '../../progress/profile.js';
 import { button, make } from '../../progress/ui.js';
 import { toggleFullScreen } from '../../ui/fullScreen.js';
 import { motionLevel } from '../../ui/motion.js';
 import { isSettingsOpen, openSettings } from '../../ui/settingsDialog.js';
 import { BOARD, recordOf, type Choice } from '../games.js';
 import { n } from '../room.js';
+import { numberOf } from './human/look.js';
 import { joinFloor } from './link.js';
 import { Peek } from './peek.js';
 import { clear, Crowd } from './people.js';
@@ -52,6 +53,12 @@ function myName(): string {
   } catch {
     return 'Guest';
   }
+}
+
+/** Your figure's number. It goes by the id of the profile, which is made once and never changes, and does not tell what that id is. */
+function myLook(): number | undefined {
+  const id = myPlayerId();
+  return id === undefined ? undefined : numberOf(id);
 }
 
 /** `list` opens the games as a list instead. */
@@ -122,7 +129,7 @@ export function openFloor(root: HTMLElement, onClose: () => void, list: () => vo
   };
   const shows = new Shows(watching);
   const tvs = STATIONS.filter((s) => s.kind === 'tv').map((place) => ({ place, set: world.stands.get(place)!.stand as Tv }));
-  const link = joinFloor(myName(), () => you, crowd, shows, () => count(), (at, msg) => {
+  const link = joinFloor(myName(), myLook(), () => you, crowd, shows, () => count(), (at, msg) => {
     if (seated && STATIONS[at] === seated.station) seated.game.heard?.(msg);
   }, (video, which) => tvs[which]?.set.hear(video));
   tvs.forEach(({ set }, which) => set.hang(page, canvas, (video, on) => link.tv(which, video, on)));

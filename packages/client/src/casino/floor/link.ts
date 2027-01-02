@@ -25,7 +25,8 @@ export interface FloorLink {
   close(): void;
 }
 
-export function joinFloor(name: string, where: () => Spot, crowd: Crowd, shows: Shows, changed: () => void, spun: (station: number, msg: { ms?: number; at?: number }) => void, video: (it: FloorVideo | null, which: number) => void): FloorLink {
+/** `look` is the number of your own figure, where you have one. */
+export function joinFloor(name: string, look: number | undefined, where: () => Spot, crowd: Crowd, shows: Shows, changed: () => void, spun: (station: number, msg: { ms?: number; at?: number }) => void, video: (it: FloorVideo | null, which: number) => void): FloorLink {
   let socket: WebSocket | null = null;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
@@ -51,7 +52,7 @@ export function joinFloor(name: string, where: () => Spot, crowd: Crowd, shows: 
     const ws = new WebSocket(url, versionProtocol());
     socket = ws;
     let refused = false;
-    ws.onopen = () => say({ t: 'floor', a: 'enter', name, ...spot(where()) });
+    ws.onopen = () => say({ t: 'floor', a: 'enter', name, ...(look === undefined ? {} : { look }), ...spot(where()) });
     ws.onmessage = (event) => {
       if (ws !== socket || typeof event.data !== 'string') return;
       let msg: FloorServerMsg | { t: 'error' };

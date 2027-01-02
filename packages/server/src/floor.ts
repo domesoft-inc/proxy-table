@@ -75,7 +75,8 @@ export class FloorHall {
         conn.send({ t: 'floorError', text: 'The casino is full.' });
         return true;
       }
-      const walker: FloorWalker = { id: ++this.made, name, x, z, yaw, game: null };
+      const look = typeof m.look === 'number' && Number.isInteger(m.look) && m.look >= 0 && m.look < 2 ** 32 ? { look: m.look } : {};
+      const walker: FloorWalker = { id: ++this.made, name, ...look, x, z, yaw, game: null };
       conn.send({ t: 'floorIn', you: walker.id, walkers: [...this.walkers.values()] });
       for (const [other, show] of this.shows) conn.send({ t: 'floorShow', id: this.walkers.get(other)!.id, show });
       for (const at of this.videos.keys()) this.tellVideo(conn, at);

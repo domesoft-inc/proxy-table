@@ -12,6 +12,10 @@ The app shows these to players after an update. Add a note with one command, not
 
 ## Next version
 
+### New
+
+- **Player models:** The player models have been updated.
+
 ### Better
 
 - **Library in the log:** At the free table the log says when a library is rearranged, and when a search ends without a shuffle. It never names a card.

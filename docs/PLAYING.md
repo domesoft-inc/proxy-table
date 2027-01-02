@@ -404,7 +404,7 @@ already past it, drops a **Casino Chip** on your receipt, and from then on **Cas
 - Everything is in one big room: the tables stand round the fountain, with the card tables to the left and the board
   games to the right, and the slots, races, arcade games and TVs line the walls. A sign hangs over every table.
 - Friends who are in the casino on the same game server walk around with you, with their names over their heads
-  and the game they are playing. How someone looks goes by their name, so a friend looks the same each time. With no server you have the place to yourself.
+  and the game they are playing. How someone looks belongs to their profile and cannot be changed, so a friend looks the same each time, whatever name they use. With no server you have the place to yourself.
 - You play right there, at the machine or table itself, so anyone who walks up behind you sees your game as
   you play it. A machine for one can only be watched while somebody is on it; play the same game from the
   **Games list** in the menu meanwhile.

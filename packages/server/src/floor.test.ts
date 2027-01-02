@@ -29,6 +29,18 @@ describe('the casino floor', () => {
     expect(ann!.got.at(-1)).toEqual({ t: 'floorOut', id: 2 });
   });
 
+  it('passes on whose figure is whose, for as long as they are there, and nothing that is no number', () => {
+    const { people: [ann, bo, cy] } = floorWith('Ann', 'Bo', 'Cy');
+    ann!.say({ a: 'enter', name: 'Ann', look: 4_000_000_000, x: 0, z: 14, yaw: 0 });
+    bo!.say({ a: 'enter', name: 'Bo', look: 'x', x: 0, z: 14, yaw: 0 });
+    expect(bo!.got[0]).toMatchObject({ walkers: [{ name: 'Ann', look: 4_000_000_000 }] });
+    expect((ann!.got.at(-1) as { walker: object }).walker).not.toHaveProperty('look');
+    ann!.say({ a: 'at', look: 5, x: 1, z: 1, yaw: 0, game: null });
+    expect(bo!.got.at(-1)).toMatchObject({ t: 'floorAt', walker: { look: 4_000_000_000 } });
+    cy!.say({ a: 'enter', name: 'Cy', look: -1, x: 0, z: 14, yaw: 0 });
+    expect((bo!.got.at(-1) as { walker: object }).walker).not.toHaveProperty('look');
+  });
+
   it('turns away what is not a message of its own', () => {
     const { people: [ann] } = floorWith('Ann');
     expect(ann!.say({ a: 'at', x: 0, z: 0, yaw: 0 })).toBe(false);
