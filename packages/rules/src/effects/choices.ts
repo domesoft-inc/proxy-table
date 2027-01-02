@@ -15,7 +15,7 @@ import type { EffectIR, ObjectFilter, PlayerRef, Quantity, StepIR, TotalStat } f
 import { matchBody, matchesObjectFilter } from '../layers.js';
 import type { Answer } from '../prompts.js';
 import { VILLAINOUS_TITLE } from '../promptTitles.js';
-import { cantBeMadeToSacrifice, countersForbidden, lifeLocked, rulesInForce } from '../playerRules.js';
+import { cantBeMadeToSacrifice, counterStays, countersForbidden, lifeLocked, rulesInForce } from '../playerRules.js';
 import type { CardType, ObjId, Seat } from '../state.js';
 import { seatWord } from '../turnOrder.js';
 import { apnapOrder, findObject, getObject, opponentsOf, playerOf, howMany, MAX_BATTLEFIELD, tally, zoneList } from '../state.js';
@@ -556,6 +556,10 @@ export function choiceAmong(run: Run, step: Extract<StepIR, { op: 'chooses' }>, 
     const force = rulesInForce(state, lib);
     return from.filter((id) => !countersForbidden(state, lib, { obj: id }, next.kind, force));
   }
+  // "Remove a counter from a creature you control": not one whose counters can't be removed (CR 608.2d, 101.2).
+  if (next?.op === 'takeCounters' && next.from.t === 'it') {
+    return from.filter((id) => Object.entries(findObject(state, id)?.counters ?? {}).some(([kind, n]) => n > 0 && (next.kind === undefined || next.kind === kind) && !counterStays(state, lib, id, kind)));
+  }
   // "Return target Aura card from your graveyard to the battlefield attached to a creature you control": only one it can enchant (CR 303.4i, 608.2d).
   if (next?.op === 'move' && next.to === 'battlefield' && next.attachTo?.t === 'it' && next.what.t !== 'it') {
     const auras = objectsOf(run, next.what).filter((id) => chars(state, lib, id).subtypes.includes('Aura'));
@@ -590,9 +594,12 @@ function fittingChoice(run: Run, step: Extract<StepIR, { op: 'chooses' }>, seat:
     : allChars(state, lib, hand ? 'hand' : 'battlefield')
       .filter((d) => (hand ? d.owner === seat && matchBody(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)) : d.controller === seat && matchesObjectFilter(state, { ...step.filter, controller: 'any' }, d, seat, run.self, filterEnv(run)))).map((d) => d.id);
   if (step.among && step.orYard) return [...from, ...players(run, 'thatPlayer').flatMap((p) => allChars(state, lib, 'graveyard').filter((d) => d.owner === p && (step.orYard === 'any' || matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run)))).map((d) => d.id))];
-  if (!hand || !step.orYard) return from;
+  if (!hand || (!step.orYard && !step.orBoard)) return from;
+  // "A permanent you control or a card from your hand or graveyard": what they control besides.
+  const board = step.orBoard ? allChars(state, lib, 'battlefield').filter((d) => d.controller === seat).map((d) => d.id) : [];
+  if (!step.orYard) return [...from, ...board];
   // "from your hand or graveyard": their graveyard besides.
-  return [...from, ...allChars(state, lib, 'graveyard').filter((d) => d.owner === seat && matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)];
+  return [...board, ...from, ...allChars(state, lib, 'graveyard').filter((d) => d.owner === seat && matchBody(state, { ...said, controller: 'any' }, d, seat, run.self, filterEnv(run))).map((d) => d.id)];
 }
 
 /**
@@ -654,7 +661,7 @@ export function playerChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>
   if (taken.length > 0) from = from.filter((id) => !taken.includes(id));
   // One out of a swarm is one permanent chosen (swarm.ts); the part of it nobody is asked about is held in the memo.
   let lot = answers ? (scr.lot ?? []).filter((id) => from.includes(id)) : [];
-  if (!answers && zone === 'battlefield' && !step.differentNames && from.some((id) => howMany(getObject(state, id)) > 1)) {
+  if (!answers && (zone === 'battlefield' || step.orBoard) && !step.differentNames && from.some((id) => howMany(getObject(state, id)) > 1)) {
     const divide = (): void => {
       if (step.upTo) loosenShared(state, [from], shownOf(n));
       else if (!step.random) lot = readyToChoose(state, from, n);
@@ -802,7 +809,10 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
   const size = (ids: readonly ObjId[]): number => tally(ids.map((id) => getObject(state, id)));
   // "A card from each graveyard": of a graveyard, the cards that lie there (CR 404.2).
   const yard = step.filter.zone === 'graveyard';
-  const theirs = (seat: Seat, f: ObjectFilter): Derived[] => allChars(state, lib, yard ? 'graveyard' : 'battlefield')
+  const among = step.among === true;
+  // "For each opponent, choose a land card that player owns exiled this way": out of the cards just exiled.
+  const theirs = (seat: Seat, f: ObjectFilter): Derived[] => among ? memo.them.filter((id) => findObject(state, id) !== undefined).map((id) => chars(state, lib, id))
+    .filter((d) => d.owner === seat && matchBody(state, { ...f, controller: 'any' }, d, seat, run.self, filterEnv(run))) : allChars(state, lib, yard ? 'graveyard' : 'battlefield')
     .filter((d) => (yard ? d.owner : d.controller) === seat && matchesObjectFilter(state, { ...f, controller: 'any' }, d, seat, run.self, filterEnv(run)));
   const options = (seat: Seat): ObjId[] => { const all = theirs(seat, step.filter); return ofGreatest(all, step.greatest, step.greatestOf ? theirs(seat, step.greatestOf) : all).map((d) => d.id); };
   // "Any number of creatures they control with total power 4 or less" (CR 608.2d): each player's own total.
@@ -836,8 +846,8 @@ function groupChooses(run: Run, step: Extract<StepIR, { op: 'chooses' }>, n: num
     // Nothing to decide: nothing fits, or everything that fits must be chosen (CR 609.3).
     if (n <= 0 || all.length === 0 || (!step.upTo && size(all) <= n)) { picked.push(n <= 0 ? [] : all); continue; }
     let lot: ObjId[] = [];
-    if (step.upTo && !yard) loosenShared(state, [all], shownOf(n));
-    else if (!yard && !step.random) lot = readyToChoose(state, all, n);
+    if (step.upTo && !yard && !among) loosenShared(state, [all], shownOf(n));
+    else if (!yard && !among && !step.random) lot = readyToChoose(state, all, n);
     const from = options(seat).filter((id) => !lot.includes(id));
     const asked = n - size(lot);
     if (step.random) {

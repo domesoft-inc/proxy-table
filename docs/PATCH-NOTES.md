@@ -12,6 +12,17 @@ The app shows these to players after an update. Add a note with one command, not
 
 ## Next version
 
+### Better
+
+- **More cards play themselves:** Fourteen more cards work in rules games, such as ones that swap life totals or give each opponent a different creature.
+- **Music sooner, on less memory:** Songs and sounds get ready in about half the time, and the home screen needs much less memory for its music.
+
+### Fixed
+
+- **Planeswalker conditions:** In rules games, a planeswalker's "Activate only if" now has to be true before the ability can be used.
+
+## 0.1.27
+
 ### New
 
 - **Win streaks on show:** The waiting room and the Bookie Zone show how many games in a row each player has won.
@@ -20,7 +31,6 @@ The app shows these to players after an update. Add a note with one command, not
 
 - **Casino skill games:** A round now costs what Bronze pays: 30 Pizza Rolls, or 60 for a race. After a Platinum chest, that game gives no other for 6 hours.
 - **Library in the log:** At the free table the log says when a library is rearranged, and when a search ends without a shuffle. It never names a card.
-- **Music sooner, on less memory:** Songs and sounds get ready in about half the time, and the home screen needs much less memory for its music.
 - **Fair pay for endless combos:** Each thing you do counts only up to a limit towards XP and Pizza Rolls, so a billion tokens wins the game but not a fortune.
 - **Coming through unharmed:** Its bonus XP needs four rounds. Never taking combat damage now pays 1,000 XP, and only if somebody attacked you.
 - **Betting limits:** A bet pays up to 100 times its stake. One wild game no longer throws off the odds on a player.
