@@ -143,6 +143,7 @@ The app is for one friend group of about ten people: prefer simple and correctab
 | `mulligan.ts` | Declarations in turn order, simultaneous mulligans, free first mulligan in multiplayer, London bottom | 103.5, 103.5c |
 | `fix.ts` | Manual corrections, applied through `zones.ts` so triggers still see them | 734 spirit |
 | `view.ts` | Per-seat projection: the engine's only exit for information | — |
+| `learned.ts` | Whether an action let somebody know a hidden card, which makes it final | 401.5, 402.3, 708.5 |
 | `log.ts` | Events to public log lines, using the same naming rules as `game/cards.ts` `label()`. A permanent, spell or ability is said with whose it is ("Ann's X", "an ability of Ann's X") when another seat has something of that name where everyone can see it and the sentence does not already name who acts; cards in hands and libraries never change the wording | — |
 | `ir.ts` | Ability IR types (§3.1) | 113 |
 | `text/`: `normalize.ts`, `split.ts`, `lexer.ts`, `grammar/*.ts`, `templates/*.ts`, `compile.ts`, `explain.ts`, `coverage.ts`, `gaps.ts` | The text compiler (§3) | 113, 207.2, 702 |
@@ -408,7 +409,7 @@ apply(state: GameState, lib: CardLibrary, seat: Seat, a: Action, v: number):
    - anyone, for `fix`, `concede` and `setStops` (one that only starts or stops a "pass until" is also taken with an older `v`: `takesLate`);
    - mana abilities follow 605.3a.
 3. Mutate `draft`, then call `advance(draft)`, refresh a waiting `pay` prompt's proposal (`costs.refreshPayPrompt`: the payer may have made mana), and return. Any exception throws `draft` away and comes back as a refusal; this is the same pattern as `Game.applyMessage`.
-4. `final` is true when the action drew, shuffled, revealed, looked, mulliganed or showed a hidden card, or when chance decided something (a coin, a die, a choice at random). It plays the role of `showedHidden` and `FINAL` in `game/undo.ts`. It is decided from the events, not from the generator's state: new object ids and prompt ids use the generator on almost every action.
+4. `final` is true when the action drew, shuffled, revealed, looked, mulliganed or showed a hidden card, or when chance decided something (a coin, a die, a choice at random). It plays the role of `showedHidden` and `FINAL` in `game/undo.ts`. It is decided from the events, not from the generator's state: new object ids and prompt ids use the generator on almost every action. What no event tells, a card somebody may look at from now on (a face-down permanent under a new controller, a top card, revealed hands), is found by comparing what each seat knew before and after (`learned.ts`); this alone does not keep a fix from being made during a cast.
 
 `advance` is the only driver. Continuations are **data** (`agenda: Task[]`), never closures, so state stays JSON. Undo, golden replays and the "JSON round trip" property all depend on this.
 
@@ -877,7 +878,7 @@ The manual table's game messages (`draw`, `move`, `tap`, `passTurn`, ...) are re
 - **On a `cancelled` event** (`{ k: 'cancelled', seat, obj }`): a spell or ability being cast was taken back (CR 734.1). Drop everything shown for `obj` (its stack entry, target arrows, a payment in progress) and anything derived from the events emitted since it began; the next `rulesView` is already the table as it was before the cast. The earlier events keep their seqs.
 - Treat every `rulesView` as the whole truth; events are for animation, sounds and the log.
 
-**Undo, as chosen.** The manual table's rule, unchanged: one step, for the seat whose own action was the last one; any other seat's action (passing priority included), an answer given by the away timer or `rulesActFor`, or a `final` action (a draw, shuffle, reveal, look, mulligan, coin, die or choice at random, anything leaving a library) ends it, and so does conceding. A fix is undone like any other action. Cancel mid-cast is separate (`{ t: 'cancel' }`).
+**Undo, as chosen.** The manual table's rule, unchanged: one step, for the seat whose own action was the last one; any other seat's action (passing priority included), an answer given by the away timer or `rulesActFor`, or a `final` action (a draw, shuffle, reveal, look, mulligan, coin, die or choice at random, anything leaving a library, a hidden card somebody may look at from now on) ends it, and so does conceding. A fix is undone like any other action. Cancel mid-cast is separate (`{ t: 'cancel' }`).
 
 **Away players.** The server gives `defaultAnswer(state, lib, seat)` for a seat in `waitingOn(state)`:
 - when the seat is disconnected and has been for `absentSeconds` (counted from the disconnection, so a player long gone is answered for at once each time; a decision asked later is answered when it is asked);
