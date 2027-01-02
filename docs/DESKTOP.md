@@ -192,6 +192,8 @@ To try the app itself there are two ways:
   (`VITE_TEST_BUILD`, `progress/testBuild.ts`): it runs on a test profile with the casino and the
   sportsbook open, Pizza Rolls to spend and the "Test:" buttons. Your own profile is neither read nor
   written, and it offers no updates.
+  It also has the developer tools, which a release does not: Ctrl+Shift+I opens them, and their
+  Performance tab records what the window does (feature `devtools` in `Cargo.toml`).
   This is how the app has been tested so far.
 - **Build it on Windows**, with Rust and Microsoft's C++ build tools installed:
   `npm run dev -w @proxytable/desktop` (a window on the Vite dev server) or
