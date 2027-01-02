@@ -86,6 +86,7 @@ import { ringTempts } from './effects/ring.js';
 import { castNow, mayCast, ownerMayCast } from './effects/casts.js';
 import { aim, auraTokens, putRest, recall } from './effects/aside.js';
 import { dealOut } from './effects/dealOut.js';
+import { handOut } from './effects/handOut.js';
 import { cipher } from './effects/cipher.js';
 import { hideaway } from './effects/hideaway.js';
 import { haunt } from './effects/haunt.js';
@@ -420,7 +421,7 @@ const EXECUTORS: { [K in QStep['op']]: Executor<K> } = {
   extraTurn, extraPhase, endTurn, endCombat: endTurn, _endTurn: endTurn, skip, removeFromCombat,
   mayCast,
   castNow, putRest, recall, aim, piles,
-  hideaway, dealOut,
+  hideaway, dealOut, handOut,
   replace,
   copySpell,
   changeTarget, newTargets, revealCards,

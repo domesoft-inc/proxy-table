@@ -1,6 +1,6 @@
 // Whether the engine carries out an effect or an ability entirely by itself (the confirm prompt,
 // the coverage report).
-import type { CostIR, EffectIR, StepIR } from '../ir.js';
+import type { CostIR, EffectIR, ObjectFilter, StepIR } from '../ir.js';
 
 /**
  * A combat cost the engine pays itself (CR 508.1g, 509.1d): mana without {X}, a stated amount of life,
@@ -34,14 +34,19 @@ export function fullyAutomatic(steps: readonly StepIR[]): boolean {
 /** The layers of power and toughness (CR 613.4): where a static ability a permanent is given is applied. */
 const PT_LAYERS: readonly string[] = ['7a', '7b', '7c', '7d'];
 
+/** Whether a description asks only what the layers before the sixth settled, or what no layer changes (CR 613.1). */
+const SETTLED: readonly string[] = ['types', 'allTypes', 'subtypes', 'supertypes', 'colors', 'controller', 'other', 'token', 'commander', 'zone', 'name'];
+const settledByThen = (f: ObjectFilter): boolean => Object.entries(f).every(([k, v]) => (k === 'not' ? settledByThen(v as ObjectFilter) : SETTLED.includes(k)));
+
 /**
  * Whether the engine applies this part of a static ability a permanent was given (layers.ts applyGranted): a
  * rule, power and toughness, and what the permanent gives itself ("During your turn, this creature has
  * first strike") or the one it is attached to ("Equipped creature has flying", CR 613.8a): keywords and
  * abilities that change no characteristics. Changeling is not among those: it says what the permanent is, which layer 4 settled.
+ * Others may be given keywords too ("Other commanders you control have lifelink"), when who they are does not hang on what any of them can do.
  */
 export const givenPartWorks = (m: Extract<import('../ir.js').AbilityIR, { kind: 'static' }>['mods'][number]): boolean =>
-  'rule' in m || PT_LAYERS.includes(m.layer) || (m.layer === '6' && 't' in m.affected && m.modify.k === 'addAbilities' && m.modify.abilities.every((a) => (a.kind === 'keyword' ? a.kw !== 'changeling' : a.kind === 'activated' || a.kind === 'triggered')));
+  'rule' in m || PT_LAYERS.includes(m.layer) || (m.layer === '6' && 'filter' in m.affected && settledByThen(m.affected.filter) && m.modify.k === 'addAbilities' && m.modify.abilities.every((a) => a.kind === 'keyword' && a.kw !== 'changeling')) || (m.layer === '6' && 't' in m.affected && m.modify.k === 'addAbilities' && m.modify.abilities.every((a) => (a.kind === 'keyword' ? a.kw !== 'changeling' : a.kind === 'activated' || a.kind === 'triggered')));
 
 /**
  * Whether the engine applies a replacement effect itself (replace.ts): the event and what happens

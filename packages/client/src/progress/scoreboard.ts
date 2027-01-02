@@ -346,11 +346,12 @@ function xpPanel(r: Receipt, still: boolean, wagers?: HTMLElement): HTMLElement 
   return root;
 }
 
-/** One statistic: its name, the number, and what it added to the match score. */
-type Stat = [label: string, value: number | string, points?: number];
+type Factor = Receipt['factors'][number];
+/** One statistic: its name, the number, and what it was in the match score. */
+type Stat = [label: string, value: number | string, factor?: Factor | undefined];
 
 function statGroups(s: MatchStats, r: Receipt | undefined, seconds: number): [string, Stat[]][] {
-  const paid = (key: Receipt['factors'][number]['key']): number => r?.factors.find((f) => f.key === key)?.points ?? 0;
+  const paid = (key: Factor['key']): Factor | undefined => r?.factors.find((f) => f.key === key);
   return [
     ['Damage', [
       ['Damage dealt', s.damage, paid('damage')],
@@ -405,10 +406,14 @@ function statsPanel(match: MatchReport, r: Receipt | undefined, title = 'Match s
   for (const [heading, stats] of statGroups(match.stats, r, match.seconds ?? 0)) {
     const group = make('div', 'sb-group');
     group.append(make('h4', '', heading));
-    for (const [label, value, points] of stats) {
+    for (const [label, value, factor] of stats) {
       const row = make('div', `sb-stat${value === 0 ? ' zero' : ''}`);
       row.append(make('span', '', label));
-      if (points) row.append(make('em', '', `+${points} XP`));
+      if (factor?.points) {
+        const tag = make('em', '', `+${n(factor.points)} XP${factor.counted === undefined ? '' : ' max'}`);
+        if (factor.counted !== undefined) tag.title = `Only the first ${n(factor.counted)} count`;
+        row.append(tag);
+      }
       row.append(make('b', '', typeof value === 'number' ? n(value) : value));
       group.append(row);
     }

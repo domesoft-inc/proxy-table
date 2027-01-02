@@ -168,6 +168,8 @@ export type ClientMsg =
   | { t: 'myLevel'; level: number }
   /** How evil this player's deck is, 0 to 100, for the waiting room to see; null: not to be told (any more). Only where the room says `evil`. */
   | { t: 'myEvil'; score: number | null }
+  /** How many games this player has won in a row, for everyone in the room to see. Only where the room says `streaks`. */
+  | { t: 'myStreak'; wins: number }
   /** This player's XP receipt for a finished game, for the others to see. */
   | { t: 'matchReceipt'; gameId: string; level: number; receipt: Receipt }
   /** A player lets watchers see their hand, or stops. Off until said. */
@@ -477,9 +479,10 @@ export type ServerMsg =
    * player's mouse, when that is another number: players who are out of a running game may too. bots: the computer players, in a
    * rules room (empty: none, but one may be added); an older server leaves it out. evil: the evil
    * scores of the decks whose players share them, and of every computer player's whose score is known (an older
-   * app that added it says none); an older server leaves it out.
+   * app that added it says none); an older server leaves it out. streaks: the games in a row each
+   * player has won, of those who have won their last; an older server leaves it out.
    */
-  | { t: 'room'; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; watching?: number; bots?: BotInfo[]; ready?: number[]; botOptions?: BotOptions; booth?: BoothOptions; betting?: { on: boolean }; evil?: [seat: number, score: number][] }
+  | { t: 'room'; id: string; name: string; mode: 'manual' | 'rules'; spectators: number; watching?: number; bots?: BotInfo[]; ready?: number[]; botOptions?: BotOptions; booth?: BoothOptions; betting?: { on: boolean }; evil?: [seat: number, score: number][]; streaks?: [seat: number, wins: number][] }
   /** The Bookie Zone opened, changed or closed (null). ms: how long until bets close. locked, skipped: the seats that are done. */
   | { t: 'bookie'; open: { ms: number; locked: number[]; skipped: number[] } | null }
   /** While the zone is open: each seat's deck in numbers and earlier games, for the odds; null where nothing was told. */
