@@ -7,13 +7,11 @@ import type { Token } from '../lexer.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { kindOf, subject, whoseWord } from './trigger.js';
+import { damaged, kindOf, SELF, some, subject, whoseWord } from './trigger.js';
 
-const SELF: ObjectFilter = { nameIsSelf: true };
 type Kind = 'combat' | 'noncombat';
 const kind: P<Kind | undefined> = opt(alt(map(word('combat'), () => 'combat' as const), map(word('noncombat'), () => 'noncombat' as const)));
 const said = (k: Kind | undefined): { combat?: true; noncombat?: true } => (k === undefined ? {} : k === 'combat' ? { combat: true } : { noncombat: true });
-const some = (f: ObjectFilter): { filter?: ObjectFilter } => (Object.keys(f).length > 0 ? { filter: f } : {});
 const plainCard = (f: ObjectFilter): ObjectFilter | null => (f.zone !== undefined || f.controller !== undefined ? null : kindOf(f));
 
 /**
@@ -59,8 +57,7 @@ const source: P<ObjectFilter> = (t, i, c) => {
   if (!Object.keys(f).every((x) => x === 'controller' || x === 'colors' || x === 'colorless')) return null;
   return { v: at.v === 'another' ? sortFilter({ ...f, other: true }) : f, i: r.i };
 };
-const hurt: P<'your' | 'opponent' | 'each'> = alt(map(word('you'), () => 'your' as const), map(alt(lit('an opponent'), lit('one of your opponents')), () => 'opponent' as const), map(lit('a player'), () => 'each' as const));
-const sourceDeals: P<TriggerIR> = map(seq(source, word('deals'), kind, lit('damage to'), hurt), ([f, , k, , w]) => ({ ev: 'dealsDamage' as const, ...some(f), whose: w, ...said(k) }));
+const sourceDeals: P<TriggerIR> = map(seq(source, word('deals'), kind, lit('damage to'), damaged), ([f, , k, , w]) => ({ ev: 'dealsDamage' as const, ...some(f), whose: w, ...said(k) }));
 
 /** CR 602.2, 605.1a: "you activate an ability that isn't a mana ability", "... a loyalty ability", "... an exhaust ability". */
 const activating: P<TriggerIR> = alt<P<TriggerIR>[]>(

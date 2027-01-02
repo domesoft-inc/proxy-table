@@ -1,5 +1,5 @@
 // Whole instructions of one or two spells that have nothing else left to read: what becomes of the permanent whose ability is countered, creatures of no common type.
-import type { CostIR, ObjectFilter, Ref, StepIR } from '../../ir.js';
+import type { CostIR, ObjectFilter, StepIR } from '../../ir.js';
 import type { P, Steps } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { colorWord } from './vocab.js';
@@ -8,8 +8,8 @@ import { manaRun } from './cost.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { target } from './target.js';
 import { IT } from './referents.js';
+import type { Aimed } from './target.js';
 
-type Aimed = Extract<Ref, { t: 'target' }>;
 const dot = punct('.');
 const comma = punct(',');
 const aimAt = (text: string, filter: ObjectFilter): Aimed => ({ t: 'target', i: 0, req: { what: 'object', filter: sortFilter({ ...filter, zone: 'stack' }), min: 1, max: 1, text } });

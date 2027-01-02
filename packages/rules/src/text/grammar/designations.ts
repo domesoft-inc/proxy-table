@@ -20,6 +20,7 @@ import { condition } from './condition.js';
 import type { KeywordRead } from './keyword.js';
 import { player } from './player.js';
 import { itRef, objectRef } from './target.js';
+import { whose } from './triggerLimits.js';
 
 // ---------------------------------------------------------------------------------------------
 // Keywords
@@ -221,12 +222,6 @@ export function namedPlayerStep(plain: P<TriggerIR>): P<TriggerIR> {
     return { v: { ...r.v, player: who }, i: r.i + (theirs ? 1 : 0) };
   };
 }
-
-const whose: P<'your' | 'opponent' | 'each'> = alt(
-  map(word('you'), () => 'your' as const),
-  map(lit('an opponent'), () => 'opponent' as const),
-  map(lit('a player'), () => 'each' as const),
-);
 
 /** "you become the monarch", "an opponent becomes the monarch" (CR 726.3). */
 export const becomesMonarchEvent: P<TriggerIR> = map(seq(whose, word('become', 'becomes'), lit('the monarch')), ([w]) => ({ ev: 'becomesMonarch' as const, whose: w }));

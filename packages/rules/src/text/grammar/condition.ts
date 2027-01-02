@@ -24,17 +24,11 @@ import { askedConditions, largerThanSource } from './conditionAsked.js';
 import { kickedCondition } from './keywordsMore.js';
 import { escapedCondition } from './casts.js';
 import { sameNameCondition, turnedCondition, xCondition } from './turnObjects.js';
-import { turnFactCondition } from './turnFacts.js';
+import { spellKind, turnFactCondition } from './turnFacts.js';
 import { designationCondition } from './designations.js';
 import { eachColor, rareConditions } from './conditionRare.js';
 import { tailHeld } from './tailConditions.js';
-import { factConditions, itselfFacts, selfFacts } from './conditionFacts.js';
-
-const atLeast: P<[Comparison, number]> = alt(
-  map(seq(number, lit('or more')), ([n]) => ['>=', n] as [Comparison, number]),
-  map(seq(lit('at least'), number), ([, n]) => ['>=', n] as [Comparison, number]),
-  map(seq(number, lit('or fewer')), ([n]) => ['<=', n] as [Comparison, number]),
-);
+import { atLeast, factConditions, itselfFacts, selfFacts } from './conditionFacts.js';
 
 /** What "is" and "has" say of an object, as the filter it must fit. */
 const isA: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
@@ -240,7 +234,6 @@ const controls = (filter: ObjectFilter, n: [Comparison, number] | undefined): Co
 const theirs = (f: ObjectFilter): ObjectFilter => sortFilter({ ...f, controller: 'opponent' });
 
 const ordinal: P<number> = alt(map(word('first'), () => 1), map(word('second'), () => 2), map(word('third'), () => 3), map(word('fourth'), () => 4));
-const spellKind: P<'spell' | 'noncreatureSpell' | 'instantSorcerySpell'> = alt(map(lit('noncreature (spell|spells)'), () => 'noncreatureSpell' as const), map(lit('instant (or|and) sorcery (spell|spells)'), () => 'instantSorcerySpell' as const), map(seq(lit('instant and'), punct('/'), lit('or sorcery (spell|spells)')), () => 'instantSorcerySpell' as const), map(word('spell', 'spells'), () => 'spell' as const));
 const once = (what: Happening, who: 'you' | 'opponent' | 'anyone'): Extract<ConditionIR, { c: 'happened' }> => ({ c: 'happened', what, who });
 
 /** What happened earlier this turn (state.ts TurnLog). */

@@ -24,6 +24,7 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { player } from './player.js';
 import { forEach, whereLetter } from './quantity.js';
 import { affected } from './static.js';
+import { withoutZone } from './otherPlayers.js';
 
 type Rule<K extends RuleModIR['k']> = Extract<RuleModIR, { k: K }>;
 type Group = 'you' | 'eachOpponent' | 'eachPlayer';
@@ -295,7 +296,6 @@ const casters: P<Group> = alt<P<Group>[]>(
   map(lit('you cast'), () => 'you' as const),
   map(alt(lit('your opponents cast'), lit('opponents cast')), () => 'eachOpponent' as const),
 );
-const withoutZone = (f: ObjectFilter): ObjectFilter => { const s = { ...f }; delete s.zone; return sortFilter(s); };
 /** Spells a limit for the turn can count (playerRules.ts castThisTurn): by what they were as they were cast. */
 const nthCountable = (f: ObjectFilter): boolean => Object.keys(f).every((k) => ['types', 'subtypes', 'supertypes', 'colors', 'allTypes', 'manaValue', 'colorless', 'keyword', 'anyOf', 'not', 'faceDown', 'xCost'].includes(k))
   && (f.anyOf ?? []).every(nthCountable) && (f.not === undefined || nthCountable(f.not));

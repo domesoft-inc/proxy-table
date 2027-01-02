@@ -4,20 +4,19 @@
 // in groups, cards put into graveyards from other places, dice, clashes, a player who loses the game.
 import type { Comparison, ObjectFilter, TriggerIR, TriggerMore } from '../../ir.js';
 import { countsMoved } from '../../ir.js';
-import type { Step, ZoneName } from '../../state.js';
+import type { ZoneName } from '../../state.js';
 import type { Token } from '../lexer.js';
 import { counterKind } from './counterWords.js';
 import type { P } from './kit.js';
 import { alt, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { attachedSubject, groupSubject, kindOf, opposingEvent, subject, whoseWord } from './trigger.js';
+import { attachedSubject, controlledBy, groupSubject, IT_WORDS, kindOf, opposingEvent, SELF, some, subject, whoseWord } from './trigger.js';
 import { anyOrdinal } from './vocab.js';
+import type { About } from './trigger.js';
+import { COMBAT } from './activateOnly.js';
 
-const SELF: ObjectFilter = { nameIsSelf: true };
 export type Whose = 'your' | 'opponent' | 'each';
-type About = Pick<TriggerIR, 'filter' | 'oneOrMore' | 'subject'>;
 
-const some = (f: ObjectFilter): { filter?: ObjectFilter } => (Object.keys(f).length > 0 ? { filter: f } : {});
 /** "a creature", "another Vampire", "~": one permanent, without its zone; null when the words name another zone. */
 const onePermanent: P<ObjectFilter> = alt<P<ObjectFilter>[]>(
   map(lit('~'), () => SELF),
@@ -74,7 +73,6 @@ const damageToThing: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(source, word('deals'), combatKind, lit('damage to ~')), ([f, , k]) => (Object.keys(f).length > 0 ? null : { ev: 'dealtDamage' as const, filter: SELF, ...k })),
 );
 
-const IT_WORDS: readonly string[] = ['it', 'its', "it's", 'itself'];
 /** The event is about two permanents, of which "it" is the other one: read only when the effect says "that creature" before any "it". */
 // ("Each other creature": than which of the two is not said.)
 function saidOther(p: P<TriggerIR>): P<TriggerIR> {
@@ -110,7 +108,6 @@ const attackEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('attacks a battle')), ([f]) => ({ ev: 'attacks' as const, filter: f, more: { atBattle: true as const } })),
 );
 
-const controlledBy: P<'your' | 'opponent'> = alt(map(lit('(an|each) opponent controls'), () => 'opponent' as const), map(lit('your opponents control'), () => 'opponent' as const), map(lit('you control'), () => 'your' as const));
 /** CR 115.1, 603.2: becoming the target of a certain kind of spell, or of an ability. */
 const targetEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
   map(seq(subject, lit('becomes the target of'), word('a', 'an'), filterPhrase), ([f, , , by]) => {
@@ -125,7 +122,6 @@ const targetEvent: P<TriggerIR> = alt<P<TriggerIR>[]>(
 
 /** What a spell is, without its zone; null when the words are not of a spell. */
 const spell = (f: { f: ObjectFilter; plural: boolean }): ObjectFilter | null => (f.plural || (f.f.zone !== undefined && f.f.zone !== 'stack') || f.f.controller !== undefined ? null : kindOf(f.f));
-const COMBAT: Step[] = ['beginCombat', 'declareAttackers', 'declareBlockers', 'firstStrikeDamage', 'combatDamage', 'endCombat'];
 
 /** "An Artificer or artifact spell": two descriptions with the one noun; each is read with it. */
 const eitherSpell: P<ObjectFilter> = (t, i, c) => {
@@ -240,7 +236,7 @@ export const eventsWide: P<TriggerIR> = plainGroup(alt<P<TriggerIR>[]>(damageToT
 const COUNTED: readonly TriggerIR['ev'][] = ['discards', 'createsToken', 'scries', 'tapped', 'sacrificed', 'mills', 'leavesGraveyard', 'untapped'];
 /** "for the first time each turn", "for the first time during each of your turns", "during combat": said after any event. */
 export const whenInTurn = (w: TriggerIR): P<TriggerIR> => alt<P<TriggerIR>[]>(
-  map(lit('during combat'), () => (w.or || w.during || w.ev === 'step' ? null : { ...w, during: COMBAT })),
+  map(lit('during combat'), () => (w.or || w.during || w.ev === 'step' ? null : { ...w, during: [...COMBAT] })),
   map(seq(lit('for the first time'), alt(map(everyTurn, () => undefined), map(lit('during each of your turns'), () => 'your' as const))), ([, turn]) => {
     if (w.or || w.more || w.nth !== undefined || w.turn) return null;
     if (w.ev === 'gainsLife' && w.whose === 'your') return { ...w, nth: 1, ...(turn ? { turn } : {}) };

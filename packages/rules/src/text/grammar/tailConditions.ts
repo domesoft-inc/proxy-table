@@ -6,18 +6,17 @@ import { filterPhrase, sortFilter } from './filter.js';
 import { targetReq } from './target.js';
 import { THAT_ONE } from './thisWay.js';
 import { colorWord } from './vocab.js';
+import { onBattlefield } from './conditionBoard.js';
 
 const atLeast = (a: Quantity, b: Quantity): ConditionIR => ({ c: 'compare', a, cmp: '>=', b });
-/** A kind of permanents, anybody's; null when the words are of another zone. */
-const onBoard = (f: ObjectFilter): ObjectFilter | null => (f.zone !== undefined && f.zone !== 'battlefield' ? null : sortFilter({ ...f, zone: 'battlefield' }));
 
 /** "There's another creature on the battlefield", "an enchantment is on the battlefield". */
 const somewhere: P<ConditionIR> = alt<P<ConditionIR>[]>(
   map(seq(alt(lit("there's"), lit('there is')), alt(word('a', 'an'), word('another')), filterPhrase, opt(lit('on the battlefield'))), ([, a, f, there]) => {
-    const of = f.plural || (there === undefined && f.f.zone !== 'battlefield') ? null : onBoard(a === 'another' ? { ...f.f, other: true } : f.f);
+    const of = f.plural || (there === undefined && f.f.zone !== 'battlefield') ? null : onBattlefield(a === 'another' ? { ...f.f, other: true } : f.f);
     return of && atLeast({ count: of }, 1);
   }),
-  map(seq(word('a', 'an'), filterPhrase, alt(lit('is on the battlefield'))), ([, f]) => { const of = f.plural ? null : onBoard(f.f); return of && atLeast({ count: of }, 1); }),
+  map(seq(word('a', 'an'), filterPhrase, alt(lit('is on the battlefield'))), ([, f]) => { const of = f.plural ? null : onBattlefield(f.f); return of && atLeast({ count: of }, 1); }),
 );
 
 const BASICS = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'] as const;
@@ -52,7 +51,7 @@ export const tailConditions: P<ConditionIR> = alt<P<ConditionIR>[]>(
   // "Whenever you play a land or cast a spell, if it shares a card type with the exiled card" (CR 607.2a).
   map(lit('it shares a card type with the exiled card'), () => ({ c: 'is' as const, what: { t: 'it' as const }, filter: { typeOfExiled: true as const } })),
   map(lit('an opponent is poisoned'), () => ({ c: 'opponentPoisoned' as const, poison: 1 })),   // CR 122.1f
-  map(seq(lit('there are'), number, lit('or more different kinds of counters among'), filterPhrase), ([, n, , f]) => { const of = f.plural ? onBoard(f.f) : null; return of && atLeast({ countersAmong: of, kind: '**' }, n); }),
+  map(seq(lit('there are'), number, lit('or more different kinds of counters among'), filterPhrase), ([, n, , f]) => { const of = f.plural ? onBattlefield(f.f) : null; return of && atLeast({ countersAmong: of, kind: '**' }, n); }),
   map(seq(lit('there are'), number, lit('or more card types among cards exiled with ~')), ([, n]) => atLeast({ kindsAmong: { linkedTo: 'exiled', zone: 'exile' }, kind: 'cardType' }, n)),
   map(seq(number, lit('or more creatures are blocking'), alt(lit('~'), word('it'))), ([n]) => atLeast({ count: { types: ['creature'], blocking: true, inCombatWith: { t: 'self' } } }, n)),
   map(seq(alt(lit('that player has exactly'), lit('they have exactly')), number, word('life')), ([, n]) => ({ c: 'compare' as const, a: { lifeOf: 'thatPlayer' as const }, cmp: '=' as const, b: n })),

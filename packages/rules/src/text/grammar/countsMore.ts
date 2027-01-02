@@ -9,10 +9,10 @@ import type { P } from './kit.js';
 import { ahead, alt, lit, map, not, number, opt, punct, seq, tok, word } from './kit.js';
 import { colorWord, orBeyond, thisTurn } from './vocab.js';
 import { SELF } from './referents.js';
+import { withoutZone } from './otherPlayers.js';
 
-const noZone = (f: ObjectFilter): ObjectFilter => { const { zone: _zone, ...rest } = f; return sortFilter(rest); };
 /** Said of the battlefield and of nobody's in particular. */
-const anybodys = (f: ObjectFilter): ObjectFilter | null => ((f.zone === undefined || f.zone === 'battlefield') && f.controller === undefined ? noZone(f) : null);
+const anybodys = (f: ObjectFilter): ObjectFilter | null => ((f.zone === undefined || f.zone === 'battlefield') && f.controller === undefined ? withoutZone(f) : null);
 
 type Many = { cmp: Comparison; n: number; plural: boolean };
 const howMany: P<Many> = alt<P<Many>[]>(
@@ -35,7 +35,7 @@ const known = (f: ObjectFilter): boolean => Object.entries(f).every(([k, v]) => 
 /** "An opponent cast a blue spell this turn", "an opponent has cast a blue or black spell this turn". */
 const theyCast: P<ConditionIR> = map(seq(lit('an opponent'), opt(word('has')), lit('cast a'), alt<P<ObjectFilter | null>[]>(
   map(seq(colorWord, word('or'), colorWord, word('spell')), ([a, , b]) => ({ colors: [a, b] })),
-  map(filterPhrase, (f) => (!f.plural && f.f.zone === 'stack' && f.f.controller === undefined ? noZone(f.f) : null))), lit('this turn')), ([, , , f]) =>
+  map(filterPhrase, (f) => (!f.plural && f.f.zone === 'stack' && f.f.controller === undefined ? withoutZone(f.f) : null))), lit('this turn')), ([, , , f]) =>
   (f === null || !known(f) || Object.keys(f).length === 0 ? null : { c: 'compare' as const, a: { turned: 'cast' as const, filter: f, who: 'opponent' as const }, cmp: '>=' as const, b: 1 }));
 
 /** "An opponent had two or more lands enter under their control this turn": the same opponent all of them. */
@@ -54,7 +54,7 @@ const inAllYards: P<ConditionIR> = map(seq(lit('there are'), number, lit('or mor
 
 /** "You've cast a creature spell this turn", "... a historic spell ..." (CR 601.2i, 700.6). */
 const youCast: P<ConditionIR> = map(seq(alt(lit("you've cast"), lit('you have cast')), word('a', 'an'), filterPhrase, thisTurn), ([, , f]) => {
-  const what = f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : noZone(f.f);
+  const what = f.plural || f.f.zone !== 'stack' || f.f.controller !== undefined ? null : withoutZone(f.f);
   return what === null || !known(what) || Object.keys(what).length === 0 ? null : { c: 'compare' as const, a: { turned: 'cast' as const, filter: what, who: 'you' as const }, cmp: '>=' as const, b: 1 };
 });
 
@@ -135,10 +135,10 @@ const ofOneSide = (plural: boolean): P<Quantity> => (t, i, c) => {
   const inside = word('in')(t, f.i, c);
   const of = oneSide(t, inside ? inside.i : f.i, c);
   if (!of || saysControls(t, of.i) !== (inside === null)) return null;
-  if (inside === null) return (f.v.f.zone ?? 'battlefield') === 'battlefield' ? { v: { count: noZone(f.v.f), of: of.v }, i: of.i } : null;
+  if (inside === null) return (f.v.f.zone ?? 'battlefield') === 'battlefield' ? { v: { count: withoutZone(f.v.f), of: of.v }, i: of.i } : null;
   const zone = word('hand', 'graveyard')(t, of.i, c);
   if (!zone || (f.v.f.zone !== undefined && f.v.f.zone !== zone.v)) return null;
-  const what = noZone(f.v.f);
+  const what = withoutZone(f.v.f);
   // How many cards are in a hand anybody may know, what they are only their owner (CR 402.3).
   return zone.v === 'hand' && Object.keys(what).length > 0 ? null : { v: { count: sortFilter({ ...what, zone: zone.v as 'hand' | 'graveyard' }), of: of.v }, i: zone.i };
 };

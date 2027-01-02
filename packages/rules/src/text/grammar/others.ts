@@ -5,12 +5,12 @@
 // effect.ts lists them among its clauses.
 import type { Quantity, Ref } from '../../ir.js';
 import type { P, Steps } from './kit.js';
-import { lazy, lit, map, opt, seq, tok, word } from './kit.js';
+import { lazy, lit, map, opt, seq, word } from './kit.js';
 import { counterKind } from './counterWords.js';
 import { duration } from './duration.js';
 import { granted } from './effect.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { amount, equalTo } from './quantity.js';
+import { amount, equalTo, ptChange } from './quantity.js';
 import { objectRef, target } from './target.js';
 
 /**
@@ -36,19 +36,6 @@ const countersEqualTo: P<Steps> = map(
 
 /** Whether an amount speaks of "it" ("that creature's power"). */
 const aboutIt = (q: Quantity): boolean => JSON.stringify(q).includes('"t":"it"');
-
-/** "+X/+0", "+2/+2": a change with an X in it or not. */
-const ptChange: P<[Quantity, Quantity]> = tok((tk) => {
-  if (tk.k !== 'pt' || !/^[+-]/.test(tk.p) || !/^[+-]/.test(tk.t)) return null;
-  const q = (s: string): Quantity | null => {
-    const body = s.slice(1);
-    if (body === 'X') return s.startsWith('+') ? { x: true } : { times: -1, of: { x: true } };
-    return /^\d+$/.test(body) ? (s.startsWith('-') ? 0 - Number(body) : Number(body)) : null;
-  };
-  const p = q(tk.p);
-  const t = q(tk.t);
-  return p === null || t === null ? null : [p, t];
-});
 
 /**
  * "~ gains flying and gets +X/+0 until end of turn". The ability is given first: the creature is

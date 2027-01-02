@@ -30,14 +30,11 @@ import { eventsScarce } from './eventsScarce.js';
 import { eventsTail } from './eventsTail.js';
 import { filterPhrase, sortFilter } from './filter.js';
 import { auraEvents } from './eventsAuras.js';
-import { attachedSubject, groupSubject, kindOf, knownEvent, subject, trigger as plainTrigger, whoseWord, youOrYours } from './trigger.js';
+import { attachedSubject, groupSubject, kindOf, knownEvent, SELF, some, subject, trigger as plainTrigger, whoseWord, youOrYours } from './trigger.js';
+import type { Whose } from './eventsWide.js';
 
-const SELF: ObjectFilter = { nameIsSelf: true };
-type Whose = 'your' | 'opponent' | 'each';
 type From = Pick<TriggerIR, 'from' | 'fromWhose'>;
 
-/** A filter worth keeping: undefined when it says nothing ("a card"). */
-const some = (f: ObjectFilter): { filter?: ObjectFilter } => (Object.keys(f).length > 0 ? { filter: f } : {});
 /** Something on the battlefield, as a description without its zone; null when the words name another zone. */
 const permanent = (f: ObjectFilter): ObjectFilter | null => (f.zone !== undefined && f.zone !== 'battlefield' ? null : kindOf(f));
 /** A card wherever it is ("a creature card", "a card"); null when the words name a zone of their own. */

@@ -32,6 +32,7 @@ import { duration, forThisTurn } from './duration.js';
 import { aimedCard, objectRef, target } from './target.js';
 import { castCommander, castEachMilled, castMilled } from './aside.js';
 import { IT } from './referents.js';
+import { withoutZone } from './otherPlayers.js';
 
 type Dur = 'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn' | 'whileSource' | 'whileYouControlSource';
 interface StaticRead { mods: StaticIR[]; cond?: ConditionIR; zone?: 'stack' | 'graveyard' }
@@ -157,7 +158,6 @@ const altCostOf: P<StaticRead> = alt<P<StaticRead>[]>(
   map(seq(lit('any player may cast'), leaveFor, freely, opt(lit('and as though they had flash'))), ([, f, , flash]) => (f.one || f.from ? null
     : { mods: [rule({ k: 'altCostOf', who: 'eachPlayer', spells: f.spells, cost: { parts: [] } }), ...(flash === undefined ? [] : [rule({ k: 'flashFor', spells: f.spells, who: 'eachPlayer' })])] })),
 );
-const withoutZone = (f: ObjectFilter): ObjectFilter => { const { zone: _zone, ...rest } = f; return sortFilter(rest); };
 /** Whose hands are open. */
 const openHands: P<StaticRead> = map(alt(
   map(lit('your opponents play with their hands revealed'), () => 'eachOpponent' as const), map(lit('players play with their hands revealed'), () => 'eachPlayer' as const),
@@ -355,7 +355,7 @@ export const castSpellRules: P<StaticRead>[] = [
 // In effects
 // ---------------------------------------------------------------------------------------------
 
-const topCards: P<Quantity> = alt(
+export const topCards: P<Quantity> = alt(
   map(lit('the top card of your library'), () => 1 as Quantity),
   map(seq(lit('the top'), amount, lit('cards of your library')), ([, n]) => n),
 );

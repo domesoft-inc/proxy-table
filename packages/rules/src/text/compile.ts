@@ -55,7 +55,7 @@ import { settleOtherThanTokens, settleThatMany } from './settleThatMany.js';
 import { settleSpent } from './grammar/spent.js';
 import { settleThisWay } from './grammar/thisWay.js';
 import { inferZone } from './grammar/laterTimes.js';
-import { settleInstead } from './grammar/instead.js';
+import { NOT_PLAIN, settleInstead } from './grammar/instead.js';
 import { cap, RULES_WORDS } from './grammar/vocab.js';
 import { conditionText, effectText } from './explain.js';
 import { numberOthers, settleMore } from './settleMore.js';
@@ -825,9 +825,6 @@ function settleTargeter(body: AbilityBody): AbilityBody | null {
   };
   return { ...body, effect: fix(body.effect) as EffectIR } as AbilityBody;
 }
-
-/** Instructions after which "If you can't, ..." asks a plain question: they do one thing, with no choice or branch of their own. */
-const NOT_PLAIN: readonly string[] = ['if', 'may', 'pay', 'modal', 'delayed', 'manual', 'flip', 'choosePlayer', 'chooses'];
 
 /** The target references of one instruction, by number; not those of abilities it hands out. */
 function targetRefsOf(s: StepIR): Ref[] {

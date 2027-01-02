@@ -62,7 +62,7 @@ import { wholeClauses, wholeMore } from './tailWholeMore.js';
 import { oneOfSeveral, oneOfTwo, drawnOnes, inTurnsPut, windsUp, tailSpells } from './tailSpells.js';
 import { controlClauses } from './control.js';
 import { gainsByItsCost, gainsInYard, nextAffinity, nextSpellHas } from './givenKeywords.js';
-import { castClauses, castPermission, castsAcross, gainsFlashback, ifYardExile, ownGraveyardCard } from './casts.js';
+import { castClauses, castPermission, castsAcross, gainsFlashback, ifYardExile, ownGraveyardCard, topCards } from './casts.js';
 import { subjectClauses, theyBecomeAcross } from './subjects.js';
 import { friendOrFoe } from './friendOrFoe.js';
 import { nameClauses, wholeNames } from './tailWholeNames.js';
@@ -927,11 +927,6 @@ const meld: P<Steps> = alt<P<Steps>[]>(
 const flipOver: P<Steps> = map(seq(word('flip'), objectRef), ([, what]) => (what.t === 'self' || what.t === 'it' ? one({ op: 'flipOver', what }) : null));
 const transform: P<Steps> = map(seq(word('transform'), objectRef), ([, what]) => one({ op: 'transform', what }));
 
-/** "the top card of your library", "the top three cards of your library". */
-const topCards: P<Quantity> = alt(
-  map(lit('the top card of your library'), () => 1 as Quantity),
-  map(seq(lit('the top'), amount, lit('cards of your library')), ([, n]) => n),
-);
 const thoseCards = alt(word('it', 'them'), lit('that card'), lit('those cards'), lit('cards exiled this way'));
 const impulseDur: P<'untilEOT' | 'untilYourNextTurn' | 'untilEndOfYourNextTurn'> = alt(
   forThisTurn,

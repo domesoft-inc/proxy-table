@@ -1,7 +1,7 @@
 // Whole instructions one or two spells print: creatures that deal damage to each other, a price somebody may pay for less damage, a clash
 // that says where a permanent goes, a name nobody may use, and sums of a few kinds (mana symbols, cards in exile and the graveyard).
 import type { CostIR, ObjectFilter, Quantity, Ref, StepIR } from '../../ir.js';
-import { SAID_BEFORE, SAME_AIM } from '../../ir.js';
+import { SAID_BEFORE } from '../../ir.js';
 import type { P, Steps } from './kit.js';
 import { alt, dot, lazy, lit, map, number, opt, punct, seq, word } from './kit.js';
 import { filterPhrase, sortFilter } from './filter.js';
@@ -10,13 +10,12 @@ import { TAPPED_FOR_COST } from './quantity.js';
 import { counterKind } from './counterWords.js';
 import { manaRun } from './cost.js';
 import { tokenPhrase } from './token.js';
-import { target } from './target.js';
+import { sameAim, target } from './target.js';
 import { colorWord } from './vocab.js';
 import { IT } from './referents.js';
+import type { Aimed } from './target.js';
 
 type ManaSym = 'W' | 'U' | 'B' | 'R' | 'G' | 'C';
-type Aimed = Extract<Ref, { t: 'target' }>;
-const same = (r: Aimed): Ref => ({ ...r, i: SAME_AIM });
 const one: P<Aimed> = map(lazy(() => target), (r) => (r.t === 'target' && r.req.max === 1 && r.req.min === 1 ? r : null));
 const thing: P<Aimed> = map(one, (r) => (r.req.what === 'object' ? r : null));
 const CLASH: Steps = [{ op: 'choosePlayer', from: 'opponent' }, { op: 'clash', who: 'thatPlayer' }];
@@ -28,8 +27,8 @@ const genericCost: P<CostIR> = (t, i) => { const tk = t[i]; const at = tk?.k ===
 // --- damage ---
 /** "Target creature an opponent controls deals damage equal to its power to each other creature that player controls, then each of those creatures deals damage equal to its power to that creature": those it was dealt to, as they then are (CR 608.2c, 608.2h). */
 const oneAgainstTheRest: P<Steps> = map(seq(thing, lit('deals damage equal to its power to each other creature that player controls'), punct(','), lit('then each of those creatures deals damage equal to its power to that creature')), ([what]): Steps => {
-  const others: Ref = { t: 'each', filter: { types: ['creature'], controller: 'thatPlayer', notRef: same(what) } };
-  return [{ op: 'aim', what }, { op: 'eachDoes', who: 'controllerOfIt', body: { steps: [{ op: 'damage', n: { stat: 'power', of: IT }, to: others, from: same(what) }, { op: 'eachOne', what: others, body: { steps: [{ op: 'damage', n: { stat: 'power', of: IT }, to: same(what), from: IT }] } }] } }];
+  const others: Ref = { t: 'each', filter: { types: ['creature'], controller: 'thatPlayer', notRef: sameAim(what) } };
+  return [{ op: 'aim', what }, { op: 'eachDoes', who: 'controllerOfIt', body: { steps: [{ op: 'damage', n: { stat: 'power', of: IT }, to: others, from: sameAim(what) }, { op: 'eachOne', what: others, body: { steps: [{ op: 'damage', n: { stat: 'power', of: IT }, to: sameAim(what), from: IT }] } }] } }];
 });
 /** "Whenever that creature is dealt damage this turn, it deals that much damage to each other creature and each player" (CR 603.7b). */
 const damageSpreads: P<Steps> = map(seq(word('choose'), thing, dot, lit('whenever that creature is dealt damage this turn'), punct(','), lit('it deals that much damage to each other creature and each player')), ([, what]): Steps =>
@@ -40,10 +39,10 @@ const halfToYou: P<Steps> = map(seq(lit('~ deals x damage to'), one, lit('and ha
   [{ op: 'damage', n: { x: true }, to, withNext: true }, { op: 'damage', n: { half: { x: true }, up: true }, to: { t: 'player', p: 'you' } }]);
 /** "~ deals 4 damage to any target unless that permanent's controller or that player pays {2}. If they do, ~ deals 2 damage to the permanent or player" (CR 118.12a). */
 const lessForMana: P<Steps> = map(seq(lit('~ deals'), number, lit('damage to'), one, lit("unless that permanent's controller or that player pays"), genericCost, dot, lit('if they do , ~ deals'), number, lit('damage to the permanent or player')), ([, n, , to, , cost, , , m]): Steps =>
-  [{ op: 'aim', what: to }, { op: 'pay', who: 'thatOrController', cost, then: { steps: [{ op: 'damage', n: m, to: same(to) }] }, otherwise: { steps: [{ op: 'damage', n, to: same(to) }] } }]);
+  [{ op: 'aim', what: to }, { op: 'pay', who: 'thatOrController', cost, then: { steps: [{ op: 'damage', n: m, to: sameAim(to) }] }, otherwise: { steps: [{ op: 'damage', n, to: sameAim(to) }] } }]);
 /** "~ deals X damage to target player or planeswalker. That player or that planeswalker's controller may choose a creature they control and have ~ deal that damage to it instead." */
 const creatureInstead: P<Steps> = map(seq(lit('~ deals x damage to'), one, dot, lit("that player or that planeswalker's controller may choose a creature they control and have ~ deal that damage to it instead")), ([, to]): Steps =>
-  [{ op: 'aim', what: to }, { op: 'chooses', who: 'thatOrController', filter: { types: ['creature'] }, n: 1, upTo: true }, { op: 'if', cond: { c: 'is', what: IT, filter: { types: ['creature'] } }, then: { steps: [{ op: 'damage', n: { x: true }, to: IT }] }, otherwise: { steps: [{ op: 'damage', n: { x: true }, to: same(to) }] } }]);
+  [{ op: 'aim', what: to }, { op: 'chooses', who: 'thatOrController', filter: { types: ['creature'] }, n: 1, upTo: true }, { op: 'if', cond: { c: 'is', what: IT, filter: { types: ['creature'] } }, then: { steps: [{ op: 'damage', n: { x: true }, to: IT }] }, otherwise: { steps: [{ op: 'damage', n: { x: true }, to: sameAim(to) }] } }]);
 
 /** "Choose target creature you control and target creature an opponent controls. Each of those creatures deals damage equal to its toughness to the other." */
 const mutual: P<Steps> = map(seq(word('choose'), thing, word('and'), thing, dot, lit('each of those creatures deals damage equal to its'), word('power', 'toughness'), lit('to the other')), ([, a, , b, , , stat]): Steps => {
@@ -55,11 +54,11 @@ const mutual: P<Steps> = map(seq(word('choose'), thing, word('and'), thing, dot,
 // --- clash (CR 701.30) ---
 /** "Counter target spell. Clash with an opponent. If you win, at the beginning of your next main phase, you may add an amount of {C} equal to that spell's mana value." */
 const clashForMana: P<Steps> = map(seq(word('counter'), thing, dot, lit('clash with an opponent'), dot, lit("if you win , at the beginning of your next main phase , you may add an amount of {C} equal to that spell's mana value")), ([, what]): Steps =>
-  [{ op: 'aim', what }, { op: 'counter', what: same(what) }, ...CLASH, won([{ op: 'delayed', when: { ev: 'step', step: 'main1', whose: 'your', or: [{ ev: 'step', step: 'main2', whose: 'your' }] }, body: { steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'addMana', choices: [['C']], n: { stat: 'manaValue', of: IT } }] } }] } }])]);
+  [{ op: 'aim', what }, { op: 'counter', what: sameAim(what) }, ...CLASH, won([{ op: 'delayed', when: { ev: 'step', step: 'main1', whose: 'your', or: [{ ev: 'step', step: 'main2', whose: 'your' }] }, body: { steps: [{ op: 'may', who: 'you', body: { steps: [{ op: 'addMana', choices: [['C']], n: { stat: 'manaValue', of: IT } }] } }] } }])]);
 /** "Clash with an opponent, then return target creature to its owner's hand. If you win, you may put that creature on top of its owner's library instead." */
 const handOrTop: P<Steps> = map(seq(lit('clash with an opponent'), punct(','), lit('then return'), thing, lit("to its owner's hand"), dot, lit("if you win , you may put that creature on top of its owner's library instead")), ([, , , what]): Steps => {
-  const back: StepIR = { op: 'returnToHand', what: same(what) };
-  return [{ op: 'aim', what }, ...CLASH, won([{ op: 'may', who: 'you', body: { steps: [{ op: 'move', what: same(what), to: 'library', pos: 'top' }] }, ifYouDont: { steps: [back] } }], [back])];
+  const back: StepIR = { op: 'returnToHand', what: sameAim(what) };
+  return [{ op: 'aim', what }, ...CLASH, won([{ op: 'may', who: 'you', body: { steps: [{ op: 'move', what: sameAim(what), to: 'library', pos: 'top' }] }, ifYouDont: { steps: [back] } }], [back])];
 });
 
 // --- names and choices ---
@@ -75,7 +74,7 @@ const eitherSpell: P<Steps> = map(seq(lit('counter target creature or legendary 
 /** "Tap all creatures blocking target attacking creature. Prevent all combat damage that would be dealt this turn by that creature and each creature blocking it" (CR 615.1a). */
 const blockersHeld: P<Steps> = map(seq(lit('tap all creatures blocking'), thing, dot, lit('prevent all combat damage that would be dealt this turn by that creature and each creature blocking it')), ([, what]): Steps => {
   const foes: Ref = { t: 'each', filter: { types: ['creature'], inCombatWith: IT } };
-  return [{ op: 'aim', what }, { op: 'prevent', combat: true, what: foes, side: 'by' }, { op: 'prevent', combat: true, what: same(what), side: 'by' }, { op: 'aim', what: same(what) }, { op: 'tap', what: foes }];
+  return [{ op: 'aim', what }, { op: 'prevent', combat: true, what: foes, side: 'by' }, { op: 'prevent', combat: true, what: sameAim(what), side: 'by' }, { op: 'aim', what: sameAim(what) }, { op: 'tap', what: foes }];
 });
 
 // --- sums ---
@@ -132,7 +131,7 @@ const oneMoreWhenBehind: P<Steps> = map(seq(lit('search your library for'), word
 /** "Counter target spell unless its controller pays {X}. If that player doesn't, they tap all lands with mana abilities they control and lose all unspent mana" (CR 605.1). */
 const unpaidTapsLands: P<Steps> = map(seq(word('counter'), thing, lit('unless its controller pays'), manaRun, dot, alt(lit("if that player doesn't"), lit("if they don't")), punct(','), lit('they tap all lands'), opt(lit('with mana abilities')), lit('they control and lose all unspent mana')), ([, what, , mana, , , , , able]): Steps =>
   [{ op: 'aim', what }, { op: 'eachDoes', who: 'controllerOfIt', body: { steps: [{ op: 'pay', who: 'thatPlayer', cost: { mana, parts: [] }, otherwise: { steps: [
-    { op: 'counter', what: same(what) }, { op: 'tap', what: { t: 'each', filter: { types: ['land'], controller: 'thatPlayer', ...(able ? { trait: { makesMana: true as const } } : {}) } } }, { op: 'loseMana', who: 'thatPlayer' }] } }] } }]);
+    { op: 'counter', what: sameAim(what) }, { op: 'tap', what: { t: 'each', filter: { types: ['land'], controller: 'thatPlayer', ...(able ? { trait: { makesMana: true as const } } : {}) } } }, { op: 'loseMana', who: 'thatPlayer' }] } }] } }]);
 
 /** Those that run over a full stop, and single ones (effect.ts acrossSentences). */
 export const wholeSums: P<Steps> = alt<P<Steps>[]>(oneAgainstTheRest, mutual, damageSpreads, lessForMana, creatureInstead, clashForMana, handOrTop, namedFromHand, keepAndExileRest, tokenOfLostSize, perLoser, manaAndLifePerCard, oneMoreWhenBehind, unpaidTapsLands, blockersHeld, millsForSymbols, tokensThenShrink);

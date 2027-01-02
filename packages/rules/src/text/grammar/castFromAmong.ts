@@ -6,7 +6,7 @@ import type { ConditionIR, ObjectFilter, RuleModIR, StaticIR } from '../../ir.js
 import { condition, whileFirst } from './condition.js';
 import { counterKind } from './counterWords.js';
 import { filterPhrase, sortFilter } from './filter.js';
-import { onTop, rider } from './castFromMore.js';
+import { HOW_OFTEN, onTop, rider } from './castFromMore.js';
 import type { P } from './kit.js';
 import { alt, lazy, lit, longest, many, map, opt, punct, seq, word } from './kit.js';
 import { unpaid } from './vocab.js';
@@ -70,8 +70,6 @@ const build = (w: What, p: Pool, more: Tail & Pick<CastFrom, 'yourTurn'>, conds:
   return { mods: [{ rule: { k: 'castFrom', cards: sortFilter(cards), who: 'you', ...where, ...(w.play ? { play: true as const } : {}), ...(w.orLand ? { orLand: true as const } : {}), ...more } }], ...(cond ? { cond } : {}) };
 };
 
-const HOW_OFTEN = map(seq(alt(map(lit('once during each of your turns'), () => true), map(lit('once each turn'), () => false)), opt(punct(','))),
-  ([yours]) => ({ oncePerTurn: true as const, ...(yours ? { yourTurn: true as const } : {}) }));
 /** "During your turn, if an opponent lost life this turn, ...". */
 const whiles: P<ConditionIR[]> = many(alt(lazy(() => whileFirst), map(seq(word('if'), lazy(() => condition), punct(',')), ([, c]) => c)));
 

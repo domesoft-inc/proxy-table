@@ -13,16 +13,15 @@ import { objectRef, target } from './target.js';
 import { PLAIN_KEYWORDS, keywordName } from './vocab.js';
 import { EVENT_IT, IT, SELF } from './referents.js';
 import { everyone } from './player.js';
+import type { Said } from './tailLast.js';
+import { loose } from './tailLast.js';
 
 /** "4/1": a power and toughness in plain numbers. */
 const SIZE: P<readonly [number, number]> = tok((t) => (t.k === 'pt' && /^\d+$/.test(t.p) && /^\d+$/.test(t.t) ? [Number(t.p), Number(t.t)] as const : null));
 /** "It" that has to be a permanent named before (text/settleThat.ts). */
 const THAT: Ref = { t: 'it', noun: 'creature' };
 const THEY: Ref = { t: 'bound', name: 'player' };
-type Said = { f: ObjectFilter; plural?: boolean };
 const withoutOther = ({ other: _o, ...f }: ObjectFilter): ObjectFilter => f;
-/** Permanents with nobody said to control them, or null. */
-const loose = (f: Said): ObjectFilter | null => (f.f.controller !== undefined || (f.f.zone !== undefined && f.f.zone !== 'battlefield') ? null : f.f);
 /** Cards with nothing said of where they are, or null. */
 const card = (f: Said): ObjectFilter | null => { const { zone, ...what } = f.f; return f.plural || what.controller !== undefined || (zone !== undefined && zone !== 'battlefield' && zone !== 'hand') ? null : what; };
 

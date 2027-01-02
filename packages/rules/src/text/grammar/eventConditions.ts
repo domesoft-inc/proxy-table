@@ -13,6 +13,7 @@ import { eventFacts } from './conditionBoard.js';
 import { quantityPhrase } from './quantity.js';
 import { statWord, timesSaid } from './vocab.js';
 import { IT, SELF } from './referents.js';
+import { moreFewer } from './otherPlayers.js';
 
 /** Who the event was about, as a pronoun or "that creature". */
 const it = alt(word('it'), lit('that (creature|permanent|artifact|land|spell|card|token)'));
@@ -33,7 +34,6 @@ const itsNumber: P<Comparison> = alt<P<Comparison>[]>(
 const orBeyond: P<Comparison> = alt(map(alt(lit('or less'), lit('or fewer')), () => '<=' as const), map(alt(lit('or greater'), lit('or more')), () => '>=' as const));
 const stat = (s: 'power' | 'toughness' | 'manaValue', of: Ref): Quantity => ({ stat: s, of });
 
-const more: P<'>' | '<'> = alt(map(word('more'), () => '>' as const), map(word('fewer', 'less'), () => '<' as const));
 const plain = (f: ObjectFilter): ObjectFilter | null => (f.controller !== undefined || (f.zone !== undefined && f.zone !== 'battlefield') ? null : sortFilter((({ zone: _z, ...rest }) => rest)(f)));
 const ofThatPlayer = (cond: ConditionIR): ConditionIR => ({ c: 'forPlayer', who: 'thatPlayer', cond });
 
@@ -51,11 +51,11 @@ const about: P<ConditionIR> = alt<P<ConditionIR>[]>(
     const what = f.plural ? null : plain(f.f);
     return what && /not|n't/.test(JSON.stringify(no)) ? { c: 'not', cond: { c: 'is', what: IT, filter: what } } : null;
   }),
-  map(seq(lit('that player controls'), more, filterPhrase, lit('than you'), opt(word('do'))), ([, cmp, f]) => {
+  map(seq(lit('that player controls'), moreFewer, filterPhrase, lit('than you'), opt(word('do'))), ([, cmp, f]) => {
     const what = f.plural ? plain(f.f) : null;
     return what && ofThatPlayer({ c: 'compare', a: { count: sortFilter({ ...what, controller: 'thatPlayer' }) }, cmp, b: { count: sortFilter({ ...what, controller: 'you' }) } });
   }),
-  map(seq(lit('that player has'), more, lit('life than you'), opt(word('do'))), ([, cmp]) => ofThatPlayer({ c: 'compare', a: { lifeOf: 'thatPlayer' }, cmp, b: { lifeOf: 'you' } })),
+  map(seq(lit('that player has'), moreFewer, lit('life than you'), opt(word('do'))), ([, cmp]) => ofThatPlayer({ c: 'compare', a: { lifeOf: 'thatPlayer' }, cmp, b: { lifeOf: 'you' } })),
   map(alt(lit("it isn't that player's turn"), lit("it's not that player's turn"), lit("it is not that player's turn")), () => ({ c: 'not', cond: ofThatPlayer({ c: 'theirTurn' }) })),
   map(alt(lit("it's that player's turn"), lit("it is that player's turn")), () => ofThatPlayer({ c: 'theirTurn' })),
   // "Whenever a creature attacks one of your opponents, if that player is the monarch" (CR 726.1): the player attacked.
