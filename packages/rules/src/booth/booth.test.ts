@@ -222,6 +222,11 @@ describe('what it remembers of the game', () => {
     const b = new Booth(3);
     b.feed([ev({ k: 'step', turn: 9, step: 'combat' })], players(40, 20, 20));
     expect(b.feed([hit('a1', 0, 40), ev({ k: 'lost', seat: 0, why: 'life' })], players(0, 20, 20)).find((m) => m.kind === 'out')?.then?.has('leader')).toBe(true);
+    // An undo in the turn it was learned: found out again at the next one.
+    const c = new Booth(3), out = (turn: number) => c.feed([ev({ k: 'step', turn, step: 'combat' }), ev({ k: 'lost', seat: 0, why: 'life' })], players(40, 20, 20)).find((m) => m.kind === 'outAlone')?.then?.has('leader');
+    c.feed([ev({ k: 'step', turn: 9, step: 'combat' })], players(40, 20, 20));
+    c.takeBack(9);
+    expect(out(10)).toBe(true);
     const next = b.feed([hit('a1', 2, 8), ev({ k: 'step', turn: 9, step: 'main2' })], players(0, 20, 12)).find((m) => m.kind === 'hit');
     expect(next?.then?.has('first')).toBe(false);
   });

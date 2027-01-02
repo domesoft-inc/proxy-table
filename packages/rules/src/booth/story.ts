@@ -68,12 +68,14 @@ export class Story {
     this.inFront = { seat, turn };
   }
 
-  /** An action was taken back, and the game stands in this turn again. What was learned in it or later may not be so: better forgotten. */
-  takeBack(turn: number): void {
+  /** An action was taken back, and the game stands in this turn again. What was learned in it or later may not be so: better forgotten. True: also who is in front. */
+  takeBack(turn: number): boolean {
     for (const [key, { turn: when }] of this.owed) if (when >= turn) this.owed.delete(key);
     for (const [seat, turns] of this.lost) this.lost.set(seat, turns.filter((when) => when < turn));
     for (const [seat, when] of this.nearlyDead) if (when >= turn) this.nearlyDead.delete(seat);
-    if (this.inFront !== null && this.inFront.turn >= turn) this.inFront = null;
     if (this.blood !== null && this.blood >= turn) this.blood = null;
+    if (this.inFront === null || this.inFront.turn < turn) return false;
+    this.inFront = null;
+    return true;
   }
 }

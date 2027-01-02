@@ -74,7 +74,8 @@ export class Booth {
 
   /** An action was taken back: this is the turn the game stands in now. */
   takeBack(turn: number): void {
-    this.story.takeBack(turn);
+    // Looked up again at the next turn.
+    if (this.story.takeBack(turn)) this.leader = null;
   }
 
   private look(view: SeatView): void {
