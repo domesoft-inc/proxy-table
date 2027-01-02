@@ -36,6 +36,7 @@ function open(change: Partial<ZoneState> = {}) {
   return {
     zone, state, sent,
     text: () => root.textContent ?? '',
+    labels: () => all(root).map((e) => e.getAttribute('aria-label') ?? ''),
     press: (words: string) => {
       const found = all(root).find((e) => e.tagName.toLowerCase() === 'button' && `${e.textContent}`.startsWith(words));
       if (!found) throw new Error(`No button "${words}"`);
@@ -69,6 +70,7 @@ describe('the Bookie Zone screen', () => {
   it('shows who is on a win streak', () => {
     const at = open({ seats: [0, 3, 0].map((streak) => ({ commanders: [], away: false, streak })) });
     expect(at.text().match(/Win streak: \d+/g)).toEqual(['Win streak: 3']);
+    expect(at.labels().filter((l) => l.includes('win streak'))).toEqual(['Bets on Bo, win streak 3']);
     at.zone.destroy();
   });
 

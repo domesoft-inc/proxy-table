@@ -206,7 +206,8 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
       draw();
     });
     card.setAttribute('aria-pressed', String(s === seat));
-    card.setAttribute('aria-label', `Bets on ${who(s)}`);
+    const streak = at.seats[s]?.streak;
+    card.setAttribute('aria-label', `Bets on ${who(s)}${streak ? `, win streak ${n(streak)}` : ''}`);
     const pictures = make('span', 'bz-pics');
     for (const ref of at.seats[s]?.commanders ?? []) {
       const pic = make('span', 'bz-pic');
@@ -221,7 +222,6 @@ export function createBookieZone({ index, send, onBack, onLeave }: ZoneOptions):
     const words = make('span', 'bz-pwords');
     const leaders = (at.seats[s]?.commanders ?? []).map((c) => c.name).join(' & ');
     words.append(make('b', '', who(s)), make('span', 'bz-deck', scout?.deck?.name ?? ''), make('span', 'bz-cmdr', leaders === scout?.deck?.name ? '' : leaders), badge);
-    const streak = at.seats[s]?.streak;
     if (streak) {
       const won = make('span', 'bz-badge streak', `🔥 Win streak: ${n(streak)}`);
       won.title = 'Games won in a row. It multiplies their match XP until somebody beats them.';
