@@ -28,8 +28,6 @@ describe('what the tables look like', () => {
     paintNothing();
     const set = TABLES.get(game.kind)!;
     const made = new Set<string>();
-    // What is wrong is gathered and looked at once: an expectation for every thing in every position takes longer than the positions.
-    const wrong: string[] = [];
     let longest = 0;
     const look = (s: any, seat: number | null, n: number): void => {
       const turn = game.turn(s);
@@ -38,17 +36,18 @@ describe('what the tables look like', () => {
       const seen: Seen = { v, seat, n, phase: winners ? 'over' : 'playing', turn, chairs: Array.from({ length: n }, (_, i) => ({ name: `P${i}`, is: 'bot' as const })) as never, winners, mine: seat !== null && turn.includes(seat), angle: 'seat', turned: 0, ui: {}, name: (i) => `P${i}`, play: () => {}, again: () => {}, tell: () => {} };
       const things = set.things(seen);
       const ids = things.map((t) => t.id);
-      if (new Set(ids).size !== ids.length) wrong.push(`one name twice: ${ids.filter((id, i) => ids.indexOf(id) !== i).join()}`);
+      expect(ids.filter((id, i) => ids.indexOf(id) !== i), `${game.kind}: one name twice`).toEqual([]);
       for (const t of things) {
-        if (![...t.at, ...(t.turn ?? []), ...(t.from ?? [])].every(Number.isFinite)) wrong.push(`${t.id} is nowhere: ${t.at}`);
+        expect([...t.at, ...(t.turn ?? []), ...(t.from ?? [])].every(Number.isFinite), `${game.kind} ${t.id} ${t.at}`).toBe(true);
         const kind = t.shape.slice(0, 14);
         if (made.has(kind) || made.size > 400) continue;
         made.add(kind);
         expect(() => set.make(t.shape), `${game.kind} ${t.shape}`).not.toThrow();
       }
-      for (const text of [...Array.from({ length: n }, (_, i) => set.score?.(seen, i) ?? ''), set.words?.(seen) ?? '']) if (/undefined|NaN/.test(text)) wrong.push(`it says: ${text}`);
+      for (let i = 0; i < n; i++) expect(set.score?.(seen, i) ?? '').not.toMatch(/undefined|NaN/);
+      expect(set.words?.(seen) ?? '').not.toMatch(/undefined|NaN/);
       if (seat !== null) set.bar?.(seen);
-      for (const angle of set.angles ?? (['seat'] as const)) if (!set.view({ ...seen, angle }).points.every((p) => Number.isFinite(p.x + p.y + p.z))) wrong.push(`the view from ${angle}`);
+      for (const angle of set.angles ?? (['seat'] as const)) expect(set.view({ ...seen, angle }).points.every((p) => Number.isFinite(p.x + p.y + p.z))).toBe(true);
       if (seat === null) longest = Math.max(longest, JSON.stringify({ table: game.kind, v, chairs: seen.chairs }).length);
     };
     set.things(null).forEach((t) => set.make(t.shape));
@@ -70,16 +69,13 @@ describe('what the tables look like', () => {
         }
         const [seat] = game.turn(s);
         if (seat === undefined) break;
-        if (!game.noBots) expect(game.play(s, seat, game.bot(s, seat, random), random) ?? '').toBe('');
-        else if (k < 8) {
-          // A find may be refused: made on a copy.
-          const next = structuredClone(s);
-          game.play(next, seat, { do: 'found', item: k }, random);
-          s = next;
-        } else break;
+        const next = structuredClone(s);
+        if (!game.noBots) expect(game.play(next, seat, game.bot(s, seat, random), random) ?? '').toBe('');
+        else if (k < 8) game.play(next, seat, { do: 'found', item: k }, random);
+        else break;
+        s = next;
       }
     }
-    expect(wrong.slice(0, 3)).toEqual([]);
     expect(bad).toEqual([]);
     expect(longest).toBeLessThan(FLOOR_LOOK_MAX);
   }, 60_000);
