@@ -2,7 +2,7 @@
 // you may cast a card that player milled this way without paying its mana cost." (CR 508.1, 608.2c, 608.2g)
 import { describe, expect, it } from 'vitest';
 import type { CardSpec } from './testing/scenario.js';
-import { fight, playTable, read, readings, written } from './testing/play.js';
+import { boardOf as controlled, fight, playTable, read, readings, written } from './testing/play.js';
 
 const TEXT = 'Whenever one or more Moles you control attack, each player mills that many cards. For each player, you may cast a card that player milled this way without paying its mana cost.';
 const mole = (name: string, text = ''): CardSpec => written(name, 'Creature — Mole', '{2}', text, { pt: '1/1' });
@@ -13,7 +13,6 @@ const gain = (name: string, n: number): CardSpec => written(name, 'Sorcery', '{4
 const land = written('Forest', 'Basic Land — Forest', '', '');
 
 type Table = ReturnType<typeof playTable>;
-const controlled = (t: Table, seat: number): string[] => t.names(t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.controller === seat));
 const yard = (t: Table, seat: number): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []).sort();
 
 /** Two Moles and an Ox attack; what was offered, question by question. */

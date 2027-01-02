@@ -1,13 +1,11 @@
 // Rarely printed instructions, each in a game: a payment asked for each permanent, damage prevented by what deals it, halves of X, a cost of two of one creature type, the creature chosen by the kicker (CR 118.12a, 205.3m, 601.2c, 609.7, 615.7).
 import { describe, expect, it } from 'vitest';
-import { aimAt, playedWhole, readCard, readings, written } from './testing/play.js';
-import type { PlayTable } from './testing/play.js';
+import { aimAt, playedWhole, readCard, readings, written, zoneOf as at } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const spell = (text: string, name = 'Test Spell', cost = '{0}') => readCard(name, 'Instant', cost, text);
 const thing = (text: string, type = 'Creature — Scout', pt: string | undefined = '2/2', name = 'Test Thing') => readCard(name, type, '{0}', text, pt);
 const bolt = (n: number, name = 'Test Bolt') => spell(name + ' deals ' + n + ' damage to any target.', name);
-const at = (t: PlayTable, n: string) => t.sc.find(n).zone;
 
 describe('read', () => {
   it.each([

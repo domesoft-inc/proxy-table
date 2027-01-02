@@ -1,13 +1,10 @@
 // Sizes by the card the permanent exiled, also as it entered; creatures that must be blocked by some creature or by several
 // (CR 509.1c, 607.2a, 613.4b-c, 614.12).
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
-import { aimAt, both, blockChoices, pick, playedWhole, readCard, say } from './testing/play.js';
-import type { PlayTable } from './testing/play.js';
+import { aimAt, both, blockChoices, pick, playedWhole, readCard, say, sizeOf as size } from './testing/play.js';
 import { creature } from './testing/scenario.js';
 
 const whale = creature('Whale', '{7}', 7, 5);
-const size = (t: PlayTable, name: string): [number | null, number | null] => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
 
 describe('sizes by the exiled card', () => {
   it('its power, or its power and toughness', () => {

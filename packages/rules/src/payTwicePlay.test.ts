@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { clone } from './clone.js';
 import { legalActions } from './engine.js';
-import { playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { boardSorted as left, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { placed, type CardSpec } from './testing/scenario.js';
 import { setMany } from './swarm.js';
 
@@ -16,7 +16,6 @@ const maker = (cost: string, type = 'Artifact'): CardSpec => readCard('Maker', t
 const table = (...mine: CardSpec[]): PlayTable => playTable({ pools: ['', ''], battlefield: [mine.map((c) => placed(c, {})), []] });
 const offered = (t: PlayTable, name = 'Maker', ability = 0): boolean => legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'activate' && h.action.obj === t.sc.id(name) && h.action.ability === ability);
 const start = 40;
-const left = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).sort();
 
 /** Activates it with the defaults. Where it is not offered, there is no way to pay it either, and taking it back leaves everything as it was. */
 function plays(t: PlayTable, choose?: Chooser): boolean {

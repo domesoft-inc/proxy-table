@@ -2,20 +2,17 @@
 // each card is written as rules text, compiled, and played through engine.apply, in both
 // directions (what the wording does, and what it must not do).
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import { defaultStops, type GameState, type Seat } from './state.js';
 import { expectDefaultsValid } from './testing/harness.js';
-import { fight, pick, playTable, written, type PlayTable, readCard } from './testing/play.js';
+import { fight, pick, playTable, written, type PlayTable, readCard, kinds, now as d } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
 /** A written card every ability of which the engine carries out by itself. */
 const vanilla = (name: string, pt: string): CardSpec => written(name, 'Creature — Beast', '{1}{G}', '', { pt });
-const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
-const d = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const deck = (n = 14): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => {
   const events = t.d.run(done, 6000);

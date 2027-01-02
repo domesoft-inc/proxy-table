@@ -3,12 +3,11 @@
 // if that was done (CR 608.2g); flashback for a card's own mana cost (CR 702.34a). Invented text, played.
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './index.js';
-import { aimAt, both, playTable, readCard, readings, say, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, playTable, readCard, readings, say, written, zonesOf as zones, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 const spell = (name: string, text: string, type = 'Sorcery', cost = '{1}'): CardSpec => readCard(name, type, cost, text);
 const elf = (n = ''): CardSpec => creature('Test Elf' + n, '{1}', 1, 1);
-const zones = (t: PlayTable, ...names: string[]): string[] => names.map((n) => t.sc.find(n).zone);
 const canCast = (t: PlayTable, name: string): boolean => legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'cast' && h.obj === t.sc.id(name));
 
 describe('what was chosen is one target, however often it is spoken of', () => {

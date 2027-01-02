@@ -2,17 +2,14 @@
 // 205.1a-b), from invented card text to what happens at the table: each card is written as rules
 // text, compiled, and played through engine.apply.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { isAutomatic } from './effects.js';
 import { defaultAnswer, waitingOn } from './engine.js';
 import type { Prompt } from './prompts.js';
 import type { Derived, GameState, Step } from './state.js';
 import { isSummoningSick } from './state.js';
-import { aimAt, fight, playTable, written, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, fight, playTable, written, type PlayTable, readCard, now as d } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
-/** A written card every ability of which the engine carries out by itself. */
-const d = (t: PlayTable, name: string): Derived => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const pt = (t: PlayTable, name: string): [number | null, number | null] => [d(t, name).power, d(t, name).toughness];
 const equip = (t: PlayTable, name: string): number => d(t, name).abilities.findIndex((a) => a.ir.kind === 'activated');
 const deck = (n = 12): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));

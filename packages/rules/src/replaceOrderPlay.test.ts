@@ -4,7 +4,7 @@ import { invariants } from './state.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, fight, pick, playTable, readCard, say } from './testing/play.js';
+import { aimAt, both, countersOf, fight, pick, playTable, readCard, say, zonesOf as zones } from './testing/play.js';
 
 const bear = readCard('Test Bear', 'Creature — Bear', '{G}', '', '2/2');
 const umbra = (name: string): CardSpec => readCard(name, 'Enchantment — Aura', '{1}', 'Enchant creature\nEnchanted creature gets +1/+1.\nUmbra armor');
@@ -20,7 +20,6 @@ const order = (words: string, asked: { seat: number; options: string[] }[]): Cho
   const choice = p.body.options.findIndex((o) => o.includes(words));
   return { k: 'replacement', choice };
 };
-const zones = (t: PlayTable, ...names: string[]): string[] => names.map((n) => t.sc.find(n).zone);
 const guarded = (...hand: CardSpec[]): PlayTable => {
   const t = playTable({ hands: [[umbra('Old Umbra'), umbra('New Umbra'), ...hand], []], battlefield: [[], [bear]], libraries: [woods, woods] });
   t.cast(0, 'Old Umbra', aimAt(['Test Bear']));

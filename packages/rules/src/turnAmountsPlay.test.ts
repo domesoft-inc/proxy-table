@@ -4,14 +4,12 @@
 // put on the permanent itself (CR 122.6), how often each creature attacked (CR 508.1); and a prime
 // number of permanents.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { isPrime } from './turnFacts.js';
-import { countNamed, countersOf, fight, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { countNamed, countersOf, fight, playTable, readCard, readings, written, sizeOf as pt, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 const lands = (n: number): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const read = (text: string, type = 'Creature — Bird'): string[] => readings(written('Test Words', type, '{1}', text, type.startsWith('Creature') ? { pt: '1/1' } : {}));
-const pt = (t: PlayTable, name: string): (number | null)[] => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
 const toStep = (t: PlayTable, step: string): void => { t.d.run((s) => s.turn.step === step && s.zones.stack.length > 0); t.settle(); };
 
 describe('amounts and facts of the turn', () => {

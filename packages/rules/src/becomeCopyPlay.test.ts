@@ -9,10 +9,9 @@ import type { GameEvent } from './events.js';
 import type { Derived } from './state.js';
 import { explainAbility } from './text/explain.js';
 import { viewFor } from './view.js';
-import { aimAt, both, pick, playTable, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, now as d, pick, playTable, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
-const d = (t: PlayTable, name: string): Derived => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 /** By id: for a permanent whose name changes. */
 const dById = (t: PlayTable, id: string): Derived => chars(t.sc.state, t.sc.lib, id);
 const kws = (x: Derived): string[] => x.abilities.flatMap((a) => (a.ir.kind === 'keyword' ? [a.ir.kw] : []));

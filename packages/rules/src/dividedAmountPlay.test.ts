@@ -1,12 +1,11 @@
 // An amount divided as an ability is put on the stack, that is counted then (CR 601.2d, 603.3d), and damage dealt back by what was hit.
 import { expect, it } from 'vitest';
 import type { Chooser } from './testing/play.js';
-import { aimAt, both, countersOf, written } from './testing/play.js';
+import { aimAt, both, countersOf, damageOn as hurt, written } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 import { beast, ox, tableOf } from './testing/wordingTable.js';
 
 const shares = (...amounts: number[]): Chooser => (p) => (p.body.k === 'divide' ? { k: 'divide', amounts } : undefined);
-const hurt = (t: ReturnType<typeof tableOf>, name: string) => t.sc.find(name).damage;
 
 it('as much as ~ is big, or as you have lands; never more targets than that', () => {
   const t = tableOf([[basic('Island', 'Lake A'), basic('Island', 'Lake B'), basic('Island', 'Lake C')], [ox('Ox A', 1, 9), ox('Ox B', 2, 9), ox('Ox C', 3, 9)]],

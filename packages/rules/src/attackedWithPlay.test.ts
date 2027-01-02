@@ -3,13 +3,12 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, countNamed, countersOf, fight, playedWhole, readCard, say } from './testing/play.js';
+import { aimAt, both, countNamed, countersOf, fight, playedWhole, readCard, say, powerOf as power } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const ox = creature('Ox', '{0}', 2, 2);
 const fish = (name: string) => readCard(name, 'Creature — Merfolk', '{0}', '', '1/1');
-const power = (t: PlayTable, name: string): number | null => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
 const endStep = (t: PlayTable): void => { const n = t.sc.state.turn.number; advance(t, (s) => s.turn.number > n || s.turn.step === 'cleanup'); };
 
 describe('attackers of a kind this turn', () => {

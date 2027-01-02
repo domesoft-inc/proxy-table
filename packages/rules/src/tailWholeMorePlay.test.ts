@@ -1,8 +1,8 @@
 // What is done instead where a condition holds, "that player or that planeswalker's controller", a counter on either of two: read, and one game for each construct.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, fight, playedWhole, readCard, readings, say, written } from './testing/play.js';
+import type { Chooser } from './testing/play.js';
+import { aimAt, both, countersOf, fight, isTapped as on, playedWhole, readCard, readings, say, written, zonesOf as where } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const deck = Array.from({ length: 12 }, () => basic('Forest'));
@@ -12,7 +12,6 @@ const cow = creature('Test Cow', '{2}{G}', 3, 3);
 const elk = creature('Test Elk', '{G}', 2, 2);
 const spark = readCard('Test Spark', 'Instant', '{R}', 'You gain 5 life.');
 const spell = (text: string) => readCard('Test Spell', 'Sorcery', '{B}', text);
-const where = (t: PlayTable, ...names: string[]): string[] => names.map((name) => t.sc.find(name).zone);
 /** Those of these that are offered, as many as may be chosen. */
 const want = (...names: string[]): Chooser => (p, t) => {
   if (p.body.k !== 'chooseObjects' || p.body.max === 0) return undefined;
@@ -20,7 +19,6 @@ const want = (...names: string[]): Chooser => (p, t) => {
   const objs = p.body.from.filter((id) => { const i = left.indexOf(t.names([id])[0] as string); if (i >= 0) left.splice(i, 1); return i >= 0; }).slice(0, p.body.max);
   return objs.length < p.body.min ? undefined : { k: 'chooseObjects', objs };
 };
-const on = (t: PlayTable, name: string): boolean => t.sc.find(name).status.tapped;
 const lib = [deck, deck];
 
 describe('read', () => {

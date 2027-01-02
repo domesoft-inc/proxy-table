@@ -1,7 +1,7 @@
 // "Any number of target creature cards with total mana value X or less": X as the targets are chosen (CR 107.3a, 601.2c).
 import { describe, expect, it } from 'vitest';
-import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, fight, pick, playTable, readCard, readings, say, written } from './testing/play.js';
+import type { Chooser } from './testing/play.js';
+import { aimAt, both, byHand, fight, pick, playTable, readCard, readings, say, written } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
@@ -9,7 +9,6 @@ const words = (text: string): string[] => {
   const s = written('Test Card', 'Creature — Bear', '{X}{1}', text, { pt: '2/2' });
   return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
 };
-const byHand = (t: PlayTable): number => t.asked.filter((p) => p.body.k === 'resolveByHand').length;
 const x = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n } : undefined);
 const rock = (name: string, mv: number) => readCard(name, 'Artifact', '{' + mv + '}', '');
 const beast = (name: string, mv: number) => readCard(name, 'Creature — Beast', '{' + mv + '}', '', '1/1');

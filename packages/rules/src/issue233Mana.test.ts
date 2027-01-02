@@ -6,12 +6,11 @@ import type { ConditionIR, CostIR } from './ir.js';
 import { manaSources } from './mana.js';
 import type { TaskOf } from './state.js';
 import type { PlayTable } from './testing/play.js';
-import { playTable, playedWhole, readCard } from './testing/play.js';
+import { playTable, playedWhole, readCard, poolTypes as pool } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const land = (name: string, text: string): CardSpec => readCard(name, 'Land', '', text);
-const pool = (t: PlayTable): string => t.sc.state.players[0]!.pool.map((u) => u.type).sort().join('');
 const tap = (t: PlayTable, name: string, ability = 0): string => { t.d.act(0, { t: 'manaAbility', obj: t.sc.id(name), ability, choice: null }); return pool(t); };
 
 it('"discard a card at random" beside a card that is named: never the same one, whatever the order of the hand (CR 601.2b, 601.2h)', () => {

@@ -8,6 +8,7 @@ import { removeFromStack, resolveTop } from './stack.js';
 import type { GameState, ObjId, Seat } from './state.js';
 import { getObject, isSummoningSick, makeMoveRequest, stackTop, task } from './state.js';
 import { driver, everyoneStopsEverywhere } from './testing/harness.js';
+import { eventsOf as kinds } from './testing/play.js';
 import { artifact, creature, instant, scenario, sorcery, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
 import * as zones from './zones.js';
 
@@ -37,7 +38,6 @@ function table(opts: ScenarioOptions = {}) {
 }
 type T = ReturnType<typeof table>;
 
-const kinds = (events: readonly GameEvent[], k: string): GameEvent[] => events.filter((ev) => ev.e.k === k);
 /** Everybody passes once, in priority order; returns the events of the last pass. */
 function passAround(t: T): GameEvent[] {
   let events: GameEvent[] = [];

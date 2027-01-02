@@ -2,9 +2,8 @@
 // text/conditionWordings.test.ts, played: invented cards written as text, compiled, and carried
 // out by engine.apply (CR 603.4, 608.2c, 611.3a, 700.2).
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import type { Prompt } from './prompts.js';
-import { aimAt, fight, playTable, say, type PlayTable, readCard, countNamed } from './testing/play.js';
+import { aimAt, fight, playTable, say, type PlayTable, readCard, countNamed, keywordsOf as keywords, powerOf as power } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
@@ -13,8 +12,6 @@ const cub = readCard('Test Cub', 'Creature — Bear', '{G}', '', '1/1');
 const knight = readCard('Test Knight', 'Creature — Human Warrior', '{1}{W}', '', '2/2');
 const relic = readCard('Test Relic', 'Artifact', '{1}', '');
 const bolt = readCard('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.');
-const keywords = (t: PlayTable, name: string): string[] => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords;
-const power = (t: PlayTable, name: string): number | null => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
 /** Seat 0's turn to its end: every prompt takes its default (or what choose says), everybody passes. */
 const endTurn = (t: PlayTable, pick?: Parameters<PlayTable['settle']>[0]): void => {
   for (let i = 0; i < 100 && t.sc.state.turn.active === 0; i++) {

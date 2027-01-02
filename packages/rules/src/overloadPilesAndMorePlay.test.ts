@@ -6,13 +6,11 @@ import type { Seat } from './state.js';
 import { chars } from './characteristics.js';
 import { attackOptions } from './combat.js';
 import { attackersLastTurn, countTurn } from './state.js';
-import { aimAt, both, countNamed, countersOf, fight, pick, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countNamed, countersOf, fight, pick, playTable, readCard, readings, say, written, powerOf as power, zoneNames as zone, type Chooser, type PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { artifact, basic, commander, creature, sorcery } from './testing/scenario.js';
 
-const zone = (t: PlayTable, name: 'graveyard' | 'hand' | 'library', seat: Seat): string[] => t.names(t.sc.state.zones[name][seat] ?? []);
 const bear = (name: string, cost = '{1}{G}'): CardSpec => creature(name, cost, 2, 2);
-const power = (t: PlayTable, name: string): number | null => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
 const unread = (text: string, type = 'Sorcery'): void => { expect(readings(written('Test Odd', type, '{1}', text)).every((c) => c === 'understood')).toBe(false); };
 const type = (name: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: name } : undefined);
 

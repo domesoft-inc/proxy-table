@@ -1,13 +1,10 @@
 // What an instruction moves together, and how what it puts onto the battlefield enters (CR 303.4i, 614.12, 701.33).
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
-import { aimAt, countersOf, pick, playedWhole, readCard } from './testing/play.js';
-import type { PlayTable } from './testing/play.js';
+import { aimAt, countersOf, now, pick, playedWhole, readCard } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const ox = creature('Test Ox', '{1}', 2, 2);
 const elk = creature('Test Elk', '{1}', 3, 3);
-const now = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 
 it('two piles that go to different places leave together: once for "one or more cards leave your graveyard"', () => {
   const split = readCard('Test Split', 'Sorcery', '{1}', "Separate all creature cards in your graveyard into two piles. Exile the pile of an opponent's choice and return the other to the battlefield.");

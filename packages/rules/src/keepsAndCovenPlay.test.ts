@@ -6,12 +6,11 @@ import { describe, expect, it } from 'vitest';
 import { legalActions } from './index.js';
 import { allChars, chars } from './characteristics.js';
 import { hasSubtype } from './state.js';
-import { aimAt, both, countersOf, fight, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, boardSorted as there, both, countersOf, fight, playTable, readCard, readings, say, written, type Chooser } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const spell = (name: string, text: string, type = 'Sorcery', cost = '{1}'): CardSpec => readCard(name, type, cost, text);
 const plain = (name: string, type: string): CardSpec => written(name, type, '{1}', '', type.includes('Creature') ? { pt: '1/1' } : {});
-const there = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).sort();
 const deck = (): CardSpec[] => [basic('Plains'), basic('Plains'), basic('Plains'), basic('Plains')];
 /** Chooses by name whenever one of these is offered. */
 const keep = (...names: string[]): Chooser => (p, on) => {

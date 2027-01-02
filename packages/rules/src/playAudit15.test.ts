@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { describe as logLine } from './log.js';
 import type { Prompt } from './prompts.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, countersOf, fight, pick, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, lives, pick, playTable, readCard, zoneOf, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, commander, creature, placed, token, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
@@ -12,9 +12,7 @@ const ox = (name: string): CardSpec => creature('Test ' + name, '{1}', 2, 2);
 const lands = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
 const no: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: false } : undefined);
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 const questions = (t: PlayTable): [number, string][] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [[p.seat, p.body.text] as [number, string]] : []));
-const zoneOf = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 /** Plays on until that step of the turn, with nothing on the stack. */
 const until = (t: PlayTable, step: string, choose?: Chooser): void => {
   advance(t, (s) => s.turn.step === step && !s.pending && s.zones.stack.length === 0, choose);

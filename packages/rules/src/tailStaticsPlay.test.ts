@@ -1,16 +1,15 @@
 // Static abilities few cards print (grammar/staticTail.ts) and conditions few cards ask (grammar/tailConditions.ts): CR 205.4, 305.7, 402.2, 509.1a, 701.27, 708.7, 726.1.
 import { describe, expect, it } from 'vitest';
-import { aimAt, countNamed, playedWhole, readCard } from './testing/play.js';
+import { aimAt, countNamed, nowOnBoard as look, playedWhole, readCard } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { creature } from './testing/scenario.js';
-import { blockLimit, charsOnBoard, maxHandSize, ruleBoard } from './rules.js';
+import { blockLimit, maxHandSize, ruleBoard } from './rules.js';
 import { explainAbility } from './text/explain.js';
 
 const thing = (text: string, type = 'Enchantment', pt?: string) => readCard('Test Word', type, '{0}', text, pt);
 const spell = (text: string) => readCard('Test Word', 'Instant', '{0}', text);
 const basic = (name: string, sub: string, more: string[] = []): CardSpec => readCard(name, (more.includes('snow') ? 'Snow ' : '') + 'Land — ' + sub, '', '');
 const table = (mine: CardSpec[], theirs: CardSpec[] = [], hand: CardSpec[] = []) => playedWhole({ hands: [hand, []], battlefield: [mine, theirs] });
-const look = (t: ReturnType<typeof table>, n: string) => charsOnBoard(t.sc.state, t.sc.lib, t.sc.find(n).id);
 
 describe('statics', () => {
   it.each([

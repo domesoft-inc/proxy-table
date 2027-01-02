@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from '../characteristics.js';
 import { defaultAnswer, waitingOn } from '../engine.js';
 import type { Step } from '../state.js';
-import { aimAt, both, fight, playTable, readings, say, written, type Chooser, type PlayTable, countersOf } from '../testing/play.js';
+import { aimAt, both, fight, playTable, readings, say, written, type Chooser, type PlayTable, countersOf, firstActivated as abilityOf, sizeOf as stats } from '../testing/play.js';
 import { basic, type CardSpec } from '../testing/scenario.js';
 import type { Card } from '@proxytable/shared';
 import { compileCards, compileText } from './compile.js';
@@ -42,8 +42,6 @@ const relic = card('Test Relic', 'Artifact', '{1}', '');
 const bolt = card('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.');
 const tokens = (t: PlayTable, name: string, seat?: number): number =>
   t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === name && (seat === undefined || chars(t.sc.state, t.sc.lib, id).controller === seat)).length;
-const abilityOf = (t: PlayTable, name: string): number => chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated');
-const stats = (t: PlayTable, name: string): [number | null, number | null] => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
 const floating = (t: PlayTable, seat: number): number => t.sc.state.players[seat]?.pool.length ?? 0;
 /** Everyone takes the default (passes, mostly) until that step of a turn of that seat begins, with nothing waiting. */
 const passTo = (t: PlayTable, step: Step, active: number, choose: Chooser = () => undefined): void => {

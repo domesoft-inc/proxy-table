@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
 import { explainAbility } from './text/explain.js';
-import { both, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { boardSorted as field, both, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const pay: Chooser = (p) => (p.body.k === 'pay' ? { k: 'pay', plan: p.body.plan } : undefined);
@@ -26,7 +26,6 @@ const run = (text: string, names: string[], field = [placed(creature('Test Two',
   return t;
 };
 const zone = (t: PlayTable, z: 'library' | 'hand' | 'graveyard'): string[] => t.names(t.sc.state.zones[z][0] ?? []).filter((n) => n !== 'Test Quest').sort();
-const field = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).sort();
 
 describe('what is looked for', () => {
   it('one card of each description, never two of one', () => {

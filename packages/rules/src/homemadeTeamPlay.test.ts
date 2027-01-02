@@ -5,11 +5,10 @@ import { describe, expect, it } from 'vitest';
 import type { Card } from '@proxytable/shared';
 import { payableWith } from './castWays.js';
 import { castProblem } from './casting.js';
-import { chars } from './characteristics.js';
 import { waitingOn } from './engine.js';
 import { compileCard, compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { fight, aimAt, both, playTable, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { fight, aimAt, both, playTable, readings, say, written, board as on, now as of, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 const understood = (c: CardSpec, text: string): CardSpec => {
@@ -23,8 +22,6 @@ const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.car
 const bear = card('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
 const ogre = card('Test Ogre', 'Creature — Ogre', '{3}{R}', '', '5/5');
 const filler = Array.from({ length: 10 }, (_, i) => again(bear, 'Filler ' + i));
-const on = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
-const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const said = (text: string, opts: object = {}): string => compileText(text, opts).map((a) => explainAbility(a)).join(' ');
 /** Goes on until this seat is asked for this, and gives the prompt. */
 const until = (t: PlayTable, seat: number, k: 'attackers' | 'blockers') => {

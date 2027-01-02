@@ -4,11 +4,10 @@
 import { describe as logLine } from './log.js';
 import { describe, expect, it } from 'vitest';
 import { chars, controllerOf } from './characteristics.js';
-import type { GameEvent } from './events.js';
 import type { StepIR, TargetReq } from './ir.js';
 import { keywordAbility } from './ir.js';
 import { getObject, stackTop } from './state.js';
-import { aimAt, both, pick, playTable, say, spellOf } from './testing/play.js';
+import { aimAt, both, kinds, pick, playTable, say, spellOf } from './testing/play.js';
 import { artifact, asCommander, basic, commander, creature, instant, placed, sorcery, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
@@ -28,8 +27,6 @@ const forest = basic('Forest');
 /** A sorcery that does these instructions. */
 const rite = (steps: StepIR[], opts: { keywords?: Parameters<typeof keywordAbility>[0][]; conf?: 'understood' | 'partial' } = {}): CardSpec =>
   sorcery('Test Rite', '{1}', { abilities: [spellOf('Test Rite does things.', steps, opts.conf ?? 'understood'), ...(opts.keywords ?? []).map((k) => keywordAbility(k))] });
-
-const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 
 describe('cards between zones (CR 121, 701.9, 701.13, 701.22, 701.25)', () => {
   it('draw: each named player draws that many', () => {

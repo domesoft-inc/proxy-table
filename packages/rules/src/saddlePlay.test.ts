@@ -2,17 +2,14 @@
 // scavenge (CR 702.97) and boast (CR 702.142), from card text to the table.
 import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
-import { chars } from './characteristics.js';
 import type { Seat } from './state.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, countersOf, fight, pick, playTable, readCard, readings, written } from './testing/play.js';
+import { aimAt, countersOf, fight, firstActivated as at, isTapped as tapped, pick, playTable, readCard, readings, written } from './testing/play.js';
 import type { ScenarioOptions } from './testing/scenario.js';
 import { basic, creature } from './testing/scenario.js';
 
 const table = (opts: ScenarioOptions): PlayTable => playTable({ libraries: Array.from({ length: 2 }, () => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i))), ...opts });
 const can = (t: PlayTable, seat: Seat, name: string) => playableActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === 'activate' && h.obj === t.sc.id(name));
-const at = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated');
-const tapped = (t: PlayTable, name: string) => t.sc.find(name).status.tapped;
 
 describe('Saddle (CR 702.171)', () => {
   const steed = readCard('Test Steed', 'Creature — Horse Mount', '{1}{W}', 'Whenever this creature attacks while saddled, you gain 3 life.\nSaddle 2 (Tap any number of other creatures you control with total power 2 or more: This Mount becomes saddled until end of turn. Saddle only as a sorcery.)', '5/5');

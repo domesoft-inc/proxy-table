@@ -10,7 +10,7 @@ import type { Prompt } from './prompts.js';
 import type { GameState, Seat, Step } from './state.js';
 import { chars } from './characteristics.js';
 import { viewFor } from './view.js';
-import { aimAt, fight, playTable, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, fight, playTable, written, type Chooser, type PlayTable, readCard, notes, sizeOf as pt } from './testing/play.js';
 import { keywordAbility } from './ir.js';
 import { basic, expectInvariants, token, tokenDefOf, type CardSpec } from './testing/scenario.js';
 
@@ -45,10 +45,8 @@ const players = (t: PlayTable, viewer: Seat | null = 0) => viewFor(t.sc.state, t
 const monarch = (t: PlayTable): Seat | null => { const p = players(t).filter((x) => x.monarch); expect(p.length).toBeLessThanOrEqual(1); return p[0]?.seat ?? null; };
 const blessed = (t: PlayTable): Seat[] => players(t).filter((x) => x.blessing).map((x) => x.seat);
 const emblems = (t: PlayTable, seat: Seat) => players(t)[seat]?.emblems ?? [];
-const pt = (t: PlayTable, name: string): [number | null, number | null] => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
 const count = (t: PlayTable, name: string, zone: 'battlefield' | 'graveyard' | 'stack' = 'battlefield'): number => t.sc.all(name, { zone }).length;
 const tokens = (t: PlayTable, seat: Seat): number => t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.kind === 'token' && t.sc.state.objects[id]?.controller === seat).length;
-const notes = (events: readonly GameEvent[]): string[] => events.flatMap((e) => (e.e.k === 'note' ? [e.e.text] : []));
 const ok = (t: PlayTable): void => expectInvariants(t.sc.state, t.sc.lib);
 
 // ---------------------------------------------------------------------------------------------

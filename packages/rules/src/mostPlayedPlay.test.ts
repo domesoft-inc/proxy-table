@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Action } from './actions.js';
 import { apply, legalActions } from './engine.js';
-import { aimAt, both, countersOf, countNamed, fight, pick, playedWhole, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, countNamed, exiled, fight, now as of, pick, playedWhole, readCard, say, zoneNames as names, type Chooser, type PlayTable } from './testing/play.js';
 import { castWays } from './castWays.js';
 import type { GameObject, GameState } from './state.js';
 import { goadedBy, ruleBoard } from './rules.js';
@@ -11,7 +11,6 @@ import { matchesFilter } from './triggers.js';
 import { compileText } from './text/compile.js';
 import { placed } from './testing/scenario.js';
 
-const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const being = (name: string, pt = '2/2', text = '', type = 'Creature — Bear', cost = '{1}{G}') => readCard(name, type, cost, text, pt);
 const spell = (text: string, cost = '{1}{G}', name = 'Test Spell', type = 'Sorcery') => readCard(name, type, cost, text);
 const thing = (name: string, text: string, type = 'Artifact', cost = '{2}') => readCard(name, type, cost, text);
@@ -33,8 +32,6 @@ it("counters that can't be removed pay for nothing (CR 118.3)", () => {
   }
 });
 
-const names = (t: PlayTable, zone: 'hand' | 'library' | 'graveyard', seat: number) => t.names(t.sc.state.zones[zone][seat] ?? []);
-const exiled = (t: PlayTable) => t.names(t.sc.state.zones.exile);
 const top = (t: PlayTable, seat: number, n: number) => names(t, 'library', seat).slice(-n).reverse();
 /** Passes, answering with choose, until the game is at such a moment with an empty stack. */
 const until = (t: PlayTable, at: (s: GameState) => boolean, choose: Chooser = () => undefined): void => {

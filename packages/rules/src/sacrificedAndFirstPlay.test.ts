@@ -5,10 +5,9 @@ import { chars } from './characteristics.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic, creature, sorcery } from './testing/scenario.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, pick, playTable, readCard, readings, written } from './testing/play.js';
+import { aimAt, both, pick, playTable, readCard, readings, written, zoneOf as zone } from './testing/play.js';
 
 const spell = (name: string, text: string): CardSpec => readCard(name, 'Sorcery', '{1}', text);
-const zone = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 
 describe('"Sacrifice a creature. When you do, ... the sacrificed creature\'s toughness"', () => {
   const scales = (): CardSpec => spell('Test Scales', "Sacrifice a creature. When you do, all creatures get -X/-X until end of turn, where X is the sacrificed creature's toughness.");

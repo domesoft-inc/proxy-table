@@ -1,14 +1,13 @@
 // The effects on all the cards an instruction has a player draw (CR 614.5, 614.11, 616.1): who says which
 // comes first, and that the effects of two players cannot hand draws to each other without end.
 import { describe, expect, it } from 'vitest';
-import { playedWhole, readCard } from './testing/play.js';
-import type { Chooser, PlayTable } from './testing/play.js';
+import { handSizes as held, playedWhole, readCard } from './testing/play.js';
+import type { Chooser } from './testing/play.js';
 
 const riddle = readCard('Test Riddle', 'Enchantment', '{U}', 'As long as you have one or fewer cards in hand, if you would draw one or more cards, you draw that many cards plus one instead.');
 const alms = readCard('Test Alms', 'Creature — Spirit', '{W}', 'If an opponent would draw two or more cards, instead you and that player each draw a card.', '3/4');
 const study = readCard('Test Study', 'Sorcery', '{U}', 'Draw two cards.');
 const deck = (n: number) => Array.from({ length: n }, (_x, i) => readCard('Card ' + i, 'Artifact', '{9}', ''));
-const held = (t: PlayTable): number[] => t.sc.state.players.map((p) => t.hand(p.seat).length);
 const first = (words: RegExp, seen: string[][]): Chooser => (p) => {
   if (p.body.k !== 'replacement') return undefined;
   seen.push(p.body.options);

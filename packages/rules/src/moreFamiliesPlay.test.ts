@@ -7,16 +7,14 @@ import { chars } from './characteristics.js';
 import { defaultAnswer, eventsFor, viewFor, waitingOn } from './index.js';
 import type { GameEvent } from './events.js';
 import type { GameState, Seat } from './state.js';
-import { aimAt, both, countNamed, countersOf, pick, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countNamed, countersOf, pick, playTable, readCard, readings, say, written, now as see, zoneNames as zone, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, findAll, placed, token } from './testing/scenario.js';
 
 const conf = (text: string, type = 'Sorcery'): string[] => readings(written('Test A', type, '{2}', text, type.startsWith('Creature') ? { pt: '2/2' } : {}));
 const unread = (text: string, type?: string): void => { const c = conf(text, type); expect(c.length === 0 || c.some((x) => x !== 'understood')).toBe(true); };
 const spell = (text: string) => readCard('Test Spell', 'Sorcery', '{0}', text);
 const being = (text: string, pt = '2/2') => readCard('Test Being', 'Creature — Bird', '{0}', text, pt);
-const see = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const on = (t: PlayTable, seat?: Seat): string[] => t.names(t.sc.state.zones.battlefield.filter((id) => seat === undefined || chars(t.sc.state, t.sc.lib, id).controller === seat)).sort();
-const zone = (t: PlayTable, z: 'graveyard' | 'hand' | 'library', seat: Seat): string[] => t.names(t.sc.state.zones[z][seat] ?? []);
 const bear = creature('Test Bear', '{1}{G}', 2, 2);
 const ogre = creature('Test Ogre', '{3}{R}', 4, 4);
 const elk = creature('Test Elk', '{G}', 1, 1);

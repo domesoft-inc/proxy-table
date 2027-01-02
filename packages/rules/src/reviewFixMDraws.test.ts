@@ -1,8 +1,7 @@
 // The order of two effects on all the cards of one draw (CR 616.1) is asked also where an effect on each single card, which
 // does not apply as the draw begins, may turn on with the cards drawn and take more than the library has (CR 704.5b).
 import { describe, expect, it } from 'vitest';
-import { playedWhole, readCard } from './testing/play.js';
-import type { PlayTable } from './testing/play.js';
+import { handSizes as held, playedWhole, readCard } from './testing/play.js';
 
 const always = readCard('Test Always', 'Enchantment', '{U}', 'If you would draw one or more cards, you draw that many cards plus one instead.');
 const alms = readCard('Test Alms', 'Creature — Spirit', '{W}', 'If an opponent would draw two or more cards, instead you and that player each draw a card.', '3/4');
@@ -11,7 +10,6 @@ const hoard = readCard('Test Hoard', 'Enchantment', '{U}', 'If you would draw a 
 const price = readCard('Test Price', 'Enchantment', '{U}', 'If you would draw a card while you have a card in hand, instead you draw three cards and you lose 1 life.');
 const study = readCard('Test Study', 'Sorcery', '{U}', 'Draw two cards.');
 const deck = (n: number) => Array.from({ length: n }, (_x, i) => readCard('Card ' + i, 'Artifact', '{9}', ''));
-const held = (t: PlayTable): number[] => t.sc.state.players.map((p) => t.hand(p.seat).length);
 
 /** An empty hand as the draw of two begins; the answer names the effect that is to come first. */
 const run = (words: RegExp, cards: number, mine: typeof hoard[], theirs: typeof hoard[] = []) => {

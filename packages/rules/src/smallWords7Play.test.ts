@@ -6,7 +6,7 @@ import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, fight, pick, playedWhole, readings, say, written, option } from './testing/play.js';
+import { aimAt, both, countersOf, fight, pick, playedWhole, readings, say, written, option, sizeOf as size, zonesOf as where } from './testing/play.js';
 import { compileCard, learnNames } from './text/compile.js';
 import { basic, creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
@@ -20,8 +20,6 @@ const table = (mine: CardSpec[], hand: CardSpec[] = [], theirs: CardSpec[] = [],
   return playedWhole({ battlefield: [mine, theirs], hands: [hand, []], libraries: [wood('A'), wood('B')], turn: { active: 0, step: 'main1', priority: 0 }, ...more });
 };
 const life = (t: PlayTable, seat: number): number => t.sc.state.players[seat]?.life as number;
-const where = (t: PlayTable, ...names: string[]): string[] => names.map((n) => t.sc.find(n).zone);
-const size = (t: PlayTable, name: string): (number | null)[] => { const c = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [c.power, c.toughness]; };
 /** The seat that was asked to choose targets. */
 const choosers = (t: PlayTable): number[] => t.asked.filter((p) => p.body.k === 'targets').map((p) => p.seat);
 const upkeepOf = (t: PlayTable, seat: number, choose: Chooser): void => { advance(t, (g) => g.turn.active === seat && g.turn.step === 'draw', choose); };

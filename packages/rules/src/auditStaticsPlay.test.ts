@@ -4,12 +4,11 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, blockChoices, countersOf, fight, pick, playTable, readCard, type PlayTable } from './testing/play.js';
+import { aimAt, blockChoices, countersOf, fight, pick, playTable, readCard, refused, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const bear = (name = 'Test Bear', cost = '{1}{G}') => creature(name, cost, 2, 2, { subtypes: ['Bear'] });
 const see = (t: PlayTable, id: string) => chars(t.sc.state, t.sc.lib, id);
-const refused = (f: () => unknown): boolean => { try { f(); return false; } catch { return true; } };
 /** Who may block the creature called name, of all the players who are attacked. */
 const blockers = (t: PlayTable, attacks: [string, number][], name: string): string[] => {
   const got = new Set<string>();

@@ -1,15 +1,13 @@
 // "As ~ enters, <what is done>" (enterDeed.ts; CR 614.1c, 614.12) and what a permanent enters with in words few cards print.
 import { describe, expect, it } from 'vitest';
-import { countersOf, countNamed, fight, pick, playedWhole, readCard } from './testing/play.js';
+import { countersOf, countNamed, fight, nowOnBoard as look, pick, playedWhole, readCard } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { creature } from './testing/scenario.js';
-import { charsOnBoard } from './rules.js';
 
 const spell = (text: string, name = 'Test Word') => readCard(name, 'Instant', '{0}', text);
 const beast = (text: string, pt = '1/1') => readCard('Test Beast', 'Creature — Beast', '{0}', text, pt);
 const land = (name: string): CardSpec => readCard(name, 'Land', '', '');
 const table = (mine: CardSpec[], theirs: CardSpec[] = [], hand: CardSpec[] = []) => playedWhole({ hands: [hand, []], battlefield: [mine, theirs] });
-const look = (t: ReturnType<typeof table>, n: string) => charsOnBoard(t.sc.state, t.sc.lib, t.sc.find(n).id);
 const size = (t: ReturnType<typeof table>, n: string) => { const d = look(t, n); return [d.power, d.toughness]; };
 
 describe('as it enters', () => {

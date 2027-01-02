@@ -3,7 +3,7 @@
 // leave, the first time each turn, where an ability works.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, fight, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { aimAt, fight, isTapped as tapped, playTable, readCard, readings, written } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
 const enchantment = (text: string, name = 'Test Witness'): ReturnType<typeof readCard> => readCard(name, 'Enchantment', '{1}', text);
@@ -14,7 +14,6 @@ const bear = creature('Test Bear', '2/2');
 const cub = creature('Test Cub', '1/1');
 const giant = creature('Test Giant', '5/5', '', 'Giant');
 const land = basic('Forest');
-const tapped = (t: PlayTable, name: string): boolean => t.sc.find(name).status.tapped;
 
 describe('read whole', () => {
   it.each([

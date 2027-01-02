@@ -5,9 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { defaultAnswer, waitingOn } from './engine.js';
-import type { Prompt } from './prompts.js';
 import { halfCast, invariants, makeMoveRequest, task, type Seat, type ZoneName } from './state.js';
-import { playTable, written, type PlayTable } from './testing/play.js';
+import { openPrompt as open, playTable, written, type PlayTable } from './testing/play.js';
 import { basic, commander, type CardSpec } from './testing/scenario.js';
 
 const forest = (name: string): CardSpec => basic('Forest', name);
@@ -32,7 +31,6 @@ function until(t: PlayTable, done: () => boolean, max = 60): void {
 }
 
 const tonic = (): CardSpec => written('Test Tonic', 'Instant', '{G}', 'Kicker {2}\nYou gain 2 life. If this spell was kicked, you gain 5 life instead.');
-const open = (t: PlayTable): Prompt | undefined => t.sc.state.pending?.prompts[0];
 const yesNoText = (t: PlayTable): string => { const b = open(t)?.body; return b?.k === 'yesNo' ? b.text : ''; };
 
 /** Nothing of a cast is left: no cast in progress, no task of one, no question, and whoever has priority may pass. */

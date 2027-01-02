@@ -3,7 +3,7 @@
 // "one of them" with no target (CR 608.2d); a total mana value (CR 608.2d); base power alone (CR 613.4b); "its controller incubates" (CR 701.53a).
 import { describe, expect, it } from 'vitest';
 import type { Chooser } from './testing/play.js';
-import { aimAt, both, countersOf, pick, playedWhole, readCard, say, written } from './testing/play.js';
+import { aimAt, both, countersOf, pick, playedWhole, readCard, say, sizeOf, written } from './testing/play.js';
 import { basic, creature, placed, sorcery } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 import { chars } from './characteristics.js';
@@ -12,7 +12,6 @@ const walker = (text: string, name = 'Orrin Wrathful', type = 'Ajani') => placed
 const word = (text: string) => readCard('Test Word', 'Sorcery', '{0}', text);
 const conf = (text: string): string[] => written('Test Word', 'Sorcery', '{0}', text).extra.map((a) => a.conf);
 const ox = (name: string, cost = '{1}') => creature(name, cost, 2, 2);
-const sizeOf = (t: ReturnType<typeof playedWhole>, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
 
 describe('a walker that is named as its type', () => {
   it('deals the damage itself', () => {

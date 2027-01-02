@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { counted } from './playerRules.js';
-import { aimAt, both, countersOf, fight, pick, playTable, read, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, lives, pick, playTable, read, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec, type Placement } from './testing/scenario.js';
 
 const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
@@ -120,7 +120,6 @@ const order = (words: string, more: { players?: number; hands?: CardSpec[][]; ba
   t.cast(0, 'Test Order', choose);
   return t;
 };
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 /** Yes to the question of these seats, no to the others. */
 const only = (...seats: number[]): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: seats.includes(p.seat) } : undefined);
 

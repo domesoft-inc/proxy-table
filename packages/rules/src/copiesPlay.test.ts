@@ -8,7 +8,7 @@ import type { GameEvent } from './events.js';
 import { describe as logLine } from './log.js';
 import type { Prompt } from './prompts.js';
 import type { GameObject, GameState, Seat } from './state.js';
-import { aimAt, both, playTable, say, spellOf, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, both, playTable, say, spellOf, written, type Chooser, type PlayTable, readCard, kinds } from './testing/play.js';
 import { basic, expectInvariants, sorcery, type CardSpec } from './testing/scenario.js';
 import type { TargetReq } from './ir.js';
 import { viewFor } from './view.js';
@@ -18,7 +18,6 @@ const vanilla = (name: string, type = 'Creature — Beast', cost = '{1}{G}', pt 
 const jab = (name = 'Test Jab'): CardSpec => readCard(name, 'Instant', '{R}', name + ' deals 1 damage to any target.');
 const sip = (name = 'Test Sip'): CardSpec => readCard(name, 'Instant', '{U}', 'Draw a card.');
 const deck = (n = 12, tag = ''): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + tag + i));
-const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 const NEW_TARGETS = 'choosing new targets for a copy';
 /** Answers the question about a copy's targets, and no other targets question. */
 const retarget = (...groups: (string | Seat)[][]): Chooser => (p, t) => (p.title === NEW_TARGETS ? aimAt(...groups)(p, t) : undefined);

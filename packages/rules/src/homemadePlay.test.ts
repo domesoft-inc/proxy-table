@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { learnNames } from './text/compile.js';
-import { aimAt, both, pick, playTable, say, written, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, both, pick, playTable, say, written, readCard, now as of, onBoard as on } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
@@ -15,8 +15,6 @@ const insight = readCard('Test Insight', 'Instant', '{U}', 'Draw a card.');
 const murder = readCard('Test Murder', 'Instant', '{B}', 'Destroy target creature.');
 const altar = readCard('Test Altar', 'Artifact', '{1}', 'Sacrifice a creature: You gain 1 life.');
 const filler = Array.from({ length: 8 }, (_, i) => again(bear, 'Filler ' + i));
-const on = (t: PlayTable, name: string): boolean => t.names(t.sc.state.zones.battlefield).includes(name);
-const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 
 describe('replacing and limiting (CR 614, 101.2)', () => {
   const pace = readCard('Test Pace', 'Enchantment', '{G}', 'If you would draw a card, you may untap a permanent instead.');

@@ -1,13 +1,11 @@
 // What a spell does more for how it was cast, in the words that ask it afterwards or of "it" (CR 608.2c, 702.33d).
 import { describe, expect, it } from 'vitest';
-import { playTable, readCard } from './testing/play.js';
-import { chars } from './characteristics.js';
+import { playTable, powerOf as power, readCard } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const elk = creature('Test Elk', '{1}', 2, 2);
 const ox = creature('Test Ox', '{1}', 1, 1);
-const power = (t: PlayTable, name: string): number | null => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
 const kicked = (text: string, yes: boolean, more: Parameters<typeof playTable>[0] = {}): PlayTable => {
   const t = playTable({ hands: [[readCard('Test Spell', 'Sorcery', '{G}', 'Kicker {1}\n' + text)], []], battlefield: [[elk, ox], []], libraries: [[basic('Forest'), elk, basic('Forest'), basic('Forest')], [ox, ox]], ...more });
   t.cast(0, 'Test Spell', (p) => (p.body.k === 'yesNo' && p.body.text !== undefined ? { k: 'yesNo', yes } : undefined));

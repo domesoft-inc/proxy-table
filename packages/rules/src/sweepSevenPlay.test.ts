@@ -1,11 +1,9 @@
 // Rarely printed spells, each in a game: a payment as large as the creature, what shares its name, mana symbols of what was sacrificed, a shield for each creature of a color, everything shuffled away (CR 105.2, 107.4, 118.12a, 201.2a, 615.7, 701.24a).
 import { describe, expect, it } from 'vitest';
-import { aimAt, playedWhole, readCard, readings, written } from './testing/play.js';
-import type { PlayTable } from './testing/play.js';
+import { aimAt, playedWhole, readCard, readings, written, zoneOf as at } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const spell = (text: string, name = 'Test Spell') => readCard(name, 'Sorcery', '{0}', text);
-const at = (t: PlayTable, n: string) => t.sc.find(n).zone;
 const say = (yes: boolean) => (p: { body: { k: string } }) => (p.body.k === 'yesNo' ? { k: 'yesNo' as const, yes } : undefined);
 
 const VORTEX = "Destroy target creature unless its controller pays life equal to its toughness. A creature destroyed this way can't be regenerated.";

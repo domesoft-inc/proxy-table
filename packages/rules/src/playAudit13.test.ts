@@ -2,13 +2,12 @@
 // one, each with an invented card of the same wording: the thirteenth list of the audit by play.
 import { describe, expect, it } from 'vitest';
 import { describe as logLine } from './log.js';
-import { aimAt, both, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, lives, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
 import type { Answer, Prompt } from './prompts.js';
 import { basic, commander, creature, placed, token, type CardSpec, type Placed } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 9 }, () => basic('Plains')));
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 const toCommand = (move: boolean): Chooser => (p) => (p.body.k === 'commanderToCommand' ? { k: 'commanderToCommand', move } : undefined);
 
 describe('"its controller", of a permanent put into a hand or a library that is no object there (CR 608.2h, 111.7, 903.9b)', () => {

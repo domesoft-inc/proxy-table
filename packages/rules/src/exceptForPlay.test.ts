@@ -1,8 +1,7 @@
 // "Return all creatures to their owners' hands except for Merfolk and Serpents", "destroy all other permanents except for
 // lands and tokens" (CR 608.2c): those named are left out of the group.
 import { describe, expect, it } from 'vitest';
-import type { PlayTable } from './testing/play.js';
-import { playTable, readCard, readings, written } from './testing/play.js';
+import { boardSorted as left, byHand, playTable, readCard, readings, written } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
@@ -11,8 +10,6 @@ const words = (text: string): string[] => {
   return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
 };
 const body = (name: string, kind: string, text = '') => readCard(name, 'Creature — ' + kind, '{1}', text, '2/2');
-const left = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).sort();
-const byHand = (t: PlayTable): number => t.asked.filter((p) => p.body.k === 'resolveByHand').length;
 
 describe('read, and near misses left by hand', () => {
   it.each([

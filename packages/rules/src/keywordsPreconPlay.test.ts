@@ -9,7 +9,7 @@ import { chars } from './characteristics.js';
 import type { Prompt } from './prompts.js';
 import type { GameState } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { countNamed, countersOf, fight, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { countNamed, countersOf, fight, playTable, readCard, say, now as derived, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 
@@ -19,7 +19,6 @@ const way = (re: RegExp): Chooser => (p) => {
   return { k: 'modes', modes: [p.body.texts.findIndex((o) => re.test(o))] };
 };
 const automatic = (text: string): boolean => compileText(text).every((a) => a.conf === 'understood');
-const derived = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const asked = (t: PlayTable, title: string): Prompt[] => t.asked.filter((p) => p.title === title);
 const endOf = (turn: number) => (s: GameState): boolean => s.turn.number > turn && !s.pending;
 

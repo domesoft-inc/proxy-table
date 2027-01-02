@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, fight, playTable, readCard, written } from './testing/play.js';
+import { aimAt, fight, playTable, readCard, written, zoneOf as zone } from './testing/play.js';
 import { creature, sorcery } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
@@ -12,7 +12,6 @@ const elk = (name: string, more = '') => readCard(name, 'Creature — Elk', '{G}
 const table = (text: string, mine: ReturnType<typeof elk>[], theirs: ReturnType<typeof elk>[]): PlayTable =>
   playTable({ hands: [[readCard('Test Word', 'Sorcery', '{0}', text)], []], battlefield: [mine, theirs], libraries: [library(), library()] });
 const main = (t: PlayTable, seat: number) => { const now = t.sc.state.turn.number; t.d.run((s) => s.turn.number !== now && s.turn.active === seat && s.turn.step === 'main1' && s.turn.priority === seat, 800); };
-const zone = (t: PlayTable, name: string) => t.sc.find(name).zone;
 
 describe('"until your next turn, whenever"', () => {
   it('each time a creature becomes tapped, over the turns between, and not after', () => {

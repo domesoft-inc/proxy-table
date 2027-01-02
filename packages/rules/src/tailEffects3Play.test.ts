@@ -1,8 +1,7 @@
 // Wordings one to four cards print: read, and one game with an invented card for each construct.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import type { PlayTable } from './testing/play.js';
-import { aimAt, blockChoices, countersOf, fight, pick, playedWhole, readCard, readings, say, written } from './testing/play.js';
+import { aimAt, blockChoices, countersOf, fight, pick, playedWhole, readCard, readings, say, sizeOf as size, written, zoneOf as where } from './testing/play.js';
 import { advance } from './testing/advance.js';
 import { basic, creature } from './testing/scenario.js';
 
@@ -12,8 +11,6 @@ const cow = creature('Test Cow', '{G}', 3, 3);
 const spell = (text: string, cost = '{B}') => readCard('Test Spell', 'Sorcery', cost, text);
 const host = (text: string) => readCard('Test Host', 'Artifact', '{1}', text);
 const body = (text: string, pt = '2/2') => readCard('Test Host', 'Creature — Bear', '{1}', text, pt);
-const where = (t: PlayTable, name: string): string => t.sc.find(name).zone;
-const size = (t: PlayTable, name: string): (number | null)[] => { const c = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [c.power, c.toughness]; };
 
 describe('read', () => {
   it.each([

@@ -1,7 +1,7 @@
 // What an opponent picks or separates, cards kept or lost for a price, and cards with the name of something: read, and one game for each construct.
 import { describe, expect, it } from 'vitest';
-import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, playedWhole, readCard, readings, say, written } from './testing/play.js';
+import type { Chooser } from './testing/play.js';
+import { aimAt, both, playedWhole, readCard, readings, say, written, zonesOf as where } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const deck = Array.from({ length: 12 }, () => basic('Forest'));
@@ -11,7 +11,6 @@ const cow = creature('Test Cow', '{2}{G}', 3, 3);
 const elk = creature('Test Elk', '{G}', 2, 2);
 const spark = readCard('Test Spark', 'Instant', '{R}', 'You gain 5 life.');
 const spell = (text: string) => readCard('Test Spell', 'Sorcery', '{B}', text);
-const where = (t: PlayTable, ...names: string[]): string[] => names.map((name) => t.sc.find(name).zone);
 /** Those of these that are offered, as many as may be chosen. */
 const want = (...names: string[]): Chooser => (p, t) => {
   if (p.body.k !== 'chooseObjects' || p.body.max === 0) return undefined;

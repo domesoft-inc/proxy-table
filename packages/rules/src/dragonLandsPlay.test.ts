@@ -2,13 +2,8 @@
 // "Spend this mana only to cast a Dragon spell or an Omen spell" (CR 106.6) and "Return target
 // Dragon creature card or Ugin planeswalker card from your graveyard to your hand" (CR 115.1).
 import { describe, expect, it } from 'vitest';
-import { legalActions } from './engine.js';
-import type { Seat } from './state.js';
-import { aimAt, playTable, written, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, playTable, written, readCard, mayCast as offered } from './testing/play.js';
 import { explainAbility } from './text/explain.js';
-
-const offered = (t: PlayTable, seat: Seat, name: string): boolean =>
-  legalActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === 'cast' && h.action.obj === t.sc.id(name));
 
 describe('"Spend this mana only to cast a Dragon spell or an Omen spell." (CR 106.6)', () => {
   const eye = readCard('Storm Eye', 'Land', '', '{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a Dragon spell or an Omen spell.');

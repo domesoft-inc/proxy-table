@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { eventsFor, viewFor } from './view.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, countersOf, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, choices, countersOf, exiled, graveyard as yard, handNames as hand, lives, pick, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { artifact, basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
@@ -12,12 +12,6 @@ const thing = (name: string, type: string, text: string, cost = '{0}'): CardSpec
 const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard(name, 'Instant', cost, text);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
 const doom = spell('Test Doom', 'Destroy target permanent.');
-const hand = (t: PlayTable, seat = 0): string[] => t.names(t.sc.state.zones.hand[seat] ?? []);
-const yard = (t: PlayTable, seat = 0): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
-const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
-const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
-const choices = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.body.text] : []));
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 /** Answers what is asked while something is announced, and stops once it is on the stack. */
 const announce = (t: PlayTable, choose: Chooser): void => {
   for (let p = t.sc.state.pending?.prompts[0]; p; p = t.sc.state.pending?.prompts[0]) t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: choose(p, t) ?? p.default });

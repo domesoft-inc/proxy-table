@@ -1,8 +1,7 @@
 // "If its power is exactly 20", "if it has exactly four +1/+1 counters on it", "as long as there is exactly one tide counter on ~" (CR 208.1, 122.1).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import type { PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, fight, pick, playTable, readCard, readings, say, written } from './testing/play.js';
+import { aimAt, both, byHand, countersOf, fight, pick, playTable, readCard, readings, say, written } from './testing/play.js';
 import { explainAbility } from './text/explain.js';
 
 const words = (text: string): string[] => {
@@ -10,7 +9,6 @@ const words = (text: string): string[] => {
   return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
 };
 const OATH = 'Whenever this creature deals combat damage to a player, if it has fewer than two +1/+1 counters on it, put a +1/+1 counter on it. Then if it has exactly two +1/+1 counters on it, search your library for a card, put it into your hand, then shuffle.';
-const byHand = (t: PlayTable): number => t.asked.filter((p) => p.body.k === 'resolveByHand').length;
 const bear = (name: string) => readCard(name, 'Creature — Bear', '{1}', '', '2/2');
 
 describe('read, and near misses left by hand', () => {

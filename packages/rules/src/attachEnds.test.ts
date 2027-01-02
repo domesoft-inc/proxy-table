@@ -2,17 +2,11 @@
 // (CR 303.4c, 704.5m), the Equipment stays without a creature (CR 301.5c, 704.5n). One case for each kind of wording.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { findObject } from './state.js';
-import { aimAt, playTable, readCard, readings } from './testing/play.js';
-import type { PlayTable } from './testing/play.js';
+import { aimAt, attachedTo as on, playTable, readCard, readings } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 
 const spell = (text: string): CardSpec => readCard('Test Spell', 'Instant', '{1}', text);
 const host = (type: string, pt?: string, text = '', cost = '{G}'): CardSpec => readCard('Test Host', type, cost, text, pt);
-const on = (t: PlayTable, name: string): string | null => {
-  const at = findObject(t.sc.state, t.sc.id(name))?.attachedTo;
-  return at && 'obj' in at ? chars(t.sc.state, t.sc.lib, at.obj).name : null;
-};
 const GROW = 'Target creature gets +3/+3 until end of turn.';
 const RED = 'Target creature becomes red until end of turn.';
 const FLY = 'Target creature gains flying until end of turn.';

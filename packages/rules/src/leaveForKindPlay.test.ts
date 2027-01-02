@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
 import { advance } from './testing/advance.js';
 import type { PlayTable } from './testing/play.js';
-import { playTable, readCard, readings, written } from './testing/play.js';
+import { playTable, readCard, readings, written, zoneOf } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const elk = creature('Test Elk', '{G}', 2, 2);
@@ -12,7 +12,6 @@ const wolf = creature('Test Wolf', '{G}', 2, 2);
 const song = readCard('Test Song', 'Sorcery', '{R}', 'You gain 3 life.');
 const relic = (effect: string) => readCard('Test Relic', 'Artifact', '{1}', '{T}: ' + effect);
 const can = (t: PlayTable, name: string): boolean => playableActions(t.sc.state, t.sc.lib, 0).some((h) => h.obj !== null && t.names([h.obj])[0] === name && (h.action.t === 'cast' || h.action.t === 'playLand'));
-const zoneOf = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 
 describe('from the graveyard this turn', () => {
   it('"a creature spell": one of them, and nothing else', () => {

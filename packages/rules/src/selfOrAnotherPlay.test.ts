@@ -8,7 +8,7 @@ import { defaultAnswer, waitingOn } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, damageIn as damageOf, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
 
 const scourge = () => written('Test Scourge', 'Creature — Dragon', '{2}{R}{R}{R}', 'Flying\nWhenever Test Scourge or another Dragon you control enters, it deals X damage to any target, where X is the number of Dragons you control.', { pt: '4/4' });
 const whelp = () => written('Test Whelp', 'Creature — Dragon', '{1}{R}', 'Flying', { pt: '2/2' });
@@ -29,7 +29,6 @@ function until(t: PlayTable, done: () => boolean, choose: Chooser = () => undefi
   }
   return events;
 }
-const damageOf = (events: readonly GameEvent[]) => events.flatMap((e) => (e.e.k === 'damage' ? [e.e] : []));
 
 describe('"~ or another Dragon you control enters, it deals X damage"', () => {
   it('reads whole and says what it does', () => {

@@ -5,10 +5,9 @@
 // 106.1b), and hands and graveyards shuffled away (CR 701.24).
 import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
-import { chars } from './characteristics.js';
 import type { GameState } from './state.js';
 import { advance } from './testing/advance.js';
-import { countersOf, countNamed, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { countersOf, countNamed, now as derived, playTable, readCard, zonesOf as zone, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
@@ -19,8 +18,6 @@ const relic = (text: string, name = 'Test Relic'): CardSpec => readCard(name, 'A
 const sorcery = (text: string, name = 'Test Edict'): CardSpec => readCard(name, 'Sorcery', '{1}', text);
 const type = (t: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k: 'chooseType', type: t } : undefined);
 const read = (text: string, isSpell = false): boolean => compileText(text, { isSpell }).every((a) => a.conf === 'understood');
-const zone = (t: PlayTable, ...names: string[]): string[] => names.map((n) => t.sc.find(n).zone);
-const derived = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 
 describe('reading', () => {
   it.each([

@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
-import { aimAt, blockChoices, both, countersOf, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, blockChoices, board, both, countersOf, graveyard as yard, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
@@ -12,8 +12,6 @@ const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p
 const thing = (name: string, text: string): CardSpec => readCard(name, 'Artifact', '{1}', text);
 const spell = (name: string, text: string, cost = '{1}'): CardSpec => readCard(name, 'Instant', cost, text);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
-const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
-const yard = (t: PlayTable, seat: number): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
 const hands = (t: PlayTable): number[] => t.sc.state.players.map((_, s) => t.hand(s).length);
 /** Both players pass once: the top of the stack resolves, and what it triggered waits. */
 const resolveOne = (t: PlayTable): void => { t.d.pass(0); t.d.pass(1); };

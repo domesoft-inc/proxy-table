@@ -1,7 +1,7 @@
 // "When enchanted creature becomes the target of a spell or ability" (CR 115.1), and the player who controls what targets it.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, playedWhole, readCard, written } from './testing/play.js';
+import { aimAt, playedWhole, readCard, written, zoneOf as there } from './testing/play.js';
 import { creature, placed } from './testing/scenario.js';
 
 const dart = () => readCard('Test Dart', 'Instant', '{0}', 'Target creature gets +1/+1 until end of turn.');
@@ -17,7 +17,6 @@ const play = (text: string, by: 'Test Dart' | 'Test Wand', at = 'Ox A') => {
   if (by === 'Test Dart') t.cast(1, by, aimAt([at])); else t.activate(1, by, 0, aimAt([at]));
   return t;
 };
-const there = (t: ReturnType<typeof play>, name: string) => t.sc.find(name).zone;
 
 describe('the enchanted creature becomes a target', () => {
   it('"that creature" is the one enchanted, for a spell and for an ability', () => {

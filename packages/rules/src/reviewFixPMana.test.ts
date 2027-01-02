@@ -2,11 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { manaSources } from './mana.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, playedWhole, readCard } from './testing/play.js';
+import { aimAt, both, playedWhole, poolTypes as made, readCard } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic, placed } from './testing/scenario.js';
 
-const made = (t: PlayTable): string => t.sc.state.players[0]!.pool.map((u) => u.type).sort().join('');
 const table = (field: (CardSpec | ReturnType<typeof placed>)[], pool = '', hand: CardSpec[] = []): PlayTable =>
   playedWhole({ pools: [pool, ''], battlefield: [field, []], hands: [hand, []], libraries: [Array.from({ length: 5 }, () => basic('Forest')), []] });
 const tap = (t: PlayTable, name: string, ability: number, choice: number | null, choose: Chooser = () => undefined): void => {

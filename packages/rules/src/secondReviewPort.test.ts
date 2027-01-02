@@ -1,17 +1,15 @@
 // The faults that the second review of the deck branch found and that were in this engine as well, each
 // carried over to the code here: every case played out with invented cards.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { defaultAnswer } from './engine.js';
 import { protectedByStatic } from './playerRules.js';
 import { protectedFrom } from './rules.js';
 import { findSBAs } from './sba.js';
-import { aimAt, both, countersOf, playTable, readCard, say, spellOf, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, now as look, playTable, readCard, say, spellOf, written, type Chooser, type PlayTable } from './testing/play.js';
 import { asCommander, basic, creature, type CardSpec } from './testing/scenario.js';
 
 const rock = (name: string): CardSpec => readCard(name, 'Artifact', '{1}', '');
 const filler = (n: number): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
-const look = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const pool = (t: PlayTable, seat: number): string[] => (t.sc.state.players[seat]?.pool ?? []).map((u) => u.type);
 /** Has that seat act next, whoever's turn it is. */
 const now = (t: PlayTable, seat: number): void => { t.sc.state.turn.priority = seat; };

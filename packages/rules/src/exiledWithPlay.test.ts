@@ -4,12 +4,11 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { candidatesFor } from './costs.js';
-import { aimAt, both, pick, playTable, readCard, readings, say, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, pick, playTable, readCard, readings, say, written, zoneOf, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const lands = (n: number): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const read = (text: string, type = 'Artifact'): string[] => readings(written('Test Words', type, '{1}', text));
-const zoneOf = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 const spell = (name: string, text = 'You gain 1 life.', cost = '{1}'): CardSpec => readCard(name, 'Instant', cost, text);
 
 describe('cards exiled with it, counted', () => {

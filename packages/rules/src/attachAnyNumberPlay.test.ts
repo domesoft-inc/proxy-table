@@ -1,7 +1,7 @@
 // "Attach any number of Auras and Equipment you control to target permanent or player" (CR 701.3, 608.2d, 303.4).
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, pick, playTable, readCard, readings, say, written } from './testing/play.js';
+import { aimAt, both, byHand, pick, playTable, readCard, readings, say, written } from './testing/play.js';
 import { explainAbility } from './text/explain.js';
 
 const words = (text: string): string[] => {
@@ -17,7 +17,6 @@ const on = (t: PlayTable, name: string): string => {
   const to = o?.attachedTo;
   return !to ? 'nothing' : 'obj' in to ? t.names([to.obj])[0]! : 'player ' + to.player;
 };
-const byHand = (t: PlayTable): number => t.asked.filter((p) => p.body.k === 'resolveByHand').length;
 
 describe('read, and near misses left by hand', () => {
   it.each([

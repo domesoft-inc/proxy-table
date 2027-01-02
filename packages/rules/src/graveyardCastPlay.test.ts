@@ -4,10 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects.js';
-import { legalActions } from './engine.js';
 import type { GameState, Seat } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, playTable, written, type PlayTable } from './testing/play.js';
+import { aimAt, mayCast as offered, playTable, written, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
@@ -21,7 +20,6 @@ const dragon = (name: string, text = ''): CardSpec => written(name, 'Creature â€
 const ogre = written('Buried Ogre', 'Creature â€” Ogre', '{2}{R}', '', { pt: '3/3' });
 const doom = (name: string): CardSpec => written(name, 'Instant', '{1}{B}', 'Destroy target creature.');
 const deck = (n = 10): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
-const offered = (t: PlayTable, seat: Seat, name: string): boolean => legalActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === 'cast' && h.action.obj === t.sc.id(name));
 const refill = (t: PlayTable, seat: Seat): void => { for (const c of 'RRRBBB') t.sc.state.players[seat]!.pool.push({ type: c as 'R', snow: false, source: null, restriction: null }); };
 
 describe('the reader', () => {

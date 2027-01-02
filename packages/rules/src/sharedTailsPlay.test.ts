@@ -7,14 +7,13 @@
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './index.js';
 import { chars } from './characteristics.js';
-import { aimAt, both, countNamed, countersOf, fight, pick, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countNamed, countersOf, fight, pick, playTable, readCard, readings, say, written, zoneOf, type Chooser } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 const being = (name: string, text = '', pt = '2/2', type = 'Creature — Soldier', cost = '{1}'): CardSpec => written(name, type, cost, text, { pt });
 const spell = (name: string, text: string, cost = '{1}', type = 'Sorcery'): CardSpec => readCard(name, type, cost, text);
 const gem = (name: string, cost = '{1}'): CardSpec => readCard(name, 'Artifact', cost, '');
 const ofX = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
-const zoneOf = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 const lands = (n: number): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 
 describe('discarding and drawing', () => {

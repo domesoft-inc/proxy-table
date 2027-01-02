@@ -1,7 +1,7 @@
 // Cards looked at and exiled face down (CR 406.3): who may know them, and who may play them for how long,
 // played from invented card text.
 import { describe as suite, expect, it } from 'vitest';
-import { fight, pick, playTable, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { exiled as inExile, fight, pick, playTable, readings, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, sorcery, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 import type { GameEvent } from './events.js';
@@ -24,7 +24,6 @@ function told(t: PlayTable, events: readonly GameEvent[], seat: number | null, n
   if (sent && !shown) throw new Error('an event tells seat ' + String(seat) + ' of a card its view hides');
   return shown;
 }
-const inExile = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
 
 suite('cards exiled face down', () => {
   it('are read; an exile of a card nobody looked at in the same words is not widened', () => {

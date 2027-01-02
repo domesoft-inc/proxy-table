@@ -3,11 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { AbilityIR } from './ir.js';
-import { aimAt, both, countersOf, countNamed, pick, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, countNamed, keywordsOf as keywords, pick, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 
 const creature = (name: string, text: string, pt = '2/2', cost = '{1}{G}'): CardSpec => readCard(name, 'Creature — Beast', cost, text, pt);
-const keywords = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords;
 const kick = (...modes: number[]): Chooser => (p) => (p.title === 'choosing which kicker costs to pay' ? { k: 'modes', modes } : undefined);
 
 describe('"If ~ was kicked, it enters with ..." (CR 702.33e, 614.1c)', () => {

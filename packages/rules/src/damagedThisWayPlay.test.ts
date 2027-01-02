@@ -2,11 +2,10 @@
 // "creatures dealt damage this way can't block this turn", "whenever a creature dealt damage this way dies this turn"
 // (CR 120.3, 603.7, 608.2c, 615.6).
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import type { Seat } from './state.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, countNamed, playTable, readCard, written } from './testing/play.js';
+import { aimAt, countNamed, playTable, powerOf as power, readCard, written } from './testing/play.js';
 import { creature } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
@@ -20,7 +19,6 @@ const cast = (text: string, ...at: (string | Seat)[]): PlayTable => {
   return t;
 };
 
-const power = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
 const lives = (t: PlayTable) => [t.life(0), t.life(1)];
 
 describe('"If a ... is dealt damage this way" (CR 120.3)', () => {

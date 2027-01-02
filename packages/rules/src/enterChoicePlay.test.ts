@@ -12,7 +12,7 @@ import { describe as logLine } from './log.js';
 import { spellCostChanges } from './playerRules.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { GameState, Seat } from './state.js';
-import { aimAt, both, playTable, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, both, playTable, written, type Chooser, type PlayTable, readCard, keywordsOf as keywords, kinds } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
@@ -20,9 +20,7 @@ import { viewFor } from './view.js';
 
 /** A written card every ability of which the engine carries out by itself. */
 const creature = (name: string, type: string, pt: string, cost = '{1}{G}'): CardSpec => written(name, 'Creature — ' + type, cost, '', { pt });
-const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 const pt = (t: PlayTable, name: string): string => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return d.power + '/' + d.toughness; };
-const keywords = (t: PlayTable, name: string): string[] => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords;
 const chosen = (t: PlayTable, name: string) => chosenOf(t.sc.find(name));
 const deck = (n = 14): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const until = (t: PlayTable, done: (s: GameState) => boolean): GameEvent[] => {

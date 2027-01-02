@@ -2,12 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './engine.js';
 import { manaSources } from './mana.js';
-import { aimAt, playedWhole, readCard } from './testing/play.js';
+import { aimAt, playedWhole, poolTypes as made, readCard } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
-const made = (t: PlayTable): string => t.sc.state.players[0]!.pool.map((u) => u.type).sort().join('');
 const may = (t: PlayTable, name: string): boolean => legalActions(t.sc.state, t.sc.lib, 0).some(({ action: a }) => a.t === 'cast' && a.obj === t.sc.id(name));
 const gain = (cost: string, text = '') => readCard('Test Gift', 'Sorcery', cost, text + 'You gain 1 life.');
 const table = (field: CardSpec[], hand: CardSpec[] = []) => playedWhole({ pools: ['', ''], battlefield: [field, []], hands: [hand, []] });

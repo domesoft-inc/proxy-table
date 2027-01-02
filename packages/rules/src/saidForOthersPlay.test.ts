@@ -1,15 +1,13 @@
 // Things said of other players (CR 101.4, 111.2, 603.2, 701.68a): three things one opponent does, each opponent blights, a copy made by the
 // creature's controller, what "they" are in an opponent's upkeep; and a card put from hand whose mana value is measured.
 import { expect, it } from 'vitest';
-import type { PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, countNamed, fight, pick, playedWhole, readings, say, written } from './testing/play.js';
+import { aimAt, boardOf as on, both, countersOf, countNamed, fight, pick, playedWhole, readings, say, written } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
 const host = (text: string): CardSpec => written('Test Host', 'Enchantment', '{0}', text);
 const being = (name: string, pt = '2/2', cost = '{0}', text = ''): CardSpec => written(name, 'Creature \u{2014} Ox', cost, text, { pt });
 const wood = (tag: string, n = 20): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', tag + i));
-const on = (t: PlayTable, seat: number): string[] => t.names(t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.controller === seat));
 
 it('an opponent attacks with two, draws a second card, casts a second spell: each of the three, and no less', () => {
   const pairs = host('Whenever an opponent attacks you with two or more creatures, draws their second card each turn, or casts their second spell each turn, you draw a card.');

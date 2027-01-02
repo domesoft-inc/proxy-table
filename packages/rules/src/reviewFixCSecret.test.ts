@@ -1,8 +1,7 @@
 // A player who leaves the game while the others are choosing aloud, one after the other: no answer becomes another player's.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import type { PlayTable } from './testing/play.js';
-import { countNamed, playedWhole, readCard } from './testing/play.js';
+import { controllerNow as whose, countNamed, playedWhole, readCard } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import type { Seat } from './state.js';
 
@@ -19,7 +18,6 @@ const table = (): PlayTable => {
   while (!t.sc.state.pending) t.d.pass(t.sc.state.turn.priority as Seat);
   return t;
 };
-const whose = (t: PlayTable, n: string): Seat => chars(t.sc.state, t.sc.lib, t.sc.id(n)).controller;
 
 describe('choices made aloud while a player leaves (CR 101.4, 800.4a)', () => {
   it('one who had answered leaves: the one who is asked keeps their answer, and the last is asked too', () => {

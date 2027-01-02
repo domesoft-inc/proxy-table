@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import { compileText } from './text/compile.js';
-import { aimAt, countersOf, countNamed, fight, playTable, readCard, say, type PlayTable } from './testing/play.js';
+import { aimAt, countersOf, countNamed, damageOn as marked, fight, playTable, readCard, say } from './testing/play.js';
 import { chars } from './characteristics.js';
 import type { CardSpec } from './testing/scenario.js';
 
@@ -13,7 +13,6 @@ const bolt = readCard('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage t
 const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
 const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
 const ox = readCard('Test Ox', 'Creature — Ox', '{1}{G}', '', '1/5');
-const marked = (t: PlayTable, name: string): number => t.sc.find(name).damage;
 
 describe('reading', () => {
   it.each([

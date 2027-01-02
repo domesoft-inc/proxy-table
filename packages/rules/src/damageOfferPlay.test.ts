@@ -2,13 +2,12 @@
 // with the active player, and several may accept (CR 101.4, 608.2d).
 import { describe, expect, it } from 'vitest';
 import type { CardSpec } from './testing/scenario.js';
-import { playTable, read, readings, written } from './testing/play.js';
+import { boardOf as controlled, playTable, read, readings, written } from './testing/play.js';
 
 const ox = written('Ox', 'Creature — Ox', '{2}', '', { pt: '1/1' });
 const land = written('Forest', 'Basic Land — Forest', '', '');
 
 type Table = ReturnType<typeof playTable>;
-const controlled = (t: Table, seat: number): string[] => t.names(t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.controller === seat));
 
 describe('"Any player may have ~ deal 5 damage to them. If no one does, ..."', () => {
   const dare = read(written('Test Dare', 'Sorcery', '{0}', 'Any player may have Test Dare deal 5 damage to them. If no one does, target player draws three cards.'));

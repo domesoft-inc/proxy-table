@@ -5,11 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { clone } from './clone.js';
 import { legalActions } from './index.js';
-import { aimAt, countersOf, playTable, readCard, readings, say, written, type PlayTable } from './testing/play.js';
+import { aimAt, countersOf, now as see, playTable, readCard, readings, say, written, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const conf = (text: string, type = 'Creature — Bird'): string[] => readings(written('Test A', type, '{2}', text, { pt: '2/2' }));
-const see = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const bear = creature('Test Bear', '{1}{G}', 2, 2);
 const lib = (n: number, tag: string) => Array.from({ length: n }, (_x, i) => basic('Island', tag + ' ' + i));
 

@@ -9,14 +9,13 @@ import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import type { GameState, Seat } from './state.js';
-import { aimAt, both, pick, playTable, say, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, both, pick, playTable, say, written, type Chooser, type PlayTable, readCard, kinds } from './testing/play.js';
 import { asCommander, basic, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
 /** A written card every ability of which the engine carries out by itself. */
 const vanilla = (name: string, cost = '{1}{G}', pt = '2/2'): CardSpec => written(name, 'Creature — Beast', cost, '', { pt });
 const jab = (name = 'Test Jab'): CardSpec => readCard(name, 'Instant', '{R}', '~ deals 1 damage to any target.'.replace('~', name));
-const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 const words = (mana: readonly CostSymbol[] | undefined): string =>
   (mana ?? []).map((s) => (s.kind === 'generic' ? '{' + s.n + '}' : s.kind === 'color' ? '{' + s.c + '}' : '{?}')).sort().join('');
 const deck = (n = 12, tag = ''): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + tag + i));

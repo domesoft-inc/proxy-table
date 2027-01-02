@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { eventsFor, viewFor } from './view.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, countersOf, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, askedKinds as kinds, boardSorted as board, both, countersOf, graveyard as yard, handNames as hand, lives, pick, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, token, type CardSpec } from './testing/scenario.js';
 
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
@@ -15,14 +15,8 @@ const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array
 const doom = spell('Test Doom', 'Destroy target permanent.');
 const nope = spell('Test Nope', 'Counter target spell.');
 const jet = (name = 'Test Jet'): CardSpec => spell(name, name + ' deals X damage to any target.', '{X}{R}');
-const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).sort();
-const hand = (t: PlayTable, seat = 0): string[] => t.names(t.sc.state.zones.hand[seat] ?? []);
-const yard = (t: PlayTable, seat = 0): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
-const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
 const orders = (t: PlayTable): string[][] => t.asked.flatMap((p) => (p.body.k === 'orderTriggers' ? [p.body.items.map((x) => x.text)] : []));
 const x = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
-const kinds = (t: PlayTable): string[] => t.asked.map((p) => p.body.k);
 /** Answers what is asked while something is announced, and stops once it is on the stack. */
 const announce = (t: PlayTable, choose: Chooser): void => {
   for (let p = t.sc.state.pending?.prompts[0]; p; p = t.sc.state.pending?.prompts[0]) t.d.act(p.seat, { t: 'answer', prompt: p.id, answer: choose(p, t) ?? p.default });

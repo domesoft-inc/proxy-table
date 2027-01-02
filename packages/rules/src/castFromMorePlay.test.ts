@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { countersOf, playTable, readCard, type PlayTable } from './testing/play.js';
+import { countersOf, playTable, poolSize as pool, readCard } from './testing/play.js';
 
 const auto = (text: string): boolean => compileText(text).every((a) => a.conf === 'understood' && isAutomatic(a));
 const said = (text: string): string => compileText(text).map((a) => explainAbility(a)).join(' ');
@@ -12,7 +12,6 @@ const cub = readCard('Test Cub', 'Creature — Bear', '{G}', '', '1/1');
 const ox = readCard('Test Ox', 'Creature — Ox', '{1}{G}', '', '2/2');
 const rock = readCard('Test Rock', 'Artifact', '{1}', '');
 const wood = readCard('Test Wood', 'Land — Forest', '', '');
-const pool = (t: PlayTable): number => t.sc.state.players[0]!.pool.length;
 
 describe('reading', () => {
   it.each([

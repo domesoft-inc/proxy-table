@@ -1,17 +1,14 @@
 // Combat and what is said of it: who must block, tapped blockers, costs by counters, no spells during combat, and the
 // most common color.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 import { basic, placed } from './testing/scenario.js';
-import { blockChoices, fight, playTable, readCard } from './testing/play.js';
-import type { PlayTable } from './testing/play.js';
+import { blockChoices, fight, playTable, readCard, sizeOf as size } from './testing/play.js';
 
 const understood = (text: string): boolean => compileText(text, { isSpell: false }).every((a) => a.conf === 'understood');
 const being = (name: string, text = '', pt = '2/2', kind = 'Beast', cost = '{1}') => readCard('Test ' + name, 'Creature — ' + kind, cost, text, pt);
 const said = (text: string): string[] => (readCard('Test Card', 'Creature — Beast', '{1}', text, '2/2').extra ?? []).map((a) => (a.conf === 'understood' ? explainAbility(a) : a.conf));
-const size = (t: PlayTable, name: string): (number | null)[] => { const c = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [c.power, c.toughness]; };
 
 it.each([
   ['All creatures with flying able to block ~ do so.', ['All creatures with flying able to block ~ do so.']],

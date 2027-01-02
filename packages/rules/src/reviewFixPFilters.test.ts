@@ -3,12 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { kindsAmong } from './kinds.js';
 import { attach } from './effects.js';
-import { playedWhole, readCard } from './testing/play.js';
+import { keywordsOf as keywords, playedWhole, readCard } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { creature } from './testing/scenario.js';
 
-const keywords = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords;
 const lone = readCard('Test Lone', 'Enchantment', '{G}', "Each creature you control that doesn't have the same name as another permanent you control gets +1/+1.");
 const plate = readCard('Test Plate', 'Artifact — Equipment', '{1}', 'Equip {1}');
 const ox = creature('Test Ox', '{1}', 2, 2);

@@ -2,15 +2,14 @@
 // "whenever you discard one or more cards, ... for each card discarded this way": how many the event was of (CR 603.2c, 701.17a).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, countersOf, countNamed, fight, playTable, readCard, readings, say, written } from './testing/play.js';
+import type { Chooser } from './testing/play.js';
+import { aimAt, byHand, countersOf, countNamed, fight, playTable, readCard, readings, say, written } from './testing/play.js';
 import { explainAbility } from './text/explain.js';
 
 const words = (text: string): string[] => {
   const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
   return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
 };
-const byHand = (t: PlayTable): number => t.asked.filter((p) => p.body.k === 'resolveByHand').length;
 const idea = () => readCard('Test Idea', 'Sorcery', '{U}', 'Draw a card.');
 const land = () => readCard('Test Field', 'Land', '', '');
 const bears = () => ['Test Bear', 'Test Ox', 'Test Elk'].map((n) => readCard(n, 'Creature — Beast', '{1}', '', '2/2'));

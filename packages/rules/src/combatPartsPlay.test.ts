@@ -1,6 +1,6 @@
 // Costs to attack and to block that are not mana, or only for some creatures (CR 508.1g-i, 509.1d-f, 119.4).
 import { describe, expect, it } from 'vitest';
-import { fight, playedWhole, readCard } from './testing/play.js';
+import { boardSorted as there, fight, playedWhole, readCard } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import type { CardSpec, Placement } from './testing/scenario.js';
 import { creature } from './testing/scenario.js';
@@ -12,7 +12,6 @@ const land = (name: string): CardSpec => readCard(name, 'Land', '', '{T}: Add {C
 const ox = (name = 'Ox', n = 3) => creature(name, '{1}', n, n);
 const said = (c: CardSpec): string => c.extra.map((a) => explainAbility(a)).join(' ');
 const table = (mine: Placement[], theirs: Placement[] = []): PlayTable => playedWhole({ battlefield: [mine, theirs] });
-const there = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).sort();
 const naming = (t: PlayTable, ...names: string[]): Chooser => (p) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: names.map((n) => t.sc.id(n)).filter((id) => p.body.k === 'chooseObjects' && p.body.from.includes(id)) } : undefined);
 
 describe('read', () => {

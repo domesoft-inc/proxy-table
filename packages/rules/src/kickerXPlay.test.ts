@@ -1,14 +1,13 @@
 // "Kicker {X}": the X is announced as the spell is cast and kicked (CR 107.3a, 601.2b, 702.33a), with "X can't be 0" too.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, both, playedWhole, readCard, readings, say, written, type Chooser } from './testing/play.js';
+import { aimAt, both, playedWhole, readCard, readings, refused, say, written, type Chooser } from './testing/play.js';
 
 const grove = () => readCard('Test Grove', 'Creature — Treefolk', '{G}', 'Kicker {X}\nWhen Test Grove enters, if it was kicked, create X 1/1 green Saproling creature tokens.', '2/2');
 const THIEF = "Kicker {X}. X can't be 0.\nWhen Test Thief enters, if it was kicked, gain control of target artifact with mana value X or less.";
 const thief = () => readCard('Test Thief', 'Creature — Merfolk', '{U}', THIEF, '2/1');
 const rock = (name: string, cost: string) => readCard(name, 'Artifact', cost, '{T}: Add {C}.');
 const x = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
-const refused = (f: () => unknown): boolean => { try { f(); return false; } catch { return true; } };
 
 describe('kicker {X}', () => {
   it('reads "X can\'t be 0" of a kicker', () => {

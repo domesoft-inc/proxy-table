@@ -5,15 +5,13 @@ import { chars } from './characteristics.js';
 import type { Seat } from './state.js';
 import { basic, placed } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
-import { aimAt, blockChoices, both, countersOf, fight, pick, playTable, readCard, say, written } from './testing/play.js';
+import { aimAt, blockChoices, both, countersOf, fight, pick, playTable, readCard, say, sizeOf as size, written, zoneOf as zone } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { advance } from './testing/advance.js';
 
 const being = (name: string, text = '', pt = '2/2', kind = 'Beast', cost = '{1}') => readCard('Test ' + name, 'Creature — ' + kind, cost, text, pt);
 const paper = written('Card Back', 'Sorcery', '{U}', 'You gain 1 life.');
 const papers = (n: number): CardSpec[] => Array.from({ length: n }, () => paper);
-const size = (t: PlayTable, name: string): (number | null)[] => { const c = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [c.power, c.toughness]; };
-const zone = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 /** Goes on until seat's next main phase of a later turn. */
 const untilMain = (t: PlayTable, seat: Seat, choose?: Chooser): void => {
   const was = t.sc.state.turn.number;

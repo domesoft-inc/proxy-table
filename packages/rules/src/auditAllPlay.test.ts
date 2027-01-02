@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countNamed, fight, playTable, readCard, say, written } from './testing/play.js';
+import { aimAt, both, byHand, countNamed, fight, lives, playTable, readCard, say, written } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { asCommander, basic } from './testing/scenario.js';
 
@@ -13,7 +13,6 @@ const woods = (): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('For
 const libraries = (): CardSpec[][] => [woods(), woods()];
 const bear = (name: string): CardSpec => readCard(name, 'Creature — Bear', '{G}', '', '2/2');
 const spell = (name: string, text: string, type = 'Sorcery'): CardSpec => readCard(name, type, '{G}', text);
-const byHand = (t: PlayTable): number => t.asked.filter((p) => p.body.k === 'resolveByHand').length;
 const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name, { zone: 'battlefield' }));
 
 describe('creature types that end in s (CR 205.3m)', () => {
@@ -29,8 +28,6 @@ describe('creature types that end in s (CR 205.3m)', () => {
     expect(byHand(t)).toBe(0);
   });
 });
-
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 
 describe('several sources of damage and "its controller" (CR 120.3a, 608.2h)', () => {
   it('"Each creature deals 1 damage to its controller"', () => {

@@ -2,7 +2,7 @@
 // zones (CR 115.2), and several targets destroyed at once (CR 115.1, 608.2c).
 import { describe, expect, it } from 'vitest';
 import { explainAbility } from './text/explain.js';
-import { aimAt, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { aimAt, board as there, playTable, readCard, readings, written } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
 const BEAR = readCard('Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
@@ -14,7 +14,6 @@ const STOP = readCard('Stop', 'Instant', '{U}', 'Counter target spell.');
 const REPEAT = readCard('Repeat', 'Instant', '{U}', 'Copy target activated or triggered ability you control. You may choose new targets for the copy.');
 const TWICE = readCard('Doubler', 'Artifact', '{1}', '{T}: Copy target triggered ability you control twice. You may choose new targets for the copies.');
 const PUSH = readCard('Push', 'Instant', '{U}', "Return target spell or creature to its owner's hand.");
-const there = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
 const pools = ['WUUUGR', 'WUUUGR'];
 
 describe('abilities on the stack as targets', () => {

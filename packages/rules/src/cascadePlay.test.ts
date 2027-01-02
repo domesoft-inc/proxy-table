@@ -2,15 +2,13 @@
 // given to spells by a permanent, and given for a turn: invented cards written as rules text,
 // compiled, and played through engine.apply.
 import { describe, expect, it } from 'vitest';
-import type { GameEvent } from './events.js';
 import type { GameState, Seat } from './state.js';
-import { aimAt, both, playTable, say, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, both, playTable, say, written, type Chooser, type PlayTable, readCard, kinds } from './testing/play.js';
 import { basic, expectInvariants, type CardSpec } from './testing/scenario.js';
 
 const vanilla = (name: string, cost: string, pt = '2/2', type = 'Creature — Beast'): CardSpec => written(name, type, cost, '', { pt });
 const forest = (name: string): CardSpec => basic('Forest', name);
 const sip = (name = 'Test Sip'): CardSpec => readCard(name, 'Instant', '{U}', 'Draw a card.');
-const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 const CASCADE = 'deciding whether to cast the card cascade found';
 const names = (t: PlayTable, zone: 'library' | 'exile' | 'graveyard' | 'hand', seat: Seat = 0): string[] => {
   const s: GameState = t.sc.state;

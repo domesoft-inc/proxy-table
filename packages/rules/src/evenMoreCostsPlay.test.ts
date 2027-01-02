@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
-import { playTable, readCard, written, aimAt, type PlayTable } from './testing/play.js';
+import { playTable, readCard, written, aimAt, zoneOf as zone, type PlayTable } from './testing/play.js';
 import { basic, placed } from './testing/scenario.js';
 
 type Read = { extra: Parameters<typeof isAutomatic>[0][] };
@@ -13,7 +13,6 @@ const deck = (n = 6) => Array.from({ length: n }, () => basic('Forest'));
 const bear = (name: string, cost = '{1}{G}', type = 'Creature — Bear') => readCard(name, type, cost, '', '2/2');
 const altar = (text: string, over = {}) => placed(readCard('Test Altar', 'Artifact', '{2}', text), over);
 const hand = (t: PlayTable, seat = 0): number => t.sc.state.zones.hand[seat]!.length;
-const zone = (t: PlayTable, name: string) => t.sc.find(name).zone;
 
 describe('collect evidence', () => {
   it('any cards of your graveyard that add up; what was chosen is exiled, and the ability that watches triggers', () => {

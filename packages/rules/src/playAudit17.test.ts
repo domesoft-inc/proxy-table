@@ -2,7 +2,7 @@
 // one, each with an invented card of the same wording: the seventeenth list of the audit by play.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, both, countersOf, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, askedKinds as kinds, both, countersOf, lives, playTable, readCard, say, zoneOf, type Chooser, type PlayTable } from './testing/play.js';
 import { asCommander, basic, creature, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
@@ -11,9 +11,7 @@ const being = (name: string, type: string, pt: string, text = ''): CardSpec => r
 const thing = (name: string, type: string, text: string): CardSpec => readCard('Test ' + name, type, '{1}', text);
 const spell = (name: string, text: string): CardSpec => readCard('Test ' + name, 'Instant', '{0}', text);
 const lands = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 const questions = (t: PlayTable): [number, string][] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [[p.seat, p.body.text] as [number, string]] : []));
-const zoneOf = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 const doom = spell('Doom', 'Destroy target permanent.');
 
 describe('a whole hand can be discarded also when it holds no card (CR 118.5, 608.2d)', () => {
@@ -51,8 +49,6 @@ describe('a whole hand can be discarded also when it holds no card (CR 118.5, 60
     expect(cast('Discard a card. If you do, draw three cards.').hand(0)).toHaveLength(0);
   });
 });
-
-const kinds = (t: PlayTable): string[] => t.asked.map((p) => p.body.k);
 
 describe('a creature that is to deal damage has gone: none is dealt, and nobody is told to do it by hand (CR 608.2b)', () => {
   const bite = (words: string, kill: string | null): PlayTable => {

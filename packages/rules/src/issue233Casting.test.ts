@@ -3,11 +3,8 @@ import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { leastKickedX } from './kicker.js';
 import { extendLibrary, makeDef } from './library.js';
-import type { PlayTable } from './testing/play.js';
-import { aimAt, both, playTable, readCard, say, written } from './testing/play.js';
+import { aimAt, both, playTable, poolSize as pool, readCard, say, written } from './testing/play.js';
 import { creature, defInput } from './testing/scenario.js';
-
-const pool = (t: PlayTable): number => t.sc.state.players[0]!.pool.length;
 
 it('"X can\'t be 0" of one kicker cost says nothing when only another was paid (CR 702.33b)', () => {
   const card = readCard('Test Volley', 'Sorcery', '{X}{G}', 'Kicker {1} and/or {W}\nYou gain 1 life.');

@@ -4,10 +4,9 @@
 // cards put back on top of a library (CR 401.4).
 import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
-import { chars } from './characteristics.js';
 import type { GameState } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { both, countersOf, countNamed, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { both, countersOf, countNamed, now as derived, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
@@ -18,7 +17,6 @@ const relic = (text: string, name = 'Test Relic'): CardSpec => readCard(name, 'A
 const sorcery = (text: string, name = 'Test Edict'): CardSpec => readCard(name, 'Sorcery', '{1}', text);
 const take = (...names: string[]): Chooser => (p, t) => (p.body.k === 'chooseObjects' && p.body.from.some((id) => names.includes(t.names([id])[0] as string)) ? { k: 'chooseObjects', objs: p.body.from.filter((id) => names.includes(t.names([id])[0] as string)) } : undefined);
 const automatic = (text: string): boolean => compileText(text).every((a) => a.conf === 'understood');
-const derived = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const endOf = (turn: number) => (s: GameState): boolean => s.turn.number > turn && !s.pending;
 const nextTurn = (t: PlayTable): void => { advance(t, endOf(t.sc.state.turn.number)); };
 

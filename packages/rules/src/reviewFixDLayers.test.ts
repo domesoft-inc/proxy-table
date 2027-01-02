@@ -1,14 +1,13 @@
 // Filters and layers: what a description compares with the other permanents, and what the layers give (CR 613).
 import { describe, expect, it } from 'vitest';
-import { allChars, chars } from './characteristics.js';
+import { allChars } from './characteristics.js';
 import { kindsAmong } from './kinds.js';
 import { matchesObjectFilter } from './layers.js';
-import { aimAt, playTable, readCard } from './testing/play.js';
+import { aimAt, now, playTable, readCard } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 import { placed, planeswalker } from './testing/scenario.js';
 
 const being = (name: string, pt = '2/2', text = '', kind = 'Ox', cost = '{2}') => readCard(name, 'Creature — ' + kind, cost, text, pt);
-const now = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const size = (t: PlayTable, name: string) => { const d = now(t, name); return [d.power, d.toughness]; };
 
 describe('"attacking you or a planeswalker you control" with more asked of it', () => {

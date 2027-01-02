@@ -4,13 +4,11 @@
 // 'undoVerdict' fix by anyone, also after the game is over. "Can't lose" and "can't win" (CR 101.2,
 // 104.3f) stop both the effect and the state-based losses, and never a concession (CR 104.3a).
 import { describe, expect, it } from 'vitest';
-import type { GameEvent } from './events.js';
-import { aimAt, both, fight, playTable, say, written, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, both, fight, playTable, say, written, type PlayTable, readCard, notes } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
 const deck = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
-const notes = (events: readonly GameEvent[]): string[] => events.flatMap((e) => (e.e.k === 'note' ? [e.e.text] : []));
 const statuses = (t: PlayTable): string[] => t.sc.state.players.map((p) => p.status);
 const verdictPrompt = (t: PlayTable) => t.sc.state.pending?.prompts.find((p) => p.body.k === 'yesNo');
 

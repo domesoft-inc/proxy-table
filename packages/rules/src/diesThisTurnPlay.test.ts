@@ -2,13 +2,12 @@
 // "If a creature would die this turn, exile it instead" and "It can't be regenerated this turn" (CR 701.19c).
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
-import { aimAt, both, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, playTable, readCard, written, zoneOf, type Chooser } from './testing/play.js';
 import { creature, placed } from './testing/scenario.js';
 
 const payPlan: Chooser = (prompt) => (prompt.body.k === 'pay' ? { k: 'pay', plan: prompt.body.plan } : undefined);
 const ox = (name = 'Test Ox', n = 2) => placed(creature(name, '{1}', n, n), {});
 const spell = (name: string, text: string) => readCard(name, 'Instant', '{1}', text);
-const zoneOf = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 const doom = (name = 'Test Doom') => spell(name, 'Destroy target creature.');
 
 describe('a creature dealt damage this way', () => {

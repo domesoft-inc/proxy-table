@@ -5,13 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { castableElsewhere } from './castWays.js';
 import { chars } from './characteristics.js';
 import { mayBlock, ruleBoard } from './rules.js';
-import { aimAt, playTable, readCard, type PlayTable } from './testing/play.js';
+import { aimAt, now as of, playTable, readCard, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 
 const beast = (name: string, pt: string, text = '', cost = '{1}{G}') => readCard(name, 'Creature — Beast', cost, text, pt);
 const automatic = (text: string): boolean => compileText(text).every((a) => a.conf === 'understood');
-const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const blocks = (t: PlayTable, attacker: string, blocker: string): boolean => mayBlock(t.sc.state, ruleBoard(t.sc.state, t.sc.lib), of(t, attacker), of(t, blocker));
 
 describe('who can\'t block, the blockers named first', () => {

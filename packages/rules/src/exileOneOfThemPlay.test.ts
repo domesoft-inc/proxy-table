@@ -2,14 +2,13 @@
 // bottom of your library in a random order. You may cast the exiled card without paying its mana cost." (CR 701.20, 608.2c, 608.2g).
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { both, countNamed, pick, playTable, readCard, readings, say, written } from './testing/play.js';
+import { both, byHand, countNamed, pick, playTable, readCard, readings, say, written } from './testing/play.js';
 import { explainAbility } from './text/explain.js';
 
 const words = (text: string): string[] => {
   const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
   return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
 };
-const byHand = (t: PlayTable): number => t.asked.filter((p) => p.body.k === 'resolveByHand').length;
 const bear = (name: string, type = 'Creature — Bear') => readCard(name, type, '{5}', '', '2/2');
 const LOOK = 'When this creature enters, look at the top three cards of your library. You may exile a ';
 const REST = ' card from among them. Put the rest on the bottom of your library in a random order. ';

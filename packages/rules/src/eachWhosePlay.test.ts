@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import type { Seat } from './state.js';
-import { aimAt, fight, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, fight, playTable, written, zonesOf as zones, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
@@ -16,7 +16,6 @@ const wyrm = (): CardSpec => {
 const perm = (name: string, cost: string): CardSpec => written(name, 'Artifact', cost, '');
 const x = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
 const mana = (t: PlayTable, seat: Seat, n: number): void => { for (let i = 0; i < n; i++) t.sc.state.players[seat]!.pool.push({ type: 'C', snow: false, source: null, restriction: null }); };
-const zones = (t: PlayTable, ...names: string[]): string[] => names.map((n) => t.sc.find(n).zone);
 const table = (): PlayTable => playTable({
   players: 3,
   battlefield: [

@@ -3,12 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { playedWhole, readCard, readings, written } from './testing/play.js';
+import { lives, playedWhole, readCard, readings, sizeOf as size, written } from './testing/play.js';
 
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 const set = (t: PlayTable, ...to: number[]): PlayTable => { to.forEach((n, i) => { t.sc.state.players[i]!.life = n; }); return t; };
 const yes = (y: boolean): Chooser => (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: y } : undefined);
-const size = (t: PlayTable, name: string): (number | null)[] => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
 const meadow = readCard('Test Meadow', 'Land', '', '{T}: Add {G}.');
 
 describe('life totals', () => {

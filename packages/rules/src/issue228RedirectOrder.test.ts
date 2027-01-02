@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { dealDamage } from './damage.js';
 import { explainAbility } from './text/explain.js';
-import { playTable, readCard, type PlayTable } from './testing/play.js';
+import { damageOn as hurt, playTable, readCard, type PlayTable } from './testing/play.js';
 import { creature, placed, token, type CardSpec } from './testing/scenario.js';
 
 const monk = readCard('Test Monk', 'Creature — Human Monk', '{1}', '{0}: The next 2 damage that would be dealt to Test Monk this turn is dealt to target creature you control instead.', '9/9');
@@ -12,7 +12,6 @@ const ox = creature('Test Ox', '{1}', 9, 9);
 const rod = readCard('Test Rod', 'Artifact', '{1}', '{0}: Test Rod deals 3 damage to any target.');
 const twice = readCard('Test Furnace', 'Enchantment', '{1}', 'If a source would deal damage to a permanent or player, it deals double that damage to that permanent or player instead.');
 const more = readCard('Test Torch', 'Enchantment', '{1}', 'If a source would deal damage to a permanent or player, it deals that much damage plus 1 instead.');
-const hurt = (t: PlayTable, name: string): number => t.sc.find(name).damage;
 /** Seat 1 strikes the Monk, whose controller is seat 0; the answers about the order, first to last. */
 function strike(extra: CardSpec[], ...choices: number[]): { t: PlayTable; asked: { seat: number; options: string[] }[] } {
   const t = playTable({ battlefield: [[monk, ox], [rod, ...extra]] });

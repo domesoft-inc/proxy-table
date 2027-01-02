@@ -6,13 +6,12 @@ import type { GameState, Seat } from './state.js';
 import { invariants } from './state.js';
 import { viewFor } from './view.js';
 import { advance } from './testing/advance.js';
-import { aimAt, fight, playTable, readCard, readings, say, written, type PlayTable } from './testing/play.js';
+import { aimAt, fight, playTable, readCard, readings, say, written, zoneOf as zone, type PlayTable } from './testing/play.js';
 import { basic, placed } from './testing/scenario.js';
 
 const deck = (n = 12) => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare ' + i));
 const decks = () => [deck(), deck()];
 const plain = (name: string, pt: string, text = '') => written(name, 'Creature — Soldier', '{1}', text, { pt });
-const zone = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 const drawOf = (seat: Seat, after: number) => (s: GameState): boolean => s.turn.active === seat && s.turn.number > after && s.turn.step === 'draw';
 const fade = readCard('Test Fade', 'Instant', '{U}', 'Target creature phases out.');
 const ok = (t: PlayTable) => expect(invariants(t.sc.state, t.sc.lib)).toStrictEqual([]);

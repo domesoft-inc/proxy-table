@@ -1,15 +1,13 @@
 // "Crews Vehicles as though its power were 2 greater" counts for crewing alone; "saddles Mounts and crews Vehicles ..." for both (CR 702.122a, 702.171a).
 import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
-import { chars } from './characteristics.js';
 import { explainAbility } from './text/explain.js';
 import type { PlayTable } from './testing/play.js';
-import { playTable, readCard } from './testing/play.js';
+import { firstActivated as at, playTable, readCard } from './testing/play.js';
 
 const steed = readCard('Test Steed', 'Creature — Horse Mount', '{1}{W}', 'Saddle 3', '5/5');
 const wagon = readCard('Test Wagon', 'Artifact — Vehicle', '{2}', 'Crew 3', '4/4');
 const can = (t: PlayTable, name: string): boolean => playableActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === 'activate' && h.obj === t.sc.id(name));
-const at = (t: PlayTable, name: string): number => chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated');
 
 describe.each([
   ['~ crews Vehicles as though its power were 2 greater.', '1/1', false],

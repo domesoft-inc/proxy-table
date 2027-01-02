@@ -5,7 +5,7 @@ import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import { describe as logLine } from './log.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, fight, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, boardSorted as board, both, byHand, choices, fight, graveyard as yard, handNames as hand, lives, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 import { eventsFor, viewFor } from './view.js';
 
@@ -15,13 +15,6 @@ const thing = (name: string, type: string, text: string, cost = '{0}'): CardSpec
 const spell = (name: string, text: string, cost = '{0}'): CardSpec => readCard(name, 'Instant', cost, text);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
 const doom = spell('Test Doom', 'Destroy target permanent.');
-const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).sort();
-const hand = (t: PlayTable, seat = 0): string[] => t.names(t.sc.state.zones.hand[seat] ?? []);
-const yard = (t: PlayTable, seat = 0): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
-const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
-const choices = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.body.text] : []));
-const byHand = (t: PlayTable): number => t.asked.filter((p) => p.body.k === 'resolveByHand').length;
 /** Chooses the objects of these names among those offered. */
 const take = (...names: string[]): Chooser => (p, t) => (p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.filter((id) => names.includes(t.names([id])[0] ?? '')).slice(0, p.body.max) } : undefined);
 /** Everybody takes their defaults, but for what choose says, until that turn's step. */

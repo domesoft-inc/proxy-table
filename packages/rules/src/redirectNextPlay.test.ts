@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
 import { explainAbility } from './text/explain.js';
-import { playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { damageOn as hurt, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
 import { creature, placed } from './testing/scenario.js';
 
 const monk = (text: string, name = 'Test Monk') => readCard(name, 'Creature — Human Monk', '{1}', text, '4/4');
@@ -17,7 +17,6 @@ const strike = (t: PlayTable, to: string | number): void => {
   if (t.sc.state.turn.priority !== 1) t.d.pass(0);
   t.activate(1, 'Test Rod', 0, at(t, to));
 };
-const hurt = (t: PlayTable, name: string): number => t.sc.find(name).damage;
 
 describe('the next N damage', () => {
   it('that much goes to the other, the rest stays; once', () => {

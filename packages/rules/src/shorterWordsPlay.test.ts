@@ -1,7 +1,7 @@
 // Wordings that say in fewer words what others spell out (text/sameWords.ts), and effects with no end said (CR 611.2a).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, both, countNamed, pick, playTable, readCard, readings, say, written } from './testing/play.js';
+import { aimAt, both, countNamed, pick, playTable, readCard, readings, say, written, zonesOf as zones } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import { combatRulesOn } from './rules.js';
 import { basic, creature } from './testing/scenario.js';
@@ -17,7 +17,6 @@ const run = (text: string, choose: Chooser, opts: Parameters<typeof playTable>[0
   noHands(t);
   return t;
 };
-const zones = (t: PlayTable, ...names: string[]): string[] => names.map((n) => t.sc.find(n).zone);
 
 describe('"destroy the rest"', () => {
   const text = 'Choose up to one creature. Destroy the rest.';

@@ -1,8 +1,7 @@
 // "Enchanted player" asked after the Aura has left: it is who the Aura was attached to (CR 303.4m, 608.2h, 614.4).
 import { describe, expect, it } from 'vitest';
 import { defaultAnswer, waitingOn } from './engine.js';
-import { aimAt, playedWhole, readCard } from './testing/play.js';
-import type { PlayTable } from './testing/play.js';
+import { aimAt, playedWhole, readCard, zoneOf } from './testing/play.js';
 import { creature, placed } from './testing/scenario.js';
 
 const curse = (text: string, name = 'Test Curse') => readCard(name, 'Enchantment — Aura Curse', '{0}', 'Enchant player\n' + text);
@@ -10,7 +9,6 @@ const sweep = readCard('Test Sweep', 'Sorcery', '{0}', 'Destroy all creatures an
 const ox = creature('Test Ox', '{1}', 2, 2);
 const elk = creature('Test Elk', '{1}', 2, 2);
 const wheel = curse("If a card would be put into enchanted player's graveyard from anywhere, instead that card is revealed and put on the bottom of that player's library.", 'Test Wheel');
-const zoneOf = (t: PlayTable, name: string) => t.sc.find(name).zone;
 
 const table = (aura: ReturnType<typeof curse>, order: 'aura first' | 'aura last') => {
   const t = playedWhole({ hands: [[], [aura, ox, sweep]], battlefield: [[elk], []], turn: { active: 1 } });

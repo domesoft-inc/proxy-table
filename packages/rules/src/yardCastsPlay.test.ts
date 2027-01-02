@@ -4,13 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { readManaAbility } from './mana.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, both, countersOf, countNamed, fight, pick, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, countNamed, fight, pick, playTable, readCard, readings, written, zoneOf as zone, type PlayTable } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
 const C = 'Creature — Beast';
 const beast = (name: string, text = '', pt = '2/2', type = C, cost = '{1}') => readCard(name, type, cost, text, pt);
 const reading = (text: string, type = 'Creature — Test') => readings(written('Test Reader', type, '{1}', text, { pt: '1/1' }));
-const zone = (t: PlayTable, name: string) => t.sc.find(name).zone;
 const options = (t: PlayTable, name: string, ability = 0) => readManaAbility(t.sc.state, t.sc.lib, chars(t.sc.state, t.sc.lib, t.sc.id(name)), ability)?.options.map((o) => o.join(''));
 
 describe('once during each of your turns, from your graveyard (CR 601.2a, 601.2f)', () => {

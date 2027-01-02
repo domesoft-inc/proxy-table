@@ -8,7 +8,7 @@ import type { GameEvent } from './events.js';
 import type { Prompt } from './prompts.js';
 import type { GameState, Seat, Step } from './state.js';
 import { viewFor } from './view.js';
-import { aimAt, both, playTable, say, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, both, playTable, say, written, type Chooser, type PlayTable, readCard, isTapped as tapped } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 /** The same card under another name. */
@@ -73,7 +73,6 @@ const attackWith = (names: string[], whom: Seat): Chooser => (prompt, t) => {
   return { k: 'attackers', attacks: prompt.body.options.filter((o) => ids.includes(o.id)).map((o) => ({ id: o.id, target: { player: whom } })) };
 };
 const viewTurn = (t: PlayTable, seat: Seat) => viewFor(t.sc.state, t.sc.lib, seat).turn;
-const tapped = (t: PlayTable, name: string): boolean => t.sc.find(name).status.tapped;
 const status = (t: PlayTable, seat: Seat): string => t.sc.state.players[seat]?.status ?? '';
 
 const secondWind = readCard('Test Second Wind', 'Sorcery', '{1}{U}', 'Take an extra turn after this one.');

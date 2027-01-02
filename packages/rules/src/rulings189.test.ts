@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { viewFor } from './view.js';
-import { aimAt, both, countersOf, fight, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, lives, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, commander, creature, placed, token, type CardSpec, type Placed } from './testing/scenario.js';
 
 const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{1}', p, t);
@@ -11,7 +11,6 @@ const being = (name: string, pt: string, text: string): CardSpec => readCard('Te
 const thing = (name: string, type: string, text: string): CardSpec => readCard('Test ' + name, type, '{1}', text);
 const spell = (name: string, text: string): CardSpec => readCard('Test ' + name, 'Instant', '{0}', text);
 const lands = (n = 9): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 
 describe('decision 2: what is counted "for each target" counts each time a player or object was chosen (CR 115.9a)', () => {
   const twoAims = readCard('Test Fate', 'Instant', '{0}', '~ deals 1 damage to any target. Target player loses 2 life.');

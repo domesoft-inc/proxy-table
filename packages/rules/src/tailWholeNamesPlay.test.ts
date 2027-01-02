@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countNamed, playedWhole, readCard, readings, say, written } from './testing/play.js';
+import { aimAt, both, countNamed, playedWhole, readCard, readings, say, written, zonesOf as where } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const ant = creature('Test Ant', '{G}', 1, 1);
@@ -14,7 +14,6 @@ const gain = readCard('Test Gain', 'Instant', '{1}', 'You gain 5 life.');
 const mana = Array.from({ length: 10 }, () => basic('Swamp'));
 const deck = Array.from({ length: 12 }, () => basic('Forest'));
 const spell = (text: string, cost = '{B}') => readCard('Test Spell', 'Sorcery', cost, text);
-const where = (t: PlayTable, ...names: string[]): string[] => names.map((name) => t.sc.find(name).zone);
 const inZone = (t: PlayTable, seat: 0 | 1, zone: 'hand' | 'graveyard' | 'library'): string[] => t.names(t.sc.state.zones[zone][seat] as string[]).sort();
 const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile).sort();
 /** Those of these that are offered, as many as may be chosen. */

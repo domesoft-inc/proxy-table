@@ -10,10 +10,9 @@ import { inKnownWords } from './text/sameWords.js';
 import type { Target } from './state.js';
 import { validateAnswer } from './answers.js';
 import { basic, commander, placed, type CardSpec } from './testing/scenario.js';
-import { aimAt, fight, playedWhole, readCard, written, type PlayTable } from './testing/play.js';
+import { aimAt, fight, playedWhole, readCard, sizeOf as size, written, type PlayTable } from './testing/play.js';
 
 const auto = (text: string, isSpell = false): boolean => compileText(inKnownWords({ name: 'Test Thing', text } as never), { isSpell }).every((a) => a.conf === 'understood' && isAutomatic(a));
-const size = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
 const counters = (t: PlayTable, name: string) => t.sc.find(name).counters;
 const being = (name: string, size = '2/2', text = '', type = 'Creature — Bear') => readCard(name, type, '{1}{G}', text, size);
 const spell = (text: string, cost = '{1}{G}') => readCard('Test Spell', 'Sorcery', cost, text);

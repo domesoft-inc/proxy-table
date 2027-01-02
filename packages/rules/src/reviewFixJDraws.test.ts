@@ -1,7 +1,7 @@
 // The order of two effects on all the cards of one draw (CR 616.1): asked for also where what each single card becomes
 // takes more than the library has, and the instruction after the draw still knows which cards were drawn.
 import { describe, expect, it } from 'vitest';
-import { playedWhole, readCard } from './testing/play.js';
+import { handSizes as held, playedWhole, readCard } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 
 const always = readCard('Test Always', 'Enchantment', '{U}', 'If you would draw one or more cards, you draw that many cards plus one instead.');
@@ -10,7 +10,6 @@ const alms = readCard('Test Alms', 'Creature — Spirit', '{W}', 'If an opponent
 const study = readCard('Test Study', 'Sorcery', '{U}', 'Draw two cards.');
 const sift = readCard('Test Sift', 'Sorcery', '{U}', 'Draw two cards, then discard one of them.');
 const deck = (n: number) => Array.from({ length: n }, (_x, i) => readCard('Card ' + i, 'Artifact', '{9}', ''));
-const held = (t: PlayTable): number[] => t.sc.state.players.map((p) => t.hand(p.seat).length);
 const first = (words: RegExp, seen: string[][] = []): Chooser => (p) => {
   if (p.body.k !== 'replacement') return undefined;
   seen.push(p.body.options);

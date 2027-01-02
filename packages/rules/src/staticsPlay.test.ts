@@ -2,20 +2,14 @@
 // 611.3, 613, 614, 301.5, 303.4), played through engine.apply.
 import { describe, expect, it } from 'vitest';
 import { chars, controllerOf } from './characteristics.js';
-import type { GameEvent } from './events.js';
 import { keywordAbility } from './ir.js';
 import { getObject } from './state.js';
-import { aimAt, blockChoices, fight, playTable, readings, spellOf, written, readCard } from './testing/play.js';
+import { aimAt, blockChoices, fight, playTable, readings, spellOf, written, readCard, kinds, sizeOf as pt } from './testing/play.js';
 import { basic, creature, enchantment, placed, sorcery } from './testing/scenario.js';
 
-const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 const soldier = (name: string, pt = '1/1') => written(name, 'Creature — Soldier', '{W}', '', { pt });
 const bear = written('Test Bear', 'Creature — Bear', '{1}{G}', '', { pt: '2/2' });
 const bolt = written('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.');
-const pt = (t: ReturnType<typeof playTable>, name: string): [number | null, number | null] => {
-  const d = chars(t.sc.state, t.sc.lib, t.sc.id(name));
-  return [d.power, d.toughness];
-};
 
 describe('static abilities of permanents (CR 604, 611.3, 613)', () => {
   const captain = readCard('Test Captain', 'Creature — Soldier', '{1}{W}{W}', 'Other Soldiers you control get +1/+1 and have flying.', '2/2');

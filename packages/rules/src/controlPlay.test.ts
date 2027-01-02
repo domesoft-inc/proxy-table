@@ -8,7 +8,7 @@ import { isAutomatic } from './effects.js';
 import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import { isSummoningSick } from './state.js';
-import { aimAt, both, fight, playTable, say, written, type Chooser, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, both, fight, playTable, say, written, type Chooser, type PlayTable, readCard, notes } from './testing/play.js';
 import { asCommander, basic, placed, type CardSpec, type ScenarioOptions } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
@@ -19,7 +19,6 @@ const holder = (t: PlayTable, name: string): number => controllerOf(t.sc.state, 
 const sick = (t: PlayTable, name: string): boolean => isSummoningSick(t.sc.state, t.sc.find(name));
 const changes = (events: readonly GameEvent[], t: PlayTable): string[] =>
   events.flatMap((e) => (e.e.k === 'control' ? [t.names([e.e.obj])[0] + ': ' + e.e.from + ' to ' + e.e.to] : []));
-const notes = (events: readonly GameEvent[]): string[] => events.flatMap((e) => (e.e.k === 'note' ? [e.e.text] : []));
 const mayAttack = (t: PlayTable, seat: number, name: string): boolean => {
   const prompt = t.sc.state.pending?.prompts.find((p) => p.seat === seat && p.body.k === 'attackers');
   return prompt !== undefined && prompt.body.k === 'attackers' && prompt.body.options.some((o) => o.id === t.sc.id(name));

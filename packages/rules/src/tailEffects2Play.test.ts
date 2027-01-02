@@ -4,7 +4,7 @@ import { chars } from './characteristics.js';
 import type { Step } from './state.js';
 import { advance } from './testing/advance.js';
 import type { PlayTable } from './testing/play.js';
-import { countersOf, fight, playedWhole, readCard, readings, written } from './testing/play.js';
+import { controllerNow as held, countersOf, fight, playedWhole, readCard, readings, written, zoneOf as where } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const deck = Array.from({ length: 12 }, () => basic('Forest'));
@@ -13,8 +13,6 @@ const cow = creature('Test Cow', '{G}', 3, 3);
 const until = (t: PlayTable, step: Step): void => { const n = t.sc.state.turn.number; advance(t, (x) => x.turn.step === step && (step === 'end' || x.turn.number > n)); t.settle(); };
 const spell = (text: string, cost = '{B}') => readCard('Test Spell', 'Sorcery', cost, text);
 const host = (text: string) => readCard('Test Host', 'Artifact', '{1}', text);
-const where = (t: PlayTable, name: string): string => t.sc.find(name).zone;
-const held = (t: PlayTable, name: string): number => chars(t.sc.state, t.sc.lib, t.sc.id(name)).controller;
 
 describe('read', () => {
   it.each([

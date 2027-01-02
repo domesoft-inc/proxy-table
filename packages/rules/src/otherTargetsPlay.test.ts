@@ -8,14 +8,13 @@ import type { GameEvent } from './events.js';
 import type { Answer, Prompt } from './prompts.js';
 import type { Target } from './state.js';
 import { explainAbility } from './text/explain.js';
-import { playTable, readCard, written, type PlayTable } from './testing/play.js';
+import { damageIn as damageOf, playTable, readCard, written, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const maw = () => written('Test Maw', 'Legendary Creature — Dragon', '{4}{R}{R}{R}', 'Flying\nWhenever Test Maw attacks, Test Maw deals 4 damage to any target and 3 damage to each of up to two other targets.', { pt: '7/7' });
 const bear = (name: string) => written(name, 'Creature — Bear', '{1}{G}', '', { pt: '2/2' });
 const walker = () => placed(written('Test Walker', 'Legendary Planeswalker — Walker', '{3}', '[+1]: You gain 1 life.', { loyalty: '3' }), { counters: { loyalty: 3 } });
 const deck = (n = 10): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Mountain', 'Spare Mountain ' + i));
-const damageOf = (events: readonly GameEvent[]) => events.flatMap((e) => (e.e.k === 'damage' ? [e.e] : []));
 
 /** The Maw attacks; the targets prompt is answered by aim (which may be refused first: the reason is kept). */
 function attack(t: PlayTable, at: Target, aim: (p: Prompt) => Answer, refusedFirst?: Answer): { events: GameEvent[]; refused: string | null; stillAttacking: boolean } {

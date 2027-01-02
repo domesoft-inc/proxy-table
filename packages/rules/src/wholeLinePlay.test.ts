@@ -2,11 +2,9 @@
 // 3.1): a line with unread words does nothing by itself, its cost is paid, and its trigger fires
 // only on an event that was read whole; and the events read whole fire exactly when their words say.
 import { describe, expect, it } from 'vitest';
-import type { GameEvent } from './events.js';
-import { aimAt, fight, playTable, readings, written } from './testing/play.js';
+import { aimAt, fight, playTable, readings, triggersIn as triggersOf, written } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
-const triggersOf = (events: readonly GameEvent[]) => events.filter((e) => e.e.k === 'trigger').length;
 const byHandTexts = (t: ReturnType<typeof playTable>): string[] => t.asked.flatMap((p) => (p.body.k === 'resolveByHand' ? [p.body.text] : []));
 const bear = (name = 'Test Bear') => written(name, 'Creature — Bear', '{1}{G}', '', { pt: '2/2' });
 const murder = () => written('Test Murder', 'Instant', '{1}{B}', 'Destroy target creature.');

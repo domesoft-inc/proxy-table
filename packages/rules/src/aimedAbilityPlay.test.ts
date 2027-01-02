@@ -1,12 +1,10 @@
 // An artifact tapped for mana by an opponent (CR 106.12, 605.1a), and activated abilities by what they
 // target: the first of the turn costs less (CR 601.2f, 602.2b), being its target triggers (CR 603.2c).
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
-import { aimAt, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { aimAt, controllerNow as controller, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const ox = () => creature('Test Ox', '{1}', 2, 2);
-const controller = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name)).controller;
 
 const tap = (t: PlayTable, seat: 0 | 1, name: string) => { t.d.act(seat, { t: 'manaAbility', obj: t.sc.id(name), ability: 0, choice: null }); t.settle(); };
 

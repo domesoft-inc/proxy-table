@@ -1,15 +1,12 @@
 // Amounts, sizes and conditions: when they are worked out, and of what (CR 608.2c, 608.2h).
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
-import type { PlayTable } from './testing/play.js';
-import { aimAt, both, option, playedWhole, readCard, readings, written } from './testing/play.js';
+import { aimAt, both, option, playedWhole, readCard, readings, sizeOf as size, written } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const spell = (text: string, type = 'Instant') => readCard('Test Spell', type, '{0}', text);
 const thing = (name: string, text: string, type = 'Enchantment') => readCard(name, type, '{1}', text);
 const deck = () => Array.from({ length: 9 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
 const understood = (text: string, type = 'Sorcery', cost = '{1}'): boolean => readings(written('Test Spell', type, cost, text, type === 'Creature' ? { pt: '2/2' } : {})).every((c) => c === 'understood');
-const size = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
 const ox = creature('Ox', '{1}{R}', 3, 9);
 
 it('a size defined only on the battlefield is the printed one anywhere else (CR 604.3a)', () => {

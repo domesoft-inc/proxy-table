@@ -7,7 +7,7 @@ import { stamp, zoneList } from './state.js';
 import type { ObjId, Seat } from './state.js';
 import { advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countNamed, countersOf, pick, playTable, playedWhole, readCard, say } from './testing/play.js';
+import { aimAt, both, countNamed, countersOf, pick, playTable, playedWhole, readCard, say, now as shown } from './testing/play.js';
 import { viewFor } from './view.js';
 import { asCommander, basic, creature, placed } from './testing/scenario.js';
 
@@ -15,7 +15,6 @@ const deck = (n = 12) => Array.from({ length: n }, (_x, i) => basic('Forest', 'S
 const spell = (text: string, name = 'Test Spell', cost = '{0}') => readCard(name, 'Instant', cost, text);
 const thing = (name: string, text: string, type = 'Enchantment', cost = '{0}') => readCard(name, type, cost, text);
 const being = (name: string, text = '', pt = '2/2', cost = '{G}') => readCard(name, 'Creature — Test', cost, text, pt);
-const shown = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const size = (t: PlayTable, name: string) => [shown(t, name).power, shown(t, name).toughness];
 const libraryOf = (t: PlayTable, seat: Seat): string[] => t.names(zoneList(t.sc.state, 'library', seat)).reverse();
 const shuffles = (events: readonly GameEvent[], seat: Seat): number => events.filter(({ e }) => e.k === 'shuffle' && e.seat === seat).length;

@@ -7,7 +7,7 @@ import { chars } from './characteristics.js';
 import { findObject, objectsIn } from './state.js';
 import { turnUp } from './cloak.js';
 import { placed } from './testing/scenario.js';
-import { aimAt, playTable, readCard } from './testing/play.js';
+import { aimAt, attachedTo as on, playTable, readCard } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 
 const said = (text: string, type = 'Creature — Beast'): string[] => (readCard('Test Card', type, '{1}', text, type.startsWith('Creature') ? '2/2' : undefined).extra ?? []).map((a) => (a.conf === 'understood' ? explainAbility(a) : a.conf));
@@ -15,10 +15,6 @@ const ox = (name = 'Ox', pt = '1/1', type = 'Creature — Ox') => readCard('Test
 const aura = (name: string, text: string) => readCard('Test ' + name, 'Enchantment — Aura', '{1}', text);
 const there = (t: PlayTable, seat: number): string[] => t.names(objectsIn(t.sc.state, 'battlefield').filter((o) => o.controller === seat).map((o) => o.id));
 const equip = (t: PlayTable): number => chars(t.sc.state, t.sc.lib, t.sc.id('Test Spear')).abilities.findIndex((a) => a.ir.kind === 'activated');
-const on = (t: PlayTable, name: string): string | null => {
-  const at = findObject(t.sc.state, t.sc.id(name))?.attachedTo;
-  return at && 'obj' in at ? chars(t.sc.state, t.sc.lib, at.obj).name : null;
-};
 
 it('reads them and says them back', () => {
   expect(said('Enchant creature with another Aura attached to it', 'Enchantment — Aura')).toEqual(['Enchant creature with another Aura attached to it']);

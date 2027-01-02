@@ -2,7 +2,7 @@
 // for every way to lose but conceding, and not when another player wins.
 import { describe, expect, it } from 'vitest';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, playedWhole, readCard, readings, written } from './testing/play.js';
+import { aimAt, exiled as inExile, playedWhole, readCard, readings, written } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
@@ -17,7 +17,6 @@ const cards = (n: number): CardSpec[] => Array.from({ length: n }, (_x, i) => re
 const named = (c: CardSpec): string => c.card.name;
 const out = (t: PlayTable, seat: number): string => t.sc.state.players[seat]!.status;
 const on = (t: PlayTable, name: string): boolean => t.sc.state.zones.battlefield.some((id) => t.names([id])[0] === name);
-const inExile = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
 
 describe('"if you would lose the game, instead ..."', () => {
   const run = (spell: CardSpec, theirs: CardSpec[], library: CardSpec[] = cards(5)): PlayTable => {

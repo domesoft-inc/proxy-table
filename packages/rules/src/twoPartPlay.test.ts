@@ -5,7 +5,7 @@ import { decide, newMemory } from './bot/mind.js';
 import { chars } from './characteristics.js';
 import type { ActionHint } from './contracts.js';
 import { legalActions } from './engine.js';
-import { aimAt, both, countNamed, playTable, read, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, countNamed, exiled, graveyard as yard, playTable, read, written, type PlayTable } from './testing/play.js';
 import { asCommander, basic, type CardSpec } from './testing/scenario.js';
 import { halvesOf } from './halves.js';
 import { viewFor } from './view.js';
@@ -20,8 +20,6 @@ const wyrm = read(written('Test Wyrm // Test Letter', 'Creature — Dragon // So
 const adept = read(written('Test Adept // Test Verse', 'Creature — Human Wizard // Sorcery', '{1}{W} // {2}{B}',
   "When this creature enters, it becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)\n\n---\n\nTarget player loses 2 life.", { pt: '2/2', layout: 'prepare' }));
 const casts = (t: PlayTable, seat = 0): ActionHint[] => legalActions(t.sc.state, t.sc.lib, seat).filter((h) => h.action.t === 'cast');
-const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
-const yard = (t: PlayTable, seat = 0): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
 
 describe('the two parts of a card', () => {
   it('are told apart by the type line, and nothing else is cut in two', () => {

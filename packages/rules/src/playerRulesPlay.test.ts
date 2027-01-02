@@ -4,8 +4,7 @@
 // never stopped (CR 101.2, 119.7, 119.8, 121.3, 601.3, 602.5, 614.17, 701.21, 701.23, 702.11).
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './engine.js';
-import type { GameEvent } from './events.js';
-import { aimAt, both, fight, pick, playTable, say, written, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, both, fight, pick, playTable, say, written, type PlayTable, readCard, notes } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
@@ -16,7 +15,6 @@ const offered = (t: PlayTable, seat: number, kind: string, name?: string): boole
   legalActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === kind && (name === undefined || h.obj === t.sc.id(name)));
 /** A library that lasts a few turns: basic lands with names of their own. */
 const deck = (tag: string): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
-const notes = (events: readonly GameEvent[]): string[] => events.flatMap((e) => (e.e.k === 'note' ? [e.e.text] : []));
 const fix = (t: PlayTable, seat: number, op: Parameters<PlayTable['d']['act']>[1] extends infer A ? (A extends { t: 'fix'; op: infer O } ? O : never) : never) => t.d.act(seat, { t: 'fix', op });
 
 const balm = readCard('Test Balm', 'Instant', '{W}', 'You gain 3 life.');

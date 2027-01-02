@@ -3,14 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import { eventsFor, viewFor } from './view.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, countNamed, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { aimAt, countNamed, playTable, readCard, readings, refused, written, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 const bear = (name = 'Test Bear', cost = '{1}{G}') => creature(name, cost, 2, 2, { subtypes: ['Bear'] });
 const rule = (text: string, name = 'Test Rule') => readCard(name, 'Enchantment', '{2}', text);
 const zap = (name: string) => readCard(name, 'Instant', '{R}', name + ' deals 1 damage to any target.');
 const spark = zap('Test Spark');
-const refused = (f: () => unknown): boolean => { try { f(); return false; } catch { return true; } };
 const says = (type: string, text: string, pt?: string): string[] => readCard('Test Notion', type, '{1}', text, pt).extra.map((a) => explainAbility(a).replace(/\.$/, ''));
 const understood = (type: string, text: string, pt?: string): boolean => readings(written('Test Notion', type, '{1}', text, pt === undefined ? {} : { pt })).every((c) => c === 'understood');
 

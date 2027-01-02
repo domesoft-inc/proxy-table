@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Card } from '@proxytable/shared';
 import { chars } from './characteristics.js';
-import { playTable, written } from './testing/play.js';
+import { boardSorted as on, playTable, written } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { compileCard } from './text/compile.js';
@@ -16,7 +16,6 @@ const left = (text: string): CardSpec => ({ ...written('Mara, the Left', 'Legend
 const right = (type = 'Legendary Creature — Angel'): CardSpec => written('Orrin, the Right', type, '{2}', '', type.includes('Creature') ? { pt: '5/5' } : {});
 const AND = 'if you both own and control Mara and a creature named Orrin, the Right, ';
 const MELD = 'exile them, then meld them into Mara, Whole Again.';
-const on = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).sort();
 const end = (t: PlayTable): void => { t.d.act(0, { t: 'fix', op: { op: 'setStep', step: 'end', active: 0 } }); t.settle((p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined)); };
 
 describe('two cards that meld', () => {

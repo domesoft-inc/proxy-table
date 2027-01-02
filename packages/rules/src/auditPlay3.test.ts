@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
 import { compileText } from './text/compile.js';
-import { aimAt, both, countersOf, fight, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, board, both, countersOf, fight, lives, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
@@ -16,9 +16,7 @@ const ench = (name: string, text: string): CardSpec => readCard(name, 'Enchantme
 const bolt = (type = 'Instant', text = 'Test Bolt deals 3 damage to target player.'): CardSpec => readCard('Test Bolt', type, '{1}', text);
 const kill = readCard('Test Kill', 'Instant', '{1}', 'Destroy target creature.');
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 const hands = (t: PlayTable): number[] => t.sc.state.players.map((_, s) => t.hand(s).length);
-const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
 const yard = (t: PlayTable): string[] => t.names(t.sc.state.zones.graveyard[0]!);
 const upkeepOf = (t: PlayTable, seat: number, choose?: Chooser): void => { advance(t, (s) => s.turn.step === 'upkeep' && s.turn.active === seat && s.zones.stack.length === 0 && !s.pending, choose); };
 

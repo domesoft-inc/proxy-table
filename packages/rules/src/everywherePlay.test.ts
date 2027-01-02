@@ -1,14 +1,11 @@
 // What a permanent says of cards that are not on the battlefield: their colours (CR 105.3, 613.1e),
 // land types (CR 205.1b) and flash (CR 702.8a).
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
-import { aimAt, playedWhole, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, now as see, playedWhole, readCard, readings, refused, written, type Chooser } from './testing/play.js';
 import { basic, creature, instant } from './testing/scenario.js';
 
 const decree = (text: string, cost = '{0}') => readCard('Test Lattice', 'Artifact', cost, text);
 const conf = (text: string): string[] => readings(written('Test Lattice', 'Artifact', '{2}', text));
-const see = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
-const refused = (f: () => unknown): boolean => { try { f(); return false; } catch { return true; } };
 const blue: Chooser = (p) => (p.body.k === 'chooseColor' ? { k: 'chooseColor', color: 'U' } : undefined);
 
 const COLORLESS = "All cards that aren't on the battlefield, spells, and permanents are colorless.";

@@ -6,14 +6,11 @@ import { getObject, type Seat } from './state.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 import { viewFor } from './view.js';
-import { aimAt, both, countersOf, fight, pick, playedWhole, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, hasKeyword as has, pick, playedWhole, readCard, say, sizeOf as size, zoneNames as zone, type Chooser, type PlayTable } from './testing/play.js';
 
-const size = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
-const has = (t: PlayTable, name: string, kw: string) => (chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords as readonly string[]).includes(kw);
 const being = (name: string, pt = '2/2', text = '', type = 'Creature — Bear') => readCard(name, type, '{1}{G}', text, pt);
 const spell = (text: string, cost = '{1}{G}', name = 'Test Spell') => readCard(name, 'Sorcery', cost, text);
 const thing = (name: string, text: string, type = 'Artifact') => readCard(name, type, '{2}', text);
-const zone = (t: PlayTable, z: 'graveyard' | 'hand' | 'library', seat: number) => t.names(t.sc.state.zones[z][seat] ?? []);
 /** Casts for nothing whatever is offered, one after another. */
 const takeFirst: Chooser = (p) => (p.body.k === 'chooseObjects' && p.body.from.length > 0 && /copy/.test(p.body.text) ? { k: 'chooseObjects', objs: p.body.from.slice(0, 1) } : undefined);
 

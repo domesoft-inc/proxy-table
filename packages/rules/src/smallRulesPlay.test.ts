@@ -2,14 +2,12 @@
 // target player's permanents, a swap of two that share a type, what a permanent eats as it enters, a cost to attack,
 // ward for life, damage that stays, and what opponents cannot make a player sacrifice.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, countNamed, countersOf, fight, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { aimAt, countNamed, countersOf, fight, playTable, readCard, readings, written, controllerNow as owner, type PlayTable } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const rule = (text: string, name = 'Test Rule') => readCard(name, 'Enchantment', '{1}', text);
 const lands = (n: number, tag = 'Land') => Array.from({ length: n }, (_, i) => basic('Forest', 'Test ' + tag + ' ' + i));
-const owner = (t: PlayTable, name: string): number => chars(t.sc.state, t.sc.lib, t.sc.id(name)).controller;
 
 describe('reading', () => {
   it.each([

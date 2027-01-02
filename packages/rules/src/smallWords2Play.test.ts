@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 
 import { advance } from './testing/advance.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, countersOf, fight, playedWhole, readings, say, written } from './testing/play.js';
+import { aimAt, countersOf, fight, playedWhole, readings, say, written, zoneOf as inZone } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 
@@ -18,7 +18,6 @@ const table = (mine: CardSpec[], hand: CardSpec[] = [], theirs: CardSpec[] = [],
 };
 const nextTurn = (t: PlayTable, choose = say(false)): void => { const n = t.sc.state.turn.number; advance(t, (s) => s.turn.number > n && s.turn.step === 'main1', choose); };
 const plus = (t: PlayTable, name: string): number => countersOf(t, name);
-const inZone = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 
 it('a token goaded for the rest of the game', () => {
   const t = table([host('Whenever ~ deals combat damage to a player, that player creates a 4/2 red Pirate creature token. The token is goaded for the rest of the game.', '2/2')]);

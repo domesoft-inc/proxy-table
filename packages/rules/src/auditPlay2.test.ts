@@ -6,14 +6,12 @@ import { chars } from './characteristics.js';
 import { maySpend } from './mana.js';
 import { compileText } from './text/compile.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, countersOf, fight, pick, playTable, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, board, both, countersOf, fight, keywordsOf as keywords, pick, playTable, readCard, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text = ''): CardSpec => readCard(name, 'Creature — ' + type, '{1}', text, pt);
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
-const keywords = (t: PlayTable, name: string): readonly string[] => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords;
-const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
 const upkeepOf = (t: PlayTable, seat: number, choose?: Chooser): void => { advance(t, (s) => s.turn.step === 'upkeep' && s.turn.active === seat && s.zones.stack.length === 0 && !s.pending, choose); };
 
 describe('an X a sentence defines is the X of the whole text (CR 107.3c, 107.3i)', () => {

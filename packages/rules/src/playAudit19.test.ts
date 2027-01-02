@@ -2,7 +2,7 @@
 // what the Comprehensive Rules make of it: the nineteenth list of the audit by play.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, both, countersOf, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, isTapped as tapped, lives, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
@@ -10,8 +10,6 @@ const ox = (name: string, p = 2, t = 2): CardSpec => creature('Test ' + name, '{
 const being = (name: string, pt: string, text: string, cost = '{1}'): CardSpec => readCard('Test ' + name, 'Creature — Insect', cost, text, pt);
 const spell = (name: string, text: string, cost = '{0}', type = 'Instant'): CardSpec => readCard('Test ' + name, type, cost, text);
 const lands = (n = 9, of = 'Test Field'): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Plains', of + i));
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
-const tapped = (t: PlayTable, name: string): boolean => t.sc.find(name).status.tapped;
 const doom = spell('Doom', 'Destroy target permanent.');
 const field = (t: PlayTable, seat: number, type: string) => t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.controller === seat && d.types.includes(type as never));
 

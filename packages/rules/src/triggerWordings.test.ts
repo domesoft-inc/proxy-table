@@ -3,8 +3,7 @@
 import type { Card } from '@proxytable/shared';
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
-import type { GameEvent } from './events.js';
-import { aimAt, fight, playTable, written, readCard } from './testing/play.js';
+import { aimAt, fight, playTable, written, readCard, triggersIn as triggersOf } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { compileCard } from './text/compile.js';
 
@@ -17,7 +16,6 @@ const readWith = (names: readonly string[], name: string, type: string, cost: st
   return { ...card, extra };
 };
 const vanilla = (name: string, pt: string, type = 'Creature — Bear') => written(name, type, '{1}{G}', '', { pt });
-const triggersOf = (events: readonly GameEvent[]) => events.filter((e) => e.e.k === 'trigger').length;
 const stun = (t: ReturnType<typeof playTable>, name: string) => t.sc.find(name).counters.stun ?? 0;
 
 describe('"a spell or ability an opponent controls targets a permanent you control" (CR 115.1, 603.2c)', () => {

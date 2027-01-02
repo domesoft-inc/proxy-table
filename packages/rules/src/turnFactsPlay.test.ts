@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultAnswer, waitingOn } from './engine.js';
 import { readTurnLog } from './state.js';
-import { aimAt, fight, playTable, readings, written, type Chooser, type PlayTable, readCard, countNamed, countersOf } from './testing/play.js';
+import { aimAt, fight, playTable, readings, written, type Chooser, type PlayTable, readCard, countNamed, countersOf, askedKinds as kinds } from './testing/play.js';
 import { placed, type CardSpec } from './testing/scenario.js';
 
 const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
@@ -47,7 +47,6 @@ const refill = (t: PlayTable, seat: number): void => {
   if (p) p.pool = [...'WWWUUUBBBRRRGGG'].map((ch) => ({ type: ch as 'W', snow: false, source: null, restriction: null }));
 };
 const lib = (prefix: string): CardSpec[] => filler.map((c, i) => again(c, prefix + ' ' + i));
-const kinds = (t: PlayTable): string[] => t.asked.map((p) => p.body.k);
 
 describe('"This ability triggers only twice each turn" (CR 603.2h)', () => {
   const mourner = readCard('Test Mourner', 'Enchantment', '{1}{B}', 'Whenever a creature dies, you gain 1 life. This ability triggers only twice each turn.');

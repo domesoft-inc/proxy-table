@@ -4,13 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { explainAbility } from './text/explain.js';
 import { compileText } from './text/compile.js';
-import { aimAt, fight, pick, playTable, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, fight, lives, pick, playTable, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
 const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
 const both = (...cs: Chooser[]): Chooser => (p, t) => cs.reduce<ReturnType<Chooser>>((a, c) => a ?? c(p, t), undefined);
 const man = (name: string, pt: string, text = '', type = 'Human'): ReturnType<typeof readCard> => readCard(name, 'Creature — ' + type, '{1}', text, pt);
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 /** Three players; seat 0 has the cards, and nobody blocks. */
 const table = (field: ReturnType<typeof readCard>[], more: { hand?: ReturnType<typeof readCard>[]; library?: ReturnType<typeof readCard>[] } = {}): PlayTable =>
   playTable({ players: 3, battlefield: [field, [], []], hands: [more.hand ?? [], [], []], libraries: [more.library ?? [], [], []] });

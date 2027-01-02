@@ -3,7 +3,7 @@
 // artifact" of a commander that went elsewhere, questions whose answer changes nothing, and costs that nobody could pay.
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './engine.js';
-import { aimAt, both, countersOf, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, board, both, countersOf, fight, lives, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { asCommander, basic, creature, placed, type CardSpec, type Placement } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
@@ -11,8 +11,6 @@ const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p
 const spell = (name: string, text: string, cost = '{1}'): CardSpec => readCard(name, 'Instant', cost, text);
 const rock = (name = 'Test Rock', text = ''): CardSpec => readCard(name, 'Artifact', '{1}', text);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 9 }, () => basic('Plains')));
-const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 const asked = (t: PlayTable, k: string): number => t.asked.filter((p) => p.body.k === k).length;
 const modes = (...chosen: number[]): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: chosen } : undefined);
 

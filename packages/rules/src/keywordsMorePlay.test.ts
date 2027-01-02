@@ -7,15 +7,12 @@ import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { GameState, Seat } from './state.js';
-import { aimAt, both, fight, pick, playTable, playedWhole, say, written, type Chooser, type PlayTable, readCard, countersOf } from './testing/play.js';
+import { aimAt, both, fight, pick, playTable, playedWhole, say, written, type Chooser, type PlayTable, readCard, countersOf, keywordsOf as keywords, kinds, powerOf as power } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
 const vanilla = (name: string, pt: string): CardSpec => written(name, 'Creature — Beast', '{1}{G}', '', { pt });
 const named = (card: CardSpec, name: string): CardSpec => ({ ...card, card: { ...card.card, name } });
-const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
-const power = (t: PlayTable, name: string): number | null => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
-const keywords = (t: PlayTable, name: string): string[] => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords;
 const words = (mana: readonly CostSymbol[] | undefined): string =>
   (mana ?? []).map((s) => (s.kind === 'generic' ? '{' + s.n + '}' : s.kind === 'color' ? '{' + s.c + '}' : '{?}')).sort().join('');
 /** Enough cards that nobody draws from an empty library while turns go by. */

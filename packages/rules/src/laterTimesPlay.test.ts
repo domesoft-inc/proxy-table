@@ -3,11 +3,11 @@
 // is neither offered (legalActions) nor accepted (apply) while it holds, says why, and never stops
 // the fix that does it anyway (CR 113.6, 601.3, 602.2, 602.5, 603.7, 611.2).
 import { describe, expect, it } from 'vitest';
-import { chars, controllerOf } from './characteristics.js';
+import { controllerOf } from './characteristics.js';
 import { apply, defaultAnswer, legalActions, waitingOn } from './engine.js';
 import type { GameState } from './state.js';
 import type { Prompt } from './prompts.js';
-import { aimAt, fight, say, written, playTable, type Chooser, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, fight, say, written, playTable, type Chooser, type PlayTable, readCard, powerOf as power, zoneOf as where } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 /** A written card every ability of which the engine carries out by itself. */
@@ -19,9 +19,7 @@ const offered = (t: PlayTable, seat: number, kind: string, name: string): boolea
 type FixOp = Extract<Parameters<PlayTable['d']['act']>[1], { t: 'fix' }>['op'];
 const fix = (t: PlayTable, seat: number, op: FixOp) => t.d.act(seat, { t: 'fix', op });
 const mana = (t: PlayTable, seat: number, letters: string) => fix(t, seat, { op: 'addMana', seat, mana: [...letters] as never });
-const where = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 const controller = (t: PlayTable, name: string): number => controllerOf(t.sc.state, t.sc.lib, t.sc.find(name));
-const power = (t: PlayTable, name: string): number | null => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
 
 /** Everyone takes their default (prompts by choose) until done holds. */
 function advance(t: PlayTable, done: (s: GameState) => boolean, choose: Chooser = () => undefined): void {

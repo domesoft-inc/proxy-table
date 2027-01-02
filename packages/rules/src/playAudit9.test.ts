@@ -2,7 +2,7 @@
 // one, each with an invented card of the same wording: the ninth list of the audit by play.
 import { describe, expect, it } from 'vitest';
 import { legalActions } from './engine.js';
-import { aimAt, both, countersOf, countNamed, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, countNamed, fight, lives, pick, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { viewFor } from './view.js';
 import { basic, creature, type CardSpec, type Placement } from './testing/scenario.js';
 
@@ -10,7 +10,6 @@ const being = (name: string, type: string, pt: string, text = '', cost = '{1}'):
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const rock = (name = 'Test Rock'): CardSpec => readCard(name, 'Artifact', '{1}', '');
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 9 }, () => basic('Plains')));
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 const modes = (...chosen: number[]): Chooser => (p) => (p.body.k === 'modes' ? { k: 'modes', modes: chosen } : undefined);
 const texts = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'modes' ? p.body.texts : []));
 
@@ -108,7 +107,6 @@ describe('a villainous choice says what each option takes (CR 701.55a, 608.2d)',
   });
 });
 
-const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
 const conn = '(Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)';
 
 describe('"you may pay {1}. If you do, ...": the question says what it buys (CR 118.12, 608.2d)', () => {

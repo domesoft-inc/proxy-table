@@ -3,14 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import { hasKeyword } from './state.js';
 import { chars } from './characteristics.js';
-import { aimAt, countersOf, fight, pick, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { aimAt, countersOf, fight, now as look, pick, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
 import { explainAbility } from './text/explain.js';
 import { basic } from './testing/scenario.js';
 
 const lib = Array.from({ length: 12 }, () => basic('Forest'));
 const man = (name: string, pt: string): ReturnType<typeof readCard> => readCard(name, 'Creature — Human', '{1}', '', pt);
 const spell = (text: string, name = 'Test Deed'): ReturnType<typeof readCard> => readCard(name, 'Instant', '{1}', text);
-const look = (t: PlayTable, name: string): ReturnType<typeof chars> => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 
 describe('near misses stay by hand', () => {
   it.each([

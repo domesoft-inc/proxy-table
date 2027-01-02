@@ -3,15 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { legalActions } from './index.js';
-import { aimAt, both, playTable, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, boardSorted as on, both, now as see, playTable, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
 import { creature } from './testing/scenario.js';
 
 const spirit = readCard('Test Spirit', 'Enchantment Creature — Spirit', '{1}{W}', 'Bestow {3}{W}\nFlying\nEnchanted creature gets +2/+3 and has flying.', '2/3');
 const bear = creature('Test Bear', '{1}{G}', 2, 2);
 const ogre = creature('Test Ogre', '{3}{R}', 4, 4);
 const doom = readCard('Test Doom', 'Instant', '{0}', 'Destroy target creature.');
-const see = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
-const on = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).sort();
 /** Picks the way whose words hold this. */
 const way = (words: string): Chooser => (p) => {
   if (p.body.k !== 'modes') return undefined;

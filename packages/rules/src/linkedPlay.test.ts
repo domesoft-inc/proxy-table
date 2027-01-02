@@ -11,7 +11,7 @@ import type { Prompt } from './prompts.js';
 import type { GameState, ObjId, Seat } from './state.js';
 import { stackTop } from './state.js';
 import { defaultAnswer } from './engine.js';
-import { aimAt, both, pick, say, written, playTable, type Chooser, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, both, pick, say, written, playTable, type Chooser, type PlayTable, readCard, powerOf as power, zoneOf as where } from './testing/play.js';
 import { basic, expectInvariants, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { eventsFor, viewFor } from './view.js';
@@ -25,9 +25,7 @@ const gust = readCard('Test Gust', 'Instant', '{U}', "Return target creature to 
 const banish = readCard('Test Banish', 'Instant', '{W}', 'Exile target creature.');
 const deck = (tag: string): CardSpec[] => Array.from({ length: 6 }, (_x, i) => basic('Forest', tag + ' Wood ' + (i + 1)));
 
-const where = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 const controller = (t: PlayTable, name: string): number => controllerOf(t.sc.state, t.sc.lib, t.sc.find(name));
-const power = (t: PlayTable, name: string): number | null => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
 const linkedOf = (t: PlayTable, name: string) => t.sc.find(name).linked;
 /** What the view says each exiled card lies with, by card name (a spectator's view: it is public). */
 const lies = (t: PlayTable, viewer: Seat | null = null): Record<string, string> => {

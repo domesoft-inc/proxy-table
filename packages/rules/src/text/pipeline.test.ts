@@ -4,13 +4,11 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from '../characteristics.js';
 import { isAutomatic } from '../effects.js';
-import type { GameEvent } from '../events.js';
 import { TEXT_CARDS, textCards } from '../testing/table.js';
 import { eventsFor } from '../view.js';
-import { aimAt, blockChoices, both, fight, pick, playTable, readings, say, written, type PlayTable, countNamed } from '../testing/play.js';
+import { aimAt, blockChoices, both, fight, pick, playTable, readings, say, written, countNamed, firstActivated as abilityOf, kinds, powerOf as power } from '../testing/play.js';
 import { basic, placed, type CardSpec } from '../testing/scenario.js';
 
-const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 /** A card whose every ability the compiler understood: the pipeline, not a fallback. */
 const card = (name: string, type: string, cost: string, text: string, pt?: string, back?: CardSpec): CardSpec => {
   const c = written(name, type, cost, text, { ...(pt === undefined ? {} : { pt }), ...(back ? { back } : {}) });
@@ -23,8 +21,6 @@ const cub = card('Test Cub', 'Creature — Bear', '{G}', '', '1/1');
 const ogre = card('Test Ogre', 'Creature — Ogre', '{3}{R}', '', '4/4');
 const relic = card('Test Relic', 'Artifact', '{1}', '');
 const bolt = card('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 3 damage to any target.');
-const abilityOf = (t: PlayTable, name: string): number => chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated');
-const power = (t: PlayTable, name: string): number | null => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
 
 describe('the cards of the random games (testing/table.ts TEXT_CARDS)', () => {
   it('are all written as text and all understood, with nothing left to do by hand', () => {

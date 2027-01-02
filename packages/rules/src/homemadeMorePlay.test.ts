@@ -6,7 +6,7 @@ import { ruleBoard, blockLimit, protectedDefenders } from './rules.js';
 import type { AbilityIR } from './ir.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, both, fight, pick, playTable, say, written, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, both, fight, pick, playTable, say, written, type PlayTable, readCard, now as of, onBoard as on } from './testing/play.js';
 import { placed, type CardSpec } from './testing/scenario.js';
 
 const again = (c: CardSpec, name: string): CardSpec => ({ ...c, card: { ...c.card, name } });
@@ -14,8 +14,6 @@ const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
 const relic = readCard('Test Relic', 'Artifact', '{1}', '');
 const insight = readCard('Test Insight', 'Instant', '{U}', 'Draw a card.');
 const filler = Array.from({ length: 12 }, (_, i) => again(bear, 'Filler ' + i));
-const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
-const on = (t: PlayTable, name: string): boolean => t.names(t.sc.state.zones.battlefield).includes(name);
 const board = (t: PlayTable) => ruleBoard(t.sc.state, t.sc.lib);
 
 describe('prevention (CR 615.1)', () => {

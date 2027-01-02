@@ -8,7 +8,7 @@ import { chars } from '../characteristics.js';
 import { defaultAnswer, waitingOn } from '../engine.js';
 import type { StepIR } from '../ir.js';
 import type { Step } from '../state.js';
-import { aimAt, both, fight, pick, playTable, readings, written, type Chooser, type PlayTable, countersOf } from '../testing/play.js';
+import { aimAt, both, fight, pick, playTable, readings, written, type Chooser, type PlayTable, countersOf, firstActivated as abilityOf, zoneOf } from '../testing/play.js';
 import { asCommander, basic, placed, type CardSpec } from '../testing/scenario.js';
 import { compileText } from './compile.js';
 import { explainAbility } from './explain.js';
@@ -47,8 +47,6 @@ const respond = (t: PlayTable, seat: number, name: string, choose?: Chooser): vo
 
 const count = (t: PlayTable, name: string, seat?: number): number =>
   t.sc.state.zones.battlefield.filter((id) => t.names([id])[0] === name && (seat === undefined || chars(t.sc.state, t.sc.lib, id).controller === seat)).length;
-const abilityOf = (t: PlayTable, name: string): number => chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated');
-const zoneOf = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 const modes = (...chosen: number[]): Chooser => (prompt) => (prompt.body.k === 'modes' ? { k: 'modes', modes: chosen } : undefined);
 /** Everyone takes the default until that step of a turn of that seat begins, with nothing waiting. */
 const passTo = (t: PlayTable, step: Step, active: number): void => {

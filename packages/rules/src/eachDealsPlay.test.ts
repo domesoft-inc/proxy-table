@@ -1,14 +1,13 @@
 // "Each Dragon you control deals 1 damage to that creature" (CR 120.1, 608.2c): every one of them is
 // a source of its own; and planeswalkers that become creatures for the turn (CR 205.1a, 306.9, 302.6).
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { isAutomatic } from './effects.js';
 import { defaultAnswer, waitingOn } from './engine.js';
 import type { GameEvent } from './events.js';
 import type { Answer, Prompt } from './prompts.js';
-import type { Derived, Target } from './state.js';
+import type { Target } from './state.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, damageIn as damageOf, now as d, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 const masterCard = () => written('Test Master', 'Legendary Planeswalker — Master', '{3}{R}{R}',
@@ -21,8 +20,6 @@ const whelp = (name: string) => written(name, 'Creature — Dragon', '{1}{R}', '
 const ogre = (name = 'Test Ogre') => written(name, 'Creature — Ogre', '{2}{R}', '', { pt: '3/3' });
 const zap = () => written('Test Zap', 'Instant', '{R}', 'Test Zap deals 3 damage to any target.');
 const deck = (n = 10): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Mountain', 'Spare Mountain ' + i));
-const d = (t: PlayTable, name: string): Derived => chars(t.sc.state, t.sc.lib, t.sc.id(name));
-const damageOf = (events: readonly GameEvent[]) => events.flatMap((e) => (e.e.k === 'damage' ? [e.e] : []));
 
 /** Plays the active player's turn on with these attacks until the second main phase; returns the events and what was offered as attackers. */
 function combat(t: PlayTable, attacks: [string, Target][], choose: Chooser = () => undefined): { events: GameEvent[]; offered: string[] } {

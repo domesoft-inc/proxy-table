@@ -13,6 +13,7 @@ import type { Answer, Prompt } from './prompts.js';
 import type { GameState, Seat, Target } from './state.js';
 import { getObject, makeMoveRequest, stackTop } from './state.js';
 import { costOf, driver, everyoneStopsEverywhere } from './testing/harness.js';
+import { eventsOf as kinds } from './testing/play.js';
 import {
   artifact, basic, commander, creature, instant, land, placed, planeswalker, scenario, sorcery, type CardSpec, type Scenario, type ScenarioOptions,
 } from './testing/scenario.js';
@@ -61,7 +62,6 @@ function pay(t: T): void {
 }
 type T = ReturnType<typeof table>;
 
-const kinds = (events: readonly GameEvent[], k: string): GameEvent[] => events.filter((ev) => ev.e.k === k);
 /** The state without what a cancel keeps: the version and the event history (events.ts, 'cancelled'). */
 const snapshot = (state: GameState): string => hashState(state, ['v', 'events', 'eventSeq', 'triggerCursor']);
 const prompt0 = (t: T): Prompt => {

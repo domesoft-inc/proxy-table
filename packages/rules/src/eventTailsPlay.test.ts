@@ -4,14 +4,12 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Chooser } from './testing/play.js';
-import { aimAt, both, countersOf, countNamed, fight, pick, playTable, readCard, readings, say, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, countNamed, fight, pick, playTable, powerOf as power, readCard, readings, say, written, zoneOf as zone } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
 const C = 'Creature — Beast';
 const beast = (name: string, text = '', pt = '2/2', type = C, cost = '{0}') => readCard(name, type, cost, text, pt);
 const reading = (text: string, type = 'Creature — Test') => readings(written('Test Reader', type, '{1}', text, { pt: '1/1' }));
-const zone = (t: PlayTable, name: string) => t.sc.find(name).zone;
-const power = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
 const lib = (n = 8) => Array.from({ length: n }, () => basic('Forest'));
 const yes = say(true);
 const no = say(false);

@@ -1,13 +1,10 @@
 // More wordings of much-played cards, read from invented text and played; and three wordings that were read a little wrong.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import type { Seat } from './state.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, both, countersOf, fight, pick, playedWhole, readCard, say, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, fight, hasKeyword as has, pick, playedWhole, readCard, say, sizeOf as size, type PlayTable } from './testing/play.js';
 
-const size = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
-const has = (t: PlayTable, name: string, kw: string) => (chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords as readonly string[]).includes(kw);
 const being = (name: string, pt = '2/2', text = '', type = 'Creature — Bear') => readCard(name, type, '{1}{G}', text, pt);
 const spell = (text: string, cost = '{1}{G}', name = 'Test Spell') => readCard(name, 'Sorcery', cost, text);
 const thing = (name: string, text: string, type = 'Artifact') => readCard(name, type, '{2}', text);

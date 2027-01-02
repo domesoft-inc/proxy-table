@@ -1,18 +1,16 @@
 // A target and what is attached to it, players who have to be a certain one, cards just drawn, how often an ability was used, and effects of a combat or a turn
 // (CR 106.4, 115.1, 301.5, 303.4, 511.2, 602.2, 608.2b-d, 611.2, 614.1c, 701.3, 701.9).
 import { describe, expect, it } from 'vitest';
-import { aimAt, fight, playedWhole, readCard } from './testing/play.js';
+import { aimAt, fight, nowOnBoard as look, playedWhole, readCard } from './testing/play.js';
 import type { Chooser, PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { creature } from './testing/scenario.js';
-import { charsOnBoard } from './rules.js';
 import { explainAbility } from './text/explain.js';
 
 const thing = (text: string, type = 'Creature', pt: string | undefined = type === 'Creature' ? '2/2' : undefined) => readCard('Test Word', type, '{0}', text, pt);
 const spell = (text: string, name = 'Test Word', cost = '{0}') => readCard(name, 'Sorcery', cost, text);
 const table = (mine: CardSpec[], theirs: CardSpec[] = [], hand: CardSpec[] = [], their: CardSpec[] = [], mineLibrary?: CardSpec[]): PlayTable =>
   playedWhole({ hands: [hand, their], battlefield: [mine, theirs], libraries: [0, 1].map((s) => (s === 0 && mineLibrary ? mineLibrary : Array.from({ length: 8 }, () => creature('Filler', '{1}', 1, 1)))) });
-const look = (t: PlayTable, n: string) => charsOnBoard(t.sc.state, t.sc.lib, t.sc.find(n).id);
 const aura = (name = 'Test Veil') => readCard(name, 'Enchantment \u{2014} Aura', '{0}', 'Enchant creature\nEnchanted creature gets +1/+1.');
 
 describe('read', () => {

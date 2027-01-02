@@ -3,7 +3,7 @@
 import { expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, fight, option, playedWhole, readCard, say, written } from './testing/play.js';
+import { aimAt, board as there, both, fight, option, playedWhole, readCard, say, written } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
@@ -14,7 +14,6 @@ const libraries = (): CardSpec[][] => [woods(), woods()];
 const bear = (name: string, pt = '2/2', kind = 'Bear'): CardSpec => readCard(name, 'Creature — ' + kind, '{G}', '', pt);
 const walker = (name: string, text: string): CardSpec => written(name, 'Legendary Planeswalker — Test', '{3}', text, { loyalty: '5' });
 const settledWalkers = (t: PlayTable, ...names: string[]): void => { for (const n of names) t.sc.find(n).counters.loyalty = 5; };
-const there = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
 
 it('"<do this to> target ... at the beginning of the next ...": the target is the ability\'s own, chosen now (CR 601.2c, 603.7c)', () => {
   const t = playedWhole({

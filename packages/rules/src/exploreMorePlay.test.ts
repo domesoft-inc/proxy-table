@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, fight, pick, playTable, readCard, readings, say, written } from './testing/play.js';
+import { aimAt, both, byHand, countersOf, fight, pick, playTable, readCard, readings, say, written } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
@@ -13,7 +13,6 @@ const words = (text: string): string[] => {
 const idea = (name: string) => readCard(name, 'Sorcery', '{U}', 'Draw a card.');
 const fish = (name: string) => readCard(name, 'Creature — Merfolk', '{U}', '', '1/1');
 const x = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
-const byHand = (t: PlayTable): number => t.asked.filter((p) => p.body.k === 'resolveByHand').length;
 const plus = (t: PlayTable, name: string): number => countersOf(t, name);
 
 describe('read, and near misses left by hand', () => {

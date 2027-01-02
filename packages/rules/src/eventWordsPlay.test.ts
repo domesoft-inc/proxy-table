@@ -2,17 +2,15 @@
 // (111.2), "commit a crime" (700.13), "your first noncreature spell each turn" (603.2h), historic
 // (700.6), modified (700.9), goaded (701.15), and the reflexive "Sacrifice it. When you do" (603.12).
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { advance } from './testing/advance.js';
 import { asCommander, basic, type CardSpec } from './testing/scenario.js';
-import { aimAt, both, countNamed, fight, pick, playTable, readCard, say, type PlayTable } from './testing/play.js';
+import { aimAt, both, countNamed, fight, keywordsOf, pick, playTable, readCard, say, type PlayTable } from './testing/play.js';
 
 const deck = (n = 12): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const gains = (t: PlayTable, act: () => unknown, seat = 0): number => { const was = t.life(seat); act(); return t.life(seat) - was; };
 const cheer = (when: string): CardSpec => readCard('Test Cheer', 'Enchantment', '{W}', when + ', you gain 1 life.');
 const bolt = (n = 'Test Spark'): CardSpec => readCard(n, 'Instant', '{R}', '~ deals 1 damage to any target.');
 const cub = (n = 'Test Cub', extra = ''): CardSpec => readCard(n, 'Creature — Bear', '{G}', extra, '2/2');
-const keywordsOf = (t: PlayTable, name: string): readonly string[] => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords;
 
 const drain = readCard('Test Drain', 'Instant', '{B}', 'Each opponent loses 1 life.');
 

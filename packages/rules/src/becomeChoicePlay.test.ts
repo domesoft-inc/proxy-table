@@ -1,9 +1,8 @@
 // "Becomes the color / creature type / basic land type of your choice", "becomes an Island" (CR 105.3, 205.1a, 305.7, 608.2d), played through the engine.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, both, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, now as is, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 type Read = { extra: Parameters<typeof isAutomatic>[0][] };
@@ -15,7 +14,6 @@ const type = (name: string): Chooser => (p) => (p.body.k === 'chooseType' ? { k:
 const cave = readCard('Test Cave', 'Land — Gate', '', '{T}: You gain 1 life.');
 const table = (text: string): PlayTable => playTable({ battlefield: [
   [placed(readCard('Test Lens', 'Artifact', '{1}', '{0}: ' + text), {}), placed(creature('Test Ox', '{1}{G}', 2, 2), {}), placed(cave, {}), placed(basic('Forest', 'Test Grove'), {})], []] });
-const is = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 
 describe('of your choice', () => {
   it('a color, chosen as it resolves', () => {

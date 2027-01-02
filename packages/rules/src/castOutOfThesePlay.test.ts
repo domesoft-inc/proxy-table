@@ -3,7 +3,7 @@
 // then put a creature card from among them onto the battlefield under your control" (CR 608.2c, 608.2g, 601.2h, 202.3).
 import { describe, expect, it } from 'vitest';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { fight, playTable, readCard, readings, written } from './testing/play.js';
+import { byHand, fight, playTable, readCard, readings, written } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
@@ -11,7 +11,6 @@ const words = (text: string): string[] => {
   const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
   return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
 };
-const byHand = (t: PlayTable): number => t.asked.filter((p) => p.body.k === 'resolveByHand').length;
 const thing = (name: string, cost: string, type = 'Creature — Bear') => readCard(name, type, cost, type.includes('Vehicle') ? 'Crew 1' : '', '2/2');
 const REST = ' Put the rest on the bottom of your library in a random order.';
 

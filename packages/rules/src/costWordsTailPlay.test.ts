@@ -1,6 +1,6 @@
 // Costs and permissions counted in rarer ways (CR 106.7, 118.9, 122.1, 601.2f, 601.3, 602.2b, 605.1, 609.4b, 702.45b, 702.51c).
 import { describe, expect, it } from 'vitest';
-import { playedWhole, readCard } from './testing/play.js';
+import { playedWhole, poolSize as left, readCard, sizeOf as size } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 import type { CardSpec, Placement } from './testing/scenario.js';
 import { creature, placed } from './testing/scenario.js';
@@ -14,8 +14,6 @@ const said = (c: CardSpec): string => c.extra.map((a) => explainAbility(a)).join
 const table = (mine: Placement[], theirs: Placement[] = [], hand: CardSpec[] = [], more: object = {}): PlayTable =>
   playedWhole({ hands: [hand, []], battlefield: [mine, theirs], libraries: [0, 1].map(() => Array.from({ length: 8 }, () => creature('Filler', '{1}', 1, 1))), ...more });
 const mana = (t: PlayTable, n: number): PlayTable => { const p = t.sc.state.players[0]!; p.pool = p.pool.slice(0, n); return t; };
-const left = (t: PlayTable): number => t.sc.state.players[0]!.pool.length;
-const size = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
 const filler = (n: number): CardSpec[] => Array.from({ length: n }, () => creature('Filler', '{1}', 1, 1));
 
 describe('read', () => {

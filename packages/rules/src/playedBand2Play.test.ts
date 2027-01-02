@@ -1,13 +1,11 @@
 // Coins, counters that stay, devotion and other wordings of cards played now and then, each read from invented text and played once.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import type { Prompt } from './prompts.js';
 import { COIN_TITLE, FLIP_ON_TITLE } from './promptTitles.js';
 import { compileText } from './text/compile.js';
-import { aimAt, both, playedWhole, readCard, type PlayTable } from './testing/play.js';
+import { aimAt, both, now as of, playedWhole, readCard } from './testing/play.js';
 import { placed } from './testing/scenario.js';
 
-const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const being = (name: string, pt = '2/2', text = '', type = 'Creature — Bear', cost = '{1}{G}') => readCard(name, type, cost, text, pt);
 const spell = (text: string, cost = '{1}{G}', name = 'Test Spell', type = 'Sorcery') => readCard(name, type, cost, text);
 const thing = (name: string, text: string, type = 'Artifact', cost = '{2}') => readCard(name, type, cost, text);

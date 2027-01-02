@@ -3,16 +3,14 @@
 // scry, and the order of two effects on one event, which the affected player chooses (CR 616.1).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import type { GameEvent } from './events.js';
 import { isAutomatic } from './effects.js';
 import type { Prompt } from './prompts.js';
-import { aimAt, both, fight, playTable, written, type Chooser, readCard, countersOf } from './testing/play.js';
+import { aimAt, both, fight, playTable, written, type Chooser, readCard, countersOf, kinds, zoneOf } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
 import { withoutSpans } from './text/testing.js';
 
-const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 /** An invented card every line of which the reader understands and the engine carries out itself. */
 const plain = (name: string, pt: string, type = 'Creature — Soldier') => written(name, type, '{1}', '', { pt });
 const payPlan: Chooser = (prompt) => (prompt.body.k === 'pay' ? { k: 'pay', plan: prompt.body.plan } : undefined);
@@ -28,7 +26,6 @@ const all = (...cs: Chooser[]): Chooser => (p, t) => { for (const c of cs) { con
 type T = ReturnType<typeof playTable>;
 const orders = (t: T): Prompt[] => t.asked.filter(isOrder);
 const onField = (t: T, name: string): number => t.sc.all(name, { zone: 'battlefield' }).length;
-const zoneOf = (t: T, name: string): string => t.sc.find(name).zone;
 
 const bolt = (n = 3, name = 'Test Bolt') => readCard(name, 'Instant', '{R}', name + ' deals ' + n + ' damage to any target.');
 

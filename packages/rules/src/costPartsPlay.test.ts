@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
 import { decide, newMemory } from './bot/index.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, playTable, readCard, readings, written } from './testing/play.js';
+import { aimAt, playTable, readCard, readings, written, zoneOf } from './testing/play.js';
 import { creature } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 import type { SeatView } from './contracts.js';
@@ -19,7 +19,6 @@ const equip = (t: PlayTable, to: string): void => {
   if (h?.action.t !== 'activate') throw new Error('no equip');
   t.activate(0, 'Test Blade', h.action.ability, aimAt([to]));
 };
-const zoneOf = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 
 describe('"unattach ~" (CR 701.3d)', () => {
   const blade = readCard('Test Blade', 'Artifact — Equipment', '{1}', 'Unattach ~: Tap target creature.\nEquip {1}');

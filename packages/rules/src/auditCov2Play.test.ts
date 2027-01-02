@@ -4,14 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { mainOf, advance } from './testing/advance.js';
 import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, fight, playTable, readCard, readings, say, pick, written } from './testing/play.js';
+import { aimAt, both, countersOf, fight, playTable, readCard, readings, say, pick, written, lives } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 
 const woods = (): CardSpec[] => Array.from({ length: 12 }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
 const libraries = (): CardSpec[][] => [woods(), woods()];
 const bear = (name: string): CardSpec => readCard(name, 'Creature — Bear', '{G}', '', '2/2');
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 /** Plays on to this seat's next first main phase. */
 const nextMain = (t: PlayTable, seat: 0 | 1, choose?: Chooser): void => { advance(t, mainOf(seat, t.sc.state.turn.number), choose); };
 

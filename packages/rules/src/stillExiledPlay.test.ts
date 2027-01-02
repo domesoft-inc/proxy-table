@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import { legalActions } from './engine.js';
 import { explainAbility } from './text/explain.js';
-import { fight, playTable, spellOf, written, type PlayTable } from './testing/play.js';
+import { fight, playTable, spellOf, written, zoneOf as zone, type PlayTable } from './testing/play.js';
 import { basic, sorcery, type CardSpec } from './testing/scenario.js';
 
 const TEXT = 'exile the top X cards of your library, where X is the number of creatures you control with power 4 or greater. You may play those cards until your next end step. At the beginning of your next end step, NAME deals 2 damage to each opponent for each of those cards that are still exiled.';
@@ -17,7 +17,6 @@ const beast = (name: string, pt: string, cost = '{G}') => written(name, 'Creatur
 const lands = (): CardSpec[] => [...Array.from({ length: 6 }, (_x, i) => basic('Forest', 'My Forest ' + i)), ...Array.from({ length: 6 }, (_x, i) => basic('Mountain', 'My Mountain ' + i))];
 const deck = (tag: string): CardSpec[] => Array.from({ length: 10 }, (_x, i) => basic('Forest', 'Spare Forest ' + tag + i));
 const offered = (t: PlayTable, kind: 'cast' | 'playLand', name: string): boolean => legalActions(t.sc.state, t.sc.lib, 0).some((h) => h.action.t === kind && h.obj === t.sc.id(name));
-const zone = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 /** Plays on until the turn after this one has begun. */
 const endTurn = (t: PlayTable): void => { const turn = t.sc.state.turn.number; t.d.run((s) => s.turn.number !== turn, 4000); };
 

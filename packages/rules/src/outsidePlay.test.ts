@@ -8,7 +8,7 @@ import type { GameEvent } from './events.js';
 import { outsideFits } from './outside.js';
 import { makeDef } from './library.js';
 import { basic } from './testing/scenario.js';
-import { both, bring, pick, playedWhole, read, readCard, readings, say, supply, written, type Chooser, type PlayTable } from './testing/play.js';
+import { both, bring, exiled, pick, playedWhole, read, readCard, readings, say, supply, written, type Chooser, type PlayTable } from './testing/play.js';
 
 const WISH = 'You may reveal a sorcery card you own from outside the game and put it into your hand. Exile ~.';
 const wish = (text = WISH) => readCard('Test Wish', 'Sorcery', '{1}', text);
@@ -19,7 +19,6 @@ const LIBS = [[basic('Forest', 'Test Forest'), basic('Island', 'Test Island')], 
 const table = (text?: string, more: Parameters<typeof playedWhole>[0] = {}): PlayTable => playedWhole({ hands: [[wish(text)], []], libraries: LIBS, ...more });
 const hand = (t: PlayTable, seat = 0) => t.names(t.hand(seat));
 const zone = (t: PlayTable, z: 'graveyard' | 'library') => t.names(t.sc.state.zones[z][0] ?? []);
-const exiled = (t: PlayTable) => t.names(t.sc.state.zones.exile);
 const lines = (t: PlayTable, ev: GameEvent[]) => ev.map((e) => line(t.sc.state, t.sc.lib, e, ['Ann', 'Ben'])).filter((x) => x !== null).join('\n');
 const question = (t: PlayTable) => t.asked.find((p) => p.body.k === 'outside');
 

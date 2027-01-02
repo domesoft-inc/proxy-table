@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from '../characteristics.js';
 import type { Answer, Prompt } from '../prompts.js';
 import type { ObjId } from '../state.js';
-import { aimAt, both, fight, pick, playTable, say, type Chooser, type PlayTable, readCard } from '../testing/play.js';
+import { aimAt, both, fight, pick, playTable, say, type Chooser, type PlayTable, readCard, sizeOf as stats, zoneOf } from '../testing/play.js';
 import { basic, placed, type CardSpec } from '../testing/scenario.js';
 
 /** A card whose every ability the compiler understood: the pipeline, not a fallback. */
@@ -22,8 +22,6 @@ const offered = (into: string[][]): Chooser => (prompt: Prompt, t: PlayTable): u
   if (prompt.body.k === 'chooseObjects') into.push(t.names(prompt.body.from).sort());
   return undefined;
 };
-const stats = (t: PlayTable, name: string): [number | null, number | null] => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
-const zoneOf = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 /** Answers a "which of these" question by its position. */
 const mode = (i: number): Chooser => (prompt: Prompt): Answer | undefined => (prompt.body.k === 'modes' ? { k: 'modes', modes: [i] } : undefined);
 

@@ -5,13 +5,11 @@ import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
 import type { GameState, Seat } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, countersOf, fight, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, countersOf, fight, mayCast as offered, playTable, readCard, zoneOf as zone, type Chooser } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 
 const deck = (n = 12): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const yes: Chooser = (p) => (p.body.k === 'yesNo' ? { k: 'yesNo', yes: true } : undefined);
-const offered = (t: PlayTable, seat: Seat, name: string): boolean => legalActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === 'cast' && h.action.obj === t.sc.id(name));
-const zone = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 const upkeepOf = (seat: Seat, after: number) => (s: GameState): boolean => s.turn.active === seat && s.turn.number > after && s.turn.step === 'draw';
 
 describe('rebound', () => {

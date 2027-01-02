@@ -2,15 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import type { Chooser, PlayTable } from './testing/play.js';
-import { both, countersOf, pick, playedWhole, readCard } from './testing/play.js';
+import type { Chooser } from './testing/play.js';
+import { both, countersOf, pick, playedWhole, poolSize as mana, readCard } from './testing/play.js';
 
 const being = (name: string, pt = '2/2') => readCard('Test ' + name, 'Creature — Ox', '{1}', '', pt);
 const land = (name: string) => readCard('Test ' + name, 'Land', '', '');
 const relic = readCard('Test Relic', 'Artifact', '{1}', '');
 const three = readCard('Test Toll', 'Sorcery', '{1}', 'As an additional cost to cast this spell, sacrifice a creature, discard a card, or pay 4 life.\nYou gain 1 life.');
 const way = (n: number): Chooser => (p) => (p.title === 'choosing which additional cost to pay' ? { k: 'modes', modes: [n] } : undefined);
-const mana = (t: PlayTable): number => t.sc.state.players[0]!.pool.length;
 const said = (text: string): string[] => compileText(text, { isSpell: true }).map(explainAbility);
 const whole = (text: string): boolean => compileText(text, { isSpell: true }).every((a) => a.conf === 'understood');
 

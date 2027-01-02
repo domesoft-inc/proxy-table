@@ -3,10 +3,9 @@
 // (CR 700.2, 603.3c).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, both, countNamed, fight, playTable, readCard, readings, say, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, countNamed, fight, isTapped, playTable, readCard, readings, say, written, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
-const isTapped = (t: PlayTable, name: string) => t.sc.find(name).status.tapped;
 const mine = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.controller, isTapped(t, name), d.keywords.includes('haste')]; };
 
 describe('when you do, said of its target', () => {

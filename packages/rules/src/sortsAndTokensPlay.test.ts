@@ -3,11 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import type { PlayTable } from './testing/play.js';
-import { playedWhole, readCard, readings, written } from './testing/play.js';
+import { playedWhole, readCard, readings, sizeOf as size, written } from './testing/play.js';
 import { explainAbility } from './text/explain.js';
 
 const being = (name: string, type: string, text = '', pt = '1/1') => readCard('Test ' + name, 'Creature — ' + type, '{1}', text, pt);
-const size = (t: PlayTable, name: string): (number | null)[] => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
 
 describe('two sorts of things, one of them tokens', () => {
   it('a Zombie, a token and a Zombie token each get it once; what is neither does not, nor what an opponent has', () => {

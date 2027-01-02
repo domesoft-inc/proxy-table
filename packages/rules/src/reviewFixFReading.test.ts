@@ -1,17 +1,14 @@
 // Wordings the card-text reader took for something else than they say: one game for each.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 
-import type { Chooser, PlayTable } from './testing/play.js';
-import { aimAt, both, option, playTable, playedWhole, readCard, say } from './testing/play.js';
+import type { Chooser } from './testing/play.js';
+import { aimAt, both, option, playTable, playedWhole, readCard, say, boardSorted as there, now as shown } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 
 const deck = (n = 12) => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Wood ' + i));
 const spell = (text: string, name = 'Test Spell', cost = '{0}') => readCard(name, 'Instant', cost, text);
 const being = (name: string, text = '', pt = '2/2', cost = '{G}', type = 'Creature — Test') => readCard(name, type, cost, text, pt);
-const shown = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
-const there = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).sort();
 const conf = (text: string, isSpell = true) => compileText(text, { isSpell }).map((a) => a.conf);
 const number = (n: number): Chooser => (p) => (p.body.k === 'chooseNumber' ? { k: 'chooseNumber', n } : p.body.k === 'x' ? { k: 'x', x: n } : undefined);
 

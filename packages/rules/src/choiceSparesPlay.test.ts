@@ -1,11 +1,10 @@
 // What was chosen is spared: "Each player chooses six lands they control. Destroy all other permanents." (CR 101.4, 608.2c-d).
 import { expect, it } from 'vitest';
-import { playTable, readCard, readings, written } from './testing/play.js';
+import { boardSorted as left, playTable, readCard, readings, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const c = (n: string) => creature(n, '{1}', 1, 1);
 const board = [[c('Test Elk'), c('Test Wolf'), basic('Forest')], [c('Test Bear'), c('Test Fox'), c('Test Owl')]];
-const left = (t: ReturnType<typeof playTable>) => t.names(t.sc.state.zones.battlefield).sort();
 /** Everyone keeps the first of what they are offered. */
 const cast = (text: string, battlefield = board) => {
   const t = playTable({ pools: ['B', ''], hands: [[readCard('Test Ruin', 'Sorcery', '{B}', text)], []], battlefield });

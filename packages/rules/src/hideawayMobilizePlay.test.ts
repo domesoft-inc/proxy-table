@@ -4,12 +4,11 @@ import { eventsFor, viewFor } from './view.js';
 import { chars } from './characteristics.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { fight, playTable, say, written, type PlayTable, readCard } from './testing/play.js';
+import { fight, playTable, say, written, type PlayTable, readCard, boardSorted as on } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 
 const bear = readCard('Test Bear', 'Creature — Bear', '{1}{G}', '', '2/2');
 const filler = Array.from({ length: 10 }, (_, i): CardSpec => ({ ...bear, card: { ...bear.card, name: 'Filler ' + i } }));
-const on = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield).sort();
 const warriors = (t: PlayTable) => t.sc.state.zones.battlefield.map((id) => chars(t.sc.state, t.sc.lib, id)).filter((d) => d.subtypes.includes('Warrior'));
 /** Plays on until the active player has changed. */
 const turnOver = (t: PlayTable): void => { const n = t.sc.state.turn.number; t.d.run((s) => s.turn.number > n, 400); };

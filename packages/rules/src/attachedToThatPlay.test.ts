@@ -3,13 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects/automatic.js';
 import type { Answer, Prompt } from './prompts.js';
-import { playTable, readCard, written, type PlayTable } from './testing/play.js';
+import { playTable, readCard, written, zonesOf as zones, type PlayTable } from './testing/play.js';
 import { creature, placed } from './testing/scenario.js';
 
 const reads = (text: string, type = 'Instant'): boolean => { const a = written('Test Words', type, '{1}', text).extra; return a.length > 0 && a.every(isAutomatic); };
 const gear = (name: string, text = 'Equip {1}') => readCard(name, 'Artifact — Equipment', '{1}', text);
 const at = (t: PlayTable, name: string) => (p: Prompt): Answer | undefined => (p.body.k === 'targets' ? { k: 'targets', chosen: [[{ obj: t.sc.id(name) }]] } : undefined);
-const zones = (t: PlayTable, ...names: string[]): string[] => names.map((n) => t.sc.find(n).zone);
 
 const board = (spell: ReturnType<typeof readCard>, sword = gear('Test Sword')) => {
   const t = playTable({ hands: [[spell], []], battlefield: [[placed(creature('Test Ox', '{G}', 1, 9), {}), placed(creature('Test Cow', '{G}', 1, 9), {}), placed(sword, {}), placed(gear('Test Shield'), {}), placed(gear('Test Boots'), {})], []] });

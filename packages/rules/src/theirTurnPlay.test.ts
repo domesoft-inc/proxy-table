@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { advance } from './testing/advance.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, pick, playedWhole, readCard, readings, say, written } from './testing/play.js';
+import { aimAt, both, graveyard as yard, pick, playedWhole, readCard, readings, say, written } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const ant = creature('Test Ant', '{G}', 1, 1);
@@ -28,7 +28,6 @@ describe('read', () => {
   ])('%s: %s', (type, text) => expect(readings(written('Test Box', type, '{1}', text, type.includes('Creature') ? { pt: '3/3' } : {})).every((c) => c === 'understood')).toBe(true));
 });
 
-const yard = (t: PlayTable, seat: number): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
 const until = (t: PlayTable, seat: number, step: string): void => { const n = t.sc.state.turn.number; advance(t, (s) => s.turn.number > n && s.turn.active === seat && s.turn.step === step); };
 
 describe('played', () => {

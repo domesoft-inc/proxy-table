@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
 import { readManaAbility } from './mana.js';
-import { playTable, readCard, written, aimAt, type PlayTable } from './testing/play.js';
+import { playTable, readCard, written, aimAt, zoneOf as zone, type PlayTable } from './testing/play.js';
 import { chars } from './characteristics.js';
 import { basic, placed } from './testing/scenario.js';
 
@@ -14,7 +14,6 @@ const deck = (n = 6) => Array.from({ length: n }, () => basic('Forest'));
 const creature = (name: string, pt: string, cost = '{1}{G}') => readCard(name, 'Creature \u{2014} Bear', cost, '', pt);
 const spell = (text: string, name = 'Test Spell', type = 'Sorcery', cost = '{0}') => readCard(name, type, cost, text);
 const altar = (text: string, over = {}) => placed(readCard('Test Altar', 'Artifact', '{2}', text), over);
-const zone = (t: PlayTable, name: string) => t.sc.find(name).zone;
 const hand = (t: PlayTable, seat = 0): number => t.sc.state.zones.hand[seat]!.length;
 
 describe('the next spell you cast this turn', () => {

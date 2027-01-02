@@ -1,13 +1,11 @@
 // Rarely printed instructions, each in a game: played only during the next turn, two untap steps, what follows mana, what a permanent becomes, damage passed on (CR 205.1a, 502.3, 603.12, 605.1a, 611.2a, 614.9).
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, countersOf, pick, playedWhole, readCard, readings, written } from './testing/play.js';
+import { aimAt, both, countersOf, now, pick, playedWhole, readCard, readings, written } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
-import { chars } from './characteristics.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const spell = (text: string, name = 'Test Spell') => readCard(name, 'Instant', '{1}', text);
 const thing = (text: string, type = 'Creature — Scout', pt: string | undefined = '2/2') => readCard('Test Thing', type, '{1}', text, pt);
-const now = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const nextTurn = (t: PlayTable): void => { const n = t.sc.state.turn.number; t.d.run((s) => s.turn.number > n && s.turn.step === 'main1' && s.turn.priority === s.turn.active, 600); };
 
 describe('read', () => {

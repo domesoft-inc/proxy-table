@@ -1,12 +1,9 @@
 // Statics and ways of entering that few cards have: from the graveyard, by mana symbols and mana costs, of the untap step, of what may be targeted.
 import { expect, it } from 'vitest';
-import { aimAt, countNamed, playedWhole, readCard } from './testing/play.js';
+import { aimAt, countNamed, playedWhole, readCard, sizeOf as size } from './testing/play.js';
 import { artifact, basic, creature, placed } from './testing/scenario.js';
 import { whyNot } from './casting.js';
 import { chars } from './characteristics.js';
-import type { PlayTable } from './testing/play.js';
-
-const size = (t: PlayTable, name: string): (number | null)[] => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
 
 it('"each Human you control enters with an additional counter" from the graveyard, and only there (CR 113.6b)', () => {
   const gone = readCard('Fond Farewell', 'Creature — Spirit', '{0}', 'Flying\nAs long as Fond Farewell is in your graveyard, each Human creature you control enters with an additional +1/+1 counter on it.', '5/5');

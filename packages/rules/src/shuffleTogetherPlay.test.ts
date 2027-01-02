@@ -2,14 +2,12 @@
 // (CR 400.3, 701.24); "if that creature has a +1/+1 counter on it" (CR 122.1, 608.2h); "the damage can't be prevented" (CR 615.12).
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
-import type { PlayTable } from './testing/play.js';
-import { aimAt, playTable, readCard, written } from './testing/play.js';
+import { aimAt, playTable, readCard, written, zonesOf as zones } from './testing/play.js';
 import { creature, placed, sorcery } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
 const byHand = (text: string, type = 'Instant') => written('Test Page', type, '{0}', text).extra.some((a) => !isAutomatic(a));
 const page = () => sorcery('Page', '{1}');
-const zones = (t: PlayTable, ...names: string[]) => names.map((n) => t.sc.find(n).zone);
 
 describe("into their owners' libraries", () => {
   const stalker = (text: string) => readCard('Test Stalker', 'Creature — Elemental', '{U}', text, '3/3');

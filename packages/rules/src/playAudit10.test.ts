@@ -2,7 +2,7 @@
 // invented cards: the tenth list of the audit by play.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, both, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, board, both, choices, exiled, graveyard as yard, pick, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, token, type CardSpec } from './testing/scenario.js';
 
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
@@ -11,11 +11,6 @@ const thing = (name: string, type: string, text: string, cost = '{0}'): CardSpec
 const spell = (name: string, text: string): CardSpec => readCard(name, 'Instant', '{0}', text);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
 const doom = spell('Test Doom', 'Destroy target permanent.');
-const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
-const yard = (t: PlayTable, seat: number): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
-const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
-const choices = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.body.text] : []));
-const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
 /** What stands on the battlefield, each with who controls it and its size. */
 const sizes = (t: PlayTable): string[] => t.sc.state.zones.battlefield.map((id) => { const d = chars(t.sc.state, t.sc.lib, id); return d.controller + ' ' + d.name + (d.power === null ? '' : ' ' + d.power + '/' + d.toughness); }).sort();
 const counters = (t: PlayTable, name: string): number[] => t.sc.all(name).map((o) => o.counters['+1/+1'] ?? 0);

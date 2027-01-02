@@ -11,8 +11,7 @@ import { searchedCards } from './playerRules.js';
 import { isNamed, withinNames } from './sameNames.js';
 import { attackedLastTurn, happened, playerOf } from './state.js';
 import type { GameState } from './state.js';
-import { aimAt, both, fight, pick, playedWhole, read, readCard, say, written } from './testing/play.js';
-import type { PlayTable } from './testing/play.js';
+import { aimAt, both, fight, keywordsOf as keywords, pick, playedWhole, read, readCard, say, sizeOf as size, written } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 import type { CardSpec } from './testing/scenario.js';
 import { apartProblem, firstTargets } from './targetChoice.js';
@@ -21,8 +20,6 @@ import type { TargetReq } from './ir.js';
 const thing = (name: string, text: string, type = 'Enchantment') => readCard(name, type, '{1}', text);
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
 const deck = (n = 9) => Array.from({ length: n }, (_, i) => basic('Island', 'Spare Island ' + i));
-const size = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
-const keywords = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords;
 
 describe('when more is plainly better (ruling 9b)', () => {
   it('not for land tokens with something that makes a land entering hurt; other tokens do not mind it', () => {

@@ -1,6 +1,6 @@
 // Static abilities one or two cards print (grammar/staticRare.ts) and their other words (sameWordsRare.ts): CR 502.3, 506.2, 508.1, 602.5, 605.1, 702.14, 702.29.
 import { describe, expect, it } from 'vitest';
-import { aimAt, blockChoices, fight, playedWhole, readCard } from './testing/play.js';
+import { aimAt, blockChoices, fight, nowOnBoard as look, playedWhole, readCard } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { creature } from './testing/scenario.js';
@@ -11,7 +11,6 @@ import { explainAbility } from './text/explain.js';
 const thing = (text: string, type = 'Creature', pt: string | undefined = type === 'Creature' ? '2/2' : undefined, name = 'Test Word') => readCard(name, type, '{0}', text, pt);
 const spell = (text: string, name = 'Test Word') => readCard(name, 'Instant', '{0}', text);
 const table = (mine: CardSpec[], theirs: CardSpec[] = [], hand: CardSpec[] = []) => playedWhole({ hands: [hand, []], battlefield: [mine, theirs], libraries: [0, 1].map(() => Array.from({ length: 6 }, (_, i) => creature('Card ' + i, '{9}', 1, 1))) });
-const look = (t: PlayTable, n: string) => charsOnBoard(t.sc.state, t.sc.lib, t.sc.find(n).id);
 const nextTurn = (t: PlayTable): void => { const n = t.sc.state.turn.number; advance(t, (s) => s.turn.number > n && s.turn.step === 'main1'); };
 
 describe('read', () => {

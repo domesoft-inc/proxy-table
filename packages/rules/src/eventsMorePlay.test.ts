@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, fight, playTable, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, fight, playTable, powerOf as power, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic } from './testing/scenario.js';
 
 const enchantment = (text: string, name = 'Test Witness'): ReturnType<typeof readCard> => readCard(name, 'Enchantment', '{1}', text);
@@ -13,7 +13,6 @@ const cub = readCard('Test Cub', 'Creature — Bear', '{G}', '', '1/1');
 const slug = readCard('Test Slug', 'Creature — Slug', '{3}', 'Cycling {1}', '1/1');
 const mire = readCard('Test Mire', 'Creature — Slug', '{3}', 'Cycling {1}', '1/1');
 const shock = readCard('Test Shock', 'Instant', '{R}', 'Test Shock deals 2 damage to any target.');
-const power = (t: PlayTable, name: string): number | null => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
 const at = (seat: number): Chooser => aimAt([seat]);
 const activated = (t: PlayTable, name: string, choose?: Chooser): unknown => t.activate(t.sc.find(name).owner, name, chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated'), choose);
 

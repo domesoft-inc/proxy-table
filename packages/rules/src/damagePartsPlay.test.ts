@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects/automatic.js';
 import { explainAbility } from './text/explain.js';
-import { both, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { both, damageOn as hurt, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const rod = (text: string) => readCard('Test Rod', 'Artifact', '{2}', '{0}: ' + text);
@@ -13,7 +13,6 @@ const table = (text: string): PlayTable => playTable({ battlefield: [
 /** Aims at these names or seats, one target of each phrase in turn. */
 const at = (t: PlayTable, ...what: (string | number)[]): Chooser => (p) => (p.body.k !== 'targets' ? undefined
   : { k: 'targets', chosen: what.map((w) => [typeof w === 'number' ? { player: w } : { obj: t.sc.id(w) }]) });
-const hurt = (t: PlayTable, name: string): number => t.sc.find(name).damage;
 
 describe('each amount to its own', () => {
   it('a target and you', () => {

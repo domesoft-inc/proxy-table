@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import type { GameEvent } from './events.js';
 import { explainAbility } from './text/explain.js';
-import { aimAt, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, board as onBattlefield, playTable, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 
 const god = () => written('Test God', 'Legendary Creature — Dragon God', '{2}{W}{U}{B}{R}{G}',
@@ -19,7 +19,6 @@ const library = (): CardSpec[] => [
 ];
 /** Casts the Test God in hand (there is another in the library, so not by name) and carries everything to the end. */
 const castGod = (t: PlayTable, choose?: Chooser): GameEvent[] => [...t.d.act(0, { t: 'cast', obj: t.hand(0)[0] as string, face: 'front' }).events, ...t.settle(choose)];
-const onBattlefield = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
 const handNames = (t: PlayTable): string[] => t.names(t.hand(0)).sort();
 /** Answers the search with one card offered of each of these names, and notes what was offered. */
 const find = (names: string[], offered: string[] = []): Chooser => (prompt, t) => {

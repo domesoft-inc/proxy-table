@@ -2,15 +2,13 @@
 // as a cost (CR 700.9), the difference between two creatures' power, two instructions with an "if" each, and
 // who may activate an ability together with when (CR 602.2, 602.5).
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { legalActions } from './index.js';
 import type { Seat } from './state.js';
-import { aimAt, playTable, read, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { aimAt, now as see, playTable, read, readCard, readings, written, type PlayTable } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const being = (text: string, pt = '2/2') => readCard('Test Being', 'Creature — Elf', '{1}', text, pt);
 const unread = (text: string): void => expect(readings(written('Test A', 'Creature — Elf', '{1}', text, { pt: '1/1' })).join()).not.toBe('understood');
-const see = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const use = (t: PlayTable, seat: Seat, name: string, how?: Parameters<PlayTable['settle']>[0]): void => {
   const ability = see(t, name).abilities.findIndex((a) => a.ir.kind === 'activated');
   t.d.act(seat, { t: 'activate', obj: t.sc.id(name), ability });

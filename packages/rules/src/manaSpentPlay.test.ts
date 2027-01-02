@@ -5,8 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { isAutomatic } from './effects.js';
 import { readManaAbility } from './mana.js';
-import type { GameEvent } from './events.js';
-import { playTable, written, type PlayTable } from './testing/play.js';
+import { playTable, triggersIn as triggers, written, type PlayTable } from './testing/play.js';
 import { asCommander, basic, type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
@@ -22,7 +21,6 @@ const whelp = colored(written('Test Whelp', 'Creature — Dragon', '{R}', '', { 
 const ogre = colored(written('Test Ogre', 'Creature — Ogre', '{R}', '', { pt: '2/2' }), 'R');
 const banner = colored(written('Test Banner', 'Kindred Enchantment — Dragon', '{R}', ''), 'R');
 const deck = (): CardSpec[] => Array.from({ length: 6 }, (_x, i) => basic('Mountain', 'Spare Mountain ' + i));
-const triggers = (events: readonly GameEvent[]): number => events.filter((ev) => ev.e.k === 'trigger').length;
 const scries = (t: PlayTable): number => t.asked.filter((p) => p.body.k !== 'orderTriggers' && /scry/i.test(p.title + ' ' + JSON.stringify(p.body))).length;
 const table = (hand: CardSpec[], lands: CardSpec[] = [path()], command: CardSpec[] = [elder]) =>
   playTable({ pools: ['', ''], hands: [hand, []], battlefield: [lands, []], command: [command, []], libraries: [deck(), deck()] });

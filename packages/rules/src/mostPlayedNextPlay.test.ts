@@ -1,8 +1,7 @@
 // What the most played cards print that few others do, one construct each, read from invented text and played.
 import { expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { legalActions } from './index.js';
-import { aimAt, countersOf, countNamed, pick, playedWhole, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, countersOf, countNamed, now as of, pick, playedWhole, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
 import type { GameState } from './state.js';
 import { compileText } from './text/compile.js';
 import { isAutomatic } from './effects.js';
@@ -18,8 +17,6 @@ const until = (t: PlayTable, at: (s: GameState) => boolean, choose: Chooser = ()
     t.d.act(t.sc.state.turn.priority ?? 0, { t: 'pass' });
   }
 };
-const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
-const named = (t: PlayTable, name: string) => t.sc.state.zones.battlefield.filter((id) => chars(t.sc.state, t.sc.lib, id).name === name);
 const deck = (n: number, tag: string) => Array.from({ length: n }, (_, i) => being(tag + i));
 
 it('what a card does as it turns over is part of that: no ability waits on the stack (CR 614.1, 712.2)', () => {

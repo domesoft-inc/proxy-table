@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { isAutomatic } from './effects.js';
 import { compileText } from './text/compile.js';
-import { both, countersOf, countNamed, pick, playedWhole, playTable, readCard, type PlayTable } from './testing/play.js';
+import { both, countersOf, countNamed, pick, playedWhole, playTable, poolSize as pool, readCard, type PlayTable } from './testing/play.js';
 import type { Answer, Prompt } from './prompts.js';
 import { placed } from './testing/scenario.js';
 
@@ -12,7 +12,6 @@ const auto = (text: string, isSpell = false): boolean => compileText(text, { isS
 const elf = readCard('Test Elf', 'Creature — Elf', '{G}', '', '1/1');
 const ox = readCard('Test Ox', 'Creature — Ox', '{1}{G}', '', '2/2');
 const fish = readCard('Test Fish', 'Creature — Fish', '{U}', '', '1/1');
-const pool = (t: PlayTable): number => t.sc.state.players[0]!.pool.length;
 /** Answers every question of that kind, naming cards where cards are chosen. */
 const answers = (t: () => PlayTable, how: { mode?: number; n?: number; take?: string[] }) => (p: Prompt): Answer | undefined => {
   if (p.body.k === 'modes' && how.mode !== undefined) return { k: 'modes', modes: [how.mode] };

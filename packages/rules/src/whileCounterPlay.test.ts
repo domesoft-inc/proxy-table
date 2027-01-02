@@ -1,12 +1,10 @@
 // "For as long as it has a flood counter on it" (CR 611.2b, 122.1): what a thing is or has ends for good with the counter.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { fullyAutomatic } from './effects/automatic.js';
-import { playTable, readCard, readings, written } from './testing/play.js';
+import { now as of, playTable, readCard, readings, written } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
-const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const noHands = (t: PlayTable): void => expect(t.asked.some((p) => p.body.k === 'resolveByHand')).toBe(false);
 const cleanse = readCard('Test Cleanse', 'Instant', '{W}', 'Remove all counters from target permanent.');
 const run = (text: string, mine = [creature('Test Elk', '{1}', 2, 2)], theirs = [basic('Forest')]): PlayTable => {

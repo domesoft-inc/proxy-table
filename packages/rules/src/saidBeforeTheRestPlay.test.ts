@@ -2,15 +2,13 @@
 // turn. Put the rest on the bottom of your library in a random order." (CR 608.2c, 508.4).
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import type { PlayTable } from './testing/play.js';
-import { fight, pick, playTable, readCard, readings, written } from './testing/play.js';
+import { byHand, fight, pick, playTable, readCard, readings, written } from './testing/play.js';
 import { explainAbility } from './text/explain.js';
 
 const words = (text: string): string[] => {
   const s = written('Test Card', 'Creature — Bear', '{1}', text, { pt: '2/2' });
   return s.extra.map((a, i) => (readings(s)[i] === 'understood' ? explainAbility(a) : 'by hand'));
 };
-const byHand = (t: PlayTable): number => t.asked.filter((p) => p.body.k === 'resolveByHand').length;
 const someone = (name: string, type: string) => readCard(name, type, '{5}', '', '2/2');
 const REST = ' Put the rest on the bottom of your library in a random order.';
 

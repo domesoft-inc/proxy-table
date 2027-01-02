@@ -1,18 +1,16 @@
 // Words one or two cards print: attackers and blockers that need others beside them, a hand kept from opponents, dice and counters of this turn, things a player owns
 // (CR 101.2, 107.1a, 108.3, 122.6, 508.1c, 509.1b, 615.1a, 701.24, 701.36, 706).
 import { describe, expect, it } from 'vitest';
-import { aimAt, fight, playedWhole, readCard } from './testing/play.js';
+import { aimAt, fight, nowOnBoard as look, playedWhole, readCard } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { creature } from './testing/scenario.js';
-import { charsOnBoard } from './rules.js';
 import { explainAbility } from './text/explain.js';
 
 const thing = (text: string, type = 'Creature', pt: string | undefined = type === 'Creature' ? '2/2' : undefined) => readCard('Test Word', type, '{0}', text, pt);
 const spell = (text: string, name = 'Test Word', cost = '{0}') => readCard(name, 'Sorcery', cost, text);
 const table = (mine: CardSpec[], theirs: CardSpec[] = [], hand: CardSpec[] = [], their: CardSpec[] = []): PlayTable =>
   playedWhole({ hands: [hand, their], battlefield: [mine, theirs], libraries: [0, 1].map(() => Array.from({ length: 8 }, () => creature('Filler', '{1}', 1, 1))) });
-const look = (t: PlayTable, n: string) => charsOnBoard(t.sc.state, t.sc.lib, t.sc.find(n).id);
 
 describe('read', () => {
   it.each([

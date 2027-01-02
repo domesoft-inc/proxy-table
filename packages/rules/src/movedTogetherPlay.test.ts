@@ -2,7 +2,7 @@
 // into your graveyard, left it (CR 603.2c, 608.2d). The controller picks as the instruction is carried out.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { countersOf, playTable, readCard, readings, written, type Chooser, type PlayTable } from './testing/play.js';
+import { boardSorted as board, countersOf, playTable, readCard, readings, written, type Chooser } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const digger = () => readCard('Test Digger', 'Creature — Dragon', '{5}{B}', 'Whenever one or more creature cards are put into your graveyard from your library, put one of them onto the battlefield.', '7/6');
@@ -11,7 +11,6 @@ const echo = () => readCard('Test Echo', 'Creature — Spirit', '{1}{R}', 'Whene
 const verdict = () => readCard('Test Verdict', 'Enchantment', '{2}{B}', "Whenever one or more cards leave your graveyard, choose one that hasn't been chosen this turn —\n• Draw a card.\n• You gain 3 life.");
 const spell = (name: string, text: string) => readCard(name, 'Sorcery', '{U}', text);
 const ox = () => creature('Test Ox', '{1}', 5, 5); const elk = () => creature('Test Elk', '{1}', 3, 4); const cat = () => creature('Test Cat', '{1}', 1, 1);
-const board = (t: PlayTable) => t.names(t.sc.state.zones.battlefield).sort();
 /** Says yes, and picks this card wherever it is asked for one; what was offered is noted. */
 const taking = (name: string, seen: string[][] = []): Chooser => (p, t) => {
   if (p.body.k === 'yesNo') return { k: 'yesNo', yes: true };

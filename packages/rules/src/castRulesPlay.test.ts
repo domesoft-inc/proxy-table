@@ -5,14 +5,13 @@
 import { describe, expect, it } from 'vitest';
 import { whyNot } from './casting.js';
 import { legalActions } from './engine.js';
-import type { GameState, Seat } from './state.js';
+import type { GameState } from './state.js';
 import { advance } from './testing/advance.js';
-import { aimAt, both, playTable, written, type PlayTable, readCard } from './testing/play.js';
+import { aimAt, both, playTable, written, type PlayTable, readCard, mayCast as offered } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { explainAbility } from './text/explain.js';
 
 const deck = (n = 10): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
-const offered = (t: PlayTable, seat: Seat, name: string): boolean => legalActions(t.sc.state, t.sc.lib, seat).some((h) => h.action.t === 'cast' && h.action.obj === t.sc.id(name));
 const bolt = (name: string): CardSpec => written(name, 'Instant', '{R}', name + ' deals 1 damage to any target.');
 
 describe('"Your opponents can\'t cast spells during your turn."', () => {

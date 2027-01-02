@@ -4,14 +4,10 @@
 import { describe, expect, it } from 'vitest';
 import { apartProblem } from './targetChoice.js';
 import type { Seat } from './state.js';
-import { aimAt, both, countersOf, fight, pick, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, boardOf as field, both, countersOf, exiled, fight, libraryDown as library, pick, playTable, readCard, readings, say, written, zoneNames as zone, type Chooser, type PlayTable } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { artifact, basic, creature, sorcery } from './testing/scenario.js';
 
-const library = (t: PlayTable, seat: Seat): string[] => t.names([...(t.sc.state.zones.library[seat] ?? [])].reverse());
-const zone = (t: PlayTable, name: 'graveyard' | 'hand', seat: Seat): string[] => t.names(t.sc.state.zones[name][seat] ?? []);
-const field = (t: PlayTable, seat: Seat): string[] => t.names(t.sc.state.zones.battlefield.filter((id) => t.sc.state.objects[id]?.controller === seat));
-const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
 const bear = (name: string, cost = '{1}{G}'): CardSpec => creature(name, cost, 2, 2);
 const land = (name = 'Forest'): CardSpec => basic(name as never);
 const unread = (text: string, type = 'Sorcery'): void => { expect(readings(written('Test Odd', type, '{1}', text)).every((c) => c === 'understood')).toBe(false); };

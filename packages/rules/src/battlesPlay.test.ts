@@ -1,11 +1,10 @@
 // Battles (CR 310), from invented card text to what happens at the table: defense counters, the
 // protector, attacking and blocking, damage, and a Siege's defeat.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { attackOptions, blockOptions } from './combat.js';
 import type { Prompt } from './prompts.js';
 import type { Seat, Target } from './state.js';
-import { fight, playTable, say, written, aimAt, type PlayTable } from './testing/play.js';
+import { fight, playTable, say, written, aimAt, now as d, zoneOf, type PlayTable } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { viewFor } from './view.js';
 
@@ -17,10 +16,8 @@ const bolt = written('Test Bolt', 'Instant', '{R}', 'Test Bolt deals 5 damage to
 const deck = (n = 14): CardSpec[] => Array.from({ length: n }, (_x, i) => basic('Forest', 'Spare Forest ' + i));
 const onBoard = (spec: CardSpec, defense = 3) => placed(spec, { counters: { defense } });
 
-const d = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const protector = (t: PlayTable, name: string): Seat | undefined => t.sc.find(name).protector;
 const defense = (t: PlayTable, name: string): number => t.sc.find(name).counters.defense ?? 0;
-const zoneOf = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 const libraries = (seats = 2) => Array.from({ length: seats }, () => deck());
 const targetsOf = (t: PlayTable, attacker: string): Target[] => attackOptions(t.sc.state, t.sc.lib).find((o) => o.id === t.sc.id(attacker))?.targets ?? [];
 /** Runs the game on to the declaration of attackers. */

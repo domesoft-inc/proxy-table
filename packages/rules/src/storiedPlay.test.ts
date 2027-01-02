@@ -1,11 +1,10 @@
 // Storied and the enduring story it gives (CR 702.195), from card text to the table.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { ENDURING_STORY } from './blessing.js';
 import type { ScenarioOptions } from './testing/scenario.js';
 import { basic } from './testing/scenario.js';
 import type { PlayTable } from './testing/play.js';
-import { playTable, readCard, readings, written } from './testing/play.js';
+import { playTable, readCard, readings, sizeOf as size, written } from './testing/play.js';
 import { viewFor } from './view.js';
 
 const teller = readCard('Test Teller', 'Legendary Creature — Dwarf', '{G}', 'Storied (If you control three or more artifacts, legendaries, and/or Sagas, you have an enduring story for the rest of the game.)\nAs long as you have an enduring story, creatures you control get +1/+1.', '2/2');
@@ -15,7 +14,6 @@ const relic = readCard('Test Relic', 'Legendary Artifact', '{1}', '');
 const pebble = basic('Forest', 'Test Pebble');
 const table = (opts: ScenarioOptions): PlayTable => playTable({ libraries: [[basic('Forest', 'Test Spare')], [basic('Forest', 'Test Spare 2')]], ...opts });
 const told = (t: PlayTable): boolean[] => t.sc.state.players.map((p) => (p.designations ?? []).includes(ENDURING_STORY));
-const size = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
 const settle = (t: PlayTable): void => { t.d.act(0, { t: 'fix', op: { op: 'addMana', seat: 0, mana: ['C'] } }); t.settle(); };
 
 describe('Storied (CR 702.195)', () => {

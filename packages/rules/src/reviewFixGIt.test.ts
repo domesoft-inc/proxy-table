@@ -1,14 +1,11 @@
 // Who "it" is once another instruction has given the word something else to mean (text/grammar/insteadDo.ts, keywordDeeds.ts, laterPlayed.ts), and "that many" beside "twice that many".
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
-import type { PlayTable } from './testing/play.js';
-import { aimAt, countersOf, playedWhole, readCard } from './testing/play.js';
+import { aimAt, countersOf, now as of, playedWhole, readCard } from './testing/play.js';
 import { basic, creature, placed } from './testing/scenario.js';
 
 const deck = Array.from({ length: 12 }, () => basic('Forest'));
 const ox = creature('Test Ox', '{1}', 2, 2);
 const bolt = readCard('Test Bolt', 'Instant', '{R}', '~ deals 3 damage to any target.');
-const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 
 describe('in the place of damage', () => {
   const hurt = (text: string): number[] => {

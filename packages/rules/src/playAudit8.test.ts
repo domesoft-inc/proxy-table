@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { advance, mainOf } from './testing/advance.js';
-import { aimAt, both, fight, pick, playTable, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, board, both, choices, exiled, fight, graveyard as yard, libraryDown as library, pick, playTable, questions, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import { artifact, basic, creature, placed, token, type CardSpec } from './testing/scenario.js';
 
 const ox = (name = 'Test Ox', p = 2, t = 2): CardSpec => creature(name, '{1}', p, t);
@@ -11,13 +11,6 @@ const being = (name: string, type: string, pt: string, text = '', cost = '{1}'):
 const thing = (name: string, type: string, text: string, cost = '{1}'): CardSpec => readCard(name, type, cost, text);
 const spell = (name: string, text: string): CardSpec => readCard(name, 'Instant', '{0}', text);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 8 }, () => basic('Plains')));
-const board = (t: PlayTable): string[] => t.names(t.sc.state.zones.battlefield);
-const yard = (t: PlayTable, seat: number): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
-const exiled = (t: PlayTable): string[] => t.names(t.sc.state.zones.exile);
-/** A library from its top card down. */
-const library = (t: PlayTable, seat: number): string[] => t.names([...(t.sc.state.zones.library[seat] ?? [])].reverse());
-const questions = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'yesNo' ? [p.body.text] : []));
-const choices = (t: PlayTable): string[] => t.asked.flatMap((p) => (p.body.k === 'chooseObjects' ? [p.body.text] : []));
 const abilityOf = (t: PlayTable, name: string, words: string): number => chars(t.sc.state, t.sc.lib, t.sc.id(name)).abilities.findIndex((a) => a.ir.kind === 'activated' && a.ir.span.text.includes(words));
 const doom = spell('Test Doom', 'Destroy target permanent.');
 

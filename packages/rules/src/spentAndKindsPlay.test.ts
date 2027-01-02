@@ -1,15 +1,13 @@
 // Mana of a color spent on the spell (adamant), "an opponent controls no ...", outlaws, creature types with one
 // word for one and many, and keywords opponents' creatures can't have: read and played with invented cards.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { isAutomatic } from './effects.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
-import { countersOf, countNamed, playTable, readCard, type PlayTable } from './testing/play.js';
+import { countersOf, countNamed, hasKeyword as has, playTable, readCard, type PlayTable } from './testing/play.js';
 
 const auto = (text: string): boolean => compileText(text).every((a) => a.conf === 'understood' && isAutomatic(a));
 const said = (text: string): string => compileText(text).map((a) => explainAbility(a)).join(' ');
-const has = (t: PlayTable, name: string, kw: string): boolean => (chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords as readonly string[]).includes(kw);
 const card = (name: string, sub: string, text = ''): ReturnType<typeof readCard> => readCard(name, 'Creature — ' + sub, '{G}', text, '1/1');
 
 describe('reading', () => {

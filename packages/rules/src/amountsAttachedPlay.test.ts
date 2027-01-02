@@ -2,14 +2,12 @@
 // opponent's side (CR 122.1, 105.2, 202.3, 301.5, 303.4), proliferating and supporting X (CR 701.34,
 // 701.41), and tokens told in two sentences (CR 111.3): read from invented card text and played.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import type { KeywordId } from './ir.js';
 import { hasKeyword } from './state.js';
-import { aimAt, both, countersOf, pick, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, countersOf, now, pick, playTable, readCard, readings, say, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, placed } from './testing/scenario.js';
 
 const being = (name: string, text = '', pt = '2/2', type = 'Creature — Soldier') => written(name, type, '{1}', text, { pt });
-const now = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const can = (t: PlayTable, name: string, kw: KeywordId): boolean => hasKeyword(now(t, name), kw);
 const ofX = (n: number): Chooser => (p) => (p.body.k === 'x' ? { k: 'x', x: n } : undefined);
 const veil = readCard('Test Veil', 'Enchantment — Aura', '{1}', 'Enchant creature\nEnchanted creature gets +1/+1 for each Aura you control that\'s attached to a creature.');

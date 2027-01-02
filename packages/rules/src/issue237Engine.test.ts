@@ -4,7 +4,7 @@ import { chars } from './characteristics.js';
 import type { ConditionIR } from './ir.js';
 import { manaSources } from './mana.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, both, countersOf, fight, pick, playTable, playedWhole, readCard } from './testing/play.js';
+import { aimAt, both, countersOf, fight, pick, playTable, playedWhole, readCard, poolTypes as pool } from './testing/play.js';
 import type { CardSpec } from './testing/scenario.js';
 import { basic, creature, placed, token } from './testing/scenario.js';
 import { viewFor } from './view.js';
@@ -13,7 +13,6 @@ const spell = (text: string, name = 'Test Spell', cost = '{0}'): CardSpec => rea
 const rule = (name: string, text: string): CardSpec => readCard(name, 'Enchantment', '{1}', text);
 const land = (name: string, text: string): CardSpec => readCard(name, 'Land', '', text);
 const ox = (name = 'Test Ox', n = 2): CardSpec => creature(name, '{1}', n, n);
-const pool = (t: PlayTable): string => t.sc.state.players[0]!.pool.map((u) => u.type).sort().join('');
 const open = (t: PlayTable) => t.sc.state.pending!.prompts[0]!;
 /** Answers and passes until such a question is open, and leaves it open. */
 function until(t: PlayTable, is: (p: ReturnType<typeof open>) => boolean, choose: Parameters<PlayTable['settle']>[0] = () => undefined): void {

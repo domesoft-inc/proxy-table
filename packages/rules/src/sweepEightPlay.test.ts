@@ -1,12 +1,10 @@
 // Rarely printed abilities, each in a game: a card that shares a type with the one exiled to pay, mana left unspent, more prevented for a green creature, more counters this turn, the artifact whose ability is countered (CR 106.4, 205.2a, 611.2a, 614.1a, 615.7, 701.6a).
 import { describe, expect, it } from 'vitest';
-import { aimAt, countersOf, pick, playedWhole, readCard, readings, written } from './testing/play.js';
-import type { PlayTable } from './testing/play.js';
+import { aimAt, countersOf, pick, playedWhole, readCard, readings, written, zoneOf as at } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 
 const gear = (text: string, name = 'Test Well') => readCard(name, 'Artifact', '{1}', text);
 const spell = (text: string, name = 'Test Spell', cost = '{0}') => readCard(name, 'Instant', cost, text);
-const at = (t: PlayTable, n: string) => t.sc.find(n).zone;
 
 const KIN = '{0}, Exile a card from your hand: Return target card from your graveyard to your hand if it shares a card type with the card exiled this way.';
 const UNSPENT = '{T}: Destroy target artifact if its mana value is equal to the amount of unspent mana you have.';

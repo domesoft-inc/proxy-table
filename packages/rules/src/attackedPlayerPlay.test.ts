@@ -1,15 +1,13 @@
 // "Attacks a player who has more life than you", "creatures attacking that player" (CR 506.2, 508.1b), and a
 // trigger for the rest of the turn set up by a payment, whose "each other opponent" is of its own event (CR 603.7b).
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
-import { fight, playTable, readCard, readings, say, written, type PlayTable } from './testing/play.js';
+import { fight, playTable, powerOf as power, readCard, readings, say, written } from './testing/play.js';
 import { creature, placed } from './testing/scenario.js';
 
 const king = () => readCard('Test King', 'Creature — Merfolk', '{2}{U}', 'Whenever Test King attacks a player who has more life than you, other creatures you control attacking that player get +2/+0 until end of turn.', '3/3');
 const torch = () => readCard('Test Torch', 'Creature — Hero', '{2}{R}', 'Whenever Test Torch attacks, you may pay {R}. If you do, until end of turn, whenever he deals combat damage to an opponent, he deals that much damage to each other opponent.', '3/3');
 const elk = () => creature('Test Elk', '{1}', 3, 4); const ox = () => creature('Test Ox', '{1}', 5, 5);
 const mountain = () => placed(readCard('Mountain', 'Basic Land — Mountain', '', ''), {});
-const power = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name)).power;
 
 describe('a player who has more life than you', () => {
   const start = (life: number[]) => playTable({ players: 3, life, battlefield: [[placed(king(), {}), placed(elk(), {}), placed(ox(), {})], [], []] });

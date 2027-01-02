@@ -1,14 +1,13 @@
 // Cards at random from a graveyard, "if you do, when you next cast ... this turn", two tapped copies.
 import { describe, expect, it } from 'vitest';
 import type { CardSpec } from './testing/scenario.js';
-import { playTable, read, readings, written } from './testing/play.js';
+import { boardSorted as field, playTable, read, readings, written } from './testing/play.js';
 
 const idol = (text: string): CardSpec => read(written('Test Idol', 'Creature — Golem', '{1}', text, { pt: '2/2' }));
 const coin = written('Test Coin', 'Artifact', '{0}', '');
 const beast = (name: string): CardSpec => written(name, 'Creature — Bear', '{1}', '', { pt: '1/1' });
 const zap = (name: string): CardSpec => written(name, 'Instant', '{0}', 'You gain 1 life.');
 type Table = ReturnType<typeof playTable>;
-const field = (t: Table): string[] => t.names(t.sc.state.zones.battlefield).sort();
 const yard = (t: Table): string[] => t.names(t.sc.state.zones.graveyard[0] ?? []).sort();
 
 describe('at random from your graveyard', () => {

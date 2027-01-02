@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { maxHandSize } from './rules.js';
 import type { PlayTable } from './testing/play.js';
-import { aimAt, pick, playedWhole, readCard, readings, written } from './testing/play.js';
+import { aimAt, pick, playedWhole, readCard, readings, written, zoneOf as where } from './testing/play.js';
 import { basic, creature } from './testing/scenario.js';
 import { learnNames } from './text/compile.js';
 
@@ -13,7 +13,6 @@ const bee = creature('Test Bee', '{G}', 1, 1);
 const cow = creature('Test Cow', '{2}{G}', 3, 3);
 const elk = creature('Test Elk', '{G}', 2, 2);
 const spell = (text: string) => readCard('Test Spell', 'Sorcery', '{B}', text);
-const where = (t: PlayTable, name: string): string => t.sc.find(name).zone;
 const clues = (t: PlayTable, seat: number): number => t.sc.state.zones.battlefield.filter((id) => { const c = chars(t.sc.state, t.sc.lib, id); return c.controller === seat && c.subtypes.includes('Clue'); }).length;
 
 describe('read', () => {

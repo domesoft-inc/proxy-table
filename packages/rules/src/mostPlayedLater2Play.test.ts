@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import { allChars, chars } from './characteristics.js';
 import type { Prompt } from './prompts.js';
-import { aimAt, countersOf, countNamed, option, playedWhole, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, countersOf, countNamed, graveyard as grave, now as of, option, playedWhole, readCard, say, type Chooser, type PlayTable } from './testing/play.js';
 import type { GameState } from './state.js';
 import { compileText } from './text/compile.js';
 import { isAutomatic } from './effects.js';
@@ -118,9 +118,7 @@ it('protection from each opponent who did (CR 702.16k)', () => {
   }
 });
 
-const of = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const board = (t: PlayTable, seat: number): string[] => allChars(t.sc.state, t.sc.lib, 'battlefield').filter((d) => d.controller === seat).map((d) => d.name).sort();
-const grave = (t: PlayTable, seat: number): string[] => t.names(t.sc.state.zones.graveyard[seat] ?? []);
 
 it('the next ones to enter are copies of the chosen creature (CR 614.12, 707.2)', () => {
   const text = 'Choose target nonlegendary creature. The next time one or more creatures or planeswalkers enter this turn, they enter as copies of the chosen creature.';

@@ -2,11 +2,10 @@
 // 702.82), dredge (CR 702.52), impending (CR 702.176), harmonize (CR 702.180) and flanking (CR 702.25).
 import { describe, expect, it } from 'vitest';
 import { playableActions } from './casting.js';
-import { chars } from './characteristics.js';
 import type { Prompt } from './prompts.js';
 import type { GameState } from './state.js';
 import { advance, mainOf } from './testing/advance.js';
-import { both, countersOf, countNamed, fight, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
+import { both, countersOf, countNamed, fight, now as derived, playTable, readCard, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, type CardSpec } from './testing/scenario.js';
 import { compileText } from './text/compile.js';
 import { explainAbility } from './text/explain.js';
@@ -17,7 +16,6 @@ const way = (re: RegExp): Chooser => (p) => (p.title !== 'choosing how to cast a
 const modes = (...chosen: number[]): Chooser => (p) => (p.title === 'choosing modes' ? { k: 'modes', modes: chosen } : undefined);
 const take = (title: RegExp, ...names: string[]): Chooser => (p, t) => (title.test(p.title) && p.body.k === 'chooseObjects' ? { k: 'chooseObjects', objs: p.body.from.filter((id) => names.includes(t.names([id])[0] as string)) } : undefined);
 const automatic = (text: string): boolean => compileText(text).every((a) => a.conf === 'understood');
-const derived = (t: PlayTable, name: string) => chars(t.sc.state, t.sc.lib, t.sc.id(name));
 const asked = (t: PlayTable, title: string): Prompt[] => t.asked.filter((p) => p.title === title);
 const endOf = (turn: number) => (s: GameState): boolean => s.turn.number > turn && !s.pending;
 

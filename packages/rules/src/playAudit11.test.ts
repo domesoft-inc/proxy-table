@@ -1,12 +1,11 @@
 // Readings that played as if right and were not, found by playing forty more cards of the precons one by
 // one, each with an invented card of the same wording: the eleventh list of the audit by play.
 import { describe, expect, it } from 'vitest';
-import { aimAt, both, fight, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
+import { aimAt, both, fight, lives, playTable, readCard, written, type Chooser, type PlayTable } from './testing/play.js';
 import { basic, creature, type CardSpec } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text = '', cost = '{1}'): CardSpec => readCard(name, 'Creature — ' + type, cost, text, pt);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 9 }, () => basic('Plains')));
-const lives = (t: PlayTable): number[] => t.sc.state.players.map((p) => p.life);
 
 describe('"cast a spell with mana value 4 or less from your hand" is asked of the part that is cast (CR 709.3a, 716.3a)', () => {
   const twoBolts = written('Test Left // Test Right', 'Instant // Sorcery', '{1}{R} // {3}{U}', 'Test Left deals 2 damage to any target.\n\n---\n\nDraw two cards.', { layout: 'split' });

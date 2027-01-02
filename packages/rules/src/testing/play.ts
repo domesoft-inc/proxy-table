@@ -18,6 +18,8 @@ import { driver, everyoneStopsEverywhere } from './harness.js';
 import type { CardSpec, Scenario, ScenarioOptions } from './scenario.js';
 import { scenario } from './scenario.js';
 
+export * from './look.js';
+
 /**
  * An invented card given as its rules text and compiled by the text compiler: what the type
  * line says ('Creature — Soldier', 'Instant', 'Artifact — Equipment'), its cost and its text.

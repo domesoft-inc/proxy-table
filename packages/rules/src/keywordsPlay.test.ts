@@ -4,17 +4,15 @@ import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { checkDeck } from './commander.js';
 import { newGame } from './engine.js';
-import type { GameEvent } from './events.js';
 import { KEYWORD_IDS } from './ir.js';
 import { KEYWORDS, keywordByName } from './keywords.js';
 import { defKey } from './library.js';
 import { seedFrom } from './rng.js';
-import { aimAt, blockChoices, fight, playTable, readings, say, written } from './testing/play.js';
+import { aimAt, blockChoices, fight, kinds, playTable, readings, say, written } from './testing/play.js';
 import { basic, placed, type CardSpec } from './testing/scenario.js';
 import { setupOf } from './testing/table.js';
 import { compileText } from './text/compile.js';
 
-const kinds = (events: readonly GameEvent[], k: string) => events.filter((ev) => ev.e.k === k).map((ev) => ev.e);
 const vanilla = (name: string, pt: string, cost = '{1}{G}', type = 'Creature — Beast'): CardSpec => written(name, type, cost, '', { pt });
 const withText = (name: string, pt: string, text: string, cost = '{1}{G}', type = 'Creature — Beast'): CardSpec => {
   const card = written(name, type, cost, text, { pt });

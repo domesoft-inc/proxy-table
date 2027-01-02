@@ -1,14 +1,11 @@
 // More that costs, sizes, counters and alternative costs count or ask for (text/grammar/countsMore.ts), read from
 // invented card text and played.
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
-import { aimAt, countersOf, fight, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { aimAt, countersOf, fight, playTable, readCard, readings, refused, sizeOf as size, written } from './testing/play.js';
 import { basic, commander, creature, instant, placed } from './testing/scenario.js';
 
 const conf = (text: string, type = 'Enchantment', pt?: string): string[] => readings(written('Test Notion', type, '{4}', text, pt ? { pt } : {}));
 const bear = (name = 'Test Bear', cost = '{G}', sub = 'Bear') => creature(name, cost, 2, 2, { subtypes: [sub] });
-const refused = (f: () => unknown): boolean => { try { f(); return false; } catch { return true; } };
-const size = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
 /** Whether seat 0 can cast the card with exactly this mana. */
 const castWith = (mana: string, card: ReturnType<typeof readCard>, more: Parameters<typeof playTable>[0] = {}): boolean => {
   const t = playTable({ ...more, hands: [[card], []], pools: [mana, ''] });

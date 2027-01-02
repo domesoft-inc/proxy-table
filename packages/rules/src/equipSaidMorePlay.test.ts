@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { chars } from './characteristics.js';
 import { legalActions } from './engine.js';
-import { aimAt, playTable, readings, written } from './testing/play.js';
+import { aimAt, playTable, readings, sizeOf as size, written } from './testing/play.js';
 import type { PlayTable } from './testing/play.js';
 
 const gear = (name: string, text: string) => written(name, 'Artifact — Equipment', '{1}', text);
@@ -13,7 +12,6 @@ const equip = (t: PlayTable, name: string, on: string): void => {
   const act = legalActions(t.sc.state, t.sc.lib, 0).find((h) => h.action.t === 'activate' && h.action.obj === t.sc.id(name))?.action;
   t.activate(0, name, act?.t === 'activate' ? act.ability : -1, aimAt([on]));
 };
-const size = (t: PlayTable, name: string) => { const d = chars(t.sc.state, t.sc.lib, t.sc.id(name)); return [d.power, d.toughness]; };
 
 describe('equip with more said of it (CR 702.6a, 602.2b)', () => {
   /** What is left of five mana after equipping that creature. */

@@ -4,12 +4,11 @@
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
 import { singular } from './text/grammar/vocab.js';
-import { aimAt, blockChoices, both, countersOf, fight, pick, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
+import { aimAt, blockChoices, both, countersOf, fight, keywordsOf as keywords, pick, playTable, readCard, readings, written, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const being = (name: string, type: string, pt: string, text = ''): CardSpec => readCard(name, 'Creature — ' + type, '{1}', text, pt);
 const lands = (n: number): CardSpec[][] => Array.from({ length: n }, () => Array.from({ length: 5 }, () => basic('Plains')));
-const keywords = (t: PlayTable, name: string): readonly string[] => chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords;
 
 describe('"it" after "target ... gains ..." (CR 115.1, 701.50a)', () => {
   const regent = (words: string): CardSpec => readCard('Test Regent', 'Enchantment', '{1}', 'At the beginning of combat on your turn, ' + words);

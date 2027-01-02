@@ -3,12 +3,11 @@
 // says (CR 303.4i, 301.5), read from invented card text and played.
 import { describe, expect, it } from 'vitest';
 import { chars } from './characteristics.js';
-import { aimAt, both, countNamed, countersOf, pick, playTable, readCard, readings, say, written, type PlayTable } from './testing/play.js';
+import { aimAt, both, countNamed, countersOf, pick, playTable, readCard, readings, say, written, hasKeyword as has, type PlayTable } from './testing/play.js';
 import { basic, creature, placed, type CardSpec } from './testing/scenario.js';
 
 const lands = (n: number): CardSpec[] => Array.from({ length: n }, () => basic('Plains'));
 const read = (text: string): string[] => readings(written('Test Words', 'Creature — Bird', '{1}', text, { pt: '1/1' }));
-const has = (t: PlayTable, name: string, kw: string): boolean => (chars(t.sc.state, t.sc.lib, t.sc.id(name)).keywords as string[]).includes(kw);
 
 describe('it and another creature', () => {
   const captain = readCard('Test Captain', 'Creature — Bird', '{1}', '{1}: ~ and up to one other target creature you control gain flying until end of turn.', '1/1');
