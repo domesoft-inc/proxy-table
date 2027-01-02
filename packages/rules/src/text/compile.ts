@@ -1663,8 +1663,8 @@ function attackedWords(toks: Token[]): Token[] {
 
 /** Reads one ability's text (no reminder text) into IR bodies. Never throws. */
 function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: ParseCtx): { bodies: AbilityBody[]; why?: string; loose?: boolean } | null {
-  // (Two people on one card: "Whenever ~ enter or attack".)
-  const text = mendOffer(written).replace(/^(when(?:ever)? ~) (enter|attack|block|die)(?= (?:or|and) |,)/i, '$1 $2s').replace(/^(when(?:ever)? ~ (?:enters|attacks|blocks|dies) or) (attack|block|die)(?=,)/i, '$1 $2s');
+  // (Two people on one card: "Whenever ~ enters or attack", the first verb as normalize.ts mended it.)
+  const text = mendOffer(written).replace(/^(when(?:ever)? ~ (?:enters|attacks|blocks|dies) or) (attack|block|die)(?=,)/i, '$1 $2s');
   // "As long as ~ is in the command zone or on the battlefield, ..." and the same words as the
   // condition of a trigger: where the ability works (CR 113.6, ir.worksIn), not a condition to check.
   // "At the beginning of your upkeep, if ~ is in the command zone, ...": there alone (CR 113.6b).
@@ -1890,8 +1890,6 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
     // "If ~ would be put into a graveyard from anywhere, ...": of the card wherever it is, no part of what the spell does (CR 113.6, 614.1a).
     const moved = /^if ~ would be put into a graveyard from anywhere,/i.test(text) ? whole(entersReplacement)(toks, 0, c)?.v : undefined;
     if (moved?.every((rep) => rep.match.anywhere === 'self')) return { bodies: moved.map((rep) => ({ kind: 'replacement' as const, rep })) };
-    const tempted = temptingOffer(text, c);
-    if (tempted) return { bodies: [{ kind: 'spell', effect: { steps: tempted } }] };
     // "Choose three. You may choose the same mode more than once" (CR 700.2d): every mode is offered three
     // times over, so each choice of it is a mode of its own with targets of its own, in printed order.
     const repeats = /^choose (two|three|four|five)\. you may choose the same mode more than once\.?$/i.exec(text);
@@ -1955,20 +1953,6 @@ function readAbility(written: string, modes: readonly string[], f: FaceCtx, c: P
   if (st) return { bodies: [{ kind: 'static', mods: st.v.mods, ...(st.v.cond ? { cond: st.v.cond } : {}), ...(st.v.zone ? { zone: st.v.zone } : {}) }] };
   const more = staticVariants(text, toks, c);
   return more ? { bodies: more } : null;
-}
-
-/**
- * A tempting offer of tokens: you make them; each opponent may make them too, and for each who does you
- * make them again. Read only when all three sentences name the same tokens.
- */
-function temptingOffer(text: string, c: ParseCtx): StepIR[] | null {
-  const m = /^(?:Tempting offer\s*[—-]\s*)?(Create [^.]+)\. Each opponent may (create [^.]+)\. For each opponent who does, (create [^.]+)\.$/i.exec(text);
-  if (!m || (m[1] as string).toLowerCase() !== (m[2] as string).toLowerCase() || m[2] !== m[3]) return null;
-  const made = effectBody(m[1] + '.', lex(m[1] + '.'), c).steps;
-  const token = made.length === 1 && made[0]?.op === 'token' ? made[0] : null;
-  if (!token || token.under !== undefined) return null;
-  // Theirs are made at one time, and then yours for all of them (CR 608.2c, 608.2f).
-  return [token, { op: 'eachDoes', who: 'eachOpponent', body: { steps: [{ op: 'may', who: 'thatPlayer', body: { steps: [{ ...token, under: 'thatPlayer' }] } }] } }, { op: 'eachDoes', who: 'eachOpponent', did: true, body: { steps: [token] } }];
 }
 
 /** What a permanent tapped for mana can be told by as its mana is worked out (mana.ts matchesFilter). */
@@ -2299,13 +2283,7 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   }
   // "A card from it with mana value 3 or less": the description goes before "from it".
   piece = { ...piece, text: piece.text.replace(/\b((?:non[a-z]+,? )*card) from it (with mana value \d+ or (?:less|greater))/gi, '$1 $2 from it') };
-  // A card whose name joins two says "attack" of itself.
-  piece = { ...piece, text: piece.text.replace(/^Whenever ~ attack,/, 'Whenever ~ attacks,') };
-  // "Attacks you and/or one or more planeswalkers you control" is one attack on either (CR 508.1).
-  piece = { ...piece, text: piece.text.replace(/\battacks you and\/or one or more planeswalkers you control\b/i, 'attacks you or a planeswalker you control') };
   // "Your opponents are dealt combat damage, if any of it was dealt by a Warrior": once, when Warriors deal it.
-  // "..., then discard a card unless her additional cost was paid" is the same instruction said with its condition first.
-  piece = { ...piece, text: piece.text.replace(/, then ([^.,]+?) unless (?:~'s|~|her|his|its|this spell's) additional cost was paid\./i, ". If ~'s additional cost wasn't paid, $1.") };
   piece = { ...piece, text: piece.text.replace(/\bchoose up to one target creature, then airbend all other creatures\./i, 'Airbend all creatures other than up to one target creature.') };
   // "If that spell is a Lesson, put an additional counter": the same earthbend with one more counter.
   piece = { ...piece, text: piece.text.replace(/\bearthbend (\d+)\. If that spell is (an? \w+), put an additional \+1\/\+1 counter on that land\./i, (_m, n: string, kind: string) => 'if that spell is ' + kind + ', earthbend ' + (Number(n) + 1) + '. Otherwise, earthbend ' + n + '.') };
@@ -2355,13 +2333,8 @@ function compilePiece(p: Piece, f: FaceCtx, override?: LineOverride): AbilityIR[
   if (/final chapter ability of a Saga/i.test(piece.text)) piece = { ...piece, text: piece.text.replace(/\bthat Saga's mana value\b/i, 'its mana value') };
   // "Sacrifice this artifact: It deals 20 damage": with nothing else spoken of, "it" is what was sacrificed.
   piece = { ...piece, text: piece.text.replace(/(\bsacrifice ~[^:"]*: )it deals\b/i, '$1~ deals') };
-  // "Except her name is ~ and she has this ability. Then put a +1/+1 counter on her": the card, called him or her.
-  if (/\bexcept ~ name is\b/i.test(piece.text)) piece = { ...piece, text: piece.text.replace(/\bexcept ~ name\b/i, 'except its name').replace(/\band ~ has this ability\b/i, 'and it has this ability').replace(/\bcounters? on ~/gi, (m) => m.replace(/~$/, 'it')) };
   // "Its controller may pay 1 life. If they do, they draw a card": "they" is that controller.
   piece = { ...piece, text: piece.text.replace(/(its controller may pay [^.]*\. If they do, )they draw\b/i, '$1its controller draws') };
-  // A quoted ability of a creature token that calls itself "this token" says "this creature" (CR 201.4).
-  const tokenSelf = /(creature tokens? with "[^"]*?)\bthis token\b/i;
-  if (tokenSelf.test(piece.text)) piece = { ...piece, text: piece.text.replace(tokenSelf, '$1this creature') };
   const told = explainedAction(piece.text, piece.reminders, f.book);
   if (told) f.book[told.word] = told.def;
   const c = parseCtxFor(f);

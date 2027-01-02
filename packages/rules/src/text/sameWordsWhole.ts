@@ -32,7 +32,6 @@ export const SAME_WHOLE: readonly Pair[] = [
   [/\bThen for each opponent with three or more poison counters, you create another one of those tokens\./g, 'Create X tokens that are copies of that token, where X is the number of opponents who have three or more poison counters.'],
   [/\b([Tt]arget planeswalker you control deals damage equal to) its loyalty to /g, '$1 the number of loyalty counters on it to '],
   [/\bput any of those cards you didn't play into your graveyard\./g, 'put those cards into your graveyard.'],
-  [/\b(Target opponent reveals their hand\. You choose a nonland card from it and exile that card\.)\n(?:Delirium — )?(If [^\n]*?, search that player's graveyard, hand, and library for any number of cards with the same name as) the exiled card, exile those cards, then that player shuffles\./g, '$1 $2 that card and exile them. Then that player shuffles.'],
   [/\bdeals damage equal to the exiled card's power to each creature and each planeswalker\./g, "deals damage equal to the exiled card's power to each creature and planeswalker."],
   [re('(Counter target instant or sorcery spell(?: that targets you)?\\.)<next>(If [^,.\\n]*, you may) copy the spell countered this way\\.'), '$1 $2 copy that spell.'],
   [/\b(a creature) of their choice (that attacked or blocked this turn\.[^.\n]* two of those creatures) of their choice instead\./g, '$1 $2 instead.'],

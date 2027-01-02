@@ -18,9 +18,7 @@ export const SAME_MOST: readonly Pair[] = [
   [/^(Enchanted creature has double strike as long as it's an enchantment\.) Otherwise, (prevent all damage that would be dealt by enchanted creature)\./gm, "$1\nAs long as enchanted creature isn't an enchantment, $2."],
   [/^(Enchanted creature has [^\n"]*?), and it (gets \+X\/\+X, where X is [^\n.]*)\./gm, '$1.\nEnchanted creature $2.'],
   [/^Enchanted creature gets \+X\/\+Y, where X is ([^\n]+?), and Y is ([^\n.]+)\./gm, 'Enchanted creature gets +X/+0, where X is $1.\nEnchanted creature gets +0/+X, where X is $2.'],
-  [/^(Nonlegendary creatures enchanted player controls) (have base power and toughness \d+\/\d+) and lose all creature types\./gm, '$1 $2.\n$1 lose all creature types.'],
   [/^As long as another player controls enchanted creature, it can't attack or block\. Otherwise, (?:~|this Aura) has umbra armor\.(?: \([^)\n]*\))?/gm, "As long as enchanted creature isn't a creature you control, enchanted creature can't attack or block.\nAs long as enchanted creature is a creature you control, ~ has umbra armor."],
-  [/^(Enchanted creature gets \+\d+\/\+\d+ as long as it's (an? [A-Z][a-z]+ you control))\. Otherwise, it (has base power and toughness \d+\/\d+) and (can't block [A-Z][a-z]+)\./gm, "$1.\nAs long as enchanted creature isn't $2, enchanted creature $3.\nAs long as enchanted creature isn't $2, enchanted creature $4."],
   [/^(As long as enchanted creature isn't [^,\n.]*, enchanted creature )(has base power and toughness \d+\/\d+) and (can't block [A-Z][a-z]+)\./gm, '$1$2.\n$1$3.'],
   [/^As long as (~|this creature) is enchanted by (exactly one Aura|exactly (?:two|three) Auras|(?:two|three|four) or more Auras), it (has base power and toughness \d+\/\d+)(?: and ([a-z ]+)|, ([a-z ]+), and ([a-z ]+))?\./gm, (_all: string, self: string, n: string, base: string, one?: string, a?: string, b?: string) => {
     const held = ' as long as ' + n + (n.endsWith('one Aura') ? ' is' : ' are') + ' attached to it.';
@@ -44,7 +42,6 @@ export const SAME_MOST: readonly Pair[] = [
   [/^(~)'s power and toughness are each equal to the exiled card's mana value\./gm, "$1's power and toughness are each equal to the total mana value of cards exiled with ~."],
   [/^~ must be blocked if able, and ~ must be blocked by two or more creatures if able\./gm, '~ must be blocked by two or more creatures if able.\n~ must be blocked if able.'],
   [/^When ~ enters attached to a creature, each other nontoken creature you control becomes a copy of that creature\./gm, 'When ~ enters, each other nontoken creature you control becomes a copy of enchanted creature.'],
-  [/^(Destroy) (target nonland permanent) if (it's a creature or if (?:\{[WUBRG]\})+ was spent to cast this spell)\./gm, 'Choose $2. If $3, destroy it.'],
   [/^((?:[A-Z][a-z]+ — )?)As long as (there are [a-z]+ or more card types among cards exiled with (?:~|this creature)), it ([^.\n]+)\./gm, '$1~ $3 as long as $2.'],
   [/^((?:[A-Z][a-z]+ — )?As long as [^.\n]+, you may) play the top card of your library\./gm, '$1 play lands and cast spells from the top of your library.'],
   [/\bUntil end of turn, target creature becomes a (\w+ and \w+ Fractal) with (base power and toughness each equal to X plus 1)\./g, 'Target creature becomes a $1 and has $2 until end of turn.'],
@@ -75,8 +72,6 @@ export const SAME_MOST: readonly Pair[] = [
   // The player an Aura is on, and the one who controls its host (CR 303.4).
   [/^(At the beginning of enchanted (?:player|opponent)'s (?:upkeep|end step), )they (lose) (\d+ life and you gain \d+ life)\./gm, '$1that player $2s $3.'],
   [/^(At the beginning of enchanted player's upkeep, that player [^.\n]*\. If )the player can't, they lose (\d+ life)\./gm, "$1that player can't, that player loses $2."],
-  [/^At the beginning of enchanted opponent's /gm, "At the beginning of enchanted player's "],
-  [/^(Whenever enchanted )opponent /gm, '$1player '],
   [/^At the beginning of the draw step of enchanted creature's controller, /gm, "At the beginning of enchanted creature's controller's draw step, "],
   [/^(Whenever enchanted player is attacked, )(you gain \d+ life)\. Each opponent attacking that player does the same\./gm, (_all: string, lead: string, gain: string) => lead + gain + '. Each opponent attacking that player' + gain.replace('you gain', ' gains') + '.'],
   [re("^(Whenever enchanted creature becomes tapped, )(SELF deals \\d+ damage to) that creature's controller unless that player pays (\\{[^.\\n]+\\})\\."), "$1its controller may pay $3. If they don't, $2 that player."],
@@ -87,20 +82,13 @@ export const SAME_MOST: readonly Pair[] = [
   [/^(Whenever enchanted creature becomes blocked, [^.\n]*\. If you do, )the first creature assigns no combat damage this turn\./gm, '$1it assigns no combat damage this turn.'],
   // The three that ask what it was they got rid of.
   [/^(Counter target [a-z]+ spell)\. If it was an? ([A-Z][a-z]+) planeswalker spell, /gm, '$1. If that spell was a $2 planeswalker, '],
-  [/^(Destroy target [^.\n]*\. If that permanent was an? [A-Z][a-z]+ planeswalker, )(?:her|his) controller /gm, '$1its controller '],
-  [/^Exile target (white|blue|black|red|green) creature that's attacking or blocking\. If it was (an? [A-Z][a-z]+ planeswalker), /gm, 'Exile target attacking or blocking $1 creature. If that creature was $2, '],
-  [/^(~ deals \d+ damage to target [^.\n]*\.) It deals (\d+) damage instead if that target is (white|blue|black|red|green) and\/or (white|blue|black|red|green)\./gm, '$1 If that permanent is $3 or $4, ~ deals $2 damage to it instead.'],
   // One sentence with a list in it, said of each (CR 608.2c).
   [/^Each player sacrifices (an? [a-z]+(?:, an? [a-z]+)*), and (an? [a-z]+) of their choice\./gm, (_all: string, some: string, last: string) => [...some.split(', '), last].map((x) => 'Each player sacrifices ' + x + ' of their choice.').join(' ')],
   [/^Exile all ([a-z ]+ with mana value \d+ or less) from the battlefield and (all [a-z ]+ cards with mana value \d+ or less from all graveyards)\./gm, 'Exile all $1. Exile $2.'],
   [/: Put ((?:one|two|three|four|five|six) \+1\/\+1 counters) on (each creature you control) and ((?:one|two|three|four|five|six) loyalty counters on each other planeswalker you control)\./g, ': Put $1 on $2. Put $3.'],
   [re('^(Whenever SELF attacks, )it deals (\\d+) damage to each of up to one target creature, up to one target player, and/or up to one target planeswalker\\.'), '$1it deals $2 damage to up to one target creature, $2 damage to up to one target player, and $2 damage to up to one target planeswalker.'],
-  [/^Search your library for (up to [a-z]+ [^.\n]*? cards)\. (If [^.\n]*?), instead search your library for (up to [a-z]+ [^.\n]*? cards)\. Reveal those cards, put them into your hand, then shuffle\./gm, '$2, search your library for $3, reveal them, put them into your hand, then shuffle. Otherwise, search your library for $1, reveal them, put them into your hand, then shuffle.'],
-  [/\b([Ww]hen )the permanent you don't control dies this turn, /g, '$1that permanent dies this turn, '],
   [/^Whenever an opponent is dealt damage by (an? [^.\n]*? you control) or by (an? [^.\n]*? you control), (.*)$/gm, 'Whenever $1 deals damage to an opponent, $3\nWhenever $2 deals damage to an opponent, $3'],
   [/^As (~|this creature) enters, you may sacrifice (any number of [^.\n]*)\. If you do, it enters /gm, 'As $1 enters, you may sacrifice $2. It enters '],
-  [/^(When (?:~|this creature) enters, )choose up to one target creature spell or planeswalker spell\. Its owner puts it on their choice of the top or bottom of their library\./gm, '$1the owner of up to one target creature or planeswalker spell puts it on their choice of the top or bottom of their library.'],
   [/^(Whenever this token deals damage to a planeswalker, destroy )that planeswalker\b/gm, '$1it'],
   [/("Whenever this token deals damage to a planeswalker, destroy )that planeswalker\./g, '$1it.'],
-  [/^During your turn, ~ is a (\d+\/\d+ [^.\n]*? creature with [a-z ]+) that's still a planeswalker\./gm, 'During your turn, ~ is a $1 in addition to its other types.'],
 ];

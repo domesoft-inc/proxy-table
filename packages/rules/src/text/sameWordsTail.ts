@@ -19,14 +19,11 @@ export const SAME_TAIL: readonly Pair[] = [
   [/\b([Ss]acrifice all ([a-z]+)s you control), then create that many ([^.\n"]*? tokens?)\./g, (_all: string, sac: string, kind: string, token: string) => sac + '. Create a ' + token.replace(/ tokens$/, ' token') + ' for each ' + kind + ' sacrificed this way.'],
   // One player's two creatures, one of which that player gives up (grammar/tailSpells.ts).
   [/\b(two target creatures) controlled by the same opponent\./g, '$1 an opponent controls with the same controller.'],
-  // In a game without teams your team is you (CR 102.4).
-  [/\b(target creatures) your team controls\b/g, '$1 you control'],
   // What the target has, asked of it once it is chosen (CR 608.2h).
   [/^You gain life equal to (target creature)'s power\./gm, 'You gain life equal to the power of $1.'],
   [/^(~|This spell) deals damage to target spell's controller equal to that spell's mana value\./gm, "Choose target spell. ~ deals damage to that spell's controller equal to that spell's mana value."],
   // Conditions said after what hangs on them, and the card told by its name again.
   [/^(?:Hellbent — )?Skip your (\w+) step if ([^.\n]+)\./gm, 'As long as $2, skip your $1 step.'],
-  [/^(As long as [^.\n]+, you may) play the top card of your library\./gm, '$1 play lands and cast spells from the top of your library.'],
   [/^You may have (~|this creature) assign (?:~|this creature)'s combat damage as though (?:~|this creature) weren't blocked\./gim, "You may have $1 assign its combat damage as though it weren't blocked."],
   [/^(As long as [^.\n]+), prevent all combat damage it would deal and it has (\w+)\./gm, '$1, prevent all combat damage that would be dealt by ~.\n$1, ~ has $2.'],
   [/\b(equal to) the total number of ([a-z ]+ cards) you own in exile and in your graveyard\./g, '$1 the number of $2 in your graveyard plus the number of $2 you own in exile.'],
@@ -46,11 +43,9 @@ export const SAME_TAIL: readonly Pair[] = [
   [/^(Soulshift \d+), s(oulshift \d+)(?= \(|$)/gm, '$1\nS$2'],
   [/^(~|This creature) has (power and toughness) each equal to /gm, "$1's $2 are each equal to "],
   [/^Spells you control that target /gm, 'Spells you cast that target '],
-  [/^(As long as your life total is greater than your starting life total, [^.\n]+\.) (~|[A-Z][a-z]+) gets an additional /gm, '$1\n~ gets '],
   // A card named as it entered (CR 201.4).
   [/^Spells with the chosen name can't be cast\./gm, "Players can't cast spells with the chosen name."],
   [/^Spells your opponents cast with the chosen name cost /gm, 'Spells with the chosen name your opponents cast cost '],
-  [/^Spells with the chosen name enchanted player casts cost /gm, 'Spells enchanted player casts with the chosen name cost '],
   // What an Aura does, one thing after the other: each line stands by itself (CR 604.1, 611.3a).
   [/^(Enchanted (creature|permanent)) can't attack, block, or crew Vehicles\. Its activated /gm, "$1 can't attack, block, or crew Vehicles.\n$1's activated "],
   [/^Enchanted (?:Wall|Mountain|Equipment|enchantment) (?=is |can |gets |has )/gm, 'Enchanted permanent '],
@@ -67,13 +62,11 @@ export const SAME_TAIL: readonly Pair[] = [
   [/^(Enchanted creature) has (base power and toughness \d+\/\d+), has defender, loses all other abilities, and is (an? [^.\n]+)\.$/gm, '$1 loses all abilities and has $2 and has defender.\n$1 is $3.'],
   [/^(Enchanted creature) is (an? \w+) with (base power and toughness \d+\/\d+)\. It has defender and loses all other abilities\.$/gm, '$1 loses all abilities and has $3 and has defender.\n$1 is $2.'],
   [/^(Enchanted (?:creature|permanent)) is legendary, (gets [^.,\n]+), and (has [^.\n]+)\.$/gm, '$1 is legendary.\n$1 $2 and $3.'],
-  [/^(Enchanted (?:creature|permanent|land)) ((?:(?! as long as | if | unless | where | until )[^."\n])+?),? and (can't (?:be enchanted by other Auras|become untapped|have counters put on it|block [a-z ]+))\.$/gm, '$1 $2.\n$1 $3.'],
   [/^(Enchanted (?:land|permanent) is an? [^.\n]+ creature) that's still a land\./gm, "$1. It's still a land."],
   [/^Enchanted creature (gets [^ .\n]+|has [a-z ]+?) as long as it's ((?:blocking|attacking)[^.\n]* and [^.\n]+)\.$/gm, 'As long as enchanted creature is $2, enchanted creature $1.'],
   [/^Enchanted creature (gets [^ .\n]+) as long as it's (an? [^.\n]+)\. Otherwise, it (?!gets)([^.\n]+)\.$/gm, "As long as enchanted creature is $2, enchanted creature $1.\nAs long as enchanted creature isn't $2, enchanted creature $3."],
   // Players kept from casting, and sentences that say two things (CR 601.3, 604.1).
   [/^([A-Z][a-z]* spells with (?:mana value \d+ or (?:greater|less)|\{X\} in their mana costs)) can't be cast\./gm, (_all: string, what: string) => "Players can't cast " + what.charAt(0).toLowerCase() + what.slice(1) + '.'],
-  [/^Instant, sorcery, and (\w+) spells you control can't be countered\./gm, "Instant and sorcery spells you control can't be countered.\n$1 spells you control can't be countered."],
   [/^((?:[A-Z][\w' ]+ — )?)All lands have ("[^"\n]+") and lose all other abilities\./gm, '$1All lands lose all abilities and have $2.'],
   [/^([A-Z][a-z]+ your opponents control) can't block, and they can't attack you or planeswalkers you control\./gm, "$1 can't block.\n$1 can't attack you or planeswalkers you control."],
   [/^As long as you control enchanted creature, it ([^.\n]+)\. Otherwise, it ([^.\n]+)\./gm, "As long as enchanted creature is a creature you control, enchanted creature $1.\nAs long as enchanted creature isn't a creature you control, enchanted creature $2."],
@@ -83,7 +76,6 @@ export const SAME_TAIL: readonly Pair[] = [
   [/\b([Tt]arget player) untaps all ((?:basic )?[a-z]+) they control\./g, (_all: string, who: string, what: string) => 'Untap all ' + what + ' ' + who.toLowerCase() + ' controls.'],
   // What is chosen, with its quality last ("a creature of their choice with flying", CR 701.21a).
   [/\b(sacrifices a creature) of their choice (with (?:flying|mana value \d+ or less|power \d+ or less))(?=\.)/g, '$1 $2'],
-  [/\b(sacrifice)(s?) a land of their choice for each (card in your hand)\./g, '$1$2 X lands, where X is the number of cards in your hand.'],
   [/^(This spell|~) costs (\{\d+\}) less to cast during your end step\./gm, "$1 costs $2 less to cast if it's your end step."],
   // The number said first, and the sum of several numbers (CR 107.1b).
   [/\bSacrifice any number of lands, then add that much \{C\}\./g, 'Sacrifice any number of lands. Add {C} for each land sacrificed this way.'],
@@ -96,8 +88,6 @@ export const SAME_TAIL: readonly Pair[] = [
   [/\bReturn a creature card from your graveyard to the battlefield, then return another creature card from your graveyard to your hand\./g, 'Return a creature card from your graveyard to the battlefield. Return a creature card from your graveyard to your hand.'],
   [/\bCount the number of cards in your library\. Your life total becomes that number\./g, 'Your life total becomes equal to the number of cards in your library.'],
   [/\bReturn all artifacts target player owns to their hand\./g, "Return all artifacts target player owns to their owner's hand."],
-  [/\bEach opponent who has (three) or more poison counters loses (\d+) life\./g, 'Each opponent with $1 or more poison counters loses $2 life.'],
-  [/\bReturn (one or two|up to \w+) target creature cards each with (mana value \d+ or less) from\b/g, 'Return $1 target creature cards with $2 from'],
   [/^Creature spells can't be cast\./gm, "Players can't cast creature spells."],
   [/^Equipment named (Sword of ~), and (Helm of ~) have /gm, 'Equipment named $1 and Equipment named $2 have '],
   [/^If (target (?:player|opponent)) has ((?:exactly )?\d+ life|more cards in hand than you), /gm, 'Choose $1. If that player has $2, '],

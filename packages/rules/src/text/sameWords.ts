@@ -189,11 +189,9 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
     "$3 if $2 isn't attached to a creature you control. If $2 is attached to a creature you control, you may pay $1. If you do, create a token that's a copy of enchanted creature. If you don't, $3."],
   // Which of them, and how many, is all one to a cost (CR 601.2f).
   [/^(Spells your opponents cast that target )one or more commanders you control( cost \{\d+\} more to cast\.)/gm, '$1a commander you control$2'],
-  [/\btwo times X\b/g, 'twice X'],
   [/(\bEach opponent) may discard a card\. If they don't, they lose (\d+) life\./g, '$1 loses $2 life unless they discard a card.'],
   // "That creature" is the one the Aura was on as it left.
   [/(attach [^.\n]+? to it\. When [^,\n]+? leaves the battlefield, )that creature's controller sacrifices it\./g, '$1sacrifice enchanted creature by its controller.'],
-  [/For each opponent who can't, you draw a card\./g, "You draw a card for each opponent who can't."],
   [/^Each creature spell you cast costs (\{\d+\}) less to cast if it has mutate\./gm, 'Creature spells with mutate you cast cost $1 less to cast.'],
   [/^(This creature|~) has ([a-z ]+?) if it devoured a creature\./gm, 'As long as ~ devoured a creature, ~ has $2.'],
   // Keywords that are short for a whole ability, given to others: the ability itself in quotes (CR 702.107a, 702.101a, 702.43a).
@@ -207,9 +205,6 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\ban exiled (creature )?card used to craft (?:it|~|this creature|this artifact|[A-Z][\w'-]*(?: (?:of|the|[A-Z][\w'-]*))*)(?= |\.|,|$)/gm, 'a $1card used to craft ~'],
   // Either cost (CR 702.6a): the same as having the ability with each of them.
   [/^Equip ((?:\{[^}\s]+\})+) or ((?:\{[^}\s]+\})+)(?: \([^)\n]*\))?$/gm, 'Equip $1\nEquip $2'],
-  // Affinity given to spells is the cost reduction it stands for (CR 702.41a).
-  [/^(.+?) spells you cast have affinity for Auras\./gm, '$1 spells you cast cost {1} less to cast for each Aura you control.'],
-  [/^Create a (.+) creature token for each creature put into your graveyard from the battlefield this turn\./gm, 'Create X $1 creature tokens, where X is the number of creatures put into your graveyard from the battlefield this turn.'],
   [/to the battlefield under its owner's control( at the beginning of the next end step)\. If it enters as a creature, it enters with an additional \+1\/\+1 counter on it\./g, "to the battlefield under its owner's control with a +1/+1 counter on it if it's a creature$1."],
   [/(leaves the battlefield)\. Tap that creature as it phases in this way\./g, '$1, tapped as it phases in.'],
   // The discarded card is in that graveyard: saying so again adds nothing.
@@ -228,9 +223,6 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\blook at the top card of their library, then exile it face down\. For as long as it remains exiled, you may play it, and mana of any type can be spent to cast that spell\./g, "exile the top card of that player's library face down. You may play that card for as long as it remains exiled, and mana of any type can be spent to cast it."],
   [/\bits controller looks at the top card of that opponent's library and exiles it face down\. They may play that card for as long as it remains exiled\. Mana of any type can be spent to cast a spell this way\./g, "its controller exiles the top card of that player's library face down. They may play that card for as long as it remains exiled, and mana of any type can be spent to cast it."],
   [/\bexiles the top card of their library face down\. You may look at and play those cards for as long as they remain exiled, and (you may spend mana as though it were mana of any color to cast|mana of any type can be spent to cast) (?:them|those spells)\./g, 'exiles the top card of their library face down. You may play those cards for as long as they remain exiled, and $1 them.'],
-  // Who exiled it face down may look at it there anyhow (StepIR dig faceDown, impulse faceDown).
-  [/(\bof your library face down\. You may look at )and ((?:play|cast) th(?:at card|ose cards) this turn)/g, '$1it for as long as it remains exiled. You may $2'],
-  [/((?<!\bof your library )\bface down\b[^"]*?\. You may )look at and (?=(?:play|cast) th(?:at card|ose cards) (?:for as long as|this turn))/g, '$1'],
   [/(\b[Ll]ook at the top [^.]*\. Exile one of (?:them|those cards)(?: face down)? and put the (?:rest|other) [^.]*\. You may (?:play|cast) )the exiled card\b(?=[^.]*(?:this turn|for as long as))/g, '$1that card'],
   [/\b(Whenever (?:~|this creature) attacks, you win the game if )there are (\w+ or more counters) on it or\b/g, '$1there are $2 on ~ or'],
   [/\b(if you control no permanents other than (?:~|this \w+) and )have no cards in hand,/g, '$1you have no cards in hand,'],
@@ -242,12 +234,6 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(Exile the top \w+ cards of your library\. )(Until the end of your next turn, you may play those cards)\. If this spell was cast from a graveyard, you may play cards this way without paying their mana costs\./g, '$1If this spell was cast from a graveyard, until the end of your next turn, you may play those cards without paying their mana costs. Otherwise, until the end of your next turn, you may play those cards.'],
   // Two descriptions of one card looked for, the other way round.
   [/\bcreature card that shares a creature type with the sacrificed creature and has mana value equal to 1 plus that creature's mana value\. Put that card onto the battlefield, then shuffle\./g, "creature card with mana value equal to 1 plus the sacrificed creature's mana value that shares a creature type with the sacrificed creature, put it onto the battlefield, then shuffle."],
-  // "They" of a player named by an event is that player.
-  [/(?<=\b[Ww]henever enchanted player is dealt damage, )they lose\b/g, 'that player loses'],
-  // "An additional" of its own beginning is that many more (CR 614.1c).
-  [/(?<=^|\n)(~ enters with )an additional (loyalty|\+1\/\+1) counter on (?:it|him|her|them) for each instant and sorcery spell you've cast this turn(?=\.)/g, "$1a $2 counter on it for each instant and sorcery spell you've cast this turn"],
-  // Two bans in one sentence, each with its time.
-  [/^(.*?)Players can't lose life this turn and players can't lose the game or win the game this turn\./gm, "$1Players can't lose life this turn. Players can't lose the game or win the game this turn."],
   // What is turned down can't be turned up: the condition says nothing more (CR 708.8).
   [/^As long as enchanted creature is face down, it can't be turned face up\./gm, "Enchanted creature can't be turned face up."],
   [/\bwould deal combat damage to one of your opponents, it deals (double|triple) that damage to that player instead\b/g, 'would deal combat damage to an opponent, it deals $1 that damage instead'],
@@ -261,9 +247,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\bif you've drawn more than one card this turn\b/g, "if you've drawn two or more cards this turn"],
   [/\b(where X is the number of cards you've drawn this turn minus) one\b/g, '$1 1'],
   [/\b(creature tokens?(?: named (?:[A-Z][a-z]+ ?)+)?) with protection from (white|blue|black|red|green)(?=\.)/g, '$1 with "Protection from $2."'],
-  [/\b([Cc]reates? an? [^.\n"]*?creature token named (?:[A-Z][a-z]+ ?)+)\. It has (?=(?:[a-z ]+(?:, and |, | and ))+"[^"]*"$)/gm, '$1 with '],
   [/\bexile all cards from your library\./gi, 'exile the top X cards of your library, where X is the number of cards in your library.'],
-  [/\breturn (an? [a-z]+ card from your graveyard) to the battlefield (with an? [a-z]+ counter on it)(?=\.)/g, 'put $1 onto the battlefield $2'],
   // Three things one opponent does ("attacks you with two or more creatures, draws their second card each turn, or casts ..."): any of them (CR 603.2).
   [/^(Whenever an opponent [^,.\n]+), ((?:draws|casts) [^,.\n]+), or ((?:draws|casts) [^,.\n]+), /gm, '$1 or $2 or $3, '],
   // Another player blights (CR 701.68a): the same words as for you, said of them.
@@ -281,8 +265,6 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // Of the spell the trigger is about and the card just revealed (grammar/aside.ts ifCheap).
   [/^(Whenever (?:you|an opponent|a player) casts? [^\n]*\bYou may cast it without paying its mana cost if )it's a spell with lesser mana value(?=\.)/gm, '$1its mana value is less than that of the spell just cast'],
   [/^(Whenever (?:you|an opponent|a player) casts? [^\n]*\byou may cast that card without paying its mana cost if )the two spells have the same mana value(?=\.)/gm, '$1its mana value is the same as that of the spell just cast'],
-  [/\bTempting offer — (?=Search your library for a land card)/g, ''],
-  [/\bwith mana value X or less( from your graveyard to the battlefield), where X is (?:this creature|~)'s power\./g, "with mana value no more than its own power$1."],
   // The graveyard of the player just dealt damage.
   [/(combat damage to a player, exile up to that many target cards from) their graveyard/g, "$1 that player's graveyard"],
   [/\b(search your library for an Aura card with) mana value less than or equal to that Aura and with a different name than (each Aura you control, put that card onto the battlefield attached to)/g, '$1 mana value no more than the entering permanent with a name unlike $2'],
@@ -308,7 +290,6 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/(?<=(?:^|\. )If [^.,\n]+? was paid, (?:[^.\n]*?, then )?)an opponent (draws|creates|discards|gains|chooses) ([^.\n]*?) and they (scry \d)\./gim, 'choose an opponent, then that player $1 $2, then that player $3.'],
   [/(?<=(?:^|\. )If [^.,\n]+? was paid, (?:[^.\n]*?, then )?)an opponent (?=(?:draws|creates|discards|gains|chooses) )/gim, 'choose an opponent, then that player '],
   [/(?<=^|\. |: )An opponent (?=(?:draws|creates|discards|gains) )/gm, 'Choose an opponent. That player '],
-  [/(?<=\byou may cast [^.\n]*? spell) from your graveyard (with mana value less than or equal to the number of [^.\n]*?)(?=\.)/gi, ' $1 from your graveyard'],
   [/(?<=^(Creatures your opponents control) can be the targets of [^.\n]*\. )Ward abilities of those creatures don't trigger\./gm, '\nWard abilities of $1 don\'t trigger.'],
   // "For each creature you control, you may have that creature assign its combat damage as though it weren't blocked" (CR 510.1c).
   [/^For each ([^.,\n]*?)creature (you control(?: [^.,\n]*)?), you may have that creature assign its combat damage as though it weren't blocked\b/gm, "You may have $1creatures $2 assign their combat damage as though they weren't blocked"],
@@ -330,12 +311,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // Said of one condition, so read as two abilities.
   [/^(As long as [^,\n]+? is attached to a creature, )([^,\n]+?) can't be attacked and has ("[^\n]*")$/gm, "$1$2 can't be attacked.\n$1$2 has $3"],
   [/(Attach (?!target\b|up to\b|an? |all |each |any )[^.\n]+? to up to one target creature you control\. Put a \+1\/\+1 counter on )that creature\b/g, '$1equipped creature'],
-  // One cost, whose commas do not part it from anything.
-  [/counters from among other artifacts, creatures, and planeswalkers you control/g, 'counters from among other artifacts creatures and planeswalkers you control'],
   // A card type chosen as it enters is one word of nine, with a line under each.
   [/^As (~|[^\n]+?) enters, choose a card type\.\nYou and creatures you control have protection from the chosen card type\.$/gm, 'As $1 enters, choose Artifact, Creature, Enchantment, Instant, Kindred, Land, Planeswalker, Sorcery, or Battle.\nArtifact — You and creatures you control have protection from artifacts.\nCreature — You and creatures you control have protection from creatures.\nEnchantment — You and creatures you control have protection from enchantments.\nInstant — You and creatures you control have protection from instants.\nKindred — You and creatures you control have protection from kindreds.\nLand — You and creatures you control have protection from lands.\nPlaneswalker — You and creatures you control have protection from planeswalkers.\nSorcery — You and creatures you control have protection from sorceries.\nBattle — You and creatures you control have protection from battles.'],
-  // A basic land type chosen as it enters is one word of five, with a line under each.
-  [/^As (~|[^\n]+?) enters, choose a basic land type\.\n(~|[^\n]+?) is the chosen type in addition to its other types\.$/gm, 'As $1 enters, choose Plains, Island, Swamp, Mountain, or Forest.\nPlains — $2 is a Plains in addition to its other types.\nIsland — $2 is an Island in addition to its other types.\nSwamp — $2 is a Swamp in addition to its other types.\nMountain — $2 is a Mountain in addition to its other types.\nForest — $2 is a Forest in addition to its other types.'],
   // "... and {2} less for each other artifact or creature you've sacrificed this turn": what is given up for the spell itself is not sacrificed yet as its cost is worked out (CR 601.2f, 601.2h), so all there are by then are the others.
   [/^((?:[^\n—.,]+ — )?)(As an additional cost to cast (?:~|this spell), you may sacrifice any number of artifacts and\/or creatures)\. (~|This spell) costs (\{\d+\}) less to cast for each permanent sacrificed this way and (\{\d+\}) less to cast for each other artifact or creature you've sacrificed this turn\.$/gim, "$1$2. $3 costs $4 less to cast for each permanent sacrificed this way.\n$3 costs $5 less to cast for each artifact or creature you've sacrificed this turn."],
   // "Each other Vehicle and creature you control enters with an additional +1/+1 counter on it if its mana value is 4 or less. Otherwise, it enters with three ...": one line for each of the two (CR 614.1c).
@@ -359,9 +336,6 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^8\+ \| Flying, deathtouch\nWhenever (?:~|this Spacecraft) attacks, ([^\n]*)$/gm, 'As long as ~ has eight or more charge counters on it, ~ is an artifact creature with flying and deathtouch.\nAs long as ~ has eight or more charge counters on it, ~ has "Whenever ~ attacks, $1"'],
   // Prevention that deals what it stopped back to where it came from (CR 615.5).
   [/Prevent all damage that would be dealt to you and planeswalkers you control this turn by sources you don't control\. If damage from a creature source is prevented this way, [^.\n]+? deals that much damage to that creature\. If damage from a noncreature source is prevented this way, [^.\n]+? deals that much damage to the source's controller\./g, "Prevent all damage sources you don't control would deal to you and your planeswalkers this turn and send it back."],
-  // A Vehicle can't become crewed for a first time twice: the limit of once each turn says the same (CR 702.122).
-  [/^(Whenever [^,\n]+? becomes crewed) for the first time each turn, ([^\n]*)$/gm, '$1, $2 This ability triggers only once each turn.'],
-  [/(target nonlegendary creature that crewed) it this turn/g, '$1 ~ this turn'],
   // An attack of yours setting off the attacker's own ability.
   [/Whenever a creature you control attacking causes a triggered ability of that creature to trigger, put a quest counter on [^.\n]+?\. Then if it has four or more quest counters on it, you may copy that ability\./g, 'Whenever an attacking ability of a creature you control triggers, put a quest counter on ~. Then if ~ has four or more quest counters on it, you may copy that ability.'],
   // The change of what the Aura enchants is part of returning the card (the animate step).
@@ -373,17 +347,10 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/exile up to one target creature you own, then search your library for a basic land card\. Put both cards onto the battlefield under your control, then shuffle\./g, 'exile up to one target creature you own. Return that card to the battlefield under your control. Search your library for a basic land card, put it onto the battlefield, then shuffle.'],
   // "One or more creatures ... to one or more players": the engine triggers once for all of them as it is.
   [/combat damage to one or more players/g, 'combat damage to a player'],
-  // Each source that damages it is a damage event of its own, so this is "is dealt damage", once per source.
-  [/Whenever a source deals damage to (this creature|~), that source's controller/g, 'Whenever $1 is dealt damage, that source\'s controller'],
-  // "if that player has ..., they lose 2 life": "they" is that player.
-  [/(\bif that player has [^,.]*), they lose\b/g, '$1, that player loses'],
-  // "Choose a color. Add one mana of that color for each charge counter on ~": so much mana of any one color (CR 106.4).
-  [/Choose a color\. Add one mana of that color for each (\w+) counter on (this artifact|~)\./g, 'Add X mana of any one color, where X is the number of $1 counters on $2.'],
   // "Exile this Vehicle and four other ...": two things paid.
   [/\bExile (this Vehicle|this artifact|this creature) and (\w+) other\b/g, 'Exile $1, Exile $2 other'],
   // "Create a token ... That token gains haste": the one just made, which "it" also says.
   [/([Cc]reate a token[^\n]*?\. )That token gains\b/g, '$1It gains'],
-  [/\bproliferate twice\b/g, 'proliferate, then proliferate'],
   // "mills X cards. If ~ ..., that player mills twice that many cards instead": one mill or the other (CR 614.1a).
   [/(Target player) mills X cards\. If (this spell|~) (was cast from a graveyard), that player mills twice that many cards instead\./g, 'If $2 $3, $1 mills double X cards. Otherwise, $1 mills X cards.'],
   // "It's still a Cave land": the land types are kept either way (CR 205.1b).
@@ -393,18 +360,11 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\bdraw another card\b/g, 'draw a card'],
   // Convoke given to spells as they are cast (CR 702.51a) is a keyword the spells on the stack have.
   [/\bspells you cast have convoke\b/g, 'spells you control have convoke'],
-  // "Whenever X and whenever Y" triggers on either (CR 603.2).
-  [/\b(Whenever you cast a spell from exile) and whenever (a permanent you control enters from exile,)/g, '$1 or $2'],
   [/(target creatures\. )They gain\b/g, '$1Those creatures gain'],
   [/\b([Uu]ntap all (?:[a-z]+ )?creatures(?: you control)?\. )They gain\b/g, '$1Those creatures gain'],
   // What may become a creature stays a land (CR 205.1b).
   [/(you may have it become an? [^.]*?)( until end of turn)\. It's still a land\./gi, '$1 in addition to its other types$2.'],
   [/\bRemove an (\w+) counter from (~|this land) and return it to its owner's hand:/g, "Remove an $1 counter from $2, Return $2 to its owner's hand:"],
-  [/\b(Whenever an opponent casts a spell), if it's not their turn,( you)? /g, "$1 during a turn that isn't theirs, "],
-  [/\band you create\b/g, 'and create'],
-  // "An enchanted creature" is any creature with an Aura on it, not the one the source enchants.
-  [/\b([Aa]n) enchanted (creature|permanent)( you control)?\b/g, "a $2$3 that's enchanted"],
-  [/\band you draw an additional card\b/g, 'and draw a card'],
   // Only a land is basic, so "nonbasic" said first of the list leaves the same things (CR 205.4a).
   [/\btarget artifact, enchantment, or nonbasic land\b/g, 'target nonbasic land, artifact, or enchantment'],
   // "That player" after destroying an opponent's permanent is its controller.
@@ -412,40 +372,20 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // Affinity for Auras is this reduction of generic mana (CR 702.41a).
   [/^Enchantment spells you cast have affinity for Auras\.$/gm, 'Enchantment spells you cast cost {1} less to cast for each Aura you control.'],
   [/\b(dies or )is put into exile\b(?! from)/g, '$1is exiled'],
-  [/^Equip legendary creature ((?:\{[^}\n]*\})+)$/gm, '$1: Attach this Equipment to target legendary creature you control. Activate only as a sorcery.'],
-  // Each creature once, and then each Vehicle that is not one: the same total (CR 208).
-  [/^(As long as enchanted permanent is a creature, it gets \+1\/\+1) for each creature and\/or Vehicle you control\.$/gm, '$1 for each creature you control.\nEnchanted permanent gets +1/+1 for each noncreature Vehicle you control as long as enchanted permanent is a creature.'],
-  [/^You may cast artifact spells and colorless spells from the top of your library\.$/gm, 'You may cast artifact spells from the top of your library.\nYou may cast colorless spells from the top of your library.'],
-  [/^During your turn, your opponents can't cast spells or activate abilities of artifacts, creatures, or enchantments\.$/gm, "Your opponents can't cast spells during your turn.\nYour opponents can't activate abilities of artifacts, creatures, or enchantments during your turn."],
-  // What was spent on a spell never changes, so this "if" says which spells trigger it (CR 603.4).
-  [/\b(Whenever an opponent casts a spell), if no mana was spent to cast it, counter that spell\b/g, '$1 that no mana was spent to cast, counter that spell'],
-  // One ability with an "instead" is two, each usable only when the other is not (CR 602.5).
-  [/^\{T\}: Add (\{[WUBRGC]\})\. If you played a land this turn, add (\{[WUBRGC]\}) instead\.$/gm, "{T}: Add $1. Activate only if you haven't played a land this turn.\n{T}: Add $2. Activate only if you played a land this turn."],
-  [/\b(Choose a creature type\. Draw a card for each (?:creature|permanent) you control) of that type\b/g, '$1 of the chosen type'],
   [/\b(Choose a creature type\. Creatures you control) of that type\b/g, '$1 of the chosen type'],
-  [/\bequal to 1 plus (the number of card types among cards in (?:your graveyard|your opponents' graveyards|all graveyards))/g, 'equal to $1 plus 1'],
   // A Blood token has no colour, so a colour it becomes is the same added or set (CR 105.3).
   [/\b(target Blood token you control becomes a 2\/2 black Bat creature with flying and haste in addition to its other) types\b/g, '$1 colors and types'],
-  [/^Choose target creature\. (You lose \d+ life\. Until end of turn, )that creature gains\b/g, '$1target creature gains'],
   // "It" deals the damage to "that creature", so it is ~ itself.
   [/^(Whenever (~|this creature) (?:blocks|becomes blocked by) an? [^,.\n]*creature[^,.\n]*, )it (deals \w+ damage to that creature\.)/gm, '$1$2 $3'],
-  // Sacrificing none draws none, so "If you do" adds nothing (CR 608.2c).
-  [/\b([Ss]acrifice any number of [^.]+?)\. (?:If you do, )?[Dd]raw that many cards\./g, '$1, then draw that many cards.'],
-  [/\bEach land and Ally you control has\b/g, 'Lands and Allies you control have'],
   // "Surveil 2, then choose a card in your graveyard. ...": two instructions one after the other (CR 608.2c).
   [/\b([Ss]urveil \d+), then choose (an? [^.]*card in your graveyard\.)/g, '$1. Choose $2'],
   // "Any card" to be found is a card (CR 701.23c).
   [/\b([Ss]earch your library for )any card\b/g, '$1a card'],
   // "If C, instead do X." is "If C, do X instead." (CR 608.2c), for a search that ends in its shuffle.
-  [/\b(If [^.]+?), instead (search [^.]+?, put them onto the battlefield tapped, then shuffle)\./g, '$1, $2 instead.'],
   [/\b(If [^.]+?), (search [^.]+?) instead, (put them onto the battlefield tapped, then shuffle)\./g, '$1, $2, $3 instead.'],
-  [/\bthe upkeep of enchanted (creature|permanent|land)'s controller\b/g, "enchanted $1's controller's upkeep"],
-  [/^(This creature gets [+-]\d+\/[+-]\d+ for each (?:Aura|Equipment)(?: you control)? attached) to it\b/g, '$1 to this creature'],
   [/\bThe "legend rule"/g, 'The legend rule'],
   [/\bat the beginning of the next turn's upkeep\b/gi, 'at the beginning of the next upkeep'],
-  [/^You, planeswalkers you control, and other creatures you control have hexproof\./gim, 'You have hexproof.\nPlaneswalkers you control and other creatures you control have hexproof.'],
   [/(?<!(?:Enchanted|Equipped) [^.\n]*)\bhas hexproof unless it's attacking\./g, 'has hexproof as long as ~ isn\'t attacking.'],
-  [/^Choose target artifact or enchantment\. Its owner shuffles it into their library\./gm, 'The owner of target artifact or enchantment shuffles it into their library.'],
   // "Creatures and nonbasic lands your opponents control enter tapped": each of them.
   [/^([A-Z][a-z]+) and nonbasic lands your opponents control enter tapped\./gm, '$1 your opponents control enter tapped.\nNonbasic lands your opponents control enter tapped.'],
   // Two reductions with a condition each are two abilities (CR 601.2f).
@@ -459,28 +399,19 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // One a turn, and what was cast before counts too (CR 601.2i).
   [/^Each player who has cast a (\w+) spell this turn can't cast additional \1 spells\./gm, "Each player can't cast more than one $1 spell each turn."],
   [/^(?:Threshold — )?You can't cast (?:this spell|~|[A-Z][\w',-]*(?: [A-Z][\w',-]*| of| the)*) unless ([^.\n]+)\./gm, 'Cast this spell only if $1.'],
-  [/^(Return all) creatures (to their owners' hands) except for (\w+?)s, (\w+?)s, (\w+?)e?s, and (\w+?)s\./gm, '$1 non-$3, non-$4, non-$5, non-$6 creatures $2.'],
   [/^(Target player draws cards equal to half the number of cards in their library) and loses half their life\. Round (up|down) each time\./gm, '$1, rounded $2. That player loses half their life, rounded $2.'],
   // The same instructions, each a sentence of its own with its own rounding (CR 107.1a).
   [/^Each player loses (half|a third of) their life, then discards \1 the cards in their hand, then sacrifices (\1 the [a-z]+ they control of their choice)\. Round (up|down) each time\./gm, 'Each player loses $1 their life, rounded $3. Each player discards $1 the cards in their hand, rounded $3. Each player sacrifices $2, rounded $3.'],
   [/^Each player loses (half|a third of) their life, then discards \1 the cards in their hand, then sacrifices (\1 the [a-z]+ they control of their choice), then sacrifices (\1 the [a-z]+ they control of their choice)\. Round (up|down) each time\./gm, 'Each player loses $1 their life, rounded $4. Each player discards $1 the cards in their hand, rounded $4. Each player sacrifices $2, rounded $4. Each player sacrifices $3, rounded $4.'],
   // "~'s owner shuffles it into their library" (CR 701.24).
-  [/^(When (?:~|this (?:artifact|creature|enchantment|land|permanent)) (?:is put into a graveyard from the battlefield|dies)), its owner shuffles it into their library\./gm, "$1, shuffle ~ into its owner's library."],
   [/, (?:this creature|~)'s owner shuffles it into their library\./g, ", shuffle ~ into its owner's library."],
-  [/\bProliferate twice\./g, 'Proliferate, then proliferate.'],
-  [/^You may cast ([A-Za-z]+) spells and ([A-Za-z]+) spells as though they had flash\./gm, 'You may cast $1 spells as though they had flash.\nYou may cast $2 spells as though they had flash.'],
-  [/\bCommanders you control (have|get)\b/g, 'Commander permanents you control $1'],
   [/then shuffle and put the card on top/gi, 'then shuffle and put that card on top'],
-  [/^Each other player discards a card\./gm, 'Each opponent discards a card.'],
   [/destroy all creatures you don't control and all planeswalkers you don't control/gi, "destroy all creatures and planeswalkers you don't control"],
-  [/^If you control two or more other lands, (this land|~) enters tapped\./gim, '$1 enters tapped unless you control one or fewer other lands.'],
-  [/(\b[Ww]henever a player casts [^,.]*), they (lose|gain) /g, '$1, that player $2s '],
   // How a token or card enters, said in a sentence of its own (CR 508.4).
   [/\b([Cc]reate (?!a token that's a copy)[^.\n]*? tokens?(?: with [^.,\n]*)?)\. (?:It|The token|That token|(?!For\b)[A-Z][\w' -]*) enters tapped and attacking(?= that player\.|\.)/g, "$1 that's tapped and attacking"],
   [/\b([Pp]opulate)\. The token enters tapped and attacking\./g, '$1 tapped and attacking.'],
   [/\b([Pp]ut [^.\n]* onto the battlefield)\. It enters tapped and attacking(?=\.| and )/g, '$1 tapped and attacking'],
   [/\b([Cc]reate) a token that's a copy of ([^.,\n]*?) and that's tapped and attacking\./g, "$1 a tapped and attacking token that's a copy of $2."],
-  [/\b([Ff]or each flip you) win,/g, '$1 won,'],
   // "Exile the token at end of combat": the one just created.
   [/(\b[Cc]reate [^\n]*?\btoken\b[^\n]*?\. (?:At the beginning [^.,\n]*, )?)([Ss]acrifice|[Ee]xile) the token\b/g, '$1$2 that token'],
   // "A creature card with lesser power", "with equal or lesser toughness": than that of the one creature the event is about (CR 608.2h).
@@ -489,20 +420,9 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^(When(?:ever)? (?:~|this creature|(?:~ or )?another (?:nontoken )?creature you control|a (?:nontoken )?creature you control) dies, [^\n]*? creature card) with equal or lesser (power|toughness)\b/gm, "$1 with $2 less than or equal to that creature's $2"],
   [/^(When(?:ever)? [^\n,]*?\bcreature [^\n,]*dies, [^\n]*?) with lesser (power|toughness|mana value) than the creature that died\b/gm, "$1 with $2 less than that creature's $2"],
   [/^(When(?:ever)? [^\n,]*?\bcreature [^\n,]*dies, [^\n]*?)\bthe (power|toughness|mana value) of the creature that died\b/gm, "$1that creature's $2"],
-  [/\breturn to your hand target ([a-z]+ card) in your graveyard( with lesser mana value)?/g, 'return target $1$2 from your graveyard to your hand'],
   // "If a card was ... this way", however it is said: "is", "at least one", after the instruction.
   [/\bIf (?:an?|at least one|one or more) ([^.,\n]*?\bcard)s? (?:is|are|was|were) (milled|discarded|exiled) this way,/g, 'If a $1 was $2 this way,'],
-  [/(^|[.:] )([A-Z~][^.:\n]*?) if (?:an?|at least one) ([^.,\n]*?\bcard) (?:is|was) (milled|discarded|exiled) this way\./gm, '$1If a $3 was $4 this way, $2.'],
-  // "If you put an artifact onto the battlefield this way": the one card that was put there.
-  [/(\byou may put an? [^.\n]*? card from your hand onto the battlefield\. If )you put (an? [a-z]+) onto the battlefield this way,/gi, "$1it's $2,"],
   [/^(Counter target [^.\n]*\. If )it was a legendary spell,/gm, '$1that spell was legendary,'],
-  [/\ball other permanents except for lands and tokens\b/g, 'all other nonland, nontoken permanents'],
-  // The object after the place: "return to your hand all creature cards in your graveyard that were put there from the battlefield this turn".
-  [/\b([Rr]eturn) to your hand (all [^.]*? in your graveyard that were put there [^.,]*this turn)/g, '$1 $2 to your hand'],
-  [/\b([Rr]eturn) to the battlefield( tapped)? (all [^.]*? in your graveyard that were put there [^.,]*this turn)/g, '$1 $3 to the battlefield$2'],
-  [/\b([Pp]ut) onto the battlefield( tapped)?( under your control)? (all [^.]*? in all graveyards that were put there [^.,]*this turn)/g, '$1 $4 onto the battlefield$2$3'],
-  // CR 712: a card that calls its creature "him" or "her".
-  [/\b([Ee]xile) ([^.,]+), then return (?:him|her) to the battlefield transformed under (?:his|her) owner's control/g, "$1 $2, then return it to the battlefield transformed under its owner's control"],
   // CR 701.10b, the shorter way of saying it.
   [/\b([Dd]ouble) its (power and toughness|power|toughness)(?= until)/g, '$1 the $2 of it'],
   [/\b([Dd]ouble) (~|this creature|that creature|equipped creature|enchanted creature|(?:another )?target (?:attacking )?creature)'s (power and toughness|power|toughness)(?= until)/g, '$1 the $3 of $2'],
@@ -515,9 +435,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^(When (?:this creature|this artifact|this enchantment|this permanent|~) enters(?: the battlefield)?), if it was kicked(?=,| with its \{)/gm, '$1, if ~ was kicked'],
   // Two permissions in one sentence.
   [/^You may cast (this card|~) from your graveyard or from exile\./gm, 'You may cast $1 from your graveyard.\nYou may cast $1 from exile.'],
-  [/^You may look at the top card of your library any time, and you may /gm, 'You may look at the top card of your library any time.\nYou may '],
   // Without teams "your team" is you (CR 102.4): Commander is played so.
-  [/\bif your team controls another (\w+),/g, 'if you control another $1,'],
   [/\bif your team gained life this turn,/g, 'if you gained life this turn,'],
   [/\byour team controls\b/g, 'you control'],
   [/\bYour team may sacrifice any number of creatures\./g, 'You may sacrifice any number of creatures.'],
@@ -552,11 +470,9 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^((?:[A-Z][a-z]+ (?:and [a-z]+ )?)?[Ss]pells) (you cast|your opponents cast) with (mana value \d+ or (?:greater|less)) cost /gm, '$1 with $3 $2 cost '],
   [/^Each spell you cast that's an? ([A-Z][a-z]+), ([A-Z][a-z]+), or ([A-Z][a-z]+) costs /gm, '$1, $2, and $3 spells you cast cost '],
   [/^(White|Blue|Black|Red|Green) (creature|enchantment|artifact|instant|sorcery) spells and (white|blue|black|red|green) \2 spells cost /gm, '$1 or $3 $2 spells cost '],
-  [/ costs \{1\} less to cast for each card you've drawn this turn\./g, " costs {X} less to cast, where X is the number of cards you've drawn this turn."],
   [/^If your life total is less than your starting life total, (this spell|~) costs \{X\} less to cast, where X is the difference\./gm, '$1 costs {X} less to cast, where X is your starting life total minus your life total.'],
   [/^If (?!it\b)([^\n.,]+), (this spell|~) costs ((?:\{[^}\n]+\})+) less to cast\./gm, '$2 costs $3 less to cast if $1.'],
   [/^As long as (?!it\b)([^\n.,]+), (this spell|~) costs ((?:\{[^}\n]+\})+) less to cast\./gm, '$2 costs $3 less to cast as long as $1.'],
-  [/^During your turn, (this spell|~) costs ((?:\{[^}\n]+\})+) less to cast\./gm, '$1 costs $2 less to cast during your turn.'],
   // The spell itself is not among those cast yet as its cost is worked out (CR 601.2f, 601.2i).
   [/ less to cast if you've cast another spell this turn\./g, " less to cast if you've cast a spell this turn."],
   // Nor among them as one looks whether it may be cast (CR 601.3).
@@ -568,7 +484,6 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^(Return all permanents) of the color of your choice (?=to their owners' hands\.$)/gm, 'Choose a color. $1 of the chosen color '],
   // Frenzy, poisonous and absorb, given or its own (CR 702.68a, 702.70a, 702.64a). A total of damage is prevented once for each.
   [/\b(has|have) frenzy (\d+)\.(?: \([^\n]*\))?$/gm, '$1 "Whenever this creature attacks and isn\'t blocked, it gets +$2/+0 until end of turn."'],
-  [/^Frenzy (\d+)(?: \([^\n]*\))?$/gm, "Whenever this creature attacks and isn't blocked, it gets +$1/+0 until end of turn."],
   [/\b(has|have) poisonous 1\.(?: \([^\n]*\))?$/gm, '$1 "Whenever this creature deals combat damage to a player, that player gets a poison counter."'],
   [/\b(has|have) poisonous (\d+)\.(?: \([^\n]*\))?$/gm, '$1 "Whenever this creature deals combat damage to a player, that player gets $2 poison counters."'],
   [/\b(has|have) absorb (\d+)\.(?: \([^\n]*\))?$/gm, '$1 "If a source would deal damage to this creature, prevent $2 of that damage."'],
@@ -606,38 +521,27 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b([Dd])iscard all the cards in your hand\b/g, '$1iscard your hand'],
   [/\bTarget ((?:nonland |noncreature |nonartifact |attacking |tapped )?[a-z]+(?: or [a-z]+)?)'s owner (puts|shuffles) it\b/g, 'The owner of target $1 $2 it'],
   [/\btarget ((?:nonland |noncreature |nonartifact |attacking |tapped )?[a-z]+(?: or [a-z]+)?)'s owner (puts|shuffles) it\b/g, 'the owner of target $1 $2 it'],
-  [/(?<=\b[Cc]hoose a color\. [^\n]*) of that color\b/g, ' of the chosen color'],
   // An emblem speaking of itself (CR 114.3).
   [/\b[Tt]his emblem deals\b/g, '~ deals'],
   // Affinity of the spell itself, where no reminder text says what it stands for (CR 702.41a).
   [/^Affinity for ([a-z ]+)s(?: \([^)\n]*\))?$/gm, 'This spell costs {1} less to cast for each $1 you control.'],
-  // Affinity (CR 702.41a) of a spell that is still to come.
-  [/\b(The next [^\n.]*you cast this turn) has affinity for artifacts\./g, '$1 costs {1} less to cast for each artifact you control.'],
   // Only permanents are dealt excess damage (CR 120.10); of damage to one target creature that is that creature.
   [/\b(excess damage (?:was )?dealt) to a permanent this way\b/g, '$1 this way'],
   [/^([^\n]*damage to target creature\b(?![^\n]*(?:any target|each))[^\n]*?)\b((?:the amount of )?)(excess damage (?:was )?dealt) to (?:that|a) creature this way\b/gm, '$1$3 this way'],
   [/\b([Ee])xile cards from the top of your library equal to ([^.,]+)\. You may play those cards\b/g, '$1xile the top X cards of your library, where X is $2. You may play those cards'],
   // "They" is the player the instruction is about, and the greatest is said of what they control.
-  [/\b(Target (?:player|opponent) (?:gains|loses) (?:X life, where X is|life equal to) the (?:number of|greatest (?:power|toughness|mana value) among) [a-z ]+?) they control\./gi, '$1 that player controls.'],
-  [/\b(Target (?:player|opponent) (?:gains|loses) (?:X life, where X is|life equal to) the number of cards in) their (hand|graveyard)\./gi, "$1 that player's $2."],
   [/\b(sacrifices an? )(creature|permanent|artifact|enchantment) they control with the greatest (power|toughness|mana value)\./gi, '$1$2 with the greatest $3 among $2s they control.'],
-  [/\bexile all opponents' graveyards\b/gi, "exile each opponent's graveyard"],
-  // Two things for one while, one of the player and one of permanents, are two instructions.
-  [/\bUntil end of turn, your life total can't change, and (permanents you control gain [a-z ]+)\./g, "Your life total can't change this turn. $1 until end of turn."],
   // "They" is the player chosen in the sentence before.
   [/^(Choose target (?:opponent|player)\. [^\n]*?\b(?:permanents|creatures|artifacts|enchantments|lands)) they control\b/gm, '$1 that player controls'],
   // Which of two boosts is chosen as it resolves (CR 608.2d): the one, or if you don't, the other.
   [/^(.*?)([Tt]arget creature(?: [^.:,]*)?) gets ([+-](?:X|\d+)\/[+-](?:X|\d+)) or ([+-](?:X|\d+)\/[+-](?:X|\d+)) until end of turn((?:, where X is [^.]+)?)\.$/gm, "$1You may have $2 get $3 until end of turn$5. Or else, that creature gets $4 until end of turn$5."],
   [/^(.*?)(~|[Tt]his creature) gets ([+-](?:X|\d+)\/[+-](?:X|\d+)) or ([+-](?:X|\d+)\/[+-](?:X|\d+)) until end of turn((?:, where X is [^.]+)?)\.$/gm, "$1You may have $2 get $3 until end of turn$5. Or else, it gets $4 until end of turn$5."],
   // "It" in an activated ability of ~ that speaks of nothing else is ~ (CR 509.1g).
-  [/^([^":\n]*: )(?:~|It|This creature) deals (\d+) damage to target creature it's blocking\./gm, '$1~ deals $2 damage to target creature blocked by ~.'],
   [/^([^":\n]*: )(?:~|It|This creature) deals (\d+) damage to target creature that's blocking it\./gm, '$1~ deals $2 damage to target creature blocking ~.'],
   [/\bEach player may draw a card, then each player who drew a card this way gains\b/g, 'Each player may draw a card. Each player who does gains'],
-  [/\bartifact creature and\/or Vehicle you control/g, 'artifact creature or Vehicle you control'],
   [/^([A-Z][a-z]+(?: [a-z]+)*) can't attack you or block creatures you control\.$/gm, "$1 can't attack you.\nCreatures you control can't be blocked by $1."],
   [/\b(can't [^.\n]*\bactivate abilities) that aren't mana abilities( or loyalty abilities)?\./g, "$1 unless they're mana abilities$2."],
   // "It" is ~: nothing else is spoken of.
-  [/^(Prevent all (?:combat )?damage that would be dealt to )(?:~|this creature) by creatures it's blocking\.$/gim, '$1~ by creatures blocked by ~.'],
   [/^(Prevent all (?:combat )?damage that would be dealt to )(?:~|this creature) by creatures blocking it\.$/gim, '$1~ by creatures blocking ~.'],
   [/^Each ([a-z]+(?: and [a-z]+)?) spell( you cast)?( with toughness greater than its power)? costs (\{\d+\} (?:less|more) to cast)/gm, '$1 spells$2$3 cost $4'],
   // The destination said first.
@@ -659,7 +563,6 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b([Cc]hoose) ((?:[a-z ]+, )*[a-z ]+,? or (?![a-z ]*(?:random|protection))[a-z ]+)\. ([^.\n"]+? gains?) that ability until end of turn\./g, '$3 your choice of $2 until end of turn.'],
   // The card that was the one thing returned (CR 608.2h).
   [/^((?:Return target [^.\n]*? card [^.\n]*?\.) [^.\n]*?)\bthe (power|toughness|mana value) of the card returned this way\b/gm, "$1that card's $2"],
-  [/\b([Tt]his creature) and each creature it's blocking\b/g, '$1 and each creature blocked by $1'],
   [/\b(target creature [^.,"\n]*?)that's attacking you\b/g, '$1attacking you'],
   [/\b(If [^.\n]*?, )you incubate\b/g, '$1incubate'],
   [/protection from (white|blue|black|red|green) and from (white|blue|black|red|green)/gi, 'protection from $1 and protection from $2'],
@@ -671,8 +574,6 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/^(Creatures you control )([^.\n]*\. If this spell was kicked, )they (get|gain) /gm, '$1$2creatures you control $3 '],
   [/^(Creatures you control )([^.\n]*\.[ \n](?:Addendum \u2014 )?If you cast this spell during your main phase, put [^.\n]*? on each )of those creatures and they gain /gm, '$1$2creature you control and creatures you control gain '],
   [/\b(gets?) an additional ([+-]\d+\/[+-]\d+) until end of turn\b/g, '$1 $2 until end of turn'],
-  // "Choose target creature card with mana value 4 or less. If ..., instead choose target creature card. Return the chosen card ...": the one or the other target (CR 601.2c).
-  [/^Choose (target [^.\n]*? card) in your graveyard( with [^.\n]*)?\. (If [^.\n]*?), instead choose (target [^.\n]*? card) in your graveyard\. Return the chosen card ([^.\n]*)\./gm, '$3, return $4 from your graveyard $5. Otherwise, return $1$2 from your graveyard $5.'],
   [/\bsearch your library for a ([a-z ]+ card), (reveal it, put it into your hand, then shuffle)\. (If this spell was kicked), search your library for (two|three) ([a-z ]+ cards) instead of one\./gi, '$3, search your library for $4 $5, reveal them, put them into your hand, then shuffle. Otherwise, search your library for a $1, $2.'],
   [/^Amass ([A-Z][a-z]+) (\d+)\. (If [^.\n]*?), amass \1 (\d+) instead\./gm, '$3, amass $1 $4. Otherwise, amass $1 $2.'],
   // Two targets chosen, one of them made stronger, and then they fight: the first is aimed at, and fights the other (CR 601.2c, 701.14a).
@@ -691,7 +592,6 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(For as long as )(?:that (?:creature|land|permanent)|it) has (an? [\w-]+ counter on it, )(?:that (?:creature|land|permanent)|it) has /g, '$1it has $2it gains '],
   [/\b(That (?:creature|land|permanent) is|It's) (an? [^.\n"]*? for as long as it has an? [\w-]+ counter on it\.)/g, (_all, said, rest = '') => (said === "It's" ? 'It' : said.slice(0, -3)) + ' becomes ' + rest],
   [/\b([Tt]hat (?:creature|land|permanent)|[Ii]t) has ((?!base )[^.\n"]*? for as long as it has an? [\w-]+ counter on it\.)/g, '$1 gains $2'],
-  [/\b([Tt]hat (?:creature|land|permanent)|[Ii]t) (has base power and toughness \d+\/\d+ and )has ([^.\n"]*? for as long as it has an? [\w-]+ counter on it\.)/g, '$1 $2gains $3'],
   // One search or the other, by how the spell was cast (CR 608.2c): "If ..., instead search ... . Reveal those cards, ...".
   [/^Search your library for (an? [^.,\n]*? card)\. [Ii]f ([^.\n]*?), instead search your library for ([^.\n]*)\. Reveal (?:those cards|that card), put (?:them|it) into your hand, then shuffle\./gm, (_all, a, cond, b = '') =>
     'If ' + cond + ', search your library for ' + b + ', reveal ' + (/ and an? /.test(b) ? 'them, put them' : 'it, put it') + ' into your hand, then shuffle. Otherwise, search your library for ' + a + ', reveal it, put it into your hand, then shuffle.'],
@@ -721,10 +621,8 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   [/\b(Return target spell or [a-z ]*permanent(?: an opponent controls| you don't control)? to its owner's hand)\. You may cast (a|an instant or sorcery) spell with equal or lesser mana value from\b/g, '$1. You may cast $2 spell with mana value less than or equal to its mana value from'],
   [/\b(Counter target (?:[a-z]+ )?spell)\. You may cast (a|an instant or sorcery) spell with equal or lesser mana value from\b/g, "$1. You may cast $2 spell with mana value less than or equal to that spell's mana value from"],
   [/\bChoose up to one creature\. Destroy the rest\./g, 'Choose up to one creature. Destroy all other creatures.'],
-  [/\b(You may (?:sacrifice|discard|pay|exile) [^.\n]*\. If you do, [^.\n]*\.) Otherwise, /g, "$1 If you don't, "],
   [/\b(Amass [A-Z][a-z]+ [\dX]+), then the Army you amassed deals damage\b/g, '$1, then it deals damage'],
   [/\bScry X, where X is ([^.,\n]+), then draw ([a-z]+ cards)\./g, 'Scry X, then draw $2, where X is $1.'],
-  [/\b([Tt]arget creature you control|[Tt]hat creature) explores, then it explores again\b/g, '$1 explores, then that creature explores'],
   [/\bUntap and goad (that creature|it)\./g, 'Untap $1. Goad $1.'],
   [/\bEach creature gets twice -X\/-X until end of turn\./g, 'Each creature gets -X/-X until end of turn. Each creature gets -X/-X until end of turn.'],
   [/\b([Cc]hoose target spell), then flip a coin\. /g, '$1. Flip a coin. '],
@@ -734,11 +632,7 @@ const SAME_AS: readonly [RegExp, string | ((...found: string[]) => string)][] = 
   // Only of what the sentence begins with: inside "whenever" or "if you do" a sentence of its own would be read outside of it.
   [/(^|\n|[.:] |• )((?:[Tt]arget creature|[Ee]ach creature you control) (?:gets|gains) [^.,]* until end of turn) and must be blocked this turn if able\./g, '$1$2. It must be blocked this turn if able.'],
   [/\bdeals damage to that (artifact|enchantment|creature|land|permanent)'s controller equal to (?:the|that) \1's mana value\b/g, "deals damage equal to that $1's mana value to its controller"],
-  [/\bcards with a cycling ability\b/g, 'cards with cycling'],
-  [/\b([Yy]ou gain) three times X life\./g, '$1 X life. You gain X life. You gain X life.'],
   [/\b(deals [a-zX\d]+ damage to) each other player\. (You gain life equal to the damage dealt this way)\./g, '$1 each opponent. $2.'],
-  // Afterlife 1 is the ability it stands for (CR 702.135a).
-  [/\b(Creatures you control gain) afterlife 1 until end of turn\b/g, '$1 "When this creature dies, create a 1/1 white and black Spirit creature token with flying" until end of turn'],
   [/\bChoose (up to two target creatures you don't control)\. For each of those creatures, create a token that's a copy of that creature\./g, "For each of $1, create a token that's a copy of that creature."],
   // An effect with no end said lasts as long as the thing is there (CR 611.2a).
   // "It" and "those tokens" only where the line names such a thing before.
