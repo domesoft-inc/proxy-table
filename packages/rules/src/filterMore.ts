@@ -12,7 +12,7 @@ import type { Comparison, ObjectFilter, Quantity, Ref } from './ir.js';
 import { shareCreatureType } from './creatureTypes.js';
 import { asksChosen, chosenFits, chosenFor } from './chosen.js';
 import type { CardLibrary } from './library.js';
-import { printedValues } from './library.js';
+import { seenValues } from './library.js';
 import { allChars, chars, controllerOf } from './characteristics.js';
 import { linkedIds } from './linked.js';
 import type { Derived, GameState, ObjId, Seat } from './state.js';
@@ -156,7 +156,7 @@ export function hasAttached(state: GameState, id: ObjId, what: 'equipped' | 'enc
   for (const other of state.zones.battlefield) {
     const o = state.objects[other];
     if (!o || other === except || !o.attachedTo || !('obj' in o.attachedTo) || o.attachedTo.obj !== id || (by !== undefined && o.controller !== by)) continue;
-    const v = printedValues(state, lib, o);
+    const v = seenValues(state, lib, o);
     if (v && fits(v.subtypes)) return true;
   }
   return false;

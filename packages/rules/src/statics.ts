@@ -20,7 +20,7 @@ import type { AbilityIR, Comparison, ConditionIR, ObjectFilter, Trait, Quantity,
 import { askedTypes, creatureTypesOf, howManyDevoured, isOfSubtype } from './creatureTypes.js';
 import { conditionOf, keywordsOfKind, worksIn } from './ir.js';
 import type { CardDef, CardLibrary } from './library.js';
-import { faceOf, findDef, frontValue, isRoom, manaValueOf, NO_VALUES, printedValues } from './library.js';
+import { faceOf, findDef, frontValue, isRoom, manaValueOf, printedValues, seenValues } from './library.js';
 import { chosenFor, chosenOf, landsNamed, ofChosenLand, wordHolds } from './chosen.js';
 import { countersAmong, countersOf, enteredThisTurn, inCombatWith } from './filterMore.js';
 import { linkedCount, linkedIds, linkedValues } from './linked.js';
@@ -180,7 +180,7 @@ export function commanderValues(state: GameState, lib: CardLibrary, you: Seat, h
   const all: number[] = [];
   for (const o of Object.values(state.objects)) {
     if (o.owner !== you || !isCommander(state, o) || (here && o.zone !== 'battlefield' && o.zone !== 'command')) continue;
-    const v = printedValues(state, lib, o);
+    const v = seenValues(state, lib, o);
     // CR 202.3e: on the stack each {X} is the X announced.
     const x = o.zone === 'stack' && o.stack?.kind === 'spell' ? o.stack.x ?? 0 : 0;
     if (v) all.push(manaValueOf(v.manaCost) + x * v.manaCost.filter((s) => s.kind === 'x').length);
@@ -197,7 +197,7 @@ function cardsIn(state: GameState, lib: CardLibrary, f: ObjectFilter, you: Seat,
   const out: Printed[] = [];
   for (const o of objectsIn(state, f.zone as 'graveyard' | 'hand' | 'exile')) {
     // A card exiled face down has no characteristics to count by (CR 406.3a).
-    const v = o.zone === 'exile' && o.status.faceDown ? NO_VALUES : printedValues(state, lib, o);
+    const v = seenValues(state, lib, o);
     if (!v) continue;
     const p = { obj: o, v, controller: o.owner, commander: isCommander(state, o), lib };
     if (matchesPrinted(state, f, p, you, source, that)) out.push(p);
@@ -545,14 +545,14 @@ function eachOwn(state: GameState, q: Quantity, all: () => readonly Printed[], y
   return { ...q, now: Object.fromEntries((log?.attacked ?? []).map((id) => [id, log?.attackedAgain?.[id] ?? 1])) };
 }
 
-/** Every permanent with its copiable values, built when first asked for. */
+/** Every permanent with its copiable values, one that lies face down as what it is there (CR 708.2), built when first asked for. */
 function everyoneOf(state: GameState, lib: CardLibrary): () => Printed[] {
   let all: Printed[] | null = null;
   return () => {
     if (all === null) {
       all = [];
       for (const o of objectsIn(state, 'battlefield')) {
-        const v = printedValues(state, lib, o);
+        const v = seenValues(state, lib, o);
         if (v) all.push({ obj: o, v, controller: quickController(state, o), commander: isCommander(state, o), lib });
       }
     }
