@@ -11,12 +11,14 @@
  *   5. Deploy > New deployment > type "Web app" > Execute as: Me > Who has access: Anyone > Deploy.
  *   6. Send the "Web app URL" to whoever builds the app.
  * After editing this file: Deploy > Manage deployments > edit > Version: New version.
+ * A project from before the statistics: paste this file in, run testStats once and allow it, then do the
+ * line above. Without that the script may not write to the Drive, and every upload of statistics fails.
  *
  * POSSIBLE POINT OF FAILURE: step 5 is for the very first time only. "New deployment" gives the script
  * a new address, and every installed app keeps asking the old one (MANIFEST_URL in
- * packages/client/src/desktop/config.ts): what was changed here never reaches it, and if the old
- * deployment is removed its cards stop updating and its statistics are not saved until it gets a new
- * version of the app. So edit the deployment there is, as in the line above.
+ * packages/client/src/desktop/config.ts): what was changed here (the statistics, say)
+ * never reaches it, and once the old deployment is archived its cards stop updating too, until it gets
+ * a new version of the app. So edit the deployment there is, as in the line above.
  *
  * Adding, changing or deleting cards in the folder needs nothing here: the list is made on request.
  *

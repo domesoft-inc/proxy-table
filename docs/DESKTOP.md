@@ -138,7 +138,8 @@ The app cannot list a Drive folder by itself, so the folder's owner deploys
 with every file's name, id, checksum and size. Its address is `MANIFEST_URL` in
 `packages/client/src/desktop/config.ts`; change it there if that address ever changes.
 Update the script by editing its existing deployment: a new deployment has a new address, which apps
-already installed do not know.
+already installed do not know. A script from before the statistics also needs `testStats` run once in
+its editor, or it may not write to the Drive and every upload fails.
 
 The same script keeps match statistics. After a paid rules game the app posts that player's figures
 (`desktop/statsUpload.ts`), which wait in the window's `localStorage` until the script answers that
