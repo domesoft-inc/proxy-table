@@ -203,6 +203,28 @@ describe('what it remembers of the game', () => {
     expect(s.debt(hit)).toBeUndefined();
     expect(s.debt(at('hit', { a: 1, v: 0 }))).toBe('Elm');
   });
+  it('forgets what an undo took back, and keeps what came before it', () => {
+    const s = new Story(3);
+    s.happened(at('killed', { a: 1, v: 0, c: 'Oak', turn: 4 }));
+    s.happened(at('killed', { a: 2, v: 0, c: 'Elm', turn: 6 }));
+    s.happened(at('hit', { a: 0, v: 1, life: 3, turn: 6 }));
+    s.leads(1, 6);
+    s.takeBack(6);
+    expect(s.debt(at('hit', { a: 0, v: 1 }))).toBe('Oak');
+    expect(s.debt(at('hit', { a: 0, v: 2 }))).toBeUndefined();
+    expect(s.about(at('hit', { a: 0, v: 1 })).has('first')).toBe(true);
+    expect(s.about(at('win', { a: 1, life: 30 })).has('comeback')).toBe(false);
+    expect(s.about(at('out', { v: 1 })).has('leader')).toBe(false);
+  });
+  it('has seen blood when the first hit was the last, and knows who is in front without having said so', () => {
+    const players = (...life: number[]) => ({ battlefield: [0, 1, 2].map((s) => ({ id: 'a' + s, controller: s, def: { name: 'Ox' }, rules: { types: [], commander: false, token: false, pt: [2, 2] } })), players: life.map((l, seat) => ({ seat, life: l, status: l > 0 ? 'playing' : 'lost' })) }) as unknown as SeatView;
+    const ev = (e: object) => ({ e }) as unknown as GameEvent, hit = (src: string, player: Seat, n: number) => ev({ k: 'damage', src, to: { player }, n, combat: true, commander: null });
+    const b = new Booth(3);
+    b.feed([ev({ k: 'step', turn: 9, step: 'combat' })], players(40, 20, 20));
+    expect(b.feed([hit('a1', 0, 40), ev({ k: 'lost', seat: 0, why: 'life' })], players(0, 20, 20)).find((m) => m.kind === 'out')?.then?.has('leader')).toBe(true);
+    const next = b.feed([hit('a1', 2, 8), ev({ k: 'step', turn: 9, step: 'main2' })], players(0, 20, 12)).find((m) => m.kind === 'hit');
+    expect(next?.then?.has('first')).toBe(false);
+  });
   it('knows a winner who was nearly dead', () => {
     const s = new Story(3), win = at('win', { a: 1, life: 30, turn: 30 });
     expect(s.about(win).has('comeback')).toBe(false);

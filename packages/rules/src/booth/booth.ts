@@ -72,6 +72,11 @@ export class Booth {
     return true;
   }
 
+  /** An action was taken back: this is the turn the game stands in now. */
+  takeBack(turn: number): void {
+    this.story.takeBack(turn);
+  }
+
   private look(view: SeatView): void {
     for (const o of view.battlefield) {
       const had = this.things.get(o.id);
@@ -171,6 +176,7 @@ export class Booth {
         }
         case 'lost':
         case 'left': {
+          if (this.combat.size > 0) this.story.bled(this.turn);
           this.combat.clear();
           this.alive -= 1;
           const a = e.why === 'poison' ? this.lastPoisoner.get(e.seat) : e.why === 'life' || e.why === 'commanderDamage' ? this.lastKiller.get(e.seat) : undefined;
@@ -251,6 +257,7 @@ export class Booth {
     if (on[0]!.life > on[1]!.life + 4 && on[0]!.seat !== this.leader) {
       if (this.leader !== null && this.once('lead', this.players)) say({ kind: 'lead', heat: 5, a: on[0]!.seat, life: on[0]!.life });
       this.leader = on[0]!.seat;
+      this.story.leads(this.leader, this.turn);
     }
     const calm = on.find((p) => p.life >= 30 && this.turn - (this.lastHurt.get(p.seat) ?? 0) >= this.players * 3);
     if (calm && on.length > 2 && this.once('quiet' + calm.seat, this.players * 5)) say({ kind: 'quiet', heat: 6, a: calm.seat, life: calm.life });
