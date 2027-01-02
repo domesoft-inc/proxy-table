@@ -101,6 +101,8 @@ export type QStep = StepIR
   | { op: '_gotCounters'; kind: string; had: { id: ObjId; n: number }[] };
 
 export interface Memo {
+  /** What was chosen among several targets, where the text goes on about the other (Ref target unpicked). */
+  picked?: ObjId[];
   /** The last number worked out about "it", for a later instruction that means the same number (Quantity, again). */
   stat?: { of: 'power' | 'toughness' | 'manaValue'; n: number };
   obj: ObjId | null;
@@ -333,7 +335,7 @@ function anyObjectsOf(run: Run, ref: Ref): ObjId[] {
     // CR 201.5a. Of a swarm that was divided since (swarm.ts): each part is "this creature".
     case 'giver': return ref.id !== undefined && findObject(state, ref.id)?.zone === 'battlefield' ? [ref.id] : [];
     case 'self': { const now = run.self ?? openly(state, run.memo.card) ?? becameOf(run); return [...(now !== null ? [now] : []), ...Object.entries(run.st.bindings).flatMap(([name, b]) => (PART.test(name) && 'obj' in b && b.obj !== now && findObject(state, b.obj) ? [b.obj] : []))]; }
-    case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t ? [t.obj] : [])); return ref.alike ? [...aim, ...alikeTo(run, aim, ref, ref.alike)] : aim; }
+    case 'target': { const aim = legalTargets(run, ref.i).flatMap((t) => ('obj' in t && !(ref.unpicked && run.memo.picked?.includes(t.obj)) ? [t.obj] : [])); return ref.alike ? [...aim, ...alikeTo(run, aim, ref, ref.alike)] : aim; }
     case 'it': return run.memo.them.filter((id) => findObject(state, id) !== undefined);
     case 'bound': {
       // The card the cost exiled, while it is where the cost put it (CR 400.7j, 608.2h).

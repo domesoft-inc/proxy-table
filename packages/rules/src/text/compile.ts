@@ -478,7 +478,7 @@ function numberEffect(effect: EffectIR): EffectIR {
   // ("Target creature and all Auras attached to it": one target, and what is attached to it.)
   // ("Each other creature" than the one aimed at: that one, not a target more.)
   const butAimed = (r: Ref): Ref | null => (r.t === 'each' && aimed && r.filter.notRef?.t === 'target' && r.filter.notRef.i === SAME_AIM ? { ...r, filter: { ...r.filter, notRef: aimed } } : null);
-  const ref = (r: Ref): Ref => butAimed(r) ?? (r.t === 'several' && r.of.some((x) => x.t === 'each' && x.on) ? { ...r, of: r.of.map(ref) } : r.t === 'several' && aimed && r.of.some((x) => x.t === 'target' && x.i === SAME_AIM) ? { ...r, of: r.of.map(ref) } : r.t === 'each' && r.on ? { ...r, on: ref(r.on) } : r.t === 'target' && r.i === SAME_AIM && aimed ? aimed : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : r.t === 'several' ? { ...r, of: r.of.map((x): Ref => { if (x.t !== 'target') return x; const req = apart(x.req); before.push(req); return { ...x, req, i: next++ }; }) } : numberOthers(r, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }));
+  const ref = (r: Ref): Ref => butAimed(r) ?? (r.t === 'several' && r.of.some((x) => x.t === 'each' && x.on) ? { ...r, of: r.of.map(ref) } : r.t === 'several' && aimed && r.of.some((x) => x.t === 'target' && x.i === SAME_AIM) ? { ...r, of: r.of.map(ref) } : r.t === 'each' && r.on ? { ...r, on: ref(r.on) } : r.t === 'target' && r.i === SAME_AIM && aimed ? (r.unpicked && aimed.t === 'target' ? { ...aimed, unpicked: true } : aimed) : r.t === 'target' && r.i === SAID_BEFORE ? given.find((g) => g.req.text === r.req.text) ?? numbered(r) : r.t === 'target' ? numbered(r) : r.t === 'several' ? { ...r, of: r.of.map((x): Ref => { if (x.t !== 'target') return numberOthers(x, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }); const req = apart(x.req); before.push(req); return { ...x, req, i: next++ }; }) } : numberOthers(r, () => { before.push({ what: 'any', min: 1, max: 1, text: '' }); return next++; }));
   const steps = (e: EffectIR): EffectIR => ({ steps: e.steps.map(step) });
   const opt = (e: EffectIR | undefined): EffectIR | undefined => (e === undefined ? undefined : steps(e));
   // "Target player draws ...", "target opponent discards ...": the player is a target like any
@@ -580,7 +580,9 @@ function numberEffect(effect: EffectIR): EffectIR {
       case 'mirror': return { ...s, what: ref(s.what) };
       case 'tradeWithYard': { const out = ref(s.out); return { ...s, out, in: ref(s.in) }; }
       case 'exchangeControl': { const a = ref(s.a); return s.b === undefined ? { ...s, a } : { ...s, a, b: ref(s.b) }; }
-      case 'shareKeywords': case 'pump': case 'grant': case 'move': case 'become': return { ...s, what: ref(s.what) };
+      case 'shareKeywords': case 'pump': case 'grant': case 'become': return { ...s, what: ref(s.what) };
+      // "Return target Aura card ... attached to target creature": two targets, in the order of the words (CR 115.3).
+      case 'move': { const what = ref(s.what); return s.attachTo ? { ...s, what, attachTo: ref(s.attachTo) } : { ...s, what }; }
       case 'counters': return { ...s, on: onePlayer(s.on) ?? ref(s.on) };
       case 'impulse': return s.of ? { ...who(s), of: ref(s.of) } : who(s);
       case 'fight': { const a = ref(s.a); return { ...s, a, b: ref(s.b) }; }

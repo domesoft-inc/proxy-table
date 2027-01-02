@@ -39,6 +39,46 @@ describe('"players you attacked this combat" (CR 508.1)', () => {
   });
 });
 
+describe('an Aura returned attached to a creature of your choice (CR 303.4i, 608.2d)', () => {
+  const kite = readCard('Test Kite', 'Enchantment — Aura', '{1}', 'Enchant creature with flying\nEnchanted creature gets +1/+1.');
+  const bird = (name: string) => creature(name, '{1}', 1, 1, { keywords: ['flying'] });
+  const call = sorcery('Test Call', 'Return target Aura card from your graveyard to the battlefield attached to a creature you control.');
+  it('only what it can enchant is offered', () => {
+    const t = tableOf([[ox(), bird('Test Lark'), bird('Test Wren')], []], { hands: [[call], []], graveyards: [[kite], []] });
+    t.cast(0, 'Test Call', both(aimAt(['Test Kite']), pick('Test Wren')));
+    const asked = t.asked.find((p) => p.body.k === 'chooseObjects');
+    expect(asked?.body.k === 'chooseObjects' && t.names(asked.body.from)).toStrictEqual(['Test Lark', 'Test Wren']);
+    expect(now(t, 'Test Wren').power).toBe(2);
+  });
+  it('with none it stays where it is', () => {
+    const t = tableOf([[ox()], []], { hands: [[call], []], graveyards: [[kite], []] });
+    t.cast(0, 'Test Call', aimAt(['Test Kite']));
+    expect(t.sc.find('Test Kite').zone).toBe('graveyard');
+  });
+});
+
+describe('"the other" is the one that was not chosen (CR 608.2c)', () => {
+  const stone = (name: string): CardSpec => creature(name, '{1}', 2, 2, { keywords: ['indestructible'] });
+  it('also when what was chosen is still there', () => {
+    const t = tableOf([[stone('Test One'), stone('Test Two')], []], { hands: [[sorcery('Test Coin', 'Choose two target creatures. Destroy one of them at random and put two +1/+1 counters on the other.')], []] });
+    t.cast(0, 'Test Coin', aimAt(['Test One', 'Test Two']));
+    expect([countersOf(t, 'Test One'), countersOf(t, 'Test Two')].sort()).toStrictEqual([0, 2]);
+  });
+  it('one exiled, counters on the other', () => {
+    const t = tableOf([[ox('Test One'), ox('Test Two')], []], { hands: [[sorcery('Test Trade', 'Choose two target creatures you control. Exile one of those creatures and put two +1/+1 counters on the other.')], []] });
+    t.cast(0, 'Test Trade', both(aimAt(['Test One', 'Test Two']), pick('Test One')));
+    expect([t.sc.find('Test One').zone, countersOf(t, 'Test Two')]).toStrictEqual(['exile', 2]);
+  });
+  it('a sacrifice that is not possible', () => {
+    const keep = charm('Test Ward', "Creatures you control can't be sacrificed.");
+    const words = "Choose two target creatures controlled by the same player. That player sacrifices one of them. Return the other to its owner's hand.";
+    const t = tableOf([[], [ox('Test One'), ox('Test Two')]], { hands: [[sorcery('Test Rift', words)], []] });
+    t.cast(0, 'Test Rift', both(aimAt(['Test One', 'Test Two']), pick('Test Two')));
+    expect([t.sc.find('Test One').zone, t.sc.find('Test Two').zone]).toStrictEqual(['hand', 'graveyard']);
+    expect(keep.extra.length).toBe(1);
+  });
+});
+
 describe('"this way" says whose it was (CR 608.2c)', () => {
   const decks = (text: string) => tableOf([[], []], { hands: [[sorcery('Test Count', text)], []], libraries: [[ox('A1'), ox('A2'), ox('A3'), ...wood('Wood A')], [ox('B1'), ox('B2'), ...wood('Wood B')]] });
   const life = (text: string, seat = 0): number => { const t = decks(text); return gained(t, seat, () => t.cast(0, 'Test Count', aimAt([1]))); };
@@ -55,5 +95,22 @@ describe('"this way" says whose it was (CR 608.2c)', () => {
     expect(life('Each player draws two cards. You gain life equal to the number of cards you drew this way.')).toBe(2);
     expect(life('Each player draws two cards. You gain 1 life for each card drawn this way.')).toBe(4);
     expect(life('Draw two cards. You gain 1 life for each card you drew this way.')).toBe(2);
+  });
+});
+
+describe('a creature chosen as the source dies (CR 608.2c)', () => {
+  it.each([['The chosen creature gets +2/+2 until end of turn.', 4], ['The chosen creature gains trample until end of turn. The chosen creature gets +2/+2 until end of turn.', 4]])('%s', (words, power) => {
+    const t = tableOf([[beast('Test Heir', 'When Test Heir dies, choose a creature you control. ' + words), ox(), ox('Test Cow')], []], { hands: [[instant('Test Axe', 'Destroy target creature.')], []] });
+    t.cast(0, 'Test Axe', both(aimAt(['Test Heir']), pick('Test Ox')));
+    expect([now(t, 'Test Ox').power, now(t, 'Test Cow').power]).toStrictEqual([power, 2]);
+  });
+});
+
+describe('a move with a target for the card and one for what it is attached to (CR 115.3)', () => {
+  it('asks for both', () => {
+    const wear = readCard('Test Wear', 'Enchantment — Aura', '{1}', 'Enchant creature\nEnchanted creature gets +1/+1.');
+    const t = tableOf([[ox(), ox('Test Cow')], []], { hands: [[sorcery('Test Dress', 'Return target Aura card from your graveyard to the battlefield attached to target creature you control.')], []], graveyards: [[wear], []] });
+    t.cast(0, 'Test Dress', aimAt(['Test Wear'], ['Test Cow']));
+    expect([now(t, 'Test Ox').power, now(t, 'Test Cow').power]).toStrictEqual([2, 3]);
   });
 });
