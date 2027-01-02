@@ -68,12 +68,12 @@ export class StackPanel {
     const thumb = h('div.r-stack-thumb.card', null, ref ? cardArt(ref, ui.index.findCard(ref), ui.images, undefined, 'table') : h('div.card-back'));
     const el = h(
       'li.r-stack-item',
-      { dataset: { kind: item.kind, id: item.id, seat: String(item.controller % 6) }, class: top ? 'top' : '', title: item.text },
+      { dataset: { kind: item.kind, id: item.id, seat: String(item.controller) }, class: top ? 'top' : '', title: item.text },
       thumb,
       h(
         'div.r-stack-main',
         null,
-        h('div.r-stack-line', null, h('span.r-stack-name', null, name), item.many !== undefined ? h('span.r-tag.many', { title: 'This triggered ' + item.many.toLocaleString('en-US') + ' times. Once everyone passes, all of them resolve. To act on the way, right-click it and split it first.' }, '×' + bigNumber(item.many)) : null, h('span.r-stack-who', { dataset: { seat: String(item.controller % 6) } }, seatName(names, item.controller))),
+        h('div.r-stack-line', null, h('span.r-stack-name', null, name), item.many !== undefined ? h('span.r-tag.many', { title: 'This triggered ' + item.many.toLocaleString('en-US') + ' times. Once everyone passes, all of them resolve. To act on the way, right-click it and split it first.' }, '×' + bigNumber(item.many)) : null, h('span.r-stack-who', { dataset: { seat: String(item.controller) } }, seatName(names, item.controller))),
         item.text ? h('div.r-stack-text', null, item.text) : null,
         targets.length > 0 ? h('div.r-stack-targets', null, '→ ' + targets.map((t) => targetName(names, t)).join(', ')) : null,
         h(
